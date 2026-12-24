@@ -1,10 +1,10 @@
 .history-dialog { width: min(1280px, calc(100% - 32px)); max-height: 94vh; }
 .history-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .history-body [role=listbox] { max-height: 60vh; margin: 0; padding: 2px; overflow: auto; list-style: none; border-radius: var(--radius-control); }
-.history-body [role=listbox]:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.history-body [role=listbox]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .history-body [role=option] { padding: 9px 11px; border-radius: var(--radius-sm); cursor: pointer; }
 .history-body [role=option]:hover { background: var(--wash); }
-.history-body [role=option][aria-selected=true] { background: var(--accent-wash); box-shadow: inset 3px 0 var(--accent); }
+.history-body [role=option][aria-selected=true] { background: var(--wash-strong); box-shadow: inset 3px 0 var(--ink); }
 .history-body [role=group] > ul { margin: 0; padding: 0; list-style: none; }
 .history-day { display: block; padding: var(--space-3) 11px var(--space-1); color: var(--muted); font-size: var(--text-caption); font-weight: var(--medium); }
 .history-body .g-badge { margin-top: var(--space-1); }

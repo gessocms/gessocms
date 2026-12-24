@@ -440,7 +440,7 @@ export function Canvas() {
         const section = SECTIONS[String(region)];
         if (!section) return;
         // Its words are for every editor. The list of all parts is not.
-        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}#edit` : '?tab=' + section;
+        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}#edit` : '?tab=' + section + (region === 'site-footer' ? '&at=footer' : region === 'site-header' ? '&at=header' : '');
         void host().flushPersist().then(
           () => location.assign(to),
           (e: unknown) => alert(messageOf(e)),

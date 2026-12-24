@@ -12,9 +12,12 @@ import {
   type Backup,
   type RestoreHelp,
 } from './backupsApi';
+import { readable } from '../ui/time';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function Backups() {
   const file = useRef<HTMLInputElement>(null);
@@ -45,26 +48,22 @@ export function Backups() {
 
   useEffect(() => { void run(refresh); }, []);
 
-  return <section class="settings-panel">
-    <header class="settings-toolbar">
-      <p>{t('pages.Backups.download_the_database_and_media')}</p>
-      <Button variant="primary" disabled={busy} onClick={() => void run(async () => {
-        const created = await createBackup();
-        setRows((current) => keepRecent(current, created));
-        downloadBackup(created.id, created.filename);
-        setNotice(t('pages.Backups.backup_downloaded'));
-      })}>{busy ? t('pages.Backups.working') : t('pages.Backups.create_download_backup')}</Button>
-    </header>
-    {error && <p role="alert">{error} {!rows && <Button onClick={() => void run(refresh)}>{t('pages.Backups.retry')}</Button>}</p>}
+  return <Screen class="settings-screen" about={t('pages.Backups.download_the_database_and_media')} actions={<Button variant="primary" disabled={busy} onClick={() => void run(async () => {
+    const created = await createBackup();
+    setRows((current) => keepRecent(current, created));
+    downloadBackup(created.id, created.filename);
+    setNotice(t('pages.Backups.backup_downloaded'));
+  })}>{busy && rows ? t('pages.Backups.working') : t('pages.Backups.create_download_backup')}</Button>}>
+    {error && (rows ? <Problem>{error}</Problem> : <LoadError retry={() => void run(refresh)}>{t('pages.Backups.failed')}</LoadError>)}
     {notice && <p role="status">{notice}</p>}
     <section class="settings-card">
       <h2>{t('pages.Backups.recent_backups')}</h2>
-      {!rows && busy && <p role="status">{t('pages.Backups.loading_backups')}</p>}
+      {!rows && busy && <Skeleton label={t('pages.Backups.loading_backups')} />}
       {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}</p>}
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
         <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.file')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
-          <td><time dateTime={new Date(row.createdAt).toISOString()}>{when(row.createdAt)}</time></td>
+          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time></td>
           <td><code>{row.filename}</code></td>
           <td>{formatBytes(row.bytes)}</td>
           <td><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a></td>
@@ -92,5 +91,5 @@ export function Backups() {
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>
     </section>
-  </section>;
+  </Screen>;
 }

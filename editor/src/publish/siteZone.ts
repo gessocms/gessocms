@@ -1,6 +1,7 @@
 /** The clock that visitors read. The editor uses it wherever something is planned. */
 import { request } from '../api/request';
 import { HERE, toLocal } from '../collections/zones';
+import { momentIn } from '../ui/time';
 import { t } from '../words';
 
 let chosen: string | null | undefined;
@@ -31,11 +32,11 @@ export const zonePlace = (zone: string): string => {
   return at < 0 || zone.startsWith('Etc/') ? zone : t('publish.zones.place', { city: zone.slice(at + 1).replace(/_/g, ' ') });
 };
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-function format(zone: string): Intl.DateTimeFormat {
+const formats = new Map<string, ReturnType<typeof momentIn>>();
+function format(zone: string): ReturnType<typeof momentIn> {
   let found = formats.get(zone);
   // One for the site and one for this device.
-  if (!found) formats.set(zone, (found = new Intl.DateTimeFormat(undefined, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })));
+  if (!found) formats.set(zone, (found = momentIn(zone)));
   return found;
 }
 
@@ -44,5 +45,5 @@ export function plannedText(at: string | number, always = false, zone = siteZone
   const time = typeof at === 'number' ? at : Date.parse(at);
   if (Number.isNaN(time)) return String(at);
   const differs = zone !== HERE && toLocal(new Date(time).toISOString(), zone) !== toLocal(new Date(time).toISOString(), HERE);
-  return format(zone).format(time) + (always || differs ? ` ${zonePlace(zone)}` : '');
+  return format(zone)(time) + (always || differs ? ` ${zonePlace(zone)}` : '');
 }

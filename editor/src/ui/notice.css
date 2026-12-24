@@ -4,7 +4,7 @@
 .notice > span { padding-block: 6px; overflow-wrap: anywhere; }
 .notices .notice :is(a, .g-button) { flex: none; min-height: 32px; padding: 6px 8px; color: var(--on-ink); font-size: var(--text-ui); font-weight: var(--medium); text-decoration: underline; text-underline-offset: 3px; }
 .notices .notice .g-button:enabled:hover { background: var(--ink-hover); }
-.notices .notice .g-button:last-child { width: 32px; font-size: 18px; text-decoration: none; }
+.notices .notice .g-button:last-child { width: 32px; padding: 0; text-decoration: none; }
 .notice :focus-visible { outline-color: var(--on-ink); outline-offset: -2px; }
 @media (max-width: 700px) { .notices { left: 16px; } }
 @media (max-width: 600px) {

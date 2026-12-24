@@ -8,6 +8,8 @@ import { withApproval } from '../pages/approvals';
 import { Button } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
+import { Screen } from '../ui/Screen';
+import { Skeleton } from '../ui/kit';
 import { follow, go, stay, useSearch } from '../ui/route';
 import { createTemplate, csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
 import { BulkBar } from './Bulk';
@@ -142,12 +144,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
   const never = nothing && !query.state && countOf(source.counts, '') === 0;
   const actions = bulkActions(query.state);
   return (
-    <section class="item-list">
-      <header class="collection-head">
-        <div>
-          <h1>{collection.name}</h1>
-        </div>
-        <div class="collection-tools">
+    <Screen class="item-list" title={collection.name} actions={<>
           <Menu variant="ghost" aria-label={t('collections.ItemList.more_for', { name: collection.name })} label={<Icon path={MORE} size={18} />}>
             <a href={csvUrl(collection.id, query)} download>{t('collections.ItemList.export_as_csv', { value: isNarrowed(query) || query.state ? t('collections.ItemList.this_list') : t('collections.ItemList.all') })}</a>
             <button type="button" onClick={() => show({ sort: manual ? '' : '$position' })}>{manual ? t('collections.ItemList.leave_the_order_by_hand') : t('collections.ItemList.show_the_order_by_hand')}</button>
@@ -159,9 +156,8 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
             <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>{t('collections.ItemList.settings')}</a>
           </Menu>
           {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
-        </div>
-      </header>
-      <div class="view-tabs" role="group" aria-label={t('collections.ItemList.status')}>
+    </>}>
+      <div class="view-toggle" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
           return (
@@ -180,7 +176,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
       </div>
       {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">{t('collections.ItemList.drag_a_row_by_the', { icon: <Icon path={GRIP} /> })}</p>}
       {source.error && <LoadError retry={reload}>{t('collections.ItemList.couldnt_load_the_list')}</LoadError>}
-      {source.busy && <p role="status" class="list-wait">{t('collections.ItemList.loading', { collection: plural(collection) })}</p>}
+      {source.busy && <Skeleton rows label={t('collections.ItemList.loading', { collection: plural(collection) })} />}
       {empty && !source.error && (
         <div class="list-empty">
           {never ? (
@@ -218,7 +214,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
           }}
         />
       )}
-    </section>
+    </Screen>
   );
 }
 
@@ -262,7 +258,7 @@ function ColumnMenu({ all, keys, set, reset }: { all: Column[]; keys: string[]; 
   const shown = keys.flatMap((key) => all.find((c) => c.key === key) ?? []);
   const rest = all.filter((c) => !keys.includes(c.key));
   return (
-    <Menu panel label={<><Icon path={COLUMNS} /> <span class="wide-only">{t('collections.ItemList.columns')}</span></>} aria-label={t('collections.ItemList.columns')}>
+    <Menu panel class="column-menu" label={<><Icon path={COLUMNS} /> <span>{t('collections.ItemList.columns')}</span></>} aria-label={t('collections.ItemList.columns')}>
       <fieldset class="column-choice" data-stay>
         <legend>{t('collections.ItemList.columns_beside_the_title')}</legend>
         {[...shown, ...rest].map((column) => {

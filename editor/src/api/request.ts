@@ -36,7 +36,8 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   if (res.ok) return res.status === 204 ? (undefined as T) : res.json();
   const problem: unknown = await res.json().catch(() => null);
   const text = (key: string) => (isRecord(problem) && typeof problem[key] === 'string' ? problem[key] : '');
-  throw new RequestError(text('message') || fallback(res.status), res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
+  // “internal error” helps nobody. The log of the server says more.
+  throw new RequestError((text('error') !== 'internal' && text('message')) || fallback(res.status), res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
 }
 
 function fallback(status: number): string {

@@ -10,6 +10,10 @@ import { count, isActive, linkTo, overall, settled, STEPS } from './logic';
 import { Outcome } from './Outcome';
 import { Ask, Discard, State } from './parts';
 import type { Review } from './Review';
+import { LoadError, Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
+import { Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 const START = '?tab=Import';
@@ -35,8 +39,8 @@ function Decide(props: Props<typeof Review>) {
       () => fail(true),
     );
   }, [round]);
-  if (failed) return <p role="alert">{t('imports.JobView.the_plan_could_not_be')} <Button onClick={() => again((n) => n + 1)}>{t('imports.JobView.try_again')}</Button></p>;
-  return View ? <View {...props} /> : <p role="status">{t('imports.JobView.working_out_what_will_be')}</p>;
+  if (failed) return <LoadError retry={() => again((n) => n + 1)}>{t('imports.JobView.the_plan_could_not_be')}</LoadError>;
+  return View ? <View {...props} /> : <Skeleton label={t('imports.JobView.working_out_what_will_be')} />;
 }
 
 function Blocked({ found, close }: { found: UndoBlocked; close: () => void }) {
@@ -114,27 +118,22 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
   }
   const undo = () => act(async () => (await withApproval('delete', null, (headers) => undoJob(id, headers)))?.value);
 
-  const back = <a class="import-back" href={START} onClick={follow}>{t('imports.JobView.all_imports')}</a>;
+  const back = { label: t('pages.settingsTabs.import'), href: START, onClick: follow };
   if (!job) {
-    return <section class="settings-panel import">
-      {back}
-      {lost ? <p role="alert">{lost} <Button onClick={() => again((n) => n + 1)}>{t('imports.JobView.try_again')}</Button></p> : <p role="status">{t('imports.JobView.opening_the_import')}</p>}
-    </section>;
+    return <Screen form back={back}>
+      {lost ? <LoadError retry={() => again((n) => n + 1)}>{t('imports.JobView.failed')}</LoadError> : <Skeleton label={t('imports.JobView.opening_the_import')} />}
+    </Screen>;
   }
   const { can: may, state } = job;
   const stopped = state === 'cancelled' || state === 'failed';
-  return <section class="settings-panel import">
-    <header>
-      {back}
-      <h1>{job.source}</h1>
+  return <Screen form class="settings-screen import" back={back} title={job.source}>
       <p class="import-about"><State job={job} />{job.format && <span>{job.format}</span>}
-        <span>{new Date(job.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}{job.by && t('imports.JobView.by', { by: job.by })}</span></p>
-    </header>
-    {lost && <p role="alert">{t('imports.JobView.trying_again', { lost })}</p>}
-    {error && <p role="alert">{error}</p>}
+        <span>{readable(job.created_at)}{job.by && t('imports.JobView.by', { by: job.by })}</span></p>
+    {lost && <Problem>{t('imports.JobView.trying_again', { lost })}</Problem>}
+    {error && <Problem>{error}</Problem>}
     {isActive(job) && <Working job={job} />}
     {stopped && <section class="settings-card">
-      {job.problem ? <p role="alert">{job.problem}</p>
+      {job.problem ? <Problem>{job.problem}</Problem>
         : <p>{job.is_undo ? t('imports.JobView.you_stopped_before_everything_was') : t('imports.JobView.you_stopped_this_import_what')}</p>}
       {job.started_at !== null && <Steps job={job} />}
       <div class="settings-actions">
@@ -144,7 +143,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
       {may.skip_missing && <p>{t('imports.JobView.what_is_missing_then_is')}</p>}
     </section>}
     {state === 'review' && (may.run ? <Decide job={job} started={setJob} /> : <section class="settings-card">
-      <p role="alert">{t('imports.JobView.the_file_is_not_on')}</p>
+      <Problem>{t('imports.JobView.the_file_is_not_on')}</Problem>
     </section>)}
     {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} siteId={siteId} changed={setJob} />}
     <div class="settings-actions import-end">
@@ -163,5 +162,5 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     {asking === 'delete' && <Discard job={job} gone={() => go(START)} close={() => ask('')}
       made={count(job.progress.reduce((n, p) => n + (p.step === 'item' || p.step === 'page' ? p.done : 0), 0), t('imports.JobView.entry_or_page'), t('imports.JobView.entries_and_pages'))} />}
     {blocked && <Blocked found={blocked} close={() => block(undefined)} />}
-  </section>;
+  </Screen>;
 }

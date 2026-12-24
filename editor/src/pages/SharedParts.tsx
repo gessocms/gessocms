@@ -8,12 +8,14 @@ import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { useUnsaved } from '../ui/unsaved';
 import type { Around, Data } from './Appearance';
 import { pageName } from './pageName';
 import { sections } from './sections';
 import './shared-parts.css';
+import { Icon, MORE } from '../collections/Icon';
+import { Menu } from '../ui/Menu';
 import { t } from '../words';
 
 const BATCH = 12;
@@ -48,10 +50,8 @@ export function SharedParts({ siteId, writer, draft, change }: {
   const [removing, remove] = useState<SharedPart>();
   return (
     <section class="shared-parts">
-      <h1>{t('pages.SharedParts.shared_parts')}</h1>
-      <p>{t('pages.SharedParts.a_shared_part_stands_on')}</p>
-      {error && <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_the_shared') + error}</LoadError>}
-      {!parts && !error && <Skeleton label={t('pages.SharedParts.loading_shared_parts')} />}
+      {error && <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_the_shared')}</LoadError>}
+      {!parts && !error && <Skeleton rows label={t('pages.SharedParts.loading_shared_parts')} />}
       {parts?.length === 0 && (
         <Empty title={t('pages.SharedParts.no_shared_parts_yet')} action={writer && can('design') && <Button variant="primary" onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}>
           {t('pages.SharedParts.there_are_no_shared_parts')}
@@ -72,8 +72,10 @@ export function SharedParts({ siteId, writer, draft, change }: {
                 {PLACES.map(([place, label]) => <option key={place} value={place}>{label}</option>)}
               </Select>
               <a class="g-button g-button--secondary" href={editHref(part.id)} aria-label={`${writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')} “${part.name}”`}>{writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')}</a>
-              {writer && can('design') && <Button aria-label={t('pages.SharedParts.rename', { name: part.name })} onClick={() => void rename(part).then((done) => done && reload(), () => {})}>{t('pages.SharedParts.rename_2')}</Button>}
-              {can('delete') && <Button variant="danger" aria-label={t('pages.SharedParts.delete', { name: part.name })} onClick={() => remove(part)}>{t('pages.SharedParts.delete_2')}</Button>}
+              {((writer && can('design')) || can('delete')) && <Menu variant="ghost" class="g-close" aria-label={t('collections.ItemList.more_for', { name: part.name })} label={<Icon path={MORE} size={18} />}>
+                {writer && can('design') && <button type="button" onClick={() => void rename(part).then((done) => done && reload(), () => {})}>{t('pages.SharedParts.rename_2')}</button>}
+                {can('delete') && <button type="button" class="danger" onClick={() => remove(part)}>{t('pages.SharedParts.delete_2')}</button>}
+              </Menu>}
             </li>
           ))}
         </ul>
@@ -104,7 +106,7 @@ function Uses({ siteId, part }: { siteId: string; part: SharedPart }) {
 
 function UsesOf({ siteId, id }: { siteId: string; id: string }) {
   const { value, error, reload } = useLoaded((signal) => loadUses(siteId, id, signal), [siteId, id]);
-  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_list') + error}</LoadError>;
+  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_list')}</LoadError>;
   if (!value) return <p role="status">{t('pages.SharedParts.loading')}</p>;
   if (!value.length) return <p>{t('pages.SharedParts.nowhere_yet')}</p>;
   return <Places places={value} />;
@@ -126,7 +128,7 @@ function Places({ places }: { places: PartUse[] }) {
 
 function Drawn({ part }: { part: SharedPart }) {
   const { value, error, reload } = useLoaded(async (signal) => (await request<{ root: Node }>('/pages/' + encodeURIComponent(part.id), { signal })).root, [part.id, part.revision]);
-  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_shared') + error}</LoadError>;
+  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_shared')}</LoadError>;
   if (!value) return <Skeleton label={t('pages.SharedParts.loading')} />;
   if (!value.children.length) return <p>{t('pages.SharedParts.it_is_empty_edit_it')}</p>;
   return <div class="part-preview"><PagePreview pageId={part.id} root={value} title={t('pages.SharedParts.preview_of', { name: part.name })} part inert /></div>;
@@ -145,14 +147,14 @@ function Delete({ siteId, part, close }: { siteId: string; part: SharedPart; clo
   };
   return (
     <Dialog title={t('pages.SharedParts.delete_3', { name: part.name })} onDismiss={() => close(false)}>
-      {uses.error && <LoadError retry={uses.reload}>{t('pages.SharedParts.could_not_load_this_list') + uses.error}</LoadError>}
+      {uses.error && <LoadError retry={uses.reload}>{t('pages.SharedParts.could_not_load_this_list')}</LoadError>}
       {!uses.value && !uses.error && <Skeleton label={t('pages.SharedParts.loading')} />}
       {!!uses.value?.length && <>
         <p>{t('pages.SharedParts.these_still_show_it_take')}</p>
         <Places places={uses.value} />
       </>}
       {uses.value?.length === 0 && <p>{t('pages.SharedParts.it_moves_to_the_trash')}</p>}
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <Problem>{problem}</Problem>}
       <div class="confirm-actions">
         <Button onClick={() => close(false)}>{t('pages.SharedParts.cancel')}</Button>
         <Button variant="danger" disabled={busy || uses.value?.length !== 0} onClick={submit}>{busy ? t('pages.SharedParts.deleting') : t('pages.SharedParts.delete_2')}</Button>
@@ -209,7 +211,7 @@ function NewPart({ siteId, close }: { siteId: string; close: () => void }) {
           <Input maxLength={60} required value={name} placeholder={t('pages.SharedParts.call_to_action')} disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
         <p>{t('pages.SharedParts.it_can_start_as_a')}</p>
-        {pages.error && <LoadError retry={pages.reload}>{t('pages.SharedParts.could_not_load_your_pages') + pages.error}</LoadError>}
+        {pages.error && <LoadError retry={pages.reload}>{t('pages.SharedParts.could_not_load_your_pages')}</LoadError>}
         <label>
           {t('pages.SharedParts.page')}
           <Select value={source} disabled={!pages.value || busy} onChange={(e) => setSource(e.currentTarget.value)}>
@@ -234,11 +236,11 @@ function NewPart({ siteId, close }: { siteId: string; close: () => void }) {
             </Select>
           </label>
         )}
-        {page.error && <LoadError retry={page.reload}>{t('pages.SharedParts.could_not_load_this_page') + page.error}</LoadError>}
+        {page.error && <LoadError retry={page.reload}>{t('pages.SharedParts.could_not_load_this_page')}</LoadError>}
         {section && alone && (
           <div class="part-preview"><PagePreview key={chosen} pageId={source} root={alone} title={t('pages.SharedParts.preview_of', { name: section.name })} part /></div>
         )}
-        {problem && <p role="alert">{problem}</p>}
+        {problem && <Problem>{problem}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={dismiss}>{t('pages.SharedParts.cancel')}</Button>
           <Button variant="primary" type="submit" disabled={busy || !name.trim() || (!!source && !section)}>{busy ? t('pages.SharedParts.creating') : t('pages.SharedParts.create_and_edit')}</Button>

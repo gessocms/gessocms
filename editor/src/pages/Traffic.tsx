@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { Button, Table } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { LoadError } from '../ui/loaded';
+import { dayOf } from '../ui/time';
 import { withApproval } from './approvals';
 import { exportNote } from './exportNote';
 import { t } from '../words';
@@ -21,19 +24,18 @@ export function rateVital(key: keyof typeof vitalThresholds, p75: number | null)
 }
 
 const vitalNames = ['lcp', 'inp', 'cls'] as const;
+const VITALS = { lcp: t('pages.Traffic.shows_its_main_part_after'), inp: t('pages.Traffic.answers_a_click_after'), cls: t('pages.Traffic.moves_while_it_loads_by') };
 
 function DailyViews({ today, days, entries }: { today: number; days: number; entries: Report['days'] }) {
   const counts = new Map(entries);
   const rows = Array.from({ length: days }, (_, i) => {
     const day = today + 1 - days + i;
-    const date = new Date(day * 86400000).toISOString().slice(0, 10);
-    return { date, count: counts.get(day) ?? 0 };
+    return { date: dayOf(day), count: counts.get(day) ?? 0 };
   });
   const max = Math.max(1, ...rows.map(({ count }) => count));
   return (
     <>
       <figure class="traffic-chart">
-        <figcaption>{t('pages.Traffic.daily_views_utc')}</figcaption>
         <div class="traffic-chart-plot" aria-hidden="true">
           <div class="traffic-chart-axis">
             <span>{max.toLocaleString()}</span>
@@ -75,7 +77,42 @@ function DailyViews({ today, days, entries }: { today: number; days: number; ent
   );
 }
 
-export function Traffic({ siteId, days }: { siteId: string; days: string }) {
+function Vitals({ vitals }: { vitals: Report['vitals'] }) {
+  return (
+    <>
+      <p>{t('pages.Traffic.75th_percentile_across_reported_page')}</p>
+      <div class="report-stats">
+        {vitalNames.map((key) => {
+          const { p75, n } = vitals[key];
+          const rating = rateVital(key, p75);
+          return (
+            <div key={key}>
+              <span title={key.toUpperCase()}>{VITALS[key]}</span>
+              <strong>
+                {p75 === null
+                  ? '—'
+                  : key === 'cls'
+                    ? p75.toFixed(3)
+                    : key === 'lcp'
+                      ? (p75 / 1000).toFixed(2) + ' s'
+                      : Math.round(p75) + t('pages.Traffic.ms')}
+              </strong>
+              <div class={`traffic-rating traffic-rating--${rating}`}>
+                {{ empty: t('pages.Traffic.no_data'), good: t('pages.Traffic.good'), needs: t('pages.Traffic.needs_improvement'), poor: t('pages.Traffic.poor') }[rating]}
+              </div>
+              <small>
+                {n.toLocaleString()} {n === 1 ? t('pages.Traffic.sample') : t('pages.Traffic.samples')}
+              </small>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** How often pages were looked at, or with `speed` how fast they were. */
+export function Traffic({ siteId, days, speed }: { siteId: string; days: string; speed: boolean }) {
   const path = '/sites/' + encodeURIComponent(siteId) + '/metrics';
   const [page, filter] = useState('');
   const [data, set] = useState<Report>();
@@ -123,21 +160,17 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
       wait(false);
     }
   }
-  if (error)
-    return (
-      <p role="alert">
-        {t('pages.Traffic.unable_to_update_traffic_data')} <Button onClick={() => refresh((v) => v + 1)}>{t('pages.Traffic.retry')}</Button>
-      </p>
-    );
-  if (!data) return <p>{t('pages.Traffic.loading_traffic')}</p>;
+  if (error) return <LoadError retry={() => refresh((v) => v + 1)}>{t('pages.Traffic.unable_to_update_traffic_data')}</LoadError>;
+  if (!data) return <Skeleton label={t('pages.Traffic.loading_traffic')} />;
   const selected = data.pages.find(([id]) => id === page);
   const all = data.pages.reduce((sum, row) => sum + row[3], 0);
   const total = data.days.reduce((sum, [, count]) => sum + count, 0);
+  if (speed && data.enabled) return <Vitals vitals={data.vitals} />;
   return (
     <>
-      <article>
+      <section>
         <div class="traffic-head">
-          <h3>{t('pages.Traffic.page_views')}{page && ' · ' + (selected?.[1] || t('pages.Traffic.selected_page'))}</h3>
+          <h2>{t('pages.Traffic.page_views')}{page && ' · ' + (selected?.[1] || t('pages.Traffic.selected_page'))}</h2>
           {page && <Button onClick={() => filter('')}>{t('pages.Traffic.all_pages')}</Button>}
         </div>
         {data.enabled ? (
@@ -172,10 +205,10 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
           </details>
         )}
         <p role="status">{note}</p>
-      </article>
+      </section>
       {data.enabled && !page && all > 0 && (
-        <article>
-          <h3>{t('pages.Traffic.views_by_page')}</h3>
+        <section>
+          <h2>{t('pages.Traffic.views_by_page')}</h2>
           <p>{t('pages.Traffic.select_a_page_to_filter')}</p>
           <Table caption={t('pages.Traffic.page_traffic')}>
             <thead>
@@ -208,39 +241,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
               {t('pages.Traffic.unassigned_views_come_from_pages')}
             </p>
           )}
-        </article>
-      )}
-      {data.enabled && (
-        <article>
-          <h3>{t('pages.Traffic.core_web_vitals')}</h3>
-          <p>{t('pages.Traffic.75th_percentile_across_reported_page')}</p>
-          <div class="report-stats">
-            {vitalNames.map((key) => {
-              const { p75, n } = data.vitals[key];
-              const rating = rateVital(key, p75);
-              return (
-                <div key={key}>
-                  {key.toUpperCase()}
-                  <strong>
-                    {p75 === null
-                      ? '—'
-                      : key === 'cls'
-                        ? p75.toFixed(3)
-                        : key === 'lcp'
-                          ? (p75 / 1000).toFixed(2) + ' s'
-                          : Math.round(p75) + t('pages.Traffic.ms')}
-                  </strong>
-                  <div class={`traffic-rating traffic-rating--${rating}`}>
-                    {{ empty: t('pages.Traffic.no_data'), good: t('pages.Traffic.good'), needs: t('pages.Traffic.needs_improvement'), poor: t('pages.Traffic.poor') }[rating]}
-                  </div>
-                  <small>
-                    {n.toLocaleString()} {n === 1 ? t('pages.Traffic.sample') : t('pages.Traffic.samples')}
-                  </small>
-                </div>
-              );
-            })}
-          </div>
-        </article>
+        </section>
       )}
     </>
   );

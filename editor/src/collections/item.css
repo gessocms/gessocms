@@ -65,15 +65,21 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
   .item-main { max-width: none; padding-bottom: 0; }
   .item-side { padding: var(--space-6) 0 80px; border-top: 1px solid var(--line); border-left: 0; }
 }
-@media (max-width: 900px) { .item-head { margin-top: 0; } }
+/* Writing on a small screen has one bar: the way back, what is saved, and what can be done. */
+@media (max-width: 900px) {
+  body:has(.item-screen) :is(.dash-bar, .foot-bar) { display: none; }
+  html:has(.item-screen) { scroll-padding-top: 72px; }
+  .item-head { top: 0; margin-top: -16px; }
+  .item-main .rt--field .rt-top { top: 57px; }
+  .item-saves .save-panel { top: 62px; }
+}
 @media (max-width: 700px) {
-  .item-head { top: 58px; flex-wrap: wrap; gap: 4px var(--space-2); padding-block: 6px; }
-  .item-head .item-back { flex: 1; min-height: 36px; }
-  .item-actions { flex: 1 0 100%; }
-  .publish-split { margin-left: auto; }
-  .item-saves { margin: 0; }
-  .item-saves .save-panel { top: 156px; right: 14px; }
-  .item-place :is(a, span[aria-hidden]) { width: 36px; height: 36px; }
+  .item-head { gap: var(--space-2); }
+  .item-head .item-back { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -12px; }
+  .item-head .item-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .item-place { display: none; }
+  .item-saves { flex: 1; margin: 0; }
+  .item-saves .save-panel { right: 14px; }
   .item-main .rt--field .rt-top { position: static; }
   .item-main .rt--field .rt-text { min-height: 220px; padding: 14px 12px; }
 }

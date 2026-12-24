@@ -3,10 +3,14 @@ import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
+import { Skeleton } from '../ui/kit';
+import { LoadError, startAgain } from '../ui/loaded';
+import { useSearch } from '../ui/route';
+import { Screen } from '../ui/Screen';
 import { useUnsaved } from '../ui/unsaved';
 import { addressHint, loadAddresses, type Addresses } from './addresses';
 import { withApproval } from './approvals';
-import { Goal, PickLink, type Chosen } from './Goal';
+import { MenuLinks } from './MenuLinks';
 import { SiteHeader } from './SiteHeader';
 import type { Own } from '../look/names';
 import type { PickedImage } from '../media/api';
@@ -98,7 +102,10 @@ export function fontStatus(font: Webfont | null | undefined): string {
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
     [draft, setDraft] = useState<Data>(blank),
-    [error, setError] = useState(''),
+    [failed, fail] = useState(false),
+    [attempt, again] = useState(0),
+    /** The part of the editor for this screen did not come. */
+    [lost, lose] = useState(false),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
     [SharedParts, setSharedParts] = useState<typeof import('./SharedParts').SharedParts | null>(null),
@@ -116,6 +123,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
   const may = tab === 'Navigation' ? writer && can('publish') : writer && designer;
   const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
   useEffect(() => {
+    fail(false);
     fetch(api)
       .then((r) => {
         if (!r.ok) throw Error();
@@ -125,14 +133,19 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setReady(true);
         setDraft(withLook(d));
       })
-      .catch(() => setError(t('pages.Appearance.could_not_load_appearance_settings')));
-  }, [api]);
+      .catch(() => fail(true));
+  }, [api, attempt]);
+  // Somebody asked for one field of this screen.
+  const at = new URLSearchParams(useSearch()).get('at');
+  useEffect(() => {
+    if (ready && at) document.getElementById('menu-' + at)?.scrollIntoView({ block: 'start' });
+  }, [ready, at]);
   useEffect(() => {
     if (tab !== 'Components') return;
     const url = './sharedParts.js';
     (import.meta.env.DEV ? import('./SharedParts') : import(/* @vite-ignore */ url)).then(
       (m) => setSharedParts(() => m.SharedParts),
-      () => setError(t('pages.Appearance.could_not_load_the_shared')),
+      () => lose(true),
     );
   }, [tab]);
   useEffect(() => {
@@ -140,7 +153,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     const url = './look.js';
     (import.meta.env.DEV ? import('../look/Look') : import(/* @vite-ignore */ url)).then(
       (m) => setView(() => m.Look),
-      () => setError(t('pages.Appearance.could_not_load_the_colours')),
+      () => lose(true),
     );
   }, [tab]);
   useEffect(() => {
@@ -169,11 +182,6 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     setDirty(true);
     say('');
     errors.clear();
-  };
-  const add = (link: Chosen) => {
-    change({ ...draft, links: [...draft.links, { ...link, depth: 0 }] });
-    // The dialog gives the cursor back to the button first.
-    setTimeout(() => [...document.querySelectorAll<HTMLElement>('[aria-label="Link label"]')].at(-1)?.focus());
   };
   const path = '/sites/' + encodeURIComponent(siteId) + '/appearance';
   const save = () => {
@@ -241,7 +249,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           {t('pages.Appearance.choose_from_library')}
         </Button>
         {draft.favicon ? (
-          <Button variant="danger" onClick={() => change({ ...draft, favicon: null })}>
+          <Button onClick={() => change({ ...draft, favicon: null })}>
             {t('pages.Appearance.remove')}
           </Button>
         ) : null}
@@ -322,123 +330,42 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         />
       )}
   </>;
-  return <>
-    {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
-      setDraft(withLook(value));
-      openLook(null);
-      say(t('versions.history.look.restored'));
-    }} />}
-    <div class="appearance">
-      {error && <p role="alert">{error}</p>}
-      {tab === 'Themes' ? (
-        View && ready ? (
-          <View siteId={siteId} draft={draft} dirty={dirty} current={current} may={may && !busy} designer={designer} change={change} errors={errors}>{more()}</View>
-        ) : (
-          !error && <p role="status">{t('pages.look.loading')}</p>
-        )
-      ) : (
-      <fieldset disabled={!may || busy || !ready}>
-      {tab === 'Components' ? (
-        SharedParts ? (
-          <SharedParts siteId={siteId} writer={writer} draft={draft} change={change} />
-        ) : (
-          <p role="status">{t('pages.Appearance.loading_shared_parts')}</p>
-        )
-      ) : tab === 'Navigation' ? (
-        <section>
-          <h1>{t('pages.settingsTabs.navigation')}</h1>
-          <p>{t('pages.look.menuHint')}</p>
-          {ready && !draft.links.length && <p>{t('pages.look.empty')}</p>}
-          {draft.links.map((l, i) => {
-            const goal = destination(`links.${i}.href`, l.href);
-            return <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={may}
-              onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
-              onDragOver={e => e.preventDefault()}
-              onDrop={e => {
-                e.preventDefault();
-                const from = Number.parseInt(e.dataTransfer?.getData('application/x-gesso-link') || '',10);
-                if (!may || busy || !draft.links[from]) return;
-                const links = [...draft.links];
-                links.splice(i,0,...links.splice(from,1));
-                change({...draft,links});
-              }}>
-              <Input placeholder={t('pages.Appearance.label')} maxLength={60}
-                aria-label={t('pages.Appearance.link_label')}
-                value={l.label}
-                onInput={(e) => {
-                  const a = [...draft.links];
-                  a[i] = { ...l, label: e.currentTarget.value };
-                  change({ ...draft, links: a });
-                }}
-                {...errors.at(`links.${i}.label`)}
-              />
-              <Goal name={t('pages.Appearance.link_destination')} value={l.href} input={goal.props}
-                change={(href, label) => {
-                  const a = [...draft.links];
-                  a[i] = { ...l, href, label: l.label || label.slice(0, 60) };
-                  change({ ...draft, links: a });
-                }}
-              />
-              <Button
-                aria-label={t('pages.look.up')}
-                disabled={!i}
-                onClick={() => {
-                  const a = [...draft.links];
-                  [a[i - 1], a[i]] = [a[i], a[i - 1]];
-                  change({ ...draft, links: a });
-                }}
-              >
-                ↑
-              </Button>
-              <Button
-                aria-label={t('pages.look.down')}
-                disabled={i === draft.links.length - 1}
-                onClick={() => {
-                  const a = [...draft.links];
-                  [a[i + 1], a[i]] = [a[i], a[i + 1]];
-                  change({ ...draft, links: a });
-                }}
-              >
-                ↓
-              </Button>
-              <Button
-                disabled={!i} aria-pressed={!!l.depth}
-                onClick={() => {
-                  const a = [...draft.links];
-                  a[i] = { ...l, depth: l.depth ? 0 : 1 };
-                  change({ ...draft, links: a });
-                }}
-              >
-                {l.depth ? t('pages.look.notUnder') : t('pages.look.under')}
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => change({ ...draft, links: draft.links.filter((_, j) => j !== i) })}
-              >
-                {t('pages.look.remove')}
-              </Button>
-              {errors.note(`links.${i}.label`)}
-              {goal.note}
-            </div>;
-          })}
-          <PickLink disabled={draft.links.length >= 40}
-            choose={({ href, label }) => add({ href, label: label.slice(0, 60) })}
-            type={() => add({ href: '', label: '' })}
-          >
-            {t('pages.look.add')}
-          </PickLink>
-          {designer && <SiteHeader draft={draft} current={current} change={change} errors={errors}
-            goal={destination('header.href', draft.header?.button?.href ?? '')} />}
-        </section>
-      ) : null}
-      </fieldset>)}<div class="ap-save">
-        {errors.rest()}
-        <span role="status">{!ready ? error || t('pages.look.loading') : dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
-        {designer && <Button disabled={!ready || busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
-        {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
-          {busy ? t('pages.look.publishing') : t('pages.look.publish')}
-        </Button>}
-      </div>
-    </div>
-  </>;
+  const part = tab === 'Components' ? !!SharedParts : tab !== 'Themes' || !!View;
+  const locked = !may || busy;
+  return (
+    <Screen class="appearance" form={tab === 'Navigation'}
+      about={tab === 'Themes' ? t('look.Look.one_change_here_reaches_every') : tab === 'Components' ? t('pages.SharedParts.a_shared_part_stands_on') : t('pages.look.menuHint')}>
+      {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
+        setDraft(withLook(value));
+        openLook(null);
+        say(t('versions.history.look.restored'));
+      }} />}
+      {failed ? <LoadError retry={() => again((n) => n + 1)}>{t('pages.Appearance.could_not_load_appearance_settings')}</LoadError>
+        : lost ? <LoadError retry={startAgain}>{t('pages.frame.failed')}</LoadError>
+        : !ready || !part ? <Skeleton rows label={t('pages.look.loading')} />
+        : <>
+          {View && tab === 'Themes' && (
+            <View siteId={siteId} draft={draft} dirty={dirty} current={current} may={!locked} designer={designer} change={change} errors={errors}>{more()}</View>
+          )}
+          {SharedParts && tab === 'Components' && (
+            <fieldset disabled={locked}><SharedParts siteId={siteId} writer={writer} draft={draft} change={change} /></fieldset>
+          )}
+          {tab === 'Navigation' && (
+            <fieldset disabled={locked}>
+              <MenuLinks draft={draft} change={change} errors={errors} goal={destination} />
+              {designer && <SiteHeader draft={draft} current={current} change={change} errors={errors}
+                goal={destination('header.href', draft.header?.button?.href ?? '')} />}
+            </fieldset>
+          )}
+          <div class="ap-save">
+            {errors.rest()}
+            <span role="status">{dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
+            {designer && <Button disabled={busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
+            {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
+              {busy ? t('pages.look.publishing') : t('pages.look.publish')}
+            </Button>}
+          </div>
+        </>}
+    </Screen>
+  );
 }

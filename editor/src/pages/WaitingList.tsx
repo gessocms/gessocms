@@ -16,7 +16,7 @@ const markRead = (id: string) =>
 export function WaitingList({ rows, changed }: { rows: Waiting[]; changed: () => void }) {
   const read = (id: string) => void markRead(id).then(changed, () => {});
   return (
-    <ul class="rows">
+    <ul class="rows rows--waiting">
       {rows.map((row) => {
         const task = isTask(row.kind);
         const open = (event: MouseEvent) => {

@@ -91,6 +91,13 @@ describe('where an address belongs', () => {
     for (const tab of [...Object.keys(SETTINGS_TABS), 'Team', 'Marketplace', 'Plugins', 'Integrations', 'Import', 'Activity']) expect(at('?tab=' + tab)).toBe('settings');
   });
 
+  it('marks nothing while the kind of a post is not known', () => {
+    expect(at('?item=1')).toBe('');
+    expect(entryOf('?collection=posts', shown, sortOut([]))).toBe('posts');
+    expect(entryOf('?item=1', shown, sortOut([]), 'posts')).toBe('posts');
+    expect(entryOf('?collection=tags', shown, sortOut([]))).toBe('');
+  });
+
   it('has a place for every screen there is', () => {
     const own = ['Overview', 'Analytics', 'Pages', 'Media', 'More', 'Calendar', 'Forms', 'Account'];
     const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];

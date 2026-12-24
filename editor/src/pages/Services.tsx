@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { LoadError } from '../ui/loaded';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
@@ -76,14 +78,11 @@ export function Services({ siteId }: { siteId: string }) {
   }
   if (failed)
     return (
-      <p role="alert">
-        {t('pages.Services.unable_to_load_analytics_services')} <Button onClick={() => reload((v) => v + 1)}>{t('pages.Services.retry')}</Button>
-      </p>
+      <LoadError retry={() => reload((v) => v + 1)}>{t('pages.Services.unable_to_load_analytics_services')}</LoadError>
     );
-  if (!data) return <p>{t('pages.Services.loading_analytics_services')}</p>;
+  if (!data) return <Skeleton label={t('pages.Services.loading_analytics_services')} />;
   return (
     <form class="appearance" onSubmit={save}>
-      <h1>{t('pages.Services.analytics_services')}</h1>
       <p>
         {t('pages.Services.choose_a_service_and_paste')}
       </p>

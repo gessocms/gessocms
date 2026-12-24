@@ -1,0 +1,29 @@
+.analytics section { padding-bottom: var(--space-8); }
+.workspace .analytics h2 { font-size: var(--text-lead); }
+.dashboard main .analytics p { margin: 0 0 var(--space-4); font-size: var(--text-body); }
+.analytics pre { margin: 0 0 var(--space-4); padding: var(--space-4); border-radius: var(--radius-control); background: var(--wash); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-caption); }
+.analytics summary { padding: 10px 0; font-weight: var(--medium); cursor: pointer; }
+.analytics-others { border-top: 1px solid var(--line); }
+/* One card with three numbers, side by side on a phone too. */
+.report-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.report-stats > div { padding: var(--space-4) var(--space-6); overflow-wrap: anywhere; }
+.report-stats > div + div { border-left: 1px solid var(--line); }
+.report-stats strong { display: block; font-size: var(--text-title); font-weight: var(--medium); font-variant-numeric: tabular-nums; }
+.report-stats small { color: var(--muted); }
+.view-count { display: block; font-size: var(--text-title); font-weight: var(--medium); }
+.traffic-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.workspace .traffic-head h2 { margin: 0; }
+.traffic-chart { margin: var(--space-4) 0; color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.traffic-chart-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); }
+.traffic-chart-axis, .traffic-chart-dates { display: flex; justify-content: space-between; }
+.traffic-chart-axis { flex-direction: column; text-align: right; }
+.traffic-chart-dates { grid-column: 2; }
+.traffic-chart-bars { display: flex; gap: clamp(1px, .25vw, 4px); height: clamp(90px, 22vw, 155px); border-block: 1px solid var(--line); background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.traffic-chart-bars span { display: flex; align-items: end; flex: 1; min-width: 0; }
+.traffic-chart-bars i { width: 100%; border-radius: 3px 3px 0 0; background: var(--muted); }
+.traffic-chart-bars span:hover i { background: var(--ink); }
+.traffic-rating { display: table; margin: var(--space-2) 0 var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-sm); background: var(--wash); color: var(--muted); font-weight: var(--medium); }
+.traffic-rating--good { background: var(--good-wash); color: var(--good); }
+.traffic-rating--needs { background: var(--warn-wash); color: var(--warn); }
+.traffic-rating--poor { background: var(--bad-wash); color: var(--bad); }
+@media (max-width: 600px) { .report-stats > div { padding: var(--space-3); font-size: var(--text-caption); } }

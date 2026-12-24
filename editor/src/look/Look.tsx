@@ -13,6 +13,7 @@ import { idFor, withOne, type Family, type Group, type Named, type Names, type O
 import { tryLook } from './shown';
 import { StyleEditor } from './StyleEditor';
 import './look.css';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 type View = 'colours' | 'sizes' | 'text' | 'buttons' | 'more';
@@ -89,8 +90,6 @@ export function Look({ siteId, draft, dirty, current, may, designer, change, err
   });
   return (
     <section class="look">
-      <h1>{t('look.Look.colours_and_fonts')}</h1>
-      <p>{t('look.Look.one_change_here_reaches_every')}</p>
       <PageOverrides
         siteId={siteId}
         theme={draft.theme}
@@ -117,7 +116,7 @@ export function Look({ siteId, draft, dirty, current, may, designer, change, err
               {view === 'more' && children}
             </fieldset>
           </TabList>
-          {tried.problem && <p class="look-problem" role="alert">{tried.problem}</p>}
+          {tried.problem && <Problem>{tried.problem}</Problem>}
         </div>
         <LookPreview page={page} choose={choose} canvas={tried.canvas} tries={designer} changed={dirty} />
       </div>

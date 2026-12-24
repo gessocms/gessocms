@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Skeleton } from '../ui/kit';
+import { Button } from '../ui/controls';
+import { Empty, Skeleton } from '../ui/kit';
+import { LoadError } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { follow, useSearch } from '../ui/route';
 import { readable } from '../ui/time';
 import { activityLine, editorHref as href } from './activity';
@@ -29,12 +32,14 @@ function Rows({ page }: { page: string }) {
   const [next, setNext] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [failed, fail] = useState(false);
+  const [attempt, again] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
     if (page) params.set('page', page);
     if (before) params.set('before', before);
     setBusy(true);
+    fail(false);
     void read<{events: Change[]; next: number | null}>('dashboard/activity?' + params, controller.signal).then(data => {
       if (controller.signal.aborted) return;
       setRows(old => old.concat(data.events));
@@ -42,10 +47,9 @@ function Rows({ page }: { page: string }) {
       setBusy(false);
     }).catch(() => { if (!controller.signal.aborted) fail(true); });
     return () => controller.abort();
-  }, [before, page]);
-  return <section class="timeline">
-    {page && <a class="g-button g-button--ghost" href={tabUrl('Activity')} onClick={follow}>{t('pages.Library.all_activity')}</a>}
-    <h1 class="screen-title">{page && rows[0] ? `${t('pages.Library.history')}: ${rows[0].title}` : t('pages.Library.activity')}</h1>
+  }, [before, page, attempt]);
+  return <Screen class="timeline" title={page ? t('pages.Library.history') + (rows[0] ? `: ${rows[0].title}` : '') : undefined}
+    back={page ? { label: t('pages.Library.all_activity'), href: tabUrl('Activity'), onClick: follow } : undefined}>
     {rows.map(row => {
       const { who, what } = activityLine(row.action, row.actor, row.kind);
       return <div key={row.id} class="event-row">
@@ -54,8 +58,8 @@ function Rows({ page }: { page: string }) {
         <time>{readable(row.at)}</time>
       </div>;
     })}
-    {!rows.length && !busy && <p>{t('pages.Library.no_page_activity_yet')}</p>}
-    {failed ? <p role="alert">{t('pages.Library.couldnt_load_history')} <a href="">{t('pages.Library.reload')}</a></p> : busy ? <Skeleton label={t('pages.Library.loading_history')} /> :
-      next !== null && <button class="quiet" onClick={() => setBefore(String(next))}>{t('pages.Library.older_activity')}</button>}
-  </section>;
+    {!rows.length && !busy && <Empty title={t('pages.Library.no_page_activity_yet')} />}
+    {failed ? <LoadError retry={() => again((n) => n + 1)}>{t('pages.Library.couldnt_load_history')}</LoadError> : busy ? <Skeleton rows label={t('pages.Library.loading_history')} /> :
+      next !== null && <Button onClick={() => setBefore(String(next))}>{t('pages.Library.older_activity')}</Button>}
+  </Screen>;
 }

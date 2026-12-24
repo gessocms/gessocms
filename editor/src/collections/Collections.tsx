@@ -1,5 +1,7 @@
 import { useEffect } from 'preact/hooks';
-import { useScreen } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { LoadError, startAgain, useScreen } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { useSearch } from '../ui/route';
 import { Home } from './Home';
 import type { Collection } from './model';
@@ -21,12 +23,10 @@ const loadSchema = (): Promise<typeof import('./Schema')> => {
 };
 
 function Waiting({ failed }: { failed: boolean }) {
-  return failed ? (
-    <p role="alert">
-      {t('collections.Collections.couldnt_open_this_screen')} <a href="">{t('collections.Collections.reload')}</a>
-    </p>
-  ) : (
-    <p role="status">{t('collections.Collections.opening')}</p>
+  return (
+    <Screen>
+      {failed ? <LoadError retry={startAgain}>{t('collections.Collections.couldnt_open_this_screen')}</LoadError> : <Skeleton rows label={t('collections.Collections.opening')} />}
+    </Screen>
   );
 }
 

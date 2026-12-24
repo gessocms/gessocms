@@ -95,7 +95,7 @@ describe('review requests', () => {
       { kind: 'email', label: 'Email', required: false },
     ];
     expect(shown(fields, 'fields')).toBe('Date (Short answer; required)\nRoom (Dropdown; Blue, Red)\nEmail (Email)');
-    expect(shown(Date.UTC(2026, 5, 15), 'publishedAt')).toContain('2026');
+    expect(shown(Date.UTC(2020, 5, 15), 'publishedAt')).toContain('2020');
     expect(['', 'open', 'data.summary', 'theme.paper'].map(rowName)).toEqual([
       'Everything', 'Accepts responses', 'summary', 'theme.paper',
     ]);

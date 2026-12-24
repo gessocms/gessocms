@@ -34,7 +34,7 @@ export function Views({ collection, views, reload, active, query, columns, open,
   const worth = isNarrowed(query) || !!query.sort || !!query.state;
   return (
     <>
-      <Menu label={<><Icon path={VIEWS} /> {view ? <span>{view.name}{changed && ' *'}</span> : <span class="wide-only">{t('collections.Views.views')}</span>}</>} aria-label={view ? t('collections.Views.view', { name: view.name }) : t('collections.Views.views')}>
+      <Menu label={<><Icon path={VIEWS} /> {view ? <span>{view.name}{changed && ' *'}</span> : <span>{t('collections.Views.views')}</span>}</>} aria-label={view ? t('collections.Views.view', { name: view.name }) : t('collections.Views.views')}>
         {views.length ? <p class="menu-title">{t('collections.Views.views')}</p> : <p class="menu-title">{t('collections.Views.keep_a_search_with_its')}</p>}
         {views.map((v) => (
           <button type="button" key={v.id} aria-current={v.id === active || undefined} onClick={() => open(v)}>

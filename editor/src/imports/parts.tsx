@@ -4,6 +4,7 @@ import { messageOf } from '../api/request';
 import { Button, Dialog } from '../ui/controls';
 import { deleteJob, type Comments, type JobRow, type Lost, type Menu, type Note, type Place } from './api';
 import { count, linkTo, lostBecause, nameOf, stateOf, toneOf } from './logic';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 export const State = ({ job }: { job: Pick<JobRow, 'state' | 'is_undo'> }) =>
@@ -43,7 +44,7 @@ export function Discard({ job, made, gone, close }: { job: JobRow; made?: string
     <p>{isNew ? t('imports.parts.nothing_was_imported_from_it')
       : job.state === 'undone' ? t('imports.parts.what_it_made_is_gone')
         : t('imports.parts.what_it_made_stays_on', { value: made ? ` (${made})` : '' })}</p>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </Ask>;
 }
 

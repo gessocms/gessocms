@@ -9,7 +9,7 @@ import { LoadError, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
-import { factName, home, placeUrl, stillMadeUp, toFill, type Left, type Sample, type StartState } from './startLogic';
+import { factName, home, placeUrl, stillMadeUp, taskOf, toFill, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
 import './start.css';
 import { t } from '../words';
@@ -49,7 +49,8 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const chosen = start.pages.filter((page) => picked[page.id] ?? !left(page.left).length);
   const missing = start.pages.filter((page) => !chosen.includes(page));
   const front = home(start.pages);
-  const dead = missing.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(({ title, slug }) => title || slug);
+  const nameOf = (page: StartPage) => (page === front ? t('pages.start.home') : page.title || page.slug);
+  const dead = missing.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(nameOf);
 
   async function fill() {
     const next = await request<StartState>(base + '/facts', { method: 'POST', body: { facts: typed.map(({ at: _, ...fact }) => fact) } });
@@ -128,14 +129,14 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
               return (
                 <li key={page.id}>
                   <label>
-                    <input type="checkbox" aria-label={page.title || page.slug} aria-describedby={`start-${page.id}`} checked={chosen.includes(page)} disabled={busy}
+                    <input type="checkbox" aria-label={nameOf(page)} aria-describedby={`start-${page.id}`} checked={chosen.includes(page)} disabled={busy}
                       onChange={(e) => pick({ ...picked, [page.id]: e.currentTarget.checked })} />
                     <span>
-                      <strong>{page.title || page.slug}</strong>
+                      <strong>{nameOf(page)}</strong>
                       <small id={`start-${page.id}`}>{rest.length ? t('pages.start.still', { list: stillMadeUp(rest) }) : t('pages.start.ready')}</small>
                     </span>
                   </label>
-                  {rest.length > 0 && can('edit') && <a href={place} aria-label={`${t('pages.start.open_place')}: ${page.title}`}>{t('pages.start.open_place')}</a>}
+                  {rest.length > 0 && can('edit') && <a href={place} aria-label={`${taskOf(rest)}: ${nameOf(page)}`}>{taskOf(rest)}</a>}
                 </li>
               );
             })}
@@ -146,13 +147,13 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
           {errors.rest()}
           <div class="start-go">
             <Button variant="primary" disabled={busy || !chosen.length} onClick={() => void publish()}>
-              {busy ? t('pages.start.busy') : t('pages.start.publish', { count: chosen.length || 1 })}
+              {busy ? t('pages.start.busy') : chosen.length ? t('pages.start.publish', { count: chosen.length }) : t('pages.start.choose')}
             </Button>
             <p>
-              {!chosen.length ? t('pages.start.choose')
+              {!chosen.length ? ''
                 : front && missing.includes(front) ? t('pages.start.no_home')
                 : dead.length ? t('pages.start.dead', { list: new Intl.ListFormat('en').format(dead) })
-                : missing.length === 1 ? t('pages.start.later_one', { title: missing[0].title })
+                : missing.length === 1 ? t('pages.start.later_one', { title: nameOf(missing[0]) })
                 : missing.length ? t('pages.start.later') : ''}
             </p>
           </div>

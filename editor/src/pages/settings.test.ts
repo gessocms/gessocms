@@ -52,7 +52,7 @@ describe('audit log', () => {
     expect(text('page.update', 'title, slug')).toBe('Changed: title, address');
     expect(text('page.update', 'address from "/a" to "/b"')).toBe('Address from "/a" to "/b"');
     expect(text('approval.bypass', 'page.publish: typo')).toBe('Page published: typo');
-    expect(text('page.schedule', '2026-03-01T09:30:00Z')).toContain('2026');
+    expect(text('page.schedule', '2020-03-01T09:30:00Z')).toContain('2020');
     expect(text('page.schedule', '2026-03-01T09:30:00Z')).not.toContain('T09');
     expect(text('media.upload', 'image/png 1067B 0 variants')).toBe('PNG, 1 KB');
     expect(text('invite_created', 'editor')).toBe('Editor');
@@ -61,8 +61,8 @@ describe('audit log', () => {
   });
 
   it('says how many saves one row stands for', () => {
-    const since = new Date(2026, 2, 1, 9, 30).getTime();
-    expect(detailText({ event: 'change_keep', detail: null, edits: 12, since })).toMatch(/^12 saves since .*2026/);
+    const since = new Date(2020, 2, 1, 9, 30).getTime();
+    expect(detailText({ event: 'change_keep', detail: null, edits: 12, since })).toMatch(/^12 saves since .*2020/);
     expect(detailText({ event: 'change_keep', detail: null, edits: 1, since: null })).toBe('');
   });
 });

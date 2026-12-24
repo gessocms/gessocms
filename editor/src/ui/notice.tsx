@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button } from './controls';
+import { Button, Close } from './controls';
 import './notice.css';
 import { t } from '../words';
 
@@ -72,9 +72,7 @@ export function Notices() {
               {notice.action.label}
             </Button>
           )}
-          <Button variant="ghost" aria-label={t('ui.notice.dismiss')} onClick={close}>
-            ×
-          </Button>
+          <Close label={t('ui.notice.dismiss')} onClick={close} />
         </div>
       )}
     </div>

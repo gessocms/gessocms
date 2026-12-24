@@ -7,6 +7,18 @@ export const shortDay = (at: number | string, now = Date.now()): string => {
   return (day.getFullYear() === new Date(now).getFullYear() ? recent : old).format(day);
 };
 
-/** A moment the way every screen shows one, like Mar 20, 2027, 9:00 AM. */
-export const readable = (at: number | Date): string =>
-  new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const utcDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+/** A day that is counted in days since 1970, like Mar 20. */
+export const dayOf = (day: number): string => utcDay.format(day * 864e5);
+
+/** How every screen writes a moment. The year is there when it is not this one. */
+export const momentIn = (timeZone?: string) => {
+  const time = { hour: 'numeric', minute: '2-digit', timeZone } as const;
+  const [thisYear, other] = [{ month: 'short', day: 'numeric', ...time } as const, { year: 'numeric', month: 'short', day: 'numeric', ...time } as const]
+    .map((options) => new Intl.DateTimeFormat(undefined, options));
+  return (at: number | Date, now = Date.now()): string =>
+    (new Date(at).getFullYear() === new Date(now).getFullYear() ? thisYear : other).format(at);
+};
+
+/** A moment, like Mar 20, 9:00 AM. */
+export const readable = momentIn();

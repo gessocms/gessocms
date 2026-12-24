@@ -10,6 +10,7 @@ import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import './dashboard.css';
+import { LoadError, startAgain } from '../ui/loaded';
 import { t } from '../words';
 
 /** The files in `templates/`, in the order people choose from. */
@@ -192,7 +193,7 @@ export function Dashboard() {
           {firstSite && <PageActions dashboard />}
         </header>
         <main>
-          {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>
+          {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.couldnt_open_the_dashboard')}</LoadError>
             : firstSite ? <FirstSite /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
         </main>
       </>}

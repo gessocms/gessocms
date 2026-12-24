@@ -12,6 +12,7 @@ import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
 import { checksFor, fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
 import { count, linkTo, listOf, oldAddress } from './logic';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 function Row({ title, children, action }: { title: string; children: ComponentChildren; action?: ComponentChildren }) {
@@ -124,7 +125,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   if (!steps.length) return null;
   return <section class="settings-section" aria-labelledby="import-next">
     <h2 id="import-next">{t('imports.NextSteps.what_to_do_next')}</h2>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     <ol class="import-next">{steps}</ol>
     {asking && <Together {...asking} close={() => ask(undefined)} publish={(what) => {
       ask(undefined);

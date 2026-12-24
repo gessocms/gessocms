@@ -23,6 +23,7 @@ import { slugify } from '../slug';
 
 import { signOut } from './signOut';
 import { showPage } from '../nav';
+import { Button, Close } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
@@ -44,7 +45,9 @@ const MODES = {
   build: { name: t('pages.design.modes.build.name'), hint: t('pages.design.modes.build.hint') },
   ai: { name: t('pages.design.modes.ai.name'), hint: t('pages.design.modes.ai.hint') },
 };
-const LAYOUTS: Record<string, string> = { blank: 'blank', article: 'article', landing: 'landing' };
+const LAYOUTS: Record<string, string> = { blank: t('pages.entry.layout_blank'), article: t('pages.entry.layout_article'), landing: t('pages.entry.layout_landing') };
+/** What each of them begins with, as a small drawing. */
+const DRAWN: Record<string, string[]> = { blank: [], article: ['title', 'line', t('pages.entry.line_two'), t('pages.entry.line_three'), 'short'], landing: ['title', 'short', 'button', 'picture'] };
 
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
@@ -547,12 +550,10 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
       }}>
         <header>
           <h2>{t('pages.entry.new_page')}</h2>
-          <button type="button" class="icon-btn" aria-label={t('pages.entry.close_new_page')} disabled={busy} onClick={dismiss}>
-            ×
-          </button>
+          <Close label={t('pages.entry.close_new_page')} disabled={busy} onClick={dismiss} />
         </header>
         <form class="page-form" onSubmit={submit}>
-          <label class="field">
+          <label>
             {t('pages.entry.title')}
             <input
               aria-label={t('pages.entry.page_title')}
@@ -562,7 +563,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             />
           </label>
           {errors.note('title')}
-          <label class="field">
+          <label>
             {t('pages.entry.page_path')}
             <input
               aria-label={t('pages.entry.page_slug')}
@@ -576,19 +577,20 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             />
           </label>
           {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
-            {slugProblem ?? (spelled ? t('pages.entry.made_from_the_title') : shown ? '/' + shown : t('pages.entry.homepage'))}
+            {slugProblem ?? (spelled ? t('pages.entry.made_from_the_title') : shown ? '/' + shown : title.trim() ? t('pages.entry.homepage') : t('pages.entry.follows_the_title'))}
           </small>}
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
               <input type="radio" name="layout" checked={layout === value} onChange={() => setLayout(value)} />
+              <span class="layout-drawing" aria-hidden="true">{DRAWN[value].map(part => <i key={part} class={part} />)}</span>
               <span>{LAYOUTS[value]}</span>
             </label>)}
           </fieldset>
           {errors.rest()}
-          <button type="submit" class="publish" disabled={busy}>
-            {busy ? t('pages.entry.creating') : t('pages.entry.create')}
-          </button>
+          <div class="confirm-actions">
+            <Button type="submit" variant="primary" disabled={busy}>{busy ? t('pages.entry.creating') : t('pages.entry.create')}</Button>
+          </div>
         </form>
     </dialog>
   );

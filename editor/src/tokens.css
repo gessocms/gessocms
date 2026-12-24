@@ -1,6 +1,6 @@
 :root {
   --sans: 'Geist Variable', 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'SFMono-Regular', 'IBM Plex Mono', Consolas, monospace;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
   --regular: 400;
   --medium: 500;
   --heading: 550;

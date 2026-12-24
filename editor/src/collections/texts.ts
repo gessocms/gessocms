@@ -52,7 +52,7 @@ export function hitCommand(hit: Hit): Command {
     collection: hit.collectionId, note: [...(kind === 'item' ? [] : [KIND[kind]]), ...state].join(' · '),
     around: hit.inTitle ? undefined : [hit.before, hit.found, hit.after],
     ...(kind === 'item' ? { url: itemUrl(id) + (at ? '&field=' + encodeURIComponent(at) : '') }
-    : kind === 'menu' ? { url: tabUrl('Navigation') }
+    : kind === 'menu' ? { url: tabUrl('Navigation') + (id === 'footer' ? '&at=footer' : id === 'button' ? '&at=header' : '') }
     : kind === 'media' ? { url: tabUrl('Media') + '&file=' + encodeURIComponent(id) }
     : { page: id, url: '?' + params }),
   };

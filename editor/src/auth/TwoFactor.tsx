@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
@@ -132,7 +133,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
         setError('');
       } catch { setError(t('auth.TwoFactor.select_and_copy_the_codes')); }
     }}>{copied ? t('auth.TwoFactor.copied') : t('auth.TwoFactor.copy_codes')}</button>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     {errors.rest()}
     <button type="button" class="secondary" disabled={busy} onClick={() => void run(async () => {
       if (done) return done();

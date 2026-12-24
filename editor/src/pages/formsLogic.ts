@@ -100,3 +100,15 @@ export function fieldPayload(field: Field): Field {
   if (field.kind === 'select') payload.options = field.options ?? [];
   return payload;
 }
+
+/** A message in one line: who sent it, what it says, and the address for an answer. */
+export function summaryOf(fields: Field[], answers: string[]): { who: string; text: string; mail: string } {
+  const of = (kind: Field['kind']) => fields.findIndex((field, i) => field.kind === kind && !!answers[i]?.trim());
+  const mail = of('email');
+  const named = fields.findIndex((field, i) => field.kind === 'text' && /name/i.test(field.label) && !!answers[i]?.trim());
+  const first = answers.findIndex((answer, i) => !!answer.trim() && fields[i]?.kind !== 'textarea');
+  const who = [named, mail, first].find((i) => i >= 0) ?? answers.findIndex((answer) => !!answer.trim());
+  const long = of('textarea');
+  const rest = long >= 0 && long !== who ? answers[long] : answers.filter((answer, i) => i !== who && !!answer.trim()).join(' · ');
+  return { who: answers[who] ?? '–', text: rest.replace(/\s+/g, ' ').trim(), mail: mail < 0 ? '' : answers[mail].trim() };
+}

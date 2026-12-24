@@ -6,11 +6,11 @@ const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.t
   query: '?raw', import: 'default', eager: true,
 });
 /** Parts of other screens, which keep their input and ask. */
-const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
+const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/MenuLinks.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
   '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
-  '../pages/Live.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx',
+  '../pages/Live.tsx', '../pages/Messages.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx',
 ];
 
 it('has a warning for unsaved input on every screen with a form', () => {

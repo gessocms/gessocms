@@ -10,8 +10,9 @@ import { can } from '../state/role';
 import type { Standing } from '../state/types';
 import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
-import { LoadError, useLoaded, useScreen } from '../ui/loaded';
+import { LoadError, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { follow, go } from '../ui/route';
+import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import type { DeskState } from './desk';
 import type { Site } from './liveApi';
@@ -41,12 +42,6 @@ interface Views {
 
 /** As many as the server sends before somebody asks for all. */
 const FEW = 6;
-
-function greeting(name: string): string {
-  const hour = new Date().getHours();
-  const hello = hour < 12 ? t('pages.home.morning') : hour < 18 ? t('pages.home.afternoon') : t('pages.home.evening');
-  return name ? t('pages.home.hello', { hello, name }) : hello;
-}
 
 /** What it is, in the words of the site: Page, or the name of one post. */
 function kindOf(work: Work, collections: Collection[]): string {
@@ -99,7 +94,7 @@ function Next({ rows, collections }: { rows: Work[]; collections: Collection[] }
     <section aria-labelledby="home-next">
       <header>
         <h2 id="home-next">{t('pages.home.next')}</h2>
-        <a href={tabUrl('Calendar')} onClick={follow}>{t('pages.home.calendar')}</a>
+        <a class="g-button g-button--ghost" href={tabUrl('Calendar')} onClick={follow}>{t('pages.home.calendar')}</a>
       </header>
       {rows.length ? (
         <ul class="rows">
@@ -130,7 +125,7 @@ function Online({ siteId, url, changed }: { siteId: string; url: string | null; 
     const url = './start.js';
     return import.meta.env.DEV ? import('./Start') : import(/* @vite-ignore */ url);
   });
-  if (failed) return <p role="alert">{t('pages.start.failed')} <a href="">{t('pages.home.reload')}</a></p>;
+  if (failed) return <LoadError retry={startAgain}>{t('pages.start.failed')}</LoadError>;
   return screen ? <screen.Start siteId={siteId} url={url} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
 }
 
@@ -140,13 +135,12 @@ function Asked({ id, decided }: { id: string; decided: () => void }) {
     const url = './requests.js';
     return import.meta.env.DEV ? import('./Requests') : import(/* @vite-ignore */ url);
   });
-  if (failed) return <p role="alert">{t('pages.home.failed')} <a href="">{t('pages.home.reload')}</a></p>;
+  if (failed) return <LoadError retry={startAgain}>{t('pages.home.failed')}</LoadError>;
   return screen ? <screen.RequestDialog id={id} close={() => go(tabUrl('Overview'))} decided={decided} /> : null;
 }
 
-export function Home({ siteId, name, main, collections, state, asked, newPage }: {
+export function Home({ siteId, main, collections, state, asked, newPage }: {
   siteId: string;
-  name: string;
   /** The collection that "New post" is for. */
   main?: Collection;
   collections: Collection[];
@@ -177,35 +171,24 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
   useEffect(() => {
     if (desk && !desk.url && can('publish')) start(true);
   }, [desk]);
+  const noAddress = !!site && !!desk?.url && site.effectiveUrl === null;
   return (
-    <section class="home">
-      <header class="home-head">
-        <div>
-          <h1>{greeting(name)}</h1>
-          <p>{desk ? `${desk.url ? t('pages.home.online') : t('pages.home.offline')} ${waits ? t('pages.home.waits', { count: waits }) : ''}` : ' '}</p>
-        </div>
-        {writer && (
-          <div class="home-new">
-            <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
-            {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
-          </div>
-        )}
-      </header>
+    <Screen class="home" about={desk ? `${desk.url ? t('pages.home.online') : t('pages.home.offline')} ${waits ? t('pages.home.waits', { count: waits }) : ''}` : ' '}
+      actions={writer && <>
+        <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
+        {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
+      </>}>
       {asked && <Asked key={asked} id={asked} decided={reload} />}
-      {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}
-      {Offer && (desk?.url || !starting) && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
-      {site && desk?.url && site.effectiveUrl === null && (
-        <p class="home-hint">{t('pages.home.no_address')} <a href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a></p>
-      )}
       {failed && !desk && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
       {waits > 0 && (
         <section aria-labelledby="home-waiting">
           <header><h2 id="home-waiting">{t('pages.waiting.title')}</h2></header>
-          <div class="home-card"><WaitingList rows={desk!.waiting} changed={reload} /></div>
+          <WaitingList rows={desk!.waiting} changed={reload} />
         </section>
       )}
+      {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
-        : !data.value ? <Skeleton label={t('pages.home.loading')} lines={5} />
+        : !data.value ? <Skeleton rows label={t('pages.home.loading')} />
         : (
           <div class="home-columns">
             {writer && <Drafts siteId={siteId} first={data.value.drafts} collections={collections} />}
@@ -213,6 +196,16 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
           </div>
         )}
       <Statistics siteId={siteId} />
-    </section>
+      {desk?.url && (Offer || noAddress) && (
+        <section class="home-asks" aria-labelledby="home-asks">
+          <h2 id="home-asks">{t('pages.home.asks')}</h2>
+          {noAddress && <div class="home-ask">
+            <p>{t('pages.home.no_address')}</p>
+            <a class="g-button" href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a>
+          </div>}
+          {Offer && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
+        </section>
+      )}
+    </Screen>
   );
 }

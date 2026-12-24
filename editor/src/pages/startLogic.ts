@@ -70,3 +70,14 @@ export function placeUrl(left?: Left): string {
   const block = left.nodeId ? `&block=${encodeURIComponent(left.nodeId)}` : '';
   return `?page=${encodeURIComponent(left.pageId)}${block}`;
 }
+
+/** The next thing to do about a page with made-up texts, by the first of them. */
+export function taskOf([first]: Left[]): string {
+  switch (first?.what) {
+    case 'price': return t('pages.start.do_prices');
+    case 'claim': return t('pages.start.do_claims');
+    case 'text': return t('pages.start.do_texts');
+    case 'link': return t('pages.start.do_links');
+    default: return t('pages.start.do_details');
+  }
+}

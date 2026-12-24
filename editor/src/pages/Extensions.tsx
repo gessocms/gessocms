@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Button } from '../ui/controls';
+import { Button, Input } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { LoadError, Problem } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
 import { differs, mayLeave, useUnsaved } from '../ui/unsaved';
 import { withApproval, type Send } from './approvals';
@@ -11,7 +14,6 @@ import {
   type FieldError,
 } from './extensionsApi';
 import {
-  CATEGORIES,
   TABS,
   configValue,
   official,
@@ -221,13 +223,11 @@ export function Extensions({
   tab,
   siteId,
   writer,
-  titled = true,
   api,
 }: {
   tab: string;
   siteId: string;
   writer: boolean;
-  titled?: boolean;
   api?: ExtensionsApi;
 }) {
   const outside = tab === 'Integrations';
@@ -239,7 +239,8 @@ export function Extensions({
     if (action.type !== 'query' && !mayLeave()) return;
     setState((s) => reduce(s, action));
   };
-  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState(false);
+  const [attempt, load] = useState(0);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [probe, setProbe] = useState('');
@@ -250,18 +251,19 @@ export function Extensions({
 
   useEffect(() => {
     let live = true;
+    setLoadErr(false);
     client
       .list(siteId)
       .then((c) => {
         if (live) setCatalog(c);
       })
-      .catch((e) => {
-        if (live) setLoadErr(err(e)?.message ?? t('pages.Extensions.couldnt_load_extensions'));
+      .catch(() => {
+        if (live) setLoadErr(true);
       });
     return () => {
       live = false;
     };
-  }, [client, siteId]);
+  }, [client, siteId, attempt]);
 
   const items = catalog?.extensions ?? [];
   const shown = useMemo(() => visible(items, state), [items, state]);
@@ -296,48 +298,20 @@ export function Extensions({
     }
   }
 
-  return (
+  const view = (
     <section class="extension-view">
-      {titled && <h1>{tabLabel(tab)}</h1>}
-      {!outside && <p>{t('pages.Extensions.first_party_add_ons_for')}</p>}
-      {!outside && <div class="analysis-tabs" role="tablist" aria-label={tabLabel('Marketplace')}>
-        {TABS.map((t) => (
-          <Button
-            key={t.id}
-            variant={state.tab === t.id ? 'primary' : undefined}
-            role="tab"
-            aria-selected={state.tab === t.id}
-            onClick={() => dispatch({ type: 'tab', tab: t.id })}
-          >
-            {t.label}
-          </Button>
-        ))}
-        <input
-          class="g-input"
-          type="search"
-          placeholder={t('pages.Extensions.search')}
-          value={state.query}
-          aria-label={t('pages.Extensions.search_extensions')}
-          onInput={(e) => dispatch({ type: 'query', query: (e.target as HTMLInputElement).value })}
-        />
-      </div>}
-      {state.tab === 'discover' && (
-        <div class="catalog-filter" role="group" aria-label={t('pages.Extensions.category')}>
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={state.category === c.id}
-              onClick={() => dispatch({ type: 'category', category: c.id })}
-            >
-              {c.label}
-            </button>
+      {!outside && <div class="ext-tools">
+        <div class="view-toggle" role="group" aria-label={tabLabel('Marketplace')}>
+          {TABS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={state.tab === id} onClick={() => dispatch({ type: 'tab', tab: id })}>{label}</button>
           ))}
         </div>
-      )}
-      {loadErr && <p role="alert">{loadErr}</p>}
-      {actionErr && <p role="alert">{actionErr}</p>}
-      {!loadErr && !catalog && <p>{t('pages.Extensions.loading')}</p>}
+        <Input type="search" placeholder={t('pages.Extensions.search')} value={state.query} aria-label={t('pages.Extensions.search_extensions')}
+          onInput={(e) => dispatch({ type: 'query', query: e.currentTarget.value })} />
+      </div>}
+      {loadErr && <LoadError retry={() => load((n) => n + 1)}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError>}
+      {actionErr && <Problem>{actionErr}</Problem>}
+      {!loadErr && !catalog && <Skeleton label={t('pages.Extensions.loading')} />}
       {catalog && state.tab !== 'integrations' && shown.length === 0 && (
         <p>{state.tab === 'installed' ? t('pages.Extensions.nothing_installed_yet') : t('pages.Extensions.no_extensions_match')}</p>
       )}
@@ -355,7 +329,6 @@ export function Extensions({
                 </Button>
               ) : (
                 <Button
-                  variant="primary"
                   disabled={!can || busy === item.id}
                   onClick={() =>
                     run(item.id, () => change((extra) => client.install(siteId, item.id, extra)))
@@ -417,7 +390,6 @@ export function Extensions({
       )}
       {catalog && state.tab === 'integrations' && (
         <>
-          <h2>{t('pages.Extensions.content_api')}</h2>
           <p>{t('pages.Extensions.connect_apps_to_published_content')}</p>
           {catalog.integrations.map((row) => (
             <article key={row.id}>
@@ -459,4 +431,5 @@ export function Extensions({
       )}
     </section>
   );
+  return outside ? <Screen form>{view}</Screen> : view;
 }

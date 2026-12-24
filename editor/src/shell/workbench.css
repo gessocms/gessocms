@@ -119,10 +119,14 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
 .layout-options input { position: absolute; right: 4px; top: 4px; accent-color: var(--ink); }
-.layout-options span { text-transform: capitalize; display: block; font-size: var(--text-caption); }
-.layout-options span::before { content: 'Aa'; display: block; text-align: left; font-size: 20px; font-weight: var(--heading); line-height: 58px; padding-left: 10px; background: var(--wash); border-radius: 5px; margin-bottom: 6px; }
-.layout-options .article span::before { background: var(--warn-wash); color: var(--warn); font-family: Georgia,serif; }
-.layout-options .landing span::before { background: var(--cover-3); color: var(--on-ink); }
+.layout-options span { display: block; font-size: var(--text-caption); }
+/* A page is light in both looks, as the published one is. */
+.layout-options .layout-drawing { display: grid; gap: 4px; align-content: start; height: 72px; margin-bottom: 6px; padding: 10px; border-radius: 5px; background: var(--page); border: 1px solid var(--line); overflow: hidden; }
+.layout-drawing i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--page-ink) 22%, var(--page)); }
+.layout-drawing .title { width: 62%; height: 7px; background: var(--page-ink); }
+.layout-drawing .short { width: 74%; }
+.layout-drawing .button { width: 34%; height: 9px; background: var(--page-ink); }
+.layout-drawing .picture { height: 22px; }
 .page-dialog .page-form .publish { background: var(--ink); color: var(--on-ink); width: 100%; padding: 12px; font-weight: var(--medium); font-size: var(--text-body); }
 
 .action-menu { position: relative; order: 4; }
