@@ -13,7 +13,7 @@ Add `?edit` to any address of the site that Gesso serves, as in `/about/?edit`. 
 
 ## Search
 
-**Search** at the top of the dashboard, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in a new tab.
+**Search** at the top of the dashboard, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, the place that a map shows, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in **Media**, with its description and the places that use it.
 
 A part of a word is enough, and capital letters and accents make no difference. A phone number is found however it is written: `5550100` finds `(555) 0100`, `555-01-00` and a link that calls it. On a very large site the list ends with how much was searched. Choose that line to go on.
 

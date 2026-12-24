@@ -8,8 +8,8 @@ it('leads to the block, the field or the file that has it', () => {
   expect(hitCommand(hit({ kind: 'item', id: 'i1', at: 'body', collectionId: 'c1' })).url).toBe('?item=i1&field=body');
   expect(hitCommand(hit({ kind: 'item', id: 'i1' })).url).toBe('?item=i1');
   expect(hitCommand(hit({ kind: 'menu' })).url).toBe('?tab=Navigation');
-  expect(hitCommand(hit({ kind: 'media', path: '/media/a.png' }))).toMatchObject({ file: '/media/a.png' });
-  expect(hitCommand(hit({ kind: 'media', path: '/media/a.png' })).page).toBeUndefined();
+  expect(hitCommand(hit({ kind: 'media', id: 'f1', path: '/media/a.png' })).url).toBe('?tab=Media&file=f1');
+  expect(hitCommand(hit({ kind: 'media', id: 'f1' })).page).toBeUndefined();
 });
 
 it('says what it is and where it stands, and does not repeat a title', () => {

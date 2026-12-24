@@ -20,6 +20,7 @@ test('a number and words are found in every text, and lead to their place', { ti
     nothing: [],
     said: 'Nothing found for “zeppelin”',
     address: ['item'],
+    media: true,
     block: true,
   });
 });

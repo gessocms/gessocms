@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { MediaItem } from './api';
+import { MediaPicker } from './MediaPicker';
+
+const H = 'b'.repeat(64);
+const file: MediaItem = {
+  id: H, kind: 'document', mime: 'application/pdf', bytes: 2048, name: 'Menu.pdf', alt: '', width: 0, height: 0,
+  durationMs: null, src: `/media/${H}.pdf`, variants: [], captions: [], createdAt: 1,
+};
+const limits = { image: 1, video: 1, audio: 1, document: 1 };
+const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+let box: HTMLElement;
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 30)));
+const pressed = () => box.querySelector('.media-grid [aria-pressed=true]')?.getAttribute('aria-label');
+
+beforeEach(() => { box = document.body.appendChild(document.createElement('div')); });
+afterEach(() => {
+  render(null, box);
+  box.remove();
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+it('opens the file of its address, also one that the list has not reached, and takes it out again', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url.endsWith('/media/' + H) ? answer(file) : answer({ items: [], next: null, limits, pages: [], elsewhere: [], versions: 0 }))));
+  history.replaceState(null, '', '/?tab=Media&file=' + H);
+  await act(() => render(<MediaPicker inline onClose={() => {}} />, box));
+  await settle();
+  expect(pressed()).toBe('Menu.pdf');
+  expect(location.search).toBe('?tab=Media&file=' + H);
+  const search = box.querySelector<HTMLInputElement>('input[type=search]')!;
+  await act(() => { search.value = 'x'; search.dispatchEvent(new Event('input', { bubbles: true })); });
+  expect(location.search).toBe('?tab=Media');
+});
+
+it('says when that file is gone', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url.endsWith('/media/' + H) ? answer({}, 404) : answer({ items: [], next: null, limits }))));
+  history.replaceState(null, '', '/?tab=Media&file=' + H);
+  await act(() => render(<MediaPicker inline onClose={() => {}} />, box));
+  await settle();
+  expect(box.querySelector('[role=alert]')?.textContent).toBe('This file is not in the library any more.');
+});

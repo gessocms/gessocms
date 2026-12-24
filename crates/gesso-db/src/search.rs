@@ -519,7 +519,10 @@ fn texts_of_blocks(node: &Node, out: &mut Texts) {
         }),
         "alt" => out.push(plain(id(), value.to_owned(), Rank::Text)),
         "href" => {
-            let href = contact(value).map(str::to_owned);
+            let href = match node.kind.as_str() {
+                "embed" => gesso_render::map_place(value),
+                _ => contact(value).map(str::to_owned),
+            };
             out.extend(href.map(|href| plain(id(), href, Rank::Text)));
         }
         _ => {}
@@ -941,6 +944,31 @@ mod tests {
         let found = posts.find("+1 212 555 0100").await;
         assert_eq!(found[0], "page Page visit CA: 1-212-555-0100");
         assert_eq!(found.len(), 8);
+    }
+
+    /// Whatever a visitor reads or hears of a block is found, also of blocks to come.
+    #[tokio::test]
+    async fn the_words_of_every_block_are_found() {
+        let posts = world().await;
+        let words = gesso_core::blocks::all().flat_map(|(kind, block)| {
+            let texts = block.props.iter();
+            let texts = texts.filter(|(_, prop)| prop.kind == gesso_core::blocks::PropType::Text);
+            texts.map(move |(prop, _)| (kind, prop.clone(), "Zucchini soup".to_owned()))
+        });
+        let mut words: Vec<_> = words.collect();
+        assert!(words.len() > 6, "{words:?}");
+        let map = "https://maps.google.com/maps?q=7+Zucchini+Street%2C+Porto&output=embed";
+        words.push(("embed", "href".into(), map.into()));
+        let blocks = words.iter().enumerate();
+        let blocks = blocks.map(|(i, (kind, ..))| json!({ "id": id(&format!("B{i}")), "kind": kind }));
+        let mut one = page(&posts, "all", tree(blocks.collect())).await;
+        for (i, (kind, prop, value)) in words.iter().enumerate() {
+            let seo = json!({ "import": { "nodes": { id(&format!("B{i}")): { prop: value } } } });
+            one.seo = seo.as_object().unwrap().clone();
+            one = crate::pages::update(&posts.pool, &one).await.unwrap();
+            let wanted = [format!("page Page all B{i}: Zucchini")];
+            assert_eq!(posts.find("zucchini").await, wanted, "{kind} {prop}");
+        }
     }
 
     #[tokio::test]

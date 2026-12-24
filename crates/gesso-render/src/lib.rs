@@ -65,7 +65,7 @@ mod writer;
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
 pub use blocks::{draw_block, Special};
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
-pub use embed::{parse_embed, EmbedProvider, SafeEmbed};
+pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,

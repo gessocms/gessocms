@@ -2,8 +2,10 @@ import { messageOf } from '../api/request';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
+import { tabUrl } from '../pages/settingsTabs';
+import { stay, useSearch } from '../ui/route';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
-import { deleteMedia, listMedia, MediaInUseError, replaceDraftMedia, toPicked, type MediaItem, type MediaLimits, type PickedImage } from './api';
+import { deleteMedia, getMedia, listMedia, MediaInUseError, replaceDraftMedia, toPicked, type MediaItem, type MediaLimits, type PickedImage } from './api';
 import { accepts, formatName, formatsOf, KINDS, kindOfFile, lengthOf, sizeOf, type MediaKind } from './formats';
 import type { Leave, MediaDetails } from './MediaDetails';
 import { Thumb } from './Thumb';
@@ -75,7 +77,12 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   /** Since files were last chosen. */
   const sent = useRef(0);
   const alone = useRef(false);
+  /** The last file that was shown. */
+  const found = useRef('');
   const needle = query.trim();
+  /** As a screen of its own, the address says which file is open. */
+  const address = useSearch();
+  const asked = inline ? new URLSearchParams(address).get('file') : null;
   const canUpload = can('edit');
   const canDelete = can('delete');
   const uploads = useUploads(limits, (item) => {
@@ -181,7 +188,26 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
 
   useEffect(() => {
     setWarning('');
+    if (selected) found.current = selected.id;
+    if (selected && inline) stay(`${tabUrl('Media')}&file=${encodeURIComponent(selected.id)}`);
+    else if (asked && found.current === asked) stay(tabUrl('Media'));
   }, [selected?.id]);
+  useEffect(() => {
+    if (!asked || asked === selected?.id) return;
+    const stop = new AbortController();
+    getMedia(asked, stop.signal).then(
+      (item) => {
+        if (stop.signal.aborted) return;
+        if (!item) return setError(t('media.MediaPicker.this_file_is_gone'));
+        // It may be further down than the list has loaded.
+        uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
+        setItems((old) => [item, ...old.filter((other) => other.id !== item.id)]);
+        choose(item);
+      },
+      (cause) => stop.signal.aborted || setError(messageOf(cause)),
+    );
+    return () => stop.abort();
+  }, [asked]);
 
   useEffect(() => {
     if (needle) timer.current = window.setTimeout(() => void load(), 180);

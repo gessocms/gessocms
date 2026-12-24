@@ -21,8 +21,6 @@ export interface Command {
   newPage?: boolean;
   /** Of an item: the collection it is in. */
   collection?: string;
-  /** Opens in a tab of its own. */
-  file?: string;
   /** What was found, between the words around it. */
   around?: [string, string, string];
   /** Goes on with the search instead of leaving it. */

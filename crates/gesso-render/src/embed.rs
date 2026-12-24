@@ -241,6 +241,16 @@ fn calendly_seg(s: &str) -> bool {
 }
 
 /// Default accessible title when the node has none.
+/// The street and town that a map shows, when its address was made from them.
+pub fn map_place(raw: &str) -> Option<String> {
+    let url = url::Url::parse(raw.trim()).ok()?;
+    if parse_embed(raw)?.provider != EmbedProvider::GoogleMaps {
+        return None;
+    }
+    let mut asked = url.query_pairs();
+    asked.find_map(|(key, value)| (key == "q").then(|| value.into_owned()))
+}
+
 pub fn default_title(provider: EmbedProvider) -> &'static str {
     provider.title()
 }

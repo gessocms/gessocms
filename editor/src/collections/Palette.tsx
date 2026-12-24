@@ -94,7 +94,6 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
       return;
     }
     if (command.more) return waiting ? undefined : ask(command.more);
-    if (command.file) return void window.open(command.file, '_blank', 'noopener');
     const url = command.url!;
     if (tab) return void window.open(url, '_blank', 'noopener');
     if (command.page) {

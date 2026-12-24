@@ -110,6 +110,7 @@
   "MediaPicker.start_your_library": "start your library",
   "MediaPicker.the_details_could_not_be": "The details could not be loaded. Reload the page and try again.",
   "MediaPicker.the_editor_is_unavailable_reload": "The editor is unavailable. Reload and try again.",
+  "MediaPicker.this_file_is_gone": "This file is not in the library any more.",
   "MediaPicker.try_again": "Try again",
   "MediaPicker.unused_only": "Unused only",
   "MediaPicker.up_to_each": "Up to {limits} each.",

@@ -25,7 +25,7 @@ export function findTexts(browser: Browser, bin: string, shot: Shot = async () =
     const search = async (text: string) => {
       if (!(await palette.isVisible())) {
         await editor.goto(`${base}/editor/`);
-        await editor.getByRole('button', { name: /^Search/ }).first().click();
+        await editor.locator('.page-search').click();
       }
       const answer = editor.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === text);
       await input.fill(text);
@@ -50,13 +50,29 @@ export function findTexts(browser: Browser, bin: string, shot: Shot = async () =
     const address = [...new URL(editor.url()).searchParams.keys()];
     await shot(editor, 'field');
 
+    // A file opens in Media, where its description and its uses are.
+    const file = await editor.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 40;
+      const form = new FormData();
+      form.set('file', await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!))), 'ferry.png');
+      form.set('alt', 'The Lisbon ferry');
+      const csrf = /gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
+      return ((await (await fetch('/api/editor/media', { method: 'POST', headers: { 'x-csrf-token': csrf }, body: form })).json()) as { id: string }).id;
+    });
+    await search('lisbon ferry');
+    await editor.keyboard.press('Enter');
+    await editor.getByLabel('Describe the picture of ferry.png').waitFor();
+    const media = new URL(editor.url()).search === `?tab=Media&file=${file}`;
+    await shot(editor, 'file');
+
     // And to the block of the page.
     await search('555-01-00');
     await options.filter({ hasText: 'Ring' }).click();
     await editor.waitForFunction((id) => globalThis.__gesso?.store.getState().selection === id, block);
     const left = new URL(editor.url()).search;
     await shot(editor, 'block');
-    return { number, words, japanese, nothing, said, address, block: left === `?page=${about.id}` };
+    return { number, words, japanese, nothing, said, address, media, block: left === `?page=${about.id}` };
   });
 }
 

@@ -53,7 +53,7 @@ export function hitCommand(hit: Hit): Command {
     around: hit.inTitle ? undefined : [hit.before, hit.found, hit.after],
     ...(kind === 'item' ? { url: itemUrl(id) + (at ? '&field=' + encodeURIComponent(at) : '') }
     : kind === 'menu' ? { url: tabUrl('Navigation') }
-    : kind === 'media' ? { file: hit.path }
+    : kind === 'media' ? { url: tabUrl('Media') + '&file=' + encodeURIComponent(id) }
     : { page: id, url: '?' + params }),
   };
 }
