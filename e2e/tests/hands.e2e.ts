@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { editFromOutside, goWhereItIsWritten, hitEveryTool, moveBlocks, oneMore, placePictures, startPage, typeAtOnce } from '../support/hands.ts';
+import { editFromOutside, goWhereItIsWritten, hitEveryTool, moveBlocks, oneMore, placePictures, startPage, toPublish, typeAtOnce } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -96,5 +96,13 @@ test('?edit behind an address leads to that page in the editor, after signing in
 });
 
 test('no tool on the canvas covers another, on any block and at any width', { timeout: 180_000 }, async ({ app }) => {
-  expect(await hitEveryTool(await browserOf(app), BIN)).toEqual({ covered: [], enough: true });
+  const { covered, tried } = await hitEveryTool(await browserOf(app), BIN);
+  expect(covered).toEqual([]);
+  // Three widths, two modes and two pages, each with tools of its own.
+  expect(Object.keys(tried).length).toBe(12);
+  expect(Object.entries(tried).filter(([, tools]) => tools < 100)).toEqual([]);
+});
+
+test('one key leads from the page to the button that puts it online', { timeout: 120_000 }, async ({ app }) => {
+  expect(await toPublish(await browserOf(app), BIN)).toEqual({ block: true, text: true });
 });

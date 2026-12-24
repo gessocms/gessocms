@@ -501,40 +501,74 @@ export function typeAtOnce(browser: Browser, bin: string) {
   });
 }
 
+/** Ctrl or Cmd with Enter leads from the page to the button that puts it online: from a block, and from a text that is being written. */
+export function toPublish(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    const publish = button(editor, 'Publish');
+    const led = async () => {
+      await editor.keyboard.press('ControlOrMeta+Enter');
+      const there = () => publish.evaluate((el) => el === document.activeElement);
+      for (let step = 0; step < 20 && !(await there()); step++) await editor.waitForTimeout(50);
+      return there();
+    };
+    await openEditor(editor, base, pages.find((page) => !page.slug)!.id);
+    const heading = all(await treeOf(editor)).find(({ kind }) => kind === 'heading')!;
+    await blockAt(editor, heading.id).click();
+    const block = await led();
+    await writeAtEnd(editor, heading.id);
+    const text = await led();
+    return { block, text };
+  });
+}
+
 /**
- * Selects one block after another on two pages, in both modes and at three widths, and presses in the middle of
- * every tool that shows. Tells which of them something else covers, and how many were tried.
+ * Selects one block after another on two pages, in both modes and at three widths, the narrowest with a finger,
+ * and presses in the middle of every tool that shows. Tells which of them something else covers, and how many were tried.
  */
 export function hitEveryTool(browser: Browser, bin: string) {
-  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+  return withSite(browser, bin, 'local-business', async ({ base, editor: desk, pages }) => {
     const covered: string[] = [];
-    let tried = 0;
-    for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
-      await editor.setViewportSize({ width, height });
-      for (const mode of ['edit', 'design']) {
-        for (const page of pages.filter(({ slug }) => !slug || slug === 'prices')) {
-          await openEditor(editor, base, page.id, `#${mode}`);
-          for (const { id, kind } of all(await treeOf(editor)).slice(1)) {
-            await editor.evaluate((id) => (globalThis as unknown as { __gesso: { store: { select(id: string): void } } }).__gesso.store.select(id), id);
-            await editor.waitForTimeout(80);
-            const tools = await canvasOf(editor).locator('#hands').evaluate((host) => {
-              const root = host.shadowRoot!;
-              const inside = (at: number, size: number) => at > 0 && at < size;
-              return [...root.querySelectorAll('button')].flatMap((tool) => {
-                const box = tool.getBoundingClientRect();
-                const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-                if (!box.width || getComputedStyle(tool).visibility === 'hidden' || !inside(x, innerWidth) || !inside(y, innerHeight)) return [];
-                const top = document.elementFromPoint(x, y);
-                const hit = top === host ? root.elementFromPoint(x, y)?.closest('button') : top;
-                return [{ name: tool.getAttribute('aria-label') || tool.textContent, hit: hit === tool }];
+    const tried: Record<string, number> = {};
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 }, hasTouch: true, storageState: await desk.context().storageState(),
+      // Firefox knows touch, and no phones.
+      ...(browser.browserType().name() === 'firefox' ? {} : { isMobile: true }),
+    });
+    await phone.route((url) => url.hostname !== 'localhost', (route) => route.abort());
+    const hand = await phone.newPage();
+    try {
+      for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+        const editor = width === 390 ? hand : desk;
+        if (editor === desk) await editor.setViewportSize({ width, height });
+        for (const mode of ['edit', 'design']) {
+          for (const page of pages.filter(({ slug }) => !slug || slug === 'prices')) {
+            await openEditor(editor, base, page.id, `#${mode}`);
+            for (const { id, kind } of all(await treeOf(editor)).slice(1)) {
+              await editor.evaluate((id) => (globalThis as unknown as { __gesso: { store: { select(id: string): void } } }).__gesso.store.select(id), id);
+              await editor.waitForTimeout(80);
+              const tools = await canvasOf(editor).locator('#hands').evaluate((host) => {
+                const root = host.shadowRoot!;
+                // On the edge itself, rounding decides what is there.
+                const inside = (at: number, size: number) => at > 1 && at < size - 1;
+                return [...root.querySelectorAll('button')].flatMap((tool) => {
+                  const box = tool.getBoundingClientRect();
+                  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+                  if (!box.width || getComputedStyle(tool).visibility === 'hidden' || !inside(x, innerWidth) || !inside(y, innerHeight)) return [];
+                  const top = document.elementFromPoint(x, y);
+                  const hit = top === host ? root.elementFromPoint(x, y)?.closest('button') : top;
+                  return [{ name: tool.getAttribute('aria-label') || tool.textContent, hit: hit === tool }];
+                });
               });
-            });
-            tried += tools.length;
-            for (const { name } of tools.filter(({ hit }) => !hit)) covered.push(`${width} ${mode} ${page.slug || 'home'} ${kind}: ${name}`);
+              const at = `${width} ${mode} ${page.slug || 'home'}`;
+              tried[at] = (tried[at] ?? 0) + tools.length;
+              for (const { name } of tools.filter(({ hit }) => !hit)) covered.push(`${at} ${kind}: ${name}`);
+            }
           }
         }
       }
+    } finally {
+      await phone.close();
     }
-    return { covered, enough: tried > 500 };
+    return { covered, tried };
   });
 }
