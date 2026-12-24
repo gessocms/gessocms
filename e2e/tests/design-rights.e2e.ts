@@ -29,7 +29,7 @@ test('no tool on the canvas ends in a refusal for somebody who may not design', 
   if (!browser) throw new Error('no live browser');
   const { used, refused } = await tryEveryTool(browser, BIN);
   expect(refused).toEqual([]);
-  const wanted = ['Move up', 'Move right', 'Remove', 'Add another price', 'Add another question', 'Add another detail'];
+  const wanted = ['Move up', 'Move right', 'Remove', 'Copy this price', 'Remove this price', 'Add another price', 'Add another question', 'Add another detail'];
   expect(wanted.filter((name) => !used[name])).toEqual([]);
 });
 
