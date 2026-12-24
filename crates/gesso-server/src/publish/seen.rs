@@ -235,8 +235,9 @@ impl Shown<'_> {
         })))
     }
 
-    /// Refuse a write that leaves out `fields` when others wrote something there
-    /// that nobody has published. Whoever has a token was shown it.
+    /// Refuse a write that replaces or empties `fields` when others wrote
+    /// something there that nobody has published. Whoever has a token was shown
+    /// it.
     pub(crate) async fn drops(&self, conn: &mut SqliteConnection, fields: &[&str]) -> Res<()> {
         if self.seen.is_some() || fields.is_empty() {
             return Ok(());
@@ -249,7 +250,7 @@ impl Shown<'_> {
             return Ok(());
         }
         let message = format!(
-            "This leaves out text by {} in “{title}” that nobody has published. Look at it first, or change single fields with \"set\".",
+            "This drops text by {} in “{title}” that nobody has published. Look at it first, or change single fields with \"set\".",
             names.join(", ")
         );
         Err(refused(json!({

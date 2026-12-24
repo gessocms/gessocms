@@ -543,14 +543,15 @@ async fn drafts_that_an_item_names_go_out_with_it() {
     assert_eq!(after["drafts"], json!([]));
     assert!(!findings(&after).contains_key("template_draft"), "{after}");
 
-    // Later edits of what is already live are left alone.
+    // An id alone also takes later edits of what is live along, as long as
+    // there is nothing to tell about them.
     let edit = json!({ "set": { "title": "Ann B" }, "base": 3, "client": "tab" });
     desk.owner
         .patch(&format!("/items/{ann}"), edit)
         .await
         .expect(200);
     desk.owner.post(&publish, with).await.expect(200);
-    assert_eq!(desk.item(&ann).await["state"], "changed");
+    assert_eq!(desk.item(&ann).await["state"], "published");
 
     // Unknown ids and people without the right are refused.
     let with = json!({ "with": ["01HZZZZZZZZZZZZZZZZZZZZZZZ"] });

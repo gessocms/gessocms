@@ -565,6 +565,52 @@ async fn nothing_goes_online_that_moved_after_it_was_shown() {
     desk.publish(with(&checks["seen"], along)).await;
 }
 
+/// An id alone says that there is nothing to tell. Then the draft goes along
+/// also when an older text of it is public, and otherwise nothing goes online.
+#[tokio::test]
+async fn a_public_page_goes_along_by_its_id_or_the_answer_says_why_not() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let other = desk.app.page("allergens").await;
+    let along = format!("/pages/{other}");
+    let publish = format!("/pages/{}/publish", desk.page);
+    let waits = async |id: &str| {
+        let sql = "SELECT title <> published_title FROM pages WHERE id = ?";
+        let waits = sqlx::query_scalar::<_, bool>(sql).bind(id);
+        waits.fetch_one(&desk.app.pool).await.unwrap()
+    };
+    let title = async |who: &Person, title: &str| {
+        let title = json!({ "title": title });
+        who.patch(&along, title).await.expect(200);
+    };
+    desk.ana.publish(&along).await.expect(200);
+
+    title(&desk.ana, "Nuts").await;
+    assert!(waits(&other).await);
+    desk.say(&desk.ana, "Coffee €14").await;
+    desk.publish(json!({ "with": [other] })).await;
+    assert!(!waits(&other).await);
+
+    title(&ben, "Nuts and milk").await;
+    desk.say(&desk.ana, "Coffee €15").await;
+    let now = format!("/pages/{}/approval", desk.page);
+    let now = desk.ana.get(&now).await.json();
+    let later = json!({
+        "revision": now["revision"], "publish_at": "2099-05-07T07:00:00.000Z",
+        "with": [other],
+    });
+    let plan = format!("/pages/{}/schedule", desk.page);
+    for (path, body) in [(&publish, json!({ "with": [other] })), (&plan, later)] {
+        let refused = desk.ana.post(path, body).await.expect(409).json();
+        assert_eq!(
+            (&refused["error"], &refused["id"], &refused["by"]),
+            (&json!("look_first"), &json!(other), &json!(["ben"]))
+        );
+    }
+    assert!(waits(&other).await);
+    assert_eq!(desk.checks(&desk.ana).await["plan"], Value::Null);
+}
+
 /// A draft in a review does not go along unnoticed, and the refusal names it.
 #[tokio::test]
 async fn a_draft_in_a_review_is_named_before_it_goes_along() {
