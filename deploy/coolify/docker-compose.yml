@@ -1,0 +1,33 @@
+# UNTESTED: nobody has deployed this yet. See ../README.md
+#
+# documentation: https://docs.gessocms.com/deploy/
+# slogan: Visual CMS that publishes plain HTML
+# category: cms
+# tags: cms,website,blog,static,editor
+# port: 4848
+#
+# New resource > Docker Compose Empty, and paste this file. Coolify makes the
+# domain and the secret. The setup token is in the log of the first start.
+
+services:
+  gesso:
+    image: ghcr.io/gessocms/gessocms:latest
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      # Makes Coolify send the domain to this port.
+      - SERVICE_URL_GESSO_4848
+      - GESSO_ORIGIN=${SERVICE_URL_GESSO}
+      - GESSO_RP_ID=${SERVICE_FQDN_GESSO}
+      - GESSO_SECRET=${SERVICE_PASSWORD_64_GESSO}
+    volumes:
+      - gesso-data:/data
+    healthcheck:
+      test: ["CMD", "/gesso", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  gesso-data:

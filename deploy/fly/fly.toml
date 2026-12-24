@@ -1,0 +1,43 @@
+# UNTESTED: nobody has deployed this yet. See ../README.md
+#
+# From this folder, with a name of your own instead of "my-gesso" in all places:
+#   fly apps create my-gesso
+#   fly secrets set GESSO_SECRET="$(openssl rand -base64 24)"
+#   fly deploy --ha=false
+#   fly logs                # shows the setup token
+# --ha=false matters: two machines would have two different sites.
+app = "my-gesso"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  GESSO_ORIGIN = "https://my-gesso.fly.dev"
+  GESSO_RP_ID = "my-gesso.fly.dev"
+  # What large images may use while they are read. The default is 512.
+  GESSO_MEDIA_MEMORY_MIB = "256"
+
+[http_service]
+  internal_port = 4848
+  force_https = true
+  # Scheduled publishing needs a running machine.
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[mounts]
+  source = "gesso_data"
+  destination = "/data"
+  initial_size = "5gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

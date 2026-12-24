@@ -13,6 +13,8 @@ Copy-paste recipes live in the repo under `deploy/`:
 - [`deploy/Caddyfile`](https://github.com/gessocms/gessocms/blob/main/deploy/Caddyfile)
 - [`deploy/nginx.conf`](https://github.com/gessocms/gessocms/blob/main/deploy/nginx.conf)
 
+Files for Railway, Render, Fly, Coolify and CasaOS are in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy) too. Nobody has tried them yet. Read the notes there first, about addresses, disks and rights.
+
 ## Static site
 
 `gesso publish --out dist` writes HTML, CSS, media, `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, and `_redirects` when there are old addresses. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
@@ -294,9 +296,26 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--public-concurrency` | `GESSO_PUBLIC_CONCURRENCY` | `2` | Public requests in flight. Others wait ~500 ms, then 503. |
 | `--site-url` | `GESSO_SITE_URL` | unset | Public address of the site, used until an owner sets one under **Settings**. Canonical URLs, sitemap, robots, feeds. |
 | *(publish)* `--base-url` | — | Settings, else `GESSO_SITE_URL`, else `https://{domain}` | Address for one export. |
+| `--demo` | `GESSO_DEMO` | off | A public demo instead of your site, see below. The variable takes `true` or `false`. |
 | `--healthcheck` | — | off | Probe `/healthz` and exit. Not an env var. |
 | — | `RUST_LOG` | unset | Overrides `--log-level` when set. |
 
 `gesso publish` also takes `--out` (required), `--site` (id or domain when several sites exist), and `--pretty`.
+
+## A public demo
+
+`gesso --demo` lets anybody edit a sample blog without an account.
+
+```sh
+gesso --demo --data-dir ./demo --origin https://demo.example.com --rp-id demo.example.com
+```
+
+- **It starts over every hour**, counted from the first visitor. All guests share one site and see what others do.
+- **Your own site is not touched.** The demo works in a folder of its own, `{data_dir}/demo`, and removes it. `--database-url` and `--public-dir` are refused.
+- **Nothing leaves the computer.** No mail, webhooks, deploys, AI or imports from other sites. Gesso opens no connection to another computer at all.
+- **Guests are editors.** They can publish inside the demo. They cannot change settings, people or the custom code of a site.
+- **Limits.** Images up to 5 MiB, other files up to 2 MiB, 128 MiB of uploads and other requests per hour, 300 guests per hour and 30 from one address. Set `--trusted-proxy` behind a proxy, or all visitors count as one address.
+- **It is idle while nobody is there.** Timers and background work start with the first guest.
+- Search engines are told not to list it.
 
 Production hardening: [Security](@/security.md). Next: [First site](@/first-site.md) after the process is reachable at `--origin`.

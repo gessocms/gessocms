@@ -1,0 +1,34 @@
+# UNTESTED: nobody has deployed this yet. See ../README.md
+#
+# New > Blueprint, your fork, and deploy/render/render.yaml as the path. Render
+# asks for the two values with "sync: false":
+#   GESSO_ORIGIN  https://<name>.onrender.com, or your own domain
+#   GESSO_RP_ID   the same without https://
+# If Render gives the service another name, correct both afterwards.
+services:
+  - type: web
+    name: gesso
+    runtime: docker
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: ./deploy/render
+    # A disk needs a paid plan. A service with a disk has one instance and stops
+    # for a moment at each deploy.
+    plan: 0.5c-512mb
+    healthCheckPath: /healthz
+    disk:
+      name: gesso-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      # Tells Render where Gesso listens. Gesso does not read it.
+      - key: PORT
+        value: "4848"
+      - key: GESSO_ORIGIN
+        sync: false
+      - key: GESSO_RP_ID
+        sync: false
+      - key: GESSO_SECRET
+        generateValue: true
+      # What large images may use while they are read. The default is 512.
+      - key: GESSO_MEDIA_MEMORY_MIB
+        value: "256"

@@ -1,16 +1,13 @@
-## What
+## What changes for people who use Gesso
 
-## Why / issue
+
+## Why
 Closes #
 
-## Tests
-- [ ] unit tests
-- [ ] e2e (if UI changed)
+## How you know it works
+- [ ] A test fails without this change
+- [ ] For something people see: screenshots at 390, 768 and 1440 pixels
+- [ ] The docs in `docs-site/content` say how it works now
+- [ ] `CHANGELOG.md` has a line under "Unreleased", if people will notice
 
-## Checklist
-- [ ] `cargo fmt`, `clippy -D warnings`, `cargo test` pass
-- [ ] Only touched files this issue owns (or explained why not)
-- [ ] No perf regressions
-- [ ] New input is validated and new output is escaped (or doesn't apply)
-
-<!-- AI agents: end the description with one line, e.g. "Built by Claude Code" or "Built by a cloud agent". -->
+Speed, memory or security traded for something else? Say so here.

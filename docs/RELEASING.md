@@ -17,8 +17,9 @@ API, webhook payloads, and the data folder.
 
 - **Updating** always works from any older version, in one step. The database is
   moved forward on the first start.
-- **Going back** is not supported by the database. Make a backup before a minor
-  update (`gesso backup`) and restore it with the version that made it.
+- **Going back**: an older version does not open a database that a newer one has
+  changed. Gesso keeps a copy from before each change, and `gesso restore` puts
+  it back. What was written since then is lost.
 - **Security fixes** come for the newest minor version. Before 1.0 there is no
   second supported line.
 - **Pre-releases** are named `v0.4.0-rc.1`. `install.sh` and the image tag
@@ -100,6 +101,9 @@ builds it and adds it later; the checksums are signed again.
   then install with `brew install gessocms/tap/gesso`. The workflow does
   not write to it: that would need a stored token with rights to another
   repository.
+- Create the labels `deploy` and `good first issue`, which the issue forms and
+  [GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md) use, and open those issues.
+- Have [LICENSE_FAQ.md](LICENSE_FAQ.md) read by a lawyer.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
 - Remove "Until the first tag" from `docs-site/content/install.md`, and the
   sentences in this file and in the changelog that say there is no release.

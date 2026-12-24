@@ -1,0 +1,58 @@
+# UNTESTED: nobody has installed this yet. See ../README.md
+#
+# App Store > Custom Install > Import, and paste this file.
+#
+# Gesso needs an address with https, because sign-in cookies are only sent there.
+# http://<address of the box>:4848 does not work. Put a reverse proxy or a
+# tunnel in front first, and enter its address in the two settings below.
+name: gesso
+
+services:
+  gesso:
+    image: ghcr.io/gessocms/gessocms:latest
+    container_name: gesso
+    # CasaOS makes the folder below as root.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    ports:
+      - target: 4848
+        published: "4848"
+        protocol: tcp
+    environment:
+      GESSO_ORIGIN: "https://cms.example.com"
+      GESSO_RP_ID: cms.example.com
+    volumes:
+      # Holds the site, the uploads and secret.key, which encrypts saved keys.
+      - type: bind
+        source: /DATA/AppData/gesso
+        target: /data
+        bind:
+          create_host_path: true
+
+x-casaos:
+  id: com.gessocms.gesso
+  main: gesso
+  index: /
+  port_map: "4848"
+  scheme: http
+  architectures: [amd64, arm64]
+  author: GessoCMS
+  developer: GessoCMS
+  category: Utilities
+  icon: https://raw.githubusercontent.com/gessocms/gessocms/main/assets/brand/icon-512.png
+  title:
+    en_US: Gesso
+  tagline:
+    en_US: Visual CMS that publishes plain HTML
+  description:
+    en_US: Click the page to change it. Gesso writes plain HTML and serves it.
+  tips:
+    before_install:
+      en_US: |
+        Gesso needs an address with https. Put a reverse proxy or a tunnel in front, and set GESSO_ORIGIN to its address and GESSO_RP_ID to its host name.
+        The setup token for the first account is in the log of the container.
+  website: https://gessocms.com
+  repo: https://github.com/gessocms/gessocms

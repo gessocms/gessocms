@@ -21,7 +21,7 @@ npm run dev
 
 ## Working on a change
 
-1. Pick an issue or open one. Say you're on it so nobody duplicates the work.
+1. Pick an issue or open one. New here? Look at [good first issues](docs/GOOD_FIRST_ISSUES.md). Say you're on it so nobody duplicates the work.
 2. Branch from `main` and open a pull request.
 3. Keep PRs small and focused on one thing.
 4. Add tests. Rust unit tests go next to the code. Browser tests use [e2e](https://github.com/e2e-inc/e2e), see `e2e/`.
@@ -34,6 +34,10 @@ cargo test --workspace
 ```
 
 Performance: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Pull requests run `scripts/bench.sh --mode ci`.
+
+Changed `install.sh`, a workflow, or something in `deploy/` or `bench/`? Run `bash .github/scripts/check-release.sh`.
+
+People notice the change? Add a line to [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## AI agents
 
@@ -60,7 +64,13 @@ Don't add an "ai-generated" label.
 - `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
 - `editor/`: the editor UI
 - `docs/ARCHITECTURE.md`: module boundaries and the data model
+- `docs/RELEASING.md`: version numbers, and how a release is made and checked
+- `bench/`: the comparison with other systems
+
+## Behaviour
+
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) says what we expect of each other and where to report a problem.
 
 ## License
 
-By contributing you agree your work is licensed under AGPL-3.0-only.
+By contributing you agree your work is licensed under AGPL-3.0-only. Common questions: [docs/LICENSE_FAQ.md](docs/LICENSE_FAQ.md).
