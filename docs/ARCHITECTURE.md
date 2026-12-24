@@ -50,6 +50,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
+- `names`: what a name that somebody chose may contain, for members, guests and notes.
 
 ### `gesso-db`
 
