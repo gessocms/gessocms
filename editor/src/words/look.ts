@@ -2,6 +2,8 @@
 export const lookWords = {
   menu: 'Menu',
   menuHint: 'What you publish here is on every page at once. A link to a draft appears once its page is published.',
+  themeHint: 'What you publish here is on your published pages at once.',
+  familyLater: 'Filled in when you publish',
   empty: 'The menu is empty. Visitors reach a page through the menu, a link, or its address.',
   add: 'Add an entry',
   under: 'Put under the entry above',

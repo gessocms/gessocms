@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { lookWords } from '../words/look';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select } from '../ui/controls';
@@ -155,7 +156,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
   return (
     <>
       <h1>Theme</h1>
-      <p>Saved theme changes go live on your published pages.</p>
+      <p>{lookWords.themeHint}</p>
       <PageOverrides
         siteId={siteId}
         theme={draft.theme}

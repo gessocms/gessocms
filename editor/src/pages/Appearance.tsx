@@ -362,7 +362,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             <Input
               aria-label="Webfont family"
               value={draft.webfont_family ?? ''}
-              placeholder="Filled in when you save"
+              placeholder={words.familyLater}
               onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
             />
           </label>
