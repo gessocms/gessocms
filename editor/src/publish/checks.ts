@@ -155,8 +155,11 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
 
 /** What the panel shows. What visitors see already is not asked about again, and what a chosen draft settles is not said. */
-export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set()) {
-  const open = findings.filter((f) => !f.known && !f.drafts?.some((id) => chosen.has(id)));
+export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set(), written: (finding: Finding) => boolean = () => true) {
+  // A list with nothing in it is not on the page yet, and no link of its entries either: only one that somebody wrote.
+  const lists = findings.filter((f) => f.code === 'list_drafts').flatMap((f) => f.drafts ?? []);
+  const unlisted = (f: Finding) => f.code !== 'link_draft' || written(f) || !f.drafts?.some((id) => lists.includes(id));
+  const open = findings.filter((f) => !f.known && !f.drafts?.some((id) => chosen.has(id)) && unlisted(f));
   return {
     stop: open.filter((f) => f.level === 'stop'),
     look: open.filter((f) => f.level === 'warn'),

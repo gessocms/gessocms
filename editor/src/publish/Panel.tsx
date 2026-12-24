@@ -158,7 +158,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const open = waits(standing);
   const ready = publisher && isReady(approval);
   const offers = ready && open ? checks.drafts : [];
-  const parts = sorted(checks, offers.length ? chosen : undefined);
+  const parts = sorted(checks, offers.length ? chosen : undefined, mend.has);
   const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
   const planned = plan?.status === 'pending' ? plan : undefined;
   const stopped_plan = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
@@ -267,9 +267,9 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
     <section class={`panel-findings is-${tone}`}>
       <h3>{title}</h3>
       <ul>
-        {rows.map((f) => (
+        {rows.map((f, i) => (
           <li key={f.code + f.message}>
-            <strong>{f.title}</strong>
+            {f.title !== rows[i - 1]?.title && <strong>{f.title}</strong>}
             <span>{f.message}</span>
             <Mend finding={f} mend={mend} leave={leave} mended={mended} />
           </li>

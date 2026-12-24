@@ -65,7 +65,7 @@ async function show(found: Checks, more: Partial<PanelProps> = {}) {
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const click = (el: HTMLElement) => act(async () => el.click());
-const rows = () => [...host.querySelectorAll('.panel-findings li')].map((li) => li.querySelector('strong')!.textContent);
+const rows = () => [...host.querySelectorAll('.panel-findings li')].map((li) => li.querySelector('strong')?.textContent);
 
 it('asks only when there is something to decide', () => {
   expect(goesAtOnce(checks([], [], { atOnce: true }))).toBe(true);
@@ -159,6 +159,18 @@ it('says what a picture shows right where it is missing, and looks again', async
   await act(async () => void host.querySelector('.panel-describe')!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true })));
   expect(save).toHaveBeenCalledWith('A cup');
   await vi.waitFor(() => expect(rows()).toEqual([]));
+});
+
+it('says once that a list waits for its entries, and names no link that comes from it', () => {
+  const list = finding('list_drafts', 'warn', { drafts: ['a', 'b'] });
+  const links = ['a', 'c'].map((id) => finding('link_draft', 'warn', { drafts: [id] }));
+  expect(sorted({ findings: [list, ...links] }, undefined, () => false).look).toEqual([list, links[1]]);
+  expect(sorted({ findings: [list, ...links] }, undefined, () => true).look).toHaveLength(3);
+});
+
+it('writes a heading once above what belongs to it', async () => {
+  await show(checks(['one', 'two'].map((code) => finding(code, 'warn', { title: 'Lists' }))));
+  expect([...host.querySelectorAll('.panel-findings strong')].map((el) => el.textContent)).toEqual(['Lists']);
 });
 
 it('keeps what asks for nothing in one closed line', async () => {

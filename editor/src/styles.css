@@ -267,3 +267,9 @@ body:has(.signin.leaving) { pointer-events: none; }
   .version-previews { grid-template-columns: 1fr; }
   .version-previews iframe { height: 300px; }
 }
+
+/* Places that are still from the example unfold behind the arrow of every other list, and not the triangle of the browser. */
+:is(.panel-samples, .start-pages details) > summary { display: flex; align-items: center; gap: 10px; width: fit-content; }
+:is(.panel-samples, .start-pages details) > summary::-webkit-details-marker { display: none; }
+:is(.panel-samples, .start-pages details) > summary::after { content: ''; flex: none; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+:is(.panel-samples, .start-pages details)[open] > summary::after { transform: translateY(2px) rotate(225deg); }

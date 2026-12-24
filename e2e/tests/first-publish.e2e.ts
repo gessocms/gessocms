@@ -15,6 +15,7 @@ test('the first own post on a starter gives a site that visitors can use', { tim
   if (!browser) throw new Error('no live browser');
   expect(await publishFirst(browser, BIN)).toEqual({
     offered: ['Blog\nPage at /blog/', 'Home\nFront page', 'About\nPage at /about/'],
+    ticked: [true, false, false],
     home: 1,
     sample: 0,
     list: 200,

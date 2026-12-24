@@ -17,7 +17,7 @@ import type { Done, Mending, Subject, With } from '../publish/subject';
 import { putBack, tell, useOlder, type Went } from '../publish/went';
 import { repeating, repeats } from '../layers/repeating';
 import { emptyText } from '../layers/empty';
-import { findNode } from '../state/find';
+import { findLinking, findNode } from '../state/find';
 import { NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
 import { slugify } from '../slug';
@@ -510,7 +510,7 @@ function pageSubject({ id, name, kind, siteId }: Page): Subject {
 /** Finds the place of a finding on the open page. */
 function mending(root: Node, reveal: () => void, google?: () => void): Mending {
   const h = host();
-  const place = ({ nodes }: Finding) => nodes?.map((id) => findNode(root, id)).find((node) => !!node);
+  const place = ({ nodes, links }: Finding) => nodes?.map((id) => findNode(root, id)).find((node) => !!node) ?? (links && findLinking(root, links));
   return {
     has: (finding) => !!place(finding),
     reveal(finding) {

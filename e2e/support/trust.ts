@@ -62,7 +62,7 @@ export function wayBack(browser: Browser, bin: string) {
 
     // Two presses from the bar lead back to what visitors see.
     await button(editor, 'Menu').click();
-    await button(editor, 'Back to what is live').click();
+    await button(editor.locator('.action-list'), 'Back to what is live').click();
     await says(editor, 'Live');
     const draft = await canvasOf(editor).getByRole('heading', { level: 1 }).first().innerText();
     return { first, asked, published, back: back === before, versions, marked, draft: draft === before };
@@ -123,7 +123,7 @@ export function withoutDesign(browser: Browser, bin: string) {
       const label = ed.getByLabel('Link label').first();
       await label.fill('Stories');
       await button(ed, 'Publish changes').click();
-      await ed.getByText('Published. Visitors see it now.').waitFor();
+      await ed.getByText('Ready. Visitors see it once your site is online.').waitFor();
       await ed.goto(`${base}/editor/?tab=Themes`);
       await ed.getByText('This is part of the design').waitFor();
       await ed.goto(`${base}/editor/?page=${pages.find((page) => !page.slug)!.id}`);

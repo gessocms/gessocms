@@ -229,9 +229,9 @@ export function refusedFields(browser: Browser, bin: string): Promise<Record<str
     };
     const out: Record<string, { message: string; focused: boolean }> = {};
     await open('Site settings');
-    await editor.getByLabel('Public address').fill('casalume');
+    await editor.getByLabel('Web address of the site').fill('casalume');
     await button(editor, 'Save changes').click();
-    out.address = await refusal(editor.getByLabel('Public address'));
+    out.address = await refusal(editor.getByLabel('Web address of the site'));
     await open('Themes');
     await editor.getByRole('tab', { name: 'Icon and web font' }).click();
     await editor.getByLabel('Stylesheet URL').fill('https://example.com/font.css');

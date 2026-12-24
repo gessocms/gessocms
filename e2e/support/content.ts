@@ -49,10 +49,10 @@ function picture(page: Page, name: string, hue: number): Promise<string> {
 export function firstPost(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
     await editor.goto(`${base}/editor/?tab=Collections`);
-    await button(editor, 'New collection').click();
+    await button(editor, 'New content type').click();
     await editor.getByRole('button', { name: /^Posts/ }).click();
     await editor.getByText('Also add Authors and Tags').waitFor();
-    await button(editor, 'Create collection').click();
+    await button(editor, 'Create').click();
     await editor.getByRole('heading', { name: 'No posts yet' }).waitFor();
     const made = (await collectionsOf(editor)).map((c) => c.slug);
 
@@ -164,7 +164,7 @@ export function keepWriting(browser: Browser, bin: string) {
 
       // Different fields are combined without a question.
       await open(edda, base, id);
-      await edda.getByLabel('Excerpt').fill('By Edda');
+      await edda.getByLabel('Summary').fill('By Edda');
       await saved(edda);
       await titleOf(later).fill('Tides of March');
       await saved(later);
@@ -320,7 +320,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     await saved(editor);
     await button(editor, 'Publish').click();
     await button(editor, 'Put the old version back online').waitFor();
-    await editor.locator('.live-card').getByText('Search engines and feeds need the public address of the site.').waitFor();
+    await editor.locator('.live-card').getByText('Search engines and feeds need the web address of the site.').waitFor();
 
     await visitor.goto(`${base}/products/`);
     const listed = visitor.getByRole('link', { name: /Oak chair|Ash bench/ });

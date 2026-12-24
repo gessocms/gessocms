@@ -68,9 +68,9 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
 /* Writing on a small screen has one bar: the way back, what is saved, and what can be done. */
 @media (max-width: 900px) {
   body:has(.item-screen) :is(.dash-bar, .foot-bar) { display: none; }
-  html:has(.item-screen) { scroll-padding-top: 72px; }
+  html:has(.item-screen) { scroll-padding-top: 112px; }
   .item-head { top: 0; margin-top: -16px; }
-  .item-main .rt--field .rt-top { top: 57px; }
+  .item-main .rt--field .rt-top { top: 56px; }
   .item-saves .save-panel { top: 62px; }
 }
 @media (max-width: 700px) {
