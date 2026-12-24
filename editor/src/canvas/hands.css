@@ -12,6 +12,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .bar .remove { color: var(--bad); }
 .bar .says { padding: 0 10px 0 7px; color: var(--muted); font-weight: 400; }
 .bar .remove[aria-disabled] { color: var(--muted); opacity: .6; }
+.bar.narrow .whole > span { display: none; }
 .bar.folded { padding: 0; border-radius: 15px; box-shadow: 0 1px 4px var(--shade-2); }
 .bar.folded button { height: 28px; min-width: 34px; padding: 0 9px; border-radius: 14px; color: var(--muted); }
 .bar.folded svg { stroke-width: 2.6; }

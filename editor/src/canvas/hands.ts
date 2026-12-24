@@ -162,7 +162,8 @@ export function hands(stage: Stage): Hands {
 
   function button(name: string, label: string, sign: keyof typeof ICONS, act: () => void, words = ''): HTMLButtonElement {
     const b = make('button', name, { type: 'button', 'aria-label': label, title: label });
-    b.append(icon(sign), words);
+    b.append(icon(sign));
+    if (words) b.appendChild(make('span', '')).textContent = words;
     b.addEventListener('click', act);
     return b;
   }
@@ -245,10 +246,12 @@ export function hands(stage: Stage): Hands {
     // Whoever writes sees the words. One small button beside them has the tools.
     const folded = direct && writing === 'line' && !unfolded;
     bar.classList.toggle('folded', folded);
+    bar.classList.remove('narrow');
     fill(at, design, folded);
     const z = zoom();
     const r = stage.framed(el);
-    const [width, height] = [bar.offsetWidth * z, bar.offsetHeight * z];
+    let width = bar.offsetWidth * z;
+    const height = bar.offsetHeight * z;
     const wide = document.documentElement.clientWidth;
     let x: number;
     let y: number;
@@ -268,7 +271,13 @@ export function hands(stage: Stage): Hands {
       const middle = r.top + r.height / 2;
       const line = [...el.parentElement!.children].filter((each) => each !== el).map((each) => stage.framed(each as HTMLElement)).filter((each) => each.width && each.top < middle && each.bottom > middle);
       const end = Math.max(r.right, ...line.map((each) => each.right)) + 6 * z;
-      if (direct && !el.firstElementChild && el.textContent && end + width <= Math.min(around, wide)) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
+      const room = Math.min(around, wide) - end;
+      if (direct && !el.firstElementChild && el.textContent) {
+        // Without its words the way to the whole entry may leave room enough.
+        const words = (bar.querySelector<HTMLElement>('.whole > span')?.offsetWidth ?? 0) * z;
+        if (words && width > room && width - words <= room) bar.classList.add('narrow'), (width -= words);
+        if (width <= room) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
+      }
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
     const out = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
