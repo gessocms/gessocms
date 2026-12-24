@@ -1330,7 +1330,11 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
         );
     }
     quality(&subject, draft.path.is_some(), out);
-    out.extend(along::made_up(&item.data, draft.site.trade));
+    out.extend(along::made_up(
+        &subject.shape.collection,
+        &item.data,
+        draft.site.trade,
+    ));
 }
 
 /// What an item shows, and what others show of it.

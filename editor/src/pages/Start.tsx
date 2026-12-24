@@ -49,6 +49,8 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   useUnsaved(Object.keys(typing).some((key) => state[key] !== 'saving'));
   const [picked, pick] = useState<Record<string, boolean>>({});
   const [busy, wait] = useState(false);
+  /** The same at once: a second press can come before the button is drawn again. */
+  const working = useRef(false);
   const [blocked, block] = useState<{ id: string; message: string }>();
   const errors = useFieldErrors();
   const [refused, refuse] = useState('');
@@ -58,10 +60,13 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
 
   const all = fields(start);
   const valueOf = (fact: (typeof all)[number]) => typing[keyOf(fact)] ?? fact.now;
+  const isOwn = (fact: (typeof all)[number]) => !['', fact.text].includes(valueOf(fact).trim());
+  const missing = all.filter((fact) => !isOwn(fact));
+  const typedIn = all.filter((fact) => isOwn(fact) && !fact.now).map(keyOf);
+  /** Without one's own the made-up one comes back. On which pages, the server says once it is stored. */
+  const again = missing.filter(({ now }) => now).map(({ what, text }): Left => ({ what, text, pageId: null, nodeId: null, holds: true }));
   /** What stays of the example with the facts that are typed now. */
-  const left = (rows: Left[]) => rows.filter((row) => !typing[keyOf(row)]?.trim());
-  const missing = all.filter((fact) => !valueOf(fact).trim());
-  const pages = start.pages.map((page) => ({ ...page, left: left(page.left) }));
+  const pages = start.pages.map((page) => ({ ...page, left: [...page.left.filter((row) => !typedIn.includes(keyOf(row))), ...again] }));
   const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && !page.left.some(({ holds }) => holds)));
   const others = pages.filter((page) => !chosen.includes(page));
   const front = home(pages);
@@ -70,7 +75,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
   const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(inText);
   const ours = leftOn(chosen);
-  const around = leftOn(pages).filter(({ pageId }) => !pageId);
+  const around = leftOn(start.pages).filter(({ pageId }) => !pageId);
 
   const send = (body: object) => request<StartState>(base + '/facts', { method: 'POST', body, keepalive: true });
   /** The field shows what is stored again, unless somebody typed on meanwhile. */
@@ -82,15 +87,17 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   /** Whoever leaves a field has said what belongs there. */
   function save(fact: (typeof all)[number]) {
     const key = keyOf(fact);
-    const now = typed.current[key]?.trim();
-    if (now === undefined) return;
+    const sent = typed.current[key]?.trim();
+    if (sent === undefined) return;
+    // The example is nobody's own.
+    const now = sent === fact.text ? '' : sent;
     errors.clear();
-    if (now === fact.now) return forget(key, now);
+    if (now === fact.now) return forget(key, sent);
     note(key, 'saving');
     queue.current = queue.current.then(async () => {
       try {
         set(await send({ facts: [{ what: fact.what, was: fact.text, now }] }));
-        forget(key, now);
+        forget(key, sent);
         note(key, 'saved');
       } catch (cause) {
         note(key);
@@ -104,7 +111,8 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   };
 
   async function run(act: () => Promise<void>) {
-    if (busy) return;
+    if (working.current) return;
+    working.current = true;
     wait(true);
     errors.clear();
     block(undefined);
@@ -120,6 +128,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
         await request<StartState>(base).then(set, () => {});
       } else errors.fail(cause);
     }
+    working.current = false;
     wait(false);
   }
   const undo = () => run(async () => {
@@ -130,8 +139,11 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     set(next);
     announce(kept ? t('pages.start.undone_but', { count: kept }) : t('pages.start.undone'));
   });
-  async function publish() {
+  const publish = () => run(async () => {
     const ids = chosen.map((page) => page.id);
+    // What the button says while it is pressed. The server refuses when more
+    // than this is still of the example, such as a detail that another tab took back.
+    const example = ours.map(({ text, what }) => ({ text, what }));
     // The last field is stored by leaving it, right before this. What was
     // refused is asked again, and nothing goes online without it.
     await queue.current;
@@ -140,14 +152,12 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
       await queue.current;
       if (Object.keys(typed.current).length) return;
     }
-    await run(async () => {
-      const main = front && ids.includes(front.id) ? front.id : ids[0];
-      const went = await withApproval('publish', null, (headers) =>
-        request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main) } }));
-      if (went) changed();
-    });
-  }
-  const firstEmpty = () => [...form.current!.querySelectorAll<HTMLInputElement>('.start-facts input')].find((input) => !input.value.trim())?.focus();
+    const main = front && ids.includes(front.id) ? front.id : ids[0];
+    const went = await withApproval('publish', null, (headers) =>
+      request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main), example } }));
+    if (went) changed();
+  });
+  const firstEmpty = () => form.current!.querySelectorAll<HTMLInputElement>('.start-facts input')[all.indexOf(missing[0])]?.focus();
 
   const several = (fact: Sample) => all.filter(({ what }) => what === fact.what).length > 1;
   const steps = all.length > 0 || start.filled !== null;
@@ -204,7 +214,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
                     <small id={`start-${page.id}`}>{page.held ? t('pages.start.held') : stateOf(page)}</small>
                   </span>
                 </label>
-                {can('edit') && <Places page={page} name={nameOf(page)} />}
+                {can('edit') && <Places rows={placesOf(page).filter((row) => !again.includes(row))} name={nameOf(page)} />}
               </li>
             ))}
           </ul>
@@ -239,9 +249,8 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
 }
 
 /** What on this page is not the owner's, each with the way to its place. */
-function Places({ page, name }: { page: StartPage; name: string }) {
+function Places({ rows: rest, name }: { rows: Left[]; name: string }) {
   const [open, show] = useState(false);
-  const rest = placesOf(page);
   if (!rest.length) return null;
   const price = rest.find(({ what }) => what === 'price');
   return (

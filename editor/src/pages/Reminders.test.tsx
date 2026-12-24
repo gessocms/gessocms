@@ -9,7 +9,7 @@ const host = document.createElement('div');
 const home = { id: 'h', title: 'Casa Lume', slug: '' };
 const open: Open = {
   links: [{ page: { id: 'p', title: 'Prices', slug: 'prices' }, on: home, says: 'See the prices', prices: true }],
-  ours: [{ page: home, texts: 12, pictures: 4 }],
+  ours: [{ page: home, facts: [], texts: 12, pictures: 4 }],
   around: [{ text: 'Thank you.', what: 'text', pageId: null, nodeId: null, holds: false }],
   lists: [{ id: 'b', title: 'Posts', slug: 'blog' }],
 };
@@ -47,6 +47,31 @@ it('says what is open on a site that visitors see', async () => {
   const first = host.querySelector('.home-ask')!;
   expect(first.querySelector('a')!.textContent).toBe('Put in your prices');
   expect(first.querySelector('button'), 'visitors press it until it is solved').toBeNull();
+});
+
+/** Words can be right as they are. A number that nobody answers cannot. */
+it('names made-up details by themselves, and leaves no way to hide them', async () => {
+  const fact = (what: 'phone' | 'hours' | 'price' | 'mail', text: string, pageId: string | null = 'h') => ({ what, text, pageId, nodeId: pageId && 'n', holds: true });
+  const { links, ours, around, lists } = open;
+  Object.assign(open, {
+    links: [], lists: [],
+    ours: [
+      { page: home, facts: [fact('phone', '0555 0100'), fact('hours', 'Every day')], texts: 2, pictures: 0 },
+      { page: { id: 'p', title: 'Prices', slug: 'prices' }, facts: [fact('price', '$8'), fact('price', '$9')], texts: 0, pictures: 0 },
+    ],
+    around: [fact('mail', 'hello@example.com', null)],
+  });
+  await show();
+  Object.assign(open, { links, ours, around, lists });
+  expect(lines()).toEqual([
+    'Visitors read details that we made up: the phone number and the opening hours on “Casa Lume” and 2 prices on “Prices”.',
+    'Visitors still read our words: 2 texts on “Casa Lume”.',
+    'On every page it says: “hello@example.com”',
+  ]);
+  const hides = [...host.querySelectorAll('.home-ask')].map((line) => !!line.querySelector('button'));
+  expect(hides).toEqual([false, true, false]);
+  const own = host.querySelector('.home-ask a')!;
+  expect([own.textContent, own.getAttribute('href')]).toEqual(['Put in your own', '?page=h&block=n']);
 });
 
 it('puts the list into the menu with one button, and hides what somebody has read', async () => {

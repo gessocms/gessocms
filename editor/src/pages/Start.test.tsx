@@ -114,8 +114,69 @@ it('needs one press after the last field, which is stored first', async () => {
   expect(asked).toEqual([
     ['POST /sites/s/start/facts', { facts: [{ what: 'phone', was: '0555 0100', now: '0912 345' }] }],
     ['POST /sites/s/start/facts', { facts: [{ what: 'hours', was: 'Every day', now: 'At night' }] }],
-    ['POST /pages/h/publish', { with: ['c'] }],
+    ['POST /pages/h/publish', { with: ['c'], example: [{ text: 'A good haircut', what: 'text' }, { text: 'A salon', what: 'picture' }] }],
   ]);
+});
+
+/** Whoever wants no number on the site empties the field, and the made-up one comes back. */
+it('says at once that an emptied detail is made up again, and puts nothing online', async () => {
+  await type('Phone', '0912 345');
+  await type('Opening hours', 'At night');
+  await leave();
+  await vi.waitFor(() => expect(asked.length).toBe(2));
+  expect(go().textContent).toBe('Put the home page and Contact online with our suggested words');
+  await type('Phone', '');
+  expect(ticked()).toEqual([false, false, false]);
+  expect(go().textContent).toBe('Put in your phone number first');
+  // A press leaves the field, too.
+  await act(async () => { field('Phone').blur(); go().click(); });
+  await vi.waitFor(() => expect(asked.at(-1)![1]).toEqual({ facts: [{ what: 'phone', was: '0555 0100', now: '' }] }));
+  expect(document.activeElement).toBe(field('Phone'));
+  expect(changed).not.toHaveBeenCalled();
+
+  // The number of the example is nobody's own either.
+  await type('Phone', ' 0555 0100 ');
+  expect(go().textContent).toBe('Put in your phone number first');
+  await click(go());
+  expect(document.activeElement).toBe(field('Phone'));
+  await leave();
+  expect(asked.every(([, body]) => !body?.facts || body.facts[0].now !== '0555 0100')).toBe(true);
+  expect(asked.some(([what]) => what.includes('/publish'))).toBe(false);
+
+  // Whoever ticks a page all the same reads it on the button.
+  await click(host.querySelector<HTMLInputElement>('.start-pages input')!);
+  expect(go().textContent).toBe('Put the home page online with made-up details');
+});
+
+it('puts nothing online that another tab has taken back, and shows it', async () => {
+  await type('Phone', '0912 345');
+  await type('Opening hours', 'At night');
+  await leave();
+  await vi.waitFor(() => expect(asked.length).toBe(2));
+  refuse = { error: 'example', id: 'h', message: '“Rosa” has “0555 0100” from the example again.' };
+  await click(go());
+  await vi.waitFor(() => expect(host.textContent).toContain('from the example again'));
+  expect(changed).not.toHaveBeenCalled();
+  expect(field('Phone').value).toBe('');
+  expect(go().textContent).toBe('Put in your phone number and opening hours first');
+});
+
+it('answers the first press at once, and later ones not at all', async () => {
+  await type('Phone', '0912 345');
+  await type('Opening hours', 'At night');
+  let answer = () => {};
+  const quick = fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/facts')) await new Promise<void>((done) => (answer = done));
+    return quick(url, init);
+  });
+  await act(async () => { (document.activeElement as HTMLElement).blur(); go().click(); go().click(); });
+  expect(go().textContent).toBe('Working…');
+  expect(go().disabled).toBe(true);
+  await click(go());
+  while (!changed.mock.calls.length) await act(async () => { answer(); await new Promise((done) => setTimeout(done)); });
+  await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+  expect(asked.filter(([what]) => what.includes('/publish'))).toHaveLength(1);
 });
 
 it('keeps a stored detail in its field, to correct, to empty and to take back', async () => {
@@ -181,7 +242,7 @@ it('says whose work would go online unseen, and leaves that page out of the next
   refuse = undefined;
   await click(go());
   await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-  expect(asked.at(-1)).toEqual(['POST /pages/h/publish', { with: [] }]);
+  expect(asked.at(-1)).toEqual(['POST /pages/h/publish', { with: [], example: [] }]);
 });
 
 it('names the pages that a button leads to and nobody can open yet', async () => {

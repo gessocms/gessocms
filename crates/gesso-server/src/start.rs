@@ -11,6 +11,7 @@ use crate::policy::Bypass;
 use crate::publish::whole::{self, Trade};
 use crate::samples::{self, Left};
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Target};
@@ -22,6 +23,7 @@ use gesso_db::targets::Doc;
 use gesso_db::versions::{self, BEFORE_BULK};
 use gesso_db::{audit, sites, DbError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashMap};
 
@@ -253,6 +255,43 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
         example_items,
         filled,
     })
+}
+
+/// Refuse to put pages online that have something of the example that whoever
+/// presses the button was not told about: a detail taken back in another tab, or
+/// put back by a colleague.
+pub(crate) async fn only_what_was_named(
+    conn: &mut SqliteConnection,
+    site: &str,
+    pages: impl Iterator<Item = &str>,
+    named: &[Sample],
+) -> Res<()> {
+    let trade = trade(conn, site).await?;
+    let around = samples::on_every_page(conn, site, trade).await?;
+    let mut parts = HashMap::new();
+    for id in pages {
+        let Some(page) = gesso_db::pages::get_in(conn, id).await? else {
+            continue;
+        };
+        let left = samples::on_page(conn, &page, trade, &mut parts).await?;
+        let mut left = left.iter().chain(&around);
+        let Some(new) = left.find(|left| !named.contains(&left.sample)) else {
+            continue;
+        };
+        let (title, text) = (&page.title, whole::shown(&new.sample.text, 60));
+        let message = match new.sample.what {
+            Fact::Picture => format!("“{title}” has a picture of the example again."),
+            _ => format!("“{title}” has “{text}” from the example again."),
+        };
+        let body = json!({
+            "error": "example",
+            "id": page.id,
+            "title": title,
+            "message": format!("{message} Nothing went online. Look at it first."),
+        });
+        return Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)));
+    }
+    Ok(())
 }
 
 /// The newest one, unless it was taken back.

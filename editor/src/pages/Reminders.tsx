@@ -22,12 +22,13 @@ interface Named {
 }
 export interface Open {
   links: { page: Named; on: Named; says: string; prices: boolean }[];
-  ours: { page: Named; texts: number; pictures: number }[];
+  /** `facts` are details that somebody made up, such as a phone number. */
+  ours: { page: Named; facts: Left[]; texts: number; pictures: number }[];
   around: Left[];
   lists: Named[];
 }
 
-/** Lines that somebody does not want to read again. A button that leads nowhere is not one of them. */
+/** Lines that somebody does not want to read again. A button that leads nowhere and a number that nobody answers are not among them. */
 const HIDDEN = 'gesso.reminders-hidden';
 const hidden = (): string[] => [stored(HIDDEN) ?? []].flat() as string[];
 
@@ -35,8 +36,9 @@ const editUrl = ({ id }: Named) => `?page=${encodeURIComponent(id)}`;
 const nameOf = ({ title, slug }: Named) => title || (slug === '' ? t('pages.start.the_home') : `/${slug ?? ''}`);
 
 /** "12 texts and 4 pictures on “Home”" */
-const amount = ({ page, texts, pictures }: Open['ours'][number]) =>
-  t('pages.reminders.on', { list: stillMadeUp([...Array(texts).fill({ what: 'text' }), ...Array(pictures).fill({ what: 'picture' })]), page: nameOf(page) });
+const on = (page: Named, left: Pick<Left, 'what'>[]) => t('pages.reminders.on', { list: stillMadeUp(left), page: nameOf(page) });
+const amount = ({ page, texts, pictures }: Open['ours'][number]) => on(page, [...Array(texts).fill({ what: 'text' }), ...Array(pictures).fill({ what: 'picture' })]);
+const isWord = ({ what }: Left) => what === 'text' || what === 'claim' || what === 'picture';
 
 /** `list`: only whether visitors find this one, for the screen of its posts. */
 export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
@@ -79,16 +81,20 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
   const lists = value.lists.filter(({ slug }) => list === undefined || slug === list).flatMap((one) =>
     line(`menu:${one.id}`, t('pages.reminders.not_in_menu', { list: one.title }),
       <Button disabled={busy} onClick={() => void toMenu(one)}>{busy ? t('pages.start.busy') : t('pages.reminders.to_menu')}</Button>));
-  const { ours, around } = value;
+  const { around } = value;
+  const madeUp = value.ours.filter(({ facts }) => facts.length);
+  const ours = value.ours.filter(({ texts, pictures }) => texts + pictures);
   const rows = list !== undefined ? lists : [
     ...value.links.flatMap(({ page, on, says, prices }) => line(`link:${page.id}`,
       <>{t('pages.reminders.not_online', { page: nameOf(page) })} {says ? t('pages.reminders.button', { says, on: nameOf(on) }) : t('pages.reminders.link', { on: nameOf(on) })}</>,
       <a class="g-button" href={editUrl(page)}>{prices ? t('pages.start.own_prices') : t('pages.reminders.open')}</a>, false)),
+    ...(madeUp.length ? line('made-up', t('pages.reminders.made_up', { list: listed(madeUp.map(({ page, facts }) => on(page, facts))) }),
+      <a class="g-button" href={placeUrl(madeUp[0].facts[0])}>{t('pages.reminders.own')}</a>, false) : []),
     ...lists,
     ...(ours.length ? line('ours', t('pages.reminders.ours', { list: listed(ours.map(amount)) }),
       <a class="g-button" href={editUrl(ours[0].page)}>{t('pages.start.read')}</a>) : []),
     ...(can('manageAppearance') ? around : []).flatMap((one) => line(`around:${one.text}`, t('pages.start.every_page', { text: one.text }),
-      <a class="g-button" href={placeUrl(one)} onClick={follow}>{t('pages.start.change')}</a>)),
+      <a class="g-button" href={placeUrl(one)} onClick={follow}>{t('pages.start.change')}</a>, isWord(one))),
   ];
   if (!rows.length) return null;
   return (

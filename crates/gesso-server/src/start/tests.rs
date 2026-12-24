@@ -597,6 +597,37 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
     assert_eq!(ours["page"]["id"], json!(home), "{now}");
     assert!(ours["texts"].as_u64() > Some(3), "{now}");
     assert!(ours["pictures"].as_u64() > Some(0), "{now}");
+    // A number that nobody answers is no matter of taste, and not among the words.
+    let facts = |now: &Value| -> Vec<String> {
+        let facts = now["ours"][0]["facts"].as_array().unwrap().iter();
+        facts
+            .map(|one| one["text"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let made_up = [
+        "0555 0100",
+        "Tuesday to Saturday, 9:00 to 18:00",
+        "12 Garden Street",
+    ];
+    for fact in made_up {
+        assert!(facts(&now).iter().any(|one| one == fact), "{fact}: {now}");
+    }
+    let place = &ours["facts"][0];
+    assert_eq!(place["pageId"], json!(home), "{now}");
+    let words = ours["texts"].clone();
+    for (what, was, own) in [
+        ("phone", made_up[0], "+351 21 000 00 00"),
+        ("hours", made_up[1], "Every day, 8:00 to 20:00"),
+        ("address", made_up[2], "Rua do Sol 7, Porto"),
+    ] {
+        let fill = format!("{start}/facts");
+        owner.post(&fill, put(what, was, own)).await.expect(200);
+    }
+    assert_eq!(facts(&look().await).len(), facts(&now).len(), "a draft");
+    owner.publish(&open(&home)).await.expect(200);
+    let now = look().await;
+    assert_eq!(facts(&now), [""; 0], "{now}");
+    assert_eq!(now["ours"][0]["texts"], words);
 
     // A link inside a text counts too, and says why its page waits.
     let site = reminders.split('/').nth(2).unwrap();
@@ -629,6 +660,112 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
 
     let writer = app.person("will", "contributor").await;
     writer.get(&reminders).await.expect(403);
+}
+
+/// A made-up mail address is one on every site that began with an example, also
+/// where the words are for no trade.
+#[tokio::test]
+async fn home_names_a_made_up_address_without_a_trade_too() {
+    let (_app, owner, start) = made_from("portfolio").await;
+    let now = owner.get(&start).await.expect(200).json();
+    for page in now["pages"].as_array().unwrap() {
+        let page = format!("/pages/{}", page["id"].as_str().unwrap());
+        owner.publish(&page).await.expect(200);
+    }
+    let reminders = start.replace("/start", "/reminders");
+    let ours = owner.get(&reminders).await.expect(200).json()["ours"].clone();
+    let [one] = &ours.as_array().unwrap()[..] else {
+        panic!("{ours}");
+    };
+    assert_eq!(one["facts"][0]["text"], MADE_UP);
+    assert_eq!((&one["texts"], &one["pictures"]), (&json!(0), &json!(0)));
+}
+
+/// What a button said when it was pressed is all that goes online: not a detail
+/// that somebody has put back since.
+#[tokio::test]
+async fn nothing_of_the_example_goes_online_that_the_button_did_not_name() {
+    let (app, owner, path) = made_from("local-business-hair").await;
+    let fill = format!("{path}/facts");
+    let mut start = Value::Null;
+    for (what, was, now) in [
+        ("phone", "0555 0100", "0201 118"),
+        ("hours", "Tuesday to Saturday, 9:00 to 18:00", "Every day"),
+        ("address", "12 Garden Street", "3 Mill Lane"),
+    ] {
+        let filled = owner.post(&fill, put(what, was, now)).await;
+        start = filled.expect(200).json();
+    }
+    let page = |start: &Value, slug: &str| {
+        let mut pages = start["pages"].as_array().unwrap().iter();
+        pages.find(|page| page["slug"] == slug).unwrap().clone()
+    };
+    let id = |slug: &str| page(&start, slug)["id"].as_str().unwrap().to_owned();
+    let (home, contact) = (id(""), id("contact"));
+    let named = |start: &Value| {
+        let both = [page(start, ""), page(start, "contact")];
+        let left = both
+            .iter()
+            .flat_map(|page| page["left"].as_array().unwrap());
+        let left = left.map(|one| json!({ "text": one["text"], "what": one["what"] }));
+        json!({ "with": [contact], "example": left.collect::<Vec<_>>() })
+    };
+    let promised = named(&start);
+
+    // Another tab takes the details back.
+    let undo = json!({ "id": start["filled"]["id"] });
+    let back = owner.post(&format!("{path}/undo"), undo).await;
+    let back = back.expect(200).json();
+    let publish = format!("/pages/{home}/publish");
+    let no = owner.post(&publish, promised.clone()).await.expect(409);
+    let no = no.json();
+    assert_eq!((&no["error"], &no["id"]), (&json!("example"), &json!(home)));
+    assert!(
+        no["message"].as_str().unwrap().contains("0555 0100"),
+        "{no}"
+    );
+    // Alone it is just as wrong on the page that goes along.
+    let alone = json!({ "with": [home], "example": [] });
+    let other = format!("/pages/{contact}/publish");
+    owner.post(&other, alone).await.expect(409);
+    assert_eq!(owner.get(&path).await.json()["online"], false);
+
+    // Whoever is told may do so, and fewer than were named are no surprise.
+    let mut all = named(&back);
+    let more = json!({ "text": "Long gone", "what": "text" });
+    all["example"].as_array_mut().unwrap().push(more);
+    owner.post(&publish, all).await.expect(200);
+    let sql = "SELECT CAST(count(*) AS TEXT) FROM pages WHERE published_at IS NOT NULL";
+    assert_eq!(text(&app, sql).await, "2");
+}
+
+/// The people of the example are not people of the site, whatever else somebody
+/// has written about them.
+#[tokio::test]
+async fn an_author_of_the_example_counts_until_the_name_is_changed() {
+    let (app, owner, _) = made_from("blog").await;
+    let sql = "SELECT id FROM items WHERE slug = 'ida-holm'";
+    let author = format!("/items/{}", text(&app, sql).await);
+    let left = async || {
+        let checks = owner.get(&format!("{author}/checks")).await;
+        let checks = checks.expect(200).json();
+        let mut all = checks["findings"].as_array().unwrap().iter();
+        let found = all.find(|found| found["code"] == "sample_fact")?;
+        let samples = found["samples"].as_array().unwrap().iter();
+        let samples = samples.map(|one| one["text"].as_str().unwrap().to_owned());
+        Some(samples.collect::<Vec<_>>())
+    };
+    assert_eq!(left().await.unwrap()[0], "Ida Holm");
+    let set = async |set: Value| {
+        owner
+            .patch(&author, json!({ "set": set }))
+            .await
+            .expect(200);
+    };
+    set(json!({ "role": "Bakes", "bio": "Up at four every day." })).await;
+    assert_eq!(left().await.unwrap(), ["Ida Holm"]);
+    set(json!({ "name": "Rosa Lima" })).await;
+    assert_eq!(left().await, None);
 }
 
 /// The header and footer are what visitors read, without a draft in between.

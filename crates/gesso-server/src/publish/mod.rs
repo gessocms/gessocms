@@ -48,6 +48,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{address, is_address, validate_path, Item, Site, Target, TargetKind};
 use gesso_core::roles::Permission;
+use gesso_core::sections::Sample;
 use gesso_db::published::{self, Approval};
 use gesso_db::versions::{self, Went};
 use gesso_db::{items, revisions::Author, DbError};
@@ -329,6 +330,9 @@ struct PublishBody {
     /// unless it is there.
     #[serde(default)]
     menu: bool,
+    /// Everything of the example that the screen named on these pages. More
+    /// than that does not go online.
+    example: Option<Vec<Sample>>,
 }
 
 /// Most drafts that go out together with another.
@@ -426,6 +430,11 @@ async fn publish(
             drop(tx);
             return Err(save_fail(&state.pool, &target, &user.0.user_id, err).await);
         }
+    }
+    if let Some(named) = &body.example {
+        let along = body.with.iter().map(Along::id);
+        let ids = std::iter::once(&*target.id).chain(along);
+        crate::start::only_what_was_named(&mut tx, &about.site, ids, named).await?;
     }
     let shown = Shown {
         user: &user,

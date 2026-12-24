@@ -17,6 +17,9 @@ use std::sync::LazyLock;
 
 const SITE: &str = "{site}";
 
+/// The title of an entry whose collection does not name another field.
+pub(super) const TITLE: &str = "title";
+
 /// People have short texts such as "€14" or "Free" of their own. These count
 /// only next to another text of the same starter.
 const SHORT: usize = 12;
@@ -42,32 +45,44 @@ struct Book {
     /// Telephone numbers, hours and addresses. Whoever writes a sentence around
     /// one has still not given the real one.
     facts: Vec<Sample>,
-    /// Id of a starter for one trade → its bit.
-    trades: HashMap<String, u64>,
+    /// Id of a starter → its bit, and whether it is for one trade.
+    starters: HashMap<String, (u64, bool)>,
+    /// Short titles of the entries of each starter, such as the name of a person.
+    titles: HashMap<String, u64>,
 }
 
 /// The starter that somebody chose for their own trade. Its words and pictures
 /// are suggestions for them. Every other example speaks about somebody else.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Trade(u64);
+pub(crate) struct Trade {
+    /// The bit of that starter. None for a starter that is for no trade.
+    words: u64,
+    /// The bit of the starter that the site was made from, whichever it is.
+    from: u64,
+}
 
 impl Trade {
     pub(crate) fn of(starter: Option<&str>) -> Self {
-        Self(
-            starter
-                .and_then(|id| BOOK.trades.get(id).copied())
-                .unwrap_or_default(),
-        )
+        let found = starter.and_then(|id| BOOK.starters.get(id));
+        found.map_or_else(Self::default, |(bit, trade)| Self {
+            words: if *trade { *bit } else { 0 },
+            from: *bit,
+        })
     }
 
     pub(crate) fn is_chosen(self) -> bool {
-        self.0 != 0
+        self.words != 0
+    }
+
+    /// Whether the site was made from a starter that is known here.
+    pub(crate) fn has_example(self) -> bool {
+        self.from != 0
     }
 
     /// Whether a page with this waits until somebody says that it is right as
     /// it is. A fact that is made up always does.
     fn holds(self, what: Fact, from: u64) -> bool {
-        !matches!(what, Fact::Text | Fact::Picture) || from & self.0 == 0
+        !matches!(what, Fact::Text | Fact::Picture) || from & self.words == 0
     }
 }
 
@@ -79,12 +94,21 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         around: HashMap::new(),
         pictures: HashMap::new(),
         facts: Vec::new(),
-        trades: HashMap::new(),
+        starters: HashMap::new(),
+        titles: HashMap::new(),
     };
     let mut bit = 1;
     for starter in crate::templates::list().unwrap_or_default() {
-        if starter.trade {
-            book.trades.insert(starter.id.clone(), bit);
+        (book.starters).insert(starter.id.clone(), (bit, starter.trade));
+        for collection in &starter.collections {
+            let key = collection.title_field.as_deref().unwrap_or(TITLE);
+            let titles = collection
+                .items
+                .iter()
+                .filter_map(|i| i.data.get(key)?.as_str());
+            for title in titles.filter(|title| !is_long(title)) {
+                *book.titles.entry(title.to_owned()).or_default() |= bit;
+            }
         }
         let one = |s: &&Sample| s.what.is_one() && s.what != Fact::Mail;
         for sample in starter.samples.iter().filter(one) {
@@ -308,7 +332,7 @@ pub(crate) fn places<'a>(
     found.retain(|(place, _, at)| {
         let Known { sample, from } = &book.known[*at];
         let told = sample.what == Fact::Text && pictures.contains(&(*place, sample.text.as_str()));
-        !told && (is_long(&sample.text) || from & (around | trade.0) != 0)
+        !told && (is_long(&sample.text) || from & (around | trade.words) != 0)
     });
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
         let Known { sample, from } = &book.known[at];
@@ -340,15 +364,32 @@ pub(super) struct Left {
     at: Option<String>,
 }
 
-/// The same as a finding, with the places once each.
+/// The title of an entry of the example, however short it is: a name that
+/// somebody made up is short too. Elsewhere so few letters say nothing.
+fn title<'a>((at, text): (&'a str, &'a str), trade: Trade) -> Option<Made<'a>> {
+    let from = *BOOK.titles.get(text.trim())?;
+    (from & trade.from != 0).then(|| Made {
+        at,
+        sample: Sample {
+            text: text.trim().to_owned(),
+            what: Fact::Text,
+        },
+        holds: trade.holds(Fact::Text, from),
+    })
+}
+
+/// The same as a finding, with the places once each. `titled` is the title of
+/// an entry.
 pub(super) fn find<'a>(
     texts: impl Iterator<Item = (&'a str, &'a str)>,
+    titled: Option<(&'a str, &'a str)>,
     trade: Trade,
 ) -> (Option<Finding>, Vec<String>) {
     let mut places: Vec<String> = Vec::new();
     let mut left: Vec<Left> = Vec::new();
     let mut held = false;
-    for Made { at, sample, holds } in self::places(texts, trade) {
+    let titled = titled.and_then(|titled| title(titled, trade));
+    for Made { at, sample, holds } in titled.into_iter().chain(self::places(texts, trade)) {
         held |= holds;
         let at = (!at.is_empty()).then(|| at.to_owned());
         places.extend(at.clone().filter(|at| !places.contains(at)));
@@ -409,7 +450,7 @@ pub(super) fn around(left: &[facts::Left]) -> Option<Finding> {
 }
 
 /// The words of `text` in one line.
-pub(super) fn shown(text: &str, most: usize) -> String {
+pub(crate) fn shown(text: &str, most: usize) -> String {
     let plain = match text.trim_start().starts_with('<') {
         true => plain_text(text),
         false => text.to_owned(),
@@ -431,10 +472,10 @@ pub(super) fn shown(text: &str, most: usize) -> String {
 mod tests {
     use super::*;
 
-    const NONE: Trade = Trade(0);
+    const NONE: Trade = Trade { words: 0, from: 0 };
 
     fn message(texts: &[&str]) -> Option<String> {
-        find(texts.iter().map(|text| ("a", *text)), NONE)
+        find(texts.iter().map(|text| ("a", *text)), None, NONE)
             .0
             .map(|f| f.message)
     }
@@ -457,6 +498,7 @@ mod tests {
         }
         let (found, places) = find(
             [("a", "12 Garden Street"), ("b", "12 Garden Street")].into_iter(),
+            None,
             NONE,
         );
         assert_eq!(places, ["a", "b"]);
@@ -492,7 +534,7 @@ mod tests {
             text.replace(SITE, name)
         };
         let own = of("Casa Lume");
-        let (found, _) = find([("a", own.as_str())].into_iter(), NONE);
+        let (found, _) = find([("a", own.as_str())].into_iter(), None, NONE);
         let text = &found.unwrap().samples[0].text;
         assert!(text.starts_with("Casa Lume is a handful"), "{text}");
         assert_eq!(message(&[&format!("{} And more.", of("Casa Lume"))]), None);
@@ -565,6 +607,22 @@ mod tests {
         }
         for fact in ["€34", "0555 0100", "With washing and drying."] {
             assert!(holds(Some("local-business-hair"), fact), "{fact}");
+        }
+    }
+
+    /// The name of a person is short, and nobody else's either.
+    #[test]
+    fn the_title_of_an_entry_counts_however_short_it_is() {
+        let said = |name: &str, starter: Option<&str>| {
+            let own = [("name", name), ("role", "Bakes the bread every morning")];
+            let found = find(own.into_iter(), Some(own[0]), Trade::of(starter));
+            found.0.map(|found| found.samples[0].text.clone())
+        };
+        assert_eq!(said("Ida Holm", Some("blog")).as_deref(), Some("Ida Holm"));
+        assert_eq!(said("Ida Holms", Some("blog")), None);
+        // A site that began otherwise has its own people.
+        for other in [None, Some("blank"), Some("local-business")] {
+            assert_eq!(said("Ida Holm", other), None, "{other:?}");
         }
     }
 

@@ -5,6 +5,7 @@
 use super::super::parallel_by;
 use super::samples::Trade;
 use super::*;
+use gesso_core::content::Collection;
 use regex::Regex;
 use serde_json::Map;
 use std::collections::{HashMap, HashSet};
@@ -308,7 +309,11 @@ impl Desk<'_> {
         quality(&subject, read.path.is_some(), &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
-        found.extend(made_up(&item.data, self.site.trade));
+        found.extend(made_up(
+            &subject.shape.collection,
+            &item.data,
+            self.site.trade,
+        ));
         let (Some(path), Some(filled)) = (&read.path, filled) else {
             return Ok((found, BTreeSet::new()));
         };
@@ -598,16 +603,20 @@ pub(super) fn written(
     let told = seo.iter().filter(|(key, _)| *key != "import");
     let told = told.filter_map(|(_, value)| Some(("", value.as_str()?)));
     let words = words.chain(told);
-    let (found, nodes) = samples::find(words, trade);
+    let (found, nodes) = samples::find(words, None, trade);
     out.extend(found.map(|found| found.nodes(nodes)));
 }
 
-/// What a starter made up in the fields of an item.
-pub(super) fn made_up(data: &Map<String, Value>, trade: Trade) -> Option<Finding> {
-    let texts = data
-        .iter()
-        .filter_map(|(key, value)| Some((&**key, value.as_str()?)));
-    let (found, keys) = samples::find(texts, trade);
+/// What a starter made up in the fields of an item of this collection.
+pub(super) fn made_up(
+    collection: &Collection,
+    data: &Map<String, Value>,
+    trade: Trade,
+) -> Option<Finding> {
+    let text = |key| Some((key, data.get(key)?.as_str()?));
+    let title = text(collection.title_field.as_deref().unwrap_or(samples::TITLE));
+    let texts = data.keys().filter_map(|key| text(key.as_str()));
+    let (found, keys) = samples::find(texts, title, trade);
     found.map(|found| found.fields(keys))
 }
 

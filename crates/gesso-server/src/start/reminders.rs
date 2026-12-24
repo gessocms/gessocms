@@ -49,6 +49,9 @@ struct Waiting {
 #[derive(Serialize)]
 struct Ours {
     page: Named,
+    /// Numbers, hours, addresses and prices that somebody made up. Words can be
+    /// right as they are, and these cannot.
+    facts: Vec<Left>,
     texts: usize,
     pictures: usize,
 }
@@ -62,6 +65,10 @@ pub(super) struct Reminders {
     around: Vec<Left>,
     /// Lists that visitors do not find, because the menu does not lead there.
     lists: Vec<Named>,
+}
+
+const fn is_fact(what: Fact) -> bool {
+    what.is_one() || matches!(what, Fact::Price | Fact::Link)
 }
 
 async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
@@ -164,7 +171,7 @@ pub(super) async fn look(
         }
     }
     let (mut ours, mut around) = (Vec::new(), Vec::new());
-    if trade.is_chosen() {
+    if trade.has_example() {
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM pages WHERE site_id = ? AND page_kind IN ('page', 'part')
                AND published_at IS NOT NULL AND deleted_at IS NULL
@@ -182,13 +189,18 @@ pub(super) async fn look(
             let Some(Doc::Page(live)) = draft.live_in(&mut tx).await? else {
                 continue;
             };
-            let left = samples::in_page(&live, trade);
-            let pictures = left.iter().filter(|one| one.sample.what == Fact::Picture);
+            let left = samples::in_page(&live, trade).into_iter();
+            let (facts, mut words): (Vec<_>, Vec<_>) =
+                left.partition(|one| is_fact(one.sample.what));
+            // Only the words for the chosen trade are suggestions of ours.
+            words.retain(|_| trade.is_chosen());
+            let pictures = words.iter().filter(|one| one.sample.what == Fact::Picture);
             let pictures = pictures.count();
-            if !left.is_empty() {
+            if !facts.is_empty() || !words.is_empty() {
                 let part = gesso_core::content::is_part_slug(&live.slug);
                 ours.push(Ours {
-                    texts: left.len() - pictures,
+                    facts,
+                    texts: words.len() - pictures,
                     pictures,
                     page: Named {
                         id,
@@ -198,10 +210,9 @@ pub(super) async fn look(
                 });
             }
         }
-        if !ours.is_empty() {
-            around = samples::on_every_page(&mut tx, &site, trade).await?;
-            around.retain(|left| left.page_id.is_none());
-        }
+        let words = trade.is_chosen() && !ours.is_empty();
+        around = samples::on_every_page(&mut tx, &site, trade).await?;
+        around.retain(|left| left.page_id.is_none() && (words || is_fact(left.sample.what)));
     }
     let lists = lists(&mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
