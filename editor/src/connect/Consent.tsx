@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button } from '../ui/controls';
 import { LevelChoice } from './LevelChoice';
-import { askedFor, preselected, wayBack, type Asked, type Level } from './logic';
+import { shortDay } from '../ui/time';
+import { askedFor, hasRoom, isFaulty, preselected, replaces, wayBack, webAddress, type Asked, type Faulty, type Level } from './logic';
 import { consent as words, NEVER_SEES } from './words';
 import './connect.css';
 
@@ -10,6 +11,8 @@ import './connect.css';
 export function Consent() {
   const query = askedFor(location.search);
   const [asked, setAsked] = useState<Asked>();
+  const [faulty, setFaulty] = useState<Faulty>();
+  const [replace, setReplace] = useState(false);
   const [level, choose] = useState<Level>('look');
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
@@ -26,12 +29,14 @@ export function Consent() {
     document.title = 'gesso.';
     const controller = new AbortController();
     fail('');
-    request<Asked>('/connect/request', { method: 'POST', body: { query }, signal: controller.signal }).then((reply) => {
+    setAsked(undefined);
+    request<Asked | Faulty>('/connect/request', { method: 'POST', body: { query }, signal: controller.signal }).then((reply) => {
       if (controller.signal.aborted) return;
-      const back = wayBack(reply);
-      if (back) return leave(back);
+      // Never leaves by itself: anybody can name any page as the way back.
+      if (isFaulty(reply)) return setFaulty(reply);
       setAsked(reply);
       choose(preselected(reply.levels));
+      setReplace(replaces(reply));
     }, (cause) => {
       if (!controller.signal.aborted) fail(messageOf(cause));
     });
@@ -42,7 +47,7 @@ export function Consent() {
     wait(true);
     fail('');
     try {
-      const back = wayBack(await request('/connect/decision', { method: 'POST', body: agreed ? { query, level } : { query } }));
+      const back = wayBack(await request('/connect/decision', { method: 'POST', body: agreed ? { query, level, replace } : { query } }));
       if (!back) throw new Error();
       leave(back);
     } catch (cause) {
@@ -51,15 +56,32 @@ export function Consent() {
     }
   }
 
+  const place = ({ local, returnTo }: Asked | Faulty) => local ? words.thisComputer(returnTo) : returnTo;
+  const editor = <a class="g-button g-button--ghost" href="/editor/">{words.editor}</a>;
+  const again = <Button onClick={() => retry(attempt + 1)}>{words.retry}</Button>;
+  const full = !!asked && !hasRoom(asked, replace);
+
   return <main class="consent">
     <span class="wordmark">gesso<i /></span>
     {leaving ? <p role="status">{words.leaving}</p>
+      : faulty ? <>
+        <h1>{words.failed}</h1>
+        <p role="alert">{faulty.problem}</p>
+        <dl>
+          <div><dt>{words.who(faulty.app)}</dt><dd>{faulty.from}</dd></div>
+          <div><dt>{words.asksBack}</dt><dd>{place(faulty)}</dd></div>
+        </dl>
+        <div class="settings-actions">
+          {webAddress(faulty.back) && <Button onClick={() => leave(webAddress(faulty.back))}>{words.goBack(faulty.returnTo)}</Button>}
+          {editor}
+        </div>
+      </>
       : !asked && error ? <>
         <h1>{words.failed}</h1>
         <p role="alert">{error}</p>
         <div class="settings-actions">
-          <Button onClick={() => retry(attempt + 1)}>{words.retry}</Button>
-          <a class="g-button g-button--ghost" href="/editor/">{words.editor}</a>
+          {again}
+          {editor}
         </div>
       </>
       : !asked ? <p role="status">{words.checking}</p>
@@ -68,14 +90,23 @@ export function Consent() {
         <p>{words.as(asked.person)}</p>
         <dl>
           <div><dt>{words.who(asked.app)}</dt><dd>{asked.from}</dd></div>
-          <div><dt>{words.back}</dt><dd>{asked.local ? words.thisComputer : asked.returnTo}</dd></div>
+          <div><dt>{words.back}</dt><dd>{place(asked)}</dd></div>
         </dl>
         {asked.local && <p class="consent-warning">{words.local(asked.app)}</p>}
         <LevelChoice legend={words.choose} levels={asked.levels} value={level} change={choose} disabled={busy} />
+        {asked.same && <label class="consent-replace">
+          <input type="checkbox" checked={replace} disabled={busy} onChange={(e) => setReplace(e.currentTarget.checked)} />
+          <span>
+            <strong>{words.replace(asked.same.count, shortDay(asked.same.createdAt))}</strong>
+            <small>{asked.local ? words.replaceLocal : words.replaceWeb}</small>
+          </span>
+        </label>}
         <p>{NEVER_SEES} {words.end}</p>
+        {full && <p role="alert">{words.full} <a href="/editor/?tab=AI%20apps" target="_blank" rel="noopener">{words.apps}</a></p>}
         {error && <p role="alert">{error}</p>}
         <div class="settings-actions">
-          <Button variant="primary" type="submit" disabled={busy}>{busy ? words.connecting : words.connect}</Button>
+          {full ? again
+            : <Button variant="primary" type="submit" disabled={busy}>{busy ? words.connecting : words.connect}</Button>}
           <Button disabled={busy} onClick={() => void decide(false)}>{words.cancel}</Button>
         </div>
       </form>}

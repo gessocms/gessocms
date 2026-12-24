@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { EndConnections } from '../connect/EndConnections';
+import { ending } from '../connect/notice';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
@@ -10,6 +12,8 @@ export interface AccountInfo {
   email?: string | null;
   role: string;
   passwordEnabled?: boolean;
+  /** AI apps and keys that work. */
+  connections?: number;
   keys: (Item & { used: number | null })[];
   devices: (Item & { expires: number; current: boolean })[];
 }
@@ -28,6 +32,8 @@ export function Devices({ view, user, refresh, back }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [end, setEnd] = useState(true);
+  const connections = user.connections ?? 0;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const saved = view === 'profile' ? user.displayName : user.keys.find(k => k.id === editing)?.label ?? '';
@@ -66,11 +72,11 @@ export function Devices({ view, user, refresh, back }: Props) {
       return;
     }
     if (id && user.keys.length === 1 && user.passwordEnabled) {
-      await removeLastPasskey(id);
+      await removeLastPasskey(id, end);
       return;
     }
     const proof = await assertion('/keys/verify', { id });
-    const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim() });
+    const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim(), endConnections: !!id && end });
     if (!id) await completeRegistration(result, 'keys');
   };
 
@@ -101,13 +107,14 @@ export function Devices({ view, user, refresh, back }: Props) {
                 const msg = last
                   ? 'Remove “' + k.label + '”? You will still sign in with email and password. Other sessions will be signed out.'
                   : 'Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.';
-                if (confirm(msg)) {
+                if (confirm(msg + ending.question(connections, end))) {
                   void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.');
                 }
               }}>Remove</button>}
             </div>
           </div>
         ))}
+        {(user.keys.length > 1 || (user.keys.length === 1 && user.passwordEnabled)) && <EndConnections removing count={connections} end={end} change={setEnd} disabled={busy} />}
         {user.keys.length < 10 && <button disabled={busy} onClick={() => {
           setName(''); setEditing(''); setNotice(''); setError('');
         }}>Add passkey</button>}
@@ -148,8 +155,9 @@ export function Devices({ view, user, refresh, back }: Props) {
             }}>Sign out session</button></div>}
           </div>
         ))}
-        {user.devices.length > 1 && <button disabled={busy} onClick={() => {
-          if (confirm('Sign out every other session for this account?')) void run(logoutOthers, 'Other sessions signed out.');
+        <EndConnections count={connections} end={end} change={setEnd} disabled={busy} />
+        {(user.devices.length > 1 || connections > 0) && <button disabled={busy} onClick={() => {
+          if (confirm('Sign out every other session for this account?' + ending.question(connections, end))) void run(() => logoutOthers(end), 'Other sessions signed out.');
         }}>Sign out other sessions</button>}
       </>}
       {notice && <p role="status">{notice}</p>}

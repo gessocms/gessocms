@@ -250,6 +250,7 @@ pub async fn recover(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connections::Apps;
     use crate::users::{create_owner_if_empty, NewAccount};
     use crate::{sessions, two_factor};
     use gesso_core::roles::Role;
@@ -316,7 +317,7 @@ mod tests {
         two_factor::begin(&pool, "u1", &[1; 12], &[0; 40], 1)
             .await
             .unwrap();
-        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], 1)
+        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], Apps::Stay, 1)
             .await
             .unwrap();
         for (key, remove) in [(1u8, false), (2, true)] {

@@ -6,7 +6,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { readable, shortDay } from '../ui/time';
 import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { LevelChoice } from './LevelChoice';
-import { command, most, preselected, type Connection, type Limits, type Offered, type Overview, type Reach } from './logic';
+import { command, joined, most, preselected, type Connection, type Limits, type Offered, type Overview, type Reach } from './logic';
 import { APPS, keys, LEVELS, limits as limitWords, NEVER_SEES, REACH, screen, TUNNELS } from './words';
 import './connect.css';
 
@@ -68,12 +68,16 @@ function Step({ number, title, children }: { number: number; title: string; chil
 }
 
 function ends(one: Connection): string {
-  if (one.kind === 'app') return screen.through(one.host);
+  if (one.kind === 'app') return one.source && one.source !== one.host ? screen.described(one.host, one.source) : screen.through(one.host);
   if (!one.endsAt) return screen.key;
   return one.endsAt > Date.now() ? screen.keyEnds(shortDay(one.endsAt)) : screen.keyEnded(shortDay(one.endsAt));
 }
 
-function Connected({ list, ended }: { list: Connection[]; ended: (one: Connection) => void }) {
+const owner = (one: Connection): string => one.mine ? screen.you : one.person;
+/** With the time, since one person can connect an app twice on a day. */
+const whose = (one: Connection): string => screen.whose(one.name, owner(one), readable(one.createdAt));
+
+function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Connection) => void; more?: () => Promise<void> }) {
   const [pending, ask] = useState<Connection>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -90,9 +94,21 @@ function Connected({ list, ended }: { list: Connection[]; ended: (one: Connectio
       wait(false);
     }
   }
+  async function showMore() {
+    wait(true);
+    fail('');
+    try {
+      await more?.();
+    } catch (cause) {
+      fail(messageOf(cause));
+    } finally {
+      wait(false);
+    }
+  }
   return <section class="settings-section">
     <h2>{screen.connected}</h2>
     {pending && <Dialog title={screen.disconnectOne(pending.name)} onDismiss={() => { fail(''); ask(undefined); }}>
+      <p>{whose(pending)}</p>
       <p>{screen.disconnectText(pending.name)}</p>
       {error && <p role="alert">{error}</p>}
       <div class="confirm-actions">
@@ -104,15 +120,21 @@ function Connected({ list, ended }: { list: Connection[]; ended: (one: Connectio
       {list.map((one) => <li key={one.id}>
         <div><strong>{one.name}</strong><small>{ends(one)}</small></div>
         <dl>
-          <div><dt>{screen.person}</dt><dd>{one.mine ? screen.you : one.person}</dd></div>
+          <div><dt>{screen.person}</dt><dd>{owner(one)}</dd></div>
+          <div><dt>{screen.since}</dt><dd><time dateTime={new Date(one.createdAt).toISOString()}>{readable(one.createdAt)}</time></dd></div>
           <div><dt>{screen.level}</dt><dd>{one.may === one.level ? LEVELS[one.level].name : screen.less(LEVELS[one.may].name)}</dd></div>
           <div><dt>{screen.used}</dt><dd>{one.lastUsedAt
             ? <time dateTime={new Date(one.lastUsedAt).toISOString()} title={readable(one.lastUsedAt)}>{shortDay(one.lastUsedAt)}</time>
             : screen.neverUsed}</dd></div>
         </dl>
-        <Button aria-label={screen.disconnectOne(one.name)} onClick={() => ask(one)}>{screen.disconnect}</Button>
+        <Button aria-label={screen.disconnectOne(whose(one))} onClick={() => ask(one)}>{screen.disconnect}</Button>
       </li>)}
     </ul>}
+    {more && <div class="connect-more">
+      <p>{screen.hidden}</p>
+      <Button disabled={busy} onClick={() => void showMore()}>{busy && !pending ? screen.loadingMore : screen.more}</Button>
+      {error && !pending && <p role="alert">{error}</p>}
+    </div>}
   </section>;
 }
 
@@ -285,7 +307,10 @@ export function Connect() {
     <Connected list={data.connections} ended={(one) => {
       setData({ ...data, connections: data.connections.filter(({ id }) => id !== one.id) });
       tell(screen.disconnected(one.name));
-    }} />
+    }} more={data.next ? async () => {
+      const part = await request<Pick<Overview, 'connections' | 'next'>>('/connect/others?after=' + encodeURIComponent(data.next!));
+      setData((now) => now && { ...now, connections: joined(now.connections, part.connections), next: part.next });
+    } : undefined} />
     <Keys levels={data.levels} changed={() => void load()} />
     {data.limits && <LimitForm saved={data.limits} />}
   </section>;

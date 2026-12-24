@@ -104,7 +104,7 @@ async fn a_password_alone_no_longer_signs_in() {
     let status = c.get("/api/auth/two-factor").await.body;
     assert_eq!(
         status,
-        json!({ "enabled": true, "codesLeft": 9, "required": false, "password": true })
+        json!({ "enabled": true, "codesLeft": 9, "required": false, "password": true, "connections": 0 })
     );
 }
 

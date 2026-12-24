@@ -15,6 +15,8 @@ export interface Connection {
   kind: 'app' | 'key';
   name: string;
   host: string;
+  /** Host of the description of an app. */
+  source: string;
   /** What was agreed to, and what it may do now. */
   level: Level;
   may: Level;
@@ -34,20 +36,46 @@ export interface Limits {
 export interface Overview {
   address: string;
   levels: Offered[];
+  /** The person's own first, all of them. */
   connections: Connection[];
+  /** Where the connections of other people go on. */
+  next: string | null;
   /** Only for people who may change them. */
   limits: Limits | null;
 }
 
-export interface Asked {
+interface App {
   app: string;
   from: string;
   returnTo: string;
   local: boolean;
+}
+
+export interface Asked extends App {
   site: string;
   person: string;
   levels: Offered[];
+  /** What the person has with this app already. */
+  same: { count: number; createdAt: number; lastUsedAt: number | null } | null;
+  full: boolean;
 }
+
+/** A request that cannot be answered. The person decides whether to go back. */
+export interface Faulty extends App {
+  problem: string;
+  back: string;
+}
+
+export const isFaulty = (reply: Asked | Faulty): reply is Faulty => 'problem' in reply;
+
+/** An app on the web has one place for its connection. One on a computer can run on several. */
+export const replaces = (asked: Asked): boolean => !!asked.same && !asked.local;
+
+export const hasRoom = (asked: Asked, replace: boolean): boolean => !asked.full || (replace && !!asked.same);
+
+/** Adds a part of the list, without what is there already. */
+export const joined = (list: Connection[], more: Connection[]): Connection[] =>
+  [...list, ...more.filter(({ id }) => !list.some((one) => one.id === id))];
 
 /** "Suggest changes" where that exists and the person may give it, otherwise "Look". */
 export function preselected(levels: Offered[]): Level {
@@ -71,9 +99,10 @@ export const askedFor = (search: string): string => new URLSearchParams(search).
  * reply that is not one from running as a script.
  */
 export function wayBack(reply: unknown): string {
-  const to = isRecord(reply) && typeof reply.redirect === 'string' ? reply.redirect : '';
-  return /^https?:\/\//.test(to) ? to : '';
+  return isRecord(reply) ? webAddress(reply.redirect) : '';
 }
+
+export const webAddress = (to: unknown): string => typeof to === 'string' && /^https?:\/\//.test(to) ? to : '';
 
 /** Single quotes keep a shell from reading anything in the address. */
 export const command = (address: string): string => `claude mcp add --transport http gesso '${address}'`;

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { EndConnections } from '../connect/EndConnections';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
 
-interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
+interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean; connections?: number }
 interface Enrolment { secret: string; size: number; path: string }
 
 /** The server's own words: they say what to do. */
@@ -28,7 +29,8 @@ export const refusedField = (message: string) =>
 
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'
-    && typeof v.required === 'boolean' && typeof v.password === 'boolean';
+    && typeof v.required === 'boolean' && typeof v.password === 'boolean'
+    && (v.connections === undefined || typeof v.connections === 'number');
 }
 
 export function enrolment(v: unknown): Enrolment {
@@ -58,6 +60,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
   useUnsaved(!!codes, SHOWN_ONCE);
   const Title = done ? 'h1' : 'h2';
   const [change, setChange] = useState<'codes' | 'disable'>();
+  const [end, setEnd] = useState(true);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -91,7 +94,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
     const text = (name: string) => String(form.get(name) ?? '');
     void run(async () => {
       if (setup) {
-        setCodes(recoveryCodes(await request('/enable', { code: text('code') })));
+        setCodes(recoveryCodes(await request('/enable', { code: text('code'), endConnections: end })));
         setSetup(undefined);
       } else if (change) {
         const data = await request('/' + change, { currentPassword: text('current'), code: text('code') });
@@ -151,6 +154,8 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
         <p>Add an account by hand with this key: <code>{spaced(setup.secret)}</code></p>
       </details>
       {codeField('Code from the app')}
+      <p>Turning it on signs out your other sessions.</p>
+      <EndConnections count={state?.connections ?? 0} end={end} change={setEnd} disabled={busy} />
     </> : change ? <>
       <p>{change === 'codes' ? 'The codes you have now stop working.' : 'Your password alone will sign you in again.'}</p>
       {passwordField}

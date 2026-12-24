@@ -104,7 +104,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
+  # Shares the few words about AI apps that other screens need (0.4 KB) with devices, password and twofactor.
+  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4480}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
   # Shown when a change needs somebody's approval first.
@@ -143,7 +144,7 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4864}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The Marketplace lists its kits from the server and opens what it made.
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
@@ -164,10 +165,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
   # Mostly text: seven answers of the address check and three apps. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
-  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-10752}"
-  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-6912}"
+  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-11264}"
+  # Explains a request that cannot be answered, a full list, and what the app has already.
+  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
+  # Devices, password and two-step sign-in offer to end AI apps with the other sessions (0.6 KB, shared).
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7936}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
@@ -206,7 +209,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-12288}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8064}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
@@ -219,12 +222,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9856}"
   # The still picture of a site's ring, for the sign-in page and the first site.
   ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
   # The ring in motion. Decoration: it never gets a bigger budget than this.
   ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6656}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"
 )

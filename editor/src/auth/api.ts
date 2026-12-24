@@ -97,7 +97,7 @@ export async function login(): Promise<void> {
   await call('/login/finish', await assertion('/login/begin'));
 }
 
-export const logoutOthers = () => call('/logout/others', {});
+export const logoutOthers = (endConnections: boolean) => call('/logout/others', { endConnections });
 
 export async function createInvite(role: InviteRole): Promise<string> {
   const data = await call('/invites', { role });
@@ -109,11 +109,12 @@ export async function createInvite(role: InviteRole): Promise<string> {
   return url.href;
 }
 
-export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number }> {
+export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number; connections: number }> {
   const data = await call('/password');
   if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error('unexpected status');
   const passkeys = typeof data.passkeys === 'number' ? data.passkeys : 0;
-  return { enabled: data.enabled, passkeys };
+  const connections = typeof data.connections === 'number' ? data.connections : 0;
+  return { enabled: data.enabled, passkeys, connections };
 }
 
 export async function passwordEnabled(): Promise<boolean> {
@@ -159,10 +160,10 @@ const recoveryKey = (data: unknown): string => {
   return data.recoveryKey;
 };
 
-export async function setPassword(password: string, currentPassword?: string): Promise<string> {
+export async function setPassword(password: string, currentPassword: string | undefined, endConnections: boolean): Promise<string> {
   return recoveryKey(await call('/password', currentPassword
-    ? { currentPassword, password, disable: false }
-    : { assertion: await assertion('/password/begin'), password, disable: false }));
+    ? { currentPassword, password, disable: false, endConnections }
+    : { assertion: await assertion('/password/begin'), password, disable: false, endConnections }));
 }
 
 /** Choose a new password with a recovery key or the key from a reset link. */
@@ -171,12 +172,12 @@ export async function recoverAccount(key: string, password: string): Promise<{ r
   return { recoveryKey: recoveryKey(data), signInAs: isRecord(data) && typeof data.signInAs === 'string' ? data.signInAs : '' };
 }
 
-export async function disablePassword() {
-  await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true });
+export async function disablePassword(endConnections: boolean) {
+  await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true, endConnections });
 }
 
 export async function enrollPasskey(name: string, currentPassword: string): Promise<void> {
   await completeRegistration(await call('/keys/enroll', { name, currentPassword }), 'keys');
 }
 
-export const removeLastPasskey = (id: string) => call('/keys/remove', { id });
+export const removeLastPasskey = (id: string, endConnections: boolean) => call('/keys/remove', { id, endConnections });

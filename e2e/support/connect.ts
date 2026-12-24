@@ -71,6 +71,16 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('heading', { name: 'Back in the app' }).waitFor();
       const denied = app.back[0].get('error');
 
+      // A request with a mistake in it stays on the page until the person presses a button.
+      const faulty = beginning(base, app).address.replace('response_type=code', 'response_type=x');
+      await editor.goto(faulty);
+      await editor.getByRole('heading', { name: 'This app cannot be connected' }).waitFor();
+      await editor.waitForTimeout(500);
+      const stayed = editor.url().startsWith(base) && app.back.length === 1;
+      await editor.getByRole('button', { name: 'Go back to localhost' }).click();
+      await editor.getByRole('heading', { name: 'Back in the app' }).waitFor();
+      const mistake = app.back[1].get('error');
+
       // Said yes, by somebody who has to sign in first. Then the app gets its token.
       const yes = beginning(base, app);
       await editor.context().clearCookies();
@@ -80,7 +90,7 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('button', { name: 'Sign in', exact: true }).click();
       await editor.getByRole('button', { name: 'Connect', exact: true }).click();
       await editor.getByRole('heading', { name: 'Back in the app' }).waitFor();
-      const reply = app.back[1];
+      const reply = app.back[2];
       const answer = await fetch(`${base}/oauth/token`, {
         method: 'POST',
         body: new URLSearchParams({
@@ -92,9 +102,13 @@ export function connectAnApp(browser: Browser, bin: string) {
       const overview = await ask(base, token, OVERVIEW);
       const text: string = overview.body.result.content[0].text;
 
+      // The next time, the page offers to replace it. Not by itself: this app runs on a computer.
+      await editor.goto(beginning(base, app).address);
+      const replace = await editor.getByRole('checkbox', { name: /^Replace my connection from / }).isChecked();
+
       // The person sees it, and takes it away again.
       await editor.goto(`${base}/editor/?tab=AI%20apps`);
-      const row = editor.getByRole('listitem').filter({ has: editor.getByRole('button', { name: 'Disconnect Test App' }) });
+      const row = editor.getByRole('listitem').filter({ has: editor.getByRole('button', { name: /^Disconnect Test App, You, connected / }) });
       const listed = await row.locator('strong').innerText();
       await row.getByRole('button').click();
       await editor.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
@@ -109,8 +123,20 @@ export function connectAnApp(browser: Browser, bin: string) {
       const withKey = (await ask(base, header.replace('Authorization: Bearer ', ''), OVERVIEW)).status;
       await editor.getByRole('button', { name: 'I’ve saved it' }).click();
       const shownAgain = await editor.getByRole('textbox', { name: 'Header with the key' }).count();
-      const keyListed = await editor.getByRole('button', { name: 'Disconnect A script' }).count();
+      const keyListed = await editor.getByRole('button', { name: /^Disconnect A script, You, / }).count();
+
+      // A new password can take away what was connected, and offers it by itself.
+      await editor.getByRole('button', { name: 'Account' }).first().click();
+      await editor.getByRole('button', { name: /Password and recovery/ }).click();
+      const offered = await editor.getByRole('checkbox', { name: 'Also disconnect my 1 AI app or key' }).isChecked();
+      await editor.getByLabel('Current password').fill('e2e-owner-password');
+      await editor.getByLabel('New password').fill('e2e-owner-password-2');
+      await editor.getByLabel('Confirm password').fill('e2e-owner-password-2');
+      await editor.getByRole('button', { name: 'Save password' }).click();
+      await editor.getByRole('heading', { name: 'Save your recovery key' }).waitFor();
+      const keyAfter = (await ask(base, header.replace('Authorization: Bearer ', ''), OVERVIEW)).status;
       return {
+        stayed, mistake, replace, offered, keyAfter,
         sent, title, levels, denied, state: reply.get('state') === yes.state, overview: text.startsWith('site '), listed, after, withKey,
         shownAgain, keyListed,
       };

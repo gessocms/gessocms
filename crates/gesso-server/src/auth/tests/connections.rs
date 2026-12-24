@@ -118,3 +118,19 @@ async fn removing_a_passkey_can_end_apps_and_keys() {
         assert_eq!(site.left().await, if keys == 2 { 0 } else { 1 });
     }
 }
+
+#[tokio::test]
+async fn turning_on_two_steps_can_end_apps_and_keys() {
+    let (site, mut c, password) = Site::new().await;
+    site.add(1).await;
+    let status = c.get("/api/auth/two-factor").await;
+    assert_eq!(status.body["connections"], 1);
+    let begin = json!({ "currentPassword": password });
+    let begun = c.post("/api/auth/two-factor/begin", begin).await;
+    let secret = begun.body["secret"].as_str().unwrap();
+    let code = crate::auth::totp::current_code(secret, gesso_db::now_ms());
+    let body = json!({ "code": code, "endConnections": true });
+    let on = c.post("/api/auth/two-factor/enable", body).await;
+    assert_eq!(on.status, StatusCode::OK, "{:?}", on.body);
+    assert_eq!(site.left().await, 0);
+}

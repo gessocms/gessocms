@@ -78,6 +78,11 @@ const NAMES: Record<string, string> = {
   'webhook.redeliver': 'Webhook sent again',
   'webhook.test': 'Webhook test sent',
   ai_prompt: 'AI asked',
+  'connection.create': 'AI app or key connected',
+  'connection.replace': 'AI app replaced',
+  'connection.end': 'AI app or key disconnected',
+  'connection.end_reuse': 'AI app disconnected, its token was used twice',
+  'connection.limits': 'Limits for AI apps changed',
 };
 /** The last word of an event that has no name of its own. */
 const DONE: Record<string, string> = {

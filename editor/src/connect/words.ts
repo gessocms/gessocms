@@ -115,11 +115,16 @@ export const screen = {
   none: 'No app is connected yet.',
   app: 'App',
   person: 'Person',
+  since: 'Connected',
   you: 'You',
   level: 'May do',
   used: 'Last used',
   neverUsed: 'Not yet',
   through: (host: string) => `Signed in through ${host}`,
+  /** The second host is where the description of the app comes from. */
+  described: (host: string, source: string) => `Signed in through ${host}, described by ${source}`,
+  /** Tells connections with one name apart. */
+  whose: (app: string, person: string, since: string) => `${app}, ${person}, connected ${since}`,
   key: 'Key',
   keyEnds: (day: string) => `Key, ends ${day}`,
   keyEnded: (day: string) => `Key, ended ${day}`,
@@ -129,6 +134,9 @@ export const screen = {
   disconnectText: (app: string) => `${app} loses access at once. What it did so far stays. It can only come back when somebody connects it again.`,
   disconnected: (app: string) => `${app} is disconnected.`,
   cancel: 'Cancel',
+  more: 'Show more',
+  loadingMore: 'Loading…',
+  hidden: 'Your team has more connections than this list shows.',
 };
 
 export const keys = {
@@ -167,7 +175,7 @@ export const consent = {
   /** The name is what the app calls itself; the host is proven. */
   who: (app: string) => `The app calls itself ${app}. Its description comes from`,
   back: 'After this you go back to',
-  thisComputer: 'an app on this computer',
+  thisComputer: (host: string) => `an app on this computer (${host})`,
   local: (app: string) => `Any program on this computer can call itself ${app}. Go on only if you just started this there yourself.`,
   as: (person: string) => `It works with your account, ${person}, and never gets more rights than you have.`,
   choose: 'What it may do',
@@ -176,6 +184,13 @@ export const consent = {
   cancel: 'Cancel',
   leaving: 'Going back to the app. You can close this page.',
   failed: 'This app cannot be connected',
+  asksBack: 'It asks you to go back to',
+  goBack: (host: string) => `Go back to ${host}`,
+  replace: (count: number, since: string) => count === 1 ? `Replace my connection from ${since}` : `Replace my ${count} connections with this app`,
+  replaceLocal: 'Leave this off if you also use the app on another computer. It would lose access there.',
+  replaceWeb: 'Turn this off if you also use the app with another account. It would lose access there.',
+  full: 'You have as many connections as one person may have. Disconnect one you no longer use, then try again.',
+  apps: 'Open AI apps',
   retry: 'Try again',
   editor: 'Open the editor',
   end: 'You can disconnect it at any time under AI apps.',

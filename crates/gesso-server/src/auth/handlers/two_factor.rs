@@ -106,6 +106,7 @@ pub(super) async fn status(
         "codesLeft": db::codes_left(&state.pool, &user.user_id).await?,
         "required": required,
         "password": passwords::enabled(&state.pool, &user.user_id).await?,
+        "connections": connections(&state, &user.user_id).await?,
     })))
 }
 
@@ -157,9 +158,12 @@ pub(super) async fn begin(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Code {
     code: String,
+    /// The AI apps and keys of the person end with the other sessions.
+    #[serde(default)]
+    end_connections: bool,
 }
 
 impl WireBody for Code {
@@ -216,6 +220,7 @@ pub(super) async fn enable(
         &session::hash_token(token),
         step,
         &hashes,
+        apps(body.end_connections, &ip.to_string()),
         now(),
     )
     .await?
