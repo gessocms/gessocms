@@ -15,6 +15,8 @@ export function sharePreview(browser: Browser, bin: string) {
     await editor.getByRole('textbox', { name: 'Title', exact: true }).fill('Almost out');
     await button(editor, 'More for this post').focus();
     await editor.keyboard.press('Enter');
+    // The menu moves the focus to its first entry once it is open.
+    await editor.locator('button:focus', { hasText: 'What changed' }).waitFor();
     await button(editor, 'Share a preview').focus();
     await editor.keyboard.press('Enter');
     const dialog = editor.getByRole('dialog', { name: 'Share a preview' });
