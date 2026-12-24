@@ -461,11 +461,11 @@ A link shows drafts to somebody without an account. The address is in the answer
 
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| `GET`/`POST` | `/pages/{id}/preview-links`, `/items/{id}/preview-links` | Needs `edit`. A link to this one draft. GET `{ "links": [Link], "hasPage", "maySite" }`, those of the whole site included. POST `{ "days", "password"?, "comments"? }` → **201** Link with `url`. `days`: 1 to 90. `password`: 8 to 200 characters. **409** when the draft has no address, such as the design of items. |
-| `GET`/`POST` | `/sites/{site}/preview-links` | A link to the whole draft site. GET needs `edit` and lists every link; one to a draft has `about: { "type", "id", "title" }`. POST needs `publish`; the body is the same. |
-| `DELETE` | `/preview-links/{id}` | Withdraw it. Your own, or any with `publish`. **204** |
+| `GET`/`POST` | `/pages/{id}/preview-links`, `/items/{id}/preview-links` | Needs `edit`. A link to this one draft. GET `{ "links": [Link], "hasPage", "maySite" }`, those of the whole site included. POST `{ "days", "password"?, "comments"?, "note"? }` → **201** Link with `url`. `days`: 1 to 90. `password`: 8 to 200 characters. `note`: who it is for, up to 80. **409** when the draft has no address, such as the design of items. |
+| `GET`/`POST` | `/sites/{site}/preview-links` | A link to the whole draft site. GET needs `edit` and lists every link; one to a draft has `about: { "type", "id", "title" }` and `hidden`, true while the draft has no address, for example in the trash. POST needs `publish`; the body is the same. |
+| `DELETE` | `/preview-links/{id}` | Withdraw it. Your own, or any with `publish`. `?comments=true` also deletes the conversations that guests began with it, and needs `publish`. **204** |
 
-Link: `id`, `whole`, `password` and `comments` (booleans), `by`, `createdAt`, `expiresAt` (milliseconds), `works`, `mayWithdraw`. `works` turns false when the link runs out, or when its maker loses the permission to make it. A site has up to 200 links that work; ended ones go after 30 days.
+Link: `id`, `whole`, `password` and `comments` (booleans), `note`, `talks` (how many conversations guests began with it), `by`, `createdAt`, `expiresAt` (milliseconds), `works`, `mayWithdraw`, `mayDeleteTalks`. `works` turns false when the link runs out, or when its maker loses the permission to make it. A site has up to 200 links that work; ended ones go after 30 days.
 
 What guests open is under `/_preview/{secret}/`. It is HTML for people, not an API, and can change.
 
@@ -476,9 +476,10 @@ What guests open is under `/_preview/{secret}/`. It is HTML for people, not an A
 | `GET`/`POST` | `/pages/{page}/comments`, `/items/{item}/comments` | On an item, `nodeId` is the key of a field. GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
+| `DELETE` | `/pages/{page}/comments/{thread}` | Needs `publish`. Deletes a thread that a guest began, with every answer. **409** for one of the team. **204** |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
-| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "createdAt", "readAt" }] }` max 100. With `guest`, `actorName` is what somebody with a preview link entered. |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "count", "createdAt", "readAt" }] }` max 100, of these 20 from guests. With `guest`, `actorName` is what somebody with a preview link entered. Until it is read, one of these stands for all messages through the same link on the same draft: `count` says how many, and the rest is about the last. |
 | `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
 | `POST` | `/notifications/read-all` | **204** |
 | `GET`/`PUT` | `/notifications/preferences` | Any signed-in user. PUT `{ "mentions", "comments", "reviews", "schedules", "forms" }` (booleans). Response `{ "preferences", "email", "mailEnabled", "canReceiveForms" }` |

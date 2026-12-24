@@ -1,4 +1,4 @@
-// A guest reads a draft behind a link, says something about it, and is shut out when the link is withdrawn.
+// A guest reads a draft behind a link, says something about it, and is shut out when the owner withdraws the link.
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
@@ -20,5 +20,7 @@ test('a preview link shows one draft to a guest until it is withdrawn', { timeou
     elsewhere: 404,
     author: 'Cleo (guest)',
     ended: 'This link does not work any more',
+    listed: true,
+    comments: 0,
   });
 });

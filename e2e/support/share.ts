@@ -19,6 +19,7 @@ export function sharePreview(browser: Browser, bin: string) {
     await editor.keyboard.press('Enter');
     const dialog = editor.getByRole('dialog', { name: 'Share a preview' });
     await dialog.getByLabel('Password').fill('for cleo only');
+    await dialog.getByLabel('Who is it for?').fill('Cleo at Nord');
     await dialog.getByLabel('Guests can comment, with their name').check();
     await button(editor, 'Create link').click();
     const url = await dialog.getByLabel('Preview link').inputValue();
@@ -49,16 +50,22 @@ export function sharePreview(browser: Browser, bin: string) {
       await editor.goto(`${base}/editor/?item=${post.id}`);
       await editor.getByRole('button', { name: /^Comments/ }).click();
       const author = await editor.locator('.comment-preview strong').innerText();
-      await button(editor, 'Close comments').click();
 
-      await button(editor, 'More for this post').click();
-      await button(editor, 'Share a preview').click();
-      await dialog.getByRole('button', { name: /^Withdraw the link/ }).click();
-      await dialog.getByRole('button', { name: 'Withdraw', exact: true }).click();
-      await dialog.getByText('Link withdrawn.').waitFor();
+      // The owner finds the link among all of the site, and ends it with what came through it.
+      await editor.goto(`${base}/editor/?tab=Preview%20links`);
+      const row = editor.getByRole('listitem').filter({ hasText: 'For Cleo at Nord' });
+      const draftLink = await row.getByRole('link', { name: 'Almost out' }).getAttribute('href');
+      await row.getByRole('button', { name: /^Withdraw the link for Cleo at Nord/ }).click();
+      await row.getByLabel(/^Also delete the conversation/).check();
+      await row.getByRole('button', { name: 'Withdraw', exact: true }).click();
+      await editor.getByText('Link withdrawn and its comments deleted.').waitFor();
+      const { threads } = await call<{ threads: unknown[] }>(editor, 'GET', `/api/editor/items/${post.id}/comments`);
       await guest.reload();
       const ended = await guest.getByRole('heading', { level: 1 }).innerText();
-      return { asked, shown, text, elsewhere: elsewhere.status(), author, ended };
+      return {
+        asked, shown, text, elsewhere: elsewhere.status(), author, ended,
+        listed: draftLink === `?item=${post.id}`, comments: threads.length,
+      };
     } finally {
       await context.close();
     }

@@ -74,9 +74,10 @@ The checklist also lists what the draft changes on the live page: each block tha
 - **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links. It is there for people who can publish.
 - The link works for 1 to 90 days. Search engines are told not to list it.
 - A **password** is optional. Send it by another way than the link.
-- With **Guests can comment**, guests write under a name of their choice. Their comments appear under **Comments** and in the inbox as “Cleo (guest)”. Everyone with the link reads that thread, your replies included. Other comments stay with the team.
+- **Who is it for?** is a note for your team, so that you withdraw the right link later. Guests do not see it.
+- With **Guests can comment**, guests write under a name of their choice. Their comments appear under **Comments** and in the inbox as “Cleo (guest)”. Everyone with the link reads that thread, your replies included. Other comments stay with the team. A link takes up to 30 comments in ten minutes and 200 in all. For each draft they are one line under the bell, and one mail an hour at most. People who can publish can delete a conversation that a guest began: open it and choose **Delete**.
 
-Copy the link when it appears: Gesso does not show it again. **Links to this draft** lists what is out there. **Withdraw** ends a link at once, and links also end when the person who made them loses the permission to. A picture that a guest has opened keeps an address of its own, which works for whoever saved it.
+Copy the link when it appears: Gesso does not show it again. **Links to this draft** lists what is out there. **Withdraw** ends a link at once, and offers to delete what guests wrote with it. Links also end when the person who made them loses the permission to, and when a [backup is restored](@/operations.md). An owner finds every link of the site under **Settings → Preview links**. A picture that a guest has opened keeps an address of its own, which works for whoever saved it.
 
 ### Comments and inbox
 

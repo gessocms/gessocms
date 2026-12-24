@@ -38,7 +38,7 @@ Owners add endpoints under **Settings → Webhooks** and choose the events each 
 ### Messages to Slack and Discord
 
 1. In Slack, add an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) to a channel. In Discord, open **Edit Channel → Integrations → Webhooks**. Copy the address.
-2. Choose **New webhook** in Gesso and paste the address. **What it sends** changes to **A message for Slack** or **A message for Discord**. For another service that takes one of these formats, such as Mattermost, choose it yourself.
+2. Choose **New webhook** in Gesso and paste the address. **What it sends** changes to **A message for Slack** or **A message for Discord**, and back when you replace it with an address of another kind. For another service that takes one of these formats, such as Mattermost, choose it yourself; then it stays. A delivery that was already made keeps its format, also when you send it again.
 3. Choose the events, then **Test delivery**. The channel shows “Gesso can write here.”
 
 Each event becomes one or two lines, for example:
@@ -78,6 +78,7 @@ A `POST` with a JSON body. `data` says what changed; for an item it lists the ch
     "collectionId": "01JZ8Q2A7D4G1J8L5P2S9V6Y3B",
     "siteId": "01JZ8Q0N5R2T9W6Z3C0F7H4K1M",
     "slug": "opening-hours",
+    "title": "Opening hours",
     "status": "published",
     "changed": ["title", "body"]
   }
