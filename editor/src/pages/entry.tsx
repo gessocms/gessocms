@@ -23,7 +23,7 @@ import { slugify } from '../slug';
 
 import { signOut } from './signOut';
 import { showPage } from '../nav';
-import { Button, Close } from '../ui/controls';
+import { Button, Close, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
@@ -555,7 +555,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
         <form class="page-form" onSubmit={submit}>
           <label>
             {t('pages.entry.title')}
-            <input
+            <Input
               aria-label={t('pages.entry.page_title')}
               value={title}
               onInput={(e) => { errors.clear(); setTitle(e.currentTarget.value); }}
@@ -565,7 +565,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           {errors.note('title')}
           <label>
             {t('pages.entry.page_path')}
-            <input
+            <Input
               aria-label={t('pages.entry.page_slug')}
               value={shown}
               onInput={(e) => {

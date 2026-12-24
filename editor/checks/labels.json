@@ -225,6 +225,10 @@
       "means": "Opens the services that count visitors elsewhere."
     },
     {
+      "label": "Create and download",
+      "means": "Makes a copy of the whole site and saves it on this computer."
+    },
+    {
       "label": "Decline",
       "means": "Do not agree to a change. Nothing happens."
     },
@@ -1155,7 +1159,6 @@
     "Copy secret",
     "Copy the address",
     "Create",
-    "Create & Download Backup",
     "Create account",
     "Create and edit",
     "Create form",

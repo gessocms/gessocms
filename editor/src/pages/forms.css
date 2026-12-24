@@ -42,6 +42,7 @@
   .dashboard .site-forms-field { grid-template-columns: minmax(0, 1fr) 40px; }
   .site-forms-field > label:not(.check) { grid-column: 1 / -1; }
   .site-forms-field > .check, .site-forms-field > .g-close { margin-top: 0; }
+  .messages-tools { padding-left: 10px; }
   .message-list { margin-inline: -4px; border-width: 1px 0; border-radius: 0; }
   .message-row { align-items: stretch; }
   .message-pick { height: auto; padding-top: 14px; place-items: start center; }

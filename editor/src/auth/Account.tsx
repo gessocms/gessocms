@@ -92,13 +92,13 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
           </> : <>
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>
             <button class="security-link" disabled={busy} onClick={() => open('devices')}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
-            <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>
+            <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')} <span aria-hidden="true">›</span></button>
             <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
-            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>
-            <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')}</button>
+            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>
+            <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')} <span aria-hidden="true">›</span></button>
             <label>{t('auth.Account.colours_of_the_editor')}
               <select value={theme} onChange={(e) => {
                 const next = e.currentTarget.value as Theme;

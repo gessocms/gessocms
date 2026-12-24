@@ -150,7 +150,7 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
               <span class="collection-facts">
                 <span>{count(c.items, t('collections.Home.item'))}</span>
                 <span>{c.live ? t('collections.Home.live', { live: c.live.toLocaleString() }) : t('collections.Home.none_live')}</span>
-                {c.route && <span class="mono">/{c.route}/</span>}
+                {c.route && <span class="route">/{c.route}/</span>}
               </span>
               {writer && (
                 <Button aria-label={t('collections.Home.new', { c: lower(singular(c)) })} onClick={() => go(newItemUrl(c.id))}>

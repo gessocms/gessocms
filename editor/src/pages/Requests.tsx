@@ -53,7 +53,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
 
   return (
     <Dialog title={view?.title ?? t('pages.Requests.review_request')} class="request-dialog" onDismiss={() => !busy && mayClose() && close()}>
-      {!view && !error && <p role="status">{t('pages.Requests.loading_the_request')}</p>}
+      {!view && !error && <Skeleton label={t('pages.Requests.loading_the_request')} />}
       {view && (
         <>
           <p ref={status} tabIndex={-1}>

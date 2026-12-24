@@ -447,7 +447,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
   }
   const count = chosenCount(selection, total);
   const { key: sorted, down } = sortOf(query.sort);
-  const template = [pick && '40px', 'minmax(230px, 2.2fr)', ...columns.map((c) => c.width), manual && '44px'].filter(Boolean).join(' ');
+  const template = [pick && '40px', 'minmax(230px, 3fr)', ...columns.map((c) => c.width), manual && '44px'].filter(Boolean).join(' ');
   const least = (pick ? 40 : 0) + 230 + columns.reduce((sum, c) => sum + c.least, 0) + (manual ? 44 : 0);
   const head = (key: string, name: string, sorts: boolean) => (
     <span role="columnheader" key={key} aria-sort={sorted === key ? (down ? 'descending' : 'ascending') : sorts ? 'none' : undefined}>

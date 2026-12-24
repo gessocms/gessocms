@@ -8,6 +8,7 @@ import { AddressPrompt } from './Address';
 import { deployLine, type DeployRun, type Site } from './liveApi';
 import { LoadError, Problem } from '../ui/loaded';
 import { readable } from '../ui/time';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
@@ -189,7 +190,7 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
   if (!targets) {
     return failed
       ? <LoadError retry={() => void load()}>{t('pages.Deploy.couldnt_load_the_deploy_settings')}</LoadError>
-      : <p role="status">{t('pages.Deploy.loading_deploy_settings')}</p>;
+      : <Skeleton label={t('pages.Deploy.loading_deploy_settings')} />;
   }
   return <section class="settings-section">
     <header>

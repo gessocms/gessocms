@@ -49,6 +49,9 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .publish-err { margin: 0; color: var(--bad); }
 .page-dialog { width: min(420px, 92vw); }
 .page-form { display: grid; gap: var(--space-2); }
+.page-form :is(label, legend) { font-size: var(--text-ui); }
+.page-form .g-input { width: 100%; }
+.page-form .confirm-actions { margin-bottom: 0; }
 .page-form label { font-weight: var(--medium); }
 .page-form > label:has(> input:not([type=radio])) { display: grid; gap: var(--space-2); }
 .page-form > :is(label, fieldset) ~ :is(label, fieldset, .confirm-actions) { margin-top: var(--space-2); }
@@ -169,7 +172,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account select { font-size: var(--text-body); }
 
 .home-link { border: 0; background: none; cursor: pointer; padding: 0; }
-.account .security-link { width: 100%; text-align: left; padding: 13px 14px; margin-top: 18px; font-weight: var(--medium); }
+.account .security-link { width: 100%; min-height: 44px; margin-top: 18px; padding: 0 14px; text-align: left; font-weight: var(--medium); }
 .credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
 .account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
 :is(.credentials, .signin form) small { display: block; margin-top: 6px; color: var(--muted); }
@@ -194,11 +197,11 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .identity span { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: var(--wash); color: var(--ink); border-radius: 50%; font-size: 18px; font-weight: var(--heading); text-transform: uppercase; }
 .account .identity p { margin: 0; color: var(--ink); font-size: var(--text-lead); min-width: 0; }
 .account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
-.account .security-link + .security-link { margin-top: 6px; font-weight: var(--regular); }
+.account .security-link + .security-link { margin-top: 6px; }
 
 .account .identity button { margin-left: auto; white-space: nowrap; }
 .account .security-link { display: flex; align-items: center; justify-content: space-between; }
-.account .security-link span { color: var(--plan); font-weight: var(--medium); }
+.account .security-link span { color: var(--muted); }
 .account .access-panel { border-bottom: 0; padding-bottom: 0; }
 .access-panel h3 { font-size: 18px; }
 .access-row { padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

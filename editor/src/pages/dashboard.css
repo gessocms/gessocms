@@ -8,6 +8,7 @@
 .dashboard main { width: min(92%, 960px); margin: 0 auto; padding-block: clamp(32px, 7vh, 90px); }
 .dashboard h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .dashboard main p { color: var(--muted); font-size: var(--text-lead); margin: 12px 0 24px; }
+.dashboard main:where(.workspace) p { margin: 0 0 var(--space-4); font-size: var(--text-body); }
 .dashboard main [role=alert] { color: var(--bad); }
 .dashboard main .load-problem { margin: 0 0 var(--space-4); font-size: var(--text-body); }
 .site-name, .dashboard legend { display: block; font-size: 15px; font-weight: var(--medium); padding: 0; }
@@ -83,8 +84,8 @@
 }
 @media (max-width: 700px) {
   .event-row, .member { flex-wrap: wrap; gap: 8px; }
-  .event-row time { flex-basis: 100%; padding-left: 42px; }
-  .member .initial + span { flex-basis: calc(100% - 44px); }
+  .event-row time { flex-basis: 100%; padding-left: 46px; margin-top: -6px; }
+  .member .initial + span { flex-basis: calc(100% - 54px); }
 }
 .draft-preview { border: none; padding: 0; width: min(1440px,96vw); background: var(--wash); border-radius: 14px; }
 .draft-preview::backdrop { background: var(--scrim); }
@@ -138,7 +139,7 @@
 .publishing-grid button { position: relative; border: 0; min-width: 0; min-height: clamp(40px, 5.5vw, 76px); padding: 8px 2px; display: grid; justify-items: center; align-content: start; gap: 4px; color: var(--ink); }
 .publishing-grid button:hover { background: var(--wash); }
 .publishing-grid button > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
-.publishing-grid button[aria-pressed=true] { background: var(--wash); box-shadow: inset 0 0 0 1px var(--ink); }
+.publishing-grid button[aria-pressed=true] { background: var(--wash); }
 .publishing-grid button[aria-current=date] > span { color: var(--on-ink); background: var(--ink); }
 .publishing-grid button:focus-visible { z-index: 1; outline-offset: -3px; }
 .publishing-grid small { box-sizing: border-box; width: calc(100% - 4px); padding: 1px 6px; overflow: hidden; border-radius: 9px; color: var(--muted); background: var(--wash); font-size: 11px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -167,7 +168,7 @@
 }
 .dashboard main .link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 
-.workspace h2 { margin: 0 0 var(--space-4); font-size: var(--text-section); font-weight: var(--heading); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.workspace h2 { margin: 0 0 var(--space-3); font-size: var(--text-lead); font-weight: var(--heading); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .workspace :is(button, select):not(:disabled) { cursor: pointer; }
 .workspace button:disabled { cursor: default; opacity: .55; }
 .workspace :is(input:not([type=checkbox], [type=radio], [type=color], [type=range]), select):not(:where(.g-input, .g-select)), .workspace .quiet {

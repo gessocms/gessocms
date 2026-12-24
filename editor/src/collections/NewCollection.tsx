@@ -8,13 +8,14 @@ import { collectionsChanged, createCollection, listKits } from './api';
 import { collectionUrl, lower, typeOf, type Collection, type Kit } from './model';
 import { announce } from '../ui/notice';
 import { Icon } from './Icon';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 /** Templates to start a collection from. */
 export function Kits({ choose, chosen }: { choose: (id: string) => void; chosen?: string }) {
   const { value: kits, error, reload } = useLoaded(listKits, []);
   if (error) return <LoadError retry={reload}>{t('collections.NewCollection.couldnt_load_the_templates')}</LoadError>;
-  if (!kits) return <p role="status">{t('collections.NewCollection.loading_templates')}</p>;
+  if (!kits) return <Skeleton label={t('collections.NewCollection.loading_templates')} />;
   const all: Pick<Kit, 'id' | 'name' | 'description' | 'fields'>[] = [
     ...kits,
     { id: 'blank', name: t('collections.NewCollection.your_own'), description: t('collections.NewCollection.start_with_a_title_and'), fields: [] },

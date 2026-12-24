@@ -42,6 +42,7 @@ it('knows the words that people have for a screen', () => {
     ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['undo', 'Activity'],
     ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
     ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Colours and fonts'], ['theme', 'Colours and fonts'],
-    ['visitors', 'Statistics'], ['team', 'People'],
+    ['visitors', 'Statistics'], ['team', 'People'], ['colleague', 'People'], ['domain', 'Site settings'], ['language', 'Site settings'],
+    ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
   ]) expect(first(search!), search).toContain(screen);
 });

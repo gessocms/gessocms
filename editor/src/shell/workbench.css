@@ -118,7 +118,8 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .layout-options legend { color: var(--ink); font-weight: var(--medium); padding: 0 0 8px; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
-.layout-options input { position: absolute; right: 4px; top: 4px; accent-color: var(--ink); }
+.layout-options input { position: absolute; opacity: 0; }
+.layout-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 .layout-options span { display: block; font-size: var(--text-caption); }
 /* A page is light in both looks, as the published one is. */
 .layout-options .layout-drawing { display: grid; gap: 4px; align-content: start; height: 72px; margin-bottom: 6px; padding: 10px; border-radius: 5px; background: var(--page); border: 1px solid var(--line); overflow: hidden; }

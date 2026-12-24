@@ -1,7 +1,7 @@
+import type { Field } from './formFields';
 import { expect, it } from 'vitest';
 import {
-  csvUrl, deletionBatches, fieldPayload, MAX_FIELDS, parseOptions, settingsDraft, settingsPayload, type FormSettings,
-} from './formsLogic';
+  csvUrl, deletionBatches, fieldPayload, MAX_FIELDS, parseOptions, settingsDraft, settingsPayload, type FormSettings, summaryOf } from './formsLogic';
 
 it('caps forms at 30 fields and builds a CSV export path', () => {
   expect(MAX_FIELDS).toBe(30);
@@ -38,4 +38,13 @@ it('deletes any number of responses in requests the server accepts', () => {
   expect(batches.map(batch => 'ids' in batch && batch.ids.length)).toEqual([500, 500, 1]);
   expect(batches.flatMap(batch => 'ids' in batch ? batch.ids : [])).toEqual(ids);
   expect(deletionBatches({ all: true })).toEqual([{ all: true }]);
+});
+
+it('says who wrote and what, in one line', () => {
+  const field = (label: string, kind: Field['kind']) => ({ label, kind, required: false });
+  const fields = [field('Your name', 'text'), field('Email', 'email'), field('What is it about?', 'textarea')];
+  expect(summaryOf(fields, ['Ida Holm', 'ida@example.com', 'Ten roses\non Friday'])).toEqual({ who: 'Ida Holm', text: 'Ten roses on Friday', mail: 'ida@example.com' });
+  expect(summaryOf(fields, ['', 'ida@example.com', '']).who).toBe('ida@example.com');
+  expect(summaryOf([field('Day', 'text'), field('Guests', 'text')], ['Friday', '12'])).toEqual({ who: 'Friday', text: '12', mail: '' });
+  expect(summaryOf(fields, [])).toEqual({ who: '–', text: '', mail: '' });
 });
