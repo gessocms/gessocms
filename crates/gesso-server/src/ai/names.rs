@@ -225,8 +225,8 @@ mod tests {
 
     const FOUND: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 7));
 
-    /// Name servers that keep a thread until they are let go, except for
-    /// names that begin with "quick".
+    /// Name servers that keep a thread until they are let go, or a test
+    /// failed. Names that begin with "quick" have an answer at once.
     #[derive(Default)]
     struct Stuck {
         free: Mutex<bool>,
@@ -254,11 +254,9 @@ mod tests {
             }
             self.most
                 .fetch_max(self.now.fetch_add(1, SeqCst) + 1, SeqCst);
-            let mut free = open(&self.free);
-            while !*free {
-                free = self.changed.wait(free).unwrap();
-            }
-            drop(free);
+            let limit = Duration::from_secs(10);
+            let free = open(&self.free);
+            drop(self.changed.wait_timeout_while(free, limit, |free| !*free));
             self.now.fetch_sub(1, SeqCst);
         }
 
