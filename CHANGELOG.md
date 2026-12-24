@@ -45,6 +45,9 @@ There is no release yet. This is what the first one will contain.
   the room, and nothing of it stays in the caches of others.
 - Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
   tried yet: see [deploy/README.md](deploy/README.md).
+- Small servers with large sites: with 10,000 posts, Home, the bell, a preview
+  and the check before publishing read what they show, not every post. One
+  visitor with slow questions to the API does not hold up the others.
 
 ### Security
 

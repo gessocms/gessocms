@@ -391,14 +391,22 @@ class Run:
             return work
         self.watch('visitor, page', get('/'), 1000)
         self.watch('visitor, API list', get('/api/v1/collections/posts/items?limit=20'), 300)
+        # Matches few, so the whole list is gone through.
+        self.watch('visitor, API filter', get('/api/v1/collections/posts/items?filter%5Btitle%5D%5Bcontains%5D=zzzz'), 30)
 
     def edit(self):
         owner, page = self.owner, f'{API}/pages/{self.home}'
         self.watch('sign in', lambda _: Client(owner.port).sign_in(), 5)
+        self.watch('Home', lambda _: owner.call('GET', f'{API}/sites/{self.site}/desk'), 30)
+        self.watch('the bell', lambda _: owner.call('GET', f'{API}/notifications'), 30)
         self.watch('open page', lambda _: (owner.call('GET', page), owner.call('GET', page + '/canvas')), 10)
         self.watch('checks of a page', lambda _: owner.call('GET', page + '/checks'), 10)
         self.watch('preview of a page', lambda _: owner.raw('GET', page + '/preview'), 10)
         self.watch('checks of a post', lambda _: owner.call('GET', f'{API}/items/{self.post}/checks'), 10)
+        link = owner.call('POST', f'{API}/pages/{self.home}/preview-links', {'days': 1})['url']
+        shown, guest = '/' + link.split('/', 3)[3].rstrip('/') + '/_page/', Client(owner.port)
+        assert guest.raw('GET', shown)[0] == 200, shown
+        self.watch('guest, page', lambda _: guest.raw('GET', shown), 10)
         self.watch('save', self._save, 100)
 
         def publish(i):
