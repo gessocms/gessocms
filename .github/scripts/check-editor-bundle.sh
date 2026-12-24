@@ -99,7 +99,8 @@ declare -A ON_DEMAND=(
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-28672}"
+  # and what goes back to live with the date it goes back to (0.7 KB),
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30208}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
@@ -148,7 +149,8 @@ declare -A ON_DEMAND=(
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   # The ready-made sections, which edit.js and quick.js had before.
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-11264}"
+  # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8192}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
@@ -197,7 +199,8 @@ declare -A ON_DEMAND=(
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
   ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13824}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6656}"
+  # Every section of a page by its first words, or by what is in it, and what repeats in it (0.3 KB).
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-7168}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
   # With 22 kinds of blocks and what each starts with.
@@ -214,11 +217,13 @@ declare -A ON_DEMAND=(
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-11264}"
+  # Finds a free place for "Add another price" below the last one, and lets Tab leave the page (0.6 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-12288}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-19968}"
+  # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-21504}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
@@ -230,7 +235,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
   # files on it. Shares its uploads with the writing editor.
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-12288}"
+  # Opens one file by its address, which search leads to (0.3 KB).
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-13312}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7680}"
@@ -468,9 +474,10 @@ done
 # Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 # Draws shared parts in place, and what links and buttons look like under the pointer (0.4 KB).
 # Shows what waits for its words, makes one more line with Enter, and lets the tools of hands.js
-# see the page (0.7 KB).
+# see the page (0.7 KB). The 12 plain blocks as visitors get them, texts that fold out, icons, forms
+# and galleries among them, and new words that take the place of sample words (0.6 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-15104}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-16128}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1
