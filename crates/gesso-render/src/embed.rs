@@ -280,7 +280,9 @@ mod tests {
     fn a_map_can_show_an_address() {
         let of = |q: &str| {
             let url = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
-            parse_embed(&format!("https://maps.google.com/maps?q={url}&output=embed"))
+            parse_embed(&format!(
+                "https://maps.google.com/maps?q={url}&output=embed"
+            ))
         };
         assert_eq!(
             of("Gartenstraße 12, Köln").unwrap().src,
