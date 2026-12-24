@@ -345,12 +345,24 @@ mod tests {
             .await
             .unwrap();
         limit(&pool, 1024 * 1024).await.unwrap();
+        // They come back to the pool a moment after they were used.
+        while pool.num_idle() < pool.size() as usize {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        // All there are, and one that is opened after the limit was set.
         let known = pool.size();
         let mut held = Vec::new();
-        for _ in 0..known {
-            held.push(pool.acquire().await.unwrap());
+        for _ in 0..=known {
+            let mut conn = pool.acquire().await.unwrap();
+            let pages: i64 = sqlx::query_scalar("PRAGMA max_page_count")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+            assert_eq!(pages, 256);
+            held.push(conn);
         }
-        // Another connection, opened after the limit was set.
+        assert_eq!(pool.size(), known + 1);
+        drop(held);
         let fill = "INSERT INTO t VALUES (zeroblob(100000))";
         let mut stored = 0;
         let full = loop {
@@ -361,8 +373,6 @@ mod tests {
             assert!(stored < 11, "no limit");
         };
         assert!(full.is_full(), "{full}");
-        assert!(pool.size() > known, "a new connection");
-        drop(held);
         let used = used(&pool).await.unwrap();
         assert!((900_000..=1024 * 1024).contains(&used), "{used}");
         let one_more = sqlx::query(fill).execute(&pool).await.unwrap_err();
