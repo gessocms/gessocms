@@ -7,6 +7,7 @@
 use crate::changes::SaveError;
 use crate::pending::{self, Who};
 use crate::revisions::{self, Author, Base, Clash};
+use crate::rights::{Because, Right};
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::content::{
@@ -576,7 +577,8 @@ pub async fn restore(
         client: base.client,
         ..Author::default()
     };
-    let saved = doc.update_in(&mut tx, &by).await?;
+    let right = Right::Allowed(Because::WasHere);
+    let saved = doc.update_in(&mut tx, &by, right).await?;
     crate::changes::supersede_kept(&mut tx, site_id, target).await?;
     audit::record(
         &mut *tx,

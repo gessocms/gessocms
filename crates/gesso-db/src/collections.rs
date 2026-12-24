@@ -1109,6 +1109,7 @@ mod tests {
     use super::*;
     use crate::sites;
     use crate::test_pool;
+    use crate::Right;
     use gesso_core::content::{new_id, ItemStatus, Site};
     use serde_json::Map;
 
@@ -1324,6 +1325,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: true,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1473,9 +1476,10 @@ mod tests {
         );
 
         let mut tx = begin_immediate(&pool).await.unwrap();
-        let template = crate::pages::create_template_in(&mut tx, &collection.id, page("x"))
-            .await
-            .unwrap();
+        let template =
+            crate::pages::create_template_in(&mut tx, &collection.id, page("x"), Right::Design)
+                .await
+                .unwrap();
         tx.commit().await.unwrap();
         crate::published::publish_page(&pool, &template.id)
             .await
@@ -1589,7 +1593,7 @@ mod tests {
             updated_at: 0,
         };
         let mut tx = begin_immediate(&pool).await.unwrap();
-        crate::pages::create_template_in(&mut tx, &collection.id, page)
+        crate::pages::create_template_in(&mut tx, &collection.id, page, Right::Design)
             .await
             .unwrap();
         tx.commit().await.unwrap();

@@ -2,7 +2,7 @@
 //! conflict handling work on a [`Doc`] and do not ask which of the two it is.
 
 use crate::revisions::Author;
-use crate::{items, pages, DbError};
+use crate::{items, pages, DbError, Right};
 use gesso_core::changes::{
     apply_inverse_mut, apply_inverse_to_editor_page, apply_mut, apply_to_editor_page,
     editor_page_tree, ChangeError, Node, Op, Patch,
@@ -204,14 +204,16 @@ impl Doc {
     }
 
     /// Replace the stored draft and record who did it. `self` must have been
-    /// read on `conn` in the same transaction.
+    /// read on `conn` in the same transaction. The fields of an item hold no
+    /// look, so `right` is only for pages.
     pub async fn update_in(
         &self,
         conn: &mut SqliteConnection,
         by: &Author<'_>,
+        right: Right<'_>,
     ) -> Result<Self, DbError> {
         Ok(match self {
-            Self::Page(p) => Self::Page(Box::new(pages::update_by(conn, p, by).await?)),
+            Self::Page(p) => Self::Page(Box::new(pages::update_by(conn, p, by, right).await?)),
             Self::Item { site_id, item } => Self::Item {
                 site_id: site_id.clone(),
                 item: Box::new(items::update_by(conn, item, by).await?),

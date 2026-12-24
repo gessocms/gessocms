@@ -5,6 +5,7 @@
 //! cut off goes on with the first entry that is still pending.
 
 use crate::revisions::Author;
+use crate::rights::{Because, Right};
 use crate::stop::Watch;
 use crate::{addresses, approvals, items, now_ms, pages, DbError};
 use gesso_core::content::{validate_id, Target, TargetKind};
@@ -1058,7 +1059,8 @@ async fn readdress_in(
     let slug = path.rsplit('/').next().unwrap_or(path);
     if target.kind == TargetKind::Page {
         if pages::get_in(conn, &target.id).await?.is_some() {
-            pages::rename_in(conn, &target.id, None, Some(path), by).await?;
+            let right = Right::Allowed(Because::NoLook);
+            pages::rename_in(conn, &target.id, None, Some(path), by, right).await?;
         } else {
             sqlx::query("UPDATE pages SET slug = ? WHERE id = ?")
                 .bind(path)
@@ -1349,7 +1351,9 @@ mod tests {
                 seo: Map::new(),
                 updated_at: 0,
             };
-            let page = pages::create_in(&mut conn, page).await.unwrap();
+            let page = pages::create_in(&mut conn, page, Right::Design)
+                .await
+                .unwrap();
             made.insert(slug, page.id);
         }
         published::publish_page_in(&mut conn, &made["live"], published::Approval::Required)
@@ -1422,7 +1426,12 @@ mod tests {
             };
             let mut e = entry(seq as i64 + 1, Step::Page);
             e.collection = String::new();
-            e.target_id = Some(pages::create_in(&mut conn, page).await.unwrap().id);
+            e.target_id = Some(
+                pages::create_in(&mut conn, page, Right::Design)
+                    .await
+                    .unwrap()
+                    .id,
+            );
             e.outcome = Outcome::Done;
             entries.push(e);
         }
@@ -1473,15 +1482,22 @@ mod tests {
             seo: Map::from_iter([("gesso_redirects".to_owned(), json!([old]))]),
             updated_at: 0,
         };
-        let about = pages::create_in(&mut conn, page("about", "who"))
+        let about = pages::create_in(&mut conn, page("about", "who"), Right::Design)
             .await
             .unwrap();
         published::publish_page_in(&mut conn, &about.id, published::Approval::Required)
             .await
             .unwrap();
-        pages::rename_in(&mut conn, &about.id, None, Some("team"), &Author::default())
-            .await
-            .unwrap();
+        pages::rename_in(
+            &mut conn,
+            &about.id,
+            None,
+            Some("team"),
+            &Author::default(),
+            Right::Design,
+        )
+        .await
+        .unwrap();
         let posts = Collection {
             id: new_id(),
             site_id: site.clone(),
@@ -1492,7 +1508,7 @@ mod tests {
         collections::create_in(&mut conn, posts.clone())
             .await
             .unwrap();
-        pages::create_template_in(&mut conn, &posts.id, page("", "x"))
+        pages::create_template_in(&mut conn, &posts.id, page("", "x"), Right::Design)
             .await
             .unwrap();
         let mut ids = Vec::new();

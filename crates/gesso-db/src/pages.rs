@@ -1,6 +1,7 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
 use crate::revisions::{self, Author};
+use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::{addresses, clamp_limit, now_ms, parse_object, parts, redirects, DbError};
 use gesso_core::changes::editor_page_tree;
@@ -29,13 +30,20 @@ fn to_page(row: PageRow) -> Result<Page, DbError> {
     })
 }
 
+/// Store a page whoever asks: for tests and setup only. Request handlers use
+/// [`create_in`].
 pub async fn create(pool: &SqlitePool, page: Page) -> Result<Page, DbError> {
     let mut conn = crate::turn(pool).await?;
-    create_in(&mut conn, page).await
+    create_in(&mut conn, page, Right::Allowed(Because::Setup)).await
 }
 
-pub async fn create_in(conn: &mut SqliteConnection, mut page: Page) -> Result<Page, DbError> {
+pub async fn create_in(
+    conn: &mut SqliteConnection,
+    mut page: Page,
+    right: Right<'_>,
+) -> Result<Page, DbError> {
     page.validate()?;
+    right.check_new(&page)?;
     parts::check_in(conn, &page, None).await?;
     if page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, None).await?;
@@ -226,9 +234,10 @@ pub async fn create_template_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
     mut page: Page,
+    right: Right<'_>,
 ) -> Result<Page, DbError> {
     page.slug = template_slug(&page.id);
-    let page = create_in(conn, page).await?;
+    let page = create_in(conn, page, right).await?;
     sqlx::query("UPDATE pages SET page_kind = 'item_template', collection_id = ? WHERE id = ?")
         .bind(collection_id)
         .bind(&page.id)
@@ -334,14 +343,10 @@ pub async fn draft_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Dr
 /// inside one transaction.
 pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
-    let saved = update_in(&mut tx, page).await?;
+    let right = Right::Allowed(Because::Setup);
+    let saved = update_by(&mut tx, page, &Author::default(), right).await?;
     tx.commit().await?;
     Ok(saved)
-}
-
-/// [`update_by`] with no known author.
-pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page, DbError> {
-    update_by(conn, page, &Author::default()).await
 }
 
 /// Replace the whole draft and record who did it. `page` must have been read
@@ -350,11 +355,13 @@ pub async fn update_by(
     conn: &mut SqliteConnection,
     page: &Page,
     by: &Author<'_>,
+    right: Right<'_>,
 ) -> Result<Page, DbError> {
     page.validate()?;
     let before = get_in_site(conn, &page.site_id, &page.id)
         .await?
         .ok_or(DbError::NotFound)?;
+    right.check_in(conn, &before, page).await?;
     parts::check_in(conn, page, Some(&before)).await?;
     let target = Target::page(&page.id);
     if page.slug != before.slug && page.has_address() {
@@ -435,8 +442,9 @@ pub async fn complete_in(
     conn: &mut SqliteConnection,
     page: &Page,
     by: &Author<'_>,
+    right: Right<'_>,
 ) -> Result<(), DbError> {
-    update_by(conn, page, by).await?;
+    update_by(conn, page, by, right).await?;
     // Never older than what visitors see, or its changes would not be noticed.
     sqlx::query("UPDATE pages SET updated_at = max(?, coalesce(published_at, 0)) WHERE id = ?")
         .bind(page.updated_at)
@@ -458,8 +466,7 @@ async fn sign(
     revisions::sign_in(conn, &target, (from, tree(before)), &tree(after), by).await
 }
 
-/// Change the name and address only. The layout is never read into the write,
-/// so a rename cannot undo an edit that lands at the same moment.
+/// [`rename_in`] whoever asks: for tests and setup only.
 pub async fn rename(
     pool: &SqlitePool,
     id: &str,
@@ -468,18 +475,22 @@ pub async fn rename(
     by: &Author<'_>,
 ) -> Result<Page, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
-    let (_, after) = rename_in(&mut tx, id, title, slug, by).await?;
+    let right = Right::Allowed(Because::Setup);
+    let (_, after) = rename_in(&mut tx, id, title, slug, by, right).await?;
     tx.commit().await?;
     Ok(after)
 }
 
-/// [`rename`] in the caller's transaction. Returns the page before and after.
+/// Change the name and address only. The layout is never read into the write,
+/// so a rename cannot undo an edit that lands at the same moment. Returns the
+/// page before and after.
 pub async fn rename_in(
     conn: &mut SqliteConnection,
     id: &str,
     title: Option<&str>,
     slug: Option<&str>,
     by: &Author<'_>,
+    right: Right<'_>,
 ) -> Result<(Page, Page), DbError> {
     let before = get_in(conn, id).await?.ok_or(DbError::NotFound)?;
     let from = revisions::current_in(conn, &Target::page(id)).await?;
@@ -494,6 +505,7 @@ pub async fn rename_in(
     if (&after.title, &after.slug) == (&before.title, &before.slug) {
         return Ok((before, after));
     }
+    right.check_in(conn, &before, &after).await?;
     if after.slug != before.slug {
         if !before.has_address() || !after.has_address() {
             let what = if before.is_part() {

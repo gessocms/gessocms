@@ -436,6 +436,65 @@ pub fn needs_design(before: &Node, after: &Node, known: &Past) -> Option<NeedsDe
     look(before, after, known).map(|(why, _)| why)
 }
 
+/// Blocks that a kept change took away, each with the block around it, as they
+/// were before the change. `inverse` can put a block back as it was in the
+/// middle of the change, a state nobody ever saw or was asked about, so the
+/// rest of it counts too.
+#[must_use]
+pub fn taken_away(inverse: &[Op]) -> Vec<(String, Node)> {
+    let mut found: Vec<(String, Node)> = Vec::new();
+    for op in inverse {
+        let into = match op {
+            Op::Insert { parent, .. } | Op::Move { parent, .. } => parent,
+            Op::Remove { id }
+            | Op::Set { id, .. }
+            | Op::Unset { id, .. }
+            | Op::SetStyle { id, .. }
+            | Op::UnsetStyle { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBinding { id, .. } => id,
+        };
+        let holds = |id: &str, found: &[(String, Node)]| {
+            found.iter().position(|(_, node)| changes::find(node, id).is_some())
+        };
+        // What is moved, when this knows it.
+        let mut op = op.clone();
+        if let Op::Move { id, parent, index } = &op {
+            let moved = holds(id, &found).and_then(|at| {
+                if found[at].1.id == *id {
+                    return Some(found.swap_remove(at).1);
+                }
+                let node = changes::find(&found[at].1, id).cloned();
+                let gone = Op::Remove { id: id.clone() };
+                changes::apply_inverse_mut(&mut found[at].1, &[gone]).ok()?;
+                node
+            });
+            let Some(node) = moved else {
+                // Something came into it that this has never seen.
+                if let Some(at) = holds(into, &found) {
+                    found.swap_remove(at);
+                }
+                continue;
+            };
+            let (parent, index) = (parent.clone(), *index);
+            op = Op::Insert { parent, index, node };
+        }
+        match (holds(into, &found), &op) {
+            (None, Op::Insert { parent, node, .. }) => found.push((parent.clone(), node.clone())),
+            (None, _) => {}
+            (Some(at), Op::Remove { id }) if found[at].1.id == *id => {
+                found.swap_remove(at);
+            }
+            (Some(at), _) => {
+                if changes::apply_inverse_mut(&mut found[at].1, &[op]).is_err() {
+                    found.swap_remove(at);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Ids of the blocks in `after` that [`needs_design`] cannot explain: those to
 /// look for in the past of the page.
 #[must_use]
@@ -492,6 +551,9 @@ pub fn needs_design_in_steps(
         }
         at = next;
     }
+    // Storing a page spells some of it in another way.
+    let (tree, seo) = changes::to_stored(&at);
+    let at = changes::editor_page_tree(&at.id, &tree, &seo);
     (at != *after).then_some(whole)
 }
 
@@ -781,6 +843,36 @@ mod tests {
         other.children[0].children[2].children[0].children.clear();
         let why = needs_design(&without, &other, &known).unwrap();
         assert_eq!(why.what, What::Added);
+    }
+
+    /// Nobody can put a look into the history that was never on the page.
+    #[test]
+    fn a_change_leaves_what_was_there_before_it() {
+        let gone = |ops: Value| {
+            let ops: Vec<Op> = serde_json::from_value(ops).unwrap();
+            taken_away(&changes::invert(&page(), &ops).unwrap())
+        };
+        let section = page().children[0].clone();
+        let red = json!({"op": "set_style", "id": "s1", "prop": "color", "value": "#ff0000"});
+        let red_title = json!({"op": "set_style", "id": "title", "prop": "color", "value": "#ff0000"});
+        let away = json!({"op": "remove", "id": "s1"});
+        let as_it_was = vec![("p".to_owned(), section.clone())];
+        assert_eq!(gone(json!([away])), as_it_was);
+        assert_eq!(gone(json!([red, red_title, away])), as_it_was);
+        let out = json!({"op": "move", "id": "a", "parent": "s2", "index": 0});
+        let more = json!({"op": "insert", "parent": "s1", "index": 0,
+                          "node": {"id": "n", "kind": "text"}});
+        assert_eq!(gone(json!([{"op": "remove", "id": "lead"}, more, away])), as_it_was);
+        // One that came in from elsewhere is not known here, so nothing is told.
+        assert_eq!(gone(json!([out, away])), []);
+        let within = json!({"op": "move", "id": "a", "parent": "s1", "index": 0});
+        assert_eq!(gone(json!([within, away])), as_it_was);
+        assert_eq!(gone(json!([more, {"op": "remove", "id": "n"}])), []);
+        assert_eq!(gone(json!([red])), []);
+        // Moved, then taken away: it stood where it was moved from.
+        let moved = gone(json!([out, {"op": "remove", "id": "a"}]));
+        assert_eq!(moved.len(), 1);
+        assert_eq!((moved[0].0.as_str(), moved[0].1.id.as_str()), ("cards", "a"));
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::revisions::{Author, Base};
 use crate::standing::{self, Pending, Standing};
 use crate::targets::Doc;
 use crate::versions::{self, NewNamed, MAX_PER_TARGET, MAX_PUBLISHED, MAX_SAFETY};
+use crate::Right;
 use crate::{appearances, begin_immediate, pages, sites, test_pool, DbError};
 use gesso_core::changes::{ChangeSource, Op, Patch};
 use gesso_core::content::{
@@ -100,6 +101,8 @@ impl Desk {
             created_by: Some(by),
             ip: None,
             keep: true,
+            built: &[],
+            right: Right::Design,
         };
         let saved = changes::save(&self.pool, new, Base::default()).await;
         saved.unwrap()
@@ -581,6 +584,8 @@ async fn suggestions_kept_in_a_row_have_one_copy() {
             created_by: Some(ANA),
             ip: None,
             keep: false,
+            built: &[],
+            right: Right::Design,
         };
         let id = changes::record(&desk.pool, new).await.unwrap().id;
         let key = Key {
@@ -588,7 +593,15 @@ async fn suggestions_kept_in_a_row_have_one_copy() {
             target: &target,
             id: &id,
         };
-        let kept = changes::keep(&desk.pool, key, Base::default(), Some(ANA), None).await;
+        let kept = changes::keep(
+            &desk.pool,
+            key,
+            Base::default(),
+            Some(ANA),
+            None,
+            Right::Design,
+        )
+        .await;
         kept.unwrap();
         id
     };
@@ -633,7 +646,9 @@ async fn what_an_agent_wrote_stays_its_own_until_a_person_keeps_it() {
     };
     let mut next = page.clone();
     next.tree.children[1].text = Some("Coffee €14".into());
-    pages::update_by(&mut conn, &next, &by).await.unwrap();
+    pages::update_by(&mut conn, &next, &by, Right::Design)
+        .await
+        .unwrap();
     pending::mark_unread_in(&mut conn, &target, "Claude", &change)
         .await
         .unwrap();

@@ -365,6 +365,7 @@ mod tests {
     use crate::changes::{self, NewChange};
     use crate::pages;
     use crate::revisions::{Author, Base};
+    use crate::Right;
     use crate::{published, schedules, test_pool, versions};
     use gesso_core::changes::{ChangeSource, ChangeStatus, Op};
     use sqlx::SqlitePool;
@@ -440,7 +441,7 @@ mod tests {
         let mut page = pages::get(pool, id).await.unwrap().unwrap();
         page.title = title.into();
         let mut tx = crate::begin_immediate(pool).await.unwrap();
-        pages::update_by(&mut tx, &page, &Author::user(by))
+        pages::update_by(&mut tx, &page, &Author::user(by), Right::Design)
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -679,6 +680,8 @@ mod tests {
             created_by: Some(by),
             ip: None,
             keep,
+            built: &[],
+            right: Right::Design,
         };
         let editors = || async {
             sqlx::query_scalar::<_, String>("SELECT user_id FROM draft_editors ORDER BY user_id")
