@@ -4,7 +4,8 @@ import { messageOf } from '../api/request';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { LoadError, useLoaded } from '../ui/loaded';
-import { readable } from '../ui/time';
+import { Badge, Empty, Skeleton } from '../ui/kit';
+import { shortDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import './history.css';
 import { t } from '../words';
@@ -22,16 +23,36 @@ export interface VersionRow {
 const KINDS = { published: t('versions.history.kinds.published'), safety: t('versions.history.kinds.safety'), named: t('versions.history.kinds.named') };
 export const titleOf = ({ name, kind }: VersionRow) => name || KINDS[kind];
 
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+
+/** Rows of one day together, newest first as they come. */
+export function byDay(rows: VersionRow[], now = Date.now()): { day: string; rows: VersionRow[] }[] {
+  const days: { day: string; rows: VersionRow[] }[] = [];
+  const today = shortDay(now, now), yesterday = shortDay(now - 864e5, now);
+  for (const row of rows) {
+    const date = shortDay(row.created_at, now);
+    const day = date === today ? t('versions.history.today') : date === yesterday ? t('versions.history.yesterday') : date;
+    if (days.at(-1)?.day === day) days.at(-1)!.rows.push(row);
+    else days.push({ day, rows: [row] });
+  }
+  return days;
+}
+
 interface Props<T> {
   title?: string;
   empty?: string;
   rows: (signal: AbortSignal) => Promise<VersionRow[]>;
   read: (row: VersionRow, signal: AbortSignal) => Promise<T>;
+  /** Visitors see it, so the newest one that went online is what they see. */
+  live?: boolean;
+  /** What restoring one does. */
+  hint?: string;
   /** Shows `version`, and what is different in `next` when there is something to compare. */
   view: (before: T | undefined, after: T) => ComponentChildren;
   /** What is there now, to compare a version with. */
   now?: T;
-  restore?: { label: string; run: (row: VersionRow) => Promise<void> };
+  /** With `direct`, what comes back is online at once, so the live version has nothing to restore. */
+  restore?: { label: string; direct?: boolean; run: (row: VersionRow) => Promise<void> };
   /** Keep what is there now under a name. */
   keep?: (name: string) => Promise<void>;
   remove?: (row: VersionRow) => Promise<void>;
@@ -39,7 +60,7 @@ interface Props<T> {
 }
 
 /** Earlier versions in a list for the keyboard, beside the thing itself as it was. */
-export function History<T>({ title = t('versions.history.title'), empty = t('versions.history.empty'), rows, read, view, now, restore, keep, remove, close }: Props<T>) {
+export function History<T>({ title = t('versions.history.title'), empty = t('versions.history.empty'), live, hint, rows, read, view, now, restore, keep, remove, close }: Props<T>) {
   const id = useId();
   const { value: list, error, reload } = useLoaded(rows, []);
   const [chosen, choose] = useState('');
@@ -54,6 +75,8 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
   const { mayClose, done } = useUnsaved(!!name.trim());
   const box = useRef<HTMLUListElement>(null);
   const row = list?.find((r) => r.id === chosen);
+  const seen = live ? list?.find(({ kind }) => kind === 'published')?.id : undefined;
+  const back = restore?.direct && row?.id === seen ? undefined : restore;
 
   useEffect(() => {
     if (!list?.length || list.some((r) => r.id === chosen)) return;
@@ -111,17 +134,25 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
   return (
     <Dialog title={title} class="history-dialog" onDismiss={() => void (!busy && mayClose() && close())}>
       {error && <LoadError retry={reload}>{t('versions.history.failed')}</LoadError>}
-      {!list && !error && <p role="status">{t('versions.history.loading')}</p>}
-      {list?.length === 0 && <p>{empty}</p>}
+      {!list && !error && <Skeleton label={t('versions.history.loading')} lines={5} />}
+      {list?.length === 0 && <Empty title={t('versions.history.none')}>{empty}</Empty>}
       {!!list?.length && (
         <div class="history-body">
           <div>
             <ul ref={box} role="listbox" tabIndex={0} aria-label={t('versions.history.list')} aria-describedby={`${id}-hint`}
               aria-activedescendant={chosen ? `${id}-${chosen}` : undefined} onKeyDown={move}>
-              {list.map((r) => (
-                <li key={r.id} id={`${id}-${r.id}`} role="option" aria-selected={r.id === chosen} onClick={() => choose(r.id)}>
-                  <strong>{titleOf(r)}</strong>
-                  <small>{readable(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? t('versions.history.former')}`}</small>
+              {byDay(list).map(({ day, rows }) => (
+                <li key={day} role="group" aria-label={day}>
+                  <span class="history-day" aria-hidden="true">{day}</span>
+                  <ul role="none">
+                    {rows.map((r) => (
+                      <li key={r.id} id={`${id}-${r.id}`} role="option" aria-selected={r.id === chosen} onClick={() => choose(r.id)}>
+                        <strong>{titleOf(r)}</strong>
+                        <small>{clock.format(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? t('versions.history.former')}`}</small>
+                        {r.id === seen && <Badge tone="good">{t('versions.history.now')}</Badge>}
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -135,7 +166,7 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
               </div>
             )}
             {problem && <p class="field-error" role="alert">{problem} {!ready && <Button onClick={() => retry((n) => n + 1)}>{t('versions.history.again')}</Button>}</p>}
-            {!ready && !problem && <p role="status">{t('versions.history.loading')}</p>}
+            {!ready && !problem && <Skeleton label={t('versions.history.loading')} lines={6} />}
             {ready && (
               <div class="history-shown" aria-live="polite">
                 {since && now !== undefined ? view(ready.version, now) : <>
@@ -146,6 +177,7 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
             )}
             {row && ready && (
               <div class="confirm-actions">
+                {hint && back && !doomed && <span class="muted">{hint}</span>}
                 {remove && row.kind === 'named' && (doomed ? <>
                   <span>{t('versions.history.removeSure')}</span>
                   <Button disabled={busy} onClick={() => doom(false)}>{t('versions.history.removeNo')}</Button>
@@ -155,8 +187,8 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
                     reload();
                   })}>{t('versions.history.removeYes')}</Button>
                 </> : <Button variant="ghost" disabled={busy} onClick={() => doom(true)}>{t('versions.history.remove')}</Button>)}
-                {restore && !doomed && (
-                  <Button variant="primary" disabled={busy} onClick={() => void act(() => restore.run(row))}>{busy ? t('versions.history.restoring') : restore.label}</Button>
+                {back && !doomed && (
+                  <Button variant="primary" disabled={busy} onClick={() => void act(() => back.run(row))}>{busy ? t('versions.history.restoring') : back.label}</Button>
                 )}
               </div>
             )}

@@ -152,6 +152,8 @@ function History({ item, close }: PanelProps) {
       })}
       view={(before, after) => <Then item={item} before={before} after={after} />}
       now={item.content}
+      live={item.standing?.public}
+      hint={t('versions.history.restoreDraft')}
       restore={writer ? {
         label: t('versions.history.restore'),
         async run(row) {

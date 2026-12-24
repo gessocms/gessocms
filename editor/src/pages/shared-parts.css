@@ -1,7 +1,7 @@
 .shared-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; border-top: 1px solid var(--line); }
 .shared-list a:not(.g-button) { color: var(--accent); }
 .shared-list > li { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
-.shared-list > li > div { flex: 1 1 240px; min-width: 0; display: grid; justify-items: start; gap: 2px; }
+.shared-list > li > div { flex: 1 1 200px; min-width: 0; display: grid; justify-items: start; gap: 2px; }
 .shared-list strong { overflow-wrap: anywhere; }
 .shared-list small, .shared-list details { font-size: 13px; color: var(--muted); }
 .shared-list summary { min-height: 32px; align-content: center; cursor: pointer; }

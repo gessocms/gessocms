@@ -6,13 +6,11 @@ import type { Node } from '../state/types';
 import { Button, Select } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
+import { listPages, mainPage } from './shown';
 import { t } from '../words';
-
-type Listed = { id: string; name: string; slug: string };
 
 /** A page of the site in the look that is being made, before visitors get it. */
 export function LookPreview({ page, choose, canvas, tries, changed }: {
-  siteId: string;
   page: string | undefined;
   choose: (page: string) => void;
   /** What surrounds the page in the draft. Absent until the server has worked it out. */
@@ -22,11 +20,11 @@ export function LookPreview({ page, choose, canvas, tries, changed }: {
   changed: boolean;
 }) {
   const [phone, setPhone] = useState(() => innerWidth < 640);
-  const pages = useLoaded(async (signal) => (await request<{ pages: Listed[] }>('/dashboard/pages', { signal })).pages, []);
+  const pages = useLoaded(listPages, []);
   const tree = useLoaded(async (signal) => (page ? (await request<{ root: Node }>('/pages/' + encodeURIComponent(page), { signal })).root : null), [page]);
   useEffect(() => {
-    const list = pages.value;
-    if (!page && list?.length) choose((list.find(({ slug }) => !slug || slug === '/') ?? list[0]).id);
+    const main = pages.value && mainPage(pages.value);
+    if (!page && main) choose(main);
   }, [pages.value]);
   const list = pages.value;
   if (list && !list.length) return <aside class="look-preview"><Empty title={t('look.LookPreview.no_page_to_show_yet')}>{t('look.LookPreview.make_a_page_and_it')}</Empty></aside>;

@@ -94,7 +94,7 @@ declare -A ON_DEMAND=(
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-26112}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-28672}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
@@ -229,10 +229,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
-  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14336}"
   # Asked once of a site from before it had a time zone.
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-13824}"
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-16384}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

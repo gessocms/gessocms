@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
-import { messageOf, request, RequestError } from '../api/request';
+import { messageOf, RequestError } from '../api/request';
 import type { Data, Theme } from '../pages/Appearance';
 import { PageOverrides, plainTheme } from './PageOverrides';
 import { Button, Input, Select } from '../ui/controls';
@@ -10,6 +10,7 @@ import { TabList } from '../ui/kit';
 import { LookPreview } from './LookPreview';
 import { names, PICKED, startOf, styles, variables } from './merge';
 import { idFor, withOne, type Family, type Group, type Named, type Names, type Own, type Weak } from './names';
+import { tryLook } from './shown';
 import { StyleEditor } from './StyleEditor';
 import './look.css';
 import { t } from '../words';
@@ -39,9 +40,7 @@ function useTrial(siteId: string, draft: Data, page: string | undefined, may: bo
     if (!may || !draft.links) return;
     const c = new AbortController();
     const wait = setTimeout(() => {
-      request<{ design: Names; canvas?: Record<string, unknown> }>(`/sites/${encodeURIComponent(siteId)}/design/preview`, {
-        method: 'POST', signal: c.signal, body: { page, look: draft },
-      }).then(
+      tryLook(siteId, draft, page, c.signal).then(
         (found) => set({ ...found, problem: '' }),
         (cause) => {
           // Half a colour is not worth a word yet; the sample waits for the rest of it.
@@ -119,7 +118,7 @@ export function Look({ siteId, draft, dirty, current, may, designer, change, err
           </TabList>
           {tried.problem && <p class="look-problem" role="alert">{tried.problem}</p>}
         </div>
-        <LookPreview siteId={siteId} page={page} choose={choose} canvas={tried.canvas} tries={designer} changed={dirty} />
+        <LookPreview page={page} choose={choose} canvas={tried.canvas} tries={designer} changed={dirty} />
       </div>
     </section>
   );

@@ -17,7 +17,7 @@ it('names the parts of a look that differ', () => {
   expect(partsThatDiffer(look(), look({ revision: 9 }))).toEqual([]);
   expect(partsThatDiffer(look(), look({ links: [], footer: { show: true, text: 'Hi', menu: false } }))).toEqual(['Menu', 'Footer']);
   const around = { header: [], footer: ['p'] }, design = { space: [{ id: 'wide', name: 'Wide', value: '96px' }] };
-  expect(partsThatDiffer(look(), look({ around, design }))).toEqual(['Names and styles', 'Shared parts at the top and bottom']);
+  expect(partsThatDiffer(look(), look({ around, design }))).toEqual(['Names and styles (Wide)', 'Shared parts at the top and bottom']);
 });
 
 it('goes through earlier looks with the keyboard and brings one back', async () => {
@@ -40,7 +40,10 @@ it('goes through earlier looks with the keyboard and brings one back', async () 
   await vi.waitFor(() => expect(host.querySelectorAll('[role=option]')).toHaveLength(3));
   const list = host.querySelector<HTMLElement>('[role=listbox]')!;
   await vi.waitFor(() => expect(document.activeElement).toBe(list));
+  await vi.waitFor(() => expect(host.querySelector('.look-samples')).toBeTruthy());
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Bring this look back')).toBe(false);
   const press = (key: string) => act(() => void list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  expect(host.querySelector('[role=option] .g-badge')!.textContent).toBe('Visitors see now');
   await press('ArrowDown');
   expect(host.querySelector('[aria-selected=true]')!.id).toBe(list.getAttribute('aria-activedescendant'));
   await vi.waitFor(() => expect(host.textContent).toContain('Old line'));
