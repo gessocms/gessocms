@@ -254,6 +254,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
 
     answers.push(true);
     await editor.goto(`${base}/editor/?tab=Components`);
+    await button(editor, 'New shared part').click();
     await editor.getByRole('combobox', { name: 'Page', exact: true }).selectOption({ label: 'Home' });
     const section = editor.getByRole('combobox', { name: 'Section', exact: true });
     await section.locator('option').nth(1).waitFor({ state: 'attached' });
@@ -262,10 +263,9 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     const preview = editor.frameLocator('.part-preview iframe');
     await preview.getByRole('heading').first().waitFor();
     steps.around = await preview.locator('.site-header, .site-footer').count();
-    await editor.getByLabel('Component name').first().fill('Opening');
-    await button(editor, 'Add component').click();
-    await button(editor, 'Save changes').click();
-    await editor.getByText('All changes saved').waitFor();
+    await editor.getByLabel('Name', { exact: true }).fill('Opening');
+    await button(editor, 'Create and edit').click();
+    await editor.waitForURL(/\?page=/);
 
     const site = await siteId(editor);
     const page = await call<Saved>(editor, 'POST', '/api/editor/pages', { title: 'Old', slug: 'old', site_id: site });
