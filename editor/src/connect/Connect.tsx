@@ -11,7 +11,7 @@ import { APPS, keys, LEVELS, limits as limitWords, NEVER_SEES, REACH, screen, TU
 import './connect.css';
 
 /** A text to take somewhere else, with its button. */
-function Copyable({ label, value, copied }: { label: string; value: string; copied?: () => void }) {
+function Copyable({ label, value, copied, prose }: { label: string; value: string; copied?: () => void; prose?: boolean }) {
   const [said, say] = useState('');
   async function copy() {
     try {
@@ -22,7 +22,7 @@ function Copyable({ label, value, copied }: { label: string; value: string; copi
       say(screen.copyByHand);
     }
   }
-  return <div class="connect-copy">
+  return <div class={prose ? 'connect-copy connect-prose' : 'connect-copy'}>
     <Input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} onCopy={copied} />
     <Button aria-label={`${screen.copy}: ${label}`} onClick={() => void copy()}>{screen.copy}</Button>
     <span role="status">{said}</span>
@@ -264,7 +264,7 @@ export function Connect() {
           </ul>
         </Step>
         <Step number={3} title={screen.sentence}>
-          <Copyable label={screen.sentence} value={screen.example} />
+          <Copyable prose label={screen.sentence} value={screen.example} />
         </Step>
       </ol>
       <aside class="settings-card">

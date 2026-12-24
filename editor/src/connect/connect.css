@@ -13,6 +13,7 @@
 .workspace .connect-step h2 { margin: 0; font-size: var(--text-lead); line-height: 28px; }
 .connect-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .connect-copy .g-input { flex: 1 1 220px; font-family: var(--mono); font-size: var(--text-ui); text-overflow: ellipsis; }
+.connect-prose .g-input { font-family: inherit; }
 .connect-copy [role=status]:empty { display: none; }
 .connect-reach { display: grid; justify-items: start; gap: var(--space-3); }
 .connect-apps { display: grid; border-top: 1px solid var(--line); }
@@ -44,6 +45,9 @@
 .connect-levels label:has(:disabled) { cursor: not-allowed; color: var(--muted); }
 .connect-levels input { margin: 3px 0 0; accent-color: var(--ink); }
 .connect-levels small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
+
+.connect .settings-card .connect-levels { margin: 0; padding: 0; }
+.connect .confirm-actions { margin-top: var(--space-4); }
 
 .consent { box-sizing: border-box; width: min(520px, 100%); margin: 0 auto; padding: var(--space-8) var(--space-4) 64px; }
 .consent, .consent form { display: grid; justify-items: stretch; gap: var(--space-6); }

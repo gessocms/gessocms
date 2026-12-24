@@ -9,13 +9,14 @@ import { withSite } from './parity.ts';
 /** An app that describes itself, and keeps what it is sent back with. */
 export async function startApp(name: string) {
   let own = '';
+  let id = '';
   const back: URLSearchParams[] = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', own);
     if (url.pathname === '/app.json') {
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({
-        client_id: `${own}/app.json`, client_name: name, redirect_uris: ['http://localhost/callback'], token_endpoint_auth_method: 'none',
+        client_id: id, client_name: name, redirect_uris: ['http://localhost/callback'], token_endpoint_auth_method: 'none',
       }));
       return;
     }
@@ -24,16 +25,19 @@ export async function startApp(name: string) {
     response.end('<!doctype html><title>App</title><h1>Back in the app</h1>');
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  own = `http://localhost:${(server.address() as AddressInfo).port}`;
-  return { own, back, stop: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
+  const { port } = server.address() as AddressInfo;
+  own = `http://localhost:${port}`;
+  // The number, because a name can also stand for the other loopback address.
+  id = `http://127.0.0.1:${port}/app.json`;
+  return { own, id, back, stop: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
 }
 
 /** What an app does before it opens the browser. */
-export function beginning(base: string, app: string) {
+export function beginning(base: string, app: { id: string; own: string }) {
   const verifier = randomBytes(32).toString('base64url');
   const state = randomBytes(8).toString('hex');
   const query = new URLSearchParams({
-    response_type: 'code', client_id: `${app}/app.json`, redirect_uri: `${app}/callback`, state, resource: `${base}/mcp`,
+    response_type: 'code', client_id: app.id, redirect_uri: `${app.own}/callback`, state, resource: `${base}/mcp`,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
   });
   return { verifier, state, address: `${base}/oauth/authorize?${query}` };
@@ -59,7 +63,7 @@ export function connectAnApp(browser: Browser, bin: string) {
       const sent = refused.headers.get('www-authenticate')?.includes('resource_metadata=') ?? false;
 
       // Said no: the app hears it, and nothing is connected.
-      const no = beginning(base, app.own);
+      const no = beginning(base, app);
       await editor.goto(no.address);
       const title = await editor.getByRole('heading', { level: 1 }).innerText();
       const levels = await editor.getByRole('radio').count();
@@ -67,9 +71,13 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('heading', { name: 'Back in the app' }).waitFor();
       const denied = app.back[0].get('error');
 
-      // Said yes, then the app gets its token.
-      const yes = beginning(base, app.own);
+      // Said yes, by somebody who has to sign in first. Then the app gets its token.
+      const yes = beginning(base, app);
+      await editor.context().clearCookies();
       await editor.goto(yes.address);
+      await editor.getByLabel('Email').fill('owner@gesso.test');
+      await editor.getByLabel('Password', { exact: true }).fill('e2e-owner-password');
+      await editor.getByRole('button', { name: 'Sign in', exact: true }).click();
       await editor.getByRole('button', { name: 'Connect', exact: true }).click();
       await editor.getByRole('heading', { name: 'Back in the app' }).waitFor();
       const reply = app.back[1];
@@ -77,7 +85,7 @@ export function connectAnApp(browser: Browser, bin: string) {
         method: 'POST',
         body: new URLSearchParams({
           grant_type: 'authorization_code', code: reply.get('code') ?? '', code_verifier: yes.verifier,
-          client_id: `${app.own}/app.json`, redirect_uri: `${app.own}/callback`, resource: `${base}/mcp`,
+          client_id: app.id, redirect_uri: `${app.own}/callback`, resource: `${base}/mcp`,
         }),
       });
       const { access_token: token } = await answer.json() as { access_token: string };
@@ -97,10 +105,10 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('button', { name: 'Make a key' }).click();
       await editor.getByLabel('Name').fill('A script');
       await editor.getByRole('button', { name: 'Make key' }).click();
-      const header = await editor.getByLabel('Header with the key').inputValue();
+      const header = await editor.getByRole('textbox', { name: 'Header with the key' }).inputValue();
       const withKey = (await ask(base, header.replace('Authorization: Bearer ', ''), OVERVIEW)).status;
       await editor.getByRole('button', { name: 'I’ve saved it' }).click();
-      const shownAgain = await editor.getByLabel('Header with the key').count();
+      const shownAgain = await editor.getByRole('textbox', { name: 'Header with the key' }).count();
       const keyListed = await editor.getByRole('button', { name: 'Disconnect A script' }).count();
       return {
         sent, title, levels, denied, state: reply.get('state') === yes.state, overview: text.startsWith('site '), listed, after, withKey,
