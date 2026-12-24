@@ -26,7 +26,9 @@ const JOBS: [string, Job, number, unknown][] = [
 ];
 
 /** With the keyboard alone the way there counts too: this many keys at most, from the start screen to the published page. */
-const KEYS: Partial<Record<Job, number>> = { typo: 60, typoThere: 40, page: 50 };
+const KEYS: Record<Job, number> = {
+  online: 35, typo: 48, typoThere: 38, page: 46, plan: 58, starterBack: 25, ownBack: 25, importedBack: 25, postBack: 25, picture: 72, price: 45,
+};
 
 for (const [name, job, most, result] of JOBS) {
   test(name, { timeout: 180_000 }, async ({ app }) => {
@@ -39,7 +41,7 @@ for (const [name, job, most, result] of JOBS) {
         if (result instanceof RegExp) expect(done.result as string).toMatch(result);
         else expect(done.result).toEqual(result);
         expect(done.actions).toBeLessThan(most + 1);
-        expect(done.keys).toBeLessThan((KEYS[job] ?? 200) + 1);
+        expect(done.keys).toBeLessThan(KEYS[job] + 1);
       }
     }
   });
