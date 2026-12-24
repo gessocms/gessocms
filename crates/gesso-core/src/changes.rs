@@ -658,7 +658,7 @@ fn contains_id(node: &Node, id: &str) -> bool {
     node.id == id || node.children.iter().any(|c| contains_id(c, id))
 }
 
-fn count_nodes(node: &Node) -> usize {
+pub(crate) fn count_nodes(node: &Node) -> usize {
     1 + node.children.iter().map(count_nodes).sum::<usize>()
 }
 

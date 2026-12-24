@@ -1,0 +1,817 @@
+//! What somebody may change on a page without the permission for its design.
+//!
+//! [`needs_design`] compares the page as it is stored with the page as it would
+//! be, never the request, so it does not matter how a change got here. It lets
+//! through:
+//!
+//! 1. other words, links and pictures: the properties that `blocks.json` marks
+//!    as content;
+//! 2. a copy of a block that stands beside it, with other words;
+//! 3. a new plain block with the look every new one has, and a ready-made
+//!    section that the server built;
+//! 4. another order in the same place;
+//! 5. taking away a plain block without styles, a block that one like it still
+//!    stands beside, or a whole section;
+//! 6. a block that comes back to its place with a look it had there before.
+//!
+//! These rules can be followed one after another in one save, such as adding a
+//! copy and taking a line out of it. [`needs_design_in_steps`] looks at each.
+
+use crate::blocks::{self, Block};
+use crate::changes::{self, Node, Op};
+use serde_json::Value;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+
+/// Blocks times steps that [`needs_design_in_steps`] looks at. A save has a few
+/// steps; one that is above this is judged by its result alone.
+const MAX_LOOKED_AT: usize = 200_000;
+/// Longest piece of the words that a message shows.
+const MAX_WORDS: usize = 40;
+
+/// Why a change needs the permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum What {
+    /// The block looks different, or shows something else.
+    Look,
+    Added,
+    Removed,
+    /// A page that comes with blocks of its own.
+    Page,
+}
+
+/// A change that only somebody with the permission can make, and the block that
+/// shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeedsDesign {
+    pub what: What,
+    pub block: String,
+    pub kind: String,
+    /// The first words in the block, to find it by.
+    pub words: String,
+}
+
+impl NeedsDesign {
+    fn new(what: What, node: &Node) -> Self {
+        Self {
+            what,
+            block: node.id.clone(),
+            kind: node.kind.clone(),
+            words: words_of(node),
+        }
+    }
+
+    /// A page that somebody sends with its blocks.
+    #[must_use]
+    pub fn page(id: &str, title: &str) -> Self {
+        Self {
+            what: What::Page,
+            block: id.to_owned(),
+            kind: "page".into(),
+            words: clip(title),
+        }
+    }
+
+    /// The block as people know it: its words, or else what kind it is.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let kind = match blocks::block(&self.kind) {
+            Some(block) => &block.name,
+            None if self.kind == "page" => "Page",
+            None => "Box",
+        };
+        match self.words.is_empty() {
+            true => kind.to_owned(),
+            false => format!("{kind} “{}”", self.words),
+        }
+    }
+
+    /// One sentence for whoever made the change.
+    #[must_use]
+    pub fn message(&self) -> String {
+        let name = self.name();
+        let what = match self.what {
+            What::Look => format!("change how this looks: {name}"),
+            What::Added => format!("add this here: {name}"),
+            What::Removed => format!("take this away: {name}"),
+            What::Page => format!("add a page with a layout of its own: {name}"),
+        };
+        format!("Only people who may change the design can {what}.")
+    }
+}
+
+/// The first words in a block, without their formatting.
+fn words_of(node: &Node) -> String {
+    let own = changes::node_text(node).unwrap_or_default();
+    let mut plain = String::new();
+    let mut tag = false;
+    for c in own.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => {
+                tag = false;
+                plain.push(' ');
+            }
+            _ if !tag => plain.push(c),
+            _ => {}
+        }
+        if plain.len() > 4 * MAX_WORDS {
+            break;
+        }
+    }
+    let own = clip(&plain);
+    if !own.is_empty() {
+        return own;
+    }
+    let inside = node.children.iter().map(words_of);
+    inside
+        .into_iter()
+        .find(|w| !w.is_empty())
+        .unwrap_or_default()
+}
+
+fn clip(text: &str) -> String {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match words.char_indices().nth(MAX_WORDS) {
+        Some((end, _)) => format!("{}…", words[..end].trim_end()),
+        None => words,
+    }
+}
+
+/// One block with what the rules compare.
+struct Seen<'a> {
+    node: &'a Node,
+    /// Everything about the block itself but its content.
+    look: u64,
+    /// The same for a block and its copies: the look, and which looks stand in
+    /// it. Not how many, and not the plain blocks that anybody may add.
+    shape: u64,
+    /// Rule 3: a plain block as every new one is.
+    fresh: bool,
+    /// Rule 5: may be taken away on its own account.
+    loose: bool,
+    children: Vec<Seen<'a>>,
+}
+
+/// A look that a block had, with what stood in it.
+#[derive(PartialEq, Eq)]
+struct Face {
+    look: u64,
+    children: Vec<Child>,
+}
+
+#[derive(PartialEq, Eq)]
+struct Child {
+    id: String,
+    shape: u64,
+    loose: bool,
+}
+
+/// Blocks as they were on a page, by their place. Holds no words.
+#[derive(Default)]
+pub struct Past {
+    /// Has a key of its own in every process, so nobody can work out two looks
+    /// that count as one.
+    hash: RandomState,
+    /// By the block around it and its own id. Without the first for a section
+    /// that the server built, which goes wherever somebody puts it.
+    faces: HashMap<(Option<String>, String), Vec<Face>>,
+    anchors: HashSet<String>,
+}
+
+impl Past {
+    /// Sections that the server built for this change.
+    #[must_use]
+    pub fn built<'a>(sections: impl IntoIterator<Item = &'a Node>) -> Self {
+        let mut past = Self::default();
+        for section in sections {
+            past.learn(None, section, None);
+        }
+        past
+    }
+
+    /// Remember a block that stood in `parent`, and all in it. With `only`,
+    /// just the blocks with these ids. False when nothing of it was new.
+    pub fn learn(
+        &mut self,
+        parent: Option<&str>,
+        node: &Node,
+        only: Option<&HashSet<String>>,
+    ) -> bool {
+        if only.is_some_and(|only| !mentions(node, only)) {
+            return false;
+        }
+        let seen = self.see(node);
+        self.remember(parent, &seen, only)
+    }
+
+    fn remember(
+        &mut self,
+        parent: Option<&str>,
+        seen: &Seen,
+        only: Option<&HashSet<String>>,
+    ) -> bool {
+        let id = &seen.node.id;
+        let mut new = false;
+        if only.is_none_or(|only| only.contains(id)) {
+            let face = Face::of(seen);
+            let place = (parent.map(str::to_owned), id.clone());
+            let faces = self.faces.entry(place).or_default();
+            if !faces.contains(&face) {
+                faces.push(face);
+                new = true;
+            }
+            if let Some(anchor) = anchor(seen.node) {
+                self.anchors.insert(anchor.to_owned());
+            }
+        }
+        for child in &seen.children {
+            new |= self.remember(Some(id), child, only);
+        }
+        new
+    }
+
+    fn see<'a>(&self, node: &'a Node) -> Seen<'a> {
+        let children: Vec<Seen> = node.children.iter().map(|child| self.see(child)).collect();
+        let (own, design) = split(node);
+        let mut look = self.hash.build_hasher();
+        node.kind.hash(&mut look);
+        own.hash(&mut look);
+        design.hash(&mut look);
+        node.style.hash(&mut look);
+        let binding = node.binding.as_ref().map(serde_json::to_string);
+        binding.map(Result::unwrap_or_default).hash(&mut look);
+        let mut shape = look.clone();
+        // The name of a place stands once on a page, so a copy goes without.
+        anchor(node).hash(&mut look);
+        let inside: BTreeSet<u64> = (children.iter())
+            .filter(|child| !child.fresh)
+            .map(|child| child.shape)
+            .collect();
+        inside.hash(&mut shape);
+        let plain = blocks::block(&node.kind)
+            .filter(|block| block.plain && children.is_empty() && node.binding.is_none());
+        let fresh = plain.is_some_and(|block| own.is_empty() && is_fresh(block, node, &design));
+        Seen {
+            node,
+            look: look.finish(),
+            shape: shape.finish(),
+            fresh,
+            loose: fresh || node.kind == "section" || (plain.is_some() && node.style.is_empty()),
+            children,
+        }
+    }
+}
+
+impl Face {
+    fn of(seen: &Seen) -> Self {
+        let children = seen.children.iter().map(|child| Child {
+            id: child.node.id.clone(),
+            shape: child.shape,
+            loose: child.loose,
+        });
+        Self {
+            look: seen.look,
+            children: children.collect(),
+        }
+    }
+}
+
+fn anchor(node: &Node) -> Option<&str> {
+    node.props.get("anchor").and_then(Value::as_str)
+}
+
+/// The properties of a block that are not content, without its anchor, and the
+/// names of content that this kind of block has no place for. Imports left
+/// words on boxes: they can be written again, but not be put on another box.
+fn split(node: &Node) -> (Vec<&str>, Vec<(&str, &Value)>) {
+    let (mut own, mut design) = (Vec::new(), Vec::new());
+    for (name, value) in &node.props {
+        let known = blocks::prop(&node.kind, name);
+        let content = known.or_else(|| blocks::stored_prop(&node.kind, name));
+        match content.is_some_and(|prop| prop.content) {
+            true if known.is_none() => own.push(name.as_str()),
+            true => {}
+            false if name == "anchor" => {}
+            false => design.push((name.as_str(), value)),
+        }
+    }
+    if node.content.is_some() && blocks::prop(&node.kind, blocks::text_prop(&node.kind)).is_none() {
+        own.push("content");
+    }
+    (own, design)
+}
+
+/// Whether a plain block looks like every new one of its kind.
+fn is_fresh(block: &Block, node: &Node, design: &[(&str, &Value)]) -> bool {
+    let start = &block.start;
+    let props = design
+        .iter()
+        .all(|(name, value)| start.props.get(*name) == Some(value));
+    let mut style = node
+        .style
+        .iter()
+        .filter(|(key, _)| *key != "margin")
+        .peekable();
+    let bare = style.peek().is_none();
+    let same = style.clone().count() == start.style.len()
+        && style.all(|(key, value)| start.style.get(key) == Some(value));
+    let margin = node.style.get("margin");
+    props && (bare || same) && anchor(node).is_none() && margin.is_none_or(is_gap)
+}
+
+/// The space that the editor leaves between a new block and those beside it:
+/// see `spaced` in `editor/src/layers/blocks.ts`.
+fn is_gap(margin: &Value) -> bool {
+    let sides = margin.as_str().unwrap_or_default().split(' ');
+    let sides: Vec<&str> = sides.collect();
+    sides.len() == 4
+        && sides
+            .iter()
+            .all(|side| matches!(*side, "0" | "12px" | "16px"))
+}
+
+fn mentions(node: &Node, ids: &HashSet<String>) -> bool {
+    ids.contains(&node.id) || node.children.iter().any(|child| mentions(child, ids))
+}
+
+struct Check<'a> {
+    /// The page as it is stored.
+    before: &'a Past,
+    known: &'a Past,
+    /// Blocks that nothing explains so far.
+    open: HashSet<String>,
+}
+
+impl Check<'_> {
+    /// The looks this block had here, today's first.
+    fn faces(&self, parent: Option<&str>, id: &str) -> Vec<&Face> {
+        let here = (parent.map(str::to_owned), id.to_owned());
+        let anywhere = (None, id.to_owned());
+        let found = [
+            self.before.faces.get(&here),
+            self.known.faces.get(&here),
+            self.known.faces.get(&anywhere).filter(|_| parent.is_some()),
+        ];
+        found.into_iter().flatten().flatten().collect()
+    }
+
+    /// Whether this block had this look here before, and everything in it is
+    /// explained.
+    fn block(&mut self, parent: Option<&str>, seen: &Seen) -> Result<(), NeedsDesign> {
+        let id = &seen.node.id;
+        // What is in it does not depend on which of its looks this is.
+        let inside: Vec<Result<(), NeedsDesign>> = (seen.children.iter())
+            .map(|child| self.block(Some(id), child))
+            .collect();
+        let mut wrong = None;
+        for face in self.faces(parent, id) {
+            match self.fits(face, seen, &inside) {
+                Ok(()) => return Ok(()),
+                Err(why) => wrong = wrong.or(Some(why)),
+            }
+        }
+        self.open.insert(id.clone());
+        Err(wrong.unwrap_or_else(|| NeedsDesign::new(What::Added, seen.node)))
+    }
+
+    fn fits(
+        &self,
+        face: &Face,
+        seen: &Seen,
+        inside: &[Result<(), NeedsDesign>],
+    ) -> Result<(), NeedsDesign> {
+        if face.look != seen.look {
+            return Err(NeedsDesign::new(What::Look, seen.node));
+        }
+        let stood: HashSet<u64> = face.children.iter().map(|child| child.shape).collect();
+        let had: HashSet<&str> = face
+            .children
+            .iter()
+            .map(|child| child.id.as_str())
+            .collect();
+        let mut stays: HashSet<&str> = HashSet::new();
+        for (child, was_here) in seen.children.iter().zip(inside) {
+            let id = child.node.id.as_str();
+            let Err(why) = was_here else {
+                stays.insert(id);
+                continue;
+            };
+            if child.fresh || (stood.contains(&child.shape) && self.knows_anchors(child.node)) {
+                continue;
+            }
+            return Err(match had.contains(id) {
+                true => why.clone(),
+                false => NeedsDesign::new(What::Added, child.node),
+            });
+        }
+        let now: HashSet<u64> = seen.children.iter().map(|child| child.shape).collect();
+        let gone = face.children.iter().find(|child| {
+            !stays.contains(child.id.as_str()) && !child.loose && !now.contains(&child.shape)
+        });
+        match gone {
+            // Its words are not kept, so the message names the block around it.
+            Some(gone) => Err(NeedsDesign {
+                block: gone.id.clone(),
+                ..NeedsDesign::new(What::Removed, seen.node)
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// A copy may keep the name of its place, and cannot bring another.
+    fn knows_anchors(&self, node: &Node) -> bool {
+        let here = anchor(node).is_none_or(|name| {
+            self.before.anchors.contains(name) || self.known.anchors.contains(name)
+        });
+        here && node.children.iter().all(|child| self.knows_anchors(child))
+    }
+}
+
+/// Whether going from `before` to `after` needs the permission to change the
+/// design. `known` holds sections that the server built, and blocks as they
+/// were on this page at another time.
+#[must_use]
+pub fn needs_design(before: &Node, after: &Node, known: &Past) -> Option<NeedsDesign> {
+    look(before, after, known).map(|(why, _)| why)
+}
+
+/// Ids of the blocks in `after` that [`needs_design`] cannot explain: those to
+/// look for in the past of the page.
+#[must_use]
+pub fn unexplained(before: &Node, after: &Node, known: &Past) -> HashSet<String> {
+    look(before, after, known).map_or_else(HashSet::new, |(_, open)| open)
+}
+
+fn look(before: &Node, after: &Node, known: &Past) -> Option<(NeedsDesign, HashSet<String>)> {
+    // The two have to be read with one key.
+    let mut stored = Past {
+        hash: known.hash.clone(),
+        ..Past::default()
+    };
+    stored.learn(None, before, None);
+    let mut check = Check {
+        before: &stored,
+        known,
+        open: HashSet::new(),
+    };
+    let seen = stored.see(after);
+    let why = check.block(None, &seen).err()?;
+    Some((named(why, before), check.open))
+}
+
+/// Say which block was taken away, now that the page is at hand.
+fn named(why: NeedsDesign, before: &Node) -> NeedsDesign {
+    match changes::find(before, &why.block) {
+        Some(node) if why.what == What::Removed => NeedsDesign::new(What::Removed, node),
+        _ => why,
+    }
+}
+
+/// [`needs_design`] for a change of which the steps are known: each one alone
+/// may be allowed although all of them together are not. The answer is `None`
+/// only when the steps lead from `before` to `after`.
+#[must_use]
+pub fn needs_design_in_steps(
+    before: &Node,
+    after: &Node,
+    steps: &[Op],
+    known: &Past,
+) -> Option<NeedsDesign> {
+    let whole = needs_design(before, after, known)?;
+    if steps.len() < 2 || steps.len() * changes::count_nodes(before) > MAX_LOOKED_AT {
+        return Some(whole);
+    }
+    let mut at = before.clone();
+    for step in steps {
+        let mut next = at.clone();
+        if changes::apply_inverse_mut(&mut next, std::slice::from_ref(step)).is_err()
+            || needs_design(&at, &next, known).is_some()
+        {
+            return Some(whole);
+        }
+        at = next;
+    }
+    (at != *after).then_some(whole)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn node(value: Value) -> Node {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn card(id: &str, name: &str) -> Value {
+        json!({"id": id, "kind": "container", "style": {"padding": "16px"}, "children": [
+            {"id": format!("{id}-h"), "kind": "heading", "style": {"color": "#ff0000"},
+             "props": {"text": name, "level": 3}},
+            {"id": format!("{id}-t"), "kind": "text", "props": {"text": "Twice a week."}},
+        ]})
+    }
+
+    fn page() -> Node {
+        node(
+            json!({"id": "p", "kind": "page", "style": {"color": "#000000"}, "children": [
+                {"id": "s1", "kind": "section", "style": {"padding": "64px"}, "props": {"anchor": "top"},
+                 "children": [
+                    {"id": "title", "kind": "heading", "style": {"font-size": "56px"},
+                     "props": {"text": "Welcome <b>to</b> us", "level": 1}},
+                    {"id": "lead", "kind": "text", "props": {"text": "Fresh bread.", "look": "lead"}},
+                    {"id": "cards", "kind": "container", "style": {"display": "flex"},
+                     "props": {"repeats": "class"}, "children": [card("a", "Yoga"), card("b", "Pilates")]},
+                ]},
+                {"id": "s2", "kind": "section", "children": [
+                    {"id": "photo", "kind": "image", "props": {"src": "/media/a.png", "alt": "Us"}},
+                    {"id": "posts", "kind": "collection-list", "binding": {"collection": "posts"},
+                     "children": []},
+                ]},
+            ]}),
+        )
+    }
+
+    fn then(before: &Node, ops: Value) -> (Node, Vec<Op>) {
+        let ops: Vec<Op> = serde_json::from_value(ops).unwrap();
+        (changes::apply(before, &ops).unwrap(), ops)
+    }
+
+    #[track_caller]
+    fn allowed(ops: Value) {
+        let (after, steps) = then(&page(), ops);
+        let why = needs_design_in_steps(&page(), &after, &steps, &Past::default());
+        assert_eq!(why, None);
+    }
+
+    #[track_caller]
+    fn refused(ops: Value, what: What, message: &str) {
+        let (after, steps) = then(&page(), ops);
+        let why = needs_design_in_steps(&page(), &after, &steps, &Past::default());
+        let why = why.expect("needs the permission");
+        assert_eq!((why.what, why.name().as_str()), (what, message));
+    }
+
+    #[test]
+    fn words_links_and_pictures_are_content() {
+        allowed(json!([
+            {"op": "set", "id": "title", "prop": "text", "value": "Hello"},
+            {"op": "set", "id": "lead", "prop": "text", "value": "<b>Hi</b>"},
+            {"op": "set", "id": "lead", "prop": "rich", "value": true},
+            {"op": "set", "id": "photo", "prop": "src", "value": "/media/b.png"},
+            {"op": "unset", "id": "photo", "prop": "alt"},
+        ]));
+        for op in [
+            json!({"op": "set", "id": "title", "prop": "level", "value": 2}),
+            json!({"op": "set", "id": "title", "prop": "look", "value": "title"}),
+            json!({"op": "set_style", "id": "title", "prop": "color", "value": "#ff0000"}),
+            json!({"op": "unset_style", "id": "title", "prop": "font-size"}),
+            json!({"op": "set_binding", "id": "title",
+                   "binding": {"collection": "posts", "field": "title"}}),
+        ] {
+            refused(json!([op]), What::Look, "Heading “Welcome to us”");
+        }
+        let anchor = json!([{"op": "set", "id": "s1", "prop": "anchor", "value": "x"}]);
+        refused(anchor, What::Look, "Section “Welcome to us”");
+        let page = json!([{"op": "set_style", "id": "p", "prop": "color", "value": "#ff0000"}]);
+        refused(page, What::Look, "Page “Welcome to us”");
+        let list = json!([{"op": "set_binding", "id": "posts", "binding": null}]);
+        refused(list, What::Look, "List of posts");
+        // A box has no words of its own, and nobody gives it some.
+        let words = json!([{"op": "set_content", "id": "cards", "content": "x"}]);
+        refused(words, What::Look, "Box “x”");
+    }
+
+    #[test]
+    fn a_copy_stands_beside_what_it_copies() {
+        let copy = |parent: &str, node: Value| json!([{"op": "insert", "parent": parent, "index": 1, "node": node}]);
+        allowed(copy("cards", card("c", "Boxing")));
+        // A line less or two more change nothing, one with a style does.
+        let mut other = card("c", "Boxing");
+        other["children"][1]["id"] = json!("other");
+        let line = json!({"id": "c-u", "kind": "text", "props": {"text": "Bring a towel."}});
+        other["children"].as_array_mut().unwrap().push(line);
+        allowed(copy("cards", other.clone()));
+        other["children"][2]["style"] = json!({"color": "#ff0000"});
+        refused(copy("cards", other), What::Added, "Box “Boxing”");
+        let mut other = card("c", "Boxing");
+        other["style"]["padding"] = json!("8px");
+        refused(copy("cards", other), What::Added, "Box “Boxing”");
+        refused(copy("s1", card("c", "Boxing")), What::Added, "Box “Boxing”");
+        // The name of a place comes along or not, but no other one does.
+        let section = |anchor: Value| {
+            let mut copy = serde_json::to_value(&page().children[0])
+                .unwrap()
+                .to_string();
+            for id in ["s1", "title", "lead", "cards", "a", "b"] {
+                copy = copy.replace(&format!("\"id\":\"{id}"), &format!("\"id\":\"new-{id}"));
+            }
+            let mut copy: Value = serde_json::from_str(&copy).unwrap();
+            copy["props"] = anchor;
+            copy
+        };
+        allowed(copy("p", section(json!({}))));
+        allowed(copy("p", section(json!({"anchor": "top"}))));
+        let other = section(json!({"anchor": "else"}));
+        refused(copy("p", other), What::Added, "Section “Welcome to us”");
+    }
+
+    #[test]
+    fn a_plain_block_comes_as_every_new_one_is() {
+        let add = |node: Value| json!([{"op": "insert", "parent": "s2", "index": 0, "node": node}]);
+        let button = blocks::block("button").unwrap();
+        let start = json!({"id": "n", "kind": "button", "props": button.start.props,
+                           "style": button.start.style});
+        for node in [
+            json!({"id": "n", "kind": "text", "props": {"text": "New"}}),
+            json!({"id": "n", "kind": "heading", "props": {"text": "New", "level": 2}}),
+            json!({"id": "n", "kind": "image", "props": {"src": "/media/x.png"},
+                   "style": {"margin": "16px 0 0 0"}}),
+            start.clone(),
+        ] {
+            allowed(add(node));
+        }
+        let mut red = start;
+        red["style"]["background-color"] = json!("#ff0000");
+        refused(add(red), What::Added, "Button “Button”");
+        for (node, name) in [
+            (
+                json!({"kind": "text", "props": {"text": "New"}, "style": {"color": "#ff0000"}}),
+                "Text “New”",
+            ),
+            (
+                json!({"kind": "text", "style": {"margin": "400px 0 0 0"}}),
+                "Text",
+            ),
+            (json!({"kind": "text", "props": {"look": "title"}}), "Text"),
+            (
+                json!({"kind": "heading", "props": {"text": "New", "level": 1}}),
+                "Heading “New”",
+            ),
+            (
+                json!({"kind": "text", "binding": {"collection": "posts", "field": "x"}}),
+                "Text",
+            ),
+            (json!({"kind": "section"}), "Section"),
+            (json!({"kind": "container"}), "Box"),
+            (
+                json!({"kind": "link", "props": {"text": "Go"}}),
+                "Link “Go”",
+            ),
+            (
+                json!({"kind": "part", "props": {"part": "01HSTVD10AAAAAAAAAAAAAAAT1"}}),
+                "Shared part",
+            ),
+        ] {
+            let mut node = node;
+            node["id"] = json!("n");
+            refused(add(node), What::Added, name);
+        }
+    }
+
+    #[test]
+    fn a_section_of_ours_is_known() {
+        let (name, section) = crate::sections::all().iter().next().unwrap();
+        let built = section
+            .build(&Default::default(), std::iter::empty())
+            .unwrap();
+        let ops = json!([{"op": "insert", "parent": "p", "index": 1, "node": built}]);
+        let (after, _) = then(&page(), ops);
+        let known = Past::built([&built]);
+        assert_eq!(needs_design(&page(), &after, &known), None, "{name}");
+        assert!(needs_design(&page(), &after, &Past::default()).is_some());
+        // Its words may be others by the time it is saved, and its look not.
+        let block = |after: &mut Node, change: &dyn Fn(&mut Node)| {
+            change(&mut after.children[1].children[0]);
+        };
+        let mut said = after.clone();
+        block(&mut said, &|b| {
+            drop(b.props.insert("text".into(), json!("Hi")))
+        });
+        assert_eq!(needs_design(&page(), &said, &known), None);
+        let mut red = after;
+        block(&mut red, &|b| {
+            drop(b.style.insert("color".into(), json!("#ff0000")))
+        });
+        assert!(needs_design(&page(), &red, &known).is_some());
+    }
+
+    #[test]
+    fn the_order_changes_in_one_place_only() {
+        allowed(json!([{"op": "move", "id": "b", "parent": "cards", "index": 0}]));
+        allowed(json!([{"op": "move", "id": "s2", "parent": "p", "index": 0}]));
+        let out = json!([{"op": "move", "id": "a", "parent": "s2", "index": 0}]);
+        refused(out, What::Added, "Box “Yoga”");
+        // A plain one could be taken away and added there as well.
+        allowed(json!([{"op": "move", "id": "photo", "parent": "s1", "index": 0}]));
+    }
+
+    #[test]
+    fn what_is_taken_away_can_be_made_again_or_is_whole() {
+        let gone = |ids: &[&str]| {
+            let ops = ids.iter().map(|id| json!({"op": "remove", "id": id}));
+            Value::Array(ops.collect())
+        };
+        for ids in [&["s1"][..], &["photo"], &["lead"], &["a"], &["b"]] {
+            allowed(gone(ids));
+        }
+        refused(gone(&["a", "b"]), What::Removed, "Box “Yoga”");
+        refused(gone(&["title"]), What::Removed, "Heading “Welcome to us”");
+        refused(gone(&["cards"]), What::Removed, "Box “Yoga”");
+        refused(gone(&["posts"]), What::Removed, "List of posts");
+    }
+
+    #[test]
+    fn several_steps_in_one_save_are_judged_one_by_one() {
+        // A copy, and then its first line is taken out: the copy alone has a
+        // line with a style of its own, and nothing like it stays.
+        let mut copy = card("c", "Boxing");
+        copy["children"][1]["props"]["look"] = json!("lead");
+        let mut base = page();
+        for card in &mut base.children[0].children[2].children {
+            card.children[1].props.insert("look".into(), json!("lead"));
+        }
+        let ops = json!([
+            {"op": "insert", "parent": "cards", "index": 2, "node": copy},
+            {"op": "remove", "id": "c-t"},
+        ]);
+        let (after, steps) = then(&base, ops);
+        let known = Past::default();
+        assert!(needs_design(&base, &after, &known).is_some());
+        assert_eq!(needs_design_in_steps(&base, &after, &steps, &known), None);
+        // The steps count only when they lead to what is stored.
+        assert!(needs_design_in_steps(&base, &after, &steps[..1], &known).is_some());
+        // There and back is nothing, although each half needs the permission.
+        allowed(json!([
+            {"op": "set_style", "id": "title", "prop": "color", "value": "#ff0000"},
+            {"op": "unset_style", "id": "title", "prop": "color"},
+        ]));
+    }
+
+    #[test]
+    fn a_block_comes_back_as_it_was() {
+        let (without, _) = then(&page(), json!([{"op": "remove", "id": "title"}]));
+        let title = page().children[0].children[0].clone();
+        let mut known = Past::default();
+        assert!(needs_design(&without, &page(), &known).is_some());
+        let open = unexplained(&without, &page(), &known);
+        assert!(open.contains("title") && !open.contains("lead"), "{open:?}");
+        assert!(known.learn(Some("s1"), &title, Some(&open)));
+        assert!(!known.learn(Some("s1"), &title, Some(&open)), "only once");
+        assert_eq!(needs_design(&without, &page(), &known), None);
+        // With other words, but not with another look and not elsewhere.
+        let put = |parent: &str, change: &dyn Fn(&mut Node)| {
+            let mut node = title.clone();
+            change(&mut node);
+            let op = json!([{"op": "insert", "parent": parent, "index": 0, "node": node}]);
+            needs_design(&without, &then(&without, op).0, &known)
+        };
+        assert_eq!(
+            put("s1", &|n| drop(n.props.insert("text".into(), json!("x")))),
+            None
+        );
+        assert!(put("s1", &|n| n.style.clear()).is_some());
+        assert!(put("s2", &|_| {}).is_some());
+        // A whole section comes back with everything in it.
+        let (without, _) = then(&page(), json!([{"op": "remove", "id": "s1"}]));
+        let mut known = Past::default();
+        known.learn(None, &page(), Some(&unexplained(&without, &page(), &known)));
+        assert_eq!(needs_design(&without, &page(), &known), None);
+        let mut other = page();
+        other.children[0].children[2].children[0].children.clear();
+        let why = needs_design(&without, &other, &known).unwrap();
+        assert_eq!(why.what, What::Added);
+    }
+
+    #[test]
+    fn words_that_an_import_left_on_a_box_can_be_written_again() {
+        let mut before = page();
+        let words = |node: &mut Node, text: &str| {
+            node.children[0].children[2]
+                .props
+                .insert("text".into(), json!(text))
+        };
+        words(&mut before, "Our classes");
+        let mut after = before.clone();
+        words(&mut after, "All classes");
+        assert_eq!(needs_design(&before, &after, &Past::default()), None);
+        assert!(needs_design(&page(), &after, &Past::default()).is_some());
+    }
+
+    #[test]
+    fn a_message_says_which_block_in_plain_words() {
+        let mut long = node(json!({"id": "x", "kind": "text"}));
+        long.props.insert(
+            "text".into(),
+            json!(format!("<p>{}</p>", "word ".repeat(30))),
+        );
+        let why = NeedsDesign::new(What::Look, &long);
+        assert_eq!(
+            why.message(),
+            "Only people who may change the design can change how this looks: \
+             Text “word word word word word word word word…”."
+        );
+        let page = NeedsDesign::page("p", "Prices").message();
+        assert!(page.ends_with("can add a page with a layout of its own: Page “Prices”."));
+    }
+}
