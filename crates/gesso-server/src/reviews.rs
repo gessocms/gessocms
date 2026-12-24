@@ -26,7 +26,7 @@ use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Tar
 use gesso_core::roles::{Access, Permission, Role};
 use gesso_db::published::Approval;
 use gesso_db::usage;
-use gesso_db::{approvals, audit, collections, items, DbError};
+use gesso_db::{approvals, audit, collections, items, schedules, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -241,6 +241,9 @@ struct Proposal {
     after: Value,
 }
 
+/// What a request says beside the content: the plan that ends with it.
+const PLANNED: &str = "planned";
+
 /// A target as visitors have it now.
 struct Now {
     /// Title for a request about it.
@@ -345,6 +348,9 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         Kind::ItemUnpublish => {
             let mut after = before.clone();
             after["status"] = json!(ItemStatus::Draft.as_str());
+            if let Some(after) = after.as_object_mut() {
+                after.remove(PLANNED);
+            }
             after
         }
         Kind::ItemDelete => {
@@ -369,7 +375,11 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         }
         _ => Value::Null,
     };
-    if before == after {
+    let mut content = before.clone();
+    if let Some(content) = content.as_object_mut() {
+        content.remove(PLANNED);
+    }
+    if content == after {
         return Err(ApiError::unprocessable("This change does not change anything.").into());
     }
     Ok(Proposal {
@@ -391,8 +401,28 @@ struct Detach {
     detach: bool,
 }
 
-/// The target as it is now. `None` when it is gone.
+/// The target as it is now, with the date it is planned for when carrying this
+/// out ends that plan. `None` when it is gone.
 async fn current(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    site: &str,
+    target: &str,
+) -> Result<Option<Now>, DbError> {
+    let mut now = found(conn, kind, site, target).await?;
+    let about = match kind {
+        Kind::ItemUpdate | Kind::ItemUnpublish | Kind::ItemDelete => Target::item(target),
+        Kind::PageUnpublish | Kind::PageTrash => Target::page(target),
+        _ => return Ok(now),
+    };
+    if let (Some(now), Some(plan)) = (&mut now, schedules::plan_in(conn, &about).await?) {
+        now.base = approvals::digest(&json!([now.base, plan.publish_at]));
+        now.shown[PLANNED] = json!(plan.publish_at);
+    }
+    Ok(now)
+}
+
+async fn found(
     conn: &mut SqliteConnection,
     kind: Kind,
     site: &str,

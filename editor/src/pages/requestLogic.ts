@@ -47,6 +47,7 @@ const ROWS: Record<string, string> = {
   status: t('pages.requestLogic.status'),
   live: t('pages.requestLogic.on_the_live_site'),
   publishedAt: t('pages.requestLogic.published'),
+  planned: t('pages.requestLogic.planned_for'),
   trashed: t('pages.requestLogic.in_the_trash'),
   homePage: t('pages.requestLogic.home_page'),
   open: t('pages.requestLogic.accepts_responses'),
@@ -72,6 +73,7 @@ export function shown(value: unknown, path = ''): string {
   if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return 'nothing';
   if (value === '') return '(empty)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value === 'string' && path === 'planned') return readable(Date.parse(value));
   if (typeof value === 'number' && TIMES.includes(path)) return readable(value);
   if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) return value.join(', ');
   if (path === 'fields' && Array.isArray(value)) return (value as Field[]).map(formField).join('\n');

@@ -1339,6 +1339,7 @@
   "requestLogic.neither_of_you_may_make": "Neither of you may make this change. An editor or owner has to approve it.",
   "requestLogic.on_the_live_site": "On the live site",
   "requestLogic.out_of_date": "Out of date",
+  "requestLogic.planned_for": "Planned for",
   "requestLogic.published": "Published",
   "requestLogic.published_items": "Published items",
   "requestLogic.status": "Status",
