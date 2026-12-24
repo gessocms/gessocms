@@ -159,12 +159,14 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
     const names = ['Dashboard', 'Undo', 'Edit', 'Build', 'Publish', 'Menu'];
     const boxes = await Promise.all(names.map((n) => button(page, n).boundingBox()));
     // Two rows: the way out and what goes on with the page, and below them the tools.
-    const rows = new Map<number, string[]>();
+    const rows: { y: number; names: string[] }[] = [];
     boxes.forEach((b, i) => {
-      const row = Math.round((b!.y + b!.height / 2) / 16);
-      rows.set(row, [...(rows.get(row) ?? []), names[i]!]);
+      const y = b!.y + b!.height / 2;
+      const row = rows.find((one) => Math.abs(one.y - y) < 8);
+      if (row) row.names.push(names[i]!);
+      else rows.push({ y, names: [names[i]!] });
     });
-    expect([...rows.values()]).toEqual([]);
+    expect(rows.map((row) => row.names)).toEqual([['Dashboard', 'Publish', 'Menu'], ['Undo', 'Edit', 'Build']]);
     expect(Math.max(...boxes.map((b) => b!.x + b!.width)) <= width).toBe(true);
   }
 

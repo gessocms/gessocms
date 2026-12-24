@@ -13,9 +13,9 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 
 ## What it does
 
-- **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo and a history with the changes marked sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
+- **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo and a history with the changes marked sit in the chrome. The workspace holds pages, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Two-step sign-in that owners can require per role, optional WebAuthn passkeys, account recovery, and multi-device session management. Owners invite teammates.
-- **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the dashboard and by email, and owners get an audit log.
+- **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the workspace and by email, and owners get an audit log.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
 - **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
@@ -41,7 +41,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Quick start](@/quick-start.md) — build, run, create the owner account.
 - [Install](@/install.md) — installer, binary, Docker, flags.
 - [Deploy](@/deploy.md) — Compose, reverse proxies, static hosts, environment variables.
-- [First site](@/first-site.md) — dashboard, starters, teammates.
+- [First site](@/first-site.md) — starters, putting the site online, teammates.
 - [Import](@/import.md) — move a site from WordPress, Ghost, Webflow, files or a feed.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [Collections](@/collections.md) — fields, items, lists, history.

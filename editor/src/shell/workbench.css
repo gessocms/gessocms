@@ -94,6 +94,12 @@ div.shell {
   .shell .topbar > .edit-status { order: 2; }
   .shell .topbar > .saves { order: 3; margin-right: auto; }
   .shell .topbar > :is(.history, .editor-mode) { order: 4; }
+  /* Long texts share one line, and the tools move to the next one together. */
+  .shell .topbar > .edit-status { max-width: 58%; white-space: nowrap; }
+  .shell .topbar > .saves { min-width: 0; max-width: 38%; }
+  .shell .save-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell .topbar > .history { width: 208px; }
+  .shell .topbar > .editor-mode { margin-inline-start: -122px; }
   .shell .save-panel { top: 90px; }
 }
 @media (max-width: 540px) {

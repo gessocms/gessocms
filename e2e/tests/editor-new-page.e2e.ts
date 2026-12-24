@@ -122,7 +122,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Create form').tap();
   await browser.locator('main :text("Enquiry")').first().waitFor();
 
-  await openScreen('Marketplace');
+  await openScreen('Plugins');
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
   await openScreen('Navigation');

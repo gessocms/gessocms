@@ -53,6 +53,7 @@ test('discuss a block with another editor and follow a notification back to its 
     // Whoever took no part yet finds the comments on the page.
     await editor.goto(pageURL);
     await teammate('Comments');
+    await editor.getByText('Check this headline before launch.').click();
     await editor.locator('.comment-message').getByText('Check this headline before launch.').waitFor();
     await editor.locator('.comments-context button.comment-target').click();
     await editor.locator('.comment-compose textarea').fill('Checked the headline.');
@@ -60,10 +61,10 @@ test('discuss a block with another editor and follow a notification back to its 
     await editor.locator('.comment-message').getByText('Checked the headline.').waitFor();
 
     await owner.reload();
-    await owner.locator('.home').getByText(/Discussion Editor replied/).waitFor();
+    await owner.locator('.home').getByText(/Discussion Editor answered a comment/).waitFor();
     await owner.locator('.bell').click();
     const notices = owner.locator('.bell-panel');
-    await notices.getByText(/Discussion Editor replied/).waitFor();
+    await notices.getByText(/Discussion Editor answered a comment/).waitFor();
     await notices.getByRole('link', { name: 'Launch brief' }).first().click();
     await owner.locator('.comment-message').getByText('Checked the headline.').waitFor();
     await click('Resolve');

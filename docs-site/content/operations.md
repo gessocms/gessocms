@@ -79,7 +79,7 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
 
-People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Team** after a restore. Every session, open invite and reset link in the backup is ended, and everyone signs in again.
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite and reset link in the backup is ended, and everyone signs in again.
 
 Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
 
@@ -147,8 +147,8 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
 | 503 `busy` | Others kept the database busy for ten seconds. Nothing was changed: send it again. The editor does that by itself for edits, and a visitor gets the form back as it was filled in. |
 | Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
-| A webhook does not arrive | Open **Settings → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
-| No email arrives | **Settings → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
+| A webhook does not arrive | Open **Settings → Connections → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
+| No email arrives | **Settings → Connections → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); somebody who cannot publish changed the draft, or it needs approval again (schedule becomes `stale`); submitter lost publish permission; the approval is no longer valid. The submitter gets a notification with the reason. |

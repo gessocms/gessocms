@@ -26,7 +26,7 @@ cargo run -p gesso-server
 Open **http://localhost:4848**, not `127.0.0.1`.
 
 1. Enter your name, email, and a password (at least 15 characters). The first account is the owner. Save the recovery key Gesso shows once.
-2. On the dashboard, name the site, pick **Landing page**, **Blog**, or **Blank page**, and choose **Create site**.
+2. Name the site, choose a starting point and select **Create site**. **Home** then shows [what is left to do](@/first-site.md#put-your-site-online) until the site is online.
 3. Click text on the homepage to edit it. Choose **Publish**. A panel says what visitors will see and where. Choose **Publish** there too.
 4. Publishing rebuilds the static HTML Gesso serves at `/`. Set the public address of the site and download a zip under **Settings**, or export a folder:
 
@@ -51,6 +51,6 @@ Until the first tagged image exists, `docker build -t gesso .` from a clone. The
 
 ## After the first page
 
-- [First site](@/first-site.md) — dashboard, teammates, optional passkeys.
+- [First site](@/first-site.md) — the menu, teammates, optional passkeys.
 - [Editor](@/editor.md) — canvas, publishing, history, review, comments.
 - [AI](@/ai.md) — start the server with `--secret` (at least 16 characters) to store a provider key.

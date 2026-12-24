@@ -22,7 +22,7 @@ Choose **Save** before leaving. Visitors and search engines see the change once 
 
 The editor previews approximate search and social cards. External image URLs are shown by hostname so the editor does not fetch third-party bytes.
 
-**Analytics → SEO** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative images can intentionally have empty alt text.
+**Statistics → SEO** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative images can intentionally have empty alt text.
 
 ## Canonicals, sitemaps, redirects
 
@@ -54,7 +54,7 @@ Viewers can list; they cannot upload, replace, or delete. Public URLs: `/media/<
 
 ## Hosted forms
 
-**Forms → New form**. Up to 30 fields (`text`, `email`, `textarea`, `select`, `checkbox`, `tel`, `url`, `number`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows. Owners and editors can create and close forms.
+**Messages → New form**. Up to 30 fields (`text`, `email`, `textarea`, `select`, `checkbox`, `tel`, `url`, `number`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows. Owners and editors can create and close forms.
 
 The form, its error messages and the thank-you page have the theme, header, menu, footer and language of the published site, and a way back to it. They change when the site is published, like its pages. While nothing is published, or when the site is not the one this server publishes, they use the default theme. Gesso has its own words in every language that the site settings offer, and uses English for others. Analytics and other code of your site stay off these pages, because of what people type there.
 
@@ -74,9 +74,9 @@ To limit how long you keep personal data, set **Delete responses after (days)** 
 
 ## Analytics and Core Web Vitals
 
-**Analytics → Publishing** counts page creation, kept edits, and publishes for 7 / 30 / 90 UTC days. It measures editorial work, not visitors.
+**Statistics → Publishing** counts page creation, kept edits, and publishes for 7 / 30 / 90 UTC days. It measures editorial work, not visitors.
 
-Collection of page views and vitals starts **off**. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds a small script to the site it serves, with the policy it needs, and rebuilds the site. There is no tag to paste. In a `gesso publish` folder on your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, as the [Caddy and nginx examples](@/deploy.md) do. The ZIP download and deploys to static hosts leave the script out, because nothing there can receive the numbers. Turn it on only if your consent rules allow it.
+Collection of page views and vitals starts **off**. As owner, open **Statistics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds a small script to the site it serves, with the policy it needs, and rebuilds the site. There is no tag to paste. In a `gesso publish` folder on your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, as the [Caddy and nginx examples](@/deploy.md) do. The ZIP download and deploys to static hosts leave the script out, because nothing there can receive the numbers. Turn it on only if your consent rules allow it.
 
 The script sends one view per document load plus LCP, INP, and CLS. A random view id joins readings from that load only. Reloads count again. Browsers with Do Not Track or Global Privacy Control are ignored. No cookies, query strings, fragments, or persistent visitor ids. `data-pages` includes a homepage or simple slug so views can attach to a published page; omit it for site totals only.
 
@@ -86,7 +86,7 @@ Treat the numbers as estimates. The collector is a public POST endpoint; rate-li
 
 ### Other analytics services
 
-As owner, open **Analytics → Services**, choose a service and paste its ID. Gesso writes the tag and allows that service, and nothing else, in the site's security policy.
+As owner, open **Statistics → Services**, choose a service and paste its ID. Gesso writes the tag and allows that service, and nothing else, in the site's security policy.
 
 | Service | ID |
 | --- | --- |
@@ -98,8 +98,8 @@ As owner, open **Analytics → Services**, choose a service and paste its ID. Ge
 | Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused, here and in custom head HTML: they can load any script. |
 | Cloudflare Web Analytics | The site token |
 
-Self-hosted copies of these services are not supported. **Custom head HTML** under **Themes** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
+Self-hosted copies of these services are not supported. **Custom head HTML** under **Design → Colours and fonts** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
 
 ## Web fonts
 
-Under **Themes → Webfont**, paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso downloads the font when you save and serves it from your site, so visitors never contact the font service. If the download fails, pages link to the service and the panel says why; **Try again** repeats it. Adobe Fonts are always linked, because their licence does not allow copies.
+Under **Design → Colours and fonts → Webfont**, paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso downloads the font when you save and serves it from your site, so visitors never contact the font service. If the download fails, pages link to the service and the panel says why; **Try again** repeats it. Adobe Fonts are always linked, because their licence does not allow copies.

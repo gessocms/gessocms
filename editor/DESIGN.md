@@ -38,7 +38,16 @@ People choose light, dark or the look of their device in Account. `src/ui/theme.
 - Use the 4px spacing scale. Prefer 8px between related controls, 12px from icon to label, 16px between fields, 24px inside panels and 32px between sections.
 - Use surface for panels, bg for the surrounding area, wash for selection, line for boundaries and ink for primary text. Keep muted text readable. Pair status colors with words.
 - Use small radii for compact rows, control radii for buttons and inputs, and panel radii for grouped content. Keep keyboard focus visible.
-- Check changes at desktop and mobile widths with the sidebar both expanded and collapsed. Verify that the font loads locally, long labels wrap and the page canvas retains its own styles.
+- Check changes at 390, 768 and 1440 px, in light and in dark. Verify that the font loads locally, long labels wrap and the page canvas retains its own styles.
+
+## The frame
+
+Every screen of the workspace stands in the frame of `src/pages/Library.tsx`: the menu, the search field and the bell, and one `h1` with the class `screen-title`. `src/pages/menu.ts` decides what the menu holds for a role; a new screen goes into a part of Design or Settings there, not into the menu. It keeps to eight entries at most, and to five for a contributor.
+
+- An address that was ever in a link keeps working. `MOVED` in `src/pages/tabs.ts` says where a screen went.
+- `--rail`, `--gutter`, `--bar` and `--foot` are the room that the menu, the margins, the top and the bottom bar of a phone take. Whatever sticks to an edge starts from them.
+- A list that is empty says what will stand there. While it loads there is a `Skeleton`, and a failure names what did not load and offers to try again.
+- `e2e/support/frame.ts` checks the screens of a working day with axe, and `e2e/support/jobs.ts` counts the actions of each everyday job, with a mouse and with the keyboard.
 
 ## Shared controls
 
@@ -51,7 +60,7 @@ Import from `src/ui/controls.tsx`. The editor loads `controls.css` once. Add lay
 
 `src/ui/kit.tsx` has what several screens need besides: `Field` (label, help and error of a control), `TabList`, `Empty`, `Skeleton`, `Badge` and `Card`. `announce` in `notice.tsx` says what just happened. Run `npm run dev` and open `/editor/kit.html` to see all of them in both looks.
 
-See Team for role changes, Overview for the page picker, Workspace for form submission and ContentPanel for editable table rows.
+See Team for role changes, Home for lists with what to do next, Workspace for form submission and ContentPanel for editable table rows.
 
 ## Words
 

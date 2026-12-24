@@ -5,7 +5,7 @@ description = "Posts, products, people: make a collection, choose its fields, wr
 
 A collection holds content that has the same shape and shows up in many places: posts, products, events, a team. Each entry is an item. Design how items look on a page in the [editor](@/editor.md#show-a-collection-on-a-page). This page is about the content itself.
 
-Open **Collections** in the sidebar. It lists every collection with the number of its items and how many are live. **New** beside a collection starts an item. Press Ctrl/Cmd+K anywhere in the dashboard and type `new post` to do the same, or type part of a title to open an item or a page.
+Open **Design → Content types**. It lists every collection with the number of its items and how many are live. **New** beside a collection starts an item. A collection whose items have pages also has an entry of its own in the menu, and **More content** leads to the others. Press Ctrl/Cmd+K anywhere and type `new post` to do the same, or type part of a title to open an item or a page.
 
 ## Make a collection
 
@@ -25,7 +25,7 @@ Posts offers to add Authors and Tags at the same time. Give the collection a nam
 
 **Also make the pages visitors see** is on for templates whose items have a page, such as Posts and Products. It makes a design for one item and a page that lists them all, for posts at `/blog/`. You do not have to open either: the list goes online together with the first item you publish. Without it, items use a built-in layout, and you can [design their page](@/editor.md#design-the-page-of-an-item) later.
 
-The same templates are under **Marketplace → Collection kits**.
+The same templates are under **Settings → Add-ons → Collection kits**.
 
 ## Fields
 
