@@ -7,3 +7,8 @@ declare module 'virtual:blocks/menu' {
   const menu: Record<string, { about: string; search?: string }>;
   export default menu;
 }
+/** Names of the properties that hold words, links and pictures. The others are design. */
+declare module 'virtual:blocks/content' {
+  const content: string[];
+  export default content;
+}

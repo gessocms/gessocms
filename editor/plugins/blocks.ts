@@ -10,7 +10,7 @@ type Block = {
   text?: string;
   looks?: string;
   states?: boolean;
-  props: Record<string, { type: string; required?: boolean; options?: string[]; min?: number; max?: number }>;
+  props: Record<string, { type: string; required?: boolean; options?: string[]; min?: number; max?: number; content?: boolean }>;
   start?: object;
 };
 
@@ -35,6 +35,11 @@ export function blockRegistry(): Plugin {
         ),
       })),
     'virtual:blocks/menu': () => pick(({ about, search }) => ({ about, search })),
+    // A name means the same on every block that has it.
+    'virtual:blocks/content': () => {
+      const content = blocks.flatMap(([, { props }]) => Object.keys(props).filter((name) => props[name].content));
+      return `export default ${JSON.stringify([...new Set(content)])}`;
+    },
   };
   return {
     name: 'block-registry',

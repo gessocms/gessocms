@@ -1,0 +1,95 @@
+{
+  "copies": [
+    {
+      "from": {
+        "id": "small", "kind": "container",
+        "props": { "gap": 8, "anchor": "small", "repeats": "line" },
+        "style": { "display": "flex", "border": "1px solid var(--site-line)" },
+        "children": [
+          { "id": "a", "kind": "heading", "props": { "text": "Small", "level": 3, "look": "subtitle" }, "children": [] },
+          { "id": "b", "kind": "text", "props": { "text": "<b>Free</b>", "rich": true }, "style": { "font-size": "2rem" }, "children": [] },
+          { "id": "c", "kind": "image", "props": { "src": "/media/cup.webp", "alt": "A cup", "decorative": true }, "children": [] },
+          { "id": "d", "kind": "button", "props": { "label": "Choose", "href": "/small", "look": "main" }, "children": [] },
+          { "id": "e", "kind": "link", "props": { "text": "More", "href": "/more" }, "children": [] },
+          { "id": "f", "kind": "embed", "props": { "href": "https://youtu.be/dQw4w9WgXcQ", "text": "How it works" }, "children": [] },
+          { "id": "g", "kind": "text", "props": { "text": "", "format": "date:long" }, "binding": { "collection": "posts", "field": "$published_at" }, "children": [] },
+          { "id": "h", "kind": "part", "props": { "part": "01J00000000000000000000001", "own": { "x": { "text": "Here" } } }, "children": [] }
+        ]
+      },
+      "copy": {
+        "id": "n1", "kind": "container",
+        "props": { "gap": 8, "repeats": "line" },
+        "style": { "display": "flex", "border": "1px solid var(--site-line)" },
+        "children": [
+          { "id": "n2", "kind": "heading", "props": { "text": "", "level": 3, "look": "subtitle", "optional": true }, "children": [] },
+          { "id": "n3", "kind": "text", "props": { "text": "", "rich": true, "optional": true }, "style": { "font-size": "2rem" }, "children": [] },
+          { "id": "n4", "kind": "image", "props": { "optional": true }, "children": [] },
+          { "id": "n5", "kind": "button", "props": { "label": "", "look": "main", "optional": true }, "children": [] },
+          { "id": "n6", "kind": "link", "props": { "text": "", "optional": true }, "children": [] },
+          { "id": "n7", "kind": "embed", "props": { "text": "" }, "children": [] },
+          { "id": "n8", "kind": "text", "props": { "text": "", "format": "date:long", "optional": true }, "binding": { "collection": "posts", "field": "$published_at" }, "children": [] },
+          { "id": "n9", "kind": "part", "props": { "part": "01J00000000000000000000001" }, "children": [] }
+        ]
+      }
+    }
+  ],
+  "likes": [
+    {
+      "why": "other words", "like": true,
+      "a": { "id": "a", "kind": "text", "props": { "text": "One" }, "children": [] },
+      "b": { "id": "b", "kind": "text", "props": { "text": "Two", "optional": true }, "children": [] }
+    },
+    {
+      "why": "another kind", "like": false,
+      "a": { "id": "a", "kind": "text", "props": { "text": "One" }, "children": [] },
+      "b": { "id": "b", "kind": "heading", "props": { "text": "One", "level": 1 }, "children": [] }
+    },
+    {
+      "why": "another level", "like": false,
+      "a": { "id": "a", "kind": "heading", "props": { "text": "One", "level": 2 }, "children": [] },
+      "b": { "id": "b", "kind": "heading", "props": { "text": "One", "level": 3 }, "children": [] }
+    },
+    {
+      "why": "another style", "like": false,
+      "a": { "id": "a", "kind": "text", "props": { "text": "One" }, "style": { "color": "red" }, "children": [] },
+      "b": { "id": "b", "kind": "text", "props": { "text": "One" }, "children": [] }
+    },
+    {
+      "why": "connected to something else", "like": false,
+      "a": { "id": "a", "kind": "text", "props": { "text": "" }, "binding": { "collection": "posts", "field": "$title" }, "children": [] },
+      "b": { "id": "b", "kind": "text", "props": { "text": "" }, "children": [] }
+    },
+    {
+      "why": "another shared part", "like": false,
+      "a": { "id": "a", "kind": "part", "props": { "part": "01J00000000000000000000001" }, "children": [] },
+      "b": { "id": "b", "kind": "part", "props": { "part": "01J00000000000000000000002" }, "children": [] }
+    },
+    {
+      "why": "another place on the page", "like": true,
+      "a": { "id": "a", "kind": "container", "props": { "anchor": "small" }, "children": [] },
+      "b": { "id": "b", "kind": "container", "props": {}, "children": [] }
+    },
+    {
+      "why": "one line more", "like": true,
+      "a": { "id": "a", "kind": "container", "props": {}, "children": [
+        { "id": "a1", "kind": "heading", "props": { "text": "Small", "level": 3 }, "children": [] },
+        { "id": "a2", "kind": "text", "props": { "text": "One" }, "children": [] }
+      ] },
+      "b": { "id": "b", "kind": "container", "props": {}, "children": [
+        { "id": "b1", "kind": "heading", "props": { "text": "Team", "level": 3 }, "children": [] },
+        { "id": "b2", "kind": "text", "props": { "text": "One" }, "children": [] },
+        { "id": "b3", "kind": "text", "props": { "text": "Two" }, "children": [] }
+      ] }
+    },
+    {
+      "why": "without its button", "like": false,
+      "a": { "id": "a", "kind": "container", "props": {}, "children": [
+        { "id": "a1", "kind": "text", "props": { "text": "One" }, "children": [] }
+      ] },
+      "b": { "id": "b", "kind": "container", "props": {}, "children": [
+        { "id": "b1", "kind": "text", "props": { "text": "One" }, "children": [] },
+        { "id": "b2", "kind": "button", "props": { "label": "Choose" }, "children": [] }
+      ] }
+    }
+  ]
+}

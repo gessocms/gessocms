@@ -12,6 +12,7 @@ pub mod css;
 pub mod design;
 pub mod merge;
 pub mod parts;
+pub mod repeat;
 pub mod ring;
 pub mod roles;
 pub mod sections;

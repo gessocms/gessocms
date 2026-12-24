@@ -31,6 +31,7 @@ pub(crate) mod layout;
 pub(crate) use canvas::editor_blocks;
 use gesso_core::content::Binding;
 use gesso_core::css::{normalize_prop, style_prop, Key};
+use gesso_core::repeat::OPTIONAL;
 use gesso_db::published::PublishedPage;
 use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Style};
 use items::rich_images;
@@ -142,6 +143,46 @@ fn text_of(n: &Value) -> Option<&str> {
         .filter(|s| !s.is_empty())
 }
 
+/// Nothing to read in it. An empty paragraph is what is left of a text that
+/// somebody deleted.
+fn says_nothing(text: &str) -> bool {
+    let mut rest = text;
+    while !rest.is_empty() {
+        let next = ["<p>", "</p>", "<br>", "&nbsp;"]
+            .iter()
+            .find_map(|blank| rest.strip_prefix(blank))
+            .or_else(|| rest.strip_prefix(char::is_whitespace));
+        match next {
+            Some(next) => rest = next,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Whether a block still waits for its words, link or picture, and was made to
+/// stay away from visitors until it has them.
+fn waits(n: &Value) -> bool {
+    let has = match kind_of(n) {
+        RenderNodeKind::Image => attr_str(n, "src"),
+        RenderNodeKind::Button => attr_str(n, "label").or_else(|| text_of(n)),
+        _ => text_of(n),
+    };
+    matches!(attr(n, OPTIONAL), Some(Value::Bool(true)))
+        && has.is_none_or(says_nothing)
+        && binding(n).is_none()
+        && children(n).is_empty()
+}
+
+/// Whether a visitor finds something in it: words, a picture, a list.
+fn shows(node: &RenderNode) -> bool {
+    let holds = matches!(
+        node.kind,
+        RenderNodeKind::Section | RenderNodeKind::Container | RenderNodeKind::Unknown
+    );
+    !holds || node.text.is_some() || node.binding.is_some() || node.children.iter().any(shows)
+}
+
 fn obj<'a>(v: &'a Value, key: &str) -> Option<&'a Map<String, Value>> {
     v.get(key).and_then(Value::as_object)
 }
@@ -199,6 +240,14 @@ fn children(n: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+fn any(n: &Value, of: &dyn Fn(&Value) -> bool) -> bool {
+    of(n) || children(n).iter().any(|c| any(c, of))
+}
+
+fn is_decorative(n: &Value) -> bool {
+    matches!(attr(n, "decorative"), Some(Value::Bool(true)))
+}
+
 fn push_new(out: &mut Vec<String>, value: &str) {
     if !out.iter().any(|o| o == value) {
         out.push(value.to_owned());
@@ -230,7 +279,7 @@ pub(crate) fn node(
     depth: usize,
     budget: &mut usize,
 ) -> Option<RenderNode> {
-    if depth >= MAX_DEPTH || *budget == 0 || !n.is_object() {
+    if depth >= MAX_DEPTH || *budget == 0 || !n.is_object() || waits(n) {
         return None;
     }
     *budget -= 1;
@@ -276,6 +325,10 @@ pub(crate) fn node(
                 if let Some(alt) = alt {
                     img.alt = alt.to_owned();
                 }
+                // Readers pass over it, whatever the library says about the file.
+                if is_decorative(n) {
+                    img.alt.clear();
+                }
                 out.image = Some(img);
             }
         }
@@ -296,10 +349,16 @@ pub(crate) fn node(
         out.binding = binding(n);
         out.format = attr_str(n, "format").map(str::to_owned);
     }
+    let mut waiting = false;
     for c in children(n) {
-        if let Some(child) = node(c, media, depth + 1, budget) {
-            out.children.push(child);
+        match node(c, media, depth + 1, budget) {
+            Some(child) => out.children.push(child),
+            None => waiting |= any(c, &waits),
         }
+    }
+    // A card in which nobody has written anything yet.
+    if waiting && !shows(&out) {
+        return None;
     }
     Some(out)
 }

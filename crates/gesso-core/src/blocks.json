@@ -11,7 +11,8 @@
       "level": { "type": "level", "name": "Level", "agent": true, "required": true, "default": 1 },
       "rich": { "type": "flag" },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" }
+      "look": { "type": "look", "name": "Text style" },
+      "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Heading", "level": 2 } }
   },
@@ -26,7 +27,8 @@
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "rich": { "type": "flag" },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" }
+      "look": { "type": "look", "name": "Text style" },
+      "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Paragraph" } }
   },
@@ -42,7 +44,8 @@
       "label": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Button style" }
+      "look": { "type": "look", "name": "Button style" },
+      "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": {
       "props": { "label": "Button", "href": "/" },
@@ -68,7 +71,8 @@
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "default": "" },
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" }
+      "look": { "type": "look", "name": "Text style" },
+      "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Link", "href": "/" } }
   },
@@ -79,7 +83,9 @@
     "plain": true,
     "props": {
       "src": { "type": "picture", "name": "Picture", "content": true, "agent": true },
-      "alt": { "type": "text", "name": "What it shows", "content": true, "agent": true }
+      "alt": { "type": "text", "name": "What it shows", "content": true, "agent": true },
+      "decorative": { "type": "flag", "name": "Only decoration", "content": true },
+      "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "alt": "" } }
   },

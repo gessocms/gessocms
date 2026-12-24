@@ -703,3 +703,31 @@ async fn article_and_landing_layouts_create_editor_pages() {
     assert!(anchors.contains(&"pricing".to_string()), "{anchors:?}");
     assert!(anchors.contains(&"faq".to_string()), "{anchors:?}");
 }
+
+/// The cursor can stand in the text at once, and publishing now shows a heading.
+#[tokio::test]
+async fn a_new_page_has_an_empty_text_below_its_heading() {
+    let env = env().await;
+    for (layout, slug) in [
+        (None, "first"),
+        (Some("blank"), "second"),
+        (Some("article"), "third"),
+    ] {
+        let made = send(
+            &env.app,
+            post(
+                Some(&env.owner),
+                true,
+                json!({ "title": "Opening hours", "slug": slug, "layout": layout }),
+            ),
+        )
+        .await;
+        assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
+        let blocks = &made.body["root"]["children"][0]["children"];
+        assert_eq!(blocks[0]["props"]["text"], "Opening hours");
+        let props = json!({ "text": "", "rich": true, "optional": true });
+        assert_eq!(blocks[1]["kind"], "text");
+        assert_eq!(blocks[1]["props"], props, "{slug}");
+        assert!(blocks[2].is_null());
+    }
+}
