@@ -102,3 +102,4 @@
 .d-hint { margin: 0 0 8px; color: var(--bad); font-size: 12px; }
 .d-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .d-go { margin: 0 0 8px; text-decoration: underline; }
+.d-check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--text-ui); }

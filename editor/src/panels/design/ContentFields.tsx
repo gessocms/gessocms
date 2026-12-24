@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'preact/hooks';
 import { pageName } from '../../pages/pageName';
 import { canPlug } from '../../canvas/bound';
-import type { PickedImage } from '../../media/api';
 import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
 import type { PartNode } from '../../parts/ops';
@@ -10,8 +9,8 @@ import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
   applyAlt,
+  applyDecoration,
   applyHref,
-  applyImage,
   applyLevel,
   applyRich,
   applyText,
@@ -212,7 +211,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
                 class="d-link"
                 disabled={!canEdit}
                 aria-label={node.props.src ? t('panels.design.ContentFields.replace_image') : t('panels.design.ContentFields.choose_image')}
-                onClick={openPicker}
+                onClick={() => host().act?.({ what: 'picture', id })}
               >
                 {node.props.src ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
               </button>
@@ -221,17 +220,24 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
           <Plug {...plug} part="alt">
             <label class="d-row">
               <span>{t('panels.design.ContentFields.alt')}</span>
-              <input
+              <textarea
                 class="g-input"
                 data-doc-input
+                rows={2}
                 aria-label={t('panels.design.ContentFields.alt_text')}
                 value={node.props.alt ?? ''}
                 placeholder={partSource(node, 'image') ? t('panels.design.ContentFields.from_the_media_library') : undefined}
                 maxLength={300}
-                disabled={!canEdit || !!partSource(node, 'image')}
+                disabled={!canEdit || !!node.props.decorative || !!partSource(node, 'image')}
                 onInput={(e) => applyAlt(id, e.currentTarget.value)}
               />
             </label>
+            {!partSource(node, 'image') && (
+              <label class="d-check">
+                <input type="checkbox" checked={!!node.props.decorative} disabled={!canEdit} onChange={(e) => applyDecoration(id, e.currentTarget.checked)} />
+                {t('panels.design.ContentFields.only_decoration')}
+              </label>
+            )}
           </Plug>
         </>
       )}
@@ -305,15 +311,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
           </label>
         </Plug>
       )}
-      {Picker && (node.kind === 'image' ? (
-        <Picker
-          onPick={(image: PickedImage) => {
-            applyImage(id, image.src, image.alt);
-            setPicker(null);
-          }}
-          onClose={() => setPicker(null)}
-        />
-      ) : (
+      {Picker && (
         <Picker
           onChoose={(file) => {
             setHref(file.src);
@@ -322,7 +320,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
           }}
           onClose={() => setPicker(null)}
         />
-      ))}
+      )}
     </details>
   );
 }

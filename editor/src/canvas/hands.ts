@@ -141,6 +141,8 @@ export function hands(stage: Stage): Hands {
   let over: string | null = null;
   /** While somebody types, the bar does not cover the line above. */
   let typing = false;
+  /** A block that was moved with a key, to say where it is once it is there. */
+  let moved = '';
 
   const zoom = () => parseFloat(stage.ui.style.getPropertyValue('--z')) || 1;
   const send = (act: Act) => stage.send(act);
@@ -177,7 +179,7 @@ export function hands(stage: Stage): Hands {
     const key = JSON.stringify([id, kind, !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src]);
     if (key === drawn) return;
     drawn = key;
-    const focused = root.activeElement?.className;
+    const focused = bar.contains(root.activeElement) && root.activeElement!.className;
     bar.setAttribute('aria-label', t('canvas.hands.tools_for', { kind: blockName(kind) }));
     const grip = button('grip', t('canvas.hands.move_by_dragging'), 'grip', () => {});
     grip.tabIndex = -1;
@@ -297,6 +299,9 @@ export function hands(stage: Stage): Hands {
         const rim = 10 * zoom();
         // Close to the edge of a box means beside the box.
         if (r && fits(found.node, found.around, place.node) && (y < r.top + rim || y > r.bottom - rim) && !!found.parent.children.length) chain.pop();
+        // A card over another card of its row takes a place beside it, not in it.
+        const beside = chain.findIndex((each) => each.kind === place.node.kind && each.children.length > 0 && place.parent.children.includes(each));
+        if (beside > 0) chain.length = beside;
         while (chain.length > 1 && !fits(chain.at(-1)!, chain.slice(0, -1), place.node)) chain.pop();
         box = chain.at(-1)!;
       }
@@ -399,7 +404,7 @@ export function hands(stage: Stage): Hands {
     const { node } = at;
     if (e.altKey && (key === 'arrowup' || key === 'arrowdown')) {
       const dir = key === 'arrowup' ? 'up' : 'down';
-      return done(() => (shiftOp(tree, node.id, dir) ? send({ what: dir, id: node.id }) : say(t('canvas.hands.it_is_at_the_end'))));
+      return done(() => (shiftOp(tree, node.id, dir) ? ((moved = node.id), send({ what: dir, id: node.id })) : say(t('canvas.hands.it_is_at_the_end'))));
     }
     if (e.altKey || e.shiftKey) return;
     const now = order.indexOf(node);
@@ -529,6 +534,8 @@ export function hands(stage: Stage): Hands {
         more.replaceChildren(...boxes.map((each) => each.button));
       } else boxes.forEach((each, i) => (each.box = found[i].box));
       keys.tabIndex = editable ? 0 : -1;
+      const at = moved && order.find(({ id }) => id === moved);
+      if (at) (moved = ''), tell(at);
     },
     paint,
   };

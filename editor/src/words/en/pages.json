@@ -608,7 +608,7 @@
   "Seo.loading_pages": "Loading pages…",
   "Seo.main_heading": "Main heading",
   "Seo.needs_attention": "Needs attention",
-  "Seo.no_alt_text_describe_meaningful": "{missingAlt} {value} no alt text. Describe meaningful images and leave decorative images empty.",
+  "Seo.no_alt_text_describe_meaningful": "{missingAlt} {value} no description. Describe pictures that say something, and mark the others as only decoration.",
   "Seo.no_missing_image_descriptions": "No missing image descriptions.",
   "Seo.no_other_page_uses_this": "No other page uses this title.",
   "Seo.no_pages_yet_create_a": "No pages yet. Create a page to start reviewing SEO.",

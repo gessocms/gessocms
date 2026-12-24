@@ -11,6 +11,7 @@ import { toPicked, uploadMedia, type PickedImage } from '../media/api';
 import { kindOfFile } from '../media/formats';
 import { loadMediaPicker } from '../media/load';
 import type { Anchor } from '../panels/design/anchor';
+import { applyAlt, applyDecoration } from '../panels/design/content';
 import { Popover } from '../panels/design/Popover';
 import { sectionOp } from '../sections/catalogue';
 import type { GessoHost, Node, Op } from '../state';
@@ -114,37 +115,23 @@ async function describe(id: string): Promise<void> {
   show(<Describe key={id} id={id} anchor={anchor} />);
 }
 
-/** Asked beside the picture, as soon as it is there. */
+/** Asked beside the picture, as soon as it is there. Kept while it is typed. */
 function Describe({ id, anchor }: { id: string; anchor: Anchor }) {
-  const { store, findNode } = host();
-  const node = findNode(tree()!, id);
+  const { useDoc, findNode } = host();
+  const node = useDoc((s) => (s.page ? findNode(s.page.root, id) : undefined));
   const image = node?.kind === 'image' ? node.props : {};
-  const [words, setWords] = useState(image.alt ?? '');
-  const [plain, setPlain] = useState(!!image.decorative);
+  const plain = !!image.decorative;
   const hint = useId();
-  const latest = useRef({ words, plain });
-  latest.current = { words, plain };
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => input.current?.focus(), []);
-  // However it is left, what was written stays.
-  useEffect(() => () => {
-    const { words, plain } = latest.current;
-    const now = tree() && findNode(tree()!, id);
-    if (now?.kind !== 'image') return;
-    const alt = plain ? '' : words.trim();
-    const patch: Op[] = [];
-    if (alt !== (now.props.alt ?? '')) patch.push({ op: 'set', id, prop: 'alt', value: alt });
-    if (plain !== !!now.props.decorative) patch.push(plain ? { op: 'set', id, prop: 'decorative', value: true } : { op: 'unset', id, prop: 'decorative' });
-    if (patch.length) store.apply(patch);
-  }, []);
   return (
     <Popover label={t('layers.act.describe_the_picture')} anchor={anchor} filled={false} close={close}>
       <form class="describe" onSubmit={(e) => (e.preventDefault(), close())}>
         <label>
           {t('layers.act.describe_the_picture')}
-          <textarea class="g-input" ref={input} rows={2} maxLength={300} value={words} disabled={plain} aria-describedby={hint}
+          <textarea class="g-input" ref={input} rows={2} maxLength={300} value={image.alt ?? ''} disabled={plain} aria-describedby={hint}
             placeholder={t('layers.act.what_somebody_would_miss')}
-            onInput={(e) => setWords(e.currentTarget.value)}
+            onInput={(e) => applyAlt(id, e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
               e.preventDefault();
@@ -153,7 +140,7 @@ function Describe({ id, anchor }: { id: string; anchor: Anchor }) {
         </label>
         <small id={hint}>{t('layers.act.for_people_who_cannot_see')}</small>
         <label class="is-check">
-          <input type="checkbox" checked={plain} onChange={(e) => setPlain(e.currentTarget.checked)} />
+          <input type="checkbox" checked={plain} onChange={(e) => applyDecoration(id, e.currentTarget.checked)} />
           {t('layers.act.only_decoration')}
         </label>
         <footer><Button type="submit">{t('layers.act.done')}</Button></footer>

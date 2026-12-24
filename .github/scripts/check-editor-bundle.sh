@@ -197,8 +197,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-11264}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
-  # shared with edit.js, media.js and bind.js, which a browser loads once.
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-17920}"
+  # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-19968}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it

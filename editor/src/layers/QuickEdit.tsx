@@ -72,7 +72,7 @@ export function partsOfPage(root: Node, parts?: Parts): Part[] {
     return {
       node,
       title: heading ? told(heading, '') : other ? told(other, '') : blockName(node.kind),
-      about: box ? `${box.children.length} × ${repeats(box)}` : heading && other ? told(other, '') : blockName((nodes[0] ?? node).kind),
+      about: box ? `${box.children.length} × ${repeats(box)}` : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration'),
       list,
     };
   });
@@ -140,7 +140,6 @@ export function QuickEdit({ root, selection, writer }: Props) {
         <span><small>{label}</small><strong>{words}</strong></span>
       </button>
       {chosen && <fieldset disabled={!writer}>
-        {node.kind === 'image' && <button type="button" onClick={() => h.act?.({ what: 'picture', id: node.id })}>{node.props.src ? t('layers.QuickEdit.change_the_picture') : t('layers.QuickEdit.choose_a_picture')}</button>}
         {Fields && <Fields node={node} canEdit={writer} />}
         {order(node)}
       </fieldset>}

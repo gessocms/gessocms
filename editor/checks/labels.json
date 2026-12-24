@@ -137,6 +137,14 @@
       "means": "Remove it for good."
     },
     {
+      "label": "Describe the picture",
+      "means": "Say what somebody would miss who cannot see it."
+    },
+    {
+      "label": "Description:",
+      "means": "What was written about a picture for people who cannot see it."
+    },
+    {
       "label": "Design",
       "means": "How something looks: colours, type, spaces."
     },
@@ -273,6 +281,10 @@
       "means": "Start a shared part without a section to make it from."
     },
     {
+      "label": "No description yet",
+      "means": "Nobody has said yet what this picture shows."
+    },
+    {
       "label": "Not yet",
       "means": "Close the panel without publishing."
     },
@@ -287,6 +299,10 @@
     {
       "label": "On a day you choose",
       "means": "Not now: the panel asks for a day and a time."
+    },
+    {
+      "label": "On this page",
+      "means": "The sections of the page, from top to bottom."
     },
     {
       "label": "Open Google and sharing",
@@ -379,6 +395,10 @@
     {
       "label": "Save changes",
       "means": "Keep what was changed in a form that was saved before."
+    },
+    {
+      "label": "Save the name and the description",
+      "means": "Keep what was typed about this file."
     },
     {
       "label": "Schedule",
@@ -509,6 +529,10 @@
       "means": "What changed from then until now."
     },
     {
+      "label": "What each one shows ()",
+      "means": "The parts that every post in a list shows."
+    },
+    {
       "label": "What happened so far",
       "means": "Who sent, approved or sent back a draft, and when."
     },
@@ -625,10 +649,7 @@
   ],
   "old": [
     "API & Integrations",
-    "Add alt text",
     "All collections",
-    "Alt text",
-    "Alt text:",
     "Appearance",
     "Chosen item",
     "Collection kits",
@@ -651,7 +672,6 @@
     "Name the collection",
     "Navigation",
     "New collection",
-    "No alt text yet",
     "Only items where",
     "Overview",
     "Plugins",
@@ -660,7 +680,6 @@
     "Restore it",
     "Restore this version",
     "SEO",
-    "Save name and alt text",
     "Set up kit",
     "Site overview",
     "Theme",
@@ -670,7 +689,6 @@
     "Use the theme on",
     "Values of one item",
     "View submissions",
-    "What each item shows ()",
     "submissions"
   ],
   "undescribed": [
@@ -746,7 +764,6 @@
     "Choose file",
     "Choose from library",
     "Choose from this site",
-    "Choose image",
     "Choose or drop them here",
     "Choose the to show, now",
     "Claude Fable 5.2",
@@ -1059,7 +1076,6 @@
     "Rename the view",
     "Reopen",
     "Reopen form",
-    "Replace image",
     "Replace in drafts",
     "Replace secret",
     "Replacing",

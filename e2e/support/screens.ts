@@ -358,11 +358,11 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     const library = editor.getByRole('dialog', { name: 'Media library' });
     const image = button(library, 'photo.png');
     await image.click();
-    const alt = library.getByLabel('Alt text of photo.png');
+    const alt = library.getByLabel('Description of photo.png');
     await alt.fill('A lamp on a desk');
     await button(library, 'Close media library').click();
     steps.close = [asked(), await alt.inputValue()];
-    await button(library, 'Save name and alt text').click();
+    await button(library, 'Save the name and the description').click();
     await library.getByText('Saved photo.png.').waitFor();
     await button(library, 'Close media library').click();
     await library.waitFor({ state: 'detached' });

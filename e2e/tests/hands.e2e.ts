@@ -1,0 +1,59 @@
+// Whole blocks on the canvas: one more of them, pictures in one step, moving, copying and taking away.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { moveBlocks, oneMore, placePictures } from '../support/hands.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+const browserOf = async (app: { open: (path: string) => Promise<unknown> }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  return browser;
+};
+
+test('Enter adds a line where there are lines, and a button adds a price', { timeout: 120_000 }, async ({ app }) => {
+  expect(await oneMore(await browserOf(app), BIN)).toEqual({
+    $8: [0, '$8!'],
+    Team: [0, 'Team!'],
+    line: [1, 'Support by phone'],
+    alike: true,
+    empty: 2,
+    price: [3, ['Studio']],
+    undo: true,
+  });
+});
+
+test('a picture goes up, stands in its place and gets its description in one step', { timeout: 120_000 }, async ({ app }) => {
+  const steps = await placePictures(await browserOf(app), BIN);
+  expect(steps).toMatchObject({
+    buttons: 0,
+    focused: true,
+    chosen: [1, 'string'],
+    disabled: true,
+    dropped: [1, true, '', true],
+    pasted: true,
+    published: true,
+  });
+  expect(steps.other).toContain('Only pictures can be put on the page this way.');
+});
+
+test('blocks move, copy and go with the pointer and with the keyboard', { timeout: 120_000 }, async ({ app }) => {
+  expect(await moveBlocks(await browserOf(app), BIN)).toEqual({
+    line: true,
+    dragged: [1, 2, 0],
+    undone: [0, 1, 2],
+    keys: [1, 0, 2],
+    said: 'Box. 2 of 3',
+    toolbar: 'Move right',
+    pasted: [4, true],
+    cut: 3,
+    removed: 2,
+    back: 3,
+    writer: ['Drag to move', 'Move down', 'Add something below'],
+  });
+});
