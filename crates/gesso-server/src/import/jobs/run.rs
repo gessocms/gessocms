@@ -1765,6 +1765,7 @@ fn refused(e: MediaError) -> String {
         MediaError::Invalid(why) => return format!("It could not be read: {why}."),
         MediaError::TooLarge => "It is larger than the library allows.",
         MediaError::TooManyPixels => "The picture has too many pixels.",
+        MediaError::TooMuchMemory => "It takes more memory than the server has for pictures.",
         MediaError::Busy | MediaError::Internal => "The server could not store it.",
     }
     .to_owned()

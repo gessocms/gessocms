@@ -252,6 +252,15 @@ impl Limits {
 
     /// The answer for a refused file, with the limits when it was too large.
     pub(crate) fn refuse(&self, e: MediaError) -> Fail {
+        if e == MediaError::TooManyPixels {
+            let message = format!(
+                "The picture has too many pixels. It can have {} megapixels, and no side can be longer than {} pixels.",
+                self.max_pixels / 1_000_000,
+                self.max_dimension,
+            );
+            let body = serde_json::json!({ "error": "validation", "message": message });
+            return Fail::Body(StatusCode::UNPROCESSABLE_ENTITY, Box::new(body));
+        }
         if e != MediaError::TooLarge {
             return e.into();
         }
@@ -374,6 +383,8 @@ pub(crate) enum MediaError {
     TooLarge,
     /// Over the pixel, dimension or frame limits.
     TooManyPixels,
+    /// Needs more memory than somebody chose to give to pictures.
+    TooMuchMemory,
     /// Somebody else works with the same file.
     Busy,
     Internal,
@@ -389,7 +400,12 @@ impl From<MediaError> for ApiError {
             ),
             MediaError::Invalid(m) => ApiError::unprocessable(m),
             MediaError::TooLarge => ApiError::payload_too_large(),
-            MediaError::TooManyPixels => ApiError::unprocessable("image dimensions are too large"),
+            MediaError::TooManyPixels => {
+                ApiError::unprocessable("The picture has too many pixels.")
+            }
+            MediaError::TooMuchMemory => ApiError::unprocessable(
+                "This picture takes more memory than the server has for pictures. Make it smaller.",
+            ),
             MediaError::Busy => ApiError::busy(),
             MediaError::Internal => ApiError::internal(),
         }

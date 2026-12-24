@@ -421,7 +421,7 @@ async fn prepare(
     })
     .await
     .map_err(|_| MediaError::Internal)??;
-    let share = media.share(cost).ok_or(MediaError::TooManyPixels)?;
+    let share = media.share(cost).ok_or(MediaError::TooMuchMemory)?;
     let mem = if share == 0 {
         None
     } else {
