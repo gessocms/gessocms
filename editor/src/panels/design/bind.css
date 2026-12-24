@@ -9,16 +9,16 @@ button.d-plug:hover, button.d-unplug:hover { background: var(--wash); color: var
 .d-none { color: var(--muted); }
 .d-bound { display: flex; gap: 2px; min-width: 0; }
 button.d-chip {
-  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 3px 8px; border: 1px solid #e9c3b8;
-  border-radius: 4px; background: #fdf3f0; color: #8c2c14; font: inherit; text-align: left; cursor: pointer;
+  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 3px 8px; border: 1px solid var(--accent-line);
+  border-radius: 4px; background: var(--wash); color: var(--accent); font: inherit; text-align: left; cursor: pointer;
 }
 button.d-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-chip svg { flex: none; }
-.d-chip:hover { border-color: #aa361b; }
+.d-chip:hover { border-color: var(--accent); }
 
 .bind {
   position: fixed; inset: auto; width: 320px; max-width: calc(100vw - 16px); margin: 0; padding: 0; border: 1px solid var(--line);
-  border-radius: var(--radius-control); background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px #0000002e; font-size: var(--text-ui);
+  border-radius: var(--radius-control); background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px var(--shade-2); font-size: var(--text-ui);
 }
 .bind[open] { display: flex; flex-direction: column; overflow: hidden; }
 .bind::backdrop { background: transparent; }
@@ -39,7 +39,7 @@ button.bind-option {
 }
 .bind-option:hover, .bind-option:focus-visible { background: var(--wash); }
 .bind-option:focus-visible { outline-offset: -2px; }
-.bind-option[aria-current] { background: #fdf3f0; color: #8c2c14; }
+.bind-option[aria-current] { background: var(--wash); color: var(--accent); }
 .bind-option span { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bind-option small { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); }
 .bind-option img { width: 40px; height: 28px; border-radius: 3px; object-fit: cover; }
@@ -65,7 +65,7 @@ button.bind-option {
 
 @media (max-width: 560px) {
   .bind { inset: auto 0 0; width: 100%; max-width: none; max-height: 70dvh; border-radius: 14px 14px 0 0; }
-  .bind::backdrop { background: #18181b66; }
+  .bind::backdrop { background: var(--scrim); }
   button.bind-option { min-height: 44px; }
   button.d-plug, button.d-unplug { width: 36px; height: 36px; }
   .d-plugged { grid-template-columns: minmax(0, 1fr) 36px; }

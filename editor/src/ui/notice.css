@@ -1,0 +1,14 @@
+/* The left side stays free for the menu, where a screen has one. */
+.notices { position: fixed; z-index: 30; right: 16px; bottom: 16px; left: calc(var(--rail, 0px) + 16px); display: grid; justify-items: center; pointer-events: none; }
+.notice { display: flex; align-items: center; gap: var(--space-3); max-width: 560px; padding: 8px 8px 8px 16px; border-radius: var(--radius-control); color: var(--on-ink); background: var(--ink); box-shadow: 0 8px 32px var(--shade-3); font-size: var(--text-ui); pointer-events: auto; }
+.notice > span { padding-block: 6px; overflow-wrap: anywhere; }
+.notices .notice :is(a, .g-button) { flex: none; min-height: 32px; padding: 6px 8px; color: var(--on-ink); font-size: var(--text-ui); font-weight: var(--medium); text-decoration: underline; text-underline-offset: 3px; }
+.notices .notice .g-button:enabled:hover { background: var(--ink-hover); }
+.notices .notice .g-button:last-child { width: 32px; font-size: 18px; text-decoration: none; }
+.notice :focus-visible { outline-color: var(--on-ink); outline-offset: -2px; }
+@media (max-width: 700px) { .notices { left: 16px; } }
+@media (max-width: 600px) {
+  .notice { flex-wrap: wrap; row-gap: 0; }
+  .notice > span { flex: 1 1 calc(100% - 56px); }
+  .notice > :is(a, .g-button:not(:last-child)) { order: 1; margin-left: -8px; }
+}

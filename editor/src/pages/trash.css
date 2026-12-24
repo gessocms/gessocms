@@ -1,10 +1,10 @@
 .page-trash > .quiet { margin-bottom: 18px; }
 .page-trash > p, .page-trash .trash-note { margin: 0 0 var(--space-6); color: var(--muted); line-height: 1.5; }
-.page-trash .trash-note { padding: 12px 14px; color: #206341; background: #eff8f1; border-radius: var(--radius-control); }
+.page-trash .trash-note { padding: 12px 14px; color: var(--good); background: var(--wash); border-radius: var(--radius-control); }
 .trash-note a { color: inherit; font-weight: var(--medium); }
 .page-trash ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .page-trash li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 16px 0; border-bottom: 1px solid var(--line); }
 .page-trash li > div:first-child { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
 .trash-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .page-trash li strong { display: block; font-weight: var(--medium); }
-.page-trash li small { color: #62635e; font: 12px/1.6 var(--mono); }
+.page-trash li small { color: var(--muted); font: 12px/1.6 var(--mono); }

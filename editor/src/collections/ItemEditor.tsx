@@ -22,7 +22,7 @@ import { lastQuery, listUrl } from './lastList';
 import {
   collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Field, type ItemDoc, type Problem, type Value,
 } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { PublishedOn } from './PublishedOn';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
 import { PUBLISHED_AT, SEO, SLUG } from './wire';

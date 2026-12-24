@@ -10,7 +10,7 @@ import { collectionsChanged, deleteField, getCollection, listRows, orderFields }
 import { FieldForm } from './FieldForm';
 import { GRIP, Icon, LEFT, PLUS } from './Icon';
 import { collectionUrl, lower, typeOf, TYPES, type Collection, type Field, type FieldType } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { CollectionSettings } from './Settings';
 import { NO_QUERY } from './table';
 import './schema.css';

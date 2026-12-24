@@ -18,7 +18,7 @@ import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, u
 import { checkItem, chosenAtFirst, rememberLeft, worstOf, type Checks } from './checks';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import type { SiteInfo } from './SearchPanel';
 import { describeItem, propName } from './words';
 import './itemPanels.css';

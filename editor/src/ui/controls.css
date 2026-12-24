@@ -1,16 +1,16 @@
 .g-button, .g-input, .g-select { font: inherit; color: inherit; }
 .g-button { font-weight: var(--medium); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); cursor: pointer; }
 .g-button:enabled:hover { background: var(--wash); }
-.g-button--primary { color: #fff; border-color: var(--ink); background: var(--ink); }
-.g-button--primary:enabled:hover { background:  #313135; }
+.g-button--primary { color: var(--on-ink); border-color: var(--ink); background: var(--ink); }
+.g-button--primary:enabled:hover { background:  var(--ink-hover); }
 .g-button--ghost { border-color: transparent; background: transparent; box-shadow: none; }
-.g-button--danger { color: #a12618; border-color: #e6b8b1; background: #fff8f7; }
+.g-button--danger { color: var(--bad); border-color: var(--bad-line); background: var(--wash); }
 .g-button:disabled, .g-button[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .g-input, .g-select { min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }
 .g-input::placeholder { color: var(--muted); }
 .g-select { padding-right: 18px; }
-.g-dialog { width: min(560px, calc(100% - 32px)); max-height: min(85vh, 720px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--surface); box-shadow: 0 16px 48px #0002; }
-.g-dialog::backdrop { background: #18181b66; }
+.g-dialog { width: min(560px, calc(100% - 32px)); max-height: min(85vh, 720px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); }
+.g-dialog::backdrop { background: var(--scrim); }
 .g-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); border-bottom: 1px solid var(--line); }
 .g-dialog .g-dialog__title { margin: 0; font-size: var(--text-lead); }
 .g-dialog__body { padding: var(--space-4); overflow: auto; }
@@ -20,10 +20,10 @@
 .g-table thead th { background: var(--wash); }
 .g-dialog__header .g-button { font-size: 20px; line-height: 1; }
 .g-select:disabled, .g-input:disabled { background: var(--wash); color: var(--muted); cursor: not-allowed; }
-:root :is(input, select, textarea)[aria-invalid=true] { border-color: #a12618; }
-.field-error { display: block; color: #a12618; font-size: var(--text-caption); font-weight: normal; line-height: var(--leading-body); overflow-wrap: anywhere; }
+:root :is(input, select, textarea)[aria-invalid=true] { border-color: var(--bad); }
+.field-error { display: block; color: var(--bad); font-size: var(--text-caption); font-weight: normal; line-height: var(--leading-body); overflow-wrap: anywhere; }
 .field-error:focus { outline: none; }
-.g-button--danger:enabled:hover { background: #ffe8e5; }
+.g-button--danger:enabled:hover { background: var(--bad-wash); }
 @media (max-width: 600px) {
   .g-input, .g-select { font-size: var(--text-lead); }
 }

@@ -5,6 +5,7 @@ import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles'
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
 import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
+import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
 
 function isAccount(data: unknown): data is AccountInfo {
@@ -30,6 +31,7 @@ export function Account({ close }: { close: () => void }) {
   const [copied, setCopied] = useState(false);
   useUnsaved(!!link && !copied, SHOWN_ONCE);
   const { mayClose, done } = useUnsavedInside();
+  const [theme, setTheme] = useState(savedTheme);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -105,6 +107,17 @@ export function Account({ close }: { close: () => void }) {
               setTwoStep(() => mod.TwoFactor);
             }, 'Couldn’t open settings. Try again.')}>Two-step sign-in →</button>
             <button class="security-link" disabled={busy} onClick={openPreferences}>Email notifications →</button>
+            <label>Colours of the editor
+              <select value={theme} onChange={(e) => {
+                const next = e.currentTarget.value as Theme;
+                saveTheme(next);
+                setTheme(next);
+              }}>
+                <option value="system">As on this device</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
           </>}
         {home && can('manageTeam') && <section>
           <h3>Invite a teammate</h3>

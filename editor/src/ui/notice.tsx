@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button } from '../ui/controls';
+import { Button } from './controls';
+import './notice.css';
 
 export interface Notice {
   text: string;

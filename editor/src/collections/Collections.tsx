@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { useScreen } from '../ui/loaded';
 import { useSearch } from '../ui/route';
 import { Home } from './Home';
-import { Notices } from './notice';
+import { Notices } from '../ui/notice';
 import './collections.css';
 
 const loadList = (): Promise<typeof import('./ItemList')> => {

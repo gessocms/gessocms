@@ -8,7 +8,7 @@ import { useUnsaved } from '../ui/unsaved';
 import { createView, deleteView, patchView, type ListQuery, type View } from './api';
 import { CHECK, Icon, VIEWS } from './Icon';
 import type { Collection } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { isNarrowed, viewQuery } from './table';
 
 /** Searches and filters that somebody kept under a name. */

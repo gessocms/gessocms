@@ -3,10 +3,14 @@
 
 /* Editor chrome only. Site documents render in their own frame. */
 :root {
+  color-scheme: light dark;
+  background: var(--bg);
   font: var(--regular) 100%/var(--leading-body) var(--sans);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
+[data-theme=light] { color-scheme: light; }
+[data-theme=dark] { color-scheme: dark; }
 body { font-size: var(--text-ui); }
 :where(h1,h2,h3,h4) {
   font-weight: var(--heading);

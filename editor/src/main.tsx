@@ -4,6 +4,9 @@ import { signed } from './api/signed';
 import { boot, type Signin } from './boot';
 import './state';
 import './styles.css';
+import { applyTheme } from './ui/theme';
+
+applyTheme();
 
 const root = document.getElementById('app')!;
 const app = <App />;

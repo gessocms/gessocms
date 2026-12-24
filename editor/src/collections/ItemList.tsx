@@ -16,7 +16,7 @@ import { COLUMNS, GRIP, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
 import { shortDay } from '../ui/time';
 import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { store, stored } from './remember';
 import { useRows, type RowSource } from './rows';
 import {

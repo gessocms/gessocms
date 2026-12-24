@@ -61,8 +61,8 @@
 .settings-fields > :is(.check, .settings-actions) { display: flex; grid-column: 1 / -1; }
 .dashboard .settings-panel .host-state { display: flex; gap: var(--space-2); align-items: baseline; color: var(--ink); }
 .host-state::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.host-state[data-state=ok]::before { background: #2c8a57; }
-.host-state[data-state=failed]::before { background: #b42318; }
+.host-state[data-state=ok]::before { background: var(--good); }
+.host-state[data-state=failed]::before { background: var(--bad); }
 .host-state:is([data-state=running], [data-state=waiting])::before { background: var(--signal); }
 .settings-card progress { width: 100%; accent-color: var(--ink); }
 @media (max-width: 700px) {

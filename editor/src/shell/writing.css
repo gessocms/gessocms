@@ -1,11 +1,11 @@
 .shell .editor-mode { display: flex; gap: 2px; padding: 3px; background: none; border-radius: 0; }
-.editor-mode button { border: 0; color: #555a70; background: none; padding: 8px 16px; border-radius: 4px; font-size: var(--text-ui); font-weight: var(--medium); cursor: pointer; }
-.editor-mode button[aria-pressed=true] { background: var(--ink); color: white; box-shadow: none; }
+.editor-mode button { border: 0; color: var(--muted); background: none; padding: 8px 16px; border-radius: 4px; font-size: var(--text-ui); font-weight: var(--medium); cursor: pointer; }
+.editor-mode button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 .writing .layers-tree, .writing .panel { display: none; }
 @media (min-width: 1121px) {
   div.shell.writing { grid-template-columns: clamp(304px,26vw,392px) minmax(0,1fr); grid-template-areas: 'top top' 'layers canvas'; }
   .writing .slot.slot-canvas { padding: 36px; background: var(--paper); }
-  .writing .canvas-frame { border-radius: 2px; box-shadow: 0 4px 16px #21233b08, 0 0 0 1px var(--line); }
+  .writing .canvas-frame { border-radius: 2px; box-shadow: 0 4px 16px var(--shade-1), 0 0 0 1px var(--line); }
 }
 .quick { color: var(--ink); padding: 0 22px 36px; }
 .quick header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -24,8 +24,8 @@
 .quick-row small { font-size: var(--text-caption); color: var(--muted); line-height: 1.5; }
 .quick-row i { display: grid; place-items: center; width: 24px; height: 32px; color: var(--muted); font: 17px var(--mono); }
 .quick .quick-row:hover, .quick .quick-add:hover { background: var(--wash); }
-.quick-row[aria-expanded=true] i { color: #d2350e; }
-.quick-row[aria-expanded]::after { content: ''; width: 6px; height: 6px; margin: 0 6px; border: solid #888982; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.quick-row[aria-expanded=true] i { color: var(--accent); }
+.quick-row[aria-expanded]::after { content: ''; width: 6px; height: 6px; margin: 0 6px; border: solid var(--line-strong); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .quick-row[aria-expanded=true]::after { transform: rotate(225deg); }
 .quick-item:last-of-type { border-bottom: 1px solid var(--line); }
 .quick .quick-item small:not([role]) { font: 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
@@ -36,9 +36,9 @@
 .quick-item fieldset { min-width: 0; border: 0; margin: 0; padding: 0 0 18px; }
 .quick-item fieldset button { padding: 8px 6px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--ink); background: var(--wash); }
 .quick-order { display: flex; gap: 5px; margin-top: 12px; }
-.quick-order button:last-child { color: #af3647; background: #fff4f5; margin-left: auto; }
-.insert-sheet { width: min(420px,92vw); padding: 22px; border-radius: var(--radius-control); border: 0; color: #232335; max-height: 88dvh; }
-.insert-sheet::backdrop { background: #1f1b3c60; }
+.quick-order button:last-child { color: var(--bad); background: var(--wash); margin-left: auto; }
+.insert-sheet { width: min(420px,92vw); padding: 22px; border-radius: var(--radius-control); border: 0; color: var(--ink); max-height: 88dvh; }
+.insert-sheet::backdrop { background: var(--scrim); }
 .insert-sheet header button { font-size: 24px; width: 36px; }
 .insert-sheet p { margin: 6px 0 12px; }
 @media (max-width: 1120px) {
@@ -47,7 +47,7 @@
   .editor-mode button { padding: 7px 10px; }
 }
 @media (max-width: 620px) {
-  .shell .editor-mode { position: fixed; bottom: 58px; right: 12px; z-index: 3; border: 1px solid var(--line); box-shadow: 0 3px 14px #24153d14; }
+  .shell .editor-mode { position: fixed; bottom: 58px; right: 12px; z-index: 3; border: 1px solid var(--line); box-shadow: 0 3px 14px var(--shade-1); }
   .shell .slot.slot-canvas { padding-bottom: 50px; }
   .quick, .shell .tabpanel, .shell .layers-tree { padding-bottom: 60px; }
 }

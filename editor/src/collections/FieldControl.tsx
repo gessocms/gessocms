@@ -6,7 +6,7 @@ import { CROSS, DOWN, Icon, PLUS, UP } from './Icon';
 import { ChosenItem, ItemSearch } from './ItemPicker';
 import { MediaField } from './MediaField';
 import { isEmpty, lower, rowText, same, type Choice, type Data, type Names, type SubField, type Value } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones } from './zones';
 import { useFocusNext } from '../ui/sortable';
 import './fields.css';

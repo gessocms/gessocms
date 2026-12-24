@@ -11,7 +11,7 @@ import { DOWN, Icon, MORE, PLUS, UP } from './Icon';
 import { newItemId } from './ids';
 import { collectionUrl, lower, singular, type Collection } from './model';
 import { Kits, NewCollection } from './NewCollection';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 
 /** The address of an empty new item. The server hears of it with the first edit. */
 export const newItemUrl = (collection: string) => collectionUrl(collection) + '&new=' + newItemId();

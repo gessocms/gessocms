@@ -6,7 +6,7 @@ import { go } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { collectionsChanged, createCollection, listKits } from './api';
 import { collectionUrl, lower, typeOf, type Collection, type Kit } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { Icon } from './Icon';
 
 /** Templates to start a collection from. */

@@ -60,4 +60,4 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.layer-broken { flex: none; width: 16px; height: 16px; margin-left: auto; border-radius: 50%; background: #b42318; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+.layer-broken { flex: none; width: 16px; height: 16px; margin-left: auto; border-radius: 50%; background: var(--bad); color: var(--on-ink); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }

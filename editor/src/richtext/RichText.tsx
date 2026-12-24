@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { Button } from '../ui/controls';
+import { isDark } from '../ui/theme';
 import type { MediaKind } from '../media/formats';
 import { blocksFor } from './blocks';
 import { addFiles } from './clipboard';
@@ -64,7 +65,7 @@ function savedTheme(): 'light' | 'dark' {
   } catch {
     // Storage can be turned off. The system's choice still works.
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return isDark() ? 'dark' : 'light';
 }
 
 export function RichText(props: RichTextProps) {

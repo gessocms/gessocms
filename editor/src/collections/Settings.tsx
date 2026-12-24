@@ -9,7 +9,7 @@ import { differs, useUnsaved } from '../ui/unsaved';
 import { collectionsChanged, createTemplate, listTemplates, patchCollection } from './api';
 import { CROSS, Icon, PLUS } from './Icon';
 import { designUrl, lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { DeleteCollection } from './Home';
 
 const TEXTS: FieldType[] = ['text', 'longtext', 'richtext'];

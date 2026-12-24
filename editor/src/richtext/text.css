@@ -37,8 +37,8 @@
 .rt .rt-text.rt-text img.ProseMirror-separator { display: inline !important; width: auto; border: 0; margin: 0; }
 .rt .rt-text.rt-text :is(td, th) { position: relative; }
 .rt .rt-text.rt-text .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
-.rt-text .rt-hit { background: color-mix(in srgb, #ffd84d 50%, transparent); }
-.rt-text .rt-hit--now { background: #ffb52e; color: #18181b; }
+.rt-text .rt-hit { background: color-mix(in srgb, var(--found) 50%, transparent); }
+.rt-text .rt-hit--now { background: var(--found-now); color: var(--page-ink); }
 .rt-text .rt-held { background: color-mix(in srgb, var(--focus) 24%, transparent); }
 .rt-drop { background: var(--accent); }
 .ProseMirror-hideselection *::selection { background: transparent; }

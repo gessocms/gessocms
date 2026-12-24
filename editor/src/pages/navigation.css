@@ -9,13 +9,13 @@
   height: 58px;
   min-height: 58px;
   gap: 16px;
-  background: white;
+  background: var(--surface);
 }
 .studio .dash-bar .wordmark { margin: 0; }
 .studio .dash-bar .fold {
-  border: 1px solid #bbb;
+  border: 1px solid var(--line-strong);
   border-radius: 5px;
-  background: white;
+  background: var(--surface);
   padding: 0;
   width: 23px;
   height: 23px;
@@ -37,9 +37,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #53545c;
+  color: var(--muted);
   font-weight: var(--regular);
-  background: #fff;
+  background: var(--surface);
   padding: 6px 10px;
   width: min(28vw,380px);
   border: 1px solid var(--line);
@@ -63,7 +63,7 @@
 .studio .site-id b, .studio .avatar {
   display: grid;
   place-items: center;
-  background: #eee;
+  background: var(--wash);
   border-radius: 5px;
   width: 25px;
   flex-shrink: 0;
@@ -75,7 +75,7 @@
 .studio .site-nav summary {
   cursor: pointer;
   list-style: none;
-  color: #666970;
+  color: var(--muted);
   font-size: var(--text-caption);
   padding: 22px 12px 7px;
 }
@@ -92,7 +92,7 @@
   height: 36px;
   margin-block: 3px;
   padding: 0 16px;
-  color: #3f3f46;
+  color: var(--ink);
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
@@ -100,10 +100,10 @@
   font-weight: var(--regular);
 }
 .studio .site-nav :is(details, .nav-media, .nav-bottom, .nav-collections) > button:hover,
-.studio .site-nav > button:hover { background: #f0f0f1; }
-.studio .site-nav button[aria-current]:is(button) { background: var(--wash); color: black; font-weight: var(--medium); }
+.studio .site-nav > button:hover { background: var(--wash); }
+.studio .site-nav button[aria-current]:is(button) { background: var(--wash); color: var(--ink); font-weight: var(--medium); }
 .studio .site-nav button[aria-current] svg { color: inherit; }
-.nav-collections > a { display: block; margin-left: 27px; padding: 5px 12px; border-left: 1px solid var(--line); color: #565761; font-size: var(--text-ui); text-decoration: none; }
+.nav-collections > a { display: block; margin-left: 27px; padding: 5px 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: var(--text-ui); text-decoration: none; }
 .nav-collections > a:is(:hover, [aria-current]) { border-color: var(--ink); color: var(--ink); }
 .nav-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 6px; }
 .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -129,7 +129,7 @@
   .studio.folded .site-id { border: 0; padding: 0; }
 }
 /* What waits in this browser is said above every screen. */
-.dashboard main .left-edits { margin: 0 0 var(--space-6); padding: 12px 16px; border: 1px solid #efd3a4; border-radius: var(--radius-control); color: #6b430a; background: #fff8ea; font-size: var(--text-body); }
+.dashboard main .left-edits { margin: 0 0 var(--space-6); padding: 12px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); color: var(--warn); background: var(--warn-wash); font-size: var(--text-body); }
 .left-edits a { color: inherit; font-weight: var(--medium); }
 @media(max-width:900px) {
   .dashboard.studio { --rail: 0px; }
