@@ -34,7 +34,7 @@ mod readable;
 pub(crate) mod samples;
 mod waiting;
 
-pub(crate) use waiting::held;
+pub(crate) use waiting::{held, list_page};
 pub(super) use waiting::{others_in, Others};
 
 #[derive(Default, Deserialize)]
@@ -449,6 +449,7 @@ pub(super) async fn checks(
         "plan": waiting.plan,
         "review": waiting.review,
         "menu": waiting.menu,
+        "list": waiting.list,
         "shownOn": waiting.shown_on,
         "atOnce": at_once,
     })))
@@ -1564,6 +1565,11 @@ fn site_path(href: &str, base_url: &str) -> Option<String> {
     };
     let path = inside.split(['?', '#']).next().unwrap_or_default();
     page_at(path.trim_matches('/'))
+}
+
+/// The slug of the page that a link on this site leads to.
+pub(crate) fn page_path(href: &str) -> Option<String> {
+    site_path(href, "")
 }
 
 /// The path of the page, for a path without the outer slashes that can be one.

@@ -200,14 +200,31 @@ pub(super) async fn look(
         read.found.sort_by_key(|f| f.level);
     }
     let mut parts = HashMap::new();
-    for read in all {
+    for mut read in all {
         let offer = &mut offers[read.at];
         // The same rule as on the way of a new site to its first visitors. What
         // stands on every page is asked about with the page that takes these
         // along. An item of the example is somebody else's as a whole.
         let made_up = match &read.doc {
             Doc::Page(page) => {
-                let left = crate::samples::on_page(&mut conn, page, trade, &mut parts).await?;
+                let mut left = crate::samples::on_page(&mut conn, page, trade, &mut parts).await?;
+                let live = match offer.public {
+                    true => read.doc.live_in(&mut conn).await?,
+                    false => None,
+                };
+                // Visitors have read what stands there already.
+                if let Some(Doc::Page(live)) = live {
+                    let known = crate::samples::in_page(&live, trade);
+                    left.retain(|one| !known.contains(one));
+                    let tree = serde_json::to_value(&live.tree).map_err(DbError::from)?;
+                    let tree = gesso_core::changes::merge_extras_into_tree(&tree, &live.seo);
+                    let mut seen = Vec::new();
+                    let template = read.path.is_none();
+                    written(&tree, &live.title, &live.seo, template, trade, &mut seen);
+                    for f in &mut read.found {
+                        f.known = f.level != Level::Stop && f.is_in(&seen);
+                    }
+                }
                 left.iter().any(|left| left.holds)
             }
             Doc::Item { .. } => {
@@ -521,27 +538,25 @@ pub(super) fn written(
     if !marks.no_embed.is_empty() {
         let message = one(
             &marks.no_embed,
-            "embed has no address yet, so visitors do not see it.",
-            "embeds have no address yet, so visitors do not see them.",
+            "map, film or booking has no address yet, so visitors do not see it.",
+            "maps, films or bookings have no address yet, so visitors do not see them.",
         );
-        add(
-            Level::Warn,
-            "embed_empty",
-            "Embeds",
-            message,
-            marks.no_embed,
-        );
+        // Visitors miss nothing, and whoever left the map of a starter out
+        // wants none. It waits below, for somebody who forgot it.
+        let title = "Maps, films and bookings";
+        add(Level::Note, "embed_empty", title, message, marks.no_embed);
     }
     if !marks.bad_embed.is_empty() {
         let message = format!(
             "{} Use a link of YouTube, Vimeo, Google Maps or Calendly.",
             one(
                 &marks.bad_embed,
-                "embed has an address that cannot be shown.",
-                "embeds have an address that cannot be shown.",
+                "map, film or booking has an address that cannot be shown.",
+                "maps, films or bookings have an address that cannot be shown.",
             )
         );
-        add(Level::Warn, "embed", "Embeds", message, marks.bad_embed);
+        let title = "Maps, films and bookings";
+        add(Level::Warn, "embed", title, message, marks.bad_embed);
     }
     if !marks.no_video.is_empty() {
         let message = one(

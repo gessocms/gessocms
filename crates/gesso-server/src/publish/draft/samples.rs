@@ -60,6 +60,10 @@ impl Trade {
         )
     }
 
+    pub(crate) fn is_chosen(self) -> bool {
+        self.0 != 0
+    }
+
     /// Whether a page with this waits until somebody says that it is right as
     /// it is. A fact that is made up always does.
     fn holds(self, what: Fact, from: u64) -> bool {
@@ -343,7 +347,9 @@ pub(super) fn find<'a>(
 ) -> (Option<Finding>, Vec<String>) {
     let mut places: Vec<String> = Vec::new();
     let mut left: Vec<Left> = Vec::new();
-    for Made { at, sample, .. } in self::places(texts, trade) {
+    let mut held = false;
+    for Made { at, sample, holds } in self::places(texts, trade) {
+        held |= holds;
         let at = (!at.is_empty()).then(|| at.to_owned());
         places.extend(at.clone().filter(|at| !places.contains(at)));
         let Sample { text, what } = sample;
@@ -355,7 +361,11 @@ pub(super) fn find<'a>(
     if left.is_empty() {
         return (None, places);
     }
-    let message = format!("Still from the example: {}.", counted(&left));
+    let still = match held {
+        true => "Still from the example",
+        false => "Still our suggestions",
+    };
+    let message = format!("{still}: {}.", counted(&left));
     let mut finding = Finding::new(Level::Warn, "sample_fact", "Not yours yet", message);
     finding.samples = left;
     (Some(finding), places)

@@ -114,7 +114,7 @@ pub(crate) struct Appearance {
     /// Head tags the last save left out. In replies only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removed: Vec<RemovedTag>,
-    /// No page is online, so nobody sees any of this. In the reply to a read
+    /// No page and no post is online, so nobody sees any of this. In the reply to a read
     /// only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     offline: bool,
@@ -896,8 +896,7 @@ pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
     let mut doc = load_site(&s, &id).await?;
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
-    let front = crate::home::front_in(&mut conn, &id).await?;
-    doc.offline = front.is_none();
+    doc.offline = !crate::home::is_public(&mut conn, &id).await?;
     Ok(Json(doc))
 }
 impl Appearance {

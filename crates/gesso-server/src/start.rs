@@ -33,6 +33,7 @@ const MAX_FACT: usize = 200;
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/start", get(look))
+        .route("/sites/{site}/reminders", get(reminders::look))
         .route("/sites/{site}/start/facts", post(fill))
         .route("/sites/{site}/start/undo", post(undo))
 }
@@ -732,5 +733,6 @@ async fn undo(
     }))
 }
 
+mod reminders;
 #[cfg(test)]
 mod tests;

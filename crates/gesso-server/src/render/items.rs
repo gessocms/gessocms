@@ -341,6 +341,40 @@ pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
     (hrefs, texts)
 }
 
+/// What the links and buttons of `tree` lead to, each with what visitors read
+/// on it. A link that holds blocks says the first text in them.
+pub(crate) fn link_names(tree: &Value) -> Vec<(String, String)> {
+    fn first(node: &Value) -> Option<&str> {
+        (attr_str(node, "label").or_else(|| super::text_of(node)))
+            .or_else(|| super::children(node).iter().find_map(first))
+    }
+    let mut out = Vec::new();
+    walk(tree, 0, &mut |n| {
+        if let Some(href) = attr_str(n, "href") {
+            let says = first(n).unwrap_or_default().trim();
+            let says = match is_rich(n) {
+                true => gesso_render::rich_text_plain(says),
+                false => says.to_owned(),
+            };
+            out.push((href.trim().to_owned(), says));
+        }
+        if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
+            for link in html.split("<a ").skip(1) {
+                let Some((tag, rest)) = link.split_once('>') else {
+                    continue;
+                };
+                let Some((_, href)) = tag.split_once("href=\"") else {
+                    continue;
+                };
+                let href = href.split('"').next().unwrap_or_default();
+                let says = rest.split("</a>").next().unwrap_or_default();
+                out.push((href.to_owned(), gesso_render::rich_text_plain(says)));
+            }
+        }
+    });
+    out
+}
+
 /// What somebody who made a page may have left open: the ids of the blocks.
 #[derive(Default)]
 pub(crate) struct Marks {

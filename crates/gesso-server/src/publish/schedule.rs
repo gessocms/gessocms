@@ -72,7 +72,8 @@ struct SetSchedule {
     /// Drafts of the same site to publish at the same time.
     #[serde(default)]
     with: Vec<Along>,
-    /// Put the page at the end of the menu, where it shows once it is live.
+    /// Put the page, or the page that lists an item, at the end of the menu,
+    /// where it shows once it is live.
     #[serde(default)]
     menu: bool,
 }

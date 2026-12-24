@@ -430,3 +430,60 @@ async fn a_fact_is_corrected_on_an_edited_page_too() {
     assert_eq!(back.expect(200).json()["kept"], 1);
     assert!(text(&app, sql).await.starts_with("Find us"));
 }
+
+/// Nothing is taken off a page behind the back of its owner. Home says what
+/// leads nowhere, and which words are still ours, until it is settled.
+#[tokio::test]
+async fn home_names_what_is_open_on_a_site_that_is_online() {
+    let (app, owner, start) = made_from("local-business-hair").await;
+    let reminders = start.replace("/start", "/reminders");
+    let look = || async { owner.get(&reminders).await.expect(200).json() };
+    let nothing = json!({ "links": [], "ours": [], "around": [], "lists": [] });
+    assert_eq!(look().await, nothing, "nobody visits it yet");
+
+    let pages = owner.get(&start).await.expect(200).json()["pages"].clone();
+    let id = |slug: &str| {
+        let mut pages = pages.as_array().unwrap().iter();
+        let page = pages.find(|page| page["slug"] == slug).unwrap();
+        page["id"].as_str().unwrap().to_owned()
+    };
+    let (home, contact, prices) = (id(""), id("contact"), id("prices"));
+    let open = |id: &str| format!("/pages/{id}");
+    owner.publish(&open(&home)).await.expect(200);
+    let now = look().await;
+    let link = &now["links"][0];
+    assert_eq!(now["links"].as_array().unwrap().len(), 1, "{now}");
+    assert_eq!(
+        (&link["page"]["id"], &link["on"]["id"], &link["says"]),
+        (&json!(contact), &json!(home), &json!("Write to us")),
+        "{now}"
+    );
+    assert_eq!(link["prices"], false);
+    let ours = &now["ours"][0];
+    assert_eq!(ours["page"]["id"], json!(home), "{now}");
+    assert!(ours["texts"].as_u64() > Some(3), "{now}");
+    assert!(ours["pictures"].as_u64() > Some(0), "{now}");
+
+    // A link inside a text counts too, and says why its page waits.
+    let site = reminders.split('/').nth(2).unwrap();
+    let text = json!({ "id": gesso_core::content::new_id(), "kind": "text", "children": [],
+        "props": { "rich": true, "text": "<p>See <a href=\"/prices#cuts\">our <b>prices</b></a>.</p>" } });
+    let patch = json!([{ "op": "insert", "parent": home, "index": 0, "node": text }]);
+    let body = json!({ "keep": true, "patch": patch });
+    let changes = format!("/sites/{site}/pages/{home}/changes");
+    owner.post(&changes, body).await.expect(201);
+    assert_eq!(look().await["links"].as_array().unwrap().len(), 1, "a draft");
+    owner.publish(&open(&home)).await.expect(200);
+    let now = look().await;
+    let links = now["links"].as_array().unwrap();
+    let one = links.iter().find(|link| link["page"]["id"] == json!(prices));
+    let one = one.unwrap_or_else(|| panic!("{now}"));
+    assert_eq!((&one["says"], &one["prices"]), (&json!("our prices"), &json!(true)));
+
+    owner.publish(&open(&contact)).await.expect(200);
+    owner.publish(&open(&prices)).await.expect(200);
+    assert_eq!(look().await["links"], json!([]));
+
+    let writer = app.person("will", "contributor").await;
+    writer.get(&reminders).await.expect(403);
+}

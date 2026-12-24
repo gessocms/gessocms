@@ -277,6 +277,20 @@ pub(crate) async fn front_in(
     Ok(front.bind(site).fetch_optional(conn).await?)
 }
 
+/// Whether visitors can open anything of the site: a page, or an item that has
+/// a page of its own. Both have the look and the menu around them.
+pub(crate) async fn is_public(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
+    Ok(front_in(conn, site).await?.is_some()
+        || sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM collections c JOIN items i ON i.collection_id = c.id
+             WHERE c.site_id = ? AND c.route IS NOT NULL
+               AND i.published_at IS NOT NULL AND i.deleted_at IS NULL)",
+        )
+        .bind(site)
+        .fetch_one(conn)
+        .await?)
+}
+
 async fn desk(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,

@@ -250,6 +250,8 @@ async fn messages_come_in_batches() {
     .await
     .unwrap();
     let first = owner.get("/sites/s/messages").await.expect(200).json();
+    // Whether a mail about new ones would arrive: this server sends none.
+    assert_eq!(first["mail"], "none");
     assert_eq!(first["messages"].as_array().unwrap().len(), 25);
     let rest = format!("/sites/s/messages?before={}", first["nextBefore"]);
     let rest = owner.get(&rest).await.expect(200).json();

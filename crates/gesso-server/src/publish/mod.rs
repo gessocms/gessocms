@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
-pub(crate) use draft::{held, offers, samples as whole};
+pub(crate) use draft::{held, offers, page_path, samples as whole};
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::start;
@@ -318,7 +318,8 @@ struct PublishBody {
     /// Drafts of the same site to publish in the same step.
     #[serde(default)]
     with: Vec<Along>,
-    /// Put the page at the end of the menu, unless it is there.
+    /// Put the page, or the page that lists an item, at the end of the menu,
+    /// unless it is there.
     #[serde(default)]
     menu: bool,
 }
@@ -549,7 +550,8 @@ fn part_changed(about: &Facts) -> Event {
     }
 }
 
-/// Lead to a page from the menu in the same step.
+/// Lead to a page, or to the list of these items, from the menu in the same
+/// step.
 async fn menu_too(
     conn: &mut sqlx::SqliteConnection,
     user: &AuthUser,
@@ -557,17 +559,25 @@ async fn menu_too(
     actor: Actor<'_>,
     about: &Facts,
 ) -> Res<()> {
-    if about.target.kind != TargetKind::Page || !is_address(&about.slug) {
-        return Err(Fail::field("menu", "Only a page can be put into the menu."));
-    }
+    let list = match about.target.kind {
+        TargetKind::Item => draft::list_page(conn, &about.target.id, false).await?,
+        TargetKind::Page => None,
+    };
+    let page = match (&list, about.target.kind) {
+        (Some(list), _) => (list.title.as_str(), list.slug.as_str(), list.online),
+        (None, TargetKind::Page) if is_address(&about.slug) => {
+            let online = published_at(conn, &about.target).await.is_ok();
+            (about.title.as_str(), about.slug.as_str(), online)
+        }
+        _ => return Err(Fail::field("menu", "Only a page can be put into the menu.")),
+    };
     if gesso_db::approvals::required(conn, &about.site).await? {
         bypass
             .admit(conn, user, &about.site, "appearance.update")
             .await?;
     }
-    let later = published_at(conn, &about.target).await.is_err();
-    let page = (about.title.as_str(), about.slug.as_str());
-    crate::appearance::add_to_menu_in(conn, actor, &about.site, page, later).await
+    let (title, slug, online) = page;
+    crate::appearance::add_to_menu_in(conn, actor, &about.site, (title, slug), !online).await
 }
 
 /// Publish a draft, end its schedule, record it and tell the webhooks. An item

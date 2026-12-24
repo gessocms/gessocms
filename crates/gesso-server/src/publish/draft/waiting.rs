@@ -41,15 +41,49 @@ pub(super) struct Waiting {
     pub plan: Option<Planned>,
     /// It has to be reviewed before it can go out.
     pub review: bool,
-    /// Whether the menu leads to this page. Absent for what cannot be put
-    /// there with this publish.
+    /// Whether the menu leads to this page, or to the list of these items.
+    /// Absent for what cannot be put there with this publish.
     pub menu: Option<bool>,
+    /// The page that lists the items, with the first of them that goes online.
+    pub list: Option<ListPage>,
     /// Where visitors see this shared part. Absent for everything else.
     pub shown_on: Option<ShownOn>,
     /// It is public, needs no review, is not planned for a date, and holds only
     /// what this person wrote or kept. A shared part has to stand where visitors
     /// see it. Whether it can go out at once is then up to the findings.
     pub plain: bool,
+}
+
+/// The page at the address below which the items of a collection are.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub(crate) struct ListPage {
+    pub id: String,
+    pub title: String,
+    #[serde(skip)]
+    pub slug: String,
+    /// Visitors can open it.
+    pub online: bool,
+}
+
+/// `first`: only while no other item of the collection is public.
+pub(crate) async fn list_page(
+    conn: &mut SqliteConnection,
+    item: &str,
+    first: bool,
+) -> Result<Option<ListPage>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.title, p.slug, p.published_at IS NOT NULL AS online
+         FROM items i JOIN collections c ON c.id = i.collection_id
+         JOIN pages p ON p.site_id = c.site_id AND p.slug = c.route AND p.page_kind = 'page'
+         WHERE i.id = ?1 AND p.deleted_at IS NULL AND c.route <> ''
+           AND NOT (?2 AND EXISTS (SELECT 1 FROM items o WHERE o.collection_id = c.id
+                                   AND o.id <> i.id AND o.published_at IS NOT NULL
+                                   AND o.deleted_at IS NULL))",
+    )
+    .bind(item)
+    .bind(first)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<Waiting> {
@@ -67,9 +101,17 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
     // The name of the site leads to the front page, and a menu that has to be
     // reviewed does not change along.
     let is_page = target.kind == TargetKind::Page && is_address(&facts.slug);
-    let menu = match is_page && !facts.slug.is_empty() {
-        true if !approvals::required(&mut conn, &facts.site).await? => {
-            crate::appearance::in_menu(&mut conn, &facts.site, &facts.slug).await?
+    let list = match target.kind {
+        TargetKind::Item if !standing.public => list_page(&mut conn, &target.id, true).await?,
+        _ => None,
+    };
+    let slug = match &list {
+        Some(list) => Some(&list.slug),
+        None => Some(&facts.slug).filter(|slug| is_page && !slug.is_empty()),
+    };
+    let menu = match slug {
+        Some(slug) if !approvals::required(&mut conn, &facts.site).await? => {
+            crate::appearance::in_menu(&mut conn, &facts.site, slug).await?
         }
         _ => None,
     };
@@ -94,6 +136,7 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         plan,
         review,
         menu,
+        list,
         shown_on,
         plain,
     })
