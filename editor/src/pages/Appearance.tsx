@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
+import { loadParts } from '../parts/parts';
+import { PartsLeft } from '../publish/PartsLeft';
+import { waits } from '../publish/standing';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
@@ -56,6 +59,13 @@ export function withLook(doc: Data): Data {
   return doc.look || shows ? doc : { ...doc, look: 1 };
 }
 
+/** The shared parts around every page with something that visitors do not see yet. */
+export async function partsBehind(site: string, around?: Around): Promise<{ id: string; title: string }[]> {
+  const ids = [...around?.header ?? [], ...around?.footer ?? []];
+  if (!ids.length) return [];
+  return (await loadParts(site, [])).filter((part) => ids.includes(part.id) && waits(part.standing)).map(({ id, name }) => ({ id, title: name }));
+}
+
 const LINK_HINT = t('pages.Appearance.start_with_for_a_page');
 function linkWorks(href: string): boolean {
   if (/[\s\\]/.test(href) || href.startsWith('//')) return false;
@@ -104,6 +114,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [known, setKnown] = useState<Addresses>(),
     [typing, type] = useState(''),
     [notice, say] = useState(''),
+    [left, leave] = useState<{ id: string; title: string }[]>([]),
     [Look, openLook] = useState<typeof import('./LookHistory').LookHistory | null>(null);
   const errors = useFieldErrors();
   useUnsaved(dirty);
@@ -157,6 +168,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     setDraft(d);
     setDirty(true);
     say('');
+    leave([]);
     errors.clear();
   };
   const add = (link: Chosen) => {
@@ -194,6 +206,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setDraft(saved.value);
         setDirty(false);
         say(t('pages.look.published'));
+        nameParts(saved.value);
       }
     } catch (e) {
       const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
@@ -209,12 +222,15 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     const { LookHistory }: typeof import('./LookHistory') = import.meta.env.DEV ? await import('./LookHistory') : await import(/* @vite-ignore */ url);
     openLook(() => LookHistory);
   }
+  // It went online either way, so nobody has to know when this fails.
+  const nameParts = ({ around }: Data) => void partsBehind(siteId, around).then(leave, () => {});
   const current = !!draft.look;
   return <>
     {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
       setDraft(withLook(value));
       openLook(null);
       say(t('versions.history.look.restored'));
+      nameParts(value);
     }} />}
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
@@ -416,7 +432,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       )}
       </fieldset><div class="ap-save">
         {errors.rest()}
-        <span role="status">{!ready ? error || t('pages.look.loading') : dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
+        <span role="status">{!ready ? error || t('pages.look.loading') : dirty ? t('pages.look.open') : notice || t('pages.look.live')}{!dirty && !!left.length && <> <PartsLeft parts={left} /></>}</span>
         {designer && <Button disabled={!ready || busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
         {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
           {busy ? t('pages.look.publishing') : t('pages.look.publish')}

@@ -702,6 +702,49 @@ async fn a_page_offers_the_changed_parts_on_it() {
     assert_eq!(desk.checks(&desk.ana).await["drafts"], json!([]));
 }
 
+/// The design of a post can show a shared part too, and the canvas shows its draft.
+#[tokio::test]
+async fn a_post_names_the_changed_parts_of_its_design() {
+    let desk = Desk::new().await;
+    let hours = Hours::on(&desk).await;
+    let posts = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let posts = desk.ana.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let copy = json!({ "title": "Post", "copy_of": desk.page });
+    let copy = (desk
+        .ana
+        .post(&format!("/collections/{posts}/templates"), copy))
+    .await;
+    let design = copy.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let post = json!({ "data": {} });
+    let post = (desk.ana.post(&format!("/collections/{posts}/items"), post)).await;
+    let post = post.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let parts = async || {
+        let checks = desk.ana.get(&format!("/items/{post}/checks")).await;
+        let checks = checks.expect(200).json();
+        let drafts = checks["drafts"].as_array().unwrap().iter();
+        let parts = drafts.filter(|draft| draft["kind"] == "part");
+        parts.map(|part| part["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(parts().await, [json!(null); 0]);
+    hours.say(&desk.ana, "Open from 9").await;
+    assert_eq!(parts().await, [json!(hours.part)]);
+
+    // Visitors get the design that is online, whatever its draft says.
+    let design = format!("/pages/{design}");
+    desk.ana.publish(&design).await.expect(200);
+    let tree = pages::get(&desk.app.pool, design.trim_start_matches("/pages/"));
+    let tree = tree.await.unwrap().unwrap().tree;
+    let placed = tree.children.iter().find(|node| node.kind == "part");
+    let out = json!([{ "op": "remove", "id": placed.unwrap().id }]);
+    let body = json!({ "keep": true, "patch": out });
+    let path = format!("/sites/s{design}/changes");
+    desk.ana.post(&path, body).await.expect(201);
+    assert_eq!(parts().await, [json!(hours.part)]);
+    desk.ana.publish(&design).await.expect(200);
+    assert_eq!(parts().await, [json!(null); 0]);
+}
+
 /// A shared part that is public and stands on the page of the desk.
 struct Hours {
     part: String,

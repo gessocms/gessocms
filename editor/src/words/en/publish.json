@@ -110,6 +110,10 @@
   "said.noAddress": "Search engines and feeds need the public address of the site.",
   "said.offline": "Visitors no longer find it. The draft stays here.",
   "said.offlineDesign": "The pages that used it have the built-in layout until you publish a design again.",
+  "said.parts": {
+    "one": "Visitors do not see the changes in this shared part yet:",
+    "other": "Visitors do not see the changes in these shared parts yet:"
+  },
   "said.part": "The pages that show it have the new version now.",
   "said.planOver": "It was planned for {when}. That day has passed, so choose another one.",
   "said.planned": "It goes online {when}.",

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { appearanceProblem, fontStatus, headHtmlFromInput, withLook } from './Appearance';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NEW } from '../state/standing';
+import { appearanceProblem, fontStatus, headHtmlFromInput, partsBehind, withLook } from './Appearance';
 import { contrastNote, names } from './ThemeLook';
 
 describe('custom head HTML', () => {
@@ -55,4 +56,20 @@ it('names the field that the server would refuse', () => {
   expect(button('Write to us', 'mailto:hello@example.com')).toBeNull();
   expect(button('', '/contact')?.field).toBe('header.label');
   expect(button('Contact', 'contact')?.field).toBe('header.href');
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('finds the parts around every page that visitors see as they were', async () => {
+  const live = { ...NEW, public: true };
+  const part = (id: string, standing: object) => ({ id, name: id.toUpperCase(), standing });
+  const fetch = vi.fn(async () => Response.json({ parts: [
+    part('changed', { ...live, pending: 'changes' }), part('fresh', NEW), part('same', { ...live, pending: 'none' }), part('elsewhere', NEW),
+  ] }));
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', fetch);
+  expect(await partsBehind('s', { header: ['same', 'changed'], footer: ['fresh'] })).toEqual([{ id: 'changed', title: 'CHANGED' }, { id: 'fresh', title: 'FRESH' }]);
+  expect(await partsBehind('s', { header: [], footer: [] })).toEqual([]);
+  expect(await partsBehind('s')).toEqual([]);
+  expect(fetch).toHaveBeenCalledOnce();
 });

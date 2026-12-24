@@ -8,6 +8,7 @@ import { can } from '../state/role';
 import { endsPlan } from '../publish/plan';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
+import { PartsLeft } from '../publish/PartsLeft';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
 import { t } from '../words';
 
@@ -153,6 +154,7 @@ export function Live() {
           : line && <p>{line}</p>}
       {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{t('publish.problems.older', { count: went.older })}</Button></p>}
       {homeless && <p>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
+      {!failed && !!went?.parts?.length && <p><PartsLeft parts={went.parts} /></p>}
       {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       {refused && <p class="field-error" role="alert">{refused}</p>}

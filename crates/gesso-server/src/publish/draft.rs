@@ -763,17 +763,7 @@ impl Offers {
             if page.is_part() {
                 return Ok(());
             }
-            for (id, _) in part_drafts(&mut conn, page).await? {
-                self.page(&mut conn, &id, true).await?;
-            }
-            // Visitors see an older version of these, here and elsewhere.
-            let used = gesso_core::parts::used(&page.tree, &page.seo);
-            for part in parts::list_in(&mut conn, &page.site_id).await? {
-                let changed = part.standing.public && part.standing.pending != Pending::None;
-                if changed && used.contains(&part.id) {
-                    self.page(&mut conn, &part.id, false).await?;
-                }
-            }
+            self.parts_on(&mut conn, page).await?;
         }
         if draft.shape.is_some() {
             return Ok(());
@@ -785,8 +775,32 @@ impl Offers {
         self.at(&mut conn, site, "", own).await
     }
 
-    /// What items of a collection need: what they name, their design, the page at
-    /// the address of the collection, and the front page. No visitor finds them
+    /// The shared parts of a page or a design with something that visitors do
+    /// not see yet.
+    async fn parts_on(
+        &mut self,
+        conn: &mut SqliteConnection,
+        page: &gesso_core::content::Page,
+    ) -> Res<()> {
+        for (id, _) in part_drafts(conn, page).await? {
+            self.page(conn, &id, true).await?;
+        }
+        // Visitors see an older version of these, here and elsewhere.
+        let used = gesso_core::parts::used(&page.tree, &page.seo);
+        if used.is_empty() {
+            return Ok(());
+        }
+        for part in parts::list_in(conn, &page.site_id).await? {
+            let changed = part.standing.public && part.standing.pending != Pending::None;
+            if changed && used.contains(&part.id) {
+                self.page(conn, &part.id, false).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What items of a collection need: what they name, their design and the
+    /// shared parts in it, the page at the address of the collection, and the front page. No visitor finds them
     /// without the last two.
     async fn around(
         &mut self,
@@ -800,6 +814,13 @@ impl Offers {
         if let Some(route) = &collection.route {
             if let Some(id) = &collection.template_page_id {
                 self.page(conn, id, true).await?;
+                // Its items look like the design that is public, once there is one.
+                if let Some(design) = Doc::get_in(conn, &Target::page(id)).await? {
+                    let live = design.clone().live_in(conn).await?;
+                    if let Doc::Page(design) = live.unwrap_or(design) {
+                        self.parts_on(conn, &design).await?;
+                    }
+                }
             }
             self.at(conn, &collection.site_id, route, "").await?;
         }
