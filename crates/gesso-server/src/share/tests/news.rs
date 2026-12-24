@@ -167,6 +167,25 @@ async fn deleting_one_conversation_keeps_the_news_about_the_others() {
 }
 
 #[tokio::test]
+async fn each_draft_counts_only_its_own_comments() {
+    let desk = Desk::new().await;
+    let (link, _) = desk.link(&desk.owner, "/sites/s", may_comment()).await;
+    for (path, times) in [("one", 1), ("two", 3)] {
+        desk.page(path, json!([])).await;
+        for _ in 0..times {
+            let words = json!({ "path": path, "name": "Gus", "body": "Hm" });
+            desk.say(&link, words).await.expect(200);
+        }
+    }
+    let mut counts: Vec<_> = from_guests(&bell(&desk.owner).await)
+        .into_iter()
+        .map(|(count, ..)| count)
+        .collect();
+    counts.sort_unstable();
+    assert_eq!(counts, [1, 3]);
+}
+
+#[tokio::test]
 async fn a_comment_after_a_deleted_one_is_new() {
     let desk = Desk::new().await;
     let (link, _, page) = desk.open_to_comments().await;

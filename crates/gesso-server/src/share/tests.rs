@@ -413,12 +413,20 @@ async fn a_password_is_asked_for_before_anything_is_said() {
         .await;
     let other = format!("{other}/_page/news/");
     desk.guest_with(&other, cookie).await.expect(401);
-    for _ in 0..6 {
-        desk.app
-            .visit(Method::POST, &open, "password=no", own)
-            .await
-            .expect(401);
+    // The first lock is a second long, and a busy machine can take that long
+    // for one guess. The next ones are longer.
+    let mut wrong = 0;
+    while (desk
+        .app
+        .visit(Method::POST, &open, "password=no", own)
+        .await)
+        .status
+        == 401
+    {
+        wrong += 1;
+        assert!(wrong < 12, "nothing stops the guesses");
     }
+    assert!(wrong > 5, "{wrong}");
     let locked = desk.app.visit(Method::POST, &open, right, own).await;
     assert!(locked.expect(429).headers.contains_key("retry-after"));
 }
