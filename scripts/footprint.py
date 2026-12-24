@@ -67,12 +67,12 @@ else:
 class Watch:
     """What one step costs: `with Watch(pid) as w: ...`, then `w.cpu` and so on."""
 
-    def __init__(self, pid):
-        self.pid = pid
+    def __init__(self, pid, from_start=False):
+        self.pid, self.from_start = pid, from_start
 
     def __enter__(self):
         self.done = threading.Event()
-        self.first = usage(self.pid)
+        self.first = Usage(0, 0, 0) if self.from_start else usage(self.pid)
         self.peak = self.first.memory
         self.began = time.monotonic()
         self.look = threading.Thread(target=self._look, daemon=True)
@@ -115,20 +115,26 @@ class Server:
     def __init__(self, binary, data, port):
         self.binary, self.data, self.port, self.process = binary, data, port, None
 
-    def start(self):
-        """Until the first answer. Returns seconds and processor seconds."""
+    def start(self, watch=False):
+        """Until the first answer. Returns seconds and processor seconds. `watch` goes
+        on looking after that, for a `from_start`."""
         env = {k: v for k, v in os.environ.items() if not k.startswith('GESSO_')}
         began = time.monotonic()
         with open(self.data + '.log', 'ab') as log:
             self.process = subprocess.Popen(
                 [self.binary, '--addr', f'127.0.0.1:{self.port}', '--data-dir', self.data, *FREE],
                 stdout=log, stderr=log, env=env)
+        # Much can happen before the first answer, such as building the site.
+        self.birth = Watch(self.pid, from_start=True).__enter__()
         while time.monotonic() - began < 60:
             if self.process.poll() is not None:
                 sys.exit(f'{self.binary} did not start, see {self.data}.log')
             try:
                 if Client(self.port).raw('GET', '/healthz')[0] == 200:
-                    return time.monotonic() - began, usage(self.pid).cpu
+                    took = time.monotonic() - began, usage(self.pid).cpu
+                    if not watch:
+                        self.birth.done.set()
+                    return took
             except OSError:
                 time.sleep(0.002)
         sys.exit(f'{self.binary} does not answer')
@@ -286,11 +292,10 @@ class Run:
 
     def watch(self, name, work, count=1, from_start=False):
         """Costs of one of `count`. `from_start` adds what the process did before."""
-        with Watch(self.server.pid) as w:
-            if from_start:
-                w.first = Usage(0, 0, 0)
-            for i in range(count):
-                work(i)
+        w = self.server.birth if from_start else Watch(self.server.pid).__enter__()
+        for i in range(count):
+            work(i)
+        w.__exit__()
         found = {'cpu_ms': w.cpu * 1000 / count, 'peak_mb': w.peak / MB, 'after_mb': w.memory / MB}
         if w.instructions:
             found['minstr'] = w.instructions / 1e6 / count
@@ -436,7 +441,7 @@ class Run:
             self.server.stop()
             if name == 'publish everything':
                 shutil.rmtree(os.path.join(self.server.data, 'public'))
-            self.server.start()
+            self.server.start(watch=True)
             self.watch(name, built, from_start=True)
 
     def editor(self):

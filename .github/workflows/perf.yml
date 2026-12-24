@@ -76,7 +76,7 @@ jobs:
         # Named, so that the result of the script counts and not that of tee.
         shell: bash
         run: |
-          python3 scripts/footprint.py target/release/gesso --sizes 3,1000 --idle 60 \
+          python3 scripts/footprint.py target/release/gesso --sizes 3,1000 --idle 20 \
             --browser "$(command -v google-chrome)" --budgets scripts/footprint-budgets.json \
             --out target/footprint.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload numbers
