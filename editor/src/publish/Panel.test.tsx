@@ -327,3 +327,21 @@ it('says who planned it, what goes online then, and that publishing now ends it'
   await click(host.querySelectorAll<HTMLElement>('.panel-when input[type=radio]')[0]!);
   expect(host.querySelector('.panel-when')!.textContent).toContain('Publishing now ends that plan.');
 });
+
+it('publishes what is there after a step of the review', async () => {
+  const waiting = { ...approval, status: 'in_review', submitted_by: 'Ana', can_submit: false, can_withdraw: true };
+  let now: object = waiting;
+  const real = fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('/approval')) return real(url, init);
+    if (init?.method === 'POST') [now, answer] = [approval, checks([], [], { seen: '1.0.0.0' })];
+    return Response.json(now);
+  });
+  await show(checks([], [], { seen: '1.0.0.9', review: true }));
+  await click(button('Publish without a review'));
+  await click(button('Yes, do that'));
+  await vi.waitFor(() => expect(asked.filter(([to]) => to.endsWith('/checks'))).toHaveLength(1));
+  await vi.waitFor(() => expect(host.querySelector('.panel-foot .g-button--primary')).not.toBeNull());
+  await click(host.querySelector('.panel-foot .g-button--primary')!);
+  expect(publish).toHaveBeenCalledWith(expect.objectContaining({ seen: '1.0.0.0' }), undefined);
+});

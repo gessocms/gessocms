@@ -170,6 +170,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         setFound({ ...found, approval: next });
         void subject.refresh();
         changed?.();
+        // What publishing sends back says where the review stands.
+        again();
       }}
       publish={publisher && open && !stopped ? (headers) => void publish(headers) : undefined}
     />
