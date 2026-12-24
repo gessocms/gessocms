@@ -53,6 +53,10 @@ impl Demo {
     }
 
     fn ask(&self, method: &str, path: &str, cookie: &str, body: &str) -> String {
+        self.send(method, path, cookie, "application/json", body)
+    }
+
+    fn send(&self, method: &str, path: &str, cookie: &str, kind: &str, body: &str) -> String {
         let Ok(mut stream) = TcpStream::connect(&self.addr) else {
             return String::new();
         };
@@ -65,10 +69,7 @@ impl Demo {
             self.addr
         );
         if !body.is_empty() {
-            request += &format!(
-                "Content-Type: application/json\r\nContent-Length: {}\r\n",
-                body.len()
-            );
+            request += &format!("Content-Type: {kind}\r\nContent-Length: {}\r\n", body.len());
         }
         write!(stream, "{request}\r\n{body}").unwrap();
         let mut bytes = Vec::new();
@@ -116,20 +117,45 @@ fn it_connects_to_nobody_even_when_it_is_asked_to() {
     let guest = demo.enter();
     let sites = json(&demo.ask("GET", "/api/editor/sites", &guest, ""));
     let site = sites["sites"][0]["id"].as_str().unwrap();
+    // A feed is refused, and says why.
+    let path = format!("/api/editor/sites/{site}/imports");
     let feed = format!(r#"{{"url":"http://127.0.0.1:{port}/feed.xml"}}"#);
-    let path = format!("/api/editor/sites/{site}/imports/feed");
-    let job = json(&demo.ask("POST", &path, &guest, &feed));
-    let id = job["id"].as_str().unwrap_or_else(|| panic!("{job}"));
+    let refused = json(&demo.ask("POST", &format!("{path}/feed"), &guest, &feed));
+    let why = refused["message"].as_str().unwrap();
+    assert!(why.contains("contacts nobody"), "{refused}");
+
+    // A file comes in without the pictures that are elsewhere.
+    let file = format!(
+        "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"old.xml\"\r\n\r\n\
+         <rss version=\"2.0\"><channel><title>Old</title><link>http://127.0.0.1:{port}/</link>\
+         <item><title>Oak</title><link>http://127.0.0.1:{port}/oak</link>\
+         <description>&lt;p&gt;Hello&lt;/p&gt;&lt;img src=\"http://127.0.0.1:{port}/a.png\"&gt;\
+         </description></item></channel></rss>\r\n--x--\r\n"
+    );
+    let job = json(&demo.send(
+        "POST",
+        &path,
+        &guest,
+        "multipart/form-data; boundary=x",
+        &file,
+    ));
+    let job = format!("/api/editor/imports/{}", job["id"].as_str().unwrap());
     let started = Instant::now();
-    let failed = loop {
-        let job = json(&demo.ask("GET", &format!("/api/editor/imports/{id}"), &guest, ""));
-        if job["state"] == "failed" {
+    let reach = |state: &str| loop {
+        let job = json(&demo.ask("GET", &job, &guest, ""));
+        if job["state"] == state {
             break job;
         }
-        assert!(started.elapsed() < Duration::from_secs(60), "{job}");
-        std::thread::sleep(Duration::from_millis(200));
+        let time = started.elapsed() < Duration::from_secs(60) && job["state"] != "failed";
+        assert!(time, "{job}");
+        std::thread::sleep(Duration::from_millis(100));
     };
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "{failed}");
+    reach("review");
+    json(&demo.ask("POST", &format!("{job}/run"), &guest, "null"));
+    let done = reach("done");
+    let entries = demo.ask("GET", &format!("{job}/entries?step=file"), &guest, "");
+    assert!(entries.contains("contacts nobody"), "{done} {entries}");
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "{done}");
 }
 
 #[test]

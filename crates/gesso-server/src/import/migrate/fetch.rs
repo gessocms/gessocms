@@ -204,7 +204,6 @@ impl From<SsrfError> for FetchError {
     fn from(e: SsrfError) -> Self {
         match e {
             SsrfError::Blocked | SsrfError::Host => Self::Private,
-            SsrfError::Dns if crate::outbound::is_shut() => Self::Shut,
             SsrfError::Dns => Self::Dns,
             SsrfError::Timeout => Self::Timeout,
             SsrfError::Busy => Self::Busy,
@@ -501,6 +500,9 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         let slot = Slot::new(&self.dir, &file.url, self.options.max_file);
         if let Some(stored) = slot.stored() {
             return Ok(stored);
+        }
+        if crate::outbound::is_shut() {
+            return Err(FetchError::Shut);
         }
         let mut url = Url::parse(&file.url).map_err(|_| FetchError::Address)?;
         url.set_fragment(None);
