@@ -114,6 +114,10 @@ pub(crate) struct Appearance {
     /// Head tags the last save left out. In replies only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removed: Vec<RemovedTag>,
+    /// No page is online, so nobody sees any of this. In the reply to a read
+    /// only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    offline: bool,
 }
 
 /// Where the web font's files come from.
@@ -879,10 +883,11 @@ pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
 }
 
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
-    gesso_db::sites::get(&s.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    Ok(Json(load(&s.pool, &id).await?))
+    let mut doc = load_site(&s, &id).await?;
+    let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    let front = crate::home::front_in(&mut conn, &id).await?;
+    doc.offline = front.is_none();
+    Ok(Json(doc))
 }
 impl Appearance {
     /// Normalize a change before it is stored. `trusted` people may also change
@@ -890,6 +895,7 @@ impl Appearance {
     /// tags that were left out.
     fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<Vec<RemovedTag>> {
         self.removed.clear();
+        self.offline = false;
         let removed = apply_head_html(self, previous, trusted)?;
         apply_analytics(self, previous, trusted)?;
         if !self.plugins.is_empty() && !trusted {

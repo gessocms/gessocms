@@ -6,7 +6,7 @@ import '../state';
 import { RequestError } from '../api/request';
 import { NEW } from '../state/standing';
 import { begin } from './begin';
-import { goesAtOnce, sorted, type Checks, type Finding, type NamedDraft } from './checks';
+import { goesAtOnce, isUnseen, sorted, type Checks, type Finding, type NamedDraft } from './checks';
 import { effect, PublishPanel, type PanelProps } from './Panel';
 import type { Done, Subject } from './subject';
 import * as went from './went';
@@ -86,6 +86,15 @@ it('publishes at once, and mentions what visitors saw before', async () => {
   expect(look).toHaveBeenCalledWith(answer);
 });
 
+it('says after a shared part went online whether anybody sees it', () => {
+  const part = (pages: number, everywhere = false) => checks([], [{ ...ada, id: 'front', kind: 'page' }], { shownOn: { pages, everywhere } });
+  expect(isUnseen(checks())).toBe(false);
+  expect(isUnseen(part(0))).toBe(true);
+  expect(isUnseen(part(0), new Set(['front']))).toBe(false);
+  expect(isUnseen(part(2))).toBe(false);
+  expect(isUnseen(part(0, true))).toBe(false);
+});
+
 it('says in one sentence what will happen', () => {
   expect(effect({}, checks())).toBe('Visitors will find it at /blog/soup/.');
   expect(effect({}, checks([], [], { url: 'https://anas.pt/blog/soup/', standing: LIVE }))).toBe('Visitors will see the new version at anas.pt/blog/soup/.');
@@ -111,7 +120,13 @@ it('publishes the drafts that stay chosen, and the place in the menu', async () 
   expect(menu.checked).toBe(false);
   await click(menu);
   await click(host.querySelectorAll<HTMLElement>('.named-drafts input')[1]!);
+  const tell = vi.spyOn(went, 'tell');
+  // The canvas reads the menu again.
+  const heard = vi.fn();
+  addEventListener('gesso:went', heard, { once: true });
   await click(button('Publish'));
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: true });
+  expect(heard).toHaveBeenCalled();
   expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [{ id: 'ada', seen: 'ada1' }], menu: true }, undefined);
   expect(close).toHaveBeenCalled();
 });

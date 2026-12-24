@@ -56,10 +56,12 @@ function useTrial(siteId: string, draft: Data, page: string | undefined, may: bo
 }
 
 /** The colours, font, sizes and styles of the whole site, beside a page that shows them. */
-export function Look({ siteId, draft, dirty, current, may, designer, change, errors, children }: {
+export function Look({ siteId, draft, dirty, offline, current, may, designer, change, errors, children }: {
   siteId: string;
   draft: Data;
   dirty: boolean;
+  /** Nobody sees the site yet. */
+  offline: boolean;
   /** The site has a header drawn from the theme. */
   current: boolean;
   /** This person may change it now. */
@@ -119,7 +121,7 @@ export function Look({ siteId, draft, dirty, current, may, designer, change, err
           </TabList>
           {tried.problem && <p class="look-problem" role="alert">{tried.problem}</p>}
         </div>
-        <LookPreview page={page} choose={choose} canvas={tried.canvas} tries={designer} changed={dirty} />
+        <LookPreview page={page} choose={choose} canvas={tried.canvas} tries={designer} changed={dirty} offline={offline} />
       </div>
     </section>
   );

@@ -68,6 +68,7 @@
   "LookPreview.preview": "Preview",
   "LookPreview.preview_of": "Preview of {name}",
   "LookPreview.this_is_how_it_looks": "This is how it looks when you publish. Visitors still see the old look.",
+  "LookPreview.visitors_see_it_once_your": "Visitors see it once your site is online.",
   "LookPreview.visitors_see_this_look_now": "Visitors see this look now.",
   "StyleEditor.background": "Background",
   "StyleEditor.border": "Border",

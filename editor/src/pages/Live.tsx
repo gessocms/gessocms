@@ -127,10 +127,10 @@ export function Live() {
         : went.what === 'planned' ? t('publish.said.planned', { when: plannedText(went.at!, true) })
         : went.what === 'back' ? t('publish.said.isBack')
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
-        : t('publish.said.published');
+        : went.menu ? t('publish.said.inMenu') : t('publish.said.published');
   const line = said ? said.line : !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
-    : went.what === 'online' && went.subject.part ? t('publish.said.part')
+    : went.what === 'online' && went.subject.part ? went.unseen ? t('publish.said.partUnseen') : t('publish.said.part')
     : went.what === 'back' ? [
       went.plan?.again && t('publish.said.again', { when: plannedText(went.plan.publishAt, true) }),
       went.plan && !went.plan.again && t('publish.said.planOver', { when: plannedText(went.plan.publishAt, true) }),

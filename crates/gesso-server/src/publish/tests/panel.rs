@@ -481,6 +481,35 @@ async fn a_page_offers_the_changed_parts_on_it() {
     assert_eq!(desk.checks(&desk.ana).await["drafts"], json!([]));
 }
 
+/// Visitors meet a new part only once a page with it is online. Both can go out
+/// in one step, and nothing goes out unasked.
+#[tokio::test]
+async fn a_part_offers_the_pages_that_wait_for_it() {
+    let desk = Desk::new().await;
+    let hours = Hours::on(&desk).await;
+    let path = format!("/pages/{}", hours.part);
+    let look = || async { desk.ana.get(&format!("{path}/checks")).await.json() };
+    hours.say(&desk.ana, "Open from 9").await;
+    let checks = look().await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(
+        (&offer["id"], &offer["public"], &offer["suggested"]),
+        (&json!(desk.page), &json!(true), &json!(false)),
+        "{checks}"
+    );
+    assert_eq!(checks["shownOn"]["pages"], 0);
+    assert_eq!(checks["atOnce"], false, "it would tell nobody: {checks}");
+    let along = json!({ "id": desk.page, "seen": offer["seen"] });
+    let both = json!({ "seen": checks["seen"], "with": [along] });
+    desk.ana
+        .post(&format!("{path}/publish"), both)
+        .await
+        .expect(200);
+    let checks = look().await;
+    assert_eq!(checks["drafts"], json!([]));
+    assert_eq!(checks["shownOn"]["pages"], 1);
+}
+
 /// A shared part that is public and stands on the page of the desk.
 struct Hours {
     part: String,

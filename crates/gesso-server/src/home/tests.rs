@@ -50,6 +50,13 @@ async fn a_review_waits_for_those_who_decide_and_its_answer_for_the_writer() {
     assert_eq!(desk["waiting"][0]["note"], "Is it right?");
     assert_eq!(desk["waiting"][0]["by"], "will");
     assert_eq!(desk["url"], Value::Null);
+    // The look says so too: nobody sees the menu that is published now.
+    let look = || async { owner.get("/sites/s/appearance").await.expect(200).json() };
+    let doc = look().await;
+    assert_eq!(doc["offline"], true, "{doc}");
+    let path = "/sites/s/appearance";
+    let saved = owner.put(path, doc).await.expect(200).json();
+    assert_eq!(saved["offline"], Value::Null, "it is not stored: {saved}");
 
     review(&owner, &page, "request_changes", "The roses cost more.").await;
     assert_eq!(waiting(&owner).await, [""; 0]);

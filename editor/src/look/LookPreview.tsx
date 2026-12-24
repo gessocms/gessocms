@@ -10,7 +10,7 @@ import { listPages, mainPage } from './shown';
 import { t } from '../words';
 
 /** A page of the site in the look that is being made, before visitors get it. */
-export function LookPreview({ page, choose, canvas, tries, changed }: {
+export function LookPreview({ page, choose, canvas, tries, changed, offline }: {
   page: string | undefined;
   choose: (page: string) => void;
   /** What surrounds the page in the draft. Absent until the server has worked it out. */
@@ -18,6 +18,7 @@ export function LookPreview({ page, choose, canvas, tries, changed }: {
   /** Whether to wait for it. Who may not change the look sees the page as it is. */
   tries: boolean;
   changed: boolean;
+  offline: boolean;
 }) {
   const [phone, setPhone] = useState(() => innerWidth < 640);
   const pages = useLoaded(listPages, []);
@@ -46,7 +47,7 @@ export function LookPreview({ page, choose, canvas, tries, changed }: {
             <PagePreview key={page} pageId={page} root={tree.value} around={tries ? canvas : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />
           </div>
         ) : <Skeleton label={t('look.LookPreview.loading_the_preview')} lines={8} />}
-      <small>{changed ? t('look.LookPreview.this_is_how_it_looks') : t('look.LookPreview.visitors_see_this_look_now')}</small>
+      <small>{offline ? t('look.LookPreview.visitors_see_it_once_your') : changed ? t('look.LookPreview.this_is_how_it_looks') : t('look.LookPreview.visitors_see_this_look_now')}</small>
     </aside>
   );
 }

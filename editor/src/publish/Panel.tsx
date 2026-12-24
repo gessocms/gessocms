@@ -9,7 +9,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
-import { along, checksOf, chosenAtFirst, isMoved, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { along, checksOf, chosenAtFirst, isMoved, isUnseen, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
@@ -112,7 +112,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     if (at) tell({ what: 'planned', subject, at });
     // A list that nothing leads to is found by nobody.
     const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
-    if (!at) tell({ what: 'online', subject, done, list: list?.title });
+    if (!at) tell({ what: 'online', subject, done, list: list?.title, menu, unseen: isUnseen(found!.checks, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {

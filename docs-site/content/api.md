@@ -207,7 +207,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `blog`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/templates/{id}/preview` | — | HTML of the starter's home page. Query `name`: the site name to show. Only the editor can frame it. |
-| `GET` | `/sites/{id}/appearance` | — | appearance document |
+| `GET` | `/sites/{id}/appearance` | — | appearance document. `offline: true` while no page of the site is online; it is not stored |
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. `removed`: head tags left out, each `{ "tag", "reason" }`. `own`, as in `/design`, stores names and styles together with the rest; without it they stay as they are. `design` is only read. |
 | `GET` | `/sites/{id}/appearance/overrides` | — | `{ "pages": [{ "id", "title", "slug", "font", "colors" }], "home"? }`: pages with a font or colors of their own that hide the theme. `home` is a theme with the look of the home page. |
 | `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after keeping a copy of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |

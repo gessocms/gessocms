@@ -276,6 +276,18 @@ async fn messages(
     Ok(Messages { forms, unread })
 }
 
+/// The page that visitors of the site meet first. `None` while none is online.
+pub(crate) async fn front_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Option<String>, DbError> {
+    let front = sqlx::query_scalar(
+        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
+           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
+    );
+    Ok(front.bind(site).fetch_optional(conn).await?)
+}
+
 async fn desk(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -285,14 +297,7 @@ async fn desk(
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let waiting = waiting(&mut tx, &site, &user).await?;
     let messages = messages(&mut tx, &site, &user).await?;
-    let front: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
-           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
-    )
-    .bind(&site)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+    let front = front_in(&mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
     let url = match front {
         Some(id) => crate::publish::live_link(&state, &Target::page(&id)).await?,

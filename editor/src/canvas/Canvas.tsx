@@ -463,6 +463,7 @@ export function Canvas() {
 
     window.addEventListener('message', onMsg);
     document.addEventListener('visibilitychange', onShow);
+    addEventListener('gesso:went', onShow);
     openFrame(iframe);
     const unsub = store.subscribe(send);
     changed = send;
@@ -470,6 +471,7 @@ export function Canvas() {
       removeEventListener('hashchange', mode);
       window.removeEventListener('message', onMsg);
       document.removeEventListener('visibilitychange', onShow);
+      removeEventListener('gesso:went', onShow);
       request.abort();
       clearTimeout(held);
       clearTimeout(refresh);
