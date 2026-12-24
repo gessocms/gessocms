@@ -585,7 +585,11 @@ impl Room {
                 ends.push(at);
                 if self.dice.coin() {
                     let with = look.offers.iter().map(|(of, seen, state)| {
-                        online.push((*of, state.draft.clone()));
+                        // Where somebody was faster, what is online stays.
+                        let now = &before[*of];
+                        let settled = now.live.as_ref() == Some(&now.draft);
+                        let goes = if settled { now } else { state };
+                        online.push((*of, goes.draft.clone()));
                         ends.push(*of);
                         json!({ "id": self.things[*of].id, "seen": seen })
                     });
