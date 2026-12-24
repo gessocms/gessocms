@@ -2,7 +2,7 @@
 //! provider, several uploads at a time, and errors a site owner understands.
 
 use super::http::{self, HostPolicy, HttpError};
-use crate::ai::egress::{Dial, EgressError, HttpReply, Resolve, SystemResolver};
+use crate::ai::egress::{Dial, EgressError, Feature, HttpReply, Resolve, ResolverFor};
 use crate::publish::archive::{SiteFile, Snapshot};
 use crate::webhooks::ssrf::SsrfError;
 use serde_json::Value;
@@ -101,7 +101,7 @@ pub(super) struct Request<'a> {
     pub body: &'a [u8],
 }
 
-pub(super) struct Client<R = SystemResolver, D = http::DeployDial> {
+pub(super) struct Client<R = ResolverFor, D = http::DeployDial> {
     resolver: R,
     pub dial: D,
     pub allow_loopback: bool,
@@ -141,7 +141,7 @@ impl<R, D> Client<R, D> {
 impl Client {
     pub(super) fn new(allow_loopback: bool) -> Self {
         Self::with(
-            SystemResolver,
+            ResolverFor::feature(Feature::Deploys),
             http::DeployDial,
             allow_loopback,
             Duration::from_secs(1),

@@ -6,7 +6,7 @@
 //! consent page, through the guard that keeps requests off private networks.
 
 use super::words::consent as say;
-use crate::ai::egress::{EgressError, LiveDial, SystemResolver};
+use crate::ai::egress::{EgressError, Feature, LiveDial, ResolverFor};
 use crate::deploy::http::{send_with, HostPolicy, HttpError};
 use crate::http::{is_loopback_host, AppState};
 use serde::Deserialize;
@@ -28,6 +28,10 @@ const KEEP_FAILED: Duration = Duration::from_secs(10);
 /// for a place. They cost a socket each, and each person has one at most.
 const PLACES: usize = 8;
 const WAIT: Duration = Duration::from_secs(2);
+/// Requests one person can start in this time. Each goes to a host of their
+/// choice, also when the next one replaces it a moment later.
+const STARTS: usize = 10;
+const STARTS_IN: Duration = Duration::from_secs(10);
 const MAX_ID: usize = 500;
 const MAX_REDIRECTS: usize = 50;
 pub(super) const MAX_NAME: usize = 60;
@@ -50,6 +54,8 @@ pub(super) struct Clients {
     /// Who is waiting for a document. A new request replaces the one before:
     /// dropping its sender ends it.
     waiting: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    /// When people started requests, for as long as that counts.
+    started: Mutex<HashMap<String, Vec<Instant>>>,
 }
 
 impl Default for Clients {
@@ -59,6 +65,7 @@ impl Default for Clients {
             failed: Mutex::default(),
             places: Semaphore::new(PLACES),
             waiting: Mutex::default(),
+            started: Mutex::default(),
         }
     }
 }
@@ -98,6 +105,9 @@ impl Clients {
         if let Some(known) = self.find(id) {
             return known;
         }
+        if !self.may_start(person) {
+            return Err(say::MANY.to_owned());
+        }
         let (own, replaced) = oneshot::channel();
         open(&self.waiting).insert(person.to_owned(), own);
         let mut waiting = Waiting {
@@ -108,11 +118,31 @@ impl Clients {
         let host = url.host_str().unwrap_or_default();
         tokio::select! {
             _ = &mut waiting.replaced => Err(say::REPLACED.to_owned()),
-            found = self.fetch(id, host, loopback) => found,
+            found = self.fetch(person, id, host, loopback) => found,
         }
     }
 
-    async fn fetch(&self, id: &str, host: &str, loopback: bool) -> Result<Arc<Client>, String> {
+    fn may_start(&self, person: &str) -> bool {
+        let mut started = open(&self.started);
+        started.retain(|_, times| {
+            times.retain(|at| at.elapsed() < STARTS_IN);
+            !times.is_empty()
+        });
+        let times = started.entry(person.to_owned()).or_default();
+        let may = times.len() < STARTS;
+        if may {
+            times.push(Instant::now());
+        }
+        may
+    }
+
+    async fn fetch(
+        &self,
+        person: &str,
+        id: &str,
+        host: &str,
+        loopback: bool,
+    ) -> Result<Arc<Client>, String> {
         let _place = match tokio::time::timeout(WAIT, self.places.acquire()).await {
             Ok(Ok(place)) => place,
             _ => return Err(say::MANY.to_owned()),
@@ -120,6 +150,7 @@ impl Clients {
         if let Some(known) = self.find(id) {
             return known;
         }
+        let resolver = ResolverFor::person(Feature::Apps, person);
         let asked = send_with(
             id,
             "GET",
@@ -127,7 +158,7 @@ impl Clients {
             b"",
             HostPolicy::Open,
             loopback,
-            &SystemResolver,
+            &resolver,
             &LiveDial,
         );
         let found = match tokio::time::timeout(TIMEOUT, asked).await {

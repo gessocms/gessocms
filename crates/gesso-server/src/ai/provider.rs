@@ -6,7 +6,7 @@
 //! as the only option.
 
 use super::egress::{
-    post_json, EgressError, LiveDial, Policy, SystemResolver, TestBase, MAX_RESPONSE,
+    post_json, EgressError, Feature, LiveDial, Policy, ResolverFor, TestBase, MAX_RESPONSE,
 };
 use serde_json::Value;
 use url::Url;
@@ -353,6 +353,8 @@ impl ProviderError {
 }
 
 pub struct Call<'a> {
+    /// Whose key it is.
+    pub person: &'a str,
     pub provider: Provider,
     pub key: &'a str,
     pub model: &'a str,
@@ -403,7 +405,7 @@ pub async fn complete(call: Call<'_>) -> Result<String, ProviderError> {
         &header_refs,
         &bytes,
         &policy,
-        &SystemResolver,
+        &ResolverFor::person(Feature::Ai, call.person),
         &LiveDial,
     )
     .await
@@ -598,6 +600,7 @@ mod tests {
         });
         let base = parse_test_base(&format!("http://127.0.0.1:{port}")).unwrap();
         let text = complete(Call {
+            person: "ed",
             provider: Provider::OpenAi,
             key: "gesso-test-key-1234",
             model: "gpt-6.1-terra",

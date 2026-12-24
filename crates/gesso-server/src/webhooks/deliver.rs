@@ -5,7 +5,7 @@ use super::address;
 use super::crypto::{self, Sealed};
 use super::ssrf::{self, SsrfError};
 use super::Event;
-use crate::ai::egress::{Dial, LiveDial, Resolve, SystemResolver};
+use crate::ai::egress::{Dial, Feature, LiveDial, Resolve, ResolverFor};
 use crate::config::Secret;
 use crate::http::AppState;
 use crate::secretbox::Purpose;
@@ -230,7 +230,7 @@ impl Sender {
         let secret = self.open_secret(hook)?;
         let url = ssrf::parse_url(&self.address(hook)?, self.allow_loopback)?;
         let request = Signed::new(&secret, delivery, body, gesso_db::now_ms() / 1000);
-        let resolver = &SystemResolver;
+        let resolver = &ResolverFor::feature(Feature::Webhooks);
         post_once_with(&url, &request, self.allow_loopback, resolver, &LiveDial).await
     }
 

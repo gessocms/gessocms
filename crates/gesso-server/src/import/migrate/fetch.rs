@@ -10,7 +10,7 @@
 use super::bundle::{ImportBundle, MediaSource};
 use super::plan::ImportPlan;
 use super::Limits;
-use crate::ai::egress::{Dest, Resolve, SystemResolver};
+use crate::ai::egress::{Dest, Feature, Resolve, ResolverFor};
 use crate::import::zip::Index;
 use crate::media::sniff::{family, Family, Group, SNIFF_LEN};
 use crate::webhooks::ssrf::{self, SsrfError};
@@ -248,7 +248,8 @@ pub async fn fetch(
     options: FetchOptions,
     on_progress: Arc<OnProgress>,
 ) -> io::Result<Vec<FileResult>> {
-    fetch_with(files, dir, options, on_progress, SystemResolver).await
+    let resolver = ResolverFor::feature(Feature::Imports);
+    fetch_with(files, dir, options, on_progress, resolver).await
 }
 
 /// Download one document from any public host, following it where it moved to.
@@ -277,7 +278,7 @@ pub async fn fetch_document(
         dir,
         options,
         Arc::new(|_| {}),
-        SystemResolver,
+        ResolverFor::feature(Feature::Imports),
         true,
     );
     run.file(&run.files[0], &mut None).await.map(|s| s.path)

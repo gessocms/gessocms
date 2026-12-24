@@ -9,6 +9,8 @@
 //! It is accepted only as a loopback `http(s)` origin, and while it is set the
 //! provider client talks to that origin alone.
 
+use super::names;
+pub use super::names::Feature;
 #[cfg(test)]
 use std::collections::HashMap;
 use std::future::Future;
@@ -190,25 +192,39 @@ pub trait Dial {
     ) -> impl Future<Output = Result<HttpReply, EgressError>> + Send;
 }
 
+/// The resolver of this computer, in the places everything else shares. Take
+/// [`ResolverFor`] where people choose the host. See [`super::names`].
 pub struct SystemResolver;
 
 impl Resolve for SystemResolver {
-    async fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, EgressError> {
-        let looked = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::lookup_host((host, port)))
-            .await
-            .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Dns)?;
-        let mut ips = Vec::new();
-        for addr in looked {
-            let ip = addr.ip().to_canonical();
-            if !ips.contains(&ip) {
-                ips.push(ip);
-            }
+    async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
+        names::lookup(Feature::Other, "", host).await
+    }
+}
+
+/// The same resolver, in the places of one feature.
+pub struct ResolverFor {
+    feature: Feature,
+    person: String,
+}
+
+impl ResolverFor {
+    pub fn feature(feature: Feature) -> Self {
+        Self::person(feature, "")
+    }
+
+    /// For a host that this person chose. They cannot take every place.
+    pub fn person(feature: Feature, person: &str) -> Self {
+        Self {
+            feature,
+            person: person.to_owned(),
         }
-        if ips.is_empty() {
-            return Err(EgressError::Dns);
-        }
-        Ok(ips)
+    }
+}
+
+impl Resolve for ResolverFor {
+    async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
+        names::lookup(self.feature, &self.person, host).await
     }
 }
 

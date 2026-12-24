@@ -642,7 +642,10 @@ async fn nobody_can_keep_others_from_the_consent_page() {
         .iter()
         .filter(|(_, why)| why.contains("another"))
         .count();
-    assert_eq!(replaced, 23, "{flood:?}");
+    assert_eq!(replaced, 9, "{flood:?}");
+    // Each goes to a host the person chose, so there are only a few.
+    let refused = flood.iter().filter(|(_, why)| why.contains("many apps"));
+    assert_eq!(refused.count(), 14, "{flood:?}");
     assert!(
         began.elapsed() < Duration::from_secs(8),
         "{:?}",
@@ -657,6 +660,36 @@ async fn nobody_can_keep_others_from_the_consent_page() {
     let (status, why) = ask(&ed, &ids[last.unwrap()]).await;
     assert!(status == 422 && why.contains("did not answer"), "{why}");
     assert!(began.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn replaced_requests_do_not_pile_up_lookups() {
+    use crate::ai::names::waits;
+    use std::time::{Duration, Instant};
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let vi = app.person("Vi", "viewer").await;
+    let ed = app.person("Ed", "editor").await;
+    let ask = async |person: &Person, id: &str| {
+        let body = json!({ "query": request(id, &[]) });
+        person.post("/connect/request", body).await.status.as_u16()
+    };
+    // Each has a host of its own, and the name servers do not answer.
+    let ids: Vec<String> = (0..30)
+        .map(|n| format!("https://{n}.connect.waits.test/app.json"))
+        .collect();
+    let flood = at_once(ids.iter().map(|id| ask(&vi, id)));
+    let healthy = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let began = Instant::now();
+        (ask(&ed, &docs.id).await, began.elapsed())
+    };
+    let (flood, (status, waited)) = tokio::join!(flood, healthy);
+    assert!(flood.iter().all(|status| *status == 422), "{flood:?}");
+    assert_eq!(status, 200);
+    assert!(waited < Duration::from_secs(1), "{waited:?}");
+    // The names of a person who gave up still have the threads they took.
+    assert!((1..=2).contains(&waits::most("connect")));
 }
 
 #[tokio::test]

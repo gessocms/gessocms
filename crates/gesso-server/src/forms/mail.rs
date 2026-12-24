@@ -2,7 +2,7 @@
 
 use super::fields::Field;
 use super::settings::{Secrets, Settings};
-use crate::ai::egress::{self, is_blocked_ip, LiveDial, Policy, SystemResolver};
+use crate::ai::egress::{self, is_blocked_ip, Feature, LiveDial, Policy, Resolve, ResolverFor};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -156,7 +156,7 @@ async fn send_resend(
         &[("Authorization", auth.as_str())],
         &body,
         &Policy::Allowlist(RESEND_HOSTS),
-        &SystemResolver,
+        &ResolverFor::feature(Feature::Mail),
         &LiveDial,
     )
     .await
@@ -173,12 +173,10 @@ async fn send_smtp(
     if host.is_empty() || host.contains(['/', ' ', '\r', '\n']) || port == 0 {
         return Err(MailError::Config);
     }
-    let looked = tokio::time::timeout(SMTP_TIMEOUT, tokio::net::lookup_host((host, port)))
-        .await
-        .map_err(|_| MailError::Network)?
-        .map_err(|_| MailError::Network)?;
+    let looked = ResolverFor::feature(Feature::Mail).lookup(host, port).await;
     let addr = looked
-        .map(|addr| addr.ip().to_canonical())
+        .map_err(|_| MailError::Network)?
+        .into_iter()
         .find(|ip| !is_blocked_ip(*ip))
         .ok_or(MailError::Blocked)?;
     let stream = tokio::time::timeout(
