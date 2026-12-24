@@ -5,6 +5,10 @@
       "means": "A day in the calendar with how much goes live on it."
     },
     {
+      "label": "AI",
+      "means": "Ask for suggestions."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -25,6 +29,10 @@
       "means": "Make one more look for buttons."
     },
     {
+      "label": "Add a question",
+      "means": "Puts one more thing to answer into a form."
+    },
+    {
       "label": "Add a section",
       "means": "Opens the ready-made sections"
     },
@@ -35,6 +43,10 @@
     {
       "label": "Add another",
       "means": "One more like the ones that are there."
+    },
+    {
+      "label": "Add it",
+      "means": "Adds what was just described."
     },
     {
       "label": "Add something here",
@@ -53,12 +65,12 @@
       "means": "A ready-made section: where the place is"
     },
     {
-      "label": "AI",
-      "means": "Ask for suggestions."
-    },
-    {
       "label": "All",
       "means": "Everything, without a filter."
+    },
+    {
+      "label": "All activity",
+      "means": "Leads to everything that was done on the site."
     },
     {
       "label": "All drafts",
@@ -67,10 +79,6 @@
     {
       "label": "Also publish",
       "means": "Other drafts that go live together with this one."
-    },
-    {
-      "label": "Analytics",
-      "means": "What visitors looked at, and what was published."
     },
     {
       "label": "Approve",
@@ -141,16 +149,16 @@
       "means": "Live, with a draft that is newer."
     },
     {
-      "label": "changes since it was published",
-      "means": "Opens what is new in the draft."
-    },
-    {
       "label": "Checking",
       "means": "The page is looked at before it goes live."
     },
     {
       "label": "Choose a name for",
       "means": "Open the names of the site that fit this field."
+    },
+    {
+      "label": "Choose a page",
+      "means": "The button that waits until a page is chosen."
     },
     {
       "label": "Choose a picture",
@@ -165,8 +173,8 @@
       "means": "Close this window."
     },
     {
-      "label": "Colours",
-      "means": "The colours of the site, by name."
+      "label": "Colours and font",
+      "means": "The part of the design with the colours and the typeface of the site."
     },
     {
       "label": "Colours and fonts",
@@ -217,6 +225,14 @@
       "means": "Puts the address where people sign in on the clipboard"
     },
     {
+      "label": "Count visits",
+      "means": "Begins the counting."
+    },
+    {
+      "label": "Count with another service",
+      "means": "Opens the services that count visitors elsewhere."
+    },
+    {
       "label": "Decline",
       "means": "Do not agree to a change. Nothing happens."
     },
@@ -225,8 +241,16 @@
       "means": "Remove it. The question that follows says whether it can come back."
     },
     {
+      "label": "Delete all messages",
+      "means": "Deletes what was sent with one form, for good."
+    },
+    {
       "label": "Delete forever",
       "means": "Remove it for good."
+    },
+    {
+      "label": "Delete messages?",
+      "means": "The question before messages are deleted."
     },
     {
       "label": "Describe the picture",
@@ -265,6 +289,10 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
+      "label": "Every day as a number",
+      "means": "Opens the table with the counts of each day."
+    },
+    {
       "label": "Fold-out text",
       "means": "A line that opens to show more, such as a question."
     },
@@ -275,6 +303,10 @@
     {
       "label": "Formatted text",
       "means": "Text with headings, lists, links and tables."
+    },
+    {
+      "label": "Forms",
+      "means": "The heading over the forms of the site."
     },
     {
       "label": "Gallery",
@@ -321,6 +353,10 @@
       "means": "The first screen: what waits, what is drafted and what goes live next."
     },
     {
+      "label": "How visits are counted",
+      "means": "The settings of the counting."
+    },
+    {
       "label": "Icon",
       "means": "A small drawing, such as a telephone."
     },
@@ -337,16 +373,16 @@
       "means": "Texts of the site that have what was searched for."
     },
     {
+      "label": "Keep UTC",
+      "means": "Do not use the time zone of this browser."
+    },
+    {
       "label": "Keep the text as it is now",
       "means": "Your text stays and the suggestion goes."
     },
     {
       "label": "Keep this version",
       "means": "Give what is there now a name in the history."
-    },
-    {
-      "label": "Keep UTC",
-      "means": "Do not use the time zone of this browser."
     },
     {
       "label": "Kept by hand",
@@ -371,10 +407,6 @@
     {
       "label": "Leave my changes and reload",
       "means": "Drop what was typed here and show what is stored."
-    },
-    {
-      "label": "line through",
-      "means": "A line through the words."
     },
     {
       "label": "List",
@@ -407,6 +439,10 @@
     {
       "label": "Map or video",
       "means": "Something from another site, shown in the page."
+    },
+    {
+      "label": "Mark all as read",
+      "means": "Takes the mark of a new message from all of them."
     },
     {
       "label": "Media",
@@ -485,8 +521,8 @@
       "means": "Where a page was before; visitors are sent on from there."
     },
     {
-      "label": "older problems on this page",
-      "means": "Problems that were there before this change."
+      "label": "Older messages",
+      "means": "Shows the next ones further down."
     },
     {
       "label": "On this page",
@@ -499,6 +535,10 @@
     {
       "label": "Open Google and sharing",
       "means": "Go to the place where a finding is solved."
+    },
+    {
+      "label": "Open form",
+      "means": "Opens the page on which visitors fill in the form."
     },
     {
       "label": "Open the page that visitors see",
@@ -609,6 +649,10 @@
       "means": "The old version is on its way back online."
     },
     {
+      "label": "Question",
+      "means": "One thing that a form asks."
+    },
+    {
       "label": "Questions",
       "means": "A ready-made section: questions with answers"
     },
@@ -673,6 +717,10 @@
       "means": "Ask somebody else to look at it before it goes live."
     },
     {
+      "label": "Setting up your site",
+      "means": "The questions that a new site still has."
+    },
+    {
       "label": "Settings",
       "means": "What holds for the whole site: name, address, mail, backups."
     },
@@ -729,8 +777,16 @@
       "means": "Icons that lead to pages on other sites."
     },
     {
+      "label": "Speed",
+      "means": "The tab with how fast the pages open."
+    },
+    {
       "label": "Statistics",
       "means": "How often visitors look at the site, and what was published."
+    },
+    {
+      "label": "Stop counting and delete the numbers",
+      "means": "Ends the counting and removes what was counted."
     },
     {
       "label": "Take all off the schedule",
@@ -767,6 +823,10 @@
     {
       "label": "Three colours to choose",
       "means": "The title above the colours that the others follow."
+    },
+    {
+      "label": "Tools",
+      "means": "The add-ons that give the site something it could not do before."
     },
     {
       "label": "Trash",
@@ -815,6 +875,10 @@
     {
       "label": "Video",
       "means": "A film from the library."
+    },
+    {
+      "label": "Visitors",
+      "means": "The tab with how many people came."
     },
     {
       "label": "Waiting for review",
@@ -873,6 +937,10 @@
       "means": "Imported dates name a day and no time, so they stay that day in the time zone of the site."
     },
     {
+      "label": "YouTube or Vimeo",
+      "means": "A film that plays from there."
+    },
+    {
       "label": "Your drafts",
       "means": "What this person edited and did not publish."
     },
@@ -885,8 +953,20 @@
       "means": "Visitors can see the site from now on."
     },
     {
-      "label": "YouTube or Vimeo",
-      "means": "A film that plays from there."
+      "label": "Your work",
+      "means": "The tab with how much was published and when."
+    },
+    {
+      "label": "changes since it was published",
+      "means": "Opens what is new in the draft."
+    },
+    {
+      "label": "line through",
+      "means": "A line through the words."
+    },
+    {
+      "label": "older problems on this page",
+      "means": "Problems that were there before this change."
     }
   ],
   "retired": [
@@ -978,32 +1058,24 @@
   "old": [
     "All collections",
     "Chosen item",
-    "Collection kits",
     "Collections",
     "Create a collection",
     "Create collection",
     "Delete this version",
     "Duplicate without items",
     "Edit items",
-    "Install kit",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
     "Name the collection",
     "New collection",
     "Only items where",
-    "Plugins",
     "Reset theme",
     "Restore",
     "Restore it",
     "Restore this version",
-    "SEO",
-    "Set up kit",
-    "This item is not here any more",
     "URL slug",
     "Use the theme on",
-    "Values of one item",
-    "View submissions",
-    "submissions"
+    "Values of one item"
   ],
   "undescribed": [
     "(no longer a choice)",
@@ -1033,7 +1105,6 @@
     "Addresses in use",
     "All comments",
     "All pages",
-    "Analytics services",
     "Another entry",
     "Another kind",
     "Anthropic",
@@ -1083,14 +1154,8 @@
     "Clear formatting",
     "Clear the date",
     "Clear the search and filters",
-    "Close account",
-    "Close comments",
-    "Close details",
-    "Close dialog",
     "Close find",
     "Close form",
-    "Close media library",
-    "Close new page",
     "Code block",
     "Collapse",
     "Color",
@@ -1111,7 +1176,6 @@
     "Copy recovery key",
     "Copy secret",
     "Copy the address",
-    "Core Web Vitals",
     "Create",
     "Create & Download Backup",
     "Create account",
@@ -1131,16 +1195,12 @@
     "Date and time",
     "Decided",
     "Delete ?",
-    "Delete all",
     "Delete and",
     "Delete anyway",
     "Delete field",
     "Delete forever?",
     "Delete form",
-    "Delete form and responses",
     "Delete it with the values of",
-    "Delete responses",
-    "Delete selected",
     "Delete the field",
     "Delete the view",
     "Deleting",
@@ -1157,7 +1217,6 @@
     "Desktop",
     "Devices",
     "Disable",
-    "Disable and delete data",
     "Disable password sign-in",
     "Discard mine",
     "Discard my edits",
@@ -1168,7 +1227,6 @@
     "Disconnect and keep the text",
     "Disconnect and keep what it shows now",
     "Discover",
-    "Dismiss",
     "Dismiss message",
     "Drafts",
     "Dropdown",
@@ -1184,13 +1242,11 @@
     "Email notifications",
     "Empty",
     "Enable",
-    "Enable measurements",
     "Endpoint",
     "Everything is here",
     "Expand",
     "Favicon",
     "Fetch files from",
-    "Field",
     "Fields",
     "Fields of a row",
     "File",
@@ -1240,7 +1296,6 @@
     "I’ve saved my key",
     "Join this site",
     "Keep",
-    "Keep form",
     "Keep it",
     "Keep it in the trash",
     "Keep mine",
@@ -1271,7 +1326,6 @@
     "Make something new",
     "Make this change now",
     "Mark as read",
-    "Measurement settings",
     "Medium",
     "Members",
     "Menu",
@@ -1345,16 +1399,13 @@
     "Publish all",
     "Publish it",
     "Publishing",
-    "Publishing analytics",
     "Quote",
     "Read the feed",
     "Real",
     "Recent backups",
     "Recheck page",
-    "Refresh",
     "Region",
     "Remove block",
-    "Remove field",
     "Remove filter",
     "Remove filter:",
     "Remove from this list",
@@ -1363,7 +1414,6 @@
     "Remove service",
     "Remove sorting",
     "Remove the captions",
-    "Remove this filter",
     "Remove this order",
     "Removed",
     "Rename or change address",
@@ -1410,7 +1460,6 @@
     "Search and social",
     "Search this site",
     "Secret key",
-    "Security",
     "Send",
     "Send a test to me",
     "Send again",
@@ -1499,7 +1548,6 @@
     "Verify an archive",
     "Verify with passkey and save",
     "View",
-    "View daily counts",
     "Viewer",
     "Views by page",
     "Waiting for your passkey",
@@ -1534,7 +1582,6 @@
     "import your content",
     "it",
     "one line",
-    "settings",
     "shows . Change"
   ]
 }

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useId, useRef } from 'preact/hooks';
+import { useRowInSight } from './Screen';
 import './kit.css';
 
 /** A control with its name, a word of help, and what is wrong with it. `children` gets what connects them. */
@@ -36,6 +37,7 @@ export function TabList<T extends string>({ label, tabs, open, onOpen, children 
 }) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
+  useRowInSight(list, open);
   return (
     <div class="g-tabs">
       <div ref={list} role="tablist" aria-label={label} onKeyDown={(event) => {
@@ -71,9 +73,15 @@ export function Empty({ title, children, action }: { title: string; children?: C
 }
 
 /** Lines in the place of what is still loading. `label` is what a screen reader says. */
-export function Skeleton({ label, lines = 3 }: { label: string; lines?: number }) {
+export function Skeleton({ label, lines, rows }: {
+  label: string;
+  lines?: number;
+  /** Shaped like the rows of a list. */
+  rows?: boolean;
+}) {
+  lines ??= rows ? 6 : 3;
   return (
-    <div class="g-skeleton" role="status">
+    <div class={rows ? 'g-skeleton g-skeleton--rows' : 'g-skeleton'} role="status">
       <span class="sr-only">{label}</span>
       {Array.from({ length: lines }, (_, line) => <i key={line} aria-hidden="true" />)}
     </div>

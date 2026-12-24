@@ -1,4 +1,4 @@
-.start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: start; gap: 36px; }
+.start { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 36px; }
 .start:not(:has(.start-look)) { grid-template-columns: minmax(0, 1fr); }
 .workspace .home .start h2 { font-size: 21px; }
 .start h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--text-lead); font-weight: var(--medium); }
@@ -12,7 +12,7 @@
 .start-pages { margin: 14px 0 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .start-pages li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; border-top: 1px solid var(--line); }
 .start-pages label { display: flex; flex: 1; align-items: flex-start; gap: 12px; padding: 12px 0; cursor: pointer; }
-.start-pages input { flex: none; width: 20px; height: 20px; margin: 1px 0; accent-color: var(--ink); }
+.start-pages input { flex: none; margin: 3px 0 0; }
 .start-pages strong { font-weight: var(--medium); overflow-wrap: anywhere; }
 .start-pages small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-ui); }
 .start-pages a, .start p a { flex: none; color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
@@ -20,6 +20,9 @@
 .studio .start-go .g-button { min-height: 46px; padding-inline: 20px; font-size: 15px; }
 .dashboard .start-go p { flex: 1 1 200px; margin: 0; }
 .start-look { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+/* The opening of the page as a whole, small. */
+.start-look .thumbnail { aspect-ratio: 280 / 380; border: 0; border-radius: 0; }
+.start-look .thumbnail iframe { width: 360%; height: 360%; transform: scale(.277778); }
 .start--done { display: block; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 @media (max-width: 1000px) {
   .start { grid-template-columns: minmax(0, 1fr); }

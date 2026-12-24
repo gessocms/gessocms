@@ -5,7 +5,7 @@ import type { GessoHost } from '../state';
 import { placeParts } from '../parts/parts';
 import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
-import { useLoaded } from '../ui/loaded';
+import { Problem, useLoaded } from '../ui/loaded';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
 import { gistOf } from './describe';
 import { dyeTree } from './dye';
@@ -39,7 +39,7 @@ function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: stri
   // The words that a page says itself in a shared part stand in the blocks of the part.
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const dyed = useMemo(() => placed?.[1] && dyeTree(placed[1], placed[0]!), [placed]);
-  if (error) return <p role="alert">{t('versions.history.versionFailed')}</p>;
+  if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
   if (!placed) return <p role="status">{t('versions.history.loading')}</p>;
   return (
     <>

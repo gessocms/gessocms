@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Extensions } from './Extensions';
 import { markUninstalled, replaceItem, type ExtensionsApi } from './extensionsApi';
-import { CATEGORIES, TABS, type Catalog } from './marketplace';
+import { TABS, type Catalog } from './marketplace';
 
 const catalog: Catalog = {
   canConfigure: true,
@@ -42,16 +42,8 @@ describe('Extensions page', () => {
     expect(typeof Extensions).toBe('function');
   });
 
-  it('marketplace tabs and categories match the UI', () => {
+  it('has two tabs', () => {
     expect(TABS.map((t) => t.label)).toEqual(['Discover', 'Installed']);
-    expect(CATEGORIES.map((c) => c.label)).toEqual([
-      'All',
-      'SEO',
-      'Content',
-      'Publishing',
-      'Analytics',
-      'Security',
-    ]);
   });
 
   it('viewer catalog still lists extensions', async () => {

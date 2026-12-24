@@ -1,4 +1,3 @@
-.appearance:has(.look) { max-width: 1280px; }
 .workspace .look fieldset { margin: 0; }
 .workspace .look fieldset > :first-child, .workspace .look fieldset > .look-group:first-child > :first-child { margin-top: 0; }
 .look-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); align-items: start; margin-top: var(--space-6); }

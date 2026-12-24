@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
+import { Close } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { describeMedia, listMedia, thumbnail, uploadMedia, type MediaChange, type MediaItem } from './api';
 import { formatName, lengthOf, sizeOf } from './formats';
+import { LoadError } from '../ui/loaded';
 import { t } from '../words';
 
 type Usage = {
@@ -46,12 +48,7 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
     <section class="asset-usage" aria-label={t('media.MediaDetails.where_it_is_used')}>
       <h4>{t('media.MediaDetails.used_in')}</h4>
       {failed ? (
-        <p role="alert">
-          {t('media.MediaDetails.couldnt_check_where_it_is')}{' '}
-          <button type="button" onClick={() => retry(attempt + 1)}>
-            {t('media.MediaDetails.retry')}
-          </button>
-        </p>
+        <LoadError retry={() => retry(attempt + 1)}>{t('media.MediaDetails.couldnt_check_where_it_is')}</LoadError>
       ) : !result ? (
         <p role="status">{t('media.MediaDetails.checking')}</p>
       ) : result.pages.length + result.places.length === 0 ? (
@@ -340,9 +337,7 @@ export function MediaDetails({ item, saved, leave, close, replace, revision, onD
         <h3 ref={heading} tabIndex={-1}>
           {item.name}
         </h3>
-        <button type="button" class="icon-btn" aria-label={t('media.MediaDetails.close_details')} onClick={close}>
-          ×
-        </button>
+        <Close label={t('media.MediaDetails.close_details')} onClick={close} />
       </header>
       <Preview key={item.id} item={item} />
       <dl>

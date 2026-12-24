@@ -130,38 +130,122 @@ async fn drafts_are_your_own_and_what_is_planned_stands_beside_them() {
 }
 
 #[tokio::test]
-async fn messages_are_new_until_an_owner_looks() {
+async fn a_message_is_new_until_an_owner_has_read_it() {
     let app = App::new().await;
     let owner = app.person("ann", "owner").await;
+    let other = app.person("bea", "owner").await;
     let editor = app.person("ed", "editor").await;
     let of = async |person: &Person| {
         person.get("/sites/s/desk").await.expect(200).json()["messages"].clone()
     };
     assert_eq!(of(&owner).await, json!({ "forms": 0, "unread": 0 }));
     let form = json!({ "title": "Survey", "fields": [{ "label": "Name", "kind": "text", "required": true }] });
-    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
-    let answer = async || {
-        sqlx::query(
-            "INSERT INTO form_submissions (form_id, answers, created_at) VALUES (?, '[]', 1)",
+    let mut forms = Vec::new();
+    for _ in 0..2 {
+        let made = owner.post("/sites/s/forms", form.clone()).await.expect(201);
+        forms.push(made.json()["id"].as_str().unwrap().to_owned());
+    }
+    let answer = async |form: usize, text: &str| -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO form_submissions (form_id, answers, created_at) VALUES (?, ?, 1) RETURNING id",
         )
-        .bind(form["id"].as_str())
-        .execute(&app.pool)
+        .bind(&forms[form])
+        .bind(json!([text]).to_string())
+        .fetch_one(&app.pool)
         .await
-        .unwrap();
+        .unwrap()
     };
-    answer().await;
-    assert_eq!(of(&owner).await, json!({ "forms": 1, "unread": 1 }));
+    let list = async |person: &Person| -> Vec<(String, bool)> {
+        let sent = person.get("/sites/s/messages").await.expect(200).json();
+        let rows = sent["messages"].as_array().unwrap().clone();
+        rows.iter()
+            .map(|row| {
+                (
+                    row["answers"][0].as_str().unwrap().to_owned(),
+                    row["read"] == true,
+                )
+            })
+            .collect()
+    };
+    let read = async |body: Value| owner.post("/sites/s/messages/read", body).await.expect(204);
+    let first = answer(0, "one").await;
+    let second = answer(1, "two").await;
+    let third = answer(0, "three").await;
+    // The newest stands first, whatever form it came from. Looking at the list reads nothing.
+    let row = |text: &str, read| (text.to_owned(), read);
+    assert_eq!(
+        list(&owner).await,
+        [row("three", false), row("two", false), row("one", false)]
+    );
+    assert_eq!(of(&owner).await, json!({ "forms": 2, "unread": 3 }));
+    let path = format!("/sites/s/messages?form={}", forms[1]);
+    let one = owner.get(&path).await.expect(200).json();
+    assert_eq!(one["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(one["messages"][0]["answers"], json!(["two"]));
     // Only owners may read them, so nobody else hears how many are new.
-    assert_eq!(of(&editor).await, json!({ "forms": 1, "unread": 0 }));
+    assert_eq!(of(&editor).await, json!({ "forms": 2, "unread": 0 }));
+    editor.get("/sites/s/messages").await.expect(403);
     editor
-        .post("/sites/s/messages/seen", json!({}))
+        .post("/sites/s/messages/read", json!({ "ids": [first] }))
         .await
         .expect(403);
-    owner
-        .post("/sites/s/messages/seen", json!({}))
+
+    read(json!({ "ids": [third] })).await;
+    assert_eq!(
+        list(&owner).await,
+        [row("three", true), row("two", false), row("one", false)]
+    );
+    assert_eq!(of(&owner).await["unread"], 2);
+    assert_eq!(of(&other).await["unread"], 3);
+    read(json!({ "ids": [first] })).await;
+    assert_eq!(
+        list(&owner).await,
+        [row("three", true), row("two", false), row("one", true)]
+    );
+    read(json!({ "ids": [second] })).await;
+    assert_eq!(of(&owner).await["unread"], 0);
+    // What is read without a gap is one number, not a row for each.
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM messages_read")
+        .fetch_one(&app.pool)
         .await
-        .expect(204);
-    assert_eq!(of(&owner).await, json!({ "forms": 1, "unread": 0 }));
-    answer().await;
-    assert_eq!(of(&owner).await, json!({ "forms": 1, "unread": 1 }));
+        .unwrap();
+    assert_eq!(kept, 0);
+
+    // What came in after the list was shown stays new.
+    let fourth = answer(0, "four").await;
+    answer(0, "five").await;
+    read(json!({ "upTo": fourth })).await;
+    assert_eq!(
+        list(&owner).await[..2],
+        [row("five", false), row("four", true)]
+    );
+    assert_eq!(of(&owner).await["unread"], 1);
+    for wrong in [json!({}), json!({ "ids": [1], "upTo": 1 })] {
+        owner
+            .post("/sites/s/messages/read", wrong)
+            .await
+            .expect(400);
+    }
+}
+
+#[tokio::test]
+async fn messages_come_in_batches() {
+    let app = App::new().await;
+    let owner = app.person("ann", "owner").await;
+    let form = json!({ "title": "Survey", "fields": [{ "label": "Name", "kind": "text", "required": true }] });
+    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30)
+         INSERT INTO form_submissions (form_id, answers, created_at) SELECT ?, '[\"a\"]', i FROM n",
+    )
+    .bind(form["id"].as_str())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let first = owner.get("/sites/s/messages").await.expect(200).json();
+    assert_eq!(first["messages"].as_array().unwrap().len(), 25);
+    let rest = format!("/sites/s/messages?before={}", first["nextBefore"]);
+    let rest = owner.get(&rest).await.expect(200).json();
+    assert_eq!(rest["messages"].as_array().unwrap().len(), 5);
+    assert_eq!(rest["nextBefore"], Value::Null);
 }

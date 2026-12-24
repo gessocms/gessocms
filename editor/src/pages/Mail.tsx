@@ -4,9 +4,11 @@ import { Button, Input, Select, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { keepsPassword, mailDraft, mailPayload, type MailDraft, type MailView } from './mailLogic';
+import { readable } from '../ui/time';
+import { LoadError } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** How the site sends email to its team. */
 export function Mail({ siteId }: { siteId: string }) {
@@ -40,13 +42,7 @@ export function Mail({ siteId }: { siteId: string }) {
 
   if (!view || !draft) {
     const failed = errors.rest();
-    return failed ? (
-      <p>
-        {failed} <Button onClick={() => void load()}>{t('pages.Mail.retry')}</Button>
-      </p>
-    ) : (
-      <p role="status">{t('pages.Mail.loading_mail_settings')}</p>
-    );
+    return failed ? <LoadError retry={() => void load()}>{t('pages.Mail.failed')}</LoadError> : <Skeleton label={t('pages.Mail.loading_mail_settings')} lines={6} />;
   }
   const set = (change: Partial<MailDraft>) => {
     setNotice('');
@@ -57,11 +53,7 @@ export function Mail({ siteId }: { siteId: string }) {
   const ready = view.resendConfigured || !!view.smtpHost;
   return (
     <section class="settings-panel">
-      <header class="settings-toolbar">
-        <p>
-          {t('pages.Mail.email_about_reviews_comments_mentions')}
-        </p>
-      </header>
+      <p class="screen-about">{t('pages.Mail.email_about_reviews_comments_mentions')}</p>
       <form
         class="settings-card"
         onSubmit={(event) => {
@@ -73,16 +65,14 @@ export function Mail({ siteId }: { siteId: string }) {
         }}
       >
         <h2>{t('pages.Mail.mail_server')}</h2>
-        <div class="settings-events">
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.enabled}
-              onChange={(event) => set({ enabled: event.currentTarget.checked })}
-            />{' '}
-            {t('pages.Mail.send_email_notifications')}
-          </label>
-        </div>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={draft.enabled}
+            onChange={(event) => set({ enabled: event.currentTarget.checked })}
+          />{' '}
+          {t('pages.Mail.send_email_notifications')}
+        </label>
         <label>
           {t('pages.Mail.from_address')}
           <Input
@@ -213,7 +203,7 @@ export function Mail({ siteId }: { siteId: string }) {
               <tbody>
                 {view.failures.map((failure) => (
                   <tr key={failure.recipient + failure.createdAt + failure.subject}>
-                    <td>{when(failure.createdAt)}</td>
+                    <td>{readable(failure.createdAt)}</td>
                     <td>{failure.recipient}</td>
                     <td>{failure.subject}</td>
                     <td>{failure.error}</td>

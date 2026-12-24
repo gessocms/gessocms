@@ -8,7 +8,7 @@ import { endsPlan, plannedMeanwhile } from '../publish/plan';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
@@ -244,7 +244,7 @@ function Preview({ item, site, close }: PanelProps) {
             <span class="muted">{t('collections.ItemPanels.the_draft_as_it_will')}{!template && t('collections.ItemPanels.in_the_built_in_layout')}</span>
             {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemPanels.view_the_live', { one })}</a>}
           </div>
-          {error ? <p role="alert">{t('collections.ItemPanels.couldnt_open_the_preview', { error })}</p>
+          {error ? <Problem>{t('collections.ItemPanels.couldnt_open_the_preview', { error })}</Problem>
             : !ready ? <p role="status">{t('collections.ItemPanels.drawing_the_preview')}</p>
             : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}>
               {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} title={title} />
@@ -302,7 +302,7 @@ function Trash({ item, plan: told, trashed, close }: PanelProps) {
         </>
       )}
       {unknown && <p class="muted">{t('collections.ItemPanels.couldnt_check_whether_other_items')}</p>}
-      {error && <p class="field-error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.ItemPanels.keep_it')}</Button>
         <Button variant="danger" disabled={busy || (!referrers && !unknown)} onClick={() => void remove()}>{t('collections.ItemPanels.move_to_trash')}</Button>
@@ -331,7 +331,7 @@ function WithNote({ item, busy, send, close }: PanelProps) {
         <label for={id}>{t('collections.ItemPanels.note_for_the_reviewer')}</label>
         <textarea id={id} ref={input} class="g-input" rows={4} maxLength={2000} required value={note} readOnly={busy}
           placeholder={t('collections.ItemPanels.what_is_new_or_what')} onInput={(event) => write(event.currentTarget.value)} />
-        {error && <p class="field-error" role="alert">{error}</p>}
+        {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={leave}>{t('collections.ItemPanels.cancel')}</Button>
           <Button type="submit" variant="primary" disabled={busy || !note.trim()}>{busy ? t('collections.ItemPanels.sending') : t('collections.ItemPanels.send_for_review')}</Button>
@@ -369,7 +369,7 @@ function Unpublish({ item, plan: told, close }: PanelProps) {
     <Dialog title={t('collections.ItemPanels.take_this_off_the_site', { one })} onDismiss={() => busy || close()}>
       <p>{t('collections.ItemPanels.visitors_no_longer_find_it')}</p>
       {plan && <p>{endsPlan(plan)}</p>}
-      {error && <p class="field-error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.ItemPanels.leave_it_on_the_site')}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void run()}>{t('collections.ItemPanels.unpublish')}</Button>

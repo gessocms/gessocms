@@ -35,6 +35,7 @@ const NEEDS: Record<string, Permission> = {
 
 /** Other words for a screen, from what people come to do there. */
 const WORDS: Record<string, string> = {
+  Account: t('collections.commands.password_sign_in'),
   Activity: t('collections.commands.undo_history'),
   Analytics: t('collections.commands.visitors_views'),
   Calendar: t('collections.commands.schedule_plan'),
@@ -44,7 +45,10 @@ const WORDS: Record<string, string> = {
   Import: t('collections.commands.settings_import'),
   Navigation: t('collections.commands.menu_header_footer'),
   Overview: t('collections.commands.comments_reviews'),
+  Mail: t('collections.commands.mail_server'),
+  Backups: t('collections.commands.backup_copy'),
   Pages: t('collections.commands.trash_deleted_restore'),
+  'Site settings': t('collections.commands.domain_language'),
   Team: t('collections.commands.people_users_roles'),
   Templates: t('collections.commands.design_layouts'),
   Themes: t('collections.commands.design_fonts'),
@@ -72,8 +76,8 @@ export function commands(collections: Collection[], may: (permission: Permission
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {
-    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: t('collections.commands.settings', { name }), url: tabUrl(tab) });
-  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), url: tabUrl('Site settings') });
+    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `${t('collections.commands.settings', { name })} ${WORDS[tab] ?? ''}`, url: tabUrl(tab) });
+  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), words: WORDS['Site settings'], url: tabUrl('Site settings') });
   return out;
 }
 

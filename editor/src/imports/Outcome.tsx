@@ -6,6 +6,7 @@ import { getEntries, getReport, type Entry, type Job, type Report, type Step } f
 import { count, linkTo, listOf, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
 import { Differences, Fold } from './parts';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 const DRAFTS = {
@@ -35,7 +36,7 @@ function Remarks({ job, failed }: { job: Job; failed?: Step }) {
     wait(false);
   }
   useEffect(() => void load(0), []);
-  if (error && !list.length) return <p role="alert">{error} <Button onClick={() => void load(0)}>{t('imports.Outcome.try_again')}</Button></p>;
+  if (error && !list.length) return <Problem retry={() => void load(0)}>{error}</Problem>;
   if (total === 0) return null;
   const all = <>
     {!total && !error && <p role="status">{t('imports.Outcome.loading')}</p>}
@@ -47,7 +48,7 @@ function Remarks({ job, failed }: { job: Job; failed?: Step }) {
         {entry.detail && <small>{entry.detail}</small>}
       </li>;
     })}</ul>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     {next !== null && list.length > 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => void load(next)}>{busy ? t('imports.Outcome.loading') : t('imports.Outcome.show_more')}</Button></div>}
   </>;
   if (failed) return all;
@@ -132,7 +133,7 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
     <Failed job={job} />
     {/* Until then they tell what is planned, with links to what is not there yet. */}
     {done && <Remarks job={job} />}
-    {error && <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>{t('imports.Outcome.try_again')}</Button></p>}
+    {error && <Problem retry={() => again((n) => n + 1)}>{error}</Problem>}
     {report && report.notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
       <h2>{t('imports.Outcome.what_did_not_come_along')}</h2>
       <Differences notes={report.notes} links={report.links} comments={report.comments} menus={report.menus}

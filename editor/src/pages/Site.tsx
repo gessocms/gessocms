@@ -9,6 +9,8 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 import { EditorAddress } from './EditorAddress';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 const LANGUAGES = [
@@ -163,7 +165,7 @@ function Policy({ siteId }: { siteId: string }) {
     <label class="check"><input type="checkbox" checked={!!required} disabled={busy || required === undefined || !can('manageSettings')}
       onChange={e => void change(e.currentTarget.checked)} /> {t('pages.Site.require_approval_before_publishing')}</label>
     <p>{t('pages.Site.pages_collection_items_forms_the')}</p>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </section>;
 }
 
@@ -208,7 +210,7 @@ function LiveSite({ site }: { site: SiteRow }) {
                 : pages ? t('pages.Site.up_to_date', { pages, value: pages === 1 ? t('pages.Site.page') : t('pages.Site.pages') }) : t('pages.Site.nothing_published_yet')}
         </p>
         {deploy && <p>{deploy}</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && <Problem>{error}</Problem>}
       </div>
       <div class="settings-actions">
         {pages > 0 && <a class="g-button" href={site.effectiveUrl ?? '/'} target="_blank" rel="noopener">{t('pages.Site.view_site')}</a>}
@@ -225,20 +227,22 @@ function LiveSite({ site }: { site: SiteRow }) {
 export function Site({ id, rename }: { id: string; rename: (name: string) => void }) {
   const owner = can('manageSettings');
   const [site, setSite] = useState<SiteRow>();
-  const [failed, fail] = useState('');
+  const [failed, fail] = useState(false);
+  const [attempt, again] = useState(0);
   const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
   useEffect(() => {
-    void readSite(id).then(setSite, e => fail(messageOf(e)));
+    fail(false);
+    void readSite(id).then(setSite, () => fail(true));
     if (!owner) return;
     const url = './deploy.js';
     void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))
-      .then(mod => setDeploy(() => mod.Deploy), () => fail(t('pages.Site.couldnt_load_the_deploy_settings')));
-  }, [id, owner]);
+      .then(mod => setDeploy(() => mod.Deploy), () => fail(true));
+  }, [id, owner, attempt]);
   function saved(next: SiteRow) {
     setSite(next);
     rename(next.name);
   }
-  if (!site) return <p role={failed ? 'alert' : 'status'}>{failed || t('pages.Site.loading')}</p>;
+  if (!site) return failed ? <LoadError retry={() => again((n) => n + 1)}>{t('pages.Site.failed')}</LoadError> : <Skeleton label={t('pages.Site.loading')} lines={6} />;
   return <div class="settings-panel">
     {owner
       ? <General site={site} saved={saved} />
@@ -253,7 +257,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
       <p>{t('pages.Site.put_edit_behind_an_address', { code: <code>{t('pages.Site.edit')}</code> })}</p>
     </section>
     <Policy siteId={site.id} />
-    {owner && (Deploy ? <Deploy site={site} saved={saved} /> : <p role="status">{failed || t('pages.Site.loading_deploy_settings')}</p>)}
+    {owner && (Deploy ? <Deploy site={site} saved={saved} /> : failed ? <LoadError retry={() => again((n) => n + 1)}>{t('pages.Site.couldnt_load_the_deploy_settings')}</LoadError> : <Skeleton label={t('pages.Site.loading_deploy_settings')} />)}
     <p class="settings-note">{t('pages.Site.site_id')} <code>{site.id}</code></p>
   </div>;
 }

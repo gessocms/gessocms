@@ -1,7 +1,4 @@
-.item-designs > p { margin: 0 0 24px; color: var(--muted); }
-.no-design { display: grid; place-items: center; aspect-ratio: 16/10; border: 1px dashed var(--line-strong); border-radius: 5px; text-align: center; }
+.no-design { display: grid; place-items: center; aspect-ratio: 16/10; border: 1px dashed var(--line-strong); border-radius: var(--radius-control); text-align: center; }
 .no-design > div { padding: 16px; }
 .no-design p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
-.item-designs .card-actions { flex-wrap: wrap; gap: 4px 16px; }
-.item-designs .card-actions time { margin-right: auto; }
-.item-designs .card-actions [role=alert] { flex-basis: 100%; margin: 0; color: var(--danger, var(--bad)); }
+.item-designs .page-card > .load-problem { margin-top: 8px; }

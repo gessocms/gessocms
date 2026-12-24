@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
-import { Button, Dialog, Select } from '../ui/controls';
+import { Button, Close, Dialog, Select } from '../ui/controls';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
 import { bulk, draftsFor, type Chosen } from './api';
 import { along, chosenAtFirst, rememberLeft, type NamedDraft } from '../publish/checks';
@@ -10,6 +10,8 @@ import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, t
 import type { MediaItem } from '../media/api';
 import type { RowSource } from './rows';
 import { BULK, chosenCount, type BulkAction, type Selection } from './table';
+import { Problem } from '../ui/loaded';
+import { Menu } from '../ui/Menu';
 import { t } from '../words';
 
 /** The most the server takes at once. */
@@ -33,12 +35,18 @@ export function BulkBar({ collection, siteId, actions, selection, total, source,
   const [asking, ask] = useState<BulkAction>();
   const count = chosenCount(selection, total);
   const items = countText(count, collection);
+  const [first, ...rest] = actions;
   return (
     <div class="bulk-bar" role="region" aria-label={t('collections.Bulk.chosen_items')}>
       <strong role="status">{t('collections.Bulk.chosen', { items })}</strong>
       <span>
-        {actions.map((action) => <Button key={action} variant={action === 'trash' || action === 'delete' ? 'danger' : 'secondary'} onClick={() => ask(action)}>{BULK[action].name}</Button>)}
-        <Button variant="ghost" onClick={clear}>{t('collections.Bulk.clear')}</Button>
+        {first && <Button onClick={() => ask(first)}>{BULK[first].name}</Button>}
+        {rest.length > 0 && (
+          <Menu label={t('collections.Bulk.more')} aria-label={t('collections.Bulk.more_to_do', { items })}>
+            {rest.map((action) => <button type="button" key={action} class={action === 'trash' || action === 'delete' ? 'danger' : undefined} onClick={() => ask(action)}>{BULK[action].name}</button>)}
+          </Menu>
+        )}
+        <Close label={t('collections.Bulk.choose_nothing')} onClick={clear} />
       </span>
       {asking && <BulkDialog key={asking} action={asking} items={items} count={count} {...{ collection, siteId, selection, source }} close={() => ask(undefined)} done={() => {
         ask(undefined);
@@ -197,7 +205,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
             </ul>
           )}
           {outcome.failed.length > 50 && <p>{t('collections.Bulk.and_more', { value: outcome.failed.length - 50 })}</p>}
-          {error && <p class="field-error" role="alert">{error}</p>}
+          {error && <Problem>{error}</Problem>}
           <div class="confirm-actions"><Button variant="primary" onClick={finish}>{t('collections.Bulk.back_to_the_list')}</Button></div>
         </>
       ) : progress !== undefined ? (
@@ -254,7 +262,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
               <span>{t('collections.Bulk.also_those_that_other_items')}<small>{t('collections.Bulk.the_references_are_taken_out')}</small></span>
             </label>
           )}
-          {error && <p class="field-error" role="alert">{error}</p>}
+          {error && <Problem>{error}</Problem>}
           <div class="confirm-actions">
             <Button onClick={close}>{t('collections.Bulk.cancel')}</Button>
             <Button variant={danger ? 'danger' : 'primary'} disabled={!drafts || (action === 'set' && !(key && changeOf(how, key, value)))} onClick={() => void run()}>{action === 'set' ? t('collections.Bulk.change_it') : also.size ? t('collections.Bulk.publish_all', { value: (count + also.size).toLocaleString() }) : name}</Button>

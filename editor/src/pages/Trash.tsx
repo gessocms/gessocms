@@ -2,6 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
+import { Empty, Skeleton } from '../ui/kit';
+import { LoadError, Problem } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { withApproval } from './approvals';
 import type { PageRef } from './PageAddress';
 import './trash.css';
@@ -26,15 +29,16 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
   const [pages, setPages] = useState<Gone[]>();
   const [attempt, load] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [failed, fail] = useState(false);
   const [error, setError] = useState('');
   const [restored, setRestored] = useState<Gone>();
   const [doomed, setDoomed] = useState<Gone>();
   useEffect(() => {
     const c = new AbortController();
-    setError('');
+    fail(false);
     request<{ pages: Gone[] }>(`/sites/${encodeURIComponent(siteId)}/pages/trashed`, { signal: c.signal }).then(
       (reply) => setPages(reply.pages),
-      (cause) => c.signal.aborted || setError(messageOf(cause)),
+      () => c.signal.aborted || fail(true),
     );
     return () => c.abort();
   }, [siteId, attempt]);
@@ -55,12 +59,7 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
   }
 
   return (
-    <section class="page-trash">
-      <button type="button" class="quiet" onClick={back}>
-        {t('pages.Trash.all_pages')}
-      </button>
-      <h1 class="screen-title">{t('pages.Trash.trash')}</h1>
-      <p>{t('pages.Trash.visitors_cannot_see_these_pages')}</p>
+    <Screen class="page-trash" title={t('pages.Trash.trash')} about={t('pages.Trash.visitors_cannot_see_these_pages')} back={{ label: t('pages.Library.pages'), onClick: back }}>
       <div role="status">
         {restored && (
           <p class="trash-note">
@@ -69,15 +68,12 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
           </p>
         )}
       </div>
-      {error && (
-        <p role="alert">
-          {error} {!pages && <Button onClick={() => load(attempt + 1)}>{t('pages.Trash.try_again')}</Button>}
-        </p>
-      )}
-      {!pages && !error && <p role="status">{t('pages.Trash.loading_the_trash')}</p>}
-      {pages?.length === 0 && <p>{t('pages.Trash.the_trash_is_empty')}</p>}
+      {error && <Problem>{error}</Problem>}
+      {failed ? <LoadError retry={() => load(attempt + 1)}>{t('pages.Trash.failed')}</LoadError>
+        : !pages && <Skeleton rows label={t('pages.Trash.loading_the_trash')} />}
+      {pages?.length === 0 && <Empty title={t('pages.Trash.the_trash_is_empty')} />}
       {!!pages?.length && (
-        <ul aria-label={t('pages.Trash.pages_in_the_trash')}>
+        <ul class="rows" aria-label={t('pages.Trash.pages_in_the_trash')}>
           {pages.map((page) => (
             <li key={page.id}>
               <div id={'gone-' + page.id}>
@@ -101,7 +97,7 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
                   </Button>
                 )}
                 {can('purge') && (
-                  <Button variant="danger" aria-describedby={'gone-' + page.id} disabled={busy} onClick={() => setDoomed(page)}>
+                  <Button aria-describedby={'gone-' + page.id} disabled={busy} onClick={() => setDoomed(page)}>
                     {t('pages.Trash.delete_forever')}
                   </Button>
                 )}
@@ -127,6 +123,6 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
           </div>
         </Dialog>
       )}
-    </section>
+    </Screen>
   );
 }

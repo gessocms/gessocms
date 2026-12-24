@@ -7,7 +7,7 @@ import { t } from '../words';
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
   return (
-    <label class="ap-check">
+    <label class="check">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
       <span>{children}</span>
     </label>
@@ -47,47 +47,56 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
   };
   return (
     <>
-      <h2>{t('pages.SiteHeader.header')}</h2>
-      <Check checked={header.show} onChange={(show) => setHeader({ show })}>
-        {t('pages.SiteHeader.show_the_site_name_and')}
-      </Check>
-      {header.show && (
-        <>
-          <Check checked={header.center} onChange={(center) => setHeader({ center })}>{t('pages.SiteHeader.center_the_name_above_the')}</Check>
-          <Check checked={header.line} onChange={(line) => setHeader({ line })}>{t('pages.SiteHeader.line_under_the_header')}</Check>
-          <div class="ap-row">
-            <Input
-              aria-label={t('pages.SiteHeader.header_button_label')}
-              placeholder={t('pages.SiteHeader.button_label_like_book_a')}
-              maxLength={60}
-              value={button.label}
-              onInput={(e) => setButton({ label: e.currentTarget.value })}
-              {...errors.at('header.label')}
-            />
-            <Goal name={t('pages.SiteHeader.header_button_destination')} value={button.href} input={goal.props}
-              change={(href, label) => setButton({ href: href.trim(), label: button.label || label.slice(0, 60) })}
-            />
-            {errors.note('header.label')}
-            {goal.note}
-          </div>
-        </>
-      )}
-      <h2>{t('pages.SiteHeader.footer')}</h2>
-      <Check checked={footer.show} onChange={(show) => setFooter({ show })}>{t('pages.SiteHeader.show_a_footer_with_the')}</Check>
-      {footer.show && (
-        <>
-          <div class="ap-row">
-            <Input
-              aria-label={t('pages.SiteHeader.footer_text')}
-              placeholder={t('pages.SiteHeader.a_line_about_you_or')}
-              maxLength={300}
-              value={footer.text}
-              onInput={(e) => setFooter({ text: e.currentTarget.value })}
-            />
-          </div>
-          <Check checked={footer.menu} onChange={(menu) => setFooter({ menu })}>{t('pages.SiteHeader.repeat_the_menu_in_the')}</Check>
-        </>
-      )}
+      <section class="ap-part" id="menu-header">
+        <h2>{t('pages.SiteHeader.header')}</h2>
+        <Check checked={header.show} onChange={(show) => setHeader({ show })}>
+          {t('pages.SiteHeader.show_the_site_name_and')}
+        </Check>
+        {header.show && (
+          <>
+            <Check checked={header.center} onChange={(center) => setHeader({ center })}>{t('pages.SiteHeader.center_the_name_above_the')}</Check>
+            <Check checked={header.line} onChange={(line) => setHeader({ line })}>{t('pages.SiteHeader.line_under_the_header')}</Check>
+            <div class="ap-pair">
+              <label>
+                {t('pages.SiteHeader.header_button_label')}
+                <Input
+                  placeholder={t('pages.SiteHeader.button_label_like_book_a')}
+                  maxLength={60}
+                  value={button.label}
+                  onInput={(e) => setButton({ label: e.currentTarget.value })}
+                  {...errors.at('header.label')}
+                />
+                {errors.note('header.label')}
+              </label>
+              <div>
+                <span aria-hidden="true">{t('pages.SiteHeader.header_button_destination')}</span>
+                <Goal name={t('pages.SiteHeader.header_button_destination')} value={button.href} input={goal.props}
+                  change={(href, label) => setButton({ href: href.trim(), label: button.label || label.slice(0, 60) })}
+                />
+                {goal.note}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+      <section class="ap-part" id="menu-footer">
+        <h2>{t('pages.SiteHeader.footer')}</h2>
+        <Check checked={footer.show} onChange={(show) => setFooter({ show })}>{t('pages.SiteHeader.show_a_footer_with_the')}</Check>
+        {footer.show && (
+          <>
+            <label class="ap-field">
+              {t('pages.SiteHeader.footer_text')}
+              <Input
+                placeholder={t('pages.SiteHeader.a_line_about_you_or')}
+                maxLength={300}
+                value={footer.text}
+                onInput={(e) => setFooter({ text: e.currentTarget.value })}
+              />
+            </label>
+            <Check checked={footer.menu} onChange={(menu) => setFooter({ menu })}>{t('pages.SiteHeader.repeat_the_menu_in_the')}</Check>
+          </>
+        )}
+      </section>
     </>
   );
 }

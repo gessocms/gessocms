@@ -6,8 +6,7 @@ use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use crate::reviews;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
 use gesso_core::roles::Permission;
@@ -27,7 +26,6 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/home", get(home))
         .route("/sites/{site}/desk", get(desk))
-        .route("/sites/{site}/messages/seen", post(seen))
 }
 
 fn target_of(about: &Entered) -> Target {
@@ -252,27 +250,18 @@ async fn waiting(
     Ok(out)
 }
 
-/// Everybody hears that there are forms, and owners how many answers are new:
-/// nobody else may read those.
+/// Everybody hears that there are forms, and owners how many messages they have
+/// not read: nobody else may read those.
 async fn messages(
     conn: &mut SqliteConnection,
     site: &str,
     user: &AuthUser,
 ) -> Result<Messages, DbError> {
-    let (forms, unread) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM forms WHERE site_id = ?1),
-                (SELECT count(*) FROM (
-                     SELECT 1 FROM forms f JOIN form_submissions s ON s.form_id = f.id
-                     WHERE ?4 AND f.site_id = ?1 AND s.id > coalesce(
-                         (SELECT submission_id FROM messages_seen WHERE user_id = ?2 AND site_id = ?1), 0)
-                     LIMIT ?3))",
-    )
-    .bind(site)
-    .bind(&user.0.user_id)
-    .bind(MOST as i64)
-    .bind(user.can(Permission::ManageSettings))
-    .fetch_one(conn)
-    .await?;
+    let forms = sqlx::query_scalar("SELECT count(*) FROM forms WHERE site_id = ?")
+        .bind(site)
+        .fetch_one(&mut *conn)
+        .await?;
+    let unread = crate::forms::messages::unread(conn, site, user).await?;
     Ok(Messages { forms, unread })
 }
 
@@ -303,28 +292,6 @@ async fn desk(
         messages,
         url,
     }))
-}
-
-/// The person looked at the messages: none of them is new any more.
-async fn seen(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    Path(site): Path<String>,
-) -> Res<StatusCode> {
-    user.require(Permission::ManageSettings)?;
-    validate_id(&site).map_err(|_| ApiError::not_found())?;
-    sqlx::query(
-        "INSERT INTO messages_seen (user_id, site_id, submission_id)
-         SELECT ?1, ?2, max(s.id) FROM forms f JOIN form_submissions s ON s.form_id = f.id
-         WHERE f.site_id = ?2 HAVING max(s.id) IS NOT NULL
-         ON CONFLICT (user_id, site_id) DO UPDATE SET submission_id = excluded.submission_id",
-    )
-    .bind(&user.0.user_id)
-    .bind(&site)
-    .execute(&mut *gesso_db::turn(&state.pool).await?)
-    .await
-    .map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

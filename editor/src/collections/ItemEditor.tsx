@@ -27,7 +27,7 @@ import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon'
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
-  collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem, type Value,
+  collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem as ItemProblem, type Value,
 } from './model';
 import { announce } from '../ui/notice';
 import { PublishedOn } from './PublishedOn';
@@ -36,6 +36,9 @@ import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
 import { opened } from './opened';
 import './item.css';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 export { stuck, sweepItems };
@@ -73,12 +76,10 @@ export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: s
   if (error) {
     const missing = error instanceof RequestError && error.status === 404;
     return missing ? <Missing id={id} retry={() => retry((n) => n + 1)} /> : (
-      <p role="alert">
-        {t('collections.ItemEditor.couldnt_open_this_item', { error: messageOf(error) })} <Button onClick={() => retry((n) => n + 1)}>{t('collections.ItemEditor.try_again')}</Button>
-      </p>
+      <Screen><LoadError retry={() => retry((n) => n + 1)}>{t('collections.ItemEditor.couldnt_open_this_item')}</LoadError></Screen>
     );
   }
-  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <p role="status">{t('collections.ItemEditor.opening')}</p>;
+  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <Screen><Skeleton label={t('collections.ItemEditor.opening')} lines={5} /></Screen>;
 }
 
 function Missing({ id, retry }: { id: string; retry: () => void }) {
@@ -92,15 +93,13 @@ function Missing({ id, retry }: { id: string; retry: () => void }) {
     }
   }
   return (
-    <div class="item-missing">
-      <h1>{t('collections.ItemEditor.this_item_is_not_here')}</h1>
-      <p>{t('collections.ItemEditor.it_is_in_the_trash')}</p>
-      {error && <p class="field-error" role="alert">{error}</p>}
+    <Screen form title={t('collections.ItemEditor.this_item_is_not_here')} about={t('collections.ItemEditor.it_is_in_the_trash')}>
+      {error && <Problem>{error}</Problem>}
       <p>
         {can('delete') && !error && <Button variant="primary" onClick={() => void restore()}>{t('collections.ItemEditor.look_in_the_trash_and')}</Button>}{' '}
         <Button onClick={() => go('?tab=Collections')}>{t('collections.ItemEditor.all_collections')}</Button>
       </p>
-    </div>
+    </Screen>
   );
 }
 
@@ -160,7 +159,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const [round, again] = useState(0);
   const { approval, setApproval, plan, setPlan } = usePublishing(item, round);
   const [strict, insist] = useState(false);
-  const [refused, setRefused] = useState<Problem[]>([]);
+  const [refused, setRefused] = useState<ItemProblem[]>([]);
   const [busy, wait] = useState(false);
   const [site, setSite] = useState<SiteInfo>();
   const [place, setPlace] = useState<Place>();
@@ -331,7 +330,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     }
   }
   function refuse(cause: unknown) {
-    const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as Problem[]) : [];
+    const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as ItemProblem[]) : [];
     if (found.length) {
       setRefused(found);
       requestAnimationFrame(() => reveal(found[0].field));
@@ -437,7 +436,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     <article class="item-screen">
       <header class="item-head">
         <a class="item-back" href={listUrl(collection.id)} onClick={followLink}>
-          <Icon path={LEFT} /> {collection.name}
+          <Icon path={LEFT} /> <span>{collection.name}</span>
         </a>
         {place && place.number > 0 && place.total > 1 && (
           <nav class="item-place" aria-label={t('collections.ItemEditor.other', { name: lower(collection.name) })}>
@@ -466,7 +465,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </span>
         <span class="item-actions">
           {(can('comment') || talks.length > 0) && !item.fresh && (
-            <Button variant="ghost" aria-label={talks.length ? t('collections.ItemEditor.comments_open', { count: talks.length }) : t('collections.ItemEditor.comments')} title={t('collections.ItemEditor.comments')}
+            <Button variant="ghost" class="wide-only" aria-label={talks.length ? t('collections.ItemEditor.comments_open', { count: talks.length }) : t('collections.ItemEditor.comments')} title={t('collections.ItemEditor.comments')}
               aria-expanded={panel?.what === 'comments'} onClick={() => show(panel?.what === 'comments' ? undefined : { what: 'comments' })}>
               <Icon path={COMMENT} size={18} />{talks.length > 0 && <span class="count">{talks.length}</span>}
             </Button>
@@ -476,6 +475,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           )}
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
+              {(can('comment') || talks.length > 0) && <button type="button" class="narrow-only" onClick={() => show({ what: 'comments' })}>{t('collections.ItemEditor.comments')}{talks.length > 0 && <small>{talks.length}</small>}</button>}
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}

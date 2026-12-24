@@ -48,8 +48,10 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .publish[data-err='1'] { border-color: var(--bad); color: var(--bad); }
 .publish-err { margin: 0; color: var(--bad); }
 .page-dialog { width: min(420px, 92vw); }
-.page-form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
-.page-form .publish { align-self: flex-end; }
+.page-form { display: grid; gap: var(--space-2); }
+.page-form label { font-weight: var(--medium); }
+.page-form > label:has(> input:not([type=radio])) { display: grid; gap: var(--space-2); }
+.page-form > :is(label, fieldset) ~ :is(label, fieldset, .confirm-actions) { margin-top: var(--space-2); }
 .page-form p[role='alert'] { margin: 0; color: var(--bad); }
 
 .layers { grid-area: layers; border-right: 1px solid var(--line); background: var(--surface); overflow: auto; }
@@ -156,13 +158,12 @@ a.content-link:hover { text-decoration: underline; }
 .signin button:disabled, .account button:disabled { opacity: .55; cursor: default; }
 .signin .auth-note, .account section p { font-size: var(--text-ui); margin-top: 16px; }
 .signin [role=alert], .account [role=alert] { color: var(--bad); }
-.account-trigger, .account button { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
-.account-trigger:hover, .account button:hover { background: var(--wash); }
+.account-trigger, .account button:not(.g-button) { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
+.account-trigger:hover, .account button:not(.g-button):hover { background: var(--wash); }
 .account :is(section, form) > button:not([class]):hover { background: var(--ink-hover); }
 dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account::backdrop { background: var(--scrim); }
 .account header { display: flex; align-items: center; justify-content: space-between; }
-.account header button { font-size: 20px; line-height: 1; border: none; }
 .account section, .account > button { margin-top: 22px; }
 .account section { border-block: 1px solid var(--line); padding: 20px 0; }
 .account select { font-size: var(--text-body); }

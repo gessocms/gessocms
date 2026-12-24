@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 /** The single-use key, whole: it is shown this one time. */
@@ -15,6 +16,6 @@ export function RecoveryKey({ value }: { value: string }) {
         setError('');
       } catch { setError(t('auth.RecoveryKey.select_and_copy_the_key')); }
     }}>{copied ? t('auth.RecoveryKey.copied') : t('auth.RecoveryKey.copy_recovery_key')}</button>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </>;
 }

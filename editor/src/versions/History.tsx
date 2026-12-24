@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Badge, Empty, Skeleton } from '../ui/kit';
 import { shortDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
@@ -204,7 +204,7 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
                 <button type="button" aria-pressed={since} onClick={() => compareNow(true)}>{t('versions.history.untilNow')}</button>
               </div>
             )}
-            {problem && <p class="field-error" role="alert">{problem} {!ready && <Button onClick={() => retry((n) => n + 1)}>{t('versions.history.again')}</Button>}</p>}
+            {problem && <Problem retry={ready ? undefined : () => retry((n) => n + 1)}>{problem}</Problem>}
             {!ready && !problem && <Skeleton label={t('versions.history.loading')} lines={6} />}
             {ready && (
               <div class="history-shown" aria-live="polite">

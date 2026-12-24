@@ -140,6 +140,9 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
     const root = tabsOf(sorted, collection.id)[0]?.id;
     return has(root) ? root : 'More';
   }
+  // The kinds of posts are not read yet. The menu of the last visit may know this one, and else nothing is marked.
+  const link = new URLSearchParams(search);
+  if (link.has('collection') || link.has('item')) return shown.find(({ id }) => id === (link.get('collection') ?? open))?.id ?? '';
   const screen = tabOf(search);
   if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
   if (screen === 'Analytics') return 'Overview';

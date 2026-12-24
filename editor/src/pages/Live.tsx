@@ -1,7 +1,7 @@
 import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Dialog, Select } from '../ui/controls';
+import { Button, Close, Dialog, Select } from '../ui/controls';
 import { EditorAddress } from './EditorAddress';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/request';
@@ -10,6 +10,7 @@ import { endsPlan } from '../publish/plan';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 const SEEN = 'gesso:seen-failure';
@@ -158,7 +159,7 @@ export function Live() {
       {homeless && <p>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
       {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
-      {refused && <p class="field-error" role="alert">{refused}</p>}
+      {refused && <Problem>{refused}</Problem>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? t('pages.Live.trying') : t('pages.Live.try_again')}</Button>}
         {went?.undo && <Button onClick={() => { went.undo!(); dismiss(); }}>{t('pages.Live.undo')}</Button>}
@@ -174,7 +175,7 @@ export function Live() {
       </div>
       {!failed && link && went?.what === 'online' && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
     </div>
-    <Button variant="ghost" aria-label={t('pages.Live.dismiss')} onClick={dismiss}>×</Button>
+    <Close label={t('pages.Live.dismiss')} onClick={dismiss} />
   </div>;
 }
 
@@ -226,7 +227,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       {next && <p>{t('pages.Live.its_current_address_keeps_working')}</p>}
     </> : <p>{t('pages.Live.it_is_the_only_live')}</p>}
     {page.plan && <p>{endsPlan(page.plan)}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     <div class="confirm-actions">
       <Button disabled={busy} onClick={() => answer(undefined)}>{t('pages.Live.keep_it')}</Button>
       <Button variant="danger" disabled={busy} onClick={go}>{busy ? t('pages.Live.one_moment') : verb}</Button>

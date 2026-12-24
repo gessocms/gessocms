@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 const ROLES = [['owner', t('pages.TeamAccess.owners')], ['editor', t('pages.TeamAccess.editors')], ['contributor', t('pages.TeamAccess.contributors')], ['reviewer', t('pages.TeamAccess.reviewers')], ['viewer', t('pages.TeamAccess.viewers')]] as const;
@@ -59,7 +60,7 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
         onChange={e => setBoth(e.currentTarget.checked)} /> {t('pages.TeamAccess.also_turn_off_two_step')}</label>}
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     {notice && <p role="status">{notice}</p>}
     <div class="confirm-actions">
       <Button disabled={busy} onClick={dismiss}>{link ? t('pages.TeamAccess.done') : t('pages.TeamAccess.cancel')}</Button>
@@ -106,7 +107,7 @@ export function TwoStepPolicy() {
         void run(withRole(roles, role, on));
       }} /> {label}
     </label>)}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     {notice && <p role="status">{notice}</p>}
   </fieldset>;
 }

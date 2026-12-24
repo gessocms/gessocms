@@ -4,6 +4,8 @@ import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldError
 import { differs, useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import './metadata.css';
+import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 type MetadataValues = {
@@ -151,11 +153,9 @@ export function Metadata({
   }, [saving]);
   if (!draft || !snapshot) {
     return issue ? (
-      <p role="alert">
-        {issue} <Button onClick={reload}>{t('pages.Metadata.retry')}</Button>
-      </p>
+      <Problem retry={reload}>{issue}</Problem>
     ) : (
-      <p role="status">{t('pages.google.loading')}</p>
+      <Skeleton label={t('pages.google.loading')} />
     );
   }
 

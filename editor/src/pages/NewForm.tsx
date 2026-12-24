@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import { Button, Input, Select } from '../ui/controls';
+import { Icon, PLUS } from '../collections/Icon';
+import { Button, Close, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { KIND_OPTIONS, type Field, type Kind } from './formFields';
@@ -45,8 +46,7 @@ export function NewForm({ create, close }: {
     setBusy(false);
   }
 
-  return <form class="site-forms-panel" onSubmit={submit}>
-    <h2>{t('pages.NewForm.new_form')}</h2>
+  return <form class="form-fields" onSubmit={submit}>
     <label>{t('pages.NewForm.form_name')} <Input value={title} required maxLength={100} onInput={event => change({ title: event.currentTarget.value })} {...errors.at('title')} />
       {errors.note('title')}
     </label>
@@ -65,18 +65,18 @@ export function NewForm({ create, close }: {
           {...errors.at(`fields.${index}.options`)} />
           {errors.note(`fields.${index}.options`)}
         </label>}
-        <label class="site-forms-checkbox"><input type="checkbox" checked={field.required} onChange={event => updateField(field.key, { required: event.currentTarget.checked })} /> {t('pages.NewForm.required')}</label>
-        <Button disabled={fields.length === 1} aria-label={t('pages.NewForm.remove_field', { value: index + 1 })}
-          onClick={() => change({ fields: fields.filter(item => item.key !== field.key) })}>{t('pages.NewForm.remove')}</Button>
+        <label class="check"><input type="checkbox" checked={field.required} onChange={event => updateField(field.key, { required: event.currentTarget.checked })} /> {t('pages.NewForm.required')}</label>
+        {fields.length > 1 && <Close label={t('pages.NewForm.remove_field', { value: index + 1 })}
+          onClick={() => change({ fields: fields.filter(item => item.key !== field.key) })} />}
       </fieldset>)}
     </div>
-    <div class="site-forms-actions">
-      <Button disabled={fields.length >= MAX_FIELDS} onClick={() => {
-        change({ fields: [...fields, blankField(nextKey)] });
-        setNextKey(nextKey + 1);
-      }}>{t('pages.NewForm.add_field')}</Button>
-      <Button disabled={busy} onClick={() => { if (mayClose()) close(); }}>{t('pages.NewForm.cancel')}</Button>
+    <Button class="form-add" disabled={fields.length >= MAX_FIELDS} onClick={() => {
+      change({ fields: [...fields, blankField(nextKey)] });
+      setNextKey(nextKey + 1);
+    }}><Icon path={PLUS} /> {t('pages.NewForm.add_field')}</Button>
+    <div class="form-actions">
       <Button disabled={busy} variant="primary" type="submit">{t('pages.NewForm.create_form')}</Button>
+      <Button disabled={busy} onClick={() => { if (mayClose()) close(); }}>{t('pages.NewForm.cancel')}</Button>
       {errors.rest()}
     </div>
   </form>;
