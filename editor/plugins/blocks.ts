@@ -53,8 +53,10 @@ export function blockRegistry(): Plugin {
         ),
       ),
     'virtual:blocks/menu': () => json('menu', menu()),
-    'virtual:blocks/start': () => json('start', Object.fromEntries(blocks.map(([kind, { start }]) => [kind, start]))) + json('content', content),
+    'virtual:blocks/start': () => json('start', Object.fromEntries(blocks.map(([kind, { start }]) => [kind, start]))),
+    'virtual:blocks/content': () => `export default ${JSON.stringify(content)}`,
     'virtual:icons': () => json('icons', icons),
+    'virtual:icons/sites': () => `export default ${JSON.stringify(Object.entries(icons).flatMap(([id, icon]) => ('sites' in icon ? [id] : [])))}`,
   };
   return {
     name: 'block-registry',

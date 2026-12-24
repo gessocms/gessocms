@@ -7,6 +7,10 @@ Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashb
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
+### Get there from the public page
+
+Add `?edit` to any address of the site that Gesso serves, as in `/about/?edit`. After you sign in, that page or post is open for editing. Nothing on the public page points to it: it has no script, cookie or button for this. On a host that only holds the [exported files](@/publish.md) `?edit` does nothing. The address of the editor works in both cases. It stands with a **Copy** button under **Settings**, below an invitation link, and beside **View** after you publish.
+
 ## Search
 
 **Search** at the top of the dashboard, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in a new tab.
@@ -17,9 +21,43 @@ The same field opens screens and starts something new: type `new post`, `menu`, 
 
 ## Add or change content
 
-Select an item in **Page content** to change its wording, link destination or image description. Changes are saved as you type. Use **Move up** or **Move down** to change the order within its section.
+The panel **On this page** lists the sections from top to bottom, each by its first heading. Open one to see its words, links and pictures. The section you are working on opens by itself.
 
-Choose **+ Add** to insert a block after the selected item. For an image, upload a file or select a thumbnail from your library. Choose **Choose image** on an existing image to replace it.
+Choose **+ Add** to insert a block or a ready-made section after the selected one. New text gets the spacing of your theme.
+
+### One more of something
+
+- **A line in a list:** press Enter at the end of a line. Enter on an empty line stops.
+- **A card, a price, a person:** choose **Add another …** at the end of the box. The button names what comes. The box needs that name: people who may change the design give it in **Build**, under **Design**, and ready-made sections can bring it.
+- **Anything with a like neighbour:** the same button is in the tools at the block, or press Ctrl/Cmd+D.
+
+The copy has the look of its neighbour and empty words. Places that are still empty are shown to you only, not to visitors. Everywhere else Enter just ends the text, so nothing is added by accident.
+
+### Pictures
+
+Choose a picture, drop a file on it or paste one. It is uploaded and stands in its place at once. Then write what it shows, for people who cannot see it and for search engines, or choose **Only decoration**. Your library is in the same window.
+
+### Move, copy and remove
+
+Click a block to get its tools. Drag it by the handle: a line shows where it lands. Or use the arrows. Cut, copy and paste work with Ctrl/Cmd+X, C and V, also between pages. **Undo** brings back what you removed.
+
+With the keyboard, press Tab until the page has the focus.
+
+| Key | What it does |
+| --- | --- |
+| Up and Down | go from block to block |
+| Enter | write in the block |
+| Escape | choose the box around it |
+| Alt+Up and Alt+Down | move it |
+| Ctrl/Cmd+D | add another |
+| Delete | remove it |
+| Tab | go to its tools |
+
+Without the permission to [change the design](@/governance.md#may-change-the-design), blocks move within their own box, and boxes that only make the design cannot be removed.
+
+### What is written elsewhere
+
+Some of what you see on a page is stored in another place, and the tools lead there. A post in a list offers **Open this post**. The header offers **Edit the menu**. A shared part offers **Edit the shared part**, and there Gesso says on how many pages it changes.
 
 On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
 
@@ -96,7 +134,7 @@ None of them adds a script to the published page. A form with the bot check asks
 
 ## New page
 
-**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
+**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. The page opens with the cursor in an empty text below its heading. A text without words is not published. Viewers cannot create pages.
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
@@ -154,7 +192,7 @@ Gesso keeps a version each time the page is published, the latest 20, and a copy
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit the shared part** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: choose **Edit the menu**, **Edit the header** or **Edit the footer** at one to change it. A header or footer that is a shared part opens that part. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
 Color, size, space and corner fields offer the names of your site first: open the button beside a field to choose one, such as **Accent** or **Extra large**. A block that uses a name changes with it. You can also type a value of your own, such as a hex color.
 
@@ -187,11 +225,13 @@ The device buttons choose which screens a style change applies to. They are in t
 | --- | --- |
 | Desktop | every screen size |
 | Tablet | 768 px and narrower |
-| Mobile | 480 px and narrower |
+| Phone | 480 px and narrower |
 
-Tablet and phone start from the wider sizes. Change a field in **Mobile** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
+The phone view is 390 px wide and the tablet view 768 px. In **Edit** they only show the page, and what you change there **applies to all screens**. Styles for one kind of screen are in **Build**.
 
-For columns that should stack on a phone, set **Direction** to column in **Mobile**, or turn on **Wrap** for all sizes.
+Tablet and phone start from the wider sizes. Change a field in **Phone** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
+
+For columns that should stack on a phone, set **Direction** to column in **Phone**, or turn on **Wrap** for all sizes.
 
 ## Pages
 
@@ -287,7 +327,7 @@ A text block on a page with formatting opens in the same editor, in its own plac
 | Audio | MP3, M4A, Ogg, WAV | 200 MB |
 | Video | MP4, WebM | 200 MB |
 
-Choose one or more files, or drop them on the library, and select **Upload**. They are sent one after the other; each shows how far it is and can be stopped. The server goes by what is in a file, not by its name or type, and refuses web pages, scripts, documents with macros and anything it does not know. Images are encoded again so that hidden data such as the place of a photo is gone, and get smaller sizes for small screens. Other files are kept as they are, so remove private details from them first.
+Choose one or more files, drop them on the library or paste them. They are sent at once, one after the other; each shows how far it is and can be stopped. The server goes by what is in a file, not by its name or type, and refuses web pages, scripts, documents with macros and anything it does not know. Images are encoded again so that hidden data such as the place of a photo is gone, and get smaller sizes for small screens. Other files are kept as they are, so remove private details from them first.
 
 Filter the library by kind and format, and search it by name or alt text. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
 
@@ -301,7 +341,7 @@ Deleting a file that is used somewhere asks first and names the places. If it wa
 
 **Unused only** finds files that none of these places use, saved page versions included. External sites can still depend on them. The filter never removes anything.
 
-To describe an image or correct its description, select it, change **Alt text** and choose **Save name and alt text**. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
+To describe a picture or correct its description, select it, change **Describe the picture** and choose **Save the name and the description**. After you upload one picture, it is selected for you. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

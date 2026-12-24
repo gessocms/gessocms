@@ -116,16 +116,16 @@ export type Node =
   | NodeBase<'page', {}>
   | NodeBase<'section', { padding?: Len; anchor?: string; repeats?: string }>
   | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string; repeats?: string }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format; look?: string }>
-  | NodeBase<'text', { text: string; rich?: boolean; format?: Format; look?: string }>
-  | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string }>
-  | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format; look?: string; optional?: boolean }>
+  | NodeBase<'text', { text: string; rich?: boolean; format?: Format; look?: string; optional?: boolean }>
+  | NodeBase<'image', { src?: string; alt?: string; decorative?: boolean; optional?: boolean }>
+  | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string; optional?: boolean }>
+  | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string; optional?: boolean }>
   | NodeBase<'embed', { href?: string; text?: string }>
   | NodeBase<'video', { src?: string; poster?: string; text?: string }>
-  | NodeBase<'icon', { icon: string; text?: string; href?: string }>
+  | NodeBase<'icon', { icon: string; text?: string; href?: string; optional?: boolean }>
   | NodeBase<'divider', {}>
-  | NodeBase<'accordion', { text: string; open?: boolean; look?: string }>
+  | NodeBase<'accordion', { text: string; open?: boolean; look?: string; optional?: boolean }>
   | NodeBase<'form', { form?: string }>
   | NodeBase<'logo', { src?: string; look?: string }>
   | NodeBase<'menu', { stacked?: boolean }>

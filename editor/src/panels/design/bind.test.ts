@@ -110,7 +110,7 @@ describe('values on the canvas', () => {
   it('are those of the first item that has one', () => {
     const values: Bound = {
       item: null, problems: {},
-      nodes: { list: { total: 2, rows: [{ line: { hidden: true } }, { line: { hidden: false, text: 'Second' } }] } },
+      nodes: { list: { items: [], total: 2, rows: [{ line: { hidden: true } }, { line: { hidden: false, text: 'Second' } }] } },
     };
     expect(shownAt(values, root, 'line')?.text).toBe('Second');
     expect(shownAt(null, root, 'line')).toBeUndefined();

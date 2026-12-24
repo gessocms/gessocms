@@ -24,6 +24,14 @@
 .quick-row small { font-size: var(--text-caption); color: var(--muted); line-height: 1.5; }
 .quick-row i { display: grid; place-items: center; width: 24px; height: 32px; color: var(--muted); font: 17px var(--mono); }
 .quick .quick-row:hover, .quick .quick-add:hover { background: var(--wash); }
+.quick-part { border-top: 1px solid var(--line); }
+.quick-part:last-of-type { border-bottom: 1px solid var(--line); }
+.quick-part:has(> [aria-expanded=true]) { border-color: var(--ink); }
+.quick-part > .quick-row:disabled { opacity: 1; }
+.quick-part > .quick-row:disabled::after { content: none; }
+.quick-list { margin-bottom: 14px; padding-inline-start: 12px; }
+.quick-list .quick-row { padding: 10px 0; }
+.quick-list > .quick-item:first-child { border-top: 0; }
 .quick-row[aria-expanded=true] i { color: var(--accent); }
 .quick-row[aria-expanded]::after { content: ''; width: 6px; height: 6px; margin: 0 6px; border: solid var(--line-strong); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .quick-row[aria-expanded=true]::after { transform: rotate(225deg); }
@@ -32,16 +40,11 @@
 .quick-inside { margin: 0 0 14px 11px; padding-inline-start: 24px; border-inline-start: 1px solid var(--line); }
 .quick-inside summary { padding: 8px 0; color: var(--muted); font-size: var(--text-ui); cursor: pointer; }
 .quick-inside .quick-row { padding: 10px 0; }
-.quick .insert-sheet .quick-row { padding: 12px; }
 .quick-item fieldset { min-width: 0; border: 0; margin: 0; padding: 0 0 18px; }
 .quick-item fieldset button { padding: 8px 6px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--ink); background: var(--wash); }
 .quick-order { display: flex; gap: 5px; margin-top: 12px; }
-.quick-order button:last-child { color: var(--bad); background: var(--bad-wash); margin-left: auto; }
+.quick-order .is-away { color: var(--bad); background: var(--bad-wash); margin-left: auto; }
 .quick .quick-section { width: 100%; min-height: 44px; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--radius-control); font-weight: var(--medium); }
-.insert-sheet { width: min(420px,92vw); padding: 22px; border-radius: var(--radius-control); border: 0; color: var(--ink); max-height: 88dvh; }
-.insert-sheet::backdrop { background: var(--scrim); }
-.insert-sheet header button { font-size: 24px; width: 36px; }
-.insert-sheet p { margin: 6px 0 12px; }
 @media (max-width: 1120px) {
   .shell.writing:has([data-panel="Page content"][aria-pressed=true]) .layers { display: block; }
   .shell .editor-mode { margin-left: auto; }

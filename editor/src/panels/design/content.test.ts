@@ -5,8 +5,9 @@ import { createStore } from '../../state/edits';
 import '../../state';
 import {
   applyAlt,
+  applyEntries,
+  applyDecoration,
   applyHref,
-  applyImage,
   applyLevel,
   applyRich,
   applyText,
@@ -109,16 +110,22 @@ describe('apply content through the undo stack', () => {
         op: 'insert',
         parent: 'hero',
         index: 3,
-        node: { id: 'hero-img', kind: 'image', props: { alt: '' }, children: [] },
+        node: { id: 'hero-img', kind: 'image', props: { src: `/media/${'a'.repeat(64)}.png`, alt: 'Door' }, children: [] },
       },
     ]);
-    const src = `/media/${'a'.repeat(64)}.png`;
-    applyImage('hero-img', src, 'Door');
-    expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ src, alt: 'Door' });
     applyAlt('hero-img', 'A red door');
     expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: 'A red door' });
     s.undo();
     expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: 'Door' });
+    applyDecoration('hero-img', true);
+    expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: '', decorative: true });
+    applyDecoration('hero-img', false);
+    expect(findNode(s.getState().page!.root, 'hero-img')?.props).not.toHaveProperty('decorative');
+
+    applyEntries('hero', ' opening  <hour> ');
+    expect(findNode(s.getState().page!.root, 'hero')?.props).toMatchObject({ repeats: 'opening hour ' });
+    applyEntries('hero', ' ');
+    expect(findNode(s.getState().page!.root, 'hero')?.props).not.toHaveProperty('repeats');
 
     expect(applyHref('hero-cta', 'javascript:alert(1)')).not.toBeNull();
     expect(applyHref('hero-cta', '/about')).toBeNull();

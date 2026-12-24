@@ -42,7 +42,8 @@ export function addInEditMode(browser: Browser, bin: string): Promise<Record<str
       await openPage(editor, base, home.id);
       if (width < 900) await button(editor, 'Page content').click();
       await addBlock(editor, 'Heading');
-      const field = editor.locator('.quick-item :is(textarea, input):focus');
+      // The cursor is in the new heading.
+      const field = editor.frameLocator('iframe[title="Page canvas"]').locator('#page [contenteditable]');
       await field.waitFor();
       await editor.waitForTimeout(300);
       (steps.seen as boolean[]).push(await inView(field));
@@ -80,7 +81,7 @@ export function addSlowImage(browser: Browser, bin: string): Promise<{ seen: boo
       await route.continue();
     });
     await addBlock(editor, 'Picture');
-    await button(editor.getByRole('dialog', { name: 'Choose an image' }), 'photo.png').click();
+    await button(editor.getByRole('dialog', { name: 'Choose a picture' }), 'photo.png').click();
     const drawn = canvas.locator('#page img[src^="/media/"]').last();
     await drawn.waitFor({ state: 'attached' });
     await drawn.evaluate((el: HTMLImageElement) => el.complete || new Promise((done) => (el.onload = done)));

@@ -1080,7 +1080,18 @@ async fn canvas_data_is_what_publishing_shows() {
     assert_eq!(body["after"][0]["node"]["style"]["color"], "#ff0000");
     // Drafts stay out, and rich text is cleaned.
     let row = json!({ "t1": { "text": "<p>Hi</p>", "rich": true, "hidden": false } });
-    let list = json!({ "l1": { "rows": [row, row], "total": 2 } });
+    let mut live: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM items WHERE published_at NOT NULL")
+            .fetch_all(&env.pool)
+            .await
+            .unwrap();
+    // Each row says whose it is, so that a click can lead there.
+    let items = body["after"][1]["nodes"]["l1"]["items"].clone();
+    let mut named: Vec<String> = serde_json::from_value(items.clone()).unwrap();
+    named.sort();
+    live.sort();
+    assert_eq!(named, live);
+    let list = json!({ "l1": { "rows": [row, row], "total": 2, "items": items } });
     assert_eq!(body["after"][1]["nodes"], list);
     assert_eq!(body["after"][0]["nodes"], Value::Null);
 

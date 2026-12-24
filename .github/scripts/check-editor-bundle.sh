@@ -39,6 +39,8 @@
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/canvas.js, loaded with the editor shell;
+# assets/hands.js, the tools around a block on the canvas, which loads them into
+# its sandbox, and assets/act.js, which does what they ask for;
 # assets/richtext.js, loaded with the first rich text field, and
 # assets/write.js, the same editor for text that is written on the canvas, which
 # loads it into its sandbox; assets/asks.js, loaded when that text wants a
@@ -137,7 +139,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-13312}"
-  # The words, links and pictures of a shared part on one page. Loads when one is selected.
+  # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   # The ready-made sections, which edit.js and quick.js had before.
   ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-11264}"
@@ -166,15 +168,16 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-12800}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9216}"
-  # The item an item template is shown with. Shares the menu styles of bind.js.
-  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
+  # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
+  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8192}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-21504}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
+  # Also shows the address of the editor, with a button that copies it.
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
   # link or button changes while it is pointed at or focused.
@@ -202,7 +205,16 @@ declare -A ON_DEMAND=(
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-5632}"
+  # Passes on what the tools at a block ask for, and says where a block is (0.3 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6144}"
+  # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
+  # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
+  # editor (2 KB) and the registry of blocks (1.5 KB) with it.
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-11264}"
+  # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
+  # the question for the description of a picture. Loads with the first of these. Most of it is
+  # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-19968}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
@@ -451,8 +463,10 @@ done
 # Films, recordings and files in a text look the way they are published (0.4 KB).
 # Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 # Draws shared parts in place, and what links and buttons look like under the pointer (0.4 KB).
+# Shows what waits for its words, makes one more line with Enter, and lets the tools of hands.js
+# see the page (0.7 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-14592}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-15104}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

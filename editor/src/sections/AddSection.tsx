@@ -12,14 +12,18 @@ interface Props {
   class?: string;
 }
 
+export const loadChooser = (): Promise<typeof import('./Chooser')> => {
+  const url = './sections.js';
+  return import.meta.env.DEV ? import('./Chooser') : import(/* @vite-ignore */ url);
+};
+
 /** Opens the ready-made sections, which come with their own file. */
 export function AddSection({ class: look, ...props }: Props) {
   const [Chooser, open] = useState<ComponentType<Props & { close: () => void }> | null>(null);
   const [failed, fail] = useState(false);
   const load = () => {
     fail(false);
-    const url = './sections.js';
-    (import.meta.env.DEV ? import('./Chooser') : import(/* @vite-ignore */ url)).then((m) => open(() => m.Chooser), () => fail(true));
+    loadChooser().then((m) => open(() => m.Chooser), () => fail(true));
   };
   return (
     <>

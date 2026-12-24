@@ -22,7 +22,6 @@ export function useFiles(browser: Browser, bin: string): Promise<{
       payload('Tour.webm', 'video/webm', film),
       payload('notes.html', 'text/html', '<h1>Notes</h1>'),
     ]);
-    await button('Upload').click();
     await library.getByText('Uploaded 3 files.').waitFor();
     const refused = await library.getByRole('list', { name: 'Uploads' }).locator('li').allInnerTexts();
     await button('Remove notes.html').click();

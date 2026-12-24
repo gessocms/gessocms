@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { content as CONTENT } from 'virtual:blocks/start';
+import CONTENT from 'virtual:blocks/content';
 import blocks from '../../../crates/gesso-core/src/blocks.json';
 import cases from '../../../crates/gesso-core/src/removal.cases.json';
 import type { Node } from '../state/types';

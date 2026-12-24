@@ -31,7 +31,7 @@ it('names the chosen file, opens it and takes it away again', async () => {
   const onChange = vi.fn();
   await show({ anyKind: true, value: [H], files: new Map([[H, file]]), onChange });
   expect(box.textContent).toContain('Menu.pdf · PDF · 2\u00a0KB');
-  expect(box.textContent).not.toContain('alt text');
+  expect(box.textContent).not.toContain('Describe');
   expect(box.querySelector('img')).toBeNull();
   expect(box.querySelector('a')?.getAttribute('href')).toBe(file.src);
   expect(button('Change file for Brochure')).not.toBeNull();
@@ -48,7 +48,7 @@ it('asks for a file or for an image, and says when it is gone', async () => {
   expect(box.textContent).toContain('Missing file');
   await show({ value: [H], files: new Map([[H, picture]]) });
   expect(box.querySelector('img')?.getAttribute('src')).toBe(picture.src);
-  expect(box.textContent).toContain('Add alt text');
+  expect(box.textContent).toContain('Describe the picture');
 });
 
 it('refuses what the field cannot hold', async () => {
@@ -95,7 +95,7 @@ it('puts a picture where it is dropped', async () => {
   expect(onChange).toHaveBeenCalledWith([pictures[1].id, pictures[2].id, pictures[0].id]);
 });
 
-it('takes the alt text of a picture where it is missing', async () => {
+it('takes the description of a picture where it is missing', async () => {
   const learn = vi.fn();
   const saved = { ...picture, alt: 'An oak' };
   const fetched = vi.fn(async (_url: string, _init: RequestInit) => Response.json(saved));

@@ -187,6 +187,8 @@ pub enum View {
     List {
         /// One map per entry the list shows: the nodes inside it, by id.
         rows: Vec<BTreeMap<String, View>>,
+        /// The item that each entry shows, so that the editor can open it.
+        items: Vec<String>,
         /// Entries that match, before pages and the limits of a list.
         total: usize,
         #[serde(skip)]
@@ -623,6 +625,7 @@ impl<'a> Pass<'_, 'a> {
                 return;
             };
             let mut rows = Vec::with_capacity(listed.entries.len());
+            let mut items = Vec::with_capacity(listed.entries.len());
             for entry in &listed.entries {
                 let inner = [scopes, entry].concat();
                 let mut row = BTreeMap::new();
@@ -634,10 +637,12 @@ impl<'a> Pass<'_, 'a> {
                     break;
                 }
                 rows.push(row);
+                items.extend(entry.last().map(|scope| scope.item.id.clone()));
             }
             let (total, paging) = (listed.total, listed.paging);
             let list = View::List {
                 rows,
+                items,
                 total,
                 paging,
             };
@@ -2319,7 +2324,7 @@ mod tests {
                 "list": { "total": 2, "rows": [
                     { "t": { "text": "Alpha", "hidden": false } },
                     { "t": { "text": "", "hidden": true } },
-                ] },
+                ], "items": ["id-a", "id-b"] },
             })
         );
         // Outside a list, without an item, there is nothing to say.

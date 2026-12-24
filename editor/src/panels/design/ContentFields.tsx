@@ -1,18 +1,19 @@
 import { useEffect, useId, useState } from 'preact/hooks';
 import { pageName } from '../../pages/pageName';
 import { canPlug } from '../../canvas/bound';
-import type { PickedImage } from '../../media/api';
 import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
 import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
 import type { OwnNode } from '../../blocks/OwnFields';
+import { blockOf } from '../../blocks/registry';
 import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
   applyAlt,
+  applyDecoration,
+  applyEntries,
   applyHref,
-  applyImage,
   applyLevel,
   applyRich,
   applyText,
@@ -69,13 +70,33 @@ function Own({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
   return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_settings_of_2') : t('panels.design.ContentFields.loading_the_settings_of_this_2')}</p>;
 }
 
+type EntriesNode = Extract<Node, { kind: 'section' | 'container' | 'columns' | 'button-group' | 'gallery' | 'social-links' }>;
+const hasEntries = (node: Node): node is EntriesNode => !!blockOf(node.kind)?.props.repeats;
+
+/** A box whose entries have a name gets a button for one more of them. */
+function Entries({ node, canEdit }: { node: EntriesNode; canEdit: boolean }) {
+  const { id, props: { repeats = '' } } = node;
+  return (
+    <details class="d-sec" open={!!repeats}>
+      <summary>{t('panels.design.ContentFields.entries')}</summary>
+      <label class="d-row">
+        <span>{t('panels.design.ContentFields.one_is_called')}</span>
+        <input class="g-input" data-doc-input value={repeats} maxLength={40} disabled={!canEdit} placeholder={t('panels.design.ContentFields.price_person_line')}
+          onInput={(e) => applyEntries(id, e.currentTarget.value)} />
+      </label>
+      <p class="d-note">{repeats ? t('panels.design.ContentFields.people_get_a_button', { word: repeats }) : t('panels.design.ContentFields.with_a_name_people_get')}</p>
+    </details>
+  );
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  if (hasEntries(node)) return <Entries node={node} canEdit={canEdit} />;
   if (hasOwn(node)) return <Own node={node} canEdit={canEdit} />;
   if (node.kind === 'embed') return <><Own node={node} canEdit={canEdit} /><BlockFields node={node} canEdit={canEdit} /></>;
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
 }
 
-function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Exclude<OwnNode, { kind: 'embed' }>>; canEdit: boolean }) {
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | EntriesNode | Exclude<OwnNode, { kind: 'embed' }>>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;
@@ -231,7 +252,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Exclude
                 class="d-link"
                 disabled={!canEdit}
                 aria-label={node.props.src ? t('panels.design.ContentFields.replace_image') : t('panels.design.ContentFields.choose_image')}
-                onClick={openPicker}
+                onClick={() => host().act?.({ what: 'picture', id })}
               >
                 {node.props.src ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
               </button>
@@ -240,17 +261,24 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Exclude
           <Plug {...plug} part="alt">
             <label class="d-row">
               <span>{t('panels.design.ContentFields.alt')}</span>
-              <input
+              <textarea
                 class="g-input"
                 data-doc-input
+                rows={2}
                 aria-label={t('panels.design.ContentFields.alt_text')}
                 value={node.props.alt ?? ''}
                 placeholder={partSource(node, 'image') ? t('panels.design.ContentFields.from_the_media_library') : undefined}
                 maxLength={300}
-                disabled={!canEdit || !!partSource(node, 'image')}
+                disabled={!canEdit || !!node.props.decorative || !!partSource(node, 'image')}
                 onInput={(e) => applyAlt(id, e.currentTarget.value)}
               />
             </label>
+            {!partSource(node, 'image') && (
+              <label class="d-check">
+                <input type="checkbox" checked={!!node.props.decorative} disabled={!canEdit} onChange={(e) => applyDecoration(id, e.currentTarget.checked)} />
+                {t('panels.design.ContentFields.only_decoration')}
+              </label>
+            )}
           </Plug>
         </>
       )}
@@ -324,15 +352,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Exclude
           </label>
         </Plug>
       )}
-      {Picker && (node.kind === 'image' ? (
-        <Picker
-          onPick={(image: PickedImage) => {
-            applyImage(id, image.src, image.alt);
-            setPicker(null);
-          }}
-          onClose={() => setPicker(null)}
-        />
-      ) : (
+      {Picker && (
         <Picker
           onChoose={(file) => {
             setHref(file.src);
@@ -341,7 +361,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Exclude
           }}
           onClose={() => setPicker(null)}
         />
-      ))}
+      )}
     </details>
   );
 }

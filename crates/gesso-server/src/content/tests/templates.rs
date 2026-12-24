@@ -28,7 +28,10 @@ async fn a_template_shows_the_item_that_was_chosen() {
     let template = id(&made);
     let bound = format!("/pages/{template}/bound");
     let empty = desk.owner.get(&bound).await.expect(200).json();
-    assert_eq!(empty, json!({ "item": null, "nodes": {}, "problems": {} }));
+    assert_eq!(
+        empty,
+        json!({ "item": null, "nodes": {}, "problems": {}, "names": { "posts": "post" } })
+    );
 
     desk.live(&posts, json!({ "title": "Live", "body": "Out" }))
         .await;

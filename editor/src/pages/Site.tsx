@@ -8,6 +8,7 @@ import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
+import { EditorAddress } from './EditorAddress';
 import { t } from '../words';
 
 const LANGUAGES = [
@@ -246,6 +247,11 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
         <p>{site.effectiveUrl ?? t('pages.Site.no_public_address_yet')} {t('pages.Site.only_owners_can_change_these')}</p>
       </section>}
     <LiveSite site={site} />
+    <section class="settings-card">
+      <h2>{t('pages.Site.address_of_the_editor')}</h2>
+      <EditorAddress label={t('pages.Site.sign_in_here')} />
+      <p>{t('pages.Site.put_edit_behind_an_address', { code: <code>{t('pages.Site.edit')}</code> })}</p>
+    </section>
     <Policy siteId={site.id} />
     {owner && (Deploy ? <Deploy site={site} saved={saved} /> : <p role="status">{failed || t('pages.Site.loading_deploy_settings')}</p>)}
     <p class="settings-note">{t('pages.Site.site_id')} <code>{site.id}</code></p>

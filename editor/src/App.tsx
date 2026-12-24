@@ -15,6 +15,9 @@ export function App() {
     const fail = () => setError(t('app.App.couldnt_load_the_page'));
     const open = async (initial: boolean) => {
       setError(null);
+      // `?edit` behind an address of the site: the server knows what stands there.
+      const path = new URLSearchParams(location.search).get('open');
+      if (path) return location.replace('/api/editor/open?path=' + encodeURIComponent(path));
       const id = pageId();
       if (!id && !(import.meta.env.DEV && (await import('./api/client')).useMockApi())) {
         const url = './dashboard.js?v=2';

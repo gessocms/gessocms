@@ -385,7 +385,8 @@ pub(crate) fn marks(tree: &Value) -> Marks {
             RenderNodeKind::Image if bound.field.is_none() && bound.prop("src").is_none() => {
                 if !filled("src") {
                     out.no_image.push(id());
-                } else if bound.prop("alt").is_none() && !filled("alt") {
+                } else if bound.prop("alt").is_none() && !filled("alt") && !super::is_decorative(n)
+                {
                     out.no_alt.push(id());
                 }
             }
@@ -400,13 +401,15 @@ pub(crate) fn marks(tree: &Value) -> Marks {
             RenderNodeKind::Video if !filled("src") => out.no_video.push(id()),
             RenderNodeKind::Form if !filled("form") => out.no_form.push(id()),
             // The mark of another site says that it leads there.
-            RenderNodeKind::Icon if !filled("href") => {
+            RenderNodeKind::Icon if !filled("href") && !super::waits(n) => {
                 let icon = attr_str(n, "icon").and_then(gesso_core::icons::icon);
                 if icon.is_some_and(|icon| !icon.sites.is_empty()) {
                     out.no_link.push(id());
                 }
             }
-            RenderNodeKind::Link | RenderNodeKind::Button if bound.prop("href").is_none() => {
+            RenderNodeKind::Link | RenderNodeKind::Button
+                if bound.prop("href").is_none() && !super::waits(n) =>
+            {
                 if matches!(attr_str(n, "href").map_or("", str::trim), "" | "#") {
                     out.no_link.push(id());
                 }

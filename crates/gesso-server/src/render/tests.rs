@@ -267,3 +267,69 @@ fn iso_dates() {
     assert_eq!(iso_date(0), "1970-01-01");
     assert_eq!(iso_date(1_765_324_800_000), "2025-12-10");
 }
+
+/// One more price, before anybody has written what it costs.
+#[test]
+fn what_waits_for_its_words_is_not_there_yet() {
+    let line = |id: &str, text: &str| json!({ "id": id, "kind": "text", "props": { "text": text, "optional": true } });
+    let card = |lines: Value| {
+        json!({ "id": "c", "kind": "container", "children": [
+            // The mark above the words says nothing by itself.
+            { "id": "mark", "kind": "container", "style": { "height": "8px" } },
+            { "id": "i", "kind": "image", "props": { "optional": true } },
+            { "id": "b", "kind": "button", "props": { "label": "", "href": "/buy", "optional": true } },
+            { "id": "l", "kind": "container", "children": lines },
+        ] })
+    };
+    let drawn = |card: Value| {
+        let title =
+            json!({ "id": "h", "kind": "heading", "props": { "text": "Prices", "level": 1 } });
+        let tree = json!({ "id": "p", "kind": "page", "children": [title, card] });
+        let html = html(tree, &NoMedia, false);
+        let at = html.find("<h1").unwrap();
+        html[at..].split("</body>").next().unwrap().to_owned()
+    };
+
+    let nothing = drawn(card(json!([line("a", ""), line("b", "<p><br></p>")])));
+    assert!(
+        !nothing.contains("8px") && !nothing.contains("Button"),
+        "{nothing}"
+    );
+    assert_eq!(nothing.matches("<div").count(), 0, "{nothing}");
+
+    let one = drawn(card(json!([line("a", "Bread"), line("b", " ")])));
+    assert_eq!(one.matches("<p").count(), 1, "{one}");
+    assert!(
+        one.contains(">Bread</p>") && !one.contains("<button"),
+        "{one}"
+    );
+
+    // A page from before, or from an import, keeps the space of an empty text.
+    let old = drawn(json!({ "id": "c", "kind": "container", "children": [
+        { "id": "t", "kind": "text", "props": { "text": "" } }
+    ] }));
+    assert_eq!(old.matches("<p").count(), 1, "{old}");
+}
+
+#[test]
+fn a_picture_that_only_decorates_has_an_empty_description() {
+    struct Known;
+    impl MediaSource for Known {
+        fn resolve(&self, src: &str) -> Option<ImageAsset> {
+            Some(ImageAsset::new(src, "A wave"))
+        }
+        fn file(&self, _id: &str) -> Option<FileAsset> {
+            None
+        }
+    }
+    let image = |props: Value| {
+        let tree = json!({ "id": "p", "kind": "page", "children": [{ "id": "i", "kind": "image", "props": props }] });
+        (html(tree.clone(), &Known, false), marks(&tree).no_alt.len())
+    };
+    let (told, missing) = image(json!({ "src": "/media/a.jpg" }));
+    assert!(told.contains("alt=\"A wave\""), "{told}");
+    assert_eq!(missing, 1);
+    let (told, missing) = image(json!({ "src": "/media/a.jpg", "decorative": true }));
+    assert!(told.contains("alt=\"\""), "{told}");
+    assert_eq!(missing, 0);
+}

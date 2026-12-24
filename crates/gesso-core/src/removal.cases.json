@@ -57,9 +57,9 @@
        "padding": "12px 20px",
        "background-color": "var(--site-accent)",
        "color": "var(--site-on-accent)",
-       "border-radius": "8px",
+       "border-radius": "var(--site-radius-m)",
        "text-decoration": "none",
-       "margin": "16px 12px 0 0"
+       "margin": "var(--site-space-m) 12px 0 0"
       },
       "children": []
      },
@@ -202,6 +202,100 @@
       "children": []
      }
     ]
+   },
+   {
+    "id": "questions",
+    "kind": "container",
+    "props": {},
+    "children": [
+     {
+      "id": "question",
+      "kind": "accordion",
+      "props": {
+       "text": "When?"
+      },
+      "children": [
+       {
+        "id": "answer",
+        "kind": "text",
+        "props": {
+         "text": "Now"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "lead-question",
+      "kind": "accordion",
+      "props": {
+       "text": "When?",
+       "look": "lead"
+      },
+      "children": [
+       {
+        "id": "lead-answer",
+        "kind": "text",
+        "props": {
+         "text": "Now"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "red-answer",
+      "kind": "accordion",
+      "props": {
+       "text": "When?"
+      },
+      "children": [
+       {
+        "id": "red",
+        "kind": "text",
+        "props": {
+         "text": "Now"
+        },
+        "style": {
+         "color": "#ff0000"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "framed",
+      "kind": "accordion",
+      "props": {
+       "text": "When?"
+      },
+      "style": {
+       "border": "1px solid"
+      },
+      "children": [
+       {
+        "id": "framed-answer",
+        "kind": "text",
+        "props": {
+         "text": "Now"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "drawing",
+      "kind": "icon",
+      "props": {
+       "icon": "phone",
+       "text": "Telephone"
+      },
+      "style": {
+       "font-size": "32px"
+      },
+      "children": []
+     }
+    ]
    }
   ]
  },
@@ -215,7 +309,10 @@
   "two",
   "more-words",
   "link",
-  "same-link"
+  "same-link",
+  "question",
+  "lead-question",
+  "drawing"
  ],
  "not": [
   "styled-heading",
@@ -226,6 +323,9 @@
   "links",
   "list",
   "one-title",
-  "two-title"
+  "two-title",
+  "questions",
+  "red-answer",
+  "framed"
  ]
 }

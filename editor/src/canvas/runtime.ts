@@ -21,6 +21,8 @@ export function bootCanvas(
   sourceName: (raw: string) => string,
   /** What people call each kind of block. */
   names: Record<string, string>,
+  /** The icons that are marks of other sites. */
+  sites: string[],
 ): void {
   const byId = (id: string) => document.getElementById(id);
   const pageEl = byId('page');
@@ -42,7 +44,7 @@ export function bootCanvas(
   let tree: CanvasNode | null = null;
   let site: Site | null = null;
   /** What the bindings show, and why some of them show nothing. */
-  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown; drawn?: Fields } = { nodes: {}, problems: {}, pager: null };
+  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown; names?: unknown; drawn?: Fields } = { nodes: {}, problems: {}, pager: null };
   /** What the lists of a section came to: one of them is not to be seen while it is empty, or shows something. */
   let hides = false;
   let fills = false;
@@ -74,6 +76,13 @@ export function bootCanvas(
   } | null = null;
   /** The writing editor, for formatted text. It comes with the first one that is picked. */
   let writers: Promise<typeof import('../richtext/inPlace').write | null> | null = null;
+  /** The tools for whole blocks. They come once somebody may change the page. */
+  let hands: import('./stage').Hands | null = null;
+  let reached = false;
+  /** This person may change the design, so any block may go anywhere. */
+  let design = false;
+  /** To be written in as soon as it is on the page. */
+  let next: string | null = null;
   /** Edits sent, and how many of them the page on screen has seen. The same for selections. */
   let sent = 0;
   let picks = 0;
@@ -103,7 +112,7 @@ export function bootCanvas(
     extras: Fields | null;
   };
   /** Where a node is drawn: in a list, with which values, or in which part of the site. */
-  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields };
+  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode | undefined };
   /** One element of the published page. */
   type View = {
     key: string;
@@ -122,11 +131,11 @@ export function bootCanvas(
   };
 
   const REGIONS: Record<string, [string, string]> = {
-    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_shared_part')],
-    nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_in_navigation')],
-    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_shared_part')],
-    'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_navigation')],
-    'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_navigation')],
+    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_header')],
+    nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_the_menu')],
+    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_footer')],
+    'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_menu')],
+    'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_menu_and_the_footer')],
     extension: [t('canvas.runtime.added_by_a_plugin'), t('canvas.runtime.edit_in_plugins')],
   };
   /** Styles of the theme, the header and the plugins. A published page has them before those of text and lists. */
@@ -226,6 +235,31 @@ export function bootCanvas(
 
   const within = (node: CanvasNode, id: string): boolean => node.id === id || node.children.some((c) => within(c, id));
 
+  /** Made to stay away from visitors until somebody has written in it: `waits` in gesso-server's render. */
+  function waits({ kind, props, binding, content, children }: CanvasNode): boolean {
+    const has =
+      kind === 'image' ? str(props.src)
+      // The mark of another site is there to lead to it.
+      : kind === 'icon' ? (sites.includes(str(props.icon)) ? str(props.href) : str(props.icon))
+      : (kind === 'button' && str(props.label)) || str(props.text) || content;
+    return props.optional === true && !binding && (kind === 'accordion' || !children.length) && !has.replace(/<\/?p>|<br>|&nbsp;/g, '').trim();
+  }
+
+  /** Nothing in it for visitors yet: it waits itself, or holds what waits and nothing else to see. */
+  function vacant(node: CanvasNode): boolean {
+    const bare = (n: CanvasNode): boolean =>
+      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
+    const any = (n: CanvasNode): boolean => waits(n) || n.children.some(any);
+    return any(node) && bare(node);
+  }
+
+  /** The words of a block without their formatting. */
+  function plain({ props, content }: CanvasNode): string {
+    const holder = document.createElement('template');
+    holder.innerHTML = str(props.label) || str(props.text) || content;
+    return (props.rich === true ? (holder.content.textContent ?? '') : str(props.label) || str(props.text) || content).replace(/\s+/g, ' ').trim();
+  }
+
   /** A list without items reads as published. Its blocks come back when it, or one of them, is selected. */
   function shut(node: CanvasNode): void {
     closed.add(node.id);
@@ -235,6 +269,7 @@ export function bootCanvas(
 
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
+    if ((preview || place.region) && vacant(node)) return null;
     const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
     for (const key in node.style) {
       // The rest of its look is on the element itself, which outweighs a stylesheet.
@@ -325,7 +360,11 @@ export function bootCanvas(
         v.children = rows.flatMap((values, i) =>
           node.children.flatMap((c) => {
             const child = draw(c, { ...place, inList: true, values }, seen);
-            return child ? [{ ...child, key: i + ':' + child.key }] : [];
+            if (!child) return [];
+            const item = !place.region && Array.isArray(list?.items) ? str(list.items[i]) : '';
+            const one = str(rec(bound.names)?.[str(binding?.collection)]);
+            // Which one to open, for whoever wants to change its words.
+            return [{ ...child, key: i + ':' + child.key, attrs: { ...child.attrs, ...(item && { 'data-item': item, 'data-one': one }) } }];
           }),
         );
         if (!rows.length && list && empty.trim()) v.children = [el(node.id + '-empty', 'p', { text: empty })];
@@ -350,7 +389,10 @@ export function bootCanvas(
     const at = { ...place, inList: place.inList || isList, ...(isList && { values: {} }) };
     const outer = [hides, fills];
     if (kind === 'section') hides = fills = false;
-    v.children = node.children.flatMap((c) => draw(c, at, seen) ?? []);
+    v.children = node.children.flatMap((c, i) => {
+      const like = () => place.like?.()?.children[i] ?? node.children.find((o) => o !== c && o.kind === c.kind && !vacant(o));
+      return draw(c, { ...at, like }, seen) ?? [];
+    });
     if (kind === 'section') {
       const gone = hides && !fills;
       hides = outer[0];
@@ -360,8 +402,8 @@ export function bootCanvas(
     v.style = styleOf(node, words && shown?.lines === true);
     v.as = rich ? 'rich' : 'text';
     // With no item to show, a bound block names its field instead.
-    const waits = !!main && !shown && !isList && !preview && !place.region;
-    const own = (waits && `{${sourceName(main)}}`) || str(props.text) || node.content;
+    const named = !!main && !shown && !isList && !preview && !place.region;
+    const own = (named && `{${sourceName(main)}}`) || str(props.text) || node.content;
     if (kind === 'heading') v.tag = 'h' + Math.min(Math.max(num(props.level) ?? 1, 1), 6);
     else if (kind === 'text') v.tag = v.children.length || rich ? 'div' : 'p';
     else if (kind === 'section') v.tag = 'section';
@@ -373,9 +415,17 @@ export function bootCanvas(
       else if (kind === 'button') v.attrs.type = 'button';
     }
     if (words) v.text = str(shown?.text);
-    else if (kind === 'button') v.text = (!waits && str(props.label)) || own || t('canvas.runtime.button');
+    else if (kind === 'button') v.text = (!named && str(props.label)) || own || t('canvas.runtime.button');
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
+    const awaited = waits(node);
+    if (awaited) {
+      // As tall as it will be, with what stands in the same place next to it as an example.
+      const like = place.like?.();
+      const words = like ? plain(like) : '';
+      v.text = '';
+      v.attrs['data-ghost'] = words ? t('canvas.runtime.like_words', { words: words.length > 40 ? words.slice(0, 40) + '…' : words }) : t('canvas.runtime.write_here');
+    }
     // A tag that changes while somebody types, as when they make a word bold, would replace the element.
     if (editing?.id === node.id && !place.region) v.tag = editing.el.tagName.toLowerCase();
     const textual = /^(heading|text|button|link)$/.test(kind);
@@ -400,7 +450,7 @@ export function bootCanvas(
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
     if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
     if (main && !place.region) v.attrs['data-bound'] = '';
-    if (!v.children.length && !v.text && !words) v.hollow = t('canvas.runtime.empty') + (names[kind] ?? kind);
+    if (!v.children.length && !v.text && !words && !awaited) v.hollow = t('canvas.runtime.empty') + (names[kind] ?? kind);
     const day = str(shown?.datetime);
     if (v.text && (day || to || v.children.length)) {
       let run = day
@@ -491,7 +541,9 @@ export function bootCanvas(
     if (editing && !editing.el.isConnected) done();
     paintMarks();
     twins();
+    hands?.changed();
     settle();
+    if (next && editable && find(next)) begin(next);
   }
 
   /** Point out the other items of a list that change with the selected block. */
@@ -647,6 +699,7 @@ export function bootCanvas(
     place(hover, hovered === at ? null : hovered);
     tip.textContent = REGIONS[hovered?.getAttribute('data-region') ?? '']?.[0] ?? '';
     place(lock, locked);
+    hands?.paint();
   }
 
   /** An embed in rich text. The caption below it has its own words. */
@@ -754,35 +807,91 @@ export function bootCanvas(
     parent.postMessage({ type: 'gesso:editing' }, '*');
   }
 
-  function stopEdit(commit: boolean): void {
+  /** What was typed stays. Undo takes it back. */
+  function stopEdit(): void {
     const cur = editing;
     // A picture that is still going up would be lost with the place it belongs to.
     if (!cur || cur.writer?.busy()) return;
-    if (!commit && !cur.writer) {
-      if (cur.rich) fillRich(cur.el, cur.start);
-      else cur.el.textContent = cur.start;
-    }
     sendText();
     done();
     if (cur.writer && tree) render();
     else settle();
   }
 
+  function atEnd(el: HTMLElement): boolean {
+    const s = getSelection();
+    if (!s?.rangeCount || !s.isCollapsed) return false;
+    const rest = document.createRange();
+    rest.selectNodeContents(el);
+    rest.setStart(s.focusNode!, s.focusOffset);
+    return !rest.toString();
+  }
+
+  /** Whether a block is an entry of a list of single lines, such as what a price includes. */
+  function inLines(id: string): boolean {
+    const line = (n: CanvasNode) => /^(heading|text|button|link)$/.test(n.kind) && !n.children.length && n.props.rich !== true;
+    const walk = (n: CanvasNode): boolean =>
+      n.children.some((c) => c.id === id) ? !!str(n.props.repeats) && n.children.every(line) : n.children.some(walk);
+    return !!tree && walk(tree);
+  }
+
   /** Whether the focus, or a click, is still about the text that is being written. */
   const writingAt = (at: EventTarget | null) =>
     !!editing?.writer && at instanceof Element && (editing.el.contains(at) || at.id === 'tools');
 
-  function loadWriter() {
-    return (writers ??= new Promise((resolve) => {
+  /** Run a script of the editor in here. Resolves to whether it came. */
+  function bring(name: string): Promise<boolean> {
+    return new Promise((resolve) => {
       const script = document.createElement('script');
       script.type = 'module';
       script.crossOrigin = 'anonymous';
-      script.src = new URL('assets/write.js', document.baseURI).href;
-      script.onload = () => resolve((globalThis as { gessoWrite?: typeof import('../richtext/inPlace').write }).gessoWrite ?? null);
-      // The panel beside the canvas has a field for the same text.
-      script.onerror = () => ((writers = null), script.remove(), resolve(null));
+      script.src = new URL('assets/' + name + '.js', document.baseURI).href;
+      script.onload = () => resolve(true);
+      script.onerror = () => (script.remove(), resolve(false));
       document.head.append(script);
+    });
+  }
+
+  const loaded = globalThis as { gessoWrite?: typeof import('../richtext/inPlace').write; gessoHands?: typeof import('./hands').hands };
+
+  function loadWriter() {
+    return (writers ??= bring('write').then((came) => {
+      if (came) return loaded.gessoWrite ?? null;
+      // The panel beside the canvas has a field for the same text.
+      return (writers = null);
     }));
+  }
+
+  function reach(): void {
+    if (reached || preview || !editable) return;
+    reached = true;
+    void bring('hands').then((came) => {
+      // The panel beside the canvas can move, add and remove as well.
+      if (!came) return void (reached = false);
+      hands = loaded.gessoHands?.({
+        page,
+        ui: byId('ui')!,
+        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: selId, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
+        find: (id) => (id === selId ? selected() : find(id)),
+        at: (target) => nodeAt(target),
+        box,
+        from() {
+          const el = selected()?.closest<HTMLElement>('[data-item]');
+          return el ? { item: el.dataset.item!, one: el.dataset.one! } : null;
+        },
+        pick(id) {
+          picked = null;
+          pick(id);
+          if (veiled.has(id)) render();
+          else twins(), paint();
+          bringIn();
+        },
+        write: begin,
+        send: (act) => parent.postMessage({ type: 'gesso:act', ...act }, '*'),
+      }) ?? null;
+      hands?.changed();
+      paint();
+    });
   }
 
   /** Ask the editor for something the canvas has no access to. */
@@ -816,7 +925,7 @@ export function bootCanvas(
       },
       change: report,
       undo,
-      leave: () => stopEdit(true),
+      leave: () => stopEdit(),
       ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
         const { value, error } = await ask('upload', { file });
@@ -830,7 +939,7 @@ export function bootCanvas(
 
   /** Stop writing once the focus is neither in the text nor in its tools. Another window may have it. */
   function leaveText(): void {
-    if (editing?.writer && document.hasFocus() && !writingAt(document.activeElement)) stopEdit(true);
+    if (editing?.writer && document.hasFocus() && !writingAt(document.activeElement)) stopEdit();
   }
 
   const undo = (redo: boolean) => parent.postMessage({ type: 'gesso:undo', redo }, '*');
@@ -851,6 +960,22 @@ export function bootCanvas(
     el.focus();
   }
 
+  /** Write in a block that was not clicked, with the cursor behind its last word. */
+  function begin(id: string): void {
+    next = null;
+    if (editing?.id === id) return;
+    stopEdit();
+    const el = find(id);
+    if (!editable || editing || !(el instanceof HTMLElement)) return;
+    picked = null;
+    if (selId !== id) pick(id);
+    startEdit(el, id, null);
+    const s = getSelection();
+    if (editing) s?.selectAllChildren(el), s?.collapseToEnd();
+    paint();
+    bringIn();
+  }
+
   function bringIn(): void {
     selected()?.scrollIntoView({ block: 'nearest' });
   }
@@ -859,7 +984,7 @@ export function bootCanvas(
   function select(id: string | null): boolean {
     const was = selId;
     selId = id;
-    if (editing?.writer && selId !== editing.id) stopEdit(true);
+    if (editing?.writer && selId !== editing.id) stopEdit();
     return selId !== was && (follow = !!selId);
   }
 
@@ -882,12 +1007,13 @@ export function bootCanvas(
     const moved = select(nextSel);
     marks = [];
     editable = nextEdit === true;
-    if (!editable && editing?.writer) stopEdit(true);
+    if (!editable && editing?.writer) stopEdit();
     if (Array.isArray(nextMarks)) {
       for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
     }
     render();
     if (moved) bringIn();
+    reach();
   }
 
   addEventListener('message', (e: MessageEvent) => {
@@ -920,10 +1046,11 @@ export function bootCanvas(
       };
       preview = msg.preview === true;
       dyed = preview && msg.dyed === true;
+      design = d.design === true;
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
-      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, drawn: rec(values?.drawn) ?? {} };
+      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, names: values?.names, drawn: rec(values?.drawn) ?? {} };
       setPlug(msg.plug);
       setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
     }
@@ -936,6 +1063,9 @@ export function bootCanvas(
       if (reveal || folds || (selId && veiled.has(selId))) render();
       else twins(), paint();
       if (moved) bringIn();
+    } else if (type === 'gesso:write' && typeof d.id === 'string') {
+      if (find(d.id)) begin(d.id);
+      else next = d.id;
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {
       const n = num(d.n) ?? 0;
@@ -958,7 +1088,7 @@ export function bootCanvas(
   page.addEventListener(
     'click',
     (e) => {
-      if (editing?.writer && !writingAt(e.target)) stopEdit(true);
+      if (editing?.writer && !writingAt(e.target)) stopEdit();
       if (editing) return;
       e.preventDefault();
       e.stopPropagation();
@@ -1033,10 +1163,14 @@ export function bootCanvas(
       if (!editing || editing.writer) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        stopEdit(false);
+        stopEdit();
+        paint();
       } else if (e.key === 'Enter' && !e.shiftKey) {
+        // Only a list of lines goes on with Enter. Anywhere else the cursor stays where it is.
         e.preventDefault();
-        stopEdit(true);
+        if (!e.isComposing && atEnd(editing.el) && (editing.el.textContent ?? '').trim() && inLines(editing.id)) {
+          parent.postMessage({ type: 'gesso:act', what: 'again', id: editing.id }, '*');
+        }
       } else if (editing.rich && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         const k = e.key.toLowerCase();
         if (k === 'b' || k === 'i') {
@@ -1056,7 +1190,7 @@ export function bootCanvas(
       if (linkR) return;
       // The focus may be on its way to the tools, or back.
       if (editing?.writer) setTimeout(leaveText);
-      else if (editing && e.target === editing.el) stopEdit(true);
+      else if (editing && e.target === editing.el) stopEdit();
     },
     true,
   );

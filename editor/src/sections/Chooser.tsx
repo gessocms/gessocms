@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../api/request';
-import { blockOf } from '../blocks/registry';
+import { firstWords } from '../layers/acts';
 import { host } from '../panels/design/host';
 import type { Node, NodeId, SectionTexts } from '../state/types';
 import { useLoaded } from '../ui/loaded';
@@ -15,11 +15,6 @@ interface Own {
 }
 
 const ALL = SECTIONS.map((section) => ({ ...section, find: `${section.name} ${section.about} ${section.search}`.toLowerCase() }));
-
-const firstWords = (node: Node): Node | undefined => {
-  const words = blockOf(node.kind)?.text;
-  return words && words in node.props ? node : node.children.map(firstWords).find(Boolean);
-};
 
 /** The ready-made sections in the look of the site. Loaded on demand as `assets/sections.js`. */
 export function Chooser({ root, selection, site, onAdded, close }: {

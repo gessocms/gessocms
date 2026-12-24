@@ -113,6 +113,13 @@ export function applyHref(id: NodeId, href: string): string | null {
   return null;
 }
 
+/** What one entry of a box is called. Without a name nothing is offered. */
+export function applyEntries(id: NodeId, word: string): void {
+  const next = word.replace(/[<>&]/g, '').replace(/\s+/g, ' ').trimStart();
+  if ((currentProp(id, 'repeats') ?? '') === next) return;
+  applyContent([next ? { op: 'set', id, prop: 'repeats', value: next } : { op: 'unset', id, prop: 'repeats' }]);
+}
+
 export function applyAlt(id: NodeId, alt: string): void {
   if (currentProp(id, 'alt') === alt) return;
   applyContent([{ op: 'set', id, prop: 'alt', value: alt }]);
@@ -160,11 +167,11 @@ export function applyLevel(id: NodeId, level: HeadingLevel): void {
   applyContent([{ op: 'set', id, prop: 'level', value: level }]);
 }
 
-export function applyImage(id: NodeId, src: string, alt: string): void {
-  const ops: Op[] = [];
-  if (currentProp(id, 'src') !== src) ops.push({ op: 'set', id, prop: 'src', value: src });
-  if (currentProp(id, 'alt') !== alt) ops.push({ op: 'set', id, prop: 'alt', value: alt });
-  applyContent(ops);
+/** A picture that says nothing is passed over by screen readers. */
+export function applyDecoration(id: NodeId, only: boolean): void {
+  applyContent(only
+    ? [{ op: 'set', id, prop: 'decorative', value: true }, { op: 'set', id, prop: 'alt', value: '' }]
+    : [{ op: 'unset', id, prop: 'decorative' }]);
 }
 
 export function selectedKind(node: Node | undefined): 'image' | 'link' | 'button' | 'heading' | 'embed' | null {

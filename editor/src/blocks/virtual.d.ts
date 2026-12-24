@@ -9,9 +9,17 @@ declare module 'virtual:blocks/menu' {
 }
 declare module 'virtual:blocks/start' {
   export const start: Record<string, import('./menu').Start | undefined>;
-  /** The properties that are words, links and pictures. */
-  export const content: string[];
 }
 declare module 'virtual:icons' {
   export const icons: Record<string, { name: string; search?: string; sites?: string[]; draw: string } | undefined>;
+}
+/** Names of the properties that hold words, links and pictures. The others are design. */
+declare module 'virtual:blocks/content' {
+  const content: string[];
+  export default content;
+}
+/** The icons that are marks of other sites. */
+declare module 'virtual:icons/sites' {
+  const sites: string[];
+  export default sites;
 }

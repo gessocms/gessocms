@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest';
+import type { Node } from '../state/types';
+
+vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} });
+const { gapAt, inOrder, plainWords, repeating } = await import('./hands');
+
+const node = (id: string, kind: string, props: object = {}, children: Node[] = []) => ({ id, kind, props, style: {}, children }) as unknown as Node;
+const rect = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
+
+it('goes through the page from top to bottom, and past a shared part', () => {
+  const page = node('page', 'page', {}, [node('a', 'section', {}, [node('b', 'heading')]), node('part', 'part', {}, [node('part.x', 'text')]), node('c', 'text')]);
+  expect(inOrder(page).map(({ id }) => id)).toEqual(['a', 'b', 'part', 'c']);
+});
+
+it('finds every box that names its entries, and which of them are in another', () => {
+  const lines = node('lines', 'container', { repeats: 'line' }, [node('l', 'text')]);
+  const page = node('page', 'page', {}, [node('plans', 'container', { repeats: 'price' }, [node('card', 'container', {}, [lines])]), node('none', 'container', { repeats: 'photo' })]);
+  expect(repeating(page).map(({ box, outer }) => [box.id, outer])).toEqual([['plans', true], ['lines', false]]);
+});
+
+it('shows a gap where the pointer is, in a column and in a row that wraps', () => {
+  const column = [rect(0, 0, 300, 40), rect(0, 60, 300, 40), rect(0, 120, 300, 40)];
+  expect(gapAt(column, 50, 70)).toMatchObject({ index: 1, line: { y: 48.5, width: 300 } });
+  expect(gapAt(column, 50, 95)!.index).toBe(2);
+  expect(gapAt(column, 50, 900)!.index).toBe(3);
+  const grid = [rect(0, 0, 100, 80), rect(120, 0, 100, 80), rect(0, 100, 100, 80)];
+  expect(gapAt(grid, 130, 40)).toMatchObject({ index: 1, line: { x: 108.5, height: 80 } });
+  expect(gapAt(grid, 215, 40)!.index).toBe(2);
+  expect(gapAt([], 0, 0)).toBeNull();
+});
+
+it('gives other programs the words without their tags', () => {
+  const card = node('card', 'container', {}, [node('h', 'heading', { text: 'Flour &amp; <em>salt</em>' }), node('b', 'button', { label: 'Order' }), node('i', 'image', { alt: 'x' })]);
+  expect(plainWords(card)).toBe('Flour & salt\nOrder');
+});

@@ -1,4 +1,5 @@
-import { content as CONTENT, start as STARTS } from 'virtual:blocks/start';
+import CONTENT from 'virtual:blocks/content';
+import { start as STARTS } from 'virtual:blocks/start';
 import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node } from '../state/types';
 
@@ -8,14 +9,15 @@ function design(node: Node): Record<string, unknown> {
   return Object.fromEntries(Object.entries(node.props).filter(([name]) => !CONTENT.includes(name) && name !== 'anchor'));
 }
 
-/** It looks as every new one of its kind does. */
+/** It looks as every new one of its kind does, and so does all in it. */
 function isFresh(node: Node): boolean {
   const start = STARTS[node.kind as BlockKind];
   if (!blockOf(node.kind)?.plain || node.binding || 'anchor' in node.props) return false;
   const { margin: _, ...style } = node.style ?? {};
   return (
     Object.entries(design(node)).every(([name, value]) => start?.props?.[name] === value) &&
-    [listed({}), listed(start?.style)].includes(listed(style))
+    [listed({}), listed(start?.style)].includes(listed(style)) &&
+    node.children.every(isFresh)
   );
 }
 
@@ -25,12 +27,14 @@ function shape(node: Node): string {
   return JSON.stringify([node.kind, listed(design(node)), listed(node.style), node.binding ?? null, [...inside].sort()]);
 }
 
+/** It can be added again as it is, but for a text style. */
+const isLoose = (node: Node): boolean =>
+  node.kind === 'section' || isFresh(node) || (!!blockOf(node.kind)?.plain && !node.binding && listed(node.style) === '[]' && node.children.every(isLoose));
+
 /**
  * Whether somebody may take this block away who may not change the design: it can be added again as
  * it is, or one like it stays beside it. The server decides, with the rules in gesso-core/src/guard.rs.
  */
 export function mayRemove(parent: Node, node: Node): boolean {
-  if (node.kind === 'section' || isFresh(node)) return true;
-  if (blockOf(node.kind)?.plain && !node.binding && listed(node.style) === '[]') return true;
-  return parent.children.some((other) => other !== node && shape(other) === shape(node));
+  return isLoose(node) || parent.children.some((other) => other !== node && shape(other) === shape(node));
 }

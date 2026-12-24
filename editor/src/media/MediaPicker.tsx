@@ -62,9 +62,6 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const [kind, setKind] = useState<MediaKind | undefined>(only);
   const [limits, setLimits] = useState<MediaLimits>();
   const [Details, setDetails] = useState<typeof MediaDetails>();
-  /** Chosen, but not sent yet. */
-  const [files, setFiles] = useState<File[]>([]);
-  const [alt, setAlt] = useState('');
   const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -72,8 +69,9 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const request = useRef<AbortController | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const uploaded = useRef<MediaItem[]>([]);
-  /** Since the last press of Upload. */
+  /** Since files were last chosen. */
   const sent = useRef(0);
+  const alone = useRef(false);
   const needle = query.trim();
   const canUpload = can('edit');
   const canDelete = can('delete');
@@ -81,9 +79,13 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
     if (!shown || shown === item.kind) setItems((old) => [item, ...old.filter((other) => other.id !== item.id)]);
     sent.current += 1;
+    // What was sent to be used is used. Several go one after the other into a choice of several.
+    if (pick && !chosen) return pick(item);
+    if (pick && !chosen!.includes(item.id)) pick(item);
+    // In the library itself its description is asked for beside it.
+    if (!pick && alone.current) choose(item);
     setNotice(t('media.MediaPicker.uploaded_2', { value: sent.current === 1 ? item.name : `${sent.current} files` }));
   });
-  useUnsaved(files.length > 0);
   useUnsaved(uploads.busy, t('media.MediaPicker.leave_now_uploads_that_are'));
   const { mayClose } = useUnsavedInside();
   const leave: Leave = useRef([]);
@@ -183,26 +185,22 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     return cancelLoad;
   }, [needle, type, shown, unused, revision]);
 
+  /** Send files at once. Nobody has to press a second button for it. */
   const take = (list: FileList | null | undefined) => {
-    const chosen = [...(list ?? [])];
+    const given = [...(list ?? [])];
     setError('');
     setNotice('');
-    if (!chosen.length) return;
-    const wrong = only && chosen.find((other) => kindOfFile(other) !== only);
+    if (!given.length) return;
+    const wrong = only && given.find((other) => kindOfFile(other) !== only);
     if (wrong) return setError(t('media.MediaPicker.is_not', { name: wrong.name, WORDS: WORDS[only][1] }));
-    setFiles(chosen);
-  };
-  const upload = (e: Event) => {
-    e.preventDefault();
-    if (!files.length) return setError(t('media.MediaPicker.choose_first', { one }));
+    const files = pick && !chosen ? given.slice(0, 1) : given;
     // A new file shows up in the list, whatever that is limited to now.
     const kinds = new Set(files.map(kindOfFile));
     const open = !only && kind && (kinds.size > 1 || !kinds.has(kind)) ? 'any' as const : undefined;
     if (!changeFilters({ query: '', type: '', unused: false, kind: open })) return;
     if (!uploads.busy) sent.current = 0;
-    uploads.add(files, files.length === 1 ? alt.trim() : '');
-    setFiles([]);
-    setAlt('');
+    alone.current = files.length === 1 && !uploads.busy;
+    uploads.add(files);
     if (file.current) file.current.value = '';
   };
 
@@ -315,6 +313,11 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         setOver(false);
         take(event.dataTransfer?.files);
       }}
+      onPaste={(event) => {
+        if (!canUpload || source || !event.clipboardData?.files.length) return;
+        event.preventDefault();
+        take(event.clipboardData.files);
+      }}
     >
       <header class="asset-header">
         <h2>{title}</h2>
@@ -329,39 +332,28 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         </button>
       </header>
       {canUpload && !source && (
-        <form class="media-upload" onSubmit={upload}>
+        <div class="media-upload">
           <input
             ref={file}
             class="sr-only"
             type="file"
-            multiple
+            multiple={!pick || !!chosen}
             tabIndex={-1}
             aria-label={t('media.MediaPicker.files_to_upload')}
             accept={accepts(only)}
             onChange={() => take(file.current?.files)}
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
-            {files.length === 0 ? t('media.MediaPicker.choose_or_drop_them_here', { several }) : files.length === 1 ? files[0].name : t('media.MediaPicker.files', { count: files.length })}
+            {pick && !chosen ? t('media.MediaPicker.new_from_this_device', { one }) : t('media.MediaPicker.choose_or_drop_them_here', { several })}
           </button>
-          {files.length === 1 && kindOfFile(files[0]) === 'image' && (
-            <input
-              type="text"
-              aria-label={t('media.MediaPicker.alt_text')}
-              placeholder={t('media.MediaPicker.alt_text_optional')}
-              maxLength={300}
-              value={alt}
-              onInput={(e) => setAlt(e.currentTarget.value)}
-            />
-          )}
-          <button type="submit">{t('media.MediaPicker.upload')}</button>
-          {limits && !files.length && (
+          {limits && (
             <small>
               {only
                 ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
                 : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) })}
             </small>
           )}
-        </form>
+        </div>
       )}
       <UploadList uploads={uploads} />
       {error && <p role="alert" class="load-error">{error}</p>}

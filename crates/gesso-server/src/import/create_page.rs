@@ -13,7 +13,9 @@ use crate::publish::check_page_path;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use gesso_core::content::{address, new_id, validate_id, Page, Site, Target, MAX_NAME_LEN};
+use gesso_core::changes::{extras_from_seo, extras_into_seo};
+use gesso_core::content::{address, new_id, validate_id, Node, Page, Site, Target, MAX_NAME_LEN};
+use gesso_core::repeat::OPTIONAL;
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
 use gesso_db::rights::{Because, Right};
@@ -131,6 +133,23 @@ async fn create(
     Ok(page)
 }
 
+/// Where the writing begins. Visitors do not see it before something is in it.
+fn empty_text(seo: &mut Map<String, Value>) -> Node {
+    let text = Node {
+        id: new_id(),
+        kind: "rich-text".into(),
+        text: Some(String::new()),
+        style: Map::new(),
+        binding: None,
+        children: vec![],
+    };
+    let mut extras = extras_from_seo(seo);
+    let own = extras.entry(text.id.clone()).or_default();
+    own.insert(OPTIONAL.into(), Value::Bool(true));
+    extras_into_seo(seo, &extras);
+    text
+}
+
 /// Settings of a new site: its days begin where whoever makes it is. A browser
 /// can know a zone that this program does not, and then nobody has chosen yet.
 fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
@@ -183,7 +202,17 @@ async fn insert(
             }
         }
     }
-    let made = write(state, (actor, user), title, slug, site_id, from, zone, &files).await;
+    let made = write(
+        state,
+        (actor, user),
+        title,
+        slug,
+        site_id,
+        from,
+        zone,
+        &files,
+    )
+    .await;
     if made.is_err() {
         crate::media::rollback_ingested(state, files).await;
     }
@@ -237,6 +266,7 @@ async fn write(
         },
     };
     let article = matches!(layout, Some(Layout::Article));
+    let blank = matches!(layout, None | Some(Layout::Blank));
     let template = starter.as_deref().unwrap_or(match layout {
         Some(Layout::Landing) => "product-launch",
         _ => "blank",
@@ -306,14 +336,7 @@ async fn write(
         for (key, value) in look {
             page.tree.style.insert((*key).into(), (*value).into());
         }
-        let mut intro = gesso_core::content::Node {
-            id: new_id(),
-            kind: "text".into(),
-            text: Some("Introduce your story here.".into()),
-            style: Map::new(),
-            binding: None,
-            children: vec![],
-        };
+        let mut intro = empty_text(&mut page.seo);
         intro.style.insert("font-size".into(), "1.25rem".into());
         intro.style.insert("line-height".into(), "1.65".into());
         intro.style.insert("color".into(), muted.into());
@@ -321,6 +344,10 @@ async fn write(
             intro.style.insert("max-width".into(), "34em".into());
         }
         page.tree.children.push(intro);
+    } else if blank {
+        let mut text = empty_text(&mut page.seo);
+        (text.style).insert("margin".into(), "var(--site-space-l) 0 0".into());
+        page.tree.children.push(text);
     }
     page.slug = match slug {
         Some(slug) => slug,

@@ -146,7 +146,8 @@ struct Seen<'a> {
     /// The same for a block and its copies: the look, and which looks stand in
     /// it. Not how many, and not the plain blocks that anybody may add.
     shape: u64,
-    /// Rule 3: a plain block as every new one is.
+    /// Rule 3: a plain block as every new one is, with nothing but such blocks
+    /// in it.
     fresh: bool,
     /// Rule 5: may be taken away on its own account.
     loose: bool,
@@ -250,14 +251,19 @@ impl Past {
             .collect();
         inside.hash(&mut shape);
         let plain = blocks::block(&node.kind)
-            .filter(|block| block.plain && children.is_empty() && node.binding.is_none());
-        let fresh = plain.is_some_and(|block| own.is_empty() && is_fresh(block, node, &design));
+            .filter(|block| block.plain && node.binding.is_none())
+            .filter(|block| block.holds || children.is_empty());
+        let fresh = children.iter().all(|child| child.fresh)
+            && plain.is_some_and(|block| own.is_empty() && is_fresh(block, node, &design));
+        let bare = plain.is_some() && node.style.is_empty();
         Seen {
             node,
             look: look.finish(),
             shape: shape.finish(),
             fresh,
-            loose: fresh || node.kind == "section" || (plain.is_some() && node.style.is_empty()),
+            loose: fresh
+                || node.kind == "section"
+                || (bare && children.iter().all(|child| child.loose)),
             children,
         }
     }
@@ -323,12 +329,10 @@ fn is_fresh(block: &Block, node: &Node, design: &[(&str, &Value)]) -> bool {
 /// The space that the editor leaves between a new block and those beside it:
 /// see `spaced` in `editor/src/layers/blocks.ts`.
 fn is_gap(margin: &Value) -> bool {
-    let sides = margin.as_str().unwrap_or_default().split(' ');
-    let sides: Vec<&str> = sides.collect();
-    sides.len() == 4
-        && sides
-            .iter()
-            .all(|side| matches!(*side, "0" | "12px" | "16px"))
+    let sides: Vec<&str> = margin.as_str().unwrap_or_default().split(' ').collect();
+    // 16px is from before the spaces of the theme.
+    let gap = |side: &&str| matches!(*side, "0" | "12px" | "16px" | "var(--site-space-m)");
+    matches!(sides.len(), 1 | 4) && sides.iter().all(gap)
 }
 
 fn mentions(node: &Node, ids: &HashSet<String>) -> bool {
@@ -684,9 +688,39 @@ mod tests {
         refused(copy("p", other), What::Added, "Section “Welcome to us”");
     }
 
+    /// What the editor makes as one more of a block, and what it takes for a
+    /// copy of its neighbour, is one here too.
+    #[test]
+    fn one_more_of_the_editor_is_a_copy() {
+        let cases: Value = serde_json::from_str(include_str!("repeat.cases.json")).unwrap();
+        let list = |name: &str| cases[name].as_array().unwrap().clone();
+        let beside = |a: &Value, b: Node| {
+            let page = node(json!({"id": "p", "kind": "page", "children": [
+                {"id": "box", "kind": "container", "children": [a]}]}));
+            let mut after = page.clone();
+            after.children[0].children.push(b);
+            needs_design(&page, &after, &Past::default())
+        };
+        for case in list("copies") {
+            let copy = crate::repeat::copy(&node(case["from"].clone()), &mut std::iter::empty());
+            assert_eq!(beside(&case["from"], copy), None);
+        }
+        for case in list("likes").iter().filter(|case| case["like"] == true) {
+            for (here, other) in [("a", "b"), ("b", "a")] {
+                let other =
+                    crate::repeat::copy(&node(case[other].clone()), &mut std::iter::empty());
+                assert_eq!(beside(&case[here], other), None, "{}", case["why"]);
+            }
+        }
+    }
+
     #[test]
     fn a_plain_block_comes_as_every_new_one_is() {
         let add = |node: Value| json!([{"op": "insert", "parent": "s2", "index": 0, "node": node}]);
+        let question = |mut answer: Value| {
+            answer["id"] = json!("answer");
+            json!({"id": "n", "kind": "accordion", "props": {"text": "When?"}, "children": [answer]})
+        };
         let button = blocks::block("button").unwrap();
         let start = json!({"id": "n", "kind": "button", "props": button.start.props,
                            "style": button.start.style});
@@ -695,10 +729,20 @@ mod tests {
             json!({"id": "n", "kind": "heading", "props": {"text": "New", "level": 2}}),
             json!({"id": "n", "kind": "image", "props": {"src": "/media/x.png"},
                    "style": {"margin": "16px 0 0 0"}}),
+            json!({"id": "n", "kind": "text", "props": {"text": "", "optional": true, "rich": true},
+                   "style": {"margin": "var(--site-space-m) 0 0 0"}}),
+            json!({"id": "n", "kind": "heading", "props": {"text": "New", "level": 2},
+                   "style": {"margin": "0"}}),
             start.clone(),
+            question(json!({"kind": "text", "props": {"text": "Now"}})),
         ] {
             allowed(add(node));
         }
+        let styled =
+            json!({"kind": "text", "props": {"text": "Now"}, "style": {"color": "#ff0000"}});
+        refused(add(question(styled)), What::Added, "Fold-out text “When?”");
+        let column = question(json!({"kind": "container"}));
+        refused(add(column), What::Added, "Fold-out text “When?”");
         let mut red = start;
         red["style"]["background-color"] = json!("#ff0000");
         refused(add(red), What::Added, "Button “Button”");
@@ -739,29 +783,33 @@ mod tests {
 
     #[test]
     fn a_section_of_ours_is_known() {
-        let (name, section) = crate::sections::all().iter().next().unwrap();
-        let built = section
-            .build(&Default::default(), std::iter::empty())
-            .unwrap();
-        let ops = json!([{"op": "insert", "parent": "p", "index": 1, "node": built}]);
-        let (after, _) = then(&page(), ops);
-        let known = Past::built([&built]);
-        assert_eq!(needs_design(&page(), &after, &known), None, "{name}");
-        assert!(needs_design(&page(), &after, &Past::default()).is_some());
-        // Its words may be others by the time it is saved, and its look not.
-        let block = |after: &mut Node, change: &dyn Fn(&mut Node)| {
-            change(&mut after.children[1].children[0]);
-        };
-        let mut said = after.clone();
-        block(&mut said, &|b| {
-            drop(b.props.insert("text".into(), json!("Hi")))
-        });
-        assert_eq!(needs_design(&page(), &said, &known), None);
-        let mut red = after;
-        block(&mut red, &|b| {
-            drop(b.style.insert("color".into(), json!("#ff0000")))
-        });
-        assert!(needs_design(&page(), &red, &known).is_some());
+        fn heading(node: &mut Node) -> Option<&mut Node> {
+            match node.kind == "heading" {
+                true => Some(node),
+                false => node.children.iter_mut().find_map(heading),
+            }
+        }
+        for (name, section) in crate::sections::all() {
+            let built = section
+                .build(&Default::default(), std::iter::empty())
+                .unwrap();
+            let ops = json!([{"op": "insert", "parent": "p", "index": 1, "node": built}]);
+            let (after, _) = then(&page(), ops);
+            let known = Past::built([&built]);
+            assert_eq!(needs_design(&page(), &after, &known), None, "{name}");
+            assert!(needs_design(&page(), &after, &Past::default()).is_some());
+            // Its words may be others by the time it is saved, and its look not.
+            let mut said = after.clone();
+            let Some(title) = heading(&mut said.children[1]) else {
+                continue;
+            };
+            title.props.insert("text".into(), json!("Hi"));
+            assert_eq!(needs_design(&page(), &said, &known), None, "{name}");
+            let mut red = after;
+            let title = heading(&mut red.children[1]).unwrap();
+            title.style.insert("color".into(), json!("#ff0000"));
+            assert!(needs_design(&page(), &red, &known).is_some(), "{name}");
+        }
     }
 
     #[test]

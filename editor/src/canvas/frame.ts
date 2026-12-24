@@ -3,6 +3,7 @@ import embed from '../../../crates/gesso-render/src/embed.css?raw';
 import files from '../../../crates/gesso-render/src/files.css?raw';
 import pager from '../../../crates/gesso-render/src/pager.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
+import sites from 'virtual:icons/sites';
 import { BLOCK_KINDS } from '../blocks/registry';
 import { cssOk } from './css';
 import { embedOf } from './embed';
@@ -35,6 +36,8 @@ const CHROME = [
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',
   '[data-note]>*{opacity:.5}',
+  // Words to come, which visitors do not see. In the type of the page, so nothing moves when they are written.
+  '[data-ghost]:empty::before,[data-ghost][contenteditable]:has(>br:only-child)::before{content:attr(data-ghost);opacity:.6}',
   // The other items of a list, which follow the one that is being edited.
   '[data-twin]{outline:1px dashed #d6361499;outline-offset:2px}',
   '.gesso-rich :is(input,video,audio),.site-form *{pointer-events:none}',
@@ -50,7 +53,7 @@ const CHROME = [
   '#sel-bar,#tip,#lock-open{zoom:var(--z,1)}',
   '#sel-bar{display:flex;align-items:flex-end}',
   '#tip,#sel-label{padding:0 6px}',
-  '.low>*{transform:none}',
+  '#ui .low>*{transform:none}',
   '#sel-label{background:#d63614}',
   '#tip{background:#5742cf}',
   '#tip:empty{display:none}',
@@ -72,7 +75,7 @@ export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + publis
 const NAMES = Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, kindLabel(kind)]));
 
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
-export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES)].join(',') + ')';
+export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES), JSON.stringify(sites)].join(',') + ')';
 
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =

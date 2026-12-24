@@ -650,3 +650,27 @@ fn safe_rel_rejects_traversal_and_dotfiles() {
         Some(PathBuf::from("about").join("team"))
     );
 }
+
+#[tokio::test]
+async fn edit_behind_an_address_leads_to_the_editor_and_changes_nothing_else() {
+    let env = env().await;
+    let plain = env.get("/").await;
+    for (asked, open) in [
+        ("/?edit", "/"),
+        ("/?utm=a&edit", "/"),
+        ("/about/?edit=", "/about/"),
+        ("/caf%C3%A9&tea?edit", "/caf%25C3%25A9%26tea"),
+    ] {
+        let reply = env.get(asked).await;
+        assert_eq!(reply.status, StatusCode::SEE_OTHER, "{asked}");
+        let to = format!("/editor/?open={open}");
+        assert_eq!(reply.header(header::LOCATION), to, "{asked}");
+        assert_eq!(reply.header(header::CACHE_CONTROL), "no-store");
+        assert_eq!(reply.header(header::SET_COOKIE), "");
+    }
+    // Other words, and addresses that are not of the site, mean what they did.
+    assert_eq!(env.get("/?credit").await.body, plain.body);
+    assert_eq!(env.get("/?q=edit").await.body, plain.body);
+    assert_eq!(env.get("/healthz?edit").await.status, StatusCode::OK);
+    assert!(!plain.text().contains("editor"));
+}

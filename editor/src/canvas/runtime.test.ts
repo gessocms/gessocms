@@ -225,6 +225,55 @@ describe('text that is being typed', () => {
   });
 });
 
+describe('Enter in a line', () => {
+  const lines = (repeats?: string) => ({
+    tree: node('page', 'section', {}, [
+      node('card', 'container', repeats ? { repeats: 'price' } : {}, [
+        node('cost', 'container', {}, [node('amount', 'text', { text: '$8' }), node('per', 'text', { text: 'a month' })]),
+        node('list', 'container', repeats ? { repeats } : {}, [node('one', 'text', { text: 'One' }), node('two', 'text', { text: '' , optional: true })]),
+      ]),
+    ]),
+  });
+  const enterAt = (id: string, end = true) => {
+    double(at(id));
+    getSelection()!.selectAllChildren(at(id));
+    if (end) getSelection()!.collapseToEnd();
+    else getSelection()!.collapseToStart();
+    press('Enter', {}, at(id));
+    return said('gesso:act');
+  };
+
+  it('asks for the next one in a list of lines, and only at the end of what is written', () => {
+    draw(null, lines('line'));
+    expect(enterAt('one', false)).toEqual([]);
+    expect(at('one').textContent).toBe('One');
+    draw('one', lines('line'));
+    expect(enterAt('one')).toEqual([{ type: 'gesso:act', what: 'again', id: 'one' }]);
+  });
+
+  it('adds nothing after an amount, after an empty line, or in a list that is not marked', () => {
+    draw(null, lines('line'));
+    expect(enterAt('amount')).toEqual([]);
+    expect(at('amount').textContent).toBe('$8');
+    press('Escape', {}, at('amount'));
+    draw(null, lines('line'));
+    expect(enterAt('two')).toEqual([]);
+    press('Escape', {}, at('two'));
+    draw(null, lines());
+    expect(enterAt('one')).toEqual([]);
+    press('Escape', {}, at('one'));
+  });
+
+  it('keeps what was typed when it is left with Escape', () => {
+    draw(null, lines('line'));
+    double(at('one'));
+    at('one').textContent = 'One more';
+    at('one').dispatchEvent(new InputEvent('input', { bubbles: true }));
+    press('Escape', {}, at('one'));
+    expect(said('gesso:edit').at(-1)).toMatchObject({ id: 'one', text: 'One more' });
+  });
+});
+
 describe('formatted text on the canvas', () => {
   // First: once they are there, they stay.
   it('says when its tools did not load, and tries again', async () => {
@@ -351,7 +400,7 @@ describe('styles of the site and shared parts', () => {
     const open = document.getElementById('lock-open')!;
     const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     click(document.querySelector('[data-region="header"] h2')!);
-    expect(open.textContent).toBe('Edit the shared part');
+    expect(open.textContent).toBe('Edit the header');
     click(open);
     expect(said('gesso:open').at(-1)).toMatchObject({ region: 'header', part: 'top' });
     click(document.querySelector('[data-region="site-footer"]')!);

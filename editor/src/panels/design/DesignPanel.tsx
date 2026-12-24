@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { kindLabel } from '../../canvas/kinds';
 import type { Named } from '../../look/names';
 import type { StyleKey, StyleName } from '../../state';
+import { DEVICES } from '../../state/device';
 import { can } from '../../state/role';
 import { useNames } from '../../look/site';
 import { useHard } from './hard';
@@ -154,7 +155,7 @@ export function DesignPanel() {
             {t('panels.design.DesignPanel.reset_2')}
           </button>
         )}
-        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.join(' and ') })}</small>}
+        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.map((id) => DEVICES.find((d) => d.id === id)!.label.toLowerCase()).join(' and ') })}</small>}
       </div>
     );
   };

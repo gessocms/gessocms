@@ -1,12 +1,16 @@
 import { messageOf } from '../api/request';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { building } from '../pages/mode';
+import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
-import type { GessoHost, Node } from '../state';
+import type { GessoHost, Node, Page } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
+import type { Anchor } from '../panels/design/anchor';
+import type { Port } from '../layers/act';
+import { emptyText } from '../layers/empty';
 import { openFrame } from './document';
+import type { Act } from './stage';
 import { loadParts, partIds, withParts } from '../parts/parts';
 import { mainSource, sourceName } from './names';
 import { loadSite } from './site';
@@ -64,6 +68,11 @@ function loadAsks(): Promise<typeof import('./Asks')> {
   return import.meta.env.DEV ? import('./Asks') : import(/* @vite-ignore */ url);
 }
 
+function loadAct(): Promise<typeof import('../layers/act')> {
+  const url = './act.js';
+  return import.meta.env.DEV ? import('../layers/act') : import(/* @vite-ignore */ url);
+}
+
 function loadBar(): Promise<typeof import('./TemplateBar')> {
   const url = './templateBar.js';
   return import.meta.env.DEV ? import('./TemplateBar') : import(/* @vite-ignore */ url);
@@ -72,8 +81,12 @@ function loadBar(): Promise<typeof import('./TemplateBar')> {
 export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
-  const template = useDoc((s) => (s.page?.kind === 'item_template' ? s.page.id : ''));
+  const build = useBuildMode();
+  /** A page that stands for others: the design of posts, or a shared part. */
+  const template = useDoc((s) => (s.page?.kind === 'item_template' || s.page?.kind === 'part' ? s.page.id : ''));
+  const shared = useDoc((s) => s.page?.kind === 'part');
   const [asked, setAsked] = useState<ComponentChildren>(null);
+  const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -106,7 +119,8 @@ export function Canvas() {
   }, [device]);
 
   useEffect(() => {
-    if (template && !Bar) loadBar().then((m) => setBar(() => m.TemplateBar), () => {});
+    setBar(null);
+    if (template) loadBar().then((m) => setBar(() => (shared ? m.PartBar : m.TemplateBar)), () => {});
   }, [template]);
 
   useEffect(() => {
@@ -137,6 +151,9 @@ export function Canvas() {
     let echo = false;
     /** What the first paint of a page still waits for. */
     let waits = 0;
+
+    /** Who waits to know where a block is. */
+    const places = new Map<string, (at: Anchor) => void>();
 
     const post = (message: unknown) => iframe.contentWindow?.postMessage(message, '*');
 
@@ -280,7 +297,8 @@ export function Canvas() {
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), bound, plug, heard, echo, picks });
+        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), bound, plug, heard, echo, picks });
+        if (page) startWriting(page);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
@@ -294,6 +312,47 @@ export function Canvas() {
       }
     };
 
+    /** From the window of the canvas to the window around it. */
+    const anchorAt = (x: number, y: number, height: number, above = 24): Anchor => {
+      const frame = iframe.getBoundingClientRect();
+      const scale = frame.width / iframe.offsetWidth || 1;
+      // A block taller than the window has its menu inside the window all the same.
+      const at = (n: number) => Math.min(Math.max(frame.top + n * scale, frame.top), innerHeight - 40);
+      return { left: frame.left + x * scale, top: at(y - above), bottom: at(y + Math.min(height, 48)) };
+    };
+    const port: Port = {
+      write(id) {
+        dispatchEvent(new Event('gesso:canvas'));
+        iframe.focus();
+        post({ type: 'gesso:write', id });
+      },
+      where: (id) =>
+        new Promise((done) => {
+          const middle = setTimeout(() => (places.delete(id), done(anchorAt(24, iframe.offsetHeight / 3, 0))), 1000);
+          places.set(id, (at) => (clearTimeout(middle), places.delete(id), done(at)));
+          post({ type: 'gesso:where', id });
+        }),
+    };
+    const act = (asked: Act) =>
+      void loadAct().then(
+        (m) => {
+          setDeeds(() => m.Deeds);
+          m.act(asked, port);
+        },
+        () => setAsked(<p class="canvas-note" role="alert">{t('canvas.Canvas.this_could_not_be_opened')}<button type="button" class="g-btn g-btn--quiet" onClick={() => setAsked(null)}>{t('canvas.Canvas.close')}</button></p>),
+      );
+    host().act = act;
+    host().write = port.write;
+
+    /** A page that was made a moment ago opens ready to write. */
+    const startWriting = (page: Page) => {
+      const url = new URL(location.href);
+      if (!url.searchParams.has('write') || url.searchParams.get('page') !== page.id) return;
+      url.searchParams.delete('write');
+      history.replaceState(history.state, '', url);
+      const words = canEdit() && emptyText(page.root);
+      if (words) port.write(words);
+    };
     const mode = () => post({ type: 'gesso:mode', direct: !building() });
     addEventListener('hashchange', mode);
     const onMsg = (e: MessageEvent) => {
@@ -357,14 +416,16 @@ export function Canvas() {
         send();
         return;
       }
+      if (type === 'gesso:act') {
+        const { type: _, ...asked } = data as { type: string } & Act;
+        if (asked.what === 'at') places.get(asked.id)?.(anchorAt(asked.x, asked.y, asked.height));
+        else act(asked);
+        return;
+      }
       if (type === 'gesso:plug') {
         const { id, x, y, height } = data as { id?: unknown; x?: unknown; y?: unknown; height?: unknown };
         if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number' || typeof height !== 'number') return;
-        const frame = iframe.getBoundingClientRect();
-        const scale = frame.width / iframe.offsetWidth || 1;
-        // A block taller than the window has its menu inside the window all the same.
-        const at = (n: number) => Math.min(Math.max(frame.top + n * scale, frame.top), innerHeight - 40);
-        const anchor = { left: frame.left + x * scale, top: at(y - 24), bottom: at(y + Math.min(height, 48)) };
+        const anchor = anchorAt(x, y, height);
         loadMenu().then((m) => setMenu({ View: m.BindMenu, props: { id, anchor, close: () => setMenu(null) } }), () => {});
         return;
       }
@@ -417,6 +478,7 @@ export function Canvas() {
     <>
       {template && Bar && <Bar key={template} />}
       <div class="slot slot-canvas" ref={slotRef}>
+        {device !== 'desktop' && !build && <p class="screens-note">{t('canvas.Canvas.changes_apply_to_all_screens')}</p>}
         <div class="canvas-fit" ref={fitRef}>
           <iframe
             ref={iframeRef}
@@ -429,6 +491,7 @@ export function Canvas() {
         </div>
         {menu && <menu.View {...menu.props} />}
         {asked}
+        {Deeds && <Deeds />}
       </div>
     </>
   );

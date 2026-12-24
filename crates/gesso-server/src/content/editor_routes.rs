@@ -6,12 +6,14 @@ use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::publish;
 use axum::extract::{Path, Query, State};
+use axum::response::Redirect;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use gesso_core::content::address::Source;
 use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
-use gesso_db::{audit, collections, pages, sites, DbError};
+use gesso_db::{addresses, audit, collections, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 
 const PAGE_DEFAULT: i64 = 50;
@@ -19,6 +21,7 @@ const PAGE_MAX: i64 = 200;
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
+        .route("/open", get(open))
         .route("/sites", get(list_sites))
         .route("/sites/{site_id}", axum::routing::patch(patch_site))
         .route("/sites/{site_id}/pages", get(list_pages))
@@ -336,6 +339,28 @@ pub(super) async fn record(
     if let Err(error) = done.await {
         tracing::error!(%error, "audit write failed");
     }
+}
+
+#[derive(Deserialize)]
+struct OpenQuery {
+    /// An address of the published site.
+    path: String,
+}
+
+/// Lead to the page or item that answers at an address, in the editor. This is
+/// where `?edit` behind an address ends, once somebody is signed in.
+async fn open(State(state): State<AppState>, Query(q): Query<OpenQuery>) -> Res<Redirect> {
+    let asked = Source::of(&q.path, None);
+    let path = asked.as_ref().and_then(Source::hides).unwrap_or("");
+    let sites = sites::list(&state.pool).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    for site in sites {
+        if let Some(target) = addresses::at(&mut conn, &site.id, path).await? {
+            let (kind, id) = (target.kind.as_str(), &target.id);
+            return Ok(Redirect::to(&format!("/editor/?{kind}={id}")));
+        }
+    }
+    Ok(Redirect::to("/editor/?tab=Pages"))
 }
 
 async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {

@@ -15,6 +15,7 @@ pub mod guard;
 pub mod icons;
 pub mod merge;
 pub mod parts;
+pub mod repeat;
 pub mod ring;
 pub mod roles;
 pub mod sections;

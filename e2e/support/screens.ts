@@ -15,7 +15,7 @@ export interface Editor {
 }
 
 const WIDTHS = [390, 768, 1440];
-const PASSWORD = 'e2e-other-password';
+export const PASSWORD = 'e2e-other-password';
 
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
@@ -359,11 +359,11 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     const library = editor.getByRole('dialog', { name: 'Media library' });
     const image = button(library, 'photo.png');
     await image.click();
-    const alt = library.getByLabel('Alt text of photo.png');
+    const alt = library.getByLabel('Describe the picture of photo.png');
     await alt.fill('A lamp on a desk');
     await button(library, 'Close media library').click();
     steps.close = [asked(), await alt.inputValue()];
-    await button(library, 'Save name and alt text').click();
+    await button(library, 'Save the name and the description').click();
     await library.getByText('Saved photo.png.').waitFor();
     await button(library, 'Close media library').click();
     await library.waitFor({ state: 'detached' });
