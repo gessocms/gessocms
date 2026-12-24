@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Redirect as See, Response};
 use axum::Json;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use gesso_db::connections::{self, FirstTokens, NewCode, Pickup, GRACE};
+use gesso_db::connections::{self, FirstTokens, NewCode, PickedUp, Pickup, GRACE};
 use gesso_db::sessions::SessionUser;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -97,8 +97,18 @@ pub(super) struct Request {
 pub(super) enum NotShown {
     /// Nobody knows where to send the browser, or it must not go there.
     Here(String),
-    /// The app made a mistake it can read about.
-    Back(Url),
+    /// The app made a mistake it can read about, if the person sends them back.
+    Back(Box<Faulty>),
+}
+
+/// A request that no answer but an error fits.
+pub(super) struct Faulty {
+    pub client: Arc<Client>,
+    pub back: Redirect,
+    /// The way back, with the error.
+    pub to: Url,
+    /// What is wrong, for the makers of the app.
+    pub why: &'static str,
 }
 
 impl Request {
@@ -120,9 +130,13 @@ impl Request {
         let client = client.await.map_err(NotShown::Here)?;
         let back = client.redirect(redirect_uri).map_err(NotShown::Here)?;
         let app_state = form.get("state").map(str::to_owned);
-        let refuse = |error, text| {
-            let to = failed(state, &back, app_state.as_deref(), error, text);
-            Err(NotShown::Back(to))
+        let refuse = |error, why| {
+            Err(NotShown::Back(Box::new(Faulty {
+                to: failed(state, &back, app_state.as_deref(), error, why),
+                client: Arc::clone(&client),
+                back: back.clone(),
+                why,
+            })))
         };
         if form.get("response_type") != Some("code") {
             return refuse("unsupported_response_type", say::RESPONSE_TYPE);
@@ -164,6 +178,7 @@ impl Request {
         user: &SessionUser,
         site: &str,
         level: connections::Level,
+        replaces: bool,
     ) -> Result<Url, gesso_db::DbError> {
         let code = random::<32>()?;
         let new = NewCode {
@@ -177,6 +192,7 @@ impl Request {
             challenge: &self.challenge,
             level,
             strong: user.strong,
+            replaces,
         };
         connections::add_code(&state.pool, &new, gesso_db::now_ms()).await?;
         let mut to = self.back.url.clone();
@@ -267,10 +283,6 @@ impl IntoResponse for Refused {
 
 impl From<gesso_db::DbError> for Refused {
     fn from(error: gesso_db::DbError) -> Self {
-        if let gesso_db::DbError::Refused { .. } = error {
-            // Too many connections. The person sees them in the editor.
-            return Self("invalid_grant", say::TOO_MANY);
-        }
         tracing::error!(error = ?error, "could not answer a token request");
         Self("temporarily_unavailable", say::BUSY)
     }
@@ -341,7 +353,7 @@ async fn first(state: &AppState, form: &Form, ip: &str) -> Result<Json<Value>, R
     debug_assert_eq!(family.len(), FAMILY);
     let refresh = format!("{REFRESH}{family}{}", random::<32>()?);
     let access = format!("{ACCESS}{}", random::<32>()?);
-    let made = connections::pick_up(
+    let picked_up = connections::pick_up(
         &state.pool,
         &Pickup {
             code_hash: &crate::auth::hash_secret(code),
@@ -359,8 +371,13 @@ async fn first(state: &AppState, form: &Form, ip: &str) -> Result<Json<Value>, R
         Some(ip),
         now,
     )
-    .await?
-    .ok_or(ENDED)?;
+    .await?;
+    let made = match picked_up {
+        PickedUp::Made(made) => made,
+        // The consent page checked this, but that is some minutes ago.
+        PickedUp::Full => return Err(Refused("invalid_grant", say::TOO_MANY)),
+        PickedUp::Nothing => return Err(ENDED),
+    };
     notice::connected(state, &made).await;
     Ok(tokens(&access, &refresh, &made.level))
 }

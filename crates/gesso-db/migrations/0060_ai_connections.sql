@@ -34,7 +34,7 @@ CREATE TABLE ai_connections (
     minute_calls INTEGER NOT NULL DEFAULT 0,
     day INTEGER NOT NULL DEFAULT 0,
     day_calls INTEGER NOT NULL DEFAULT 0,
-    -- When the person saw the notice that the app was connected.
+    -- When the person saw the notice about it.
     noticed_at INTEGER
 );
 
@@ -56,6 +56,8 @@ CREATE TABLE ai_codes (
     challenge TEXT NOT NULL,
     level TEXT NOT NULL CHECK (level IN ('look', 'suggest', 'publish')),
     strong INTEGER NOT NULL,
+    -- The connections this person already has with the app end with the new one.
+    replaces INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
     connection_id TEXT
 );

@@ -563,12 +563,16 @@ struct Notification {
     read_at: Option<String>,
 }
 
-/// An app was connected with the person's account. See `connect::notice`.
+/// An app was connected with the person's account, or a key made. See
+/// `connect::notice`.
 impl From<gesso_db::connections::Notice> for Notification {
     fn from(app: gesso_db::connections::Notice) -> Self {
         Self {
             id: app.id,
-            kind: "app_connected".into(),
+            kind: match app.kind.as_str() {
+                "key" => "key_made".into(),
+                _ => "app_connected".into(),
+            },
             site_id: app.site_id,
             page_id: None,
             item_id: None,

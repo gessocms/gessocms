@@ -157,6 +157,11 @@ pub(super) mod site {
     }
 }
 
+/// A person has as many connections as anybody may.
+pub(super) fn full(most: i64) -> String {
+    format!("You have {most} connections, and that is the most. Disconnect one you no longer use under AI apps.")
+}
+
 /// Why an app cannot be connected, for the person on the consent page.
 pub(super) mod consent {
     pub(crate) const NO_APP: &str =
@@ -182,6 +187,10 @@ pub(super) mod consent {
     }
     pub(crate) fn wrong_return(host: &str) -> String {
         format!("The app wants to go back to {host}, but its description does not list that address. Do not connect it. If you trust the app, tell its makers.")
+    }
+    /// `why` is for the makers of the app, in the words of the standard.
+    pub(crate) fn faulty(why: &str) -> String {
+        format!("The app asked in a way this site does not support, so nothing was connected. If it happens again, tell its makers: {why}")
     }
     pub(crate) const NO_SITE: &str =
         "There is no site here yet. Create one in the editor, then start again in the app.";
@@ -216,19 +225,45 @@ pub(super) mod oauth {
         "This person has too many connected apps. Disconnect one first.";
 }
 
-/// The notice that an app was connected, by mail.
-pub(super) fn connected_mail(
+/// The notice that an app was connected, by mail. `source` is the host of its
+/// description, `host` the one it signed in through.
+pub(super) fn app_mail(
     app: &str,
+    source: &str,
     host: &str,
     level: Level,
     origin: &str,
 ) -> (String, String) {
+    let through = match crate::http::is_loopback_host(host) {
+        true => format!("an app on a computer ({host})"),
+        false => host.to_owned(),
+    };
     let subject = format!("{app} is now connected to your site");
     let body = format!(
         "{app} is now connected to your site with your account.\n\n\
-         It signed in through {host} and may: {}.\n\n\
-         If that was not you, disconnect it here:\n{origin}/editor/?tab=AI%20apps\n",
-        level_name(level)
+         It signed in through {through}. Its description comes from {source}.\n\
+         It may: {}.\n\n{}",
+        level_name(level),
+        not_you(origin)
     );
     (subject, body)
+}
+
+/// The notice that a key was made, by mail.
+pub(super) fn key_mail(name: &str, level: Level, origin: &str) -> (String, String) {
+    let subject = format!("A new key for your site: {name}");
+    let body = format!(
+        "A key named \"{name}\" was made with your account. An app or a script that has it \
+         can use your site without signing in.\n\nIt may: {}.\n\n{}",
+        level_name(level),
+        not_you(origin)
+    );
+    (subject, body)
+}
+
+fn not_you(origin: &str) -> String {
+    format!(
+        "If that was not you, disconnect it here, then change your password:\n\
+         {origin}/editor/?tab=AI%20apps\n"
+    )
 }

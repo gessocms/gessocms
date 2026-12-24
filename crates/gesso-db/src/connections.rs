@@ -23,8 +23,29 @@ pub const GRACE: i64 = MINUTE;
 pub const CODE_TTL: i64 = 5 * MINUTE;
 /// A key that ended stays in the list for this long, to say so.
 const ENDED_KEY: i64 = 30 * DAY;
+/// Most connections of one person that work at the same time.
 pub const MAX_PER_PERSON: i64 = 50;
 const MAX_CODES: i64 = 20;
+/// How many connections of other people one answer lists.
+pub const PAGE: usize = 100;
+
+/// Conditions on a connection `c`, with the time as `?1` and [`UNUSED`] as
+/// `?2`: it works, and it is in the list.
+macro_rules! works {
+    () => {
+        "(c.kind = 'app' AND coalesce(c.last_used_at, c.created_at) > ?1 - ?2
+          OR c.kind = 'key' AND coalesce(c.expires_at > ?1, 1))"
+    };
+}
+macro_rules! listed {
+    () => {
+        "SELECT c.id, c.kind, c.name, c.client_id, c.host, c.level, c.user_id,
+                coalesce(u.display_name, u.name) AS person, u.role, c.created_at, c.last_used_at,
+                iif(c.kind = 'key', c.expires_at, NULL) AS ends_at
+         FROM ai_connections c JOIN users u ON u.id = c.user_id
+         WHERE (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?1 - ?2)"
+    };
+}
 
 /// How far a connection goes. The person's own permissions limit it further on
 /// every call.
@@ -266,6 +287,8 @@ pub struct NewCode<'a> {
     pub challenge: &'a str,
     pub level: Level,
     pub strong: bool,
+    /// End what this person already has with this app.
+    pub replaces: bool,
 }
 
 pub async fn add_code(pool: &SqlitePool, code: &NewCode<'_>, now: i64) -> Result<(), DbError> {
@@ -284,7 +307,8 @@ pub async fn add_code(pool: &SqlitePool, code: &NewCode<'_>, now: i64) -> Result
     .await?;
     sqlx::query(
         "INSERT INTO ai_codes (code_hash, site_id, user_id, name, client_id, host, redirect_uri,
-           challenge, level, strong, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+           challenge, level, strong, replaces, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(code.code_hash)
     .bind(code.site_id)
@@ -296,6 +320,7 @@ pub async fn add_code(pool: &SqlitePool, code: &NewCode<'_>, now: i64) -> Result
     .bind(code.challenge)
     .bind(code.level.as_str())
     .bind(code.strong)
+    .bind(code.replaces)
     .bind(now + CODE_TTL)
     .execute(&mut *tx)
     .await?;
@@ -327,8 +352,20 @@ pub struct Made {
     pub id: String,
     pub user_id: String,
     pub name: String,
+    /// Both empty for a key.
+    pub client_id: String,
     pub host: String,
     pub level: String,
+}
+
+/// What became of a code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickedUp {
+    Made(Made),
+    /// The person has [`MAX_PER_PERSON`] connections.
+    Full,
+    /// The code is unknown, ended or used, or belongs to another request.
+    Nothing,
 }
 
 #[derive(sqlx::FromRow)]
@@ -342,22 +379,22 @@ struct CodeRow {
     challenge: String,
     level: String,
     strong: bool,
+    replaces: bool,
     connection_id: Option<String>,
 }
 
-/// Turn a code into a connection, once. `None` when there is nothing to pick
-/// up: the code is unknown, ended or used, or belongs to another request.
+/// Turn a code into a connection, once.
 pub async fn pick_up(
     pool: &SqlitePool,
     shown: &Pickup<'_>,
     first: &FirstTokens<'_>,
     ip: Option<&str>,
     now: i64,
-) -> Result<Option<Made>, DbError> {
+) -> Result<PickedUp, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
     let code: Option<CodeRow> = sqlx::query_as(
         "SELECT site_id, user_id, name, client_id, host, redirect_uri, challenge, level, strong,
-                connection_id
+                replaces, connection_id
          FROM ai_codes WHERE code_hash = ? AND expires_at > ?",
     )
     .bind(shown.code_hash)
@@ -365,21 +402,41 @@ pub async fn pick_up(
     .fetch_optional(&mut *tx)
     .await?;
     let Some(code) = code else {
-        return Ok(None);
+        return Ok(PickedUp::Nothing);
     };
     if let Some(made) = &code.connection_id {
         // Two have the same code, and one of them must not.
         end_in(&mut tx, made, "connection.end_reuse", None, ip).await?;
         tx.commit().await?;
-        return Ok(None);
+        return Ok(PickedUp::Nothing);
     }
     if code.client_id != shown.client_id
         || code.redirect_uri != shown.redirect_uri
         || code.challenge != shown.challenge
     {
-        return Ok(None);
+        return Ok(PickedUp::Nothing);
     }
-    make_room_in(&mut tx, &code.user_id, now).await?;
+    if code.replaces {
+        let app = OfApp {
+            site_id: &code.site_id,
+            user_id: &code.user_id,
+            client_id: &code.client_id,
+            host: &code.host,
+        };
+        for one in app.connections(&mut tx, now).await? {
+            end_in(
+                &mut tx,
+                &one.id,
+                "connection.replace",
+                Some(&code.user_id),
+                ip,
+            )
+            .await?;
+        }
+    }
+    if !make_room_in(&mut tx, &code.user_id, now).await? {
+        return Ok(PickedUp::Full);
+    }
     let id = new_id();
     sqlx::query(
         "INSERT INTO ai_connections (id, site_id, user_id, kind, name, client_id, host, level,
@@ -411,6 +468,7 @@ pub async fn pick_up(
         id,
         user_id: code.user_id,
         name: code.name,
+        client_id: code.client_id,
         host: code.host,
         level: code.level,
     };
@@ -425,7 +483,62 @@ pub async fn pick_up(
     )
     .await?;
     tx.commit().await?;
-    Ok(Some(made))
+    Ok(PickedUp::Made(made))
+}
+
+/// One app as one person has it: described at the same address, and signed in
+/// through the same host.
+pub struct OfApp<'a> {
+    pub site_id: &'a str,
+    pub user_id: &'a str,
+    pub client_id: &'a str,
+    pub host: &'a str,
+}
+
+/// A connection that somebody could replace.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Earlier {
+    pub id: String,
+    pub created_at: i64,
+    pub last_used_at: Option<i64>,
+}
+
+impl OfApp<'_> {
+    /// Its connections that work, the newest first.
+    pub async fn connections(
+        &self,
+        conn: &mut SqliteConnection,
+        now: i64,
+    ) -> Result<Vec<Earlier>, DbError> {
+        Ok(sqlx::query_as(concat!(
+            "SELECT c.id, c.created_at, c.last_used_at FROM ai_connections c
+             WHERE c.kind = 'app' AND c.user_id = ?3 AND c.site_id = ?4 AND c.client_id = ?5
+               AND c.host = ?6 AND ",
+            works!(),
+            " ORDER BY c.created_at DESC"
+        ))
+        .bind(now)
+        .bind(UNUSED)
+        .bind(self.user_id)
+        .bind(self.site_id)
+        .bind(self.client_id)
+        .bind(self.host)
+        .fetch_all(conn)
+        .await?)
+    }
+}
+
+/// How many connections of a person work.
+pub async fn count(conn: &mut SqliteConnection, user_id: &str, now: i64) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM ai_connections c WHERE c.user_id = ?3 AND ",
+        works!()
+    ))
+    .bind(now)
+    .bind(UNUSED)
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// What the renewal of a connection needs to know about it.
@@ -539,18 +652,21 @@ pub struct NewKey<'a> {
     pub expires_at: Option<i64>,
 }
 
+/// `None` when the person has [`MAX_PER_PERSON`] connections.
 pub async fn add_key(
     pool: &SqlitePool,
     key: &NewKey<'_>,
     ip: Option<&str>,
     now: i64,
-) -> Result<String, DbError> {
+) -> Result<Option<Made>, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
-    make_room_in(&mut tx, key.user_id, now).await?;
+    if !make_room_in(&mut tx, key.user_id, now).await? {
+        return Ok(None);
+    }
     let id = new_id();
     sqlx::query(
         "INSERT INTO ai_connections (id, site_id, user_id, kind, name, level, strong, token_hash,
-           expires_at, created_at, noticed_at) VALUES (?1, ?2, ?3, 'key', ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+           expires_at, created_at) VALUES (?, ?, ?, 'key', ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(key.site_id)
@@ -574,11 +690,22 @@ pub async fn add_key(
     )
     .await?;
     tx.commit().await?;
-    Ok(id)
+    Ok(Some(Made {
+        id,
+        user_id: key.user_id.to_owned(),
+        name: key.name.to_owned(),
+        client_id: String::new(),
+        host: String::new(),
+        level: key.level.as_str().to_owned(),
+    }))
 }
 
-/// Remove what ended, and refuse more than anybody needs.
-async fn make_room_in(conn: &mut SqliteConnection, user_id: &str, now: i64) -> Result<(), DbError> {
+/// Remove what ended. False when the person has as many as anybody may.
+async fn make_room_in(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    now: i64,
+) -> Result<bool, DbError> {
     sqlx::query(
         "DELETE FROM ai_connections WHERE
            (kind = 'app' AND coalesce(last_used_at, created_at) <= ?1 - ?2)
@@ -589,19 +716,7 @@ async fn make_room_in(conn: &mut SqliteConnection, user_id: &str, now: i64) -> R
     .bind(ENDED_KEY)
     .execute(&mut *conn)
     .await?;
-    let have: i64 = sqlx::query_scalar("SELECT count(*) FROM ai_connections WHERE user_id = ?")
-        .bind(user_id)
-        .fetch_one(&mut *conn)
-        .await?;
-    if have >= MAX_PER_PERSON {
-        return Err(DbError::Refused {
-            field: "name",
-            message: format!(
-                "You have {MAX_PER_PERSON} connections. Disconnect one you no longer use first."
-            ),
-        });
-    }
-    Ok(())
+    Ok(count(conn, user_id, now).await? < MAX_PER_PERSON)
 }
 
 /// One line of the list.
@@ -611,6 +726,8 @@ pub struct Listed {
     pub id: String,
     pub kind: String,
     pub name: String,
+    #[serde(skip)]
+    pub client_id: String,
     pub host: String,
     pub level: String,
     #[serde(skip)]
@@ -624,25 +741,40 @@ pub struct Listed {
     pub ends_at: Option<i64>,
 }
 
-/// Connections that work, and keys that ended a short time ago: of one person,
-/// or of everybody.
-pub async fn list(
-    pool: &SqlitePool,
-    user_id: Option<&str>,
-    now: i64,
-) -> Result<Vec<Listed>, DbError> {
-    Ok(sqlx::query_as(
-        "SELECT c.id, c.kind, c.name, c.host, c.level, c.user_id,
-                coalesce(u.display_name, u.name) AS person, u.role, c.created_at, c.last_used_at,
-                iif(c.kind = 'key', c.expires_at, NULL) AS ends_at
-         FROM ai_connections c JOIN users u ON u.id = c.user_id
-         WHERE (?1 IS NULL OR c.user_id = ?1)
-           AND (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?2 - ?3)
-         ORDER BY c.created_at DESC, c.id DESC LIMIT 200",
-    )
-    .bind(user_id)
+/// All connections of one person that work, and their keys that ended a short
+/// time ago.
+pub async fn of_person(pool: &SqlitePool, user_id: &str, now: i64) -> Result<Vec<Listed>, DbError> {
+    Ok(sqlx::query_as(concat!(
+        listed!(),
+        " AND c.user_id = ?3 ORDER BY c.created_at DESC, c.id DESC"
+    ))
     .bind(now)
     .bind(UNUSED)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// The same of everybody else, [`PAGE`] at a time and one more if there is
+/// one. `after` is the time and the id of the last one somebody has.
+pub async fn of_others(
+    pool: &SqlitePool,
+    user_id: &str,
+    after: Option<(i64, &str)>,
+    now: i64,
+) -> Result<Vec<Listed>, DbError> {
+    let (at, id) = after.unwrap_or((i64::MAX, ""));
+    Ok(sqlx::query_as(concat!(
+        listed!(),
+        " AND c.user_id <> ?3 AND (c.created_at, c.id) < (?4, ?5)
+         ORDER BY c.created_at DESC, c.id DESC LIMIT ?6"
+    ))
+    .bind(now)
+    .bind(UNUSED)
+    .bind(user_id)
+    .bind(at)
+    .bind(id)
+    .bind(PAGE as i64 + 1)
     .fetch_all(pool)
     .await?)
 }
@@ -712,6 +844,24 @@ async fn end_in(
     Ok(true)
 }
 
+/// End everything a person connected, with a line about each in the log.
+/// Returns how many there were.
+pub async fn end_own_in(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    ip: Option<&str>,
+) -> Result<usize, DbError> {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM ai_connections WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    for id in &ids {
+        end_in(conn, id, "connection.end", Some(user_id), ip).await?;
+    }
+    end_all_in(conn, user_id).await?;
+    Ok(ids.len())
+}
+
 /// End everything a person connected, and what they agreed to but no app has
 /// picked up yet.
 pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<(), DbError> {
@@ -727,10 +877,11 @@ pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<()
     Ok(())
 }
 
-/// An app that was connected, for the person's notices.
+/// An app that was connected or a key that was made, for the person's notices.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Notice {
     pub id: String,
+    pub kind: String,
     pub site_id: String,
     pub name: String,
     pub host: String,
@@ -740,11 +891,11 @@ pub struct Notice {
 
 pub async fn notices(pool: &SqlitePool, user_id: &str) -> Result<Vec<Notice>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, site_id, name, host,
+        "SELECT id, kind, site_id, name, host,
                 strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') AS created_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', noticed_at / 1000.0, 'unixepoch') AS noticed_at
          FROM ai_connections
-         WHERE user_id = ? AND kind = 'app' ORDER BY ai_connections.created_at DESC LIMIT 20",
+         WHERE user_id = ? ORDER BY ai_connections.created_at DESC LIMIT 20",
     )
     .bind(user_id)
     .fetch_all(pool)
@@ -760,7 +911,7 @@ pub async fn seen(
 ) -> Result<bool, DbError> {
     let marked = sqlx::query(
         "UPDATE ai_connections SET noticed_at = coalesce(noticed_at, ?3)
-         WHERE user_id = ?1 AND kind = 'app' AND (?2 IS NULL OR id = ?2)",
+         WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2)",
     )
     .bind(user_id)
     .bind(id)

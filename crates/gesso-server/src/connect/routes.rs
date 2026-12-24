@@ -2,19 +2,20 @@
 //! limits. Everybody who can sign in may connect an app for themselves; it
 //! never gets more rights than they have.
 
-use super::clients::plain_name;
+use super::clients::{plain_name, source};
+use super::notice;
 use super::oauth::{self, NotShown, Request};
 use super::reach::{self, Reach};
 use super::{tools, words};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
-use gesso_db::connections::{self, Level, Limits, Listed, NewKey};
+use gesso_db::connections::{self, Level, Limits, Listed, NewKey, OfApp};
 use gesso_db::{audit, users, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -26,6 +27,7 @@ const KEY: &str = "gso_";
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/connect", get(list))
+        .route("/connect/others", get(others))
         .route("/connect/check", post(check))
         .route("/connect/request", post(request))
         .route("/connect/decision", post(decision))
@@ -82,30 +84,57 @@ async fn site(state: &AppState) -> Res<(String, String)> {
 struct Line {
     #[serde(flatten)]
     connection: Listed,
+    /// Host of the description of the app: the one thing about it that is
+    /// proven, and all there is to tell apps on people's computers apart.
+    source: String,
     /// What it may do now, which can be less than what was agreed to.
     may: Level,
     mine: bool,
 }
 
+fn lines(found: Vec<Listed>, me: &str) -> Vec<Line> {
+    let line = |connection: Listed| {
+        let role = users::parse_role(&connection.role)?;
+        Some(Line {
+            may: Level::parse(&connection.level)?.within(role),
+            mine: connection.user_id == me,
+            source: source(&connection.client_id),
+            connection,
+        })
+    };
+    found.into_iter().filter_map(line).collect()
+}
+
+/// A part of the connections of other people, and where the next part begins.
+async fn page(
+    state: &AppState,
+    me: &str,
+    after: Option<(i64, &str)>,
+) -> Res<(Vec<Line>, Option<String>)> {
+    let now = gesso_db::now_ms();
+    let mut found = connections::of_others(&state.pool, me, after, now).await?;
+    let more = found.len() > connections::PAGE;
+    found.truncate(connections::PAGE);
+    let next = found.last().filter(|_| more);
+    let next = next.map(|last| format!("{}-{}", last.created_at, last.id));
+    Ok((lines(found, me), next))
+}
+
+/// Everything the person has, and the beginning of what others have for people
+/// who manage the team.
 async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<Value>> {
-    let everybody = user.can(Permission::ManageTeam);
-    let own = (!everybody).then_some(user.0.user_id.as_str());
-    let now = gesso_db::now_ms();
-    let connections: Vec<Line> = connections::list(&state.pool, own, now)
-        .await?
-        .into_iter()
-        .filter_map(|connection| {
-            let role = users::parse_role(&connection.role)?;
-            Some(Line {
-                may: Level::parse(&connection.level)?.within(role),
-                mine: connection.user_id == user.0.user_id,
-                connection,
-            })
-        })
-        .collect();
+    let me = user.0.user_id.as_str();
+    let own = connections::of_person(&state.pool, me, gesso_db::now_ms()).await?;
+    let mut connections = lines(own, me);
+    let mut next = None;
+    if user.can(Permission::ManageTeam) {
+        let (others, more) = page(&state, me, None).await?;
+        connections.extend(others);
+        next = more;
+    }
     let limits = match user.can(Permission::ManageSettings) {
         true => Some(connections::limits(&state.pool).await?),
         false => None,
@@ -114,8 +143,30 @@ async fn list(
         "address": oauth::address(&state),
         "levels": offered(&state, &user),
         "connections": connections,
+        "next": next,
         "limits": limits,
     })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct After {
+    after: String,
+}
+
+async fn others(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Query(asked): Query<After>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageTeam)?;
+    let after = asked
+        .after
+        .split_once('-')
+        .and_then(|(at, id)| Some((at.parse().ok()?, id)))
+        .ok_or_else(|| ApiError::bad_request("invalid cursor"))?;
+    let (connections, next) = page(&state, &user.0.user_id, Some(after)).await?;
+    Ok(Json(json!({ "connections": connections, "next": next })))
 }
 
 async fn check(State(state): State<AppState>) -> Json<Value> {
@@ -137,17 +188,71 @@ impl WireBody for AskBody {
     }
 }
 
-/// What the consent page shows.
+/// What the person has already, as far as it matters for one more app.
+struct Has {
+    all: i64,
+    /// With the same app.
+    same: Vec<connections::Earlier>,
+}
+
+impl Has {
+    async fn read(state: &AppState, user: &AuthUser, site: &str, asked: &Request) -> Res<Self> {
+        let now = gesso_db::now_ms();
+        let app = OfApp {
+            site_id: site,
+            user_id: &user.0.user_id,
+            client_id: &asked.client.id,
+            host: &asked.back.host,
+        };
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        Ok(Self {
+            same: app.connections(&mut conn, now).await?,
+            all: connections::count(&mut conn, app.user_id, now).await?,
+        })
+    }
+
+    fn full(&self, replace: bool) -> bool {
+        let goes = if replace { self.same.len() as i64 } else { 0 };
+        self.all - goes >= connections::MAX_PER_PERSON
+    }
+
+    /// For the offer to replace them. `null` without any.
+    fn offer(&self) -> Value {
+        let Some(last) = self.same.first() else {
+            return Value::Null;
+        };
+        json!({
+            "count": self.same.len(),
+            "createdAt": last.created_at,
+            "lastUsedAt": self.same.iter().filter_map(|one| one.last_used_at).max(),
+        })
+    }
+}
+
+/// What the consent page shows. It never sends the browser anywhere by itself:
+/// anybody can write a description that lists their own page as the way back,
+/// so a person looks at the host and presses a button first.
 async fn request(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Wire(body): Wire<AskBody>,
 ) -> Res<Json<Value>> {
-    let (_, site) = site(&state).await?;
+    let (site_id, site) = site(&state).await?;
     let asked = match Request::read(&state, &user.0.user_id, &body.query).await {
         Ok(asked) => asked,
-        Err(not) => return not_shown(not),
+        Err(NotShown::Here(message)) => return Err(cannot(&message)),
+        Err(NotShown::Back(faulty)) => {
+            return Ok(Json(json!({
+                "app": faulty.client.name,
+                "from": faulty.client.host,
+                "returnTo": faulty.back.host,
+                "local": faulty.back.local,
+                "problem": words::consent::faulty(faulty.why),
+                "back": faulty.to.as_str(),
+            })))
+        }
     };
+    let has = Has::read(&state, &user, &site_id, &asked).await?;
     Ok(Json(json!({
         "app": asked.client.name,
         "from": asked.client.host,
@@ -156,15 +261,9 @@ async fn request(
         "site": site,
         "person": user.0.name,
         "levels": offered(&state, &user),
+        "same": has.offer(),
+        "full": has.full(false),
     })))
-}
-
-/// A mistake of the app goes back to the app. Any other is for the person.
-fn not_shown(not: NotShown) -> Res<Json<Value>> {
-    match not {
-        NotShown::Back(to) => Ok(Json(json!({ "redirect": to.as_str() }))),
-        NotShown::Here(message) => Err(cannot(&message)),
-    }
 }
 
 fn cannot(message: &str) -> Fail {
@@ -180,6 +279,9 @@ struct DecisionBody {
     query: String,
     /// Left out when the person says no.
     level: Option<Level>,
+    /// End what the person already has with this app.
+    #[serde(default)]
+    replace: bool,
 }
 
 impl WireBody for DecisionBody {
@@ -200,10 +302,20 @@ async fn decision(
     let (site, _) = site(&state).await?;
     let asked = match Request::read(&state, &user.0.user_id, &body.query).await {
         Ok(asked) => asked,
-        Err(not) => return not_shown(not),
+        Err(NotShown::Here(message)) => return Err(cannot(&message)),
+        // The person pressed a button, and saw where it leads.
+        Err(NotShown::Back(faulty)) => return Ok(Json(json!({ "redirect": faulty.to.as_str() }))),
     };
     let to = match body.level {
-        Some(level) => asked.allowed(&state, &user.0, &site, level).await?,
+        Some(level) => {
+            let has = Has::read(&state, &user, &site, &asked).await?;
+            if has.full(body.replace) {
+                return Err(cannot(&words::full(connections::MAX_PER_PERSON)));
+            }
+            asked
+                .allowed(&state, &user.0, &site, level, body.replace)
+                .await?
+        }
         None => asked.denied(&state),
     };
     Ok(Json(json!({ "redirect": to.as_str() })))
@@ -254,8 +366,12 @@ async fn add_key(
         token_hash: &crate::auth::hash_secret(&key),
         expires_at: body.days.map(|days| now + days * 24 * 60 * 60 * 1000),
     };
-    let id = connections::add_key(&state.pool, &new, Some(&ip.to_string()), now).await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "key": key }))))
+    let made = connections::add_key(&state.pool, &new, Some(&ip.to_string()), now)
+        .await?
+        .ok_or_else(|| Fail::field("name", words::full(connections::MAX_PER_PERSON)))?;
+    notice::connected(&state, &made).await;
+    let made = json!({ "id": made.id, "key": key });
+    Ok((StatusCode::CREATED, Json(made)))
 }
 
 async fn end(

@@ -458,7 +458,7 @@ async fn ninety_days_without_use_end_a_connection() {
 }
 
 #[tokio::test]
-async fn mistakes_of_an_app_go_back_to_it_and_dangerous_links_do_not() {
+async fn mistakes_of_an_app_wait_for_the_person_and_dangerous_links_go_nowhere() {
     let app = site().await;
     let docs = documents(|_| {}).await;
     let ed = app.person("Ed", "editor").await;
@@ -472,13 +472,26 @@ async fn mistakes_of_an_app_go_back_to_it_and_dangerous_links_do_not() {
         ("resource", "https://other.test/mcp", "invalid_target"),
         ("resource", "http://localhost:4848", "invalid_target"),
     ] {
-        let reply = ask(request(&docs.id, &[(name, value)])).await.expect(200);
-        let (to, pairs) = parts(reply.json()["redirect"].as_str().unwrap());
-        assert_eq!(to, BACK);
-        assert_eq!(pairs["error"], error, "{name}={value}");
-        assert_eq!(pairs["state"], "a state/with+signs");
-        assert_eq!(pairs["iss"], "http://localhost:4848");
-        assert!(!pairs.contains_key("code"));
+        // Opening the link leads nowhere by itself: anybody can describe an
+        // app whose way back is a page that looks like this site.
+        let query = request(&docs.id, &[(name, value)]);
+        let shown = ask(query.clone()).await.expect(200).json();
+        assert!(shown.get("redirect").is_none(), "{shown}");
+        assert!(shown.get("levels").is_none(), "nothing to agree to");
+        assert_eq!(shown["app"], "Claude Code");
+        assert_eq!(shown["returnTo"], "127.0.0.1");
+        assert!(shown["problem"].as_str().unwrap().len() > 60);
+        // The person sends the answer the standard has for the app.
+        let body = json!({ "query": query, "level": "look" });
+        let pressed = ed.post("/connect/decision", body).await.expect(200).json();
+        for to in [&shown["back"], &pressed["redirect"]] {
+            let (to, pairs) = parts(to.as_str().unwrap());
+            assert_eq!(to, BACK);
+            assert_eq!(pairs["error"], error, "{name}={value}");
+            assert_eq!(pairs["state"], "a state/with+signs");
+            assert_eq!(pairs["iss"], "http://localhost:4848");
+            assert!(!pairs.contains_key("code"));
+        }
     }
     // An app that does not name the resource means the only one there is.
     ask(request(
@@ -672,17 +685,107 @@ async fn waiting_for_a_free_place_ends_with_an_explanation() {
 }
 
 #[tokio::test]
-async fn the_list_of_connections_has_an_end() {
+async fn a_person_with_too_many_connections_hears_it_before_leaving() {
     let app = site().await;
     let docs = documents(|_| {}).await;
     let ed = app.person("Ed", "editor").await;
+    let query = request(&docs.id, &[]);
+    let ask = async || {
+        let body = json!({ "query": query });
+        ed.post("/connect/request", body).await.expect(200).json()
+    };
+    assert_eq!(ask().await["full"], false);
     let code = agree(&ed, &docs.id, "look").await;
     for _ in 0..connections::MAX_PER_PERSON {
         key_of(&app, &ed.id, Level::Look).await;
     }
+    assert_eq!(ask().await["full"], true);
+    let agreed = json!({ "query": query, "level": "look" });
+    let reply = ed.post("/connect/decision", agreed.clone()).await;
+    let reply = reply.expect(422).json();
+    assert!(reply["message"].as_str().unwrap().contains("50"), "{reply}");
+    // Saying no works all the same.
+    ed.post("/connect/decision", json!({ "query": query }))
+        .await
+        .expect(200);
     let body = json!({ "name": "One more", "level": "look", "days": 30 });
     let reply = ed.post("/connect/keys", body).await.expect(422);
     assert!(reply.json()["message"].as_str().unwrap().contains("50"));
+    // Somebody filled the list between the answer and the app.
     let reply = exchange(&app, &docs.id, &code).await.expect(400);
     assert_eq!(reply.json()["error"], "invalid_grant");
+    // A key that ended takes nobody's place.
+    sqlx::query("UPDATE ai_connections SET expires_at = 1 WHERE rowid IN (SELECT rowid FROM ai_connections LIMIT 1)")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(ask().await["full"], false);
+    ed.post("/connect/decision", agreed).await.expect(200);
+}
+
+#[tokio::test]
+async fn connecting_an_app_again_can_replace_what_it_had() {
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let other = documents(|d| d["client_name"] = json!("Another")).await;
+    let ed = app.person("Ed", "editor").await;
+    let vi = app.person("Vi", "viewer").await;
+    let connect = async |person: &Person, id: &str, replace: bool| {
+        let body = json!({ "query": request(id, &[]), "level": "look", "replace": replace });
+        let reply = person.post("/connect/decision", body).await.expect(200);
+        let code = parts(reply.json()["redirect"].as_str().unwrap()).1["code"].clone();
+        let tokens = exchange(&app, id, &code).await.expect(200).json();
+        token(&tokens, "access_token")
+    };
+    let ask = async || {
+        let body = json!({ "query": request(&docs.id, &[]) });
+        ed.post("/connect/request", body).await.expect(200).json()
+    };
+    assert_eq!(ask().await["same"], Value::Null);
+    let of_vi = connect(&vi, &docs.id, false).await;
+    let of_other = connect(&ed, &other.id, false).await;
+    let first = connect(&ed, &docs.id, false).await;
+    // It can run on two computers, so both may stay.
+    let second = connect(&ed, &docs.id, false).await;
+    assert!(works(&app, &first).await && works(&app, &second).await);
+    let same = ask().await["same"].clone();
+    assert_eq!(same["count"], 2);
+    assert!(same["createdAt"].is_i64() && same["lastUsedAt"].is_i64());
+
+    let third = connect(&ed, &docs.id, true).await;
+    assert!(!works(&app, &first).await && !works(&app, &second).await);
+    for kept in [&third, &of_other, &of_vi] {
+        assert!(works(&app, kept).await);
+    }
+    assert_eq!(app.events("connection.replace").await.len(), 2);
+
+    // Replacing makes the room it needs.
+    for _ in 0..connections::MAX_PER_PERSON - 2 {
+        key_of(&app, &ed.id, Level::Look).await;
+    }
+    assert_eq!(ask().await["full"], true);
+    let fourth = connect(&ed, &docs.id, true).await;
+    assert!(works(&app, &fourth).await && !works(&app, &third).await);
+}
+
+#[tokio::test]
+async fn the_list_tells_connections_of_one_app_apart() {
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let ed = app.person("Ed", "editor").await;
+    let code = agree(&ed, &docs.id, "look").await;
+    exchange(&app, &docs.id, &code).await.expect(200);
+    key_of(&app, &ed.id, Level::Look).await;
+    let list = ed.get("/connect").await.expect(200).json();
+    let find = |kind: &str| {
+        let mut all = list["connections"].as_array().unwrap().iter();
+        all.find(|one| one["kind"] == kind).unwrap().clone()
+    };
+    let line = find("app");
+    assert!(line["createdAt"].is_i64());
+    // Where it signed in says little for an app on somebody's computer. Where
+    // its description came from says more.
+    assert_eq!(line["host"], "127.0.0.1");
+    assert_eq!(line["source"], "127.0.0.1");
+    assert_eq!(find("key")["source"], "");
 }

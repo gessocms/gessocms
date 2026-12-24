@@ -190,6 +190,13 @@ fn parse_id(id: &str, loopback: bool) -> Option<Url> {
     (secure && plain).then_some(url)
 }
 
+/// Host of the document behind an id. Empty for a key.
+pub(super) fn source(id: &str) -> String {
+    let url = Url::parse(id).ok();
+    let host = url.as_ref().and_then(Url::host_str);
+    host.unwrap_or_default().to_owned()
+}
+
 #[derive(Deserialize)]
 struct Document {
     client_id: String,

@@ -143,6 +143,7 @@ async fn a_person_hears_that_an_app_was_connected() {
             challenge: "c",
             level: Level::Look,
             strong: false,
+            replaces: false,
         };
         let now = gesso_db::now_ms();
         connections::add_code(&app.pool, &new, now).await.unwrap();
@@ -159,10 +160,10 @@ async fn a_person_hears_that_an_app_was_connected() {
             refresh_hash: &crate::auth::hash_secret(&format!("r{code}")),
             rotation_key: b"key",
         };
-        let made = connections::pick_up(&app.pool, &shown, &first, None, now)
-            .await
-            .unwrap()
-            .unwrap();
+        let picked_up = connections::pick_up(&app.pool, &shown, &first, None, now).await;
+        let connections::PickedUp::Made(made) = picked_up.unwrap() else {
+            panic!("nothing was made");
+        };
         super::super::notice::connected(&app.state, &made).await;
     };
     let mails = || async {
@@ -211,4 +212,89 @@ async fn a_person_hears_that_an_app_was_connected() {
         .expect(204);
     let bell = ed.get("/notifications").await.expect(200).json();
     assert_eq!(bell["unreadCount"], 0);
+}
+
+#[tokio::test]
+async fn a_person_hears_that_a_key_was_made() {
+    let app = app().await;
+    let ed = app.person("Ed", "editor").await;
+    for change in [
+        "UPDATE users SET email = 'ed@studio.test'",
+        "INSERT INTO site_mail (site_id, enabled, settings, updated_at)
+         SELECT id, 1, '{}', 0 FROM sites",
+    ] {
+        sqlx::query(change).execute(&app.pool).await.unwrap();
+    }
+    let body = json!({ "name": "Script", "level": "look", "days": null });
+    let made = ed.post("/connect/keys", body).await.expect(201).json();
+    let bell = ed.get("/notifications").await.expect(200).json();
+    assert_eq!(bell["unreadCount"], 1);
+    let notice = &bell["notifications"][0];
+    assert_eq!(notice["kind"], "key_made");
+    assert_eq!(notice["pageTitle"], "Script");
+    let read = format!("/notifications/{}/read", notice["id"].as_str().unwrap());
+    ed.post(&read, json!({})).await.expect(204);
+    let bell = ed.get("/notifications").await.expect(200).json();
+    assert_eq!(bell["unreadCount"], 0);
+    let mails: Vec<(String, String)> = sqlx::query_as("SELECT subject, body FROM mail_outbox")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+    let [(subject, text)] = mails.as_slice() else {
+        panic!("{mails:?}");
+    };
+    assert_eq!(subject, "A new key for your site: Script");
+    assert!(text.contains("Look") && text.contains("/editor/?tab=AI%20apps"));
+    assert!(!text.contains(made["key"].as_str().unwrap()));
+}
+
+#[tokio::test]
+async fn an_owner_reaches_every_connection_however_many_there_are() {
+    let app = app().await;
+    let olga = app.person("Olga", "owner").await;
+    key_of(&app, &olga.id, Level::Look).await;
+    for n in 0..5 {
+        let who = app.person(&format!("Vi {n}"), "viewer").await;
+        for _ in 0..connections::MAX_PER_PERSON {
+            key_of(&app, &who.id, Level::Look).await;
+        }
+    }
+    // Many at the same moment, so that the time alone does not tell them apart.
+    sqlx::query("UPDATE ai_connections SET created_at = created_at / 100000 * 100000")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mut answer = olga.get("/connect").await.expect(200).json();
+    let mut ids = Vec::new();
+    let mut parts = 0;
+    loop {
+        parts += 1;
+        let lines = answer["connections"].as_array().unwrap();
+        if parts == 1 {
+            assert_eq!(lines[0]["mine"], true, "her own comes first");
+        }
+        ids.extend(
+            lines
+                .iter()
+                .map(|one| one["id"].as_str().unwrap().to_owned()),
+        );
+        let Some(next) = answer["next"].as_str() else {
+            break;
+        };
+        let path = format!("/connect/others?after={next}");
+        answer = olga.get(&path).await.expect(200).json();
+    }
+    assert_eq!(parts, 3);
+    assert_eq!(ids.len(), 251);
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 251);
+    olga.get("/connect/others?after=x").await.expect(400);
+    let ed = app.person("Ed", "editor").await;
+    ed.get("/connect/others?after=1-a").await.expect(403);
+    let list = ed.get("/connect").await.expect(200).json();
+    assert_eq!(
+        (&list["connections"], &list["next"]),
+        (&json!([]), &Value::Null)
+    );
 }
