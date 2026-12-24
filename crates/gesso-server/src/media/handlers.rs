@@ -69,7 +69,7 @@ impl WireBody for Description {
         if self
             .name
             .as_ref()
-            .is_some_and(|name| name.trim().is_empty())
+            .is_some_and(|name| gesso_core::names::clean(name).is_none())
         {
             return Err(Fail::field("name", "A file needs a name."));
         }

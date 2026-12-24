@@ -179,6 +179,7 @@ h2:focus {
 .by strong {
   color: var(--text);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .body {
   overflow-wrap: anywhere;

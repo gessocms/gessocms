@@ -13,20 +13,31 @@ pub fn plain(text: &str) -> String {
     text.chars().filter(stays).collect()
 }
 
-/// The name on one line, or `None` when nothing of it can be seen.
+/// The name on one line, or `None` when nothing of it can be seen. A gap is one
+/// space, so that what is said after a name, such as "(guest)", stays beside it.
 pub fn clean(raw: &str) -> Option<String> {
-    let name = plain(raw).split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = plain(raw);
+    let words = name.split(|c: char| c.is_whitespace() || is_blank(c));
+    let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
+    let name = words.join(" ");
     name.chars().any(is_seen).then_some(name)
+}
+
+/// Letters by their class that look like a space.
+fn is_blank(c: char) -> bool {
+    matches!(
+        c,
+        '\u{115F}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{FFA0}'
+    )
 }
 
 /// Not for blanks, nor for characters that only change their neighbours. Those
 /// stay in names that need them, such as Persian ones and joined emoji.
 fn is_seen(c: char) -> bool {
     let unseen = matches!(c,
-        '\u{AD}' | '\u{34F}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+        '\u{AD}' | '\u{34F}' | '\u{17B4}' | '\u{17B5}'
         | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{206F}'
-        | '\u{2800}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}'
-        | '\u{FFF0}'..='\u{FFFB}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFF0}'..='\u{FFFB}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
         | '\u{E0000}'..='\u{E0FFF}');
     !unseen && !c.is_whitespace() && !c.is_control()
 }
@@ -52,6 +63,16 @@ mod tests {
             "\u{E0041}",
         ] {
             assert_eq!(clean(nobody), None, "{nobody:?}");
+        }
+    }
+
+    #[test]
+    fn a_gap_is_one_space_whatever_it_is_made_of() {
+        for blank in ['\u{3164}', '\u{FFA0}', '\u{115F}', '\u{1160}', '\u{2800}'] {
+            let gap = blank.to_string().repeat(48);
+            let name = format!("{gap}Olga{gap}Owner{gap}");
+            assert_eq!(clean(&name).as_deref(), Some("Olga Owner"), "{blank:?}");
+            assert_eq!(clean(&gap), None, "{blank:?}");
         }
     }
 
