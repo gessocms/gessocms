@@ -4,10 +4,10 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
-import { MEMBER, removal, type Tie } from './memberSessionsWords';
+import { MEMBER, removal, type OpenReset, type Tie } from './memberSessionsWords';
 import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 
-interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[] }
+interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -72,7 +72,7 @@ export function Team() {
         }}>{pending.title}</Button>
       </div>
     </Dialog>}
-    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
+    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => { setReset(undefined); void run(refresh, '', false); }} />}
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>
@@ -100,7 +100,14 @@ export function Team() {
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}
-          {m.twoFactor ? ' · Two-step sign-in on' : m.passkeys ? ' · Uses a passkey' : ''}</small></span>
+          {m.twoFactor ? ' · Two-step sign-in on' : m.passkeys ? ' · Uses a passkey' : ''}</small>
+          {m.reset && <small class="open-reset">{MEMBER.link(m.reset, date(m.reset.expiresAt))}
+            <Button disabled={busy} aria-label={MEMBER.endLinkOf(m.name)} onClick={() => setPending({
+              title: MEMBER.endLink,
+              message: MEMBER.linkGone,
+              destructive: true,
+              action: () => void run(() => request(`users/${encodeURIComponent(m.id)}/reset`, 'DELETE'), MEMBER.linkEnded),
+            })}>{MEMBER.endLink}</Button></small>}</span>
         {m.id === me ? <span class="state">Owner</span> : <>
           <Select aria-label={'Role for ' + m.name} value={m.byGroup ? '' : m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
@@ -121,7 +128,7 @@ export function Team() {
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: 'Remove member',
-              message: removal(m, invites.some(i => !i.usedAt && i.expiresAt > Date.now())),
+              message: removal(m, invites.some(i => !i.usedAt && i.expiresAt > Date.now()) || members.some(o => o.reset && o !== m)),
               destructive: true,
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.'),
             });

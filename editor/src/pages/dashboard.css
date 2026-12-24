@@ -75,6 +75,7 @@
 .team-view > div { grid-column: 1; grid-row: 1; }
 .member + h2 { margin-top: 32px; }
 .member small, .invite-box small { display: block; margin-top: 4px; }
+.member .open-reset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .dashboard .access-choice { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: var(--text-body); }
 .dashboard .access-choice input { width: 16px; height: 16px; min-height: 0; margin: 0; }
 .g-dialog input[readonly] { width: 100%; margin-bottom: 16px; }

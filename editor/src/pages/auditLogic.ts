@@ -58,6 +58,7 @@ const NAMES: Record<string, string> = {
   recovery_failed: 'Recovery failed',
   password_recovered: 'Password reset',
   reset_link_created: 'Reset link created',
+  reset_link_ended: 'Reset link ended',
   two_factor_on: 'Two-step sign-in turned on',
   two_factor_off: 'Two-step sign-in turned off',
   two_factor_codes: 'New recovery codes',
