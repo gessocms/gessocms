@@ -125,7 +125,7 @@ export function trashPages(browser: Browser, bin: string): Promise<Record<string
     await button(row('Studio'), 'Delete forever').click();
     await button(dialog, 'Delete forever').click();
     await editor.getByText('The trash is empty.').waitFor();
-    await editor.getByRole('button', { name: 'All pages' }).click();
+    await editor.locator('main').getByRole('button', { name: 'Pages', exact: true }).click();
     await editor.getByLabel('More actions for Work').waitFor();
     steps.left = await editor.getByLabel('More actions for Studio').count();
     return steps;
@@ -249,7 +249,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     steps.nowhere = await link.getByText('No page has the address').innerText();
     await address.fill('/#contact');
     await label.focus();
-    steps.home = await link.getByText('No page has the address').count();
+    steps.home = await link.getByText('No page has the address').waitFor({ state: 'detached', timeout: 5000 }).then(() => 0, () => 1);
 
     answers.push(true);
     await editor.goto(`${base}/editor/?tab=Components`);
