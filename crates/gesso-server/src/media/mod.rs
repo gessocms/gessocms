@@ -23,7 +23,7 @@
 //! Decoding memory depends on the pixel count, not the file size (a 16 KB GIF
 //! can inflate to hundreds of MB). So a decode first reads the header
 //! dimensions, then takes `w * h * BYTES_PER_PIXEL / 1 MiB` permits from a
-//! memory-budget semaphore (`--media-memory-mib`, default 512), and holds them
+//! memory-budget semaphore (`--media-memory-mib`), and holds them
 //! together with its CPU permit and upload slot until the blocking job really
 //! ends, even if the request is cancelled. `BYTES_PER_PIXEL` comes from
 //! measuring `raster::process` with a counting allocator (`memtest.rs`):
@@ -331,8 +331,8 @@ impl Media {
 }
 
 /// Peak decode memory per pixel, in bytes, measured on `raster::process`
-/// (see `memtest.rs` and the table in the PR). The worst case measured is a
-/// 16-bit RGBA PNG; this is above it, with margin for allocator overhead.
+/// (see `memtest.rs`). A large JPEG takes 8.5, a 16-bit RGBA PNG 12, and a
+/// small photo saved as PNG 15; this is above all of them.
 pub(crate) const BYTES_PER_PIXEL: u64 = 16;
 
 /// Memory-budget permits (MiB) a decode holding `pixels` pixels takes.

@@ -36,6 +36,7 @@ mod policy;
 pub mod publish;
 pub mod render;
 mod reviews;
+mod room;
 mod secretbox;
 mod seo;
 pub mod site;

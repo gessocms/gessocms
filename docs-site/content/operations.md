@@ -119,9 +119,18 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
-| `--media-memory-mib` | 512 | Decode budget. A 24 MP image reserves on the order of 366 MiB. |
+| `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. A 24 MP image reserves 367 MiB, a 12 MP one 184 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
 | SQLite | WAL, 5 connections | Fine for a single editor team. Postgres is <span class="planned">planned</span>. |
+
+### Small servers
+
+One core and 512 MB of memory are enough for a site with thousands of posts, and need no settings:
+
+- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database.
+- Publishing, imports and pictures use as many threads as there are cores.
+- Pictures are decoded one after the other when the memory for them is short. To keep more of it for other programs, lower `--media-max-pixels` first and then `--media-memory-mib`: a picture that does not fit is refused. 12000000 and 184 accept photos of 12 megapixels.
+- `--media-max-uploads 1` takes one upload at a time.
 
 Put a cache in front of `/api/v1` and `/media` if you expose them. The public site from `gesso publish` should be files on a CDN; that path does not use these knobs.
 

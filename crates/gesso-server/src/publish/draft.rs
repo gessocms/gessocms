@@ -167,7 +167,7 @@ impl Draft {
                 .collect(),
             // An item is shown with what visitors get around it.
             stand_ins: matches!(doc, Doc::Page(_)),
-            out: None,
+            out: Some(&state.public_dir),
             known: Some(&known),
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
@@ -229,6 +229,7 @@ pub(super) async fn preview(
             return Ok(None);
         }
         let html = draft.site.html(&filled.page)?;
+        draft.site.texts.check()?;
         Ok(Some((html, draft.site.preview_policy(&filled.page))))
     })
     .await
@@ -344,6 +345,7 @@ pub(super) async fn checks(
             let html = draft.site.html(&filled.page)?;
             hidden = links(&draft, &paths, &html, &mut found);
         }
+        draft.site.texts.check()?;
         hidden.around.extend(draft.site.menu_drafts.iter().cloned());
         // A sample item says nothing about where a template would be.
         let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();

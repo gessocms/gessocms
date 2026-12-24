@@ -149,7 +149,7 @@ pub(super) async fn look(
         only: Some(&only),
         drafts: items,
         stand_ins: false,
-        out: None,
+        out: Some(&state.public_dir),
         known: Some(&known),
     };
     let site = Site::load(pool, site, &rows, &designs, ask)
@@ -172,6 +172,7 @@ pub(super) async fn look(
             read.found.extend(found);
             read.dead = dead;
         }
+        site.texts.check()?;
         Ok(all)
     })
     .await

@@ -157,8 +157,9 @@ pub struct Config {
 
     /// Memory budget, in MiB, shared by all image decodes. Each decode takes a
     /// share proportional to its pixel count and waits when the budget is
-    /// spent; an image that could never fit is refused with 422.
-    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
+    /// spent; an image that could never fit is refused with 422. Less than 512
+    /// when half of the memory of the server is less.
+    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = crate::room::for_pictures())]
     pub media_memory_mib: u32,
 
     /// Probe `/healthz` on loopback and exit. Used as the image HEALTHCHECK.
