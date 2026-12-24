@@ -21,7 +21,12 @@ use serde_json::{json, Map, Value};
 
 pub(super) const MODERN: &str = "2026-07-28";
 /// Newest first.
-const LEGACY: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const LEGACY: [&str; 3] = ["2025-11-25", "2025-06-18", BATCHES];
+/// The one revision in which a request can hold several messages. A server
+/// that names it has to take them. Clients of it send no version header.
+const BATCHES: &str = "2025-03-26";
+/// Most messages in one request. Apps send a handful.
+const MAX_BATCH: usize = 50;
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 const SERVER_KEY: &str = "io.modelcontextprotocol/serverInfo";
@@ -57,13 +62,18 @@ impl Wrong {
         }
     }
 
-    fn reply(self, id: Value) -> Response {
+    fn message(self, id: Value) -> (StatusCode, Value) {
         let mut error = json!({ "code": self.code, "message": self.message });
         if let Some(data) = self.data {
             error["data"] = data;
         }
         let body = json!({ "jsonrpc": "2.0", "id": id, "error": error });
-        (self.status, Json(body)).into_response()
+        (self.status, body)
+    }
+
+    fn reply(self, id: Value) -> Response {
+        let (status, body) = self.message(id);
+        (status, Json(body)).into_response()
     }
 }
 
@@ -87,25 +97,21 @@ async fn answer(state: &AppState, ip: String, headers: &HeaderMap, body: Body) -
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let now = gesso_db::now_ms();
     let Some(token) = bearer(headers) else {
         return unauthorized(state, false);
     };
     let hash = crate::auth::hash_secret(token);
-    let seen = match connections::lookup(&state.pool, &hash, now).await {
-        Ok(Some(seen)) if !seen.needs_two_factor => seen,
-        Ok(_) => return unauthorized(state, true),
-        Err(error) => return broken(&error, Value::Null),
-    };
-    let limits = match connections::limits(&state.pool).await {
-        Ok(limits) => limits,
+    let caller = match caller(state, &hash, &ip).await {
+        Ok(Some(caller)) => caller,
+        Ok(None) => return unauthorized(state, true),
         Err(error) => return broken(&error, Value::Null),
     };
     let bad =
         |code, message: &str| Wrong::new(StatusCode::BAD_REQUEST, code, message).reply(Value::Null);
-    let size = usize::try_from(limits.kilobytes).unwrap_or_default() * 1024;
+    let kilobytes = caller.limits.kilobytes;
+    let size = usize::try_from(kilobytes).unwrap_or_default() * 1024;
     let Ok(body) = axum::body::to_bytes(body, size).await else {
-        let message = say::too_large(limits.kilobytes);
+        let message = say::too_large(kilobytes);
         return Wrong::new(StatusCode::PAYLOAD_TOO_LARGE, code::REQUEST, message)
             .reply(Value::Null);
     };
@@ -113,55 +119,132 @@ async fn answer(state: &AppState, ip: String, headers: &HeaderMap, body: Body) -
         return bad(code::PARSE, say::NOT_JSON);
     };
     drop(body);
-    let Some(message) = Message::read(message) else {
-        return bad(code::REQUEST, say::NOT_A_MESSAGE);
+    let Value::Array(messages) = message else {
+        let Some(message) = Message::read(message) else {
+            return bad(code::REQUEST, say::NOT_A_MESSAGE);
+        };
+        return match one(state, &caller, headers, message).await {
+            Some((status, answer)) => (status, Json(answer)).into_response(),
+            None => StatusCode::ACCEPTED.into_response(),
+        };
     };
-    let caller = Caller {
-        connection: seen.id.clone(),
-        app: seen.name.clone(),
-        site: seen.site_id.clone(),
+    if text(headers, "mcp-protocol-version").is_some_and(|version| version != BATCHES) {
+        return bad(code::REQUEST, say::NO_BATCH);
+    }
+    if messages.is_empty() || messages.len() > MAX_BATCH {
+        return bad(code::REQUEST, &say::batch(MAX_BATCH));
+    }
+    batch(state, &hash, &ip, headers, messages).await
+}
+
+/// Messages one after the other, each as if it had come alone.
+async fn batch(
+    state: &AppState,
+    hash: &[u8],
+    ip: &str,
+    headers: &HeaderMap,
+    messages: Vec<Value>,
+) -> Response {
+    let mut answers = Vec::new();
+    for message in messages {
+        let refuse = |message: &str| {
+            let wrong = Wrong::new(StatusCode::BAD_REQUEST, code::REQUEST, message);
+            wrong.message(Value::Null).1
+        };
+        let Some(message) = Message::read(message) else {
+            answers.push(refuse(say::NOT_A_MESSAGE));
+            continue;
+        };
+        if message.method == "initialize" {
+            let mut answer = refuse(say::GREETING_ALONE);
+            answer["id"] = message.id.unwrap_or_default();
+            answers.push(answer);
+            continue;
+        }
+        // Somebody may have ended the connection since the message before.
+        let caller = match caller(state, hash, ip).await {
+            Ok(Some(caller)) => caller,
+            Ok(None) => return unauthorized(state, true),
+            Err(error) => return broken(&error, Value::Null),
+        };
+        if let Some((_, answer)) = one(state, &caller, headers, message).await {
+            answers.push(answer);
+        }
+    }
+    match answers.is_empty() {
+        true => StatusCode::ACCEPTED.into_response(),
+        false => Json(answers).into_response(),
+    }
+}
+
+/// Who a token belongs to and what they may do, as it is now.
+async fn caller(
+    state: &AppState,
+    hash: &[u8],
+    ip: &str,
+) -> Result<Option<Caller>, gesso_db::DbError> {
+    let seen = connections::lookup(&state.pool, hash, gesso_db::now_ms()).await?;
+    let Some(seen) = seen.filter(|seen| !seen.needs_two_factor) else {
+        return Ok(None);
+    };
+    let limits = connections::limits(&state.pool).await?;
+    Ok(Some(Caller {
+        app: seen.name,
+        site: seen.site_id,
         level: seen.level.within(seen.role),
         user: AuthUser(SessionUser {
-            user_id: seen.user_id.clone(),
-            name: seen.user_name.clone(),
+            user_id: seen.user_id,
+            name: seen.user_name,
             role: seen.role,
             strong: seen.strong,
             needs_two_factor: false,
         }),
-        ip: Some(ip),
+        ip: Some(ip.to_owned()),
         limits,
-    };
+        connection: seen.id,
+        last_used_at: seen.last_used_at,
+    }))
+}
+
+/// The answer to one message, or nothing for a notification.
+async fn one(
+    state: &AppState,
+    caller: &Caller,
+    headers: &HeaderMap,
+    message: Message,
+) -> Option<(StatusCode, Value)> {
+    let now = gesso_db::now_ms();
     // Counting a call notes the time as well.
     if message.method != "tools/call" {
-        if let Err(error) = connections::touch(&state.pool, &seen, now).await {
+        let used = connections::touch(&state.pool, &caller.connection, caller.last_used_at, now);
+        if let Err(error) = used.await {
             // Reading works while somebody else writes for long.
             tracing::debug!(%error, "could not note the use of a connection");
         }
     }
-    let Some(id) = message.id.clone() else {
-        // Nothing here waits for a notification.
-        return StatusCode::ACCEPTED.into_response();
-    };
+    // Nothing here waits for a notification.
+    let id = message.id.clone()?;
     let modern = match message.generation(headers) {
         Ok(modern) => modern,
-        Err(wrong) => return wrong.reply(id),
+        Err(wrong) => return Some(wrong.message(id)),
     };
-    match dispatch(state, &caller, &message, modern, now).await {
+    Some(match dispatch(state, caller, &message, modern, now).await {
         Ok(mut result) => {
             if modern {
                 result["resultType"] = json!("complete");
                 result["_meta"][SERVER_KEY] = server_info();
             }
-            Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
+            let answer = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+            (StatusCode::OK, answer)
         }
         // The older generation reports these with a plain 200.
         Err(wrong) if !modern => Wrong {
             status: StatusCode::OK,
             ..wrong
         }
-        .reply(id),
-        Err(wrong) => wrong.reply(id),
-    }
+        .message(id),
+        Err(wrong) => wrong.message(id),
+    })
 }
 
 async fn dispatch(

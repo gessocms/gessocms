@@ -237,13 +237,18 @@ pub async fn count_call(
 }
 
 /// Remember that a connection was used. Once a minute is enough.
-pub async fn touch(pool: &SqlitePool, seen: &Connected, now: i64) -> Result<(), DbError> {
-    if seen.last_used_at.is_some_and(|at| at > now - MINUTE) {
+pub async fn touch(
+    pool: &SqlitePool,
+    id: &str,
+    last: Option<i64>,
+    now: i64,
+) -> Result<(), DbError> {
+    if last.is_some_and(|at| at > now - MINUTE) {
         return Ok(());
     }
     sqlx::query("UPDATE ai_connections SET last_used_at = ? WHERE id = ?")
         .bind(now)
-        .bind(&seen.id)
+        .bind(id)
         .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())

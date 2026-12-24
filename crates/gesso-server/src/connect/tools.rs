@@ -79,7 +79,7 @@ impl Call<'_> {
                 true => Code::UnknownField,
                 false => Code::ValueRefused,
             };
-            Refusal::new(code, words::refused::wrong_value(&why))
+            Refusal::new(code, words::refused::wrong_value(&short(&why)))
                 .next(words::refused::FIX_AND_REPEAT)
         })
     }
@@ -98,6 +98,7 @@ pub(crate) struct Caller {
     pub user: AuthUser,
     pub ip: Option<String>,
     pub limits: Limits,
+    pub(super) last_used_at: Option<i64>,
 }
 
 impl Caller {
@@ -250,6 +251,7 @@ impl Refusal {
         self
     }
 
+    /// Within the same size as every answer, whatever a tool put into it.
     pub(super) fn text(&self) -> String {
         let mut text = format!("{}: {}", self.code.as_str(), self.what);
         for part in [&self.allowed, &self.next] {
@@ -258,6 +260,8 @@ impl Refusal {
                 text.push_str(part);
             }
         }
+        let end = words::refused::NOTHING.len() + 1;
+        cut(&mut text, MAX_CHARS - end, MAX_BYTES - end);
         text.push(' ');
         text.push_str(words::refused::NOTHING);
         text
@@ -305,7 +309,7 @@ pub(super) async fn run(
         args: Value::Object(args),
     };
     let mut answer = (tool.run)(call).await?;
-    cut(&mut answer.text);
+    cut(&mut answer.text, MAX_CHARS, MAX_BYTES);
     answer.data = answer
         .data
         .filter(|data| Value::Object(data.clone()).to_string().len() <= MAX_DATA);
@@ -339,13 +343,27 @@ fn check_names(tool: &Tool, args: &Map<String, Value>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The reason a value was refused repeats the value. Its beginning names that,
+/// and its end says what is allowed.
+fn short(why: &str) -> String {
+    const HEAD: usize = 80;
+    const TAIL: usize = 120;
+    let length = why.chars().count();
+    if length <= HEAD + TAIL {
+        return why.to_owned();
+    }
+    let head = why.chars().take(HEAD);
+    let tail = why.chars().skip(length - TAIL);
+    head.chain(['…']).chain(tail).collect()
+}
+
 /// A tool that forgets to page must not cost the app its whole context.
-fn cut(text: &mut String) {
-    if text.len() <= MAX_BYTES && text.chars().count() <= MAX_CHARS {
+fn cut(text: &mut String, chars: usize, bytes: usize) {
+    if text.len() <= bytes && text.chars().count() <= chars {
         return;
     }
-    let room = MAX_BYTES - words::CUT.len();
-    let most = MAX_CHARS - words::CUT.chars().count();
+    let room = bytes - words::CUT.len();
+    let most = chars - words::CUT.chars().count();
     let end = text
         .char_indices()
         .take(most + 1)
@@ -394,11 +412,11 @@ mod tests {
     #[test]
     fn a_long_answer_is_cut_at_a_line_and_says_so() {
         let mut short = "a line\n".repeat(10);
-        cut(&mut short);
+        cut(&mut short, MAX_CHARS, MAX_BYTES);
         assert_eq!(short, "a line\n".repeat(10));
         for line in ["a line\n", "zwölf Äpfel\n", "日本語\n"] {
             let mut long = line.repeat(20_000);
-            cut(&mut long);
+            cut(&mut long, MAX_CHARS, MAX_BYTES);
             assert!(long.len() <= MAX_BYTES && long.chars().count() <= MAX_CHARS);
             assert!(long.len() > MAX_BYTES / 2, "{line}");
             let kept = long.strip_suffix(words::CUT).expect("it says so");
@@ -415,6 +433,15 @@ mod tests {
             refusal.text(),
             "unknown_field: There is no x. Use y. Try again. Nothing was changed."
         );
+        for part in ["a line\n", "日本語\n"] {
+            let long = part.repeat(20_000);
+            let text = Refusal::new(Code::WouldLose, long.clone())
+                .allowed(long.clone())
+                .next(long)
+                .text();
+            assert!(text.len() <= MAX_BYTES && text.chars().count() <= MAX_CHARS);
+            assert!(text.starts_with("would_lose: ") && text.ends_with("Nothing was changed."));
+        }
     }
 
     #[test]

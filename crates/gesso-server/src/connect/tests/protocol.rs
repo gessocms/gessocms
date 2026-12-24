@@ -266,10 +266,6 @@ async fn what_is_no_request_is_refused() {
         ("{", -32700),
         ("", -32700),
         ("[]", -32600),
-        (
-            "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]",
-            -32600,
-        ),
         ("{\"id\":1,\"method\":\"ping\"}", -32600),
         (
             "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}",
@@ -287,6 +283,78 @@ async fn what_is_no_request_is_refused() {
     }
     let large = format!("{{\"a\":\"{}\"}}", "a".repeat(256 * 1024));
     app.send(raw(&large)).await.expect(413);
+}
+
+/// Several messages in one request, as revision 2025-03-26 has them.
+#[tokio::test]
+async fn the_first_revision_may_send_several_messages_at_once() {
+    let app = app().await;
+    let owner = app.person("Olga", "owner").await;
+    let key = key_of(&app, &owner.id, Level::Suggest).await;
+    let message = |id: Value, method: &str, params: Value| {
+        let mut message = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        if !id.is_null() {
+            message["id"] = id;
+        }
+        message
+    };
+    let call = |id: i64| message(json!(id), "tools/call", json!({ "name": "test_suggest" }));
+    let batch = json!([
+        message(json!("a"), "ping", json!({})),
+        message(Value::Null, "notifications/initialized", json!({})),
+        call(2),
+        { "id": 3 },
+        message(json!(4), "nope", json!({})),
+        message(json!(5), "initialize", json!({ "protocolVersion": "2025-03-26" })),
+    ]);
+    let reply = app.send(legacy(&key, batch.clone())).await.expect(200);
+    let answers = reply.json();
+    let answers = answers.as_array().unwrap();
+    let ids: Vec<&Value> = answers.iter().map(|one| &one["id"]).collect();
+    assert_eq!(
+        ids,
+        [&json!("a"), &json!(2), &Value::Null, &json!(4), &json!(5)]
+    );
+    assert_eq!(answers[0]["result"], json!({}));
+    assert_eq!(answers[1]["result"]["isError"], false);
+    assert_eq!(answers[2]["error"]["code"], -32600);
+    assert_eq!(answers[3]["error"]["code"], -32601);
+    // The standard keeps the greeting out of a batch.
+    assert_eq!(answers[4]["error"]["code"], -32600);
+
+    // Nothing to answer.
+    let quiet = json!([message(Value::Null, "notifications/initialized", json!({}))]);
+    let reply = app.send(legacy(&key, quiet)).await.expect(202);
+    assert_eq!(reply.text, "");
+
+    // Every call in it counts.
+    let limits = json!({ "perMinute": 600, "perDay": 5, "kilobytes": 256 });
+    owner.put("/connect/limits", limits).await.expect(200);
+    let calls: Vec<Value> = (0..8).map(call).collect();
+    let answers = app.send(legacy(&key, json!(calls))).await.expect(200);
+    let answers = answers.json();
+    let done = answers.as_array().unwrap().iter();
+    let done = done.filter(|one| one["result"]["isError"] == false).count();
+    assert_eq!(done, 4, "one was used before");
+
+    // Not in the revisions after it, and not without an end.
+    let later = with(
+        legacy(&key, batch.clone()),
+        "mcp-protocol-version",
+        Some("2025-06-18"),
+    );
+    let reply = app.send(later).await.expect(400).json();
+    assert_eq!(reply["error"]["code"], -32600);
+    let first = with(
+        legacy(&key, batch),
+        "mcp-protocol-version",
+        Some("2025-03-26"),
+    );
+    app.send(first).await.expect(200);
+    for many in [vec![], vec![message(json!(1), "ping", json!({})); 51]] {
+        let reply = app.send(legacy(&key, json!(many))).await.expect(400).json();
+        assert_eq!(reply["error"]["code"], -32600);
+    }
 }
 
 #[tokio::test]
@@ -394,6 +462,23 @@ async fn wrong_arguments_are_explained() {
             "{text}"
         );
         assert!(text.ends_with("Nothing was changed."));
+    }
+}
+
+#[tokio::test]
+async fn a_long_wrong_value_does_not_come_back_whole() {
+    let app = app().await;
+    let key = key(&app, "owner", Level::Look).await;
+    for arguments in [
+        json!({ "part": "A".repeat(200_000) }),
+        json!({ "part": "ü".repeat(100_000) }),
+        json!({ "A".repeat(200_000): 1 }),
+    ] {
+        let (refused, text) = said(use_tool(&app, &key, "get_site", arguments).await);
+        assert!(refused && text.len() < 1_000, "{} bytes", text.len());
+        // Both ends of the reason count: what was sent, and what is allowed.
+        assert!(text.contains("overview") || text.contains("Arguments: part."));
+        assert!(text.ends_with("Nothing was changed."), "{text}");
     }
 }
 

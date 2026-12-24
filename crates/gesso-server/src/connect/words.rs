@@ -7,8 +7,10 @@ pub(super) const INSTRUCTIONS: &str = "This server is one website, made with Ges
 
 pub(super) mod protocol {
     pub(crate) const NOT_JSON: &str = "The request is not valid JSON.";
-    pub(crate) const NOT_A_MESSAGE: &str =
-        "Send one JSON-RPC 2.0 request with a method and an id. Batches are not supported.";
+    pub(crate) const NOT_A_MESSAGE: &str = "Send one JSON-RPC 2.0 request with a method and an id.";
+    pub(crate) const NO_BATCH: &str =
+        "This version of the protocol has one message in each request. Send them one by one.";
+    pub(crate) const GREETING_ALONE: &str = "Send initialize on its own, before anything else.";
     pub(crate) const NEED_VERSION: &str = "params._meta needs io.modelcontextprotocol/protocolVersion as text and io.modelcontextprotocol/clientCapabilities as an object.";
     pub(crate) const VERSION: &str = "Unsupported protocol version.";
     pub(crate) const NO_NAME: &str =
@@ -18,6 +20,9 @@ pub(super) mod protocol {
 
     pub(crate) fn header(name: &str, wants: &str) -> String {
         format!("Header mismatch: {name} must be the same as {wants} in the request.")
+    }
+    pub(crate) fn batch(most: usize) -> String {
+        format!("Send from 1 to {most} messages at once.")
     }
     pub(crate) fn no_method(name: &str) -> String {
         format!("Unknown method: {name}")
