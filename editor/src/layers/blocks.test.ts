@@ -78,6 +78,15 @@ describe('insertOp / removeOp', () => {
     expect(insertOp(root, last.id, node, true)).toMatchObject({ parent: 'box', index: 2 });
   });
 
+  it('stays in a selected section, in the box that has its words', () => {
+    const text = makeBlock('text', 'T'.repeat(26));
+    const inner = { id: 'inner', kind: 'container' as const, props: {}, children: [text] };
+    const box = { id: 'box', kind: 'section' as const, props: {}, children: [inner] };
+    const root = { id: 'root', kind: 'page' as const, props: {}, children: [box] };
+    expect(insertOp(root, 'box', makeBlock('heading'), true)).toMatchObject({ parent: 'inner', index: 1 });
+    expect(insertOp(root, 'inner', makeBlock('heading'), true)).toMatchObject({ parent: 'box', index: 1 });
+  });
+
   it('wraps a block in a section when the page has no section', () => {
     const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
     const node = makeBlock('text', 'NEWTEXTBLOCK00000000000003');

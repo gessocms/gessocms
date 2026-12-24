@@ -109,7 +109,8 @@ export function oneMore(browser: Browser, bin: string, shots = '') {
 
     // Another price, with the button that says so.
     const more = canvasOf(editor).getByRole('button', { name: 'Add another price' }).first();
-    await blockAt(editor, team.id).hover();
+    // Over a line it offers one more line, and over the rest of the card one more price.
+    await blockAt(editor, team.children[0].id).hover();
     if (shots) await editor.screenshot({ path: `${shots}/price-before.png` });
     await more.click();
     await editor.waitForTimeout(300);
@@ -392,7 +393,8 @@ export function goWhereItIsWritten(browser: Browser, bin: string, shots = '') {
     }
     await openEditor(editor, base, uses[0]);
     await canvas.getByText('Main street 4').click();
-    steps.used = (await editor.locator('.part-fields .d-note').innerText()).includes('Used on 2 pages.');
+    await editor.locator('.part-fields .d-note').getByText('Used on 2 pages.').waitFor();
+    steps.used = true;
     if (shots) await editor.screenshot({ path: `${shots}/part.png` });
     await bar.getByRole('button', { name: 'Edit the shared part' }).click();
     const reach = editor.locator('.sample-bar');

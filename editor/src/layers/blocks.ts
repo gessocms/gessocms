@@ -23,7 +23,8 @@ type Insert = Extract<Op, { op: 'insert' }>;
 
 /**
  * Insert as the next sibling, or inside a selected container. Page / no selection uses the last section.
- * With `after` a selected container keeps its content, and the block goes after it. A page without a
+ * With `after` a selected container keeps its content, and the block goes after it, unless that is a
+ * whole section of the page. A page without a
  * section gets one around the block, unless it is `bare`: a new section changes the design.
  */
 export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false, bare = false): Insert | null {
@@ -75,6 +76,12 @@ function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolea
   }
   const parent = parentOf(root, selection);
   if (!parent) return null;
+  if (parent === root && (selected.kind === 'section' || selected.kind === 'container')) {
+    // Between two sections it would stand at the edge of the window. The words of a section are often in one box inside it.
+    let box = selected;
+    while (box.children.length === 1 && box.children[0].kind === 'container') box = box.children[0];
+    return { op: 'insert', parent: box.id, index: box.children.length, node };
+  }
   const i = parent.children.findIndex((c) => c.id === selection);
   return { op: 'insert', parent: parent.id, index: i + 1, node };
 }

@@ -86,7 +86,8 @@ export function tryEveryTool(browser: Browser, bin: string, starter = 'local-bus
         for (const id of all) {
           await inside((store, _, id: string) => store.select(id), id);
           await writer.waitForTimeout(30);
-          const names = await bar.isVisible().then((shown) => (shown ? bar.getByRole('button').evaluateAll((all) => all.map((each) => each.getAttribute('aria-label')!)) : []));
+          // What only says why it cannot be used changes nothing.
+          const names = await bar.isVisible().then((shown) => (shown ? bar.locator('button:not([aria-disabled=true])').evaluateAll((all) => all.map((each) => each.getAttribute('aria-label')!)) : []));
           for (const name of names.filter((name) => /^(Move (up|down|left|right)|Add another .+|Remove)$/.test(name))) {
             const now = await inside((store) => JSON.stringify(store.getState().page!.root), null);
             await bar.getByRole('button', { name, exact: true }).evaluate((tool: HTMLElement) => tool.click(), undefined, { timeout: 2000 });

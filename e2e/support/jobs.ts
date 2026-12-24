@@ -144,7 +144,7 @@ const picture = (page: Page, colour: string) =>
 
 /** The menu, or on a phone the bar at the bottom. */
 const MENU = (page: Page) => page.locator('.site-nav, .foot-bar').filter({ visible: true });
-const live = (page: Page) => page.locator('.live-card').getByText('Published.').waitFor();
+const live = (page: Page) => page.locator('.live-card').getByText(/^Published/).first().waitFor();
 
 /** The page is on the canvas and can be written on. */
 const isOpen = async (page: Page) => {
