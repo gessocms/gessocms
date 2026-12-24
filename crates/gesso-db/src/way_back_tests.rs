@@ -654,3 +654,125 @@ async fn what_an_agent_wrote_stays_its_own_until_a_person_keeps_it() {
     let now = standing::of(&mut conn, &target).await.unwrap().unwrap();
     assert_eq!(now.unread_by, None);
 }
+
+/// Whoever brings a text back, and however: it stays the text of the person who
+/// wrote it.
+#[tokio::test]
+async fn the_authors_come_back_with_the_text() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    let heading = page.tree.children[0].children[0].id.clone();
+    let words = "Coffee €14, and a second cup for nothing until noon";
+    desk.publish(&target, ANA).await;
+    let named = async |who: &[&str], why: &str| {
+        let all: Vec<_> = desk.authors(&target).await;
+        let all: Vec<_> = all.iter().map(|(user, _)| user.as_str()).collect();
+        assert_eq!(all, who, "{why}");
+    };
+    let back = async || {
+        let base = Base::default();
+        let done =
+            changes::back_to_live(&desk.pool, &desk.site, &target, base, Some(ANA), None).await;
+        done.unwrap().change.unwrap().id
+    };
+    let restore = async |id: &str| {
+        let (site, base) = (&desk.site, Base::default());
+        let done = versions::restore(&desk.pool, site, &target, id, base, Some(ANA), None).await;
+        done.unwrap();
+    };
+    let versions = async || {
+        let all = versions::list(&desk.pool, &desk.site, &target, 200).await;
+        all.unwrap()
+    };
+
+    desk.save(&target, BO, vec![set(&price, "text", words)])
+        .await;
+    named(&[BO], "written").await;
+    let change = back().await;
+    named(&[], "back to live").await;
+    // Ana goes on, and only then takes it back.
+    desk.undo(&target, &change).await;
+    named(&[ANA, BO], "back to live undone").await;
+
+    // As an editor undoes: with a save like any other.
+    let old = vec![set(&price, "text", "Coffee €12")];
+    desk.save(&target, ANA, old.clone()).await;
+    named(&[], "typed what is live").await;
+    desk.save(&target, ANA, vec![set(&price, "text", words)])
+        .await;
+    named(&[ANA, BO], "redone").await;
+
+    // The copy from before the change, and a version from before the publish.
+    back().await;
+    let copy = versions()
+        .await
+        .into_iter()
+        .find(|v| v.kind == VersionKind::Safety);
+    restore(&copy.unwrap().id).await;
+    named(&[ANA, BO], "copy restored").await;
+    desk.publish(&target, ANA).await;
+    named(&[], "published").await;
+    desk.save(&target, ANA, old).await;
+    desk.publish(&target, ANA).await;
+    let first = versions().await;
+    let first = first
+        .iter()
+        .filter(|v| v.kind == VersionKind::Published)
+        .nth(1);
+    restore(&first.unwrap().id).await;
+    named(&[ANA, BO], "published version restored").await;
+
+    // Only what is left of it counts.
+    back().await;
+    desk.save(
+        &target,
+        BO,
+        vec![set(&heading, "text", "Closed for the whole summer")],
+    )
+    .await;
+    desk.save(&target, ANA, vec![set(&price, "text", "Tea €3")])
+        .await;
+    named(&[ANA, BO], "both").await;
+    desk.save(&target, ANA, vec![set(&heading, "text", "Opening hours")])
+        .await;
+    named(&[ANA], "Bo's heading is gone").await;
+
+    // A block that is taken away with his text in it, and comes back.
+    desk.save(
+        &target,
+        BO,
+        vec![set(&heading, "text", "Closed for the whole summer")],
+    )
+    .await;
+    let gone = desk
+        .save(&target, ANA, vec![Op::Remove { id: heading }])
+        .await;
+    named(&[ANA], "removed").await;
+    desk.undo(&target, &gone.change.unwrap().id).await;
+    named(&[ANA, BO], "removal undone").await;
+}
+
+#[tokio::test]
+async fn a_person_is_named_for_a_draft_from_before_anybody_noted_places() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    desk.publish(&target, ANA).await;
+    desk.save(&target, BO, vec![set(&price, "text", "Coffee €14")])
+        .await;
+    sqlx::query("DELETE FROM text_authors")
+        .execute(&desk.pool)
+        .await
+        .unwrap();
+    assert_eq!(desk.authors(&target).await, [(BO.to_owned(), 1)]);
+    // Also when somebody else goes on with it.
+    desk.save(&target, ANA, vec![set(&price, "text", "Coffee €15")])
+        .await;
+    assert_eq!(
+        desk.authors(&target).await,
+        [(ANA.to_owned(), 1), (BO.to_owned(), 1)]
+    );
+}

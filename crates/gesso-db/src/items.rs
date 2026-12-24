@@ -6,6 +6,7 @@
 
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
+use crate::pending::Text;
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
@@ -410,6 +411,8 @@ pub async fn create_in(conn: &mut SqliteConnection, mut item: Item) -> Result<It
     .bind(item.updated_at)
     .execute(&mut *conn)
     .await?;
+    let target = Target::item(&item.id);
+    crate::pending::made_by_in(conn, &target, item.created_by.as_deref()).await?;
     if let Some(user) = &item.created_by {
         crate::approvals::note_editor(conn, &Target::item(&item.id), user).await?;
     }
@@ -602,8 +605,8 @@ pub(crate) async fn write_in(
     .execute(&mut *conn)
     .await?;
     let target = Target::item(&next.id);
-    let before = (stored.revision, stored.node());
-    revisions::sign_in(conn, &target, before, &next.node(), by).await?;
+    let before = (stored.revision, Text::of_item(stored));
+    revisions::sign_in(conn, &target, before, &Text::of_item(&next), by).await?;
     get_in(conn, &next.id).await?.ok_or(DbError::NotFound)
 }
 

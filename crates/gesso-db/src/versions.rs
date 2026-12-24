@@ -296,6 +296,7 @@ pub async fn save_named_in(
     };
     version.validate()?;
     insert(conn, &version).await?;
+    name_authors_in(conn, new.target, &version.id).await?;
     audit::record(
         &mut *conn,
         "version_save",
@@ -350,7 +351,43 @@ pub async fn safety_in(
     };
     version.validate()?;
     insert(conn, &version).await?;
+    name_authors_in(conn, target, &version.id).await?;
     thin_out(conn, target, VersionKind::Safety, MAX_SAFETY).await
+}
+
+/// Note in a copy of the draft whose text it holds that visitors do not see.
+async fn name_authors_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    version: &str,
+) -> Result<(), DbError> {
+    let authors = pending::authors_in(conn, target).await?;
+    sqlx::query("UPDATE versions SET authors_json = ? WHERE id = ?")
+        .bind(serde_json::to_string(&authors)?)
+        .bind(version)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Who is named for the text of a version where nobody noted it: the authors
+/// it was stored with, or whoever saved it, before there were any.
+async fn authors_of(conn: &mut SqliteConnection, version: &Version) -> Result<Vec<Who>, DbError> {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT authors_json FROM versions WHERE id = ?")
+            .bind(&version.id)
+            .fetch_one(conn)
+            .await?;
+    if stored.is_some() {
+        return pending::parse(stored.as_deref());
+    }
+    let who = version.author_id.clone().map(|user_id| Who {
+        user_id,
+        edits: 1,
+        at: version.created_at,
+        ..Who::default()
+    });
+    Ok(who.into_iter().collect())
 }
 
 /// [`safety_in`] before a suggestion is kept: one copy for all that are kept in
@@ -570,10 +607,12 @@ pub async fn restore(
         .ok_or(DbError::NotFound)?;
     // Edits that were never published are nowhere else.
     safety_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
+    let authors = authors_of(&mut tx, &version).await?;
     doc.load_in(&mut tx, version.snapshot).await?;
     let by = Author {
         user: actor,
         client: base.client,
+        back: Some(&authors),
         ..Author::default()
     };
     let saved = doc.update_in(&mut tx, &by).await?;

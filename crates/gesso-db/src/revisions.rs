@@ -5,9 +5,10 @@
 //! [`sign_in`] fills that row in. [`rebase_in`] uses the rows to move an edit
 //! made on an older revision onto the current one.
 
+use crate::pending::{self, Text, Who};
 use crate::targets::Doc;
 use crate::DbError;
-use gesso_core::changes::{Node, Patch};
+use gesso_core::changes::Patch;
 use gesso_core::content::{Target, ValidationError};
 use gesso_core::merge::{self, Overlap, Touched};
 use gesso_core::suggest::{self, Difference, Suggestion};
@@ -25,6 +26,11 @@ pub struct Author<'a> {
     pub agent: Option<&'a str>,
     /// The suggestion or change set that this write comes from.
     pub suggestion: Option<&'a str>,
+    /// Another person whose text this is, as well as `user`'s.
+    pub also: Option<&'a str>,
+    /// This brings an earlier text back. It is for whom to name where nobody
+    /// noted who wrote it.
+    pub back: Option<&'a [Who]>,
 }
 
 impl<'a> Author<'a> {
@@ -115,24 +121,20 @@ pub async fn head_in(conn: &mut SqliteConnection, target: &Target) -> Result<Hea
 pub(crate) async fn sign_in(
     conn: &mut SqliteConnection,
     target: &Target,
-    before: (i64, Node),
-    after: &Node,
+    before: (i64, Text),
+    after: &Text,
     by: &Author<'_>,
 ) -> Result<(), DbError> {
     let revision = current_in(conn, target).await?;
     if revision == before.0 {
         return Ok(());
     }
-    if crate::standing::settled_in(conn, target).await? {
-        crate::pending::clear_in(conn, target).await?;
-    } else {
-        crate::pending::note_in(conn, target, by).await?;
-    }
+    pending::note_in(conn, target, (&before.1, after), revision, by).await?;
     if let Some(user) = by.user {
         crate::approvals::note_editor(conn, target, user).await?;
         crate::schedules::follow_in(conn, target, user, (before.0, revision)).await?;
     }
-    let touched = serde_json::to_string(&merge::diff(&before.1, after))?;
+    let touched = serde_json::to_string(&merge::diff(&before.1.node, &after.node))?;
     sqlx::query!(
         r#"
         UPDATE edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?

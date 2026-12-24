@@ -309,12 +309,9 @@ pub async fn put_back_in(
         .await?
         .ok_or(DbError::NotFound)?;
     // Whoever publishes the draft next takes these changes along again.
-    if standing::settled_in(conn, target).await? {
-        pending::clear_in(conn, target).await?;
-    } else {
-        for who in pending::parse(leaves.authors_json.as_deref())? {
-            pending::put_in(conn, target, &who).await?;
-        }
+    if !standing::settled_in(conn, target).await? {
+        let authors = pending::parse(leaves.authors_json.as_deref())?;
+        pending::reopen_in(conn, target, authors).await?;
     }
     Ok(PutBack { left, now })
 }

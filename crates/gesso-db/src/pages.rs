@@ -1,9 +1,9 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
+use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::standing::{self, Standing};
 use crate::{addresses, clamp_limit, now_ms, parse_object, parts, redirects, DbError};
-use gesso_core::changes::editor_page_tree;
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -60,6 +60,7 @@ pub async fn create_in(conn: &mut SqliteConnection, mut page: Page) -> Result<Pa
     )
     .execute(&mut *conn)
     .await?;
+    pending::made_in(conn, &Target::page(&page.id), Vec::new()).await?;
     Ok(page)
 }
 
@@ -453,9 +454,9 @@ async fn sign(
     after: &Page,
     by: &Author<'_>,
 ) -> Result<(), DbError> {
-    let tree = |p: &Page| editor_page_tree(&p.id, &p.tree, &p.seo);
     let target = Target::page(&after.id);
-    revisions::sign_in(conn, &target, (from, tree(before)), &tree(after), by).await
+    let before = (from, Text::of_page(before));
+    revisions::sign_in(conn, &target, before, &Text::of_page(after), by).await
 }
 
 /// Change the name and address only. The layout is never read into the write,

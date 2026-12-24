@@ -140,6 +140,49 @@ async fn what_somebody_else_wrote_is_named_first() {
     assert_eq!(names["waiting"][0]["name"], "ben");
 }
 
+/// A copy takes the names along: that of a post, and a shared part made from a
+/// section.
+#[tokio::test]
+async fn a_copy_names_who_wrote_what_nobody_has_published() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let names = async |path: String| {
+        let checks = desk.ana.get(&format!("{path}/checks")).await.expect(200);
+        let waiting = checks.json()["waiting"].clone();
+        let all = waiting.as_array().unwrap().iter();
+        all.map(|who| who["name"].clone()).collect::<Vec<_>>()
+    };
+    let posts = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let posts = desk
+        .ana
+        .post("/sites/s/collections", posts)
+        .await
+        .expect(201);
+    let posts = posts.json()["id"].as_str().unwrap().to_owned();
+    let new = json!({ "slug": "rye", "data": { "title": "Rye" } });
+    let path = format!("/collections/{posts}/items");
+    let item = ben.post(&path, new).await.expect(201).json();
+    let path = format!("/items/{}/duplicate", item["id"].as_str().unwrap());
+    let copy = desk.ana.post(&path, json!({})).await.expect(201).json();
+    let copy = format!("/items/{}", copy["id"].as_str().unwrap());
+    assert_eq!(names(copy).await, ["ben"]);
+
+    let words = "Everything is baked here, every morning from four";
+    desk.say(&ben, words).await;
+    let node = json!({ "id": new_id(), "kind": "section", "props": {}, "children": [
+        { "id": new_id(), "kind": "text", "props": { "text": words }, "children": [] }
+    ] });
+    let part = json!({ "name": "Baked here", "node": node });
+    let part = desk
+        .ana
+        .post("/sites/s/parts", part)
+        .await
+        .expect(201)
+        .json();
+    let part = format!("/pages/{}", part["id"].as_str().unwrap());
+    assert_eq!(names(part).await, ["ben"]);
+}
+
 #[tokio::test]
 async fn what_an_agent_wrote_asks_until_a_person_keeps_it() {
     let desk = Desk::new().await;

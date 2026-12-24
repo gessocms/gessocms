@@ -267,6 +267,8 @@ async fn insert(
     page.title = title;
     page.updated_at = 0;
     let page = create(&mut tx, page, actor).await?;
+    let made = Target::page(&page.id);
+    gesso_db::pending::made_by_in(&mut tx, &made, Some(actor.user)).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(page)
 }

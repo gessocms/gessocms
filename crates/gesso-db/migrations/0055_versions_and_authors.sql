@@ -2,7 +2,8 @@
 -- safety copy before something replaced a draft. Each kind has its own limit.
 ALTER TABLE versions ADD COLUMN kind TEXT NOT NULL DEFAULT 'named'
     CHECK (kind IN ('named', 'published', 'safety'));
--- Of a published version: whose changes went online with it (pending_authors).
+-- Whose text it holds that was not online before: of a published version, who
+-- went online with it.
 ALTER TABLE versions ADD COLUMN authors_json TEXT
     CHECK (authors_json IS NULL OR json_valid(authors_json));
 -- Of a published version: when visitors first saw it (published_at).
@@ -13,24 +14,19 @@ UPDATE versions SET kind = 'safety'
     WHERE target_kind = 'item' AND name IN ('Before a bulk change', 'Before a restore');
 CREATE INDEX versions_kind_idx ON versions (target_id, kind, created_at DESC, id DESC);
 
--- Whose changes a draft holds since it was last published. Only publishing
--- empties this: draft_editors is emptied by an approval too.
-CREATE TABLE pending_authors (
-    target_kind TEXT NOT NULL CHECK (target_kind IN ('page', 'item')),
-    target_id   TEXT NOT NULL,
-    user_id     TEXT NOT NULL,            -- '' for an agent on its own
-    agent       TEXT NOT NULL DEFAULT '', -- name of that agent
-    change_id   TEXT NOT NULL DEFAULT '', -- the suggestion that was kept or written
-    edits       INTEGER NOT NULL,
-    at          INTEGER NOT NULL,
-    PRIMARY KEY (target_id, user_id, agent, change_id)
+-- Who wrote what a draft says, place by place, also what it said before. The
+-- authors belong to the text: whatever brings it back brings them back too.
+CREATE TABLE text_authors (
+    target_id TEXT NOT NULL,
+    node      TEXT NOT NULL,             -- '' for the page or item itself
+    field     TEXT NOT NULL,             -- '$made': who made the draft, '$rest': of all else
+    text      INTEGER NOT NULL,          -- hash of what it says, 0 for nothing
+    who_json  TEXT NOT NULL CHECK (json_valid(who_json)),
+    revision  INTEGER NOT NULL,          -- the draft that said it last
+    seen      INTEGER NOT NULL DEFAULT 0, -- written before the last publish
+    PRIMARY KEY (target_id, node, field, text)
 ) WITHOUT ROWID;
-INSERT INTO pending_authors (target_kind, target_id, user_id, edits, at)
-    SELECT e.target_kind, e.target_id, coalesce(e.actor, ''), count(*), max(e.at)
-    FROM edits e
-    WHERE e.at > coalesce((SELECT published_at FROM pages WHERE id = e.target_id),
-                          (SELECT published_at FROM items WHERE id = e.target_id), 0)
-    GROUP BY e.target_id, coalesce(e.actor, '');
+CREATE INDEX text_authors_text ON text_authors (text) WHERE seen = 0;
 
 -- Drafts that an agent made and that no person has kept or published.
 CREATE TABLE unread_drafts (
@@ -42,12 +38,12 @@ CREATE TABLE unread_drafts (
 ) WITHOUT ROWID;
 CREATE TRIGGER pages_deleted_authors AFTER DELETE ON pages
 BEGIN
-    DELETE FROM pending_authors WHERE target_id = OLD.id;
+    DELETE FROM text_authors WHERE target_id = OLD.id;
     DELETE FROM unread_drafts WHERE target_id = OLD.id;
 END;
 CREATE TRIGGER items_deleted_authors AFTER DELETE ON items
 BEGIN
-    DELETE FROM pending_authors WHERE target_id = OLD.id;
+    DELETE FROM text_authors WHERE target_id = OLD.id;
     DELETE FROM unread_drafts WHERE target_id = OLD.id;
 END;
 

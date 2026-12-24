@@ -5,6 +5,7 @@
 //! and a field that changes its type converts them.
 
 use crate::addresses::InTheWay;
+use crate::pending::{self, Text};
 use crate::revisions::Author;
 use crate::targets::Doc;
 use crate::{approvals, begin_immediate, bindings, items, redirects, DbError};
@@ -860,7 +861,9 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
     .bind(serde_json::to_string(&ids)?)
     .fetch_all(&mut *conn)
     .await?;
+    let open = pending::open_in(conn, &ids).await?;
     let (mut rows, mut notes, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    let mut texts = Vec::new();
     for Rewrite { item, draft, live } in all {
         let edited = draft != item.data && item.deleted_at.is_none();
         let live = live.map(|l| serde_json::to_string(&l)).transpose()?;
@@ -878,12 +881,15 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
             let held = approvals::hold_in(conn, &target).await?;
             kept.push((target, held));
         }
-        let before = item.node();
+        let before = Text::of_item(&item);
         let next = Item {
             data: draft,
             ..item
         };
-        let touched = serde_json::to_string(&merge::diff(&before, &next.node()))?;
+        let touched = serde_json::to_string(&merge::diff(&before.node, &next.node()))?;
+        if open.contains(&next.id) {
+            texts.push((before, next.clone()));
+        }
         // A trigger counts the write.
         notes.push(json!([next.id, next.revision + 1, touched]));
     }
@@ -904,6 +910,11 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
     .bind(serde_json::to_string(&notes)?)
     .execute(&mut *conn)
     .await?;
+    for (before, next) in texts {
+        let (target, after) = (Target::item(&next.id), Text::of_item(&next));
+        let nobody = Author::default();
+        pending::note_in(conn, &target, (&before, &after), next.revision + 1, &nobody).await?;
+    }
     for (target, held) in kept {
         approvals::keep_in(conn, &target, held).await?;
     }
@@ -978,6 +989,7 @@ async fn rename_key(
         }
         data
     };
+    pending::field_renamed_in(conn, &id, from, to).await?;
     rewrite_all(conn, &id, moved).await?;
     let (old, new) = (format!("$.data.{from}"), format!("$.data.{to}"));
     sqlx::query(

@@ -11,7 +11,8 @@
 use crate::changes::{find, Node, Op, Patch};
 use crate::content::ITEM_KIND;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Field name for "this block as a whole": where it sits, or that it exists.
 pub const BLOCK: &str = "block";
@@ -231,6 +232,48 @@ pub fn diff(before: &Node, after: &Node) -> Touched {
             .collect(),
         left,
     }
+}
+
+/// Everything a tree says, by node id and field: what it holds there, as text
+/// that can be compared. `block` is where a node sits. The root has the id `""`,
+/// so that a copy can be compared with what it was made from.
+pub type Places = BTreeMap<(String, String), String>;
+
+/// See [`Places`].
+#[must_use]
+pub fn places(root: &Node) -> Places {
+    fn walk(node: &Node, id: &str, out: &mut Places) {
+        let item = node.kind == ITEM_KIND;
+        let mut put = |field: &str, says: Value| {
+            out.insert((id.to_owned(), field.to_owned()), says.to_string());
+        };
+        let mut text = BTreeMap::new();
+        for (key, value) in &node.props {
+            match text_group(key, item) {
+                "text" if !item => drop(text.insert(key.as_str(), value)),
+                field => put(field, value.clone()),
+            }
+        }
+        if node.content.is_some() || !text.is_empty() {
+            put("text", json!([text, node.content]));
+        }
+        for (key, value) in &node.style {
+            put(&format!("style.{key}"), value.clone());
+        }
+        if let Some(binding) = &node.binding {
+            put("binding", json!(binding));
+        }
+        let mut after = None;
+        for child in &node.children {
+            let place = (child.id.clone(), BLOCK.to_owned());
+            out.insert(place, json!([id, after, child.kind]).to_string());
+            walk(child, &child.id, out);
+            after = Some(child.id.as_str());
+        }
+    }
+    let mut out = Places::new();
+    walk(root, "", &mut out);
+    out
 }
 
 /// Parent and child order only. Cheap to edit while replaying history.

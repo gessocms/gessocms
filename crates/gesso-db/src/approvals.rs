@@ -304,7 +304,7 @@ pub(crate) async fn published(
             .execute(&mut *conn)
             .await?;
     }
-    crate::pending::clear_in(conn, target).await?;
+    crate::pending::settle_in(conn, target).await?;
     settle(conn, target).await
 }
 

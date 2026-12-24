@@ -34,7 +34,7 @@ use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::standing::{self, Standing};
-use gesso_db::{approvals, audit, collections, items, DbError};
+use gesso_db::{approvals, audit, collections, items, pending, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -951,7 +951,10 @@ async fn duplicate_item(
         ..Item::default()
     };
     let actor = Actor::of(&user, &ip);
+    // Whose text it holds that nobody has published: theirs in the copy too.
+    let theirs = pending::authors_in(&mut tx, &target).await?;
     let item = live::create_item(&mut tx, &state, actor, copy).await?;
+    pending::made_with_in(&mut tx, &Target::item(&item.id), actor.user, theirs).await?;
     let body = body_of(&mut tx, &item.id).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);

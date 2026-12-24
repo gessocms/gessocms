@@ -893,6 +893,14 @@ async fn transition_in(
         let by = Author {
             change: Some(id),
             suggestion: suggested.then_some(id),
+            also: match suggested {
+                false => change
+                    .created_by
+                    .as_deref()
+                    .filter(|_| to == ChangeStatus::Kept),
+                true => None,
+            },
+            back: (to == ChangeStatus::Undone).then_some(&[]),
             ..*by
         };
         doc.update_in(conn, &by).await?;
