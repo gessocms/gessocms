@@ -19,4 +19,5 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .keys, .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (pointer: coarse) {
   .bar button { height: 40px; min-width: 40px; justify-content: center; }
+  .another.small { height: 40px; border-radius: 20px; }
 }

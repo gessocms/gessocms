@@ -244,7 +244,9 @@ export function hands(stage: Stage): Hands {
       b.classList.toggle('small', !large);
       b.style.width = large ? r.width / z + 'px' : '';
       const x = large ? r.left : r.left + (r.width - b.offsetWidth * z) / 2;
-      const y = large ? r.bottom + Math.min(12 * z, (room - 40 * z) / 2) : r.bottom - (outer ? 15 : 8) * z;
+      // Below the box when that is free. Otherwise over its edge, and as little as can be over its words.
+      const free = room - b.offsetHeight * z;
+      const y = free >= 0 ? r.bottom + Math.min(12 * z, free / 2) : r.bottom - (outer ? 15 : 8) * z;
       b.style.transform = `translate(${x}px,${y}px) scale(${z})`;
     }
   }
