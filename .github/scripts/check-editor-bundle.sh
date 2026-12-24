@@ -90,6 +90,7 @@ INDEX="${DIST}/index.html"
 # Every entry with a form counts the two shared chunks that keep typed input:
 # ui/unsaved.ts (0.6 KB, asks before it gets lost) and ui/fieldErrors.tsx
 # (1 KB, shows a refusal at its field). A browser loads each of them once.
+# Every request to the server (0.6 KB) is counted here and not in the first load.
 declare -A ON_DEMAND=(
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-6144}"
@@ -111,7 +112,7 @@ declare -A ON_DEMAND=(
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30208}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30720}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
@@ -130,7 +131,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-5888}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13824}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js.
   ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"
@@ -168,7 +169,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   # The ready-made sections, which edit.js and quick.js had before.
   # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8192}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
@@ -190,7 +191,7 @@ declare -A ON_DEMAND=(
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-28160}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-28928}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9728}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
@@ -211,7 +212,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-10240}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7808}"
