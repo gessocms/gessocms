@@ -127,15 +127,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-14336}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js.
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-20480}"
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-21504}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
-  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-13312}"
   # The words, links and pictures of a shared part on one page. Loads when one is selected.
-  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page

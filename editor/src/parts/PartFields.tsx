@@ -1,4 +1,4 @@
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import { blockName } from '../blocks/registry';
 import { hrefError, wordsOf } from '../panels/design/content';
 import { host } from '../panels/design/host';
@@ -7,6 +7,7 @@ import { RichTextField } from '../richtext/Lazy';
 import type { OwnWords } from '../state/types';
 import { toSections, type PartNode } from './ops';
 import { ownFields, withOwn, type OwnField } from './own';
+import { listParts, usedOn, type Spread } from './uses';
 import './parts.css';
 import { t } from '../words';
 
@@ -19,6 +20,15 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
   const root = useDoc((s) => s.page?.root);
   const part = useDoc((s) => s.parts?.[node.props.part]);
   const loaded = useDoc((s) => !!s.parts);
+  const siteId = useDoc((s) => s.page?.siteId);
+  const [spread, setSpread] = useState<Spread>();
+  useEffect(() => {
+    if (!siteId) return;
+    const c = new AbortController();
+    // Without it the fields still work.
+    listParts(siteId, c.signal).then((all) => setSpread(all.find(({ id }) => id === node.props.part)?.used), () => {});
+    return () => c.abort();
+  }, [siteId, node.props.part]);
   if (!part) {
     return <p class="d-note" role="status">{loaded ? t('parts.PartFields.this_shared_part_does_not') : t('parts.PartFields.loading_the_shared_part')}</p>;
   }
@@ -30,6 +40,7 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
       <summary>{t('parts.PartFields.shared_part')}</summary>
       <p class="d-note">
         {t('parts.PartFields.is_the_same_on_every', { name: part.name })}
+        {spread && ' ' + usedOn(spread) + '.'}
         {part.publishedAt === null && t('parts.PartFields.it_is_not_published_yet')}
       </p>
       {fields.map((field) => (
