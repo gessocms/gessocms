@@ -89,6 +89,7 @@ export function moveIn(browser: Browser, bin: string) {
 const SHEET = `title,date,price,body
 Oak stool,2023-05-04,"49,50",A stool made of oak.
 Ash bench,2023-08-19,"120,00",A bench made of ash.
+,2023-09-02,"80,00",A shelf that has no name yet.
 `;
 
 /** A spreadsheet goes into the posts of a site, and into a collection of its own. */
@@ -119,8 +120,11 @@ export function moveSheet(browser: Browser, bin: string) {
     await editor.getByLabel(/entries of Furniture were public/).check();
     await editor.getByText('2 entries and pages go online').waitFor();
     await isPlanned();
+    const planned = await editor.locator('.import-notes').getByText('Item line 4').count();
     await run(editor);
     const own = await status('/furniture/oak-stool/');
+    // The row without a title is here, but not for visitors.
+    const nameless = [planned, await editor.getByText(/came in as a draft: Item line 4/).count(), await status('/furniture/item-line-4/')];
 
     // The list of the posts is a draft of the starter: the report says so, and publishes it with the front page.
     await choose(editor, base, 'stools.csv', 'text/csv', csv);
@@ -133,11 +137,13 @@ export function moveSheet(browser: Browser, bin: string) {
     const step = editor.getByRole('listitem').filter({ hasText: 'Publish the page /blog/' });
     await step.getByRole('button', { name: 'Publish it' }).click();
     const ask = editor.getByRole('dialog', { name: 'Publish the page /blog/?' });
-    const together = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').allInnerTexts();
+    const too = ask.getByRole('group', { name: 'Publish these too' }).locator('label');
+    await too.first().waitFor();
+    const together = await too.allInnerTexts();
     await ask.getByRole('button', { name: /^Publish all/ }).click();
     await step.waitFor({ state: 'detached' });
     const after = await status('/blog/');
     const shown = await visitor.getByText('Oak stool').count();
-    return { date, own, before, together, after, shown };
+    return { date, own, nameless, before, together, after, shown };
   });
 }
