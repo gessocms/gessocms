@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, RequestError } from '../api/request';
 import type { Data, Theme } from '../pages/Appearance';
@@ -245,7 +245,7 @@ function Measure({ group, value }: { group: Group; value: string }) {
 function NewName({ label, make, close }: { label: string; make: (name: string) => void; close: () => void }) {
   const [name, type] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useLayoutEffect(() => field.current?.focus(), []);
   const submit = () => name.trim() && make(name.trim());
   return (
     <div class="look-new" role="group" aria-label={label}>

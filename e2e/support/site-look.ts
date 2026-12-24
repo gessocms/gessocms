@@ -1,4 +1,4 @@
-// What the Themes and Navigation screens change on the pages visitors get.
+// What the Colours and fonts and Navigation screens change on the pages visitors get.
 import type { Browser, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
 
@@ -17,7 +17,7 @@ function lookOf(page: Page) {
 const saved = (editor: Page) => editor.locator('.ap-save', { hasText: 'Visitors see it' }).waitFor();
 
 /**
- * Give every page a font and colors of its own, then make them follow a new theme in Themes.
+ * Give every page a font and colors of its own, then make them follow a new theme in Colours and fonts.
  * Returns how each page looks to a visitor before and after.
  */
 export function followTheme(browser: Browser, bin: string): Promise<{ before: string[][]; after: string[][]; versions: string[] }> {
@@ -94,5 +94,49 @@ export function phoneMenu(browser: Browser, bin: string): Promise<Record<string,
     } finally {
       await context.close();
     }
+  });
+}
+
+/**
+ * Name a color, use it in a button style while it is pointed at, and give the style to a button in Build.
+ * Returns what a visitor sees, and what stands in the way of taking the name out.
+ */
+export function nameTheLook(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const home = pages.find((page) => !page.slug)!;
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const press = (name: string) => editor.getByRole('button', { name, exact: true }).click();
+
+    await editor.goto(`${base}/editor/?tab=Themes`);
+    await press('Add a colour');
+    const name = editor.locator('.look-new input').first();
+    await name.fill('Warm sand');
+    await name.press('Enter');
+    await editor.getByLabel('Warm sand, value', { exact: true }).fill('#c2410c');
+    await editor.getByRole('tab', { name: 'Buttons' }).click();
+    await press('Main');
+    await press('Pointed at');
+    await press('Choose a name for Background');
+    await editor.getByRole('button', { name: /Warm sand/ }).click();
+    await press('Publish changes');
+    await saved(editor);
+
+    await editor.goto(`${base}/editor/?page=${home.id}#design`);
+    await editor.frameLocator('iframe').first().getByText('See the work').click();
+    await editor.getByRole('combobox', { name: 'Button style' }).selectOption({ label: 'Main' });
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<unknown> } }).__gesso.flushPersist());
+    await publishAndVisit(site, home);
+    const link = visitor.getByRole('link', { name: 'See the work' });
+    const color = () => link.evaluate((el) => (el.getAnimations().forEach((one) => one.finish()), getComputedStyle(el).backgroundColor));
+    const still = await color();
+    await link.hover();
+    const pointedAt = await color();
+    const scripts = await visitor.locator('script').count();
+
+    await editor.goto(`${base}/editor/?tab=Themes`);
+    await press('Remove Warm sand');
+    const kept = await editor.getByText(/Main.{1,3}uses/).first().innerText();
+    return { still, pointedAt, scripts, kept };
   });
 }
