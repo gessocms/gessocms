@@ -59,7 +59,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
 
     await click('Team');
-    await expect(owner.getByLabel('Role for Wren').locator('option:checked')).toHaveText('Editor, by group');
+    await owner.getByLabel('Role for Wren').locator('option:checked', { hasText: 'Editor, by group' }).waitFor({ state: 'attached' });
     await click('Reset sign-in for Wren');
     await click('Sign out everywhere');
     await owner.getByText('1 session ended.').waitFor();
@@ -69,7 +69,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
 
     // Removed here, and the provider does not bring them back.
     await owner.locator('.member', { hasText: 'Wren' }).getByRole('button', { name: 'Remove', exact: true }).click();
-    await owner.getByRole('dialog').getByText('until an owner lets them in again').waitFor();
+    await owner.getByRole('dialog').getByText('until an owner invites them or lets them in again').waitFor();
     await click('Remove member');
     await owner.getByText('Member removed.').waitFor();
     await enter.click();
