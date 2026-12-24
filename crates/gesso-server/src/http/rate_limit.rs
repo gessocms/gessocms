@@ -1,17 +1,20 @@
 //! In-memory per-IP token buckets. No extra crates; not shared across processes.
 //!
 //! Reading the published site has its own large budget, apart from the strict
-//! ones for the editor, sign-in, and anonymous posts.
+//! ones for the editor, sign-in, and anonymous posts. [`super::gate`] decides
+//! which one a request spends, and what other websites cause has a share of
+//! its own in each.
 //!
 //! IPv6 clients share a /64 key. `X-Forwarded-For` is used only when the peer
 //! is `GESSO_TRUSTED_PROXY`. At cap, the least-recently-seen key is evicted.
 
 use super::error::ApiError;
-use super::AppState;
+use super::gate::{self, Budget, Source, Verdict};
+use super::{security, AppState};
 use crate::config::TrustedProxies;
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::request::Parts;
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use std::collections::HashMap;
@@ -70,12 +73,12 @@ impl Default for SiteLimits {
     }
 }
 
-const MAX_BUCKETS: usize = 4096;
+const MAX_BUCKETS: usize = 8192;
 const IDLE: Duration = Duration::from_secs(120);
 
 #[derive(Clone)]
 pub struct RateLimiter {
-    inner: Arc<Mutex<HashMap<IpAddr, Bucket>>>,
+    inner: Arc<Mutex<HashMap<(IpAddr, Source), Bucket>>>,
     burst: u128,
     refill_per_sec: u128,
     max_buckets: usize,
@@ -101,10 +104,17 @@ impl RateLimiter {
         }
     }
 
-    pub fn allow(&self, ip: IpAddr) -> bool {
+    /// Whose requests were counted.
+    #[cfg(test)]
+    pub(super) fn sources(&self) -> Vec<Source> {
+        let buckets = self.inner.lock().unwrap();
+        buckets.keys().map(|(_, source)| *source).collect()
+    }
+
+    pub(crate) fn allow(&self, ip: IpAddr, source: Source) -> bool {
         take_token(
             self.inner.as_ref(),
-            bucket_key(ip),
+            (bucket_key(ip), source),
             self.burst,
             self.refill_per_sec,
             self.max_buckets,
@@ -188,43 +198,7 @@ fn take_token<K: Eq + std::hash::Hash + Clone>(
     true
 }
 
-/// Which budget a request spends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Budget {
-    /// Published pages, media and hosted forms: many visitors can share one
-    /// address, and a page is many requests.
-    Site,
-    /// Editor scripts and styles. A cold load fetches many chunks, which must
-    /// not use up the budget for saving edits or checking the session.
-    Assets,
-    /// Anonymous form posts and page-view reports.
-    Ingest,
-    /// Editor pages, sign-in, and every API call.
-    Editor,
-}
-
-fn budget(method: &Method, path: &str) -> Budget {
-    if path.starts_with("/editor/assets/") {
-        Budget::Assets
-    } else if public_ingest(method, path) {
-        Budget::Ingest
-    } else if matches!(*method, Method::GET | Method::HEAD) && !private(path) {
-        Budget::Site
-    } else {
-        Budget::Editor
-    }
-}
-
-fn private(path: &str) -> bool {
-    path == "/editor"
-        || path.starts_with("/editor/")
-        || path == "/api"
-        || path.starts_with("/api/")
-        || crate::connect::is_path(path)
-}
-
-pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let path = req.uri().path();
+pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -233,33 +207,61 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
     if ignored_forwarder(peer, req.headers(), state.trusted_proxy.as_ref()) {
         warn_ignored_forwarder(peer);
     }
-    // The public content API has its own bucket (`api_rest::guard`).
-    if path == "/healthz" || path == "/metrics" || crate::api_rest::is_public_path(path) {
-        return next.run(req).await;
-    }
-    let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
-    let budget = budget(req.method(), path);
-    let limiter = match budget {
-        Budget::Site => &state.site_limiter,
-        Budget::Assets => &state.asset_limiter,
-        Budget::Ingest => &state.ingest_limiter,
-        Budget::Editor => &state.limiter,
+    let path = req.uri().path();
+    let source = gate::source(req.headers(), &state.origin);
+    let verdict = gate::decide(
+        req.method(),
+        req.uri(),
+        req.headers(),
+        source,
+        &state.origin,
+    );
+    let limiter = match verdict {
+        Verdict::Free => return next.run(req).await,
+        Verdict::Foreign => {
+            let kept = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
+            return (kept, ApiError::forbidden("cross-site request blocked")).into_response();
+        }
+        Verdict::Misdirected => return security::misdirected(&state.origin, gate::page(path)),
+        // The public content API counts in `api_rest::guard`.
+        Verdict::Count(Budget::Public) => {
+            req.extensions_mut().insert(source);
+            return next.run(req).await;
+        }
+        Verdict::SiteOnly | Verdict::Count(Budget::Site) => &state.site_limiter,
+        Verdict::Count(Budget::Assets) => &state.asset_limiter,
+        Verdict::Count(Budget::Forms) => &state.answer_limiter,
+        Verdict::Count(Budget::Views) => &state.view_limiter,
+        Verdict::Count(Budget::Editor) => &state.limiter,
     };
-    if !limiter.allow(ip) {
-        let visitor = budget == Budget::Site || path.starts_with("/forms/");
-        return if visitor {
-            busy_page()
-        } else {
-            ApiError::rate_limited().into_response()
+    let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
+    if limiter.allow(ip, source) {
+        return match verdict {
+            Verdict::SiteOnly => crate::site::fallback(State(state), req).await,
+            _ => next.run(req).await,
         };
     }
-    next.run(req).await
+    match verdict {
+        Verdict::SiteOnly | Verdict::Count(Budget::Site) => busy_page(true),
+        Verdict::Count(Budget::Forms) => busy_page(false),
+        // The password of a preview link is sent like an answer to a form.
+        _ if crate::share::is_unlock(path) => busy_page(false),
+        _ if gate::page(path) => busy_page(true),
+        _ => ApiError::rate_limited().into_response(),
+    }
 }
 
-const BUSY: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Too many requests</title><style>body{font:1rem/1.5 system-ui;margin:0;color:#202124;background:#f6f6f4}main{max-width:32rem;margin:15vh auto;padding:0 1.5rem}</style><main><h1>Too many requests</h1><p>This site received more requests from your network than it can answer right now. Wait a few seconds, then reload the page.</p></main></html>";
+const BUSY: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Too many requests</title><style>body{font:1rem/1.5 system-ui;margin:0;color:#202124;background:#f6f6f4}main{max-width:32rem;margin:15vh auto;padding:0 1.5rem}a{color:inherit}</style><main><h1>Too many requests</h1><p>This site received more requests from your network than it can answer right now. Wait a few seconds, then ";
 
-/// What a visitor sees instead of the API's JSON error.
-fn busy_page() -> Response {
+/// What people see instead of the API's JSON error. Whoever came by a link
+/// and tries again asks from here, and does not share a budget with what
+/// other websites cause.
+fn busy_page(link: bool) -> Response {
+    let again = if link {
+        "<a href=\"\">try again</a>."
+    } else {
+        "reload the page."
+    };
     let headers = [
         (header::RETRY_AFTER, HeaderValue::from_static("5")),
         (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
@@ -270,7 +272,8 @@ fn busy_page() -> Response {
             ),
         ),
     ];
-    (StatusCode::TOO_MANY_REQUESTS, headers, Html(BUSY)).into_response()
+    let page = Html(format!("{BUSY}{again}</p></main></html>"));
+    (StatusCode::TOO_MANY_REQUESTS, headers, page).into_response()
 }
 
 /// A proxy says who the client is, but it is not one we were told to trust.
@@ -294,14 +297,6 @@ fn warn_ignored_forwarder(peer: IpAddr) {
          in the logs: add its address or network to GESSO_TRUSTED_PROXY and restart. If it is not, \
          ignore this. It is reported once."
     );
-}
-
-fn public_ingest(method: &Method, path: &str) -> bool {
-    *method == Method::POST
-        && path
-            .strip_prefix("/forms/")
-            .or_else(|| path.strip_prefix("/metrics/"))
-            .is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
 pub(crate) fn bucket_key(ip: IpAddr) -> IpAddr {
@@ -339,10 +334,10 @@ mod tests {
     fn burst_then_429() {
         let lim = RateLimiter::new(3, 0);
         let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        assert!(lim.allow(ip));
-        assert!(lim.allow(ip));
-        assert!(lim.allow(ip));
-        assert!(!lim.allow(ip));
+        assert!(lim.allow(ip, Source::Here));
+        assert!(lim.allow(ip, Source::Here));
+        assert!(lim.allow(ip, Source::Here));
+        assert!(!lim.allow(ip, Source::Here));
     }
 
     #[test]
@@ -350,9 +345,9 @@ mod tests {
         let lim = RateLimiter::new(1, 0);
         let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
         let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
-        assert!(lim.allow(a));
-        assert!(!lim.allow(a));
-        assert!(lim.allow(b));
+        assert!(lim.allow(a, Source::Here));
+        assert!(!lim.allow(a, Source::Here));
+        assert!(lim.allow(b, Source::Here));
     }
 
     #[test]
@@ -361,9 +356,9 @@ mod tests {
         let a: IpAddr = "2001:db8:1::1".parse().unwrap();
         let b: IpAddr = "2001:db8:1::2".parse().unwrap();
         let c: IpAddr = "2001:db8:2::1".parse().unwrap();
-        assert!(lim.allow(a));
-        assert!(!lim.allow(b));
-        assert!(lim.allow(c));
+        assert!(lim.allow(a, Source::Here));
+        assert!(!lim.allow(b, Source::Here));
+        assert!(lim.allow(c, Source::Here));
     }
 
     #[test]
@@ -372,11 +367,11 @@ mod tests {
         let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
         let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
         let c = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 3));
-        assert!(lim.allow(a));
-        assert!(lim.allow(b));
-        assert!(lim.allow(c));
-        assert!(lim.allow(a));
-        assert!(!lim.allow(c));
+        assert!(lim.allow(a, Source::Here));
+        assert!(lim.allow(b, Source::Here));
+        assert!(lim.allow(c, Source::Here));
+        assert!(lim.allow(a, Source::Here));
+        assert!(!lim.allow(c, Source::Here));
     }
 
     #[test]
@@ -404,40 +399,6 @@ mod tests {
         assert_eq!(client_ip(peer, &headers, Some(&other)), peer);
         let cidr: TrustedProxies = "192.0.2.0/24".parse().unwrap();
         assert_eq!(client_ip(peer, &headers, Some(&cidr)), client);
-    }
-
-    #[test]
-    fn reading_the_site_never_spends_the_editors_budget() {
-        for path in [
-            "/",
-            "/about/",
-            "/style.css",
-            "/media/ab.jpg",
-            "/media/fonts/ab.woff2",
-            "/sitemap.xml",
-            "/forms/abc",
-            "/editorial/",
-            "/apiary/",
-        ] {
-            assert_eq!(budget(&Method::GET, path), Budget::Site, "{path}");
-            assert_eq!(budget(&Method::HEAD, path), Budget::Site, "{path}");
-        }
-        assert_eq!(budget(&Method::GET, "/editor/assets/a.js"), Budget::Assets);
-        for path in ["/forms/abc", "/metrics/abc"] {
-            assert_eq!(budget(&Method::POST, path), Budget::Ingest);
-        }
-        for (method, path) in [
-            (Method::GET, "/editor/"),
-            (Method::GET, "/editor"),
-            (Method::GET, "/api/auth/status"),
-            (Method::GET, "/api/editor/sites"),
-            (Method::POST, "/api/auth/login"),
-            (Method::PUT, "/api/editor/sites/a/appearance"),
-            (Method::POST, "/about/"),
-            (Method::DELETE, "/media/ab.jpg"),
-        ] {
-            assert_eq!(budget(&method, path), Budget::Editor, "{method} {path}");
-        }
     }
 
     #[test]

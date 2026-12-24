@@ -12,6 +12,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use gesso_core::roles::{Permission, Role};
 use gesso_db::sessions::SessionUser;
+use std::sync::atomic::Ordering;
 
 /// The signed-in user, stored as a request extension by the guards.
 #[derive(Debug, Clone)]
@@ -75,10 +76,36 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> Option<Sessi
 pub(super) async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<SessionUser> {
     let token = session::token_from_headers(headers)?;
     let hash = session::hash_token(token);
-    gesso_db::sessions::lookup(&state.pool, &hash, gesso_db::now_ms())
+    let now = gesso_db::now_ms();
+    let (user, due) = gesso_db::sessions::find(&state.pool, &hash, now)
         .await
         .ok()
-        .flatten()
+        .flatten()?;
+    if due && headers.contains_key(IN_USE) {
+        touch(state, hash, now);
+    }
+    Some(user)
+}
+
+/// Sent by the editor when somebody typed, clicked or scrolled in it a moment
+/// ago. Nothing else counts as use: not what an open tab asks for by itself,
+/// and not a picture, a frame or a link, which another website can have too.
+const IN_USE: &str = "x-gesso-in-use";
+
+/// Write down that a session was used. Nobody waits for it. One at a time: a
+/// session that is left out is due again with its next request.
+fn touch(state: &AppState, hash: [u8; 32], now: i64) {
+    let busy = state.auth.touching.clone();
+    if busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        if let Err(error) = gesso_db::sessions::touch(&pool, &hash, now).await {
+            tracing::warn!(%error, "could not note the last use of a session");
+        }
+        busy.store(false, Ordering::Release);
+    });
 }
 
 /// The account a page of the editor was loaded for, sent with every write.

@@ -24,3 +24,14 @@ pub(crate) use links::router;
 
 /// Where the links are. No page can have this address: its names have no `_`.
 const ROOT: &str = "/_preview";
+
+/// Everything behind a link, for whoever has it.
+pub(crate) fn is_path(path: &str) -> bool {
+    path.strip_prefix(ROOT)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Where the password of a link is sent, by a form that shows the answer.
+pub(crate) fn is_unlock(path: &str) -> bool {
+    is_path(path) && path.ends_with("/_open")
+}

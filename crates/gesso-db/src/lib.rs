@@ -10,6 +10,7 @@ pub mod ai;
 pub mod approvals;
 pub mod audit;
 pub mod bindings;
+pub mod browsers;
 pub mod changes;
 pub mod collections;
 pub mod connections;
@@ -21,6 +22,7 @@ pub mod drafts;
 pub mod extensions;
 pub mod imports;
 pub mod items;
+pub mod lifetimes;
 pub mod links;
 pub mod listing;
 pub mod media;
@@ -34,6 +36,9 @@ pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+pub mod sso;
+#[cfg(test)]
+mod sso_tests;
 mod stop;
 pub mod targets;
 pub mod turn;
@@ -91,6 +96,9 @@ pub enum DbError {
     ForeignKey,
     #[error("cannot demote or remove the last owner")]
     LastOwner,
+    /// See [`sso::ways_in`].
+    #[error("cannot take the last owner away who can sign in without the identity provider")]
+    LastWayIn,
     #[error("the values of this field cannot be converted")]
     SchemaInUse,
     #[error("the title field has to stay a required text")]

@@ -40,6 +40,21 @@ const NAMES: Record<string, string> = {
   password_login: 'Signed in with a password',
   logout: 'Signed out',
   logout_others: 'Signed out other sessions',
+  logout_everywhere: 'Signed out everywhere',
+  session_ended_by_owner: 'Sessions ended by an owner',
+  session_lifetime: 'Length of sessions changed',
+  login_new_browser: 'Signed in from a new browser',
+  login_new_browser_answered: 'New browser answered for',
+  sso_login: 'Signed in with the identity provider',
+  sso_failed: 'Sign-in with the identity provider failed',
+  sso_connected: 'Identity provider connected',
+  sso_disconnected: 'Identity provider disconnected',
+  sso_saved: 'Identity provider set up',
+  sso_removed: 'Identity provider removed',
+  sso_required: 'Identity provider required',
+  sso_optional: 'Identity provider no longer required',
+  sso_let_in: 'Removed person let in again',
+  user_joined: 'Account made by the identity provider',
   recovery_failed: 'Recovery failed',
   password_recovered: 'Password reset',
   reset_link_created: 'Reset link created',
@@ -131,6 +146,8 @@ export interface AuditDetail {
 /** The detail as a reader needs it. The export has every row as it was recorded. */
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
+  // What strangers try is not somebody at work.
+  if (edits > 1 && since && event.endsWith('_failed')) return `${upper(text)}, ${edits} times since ${time(since)}`;
   if (edits > 1 && since) return `${edits} saves since ${time(since)}`;
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);

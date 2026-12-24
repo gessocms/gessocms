@@ -18,8 +18,14 @@ async fn ok() -> &'static str {
     "ok"
 }
 
+mod browser;
 mod connections;
+mod crowd;
+mod idp;
+mod removed;
+mod sessions;
 mod shared_browser;
+mod sso;
 mod two_factor;
 
 struct Env {
@@ -44,6 +50,7 @@ async fn env_with(cfg: crate::config::Config) -> Env {
             ));
     let app = Router::new()
         .nest("/api/auth", super::router(state.clone()))
+        .nest("/api/auth", super::callback_router())
         .nest("/api/editor", editor)
         .with_state(state.clone());
     Env { app, state }
@@ -819,7 +826,7 @@ async fn global_challenge_cap_evicts_oldest_instead_of_refusing() {
 }
 
 #[tokio::test]
-async fn ip_lockout_after_repeated_failures() {
+async fn callers_are_locked_after_repeated_failures() {
     let env = env().await;
     let mut c = Client::new(&env);
     let junk =
@@ -830,8 +837,12 @@ async fn ip_lockout_after_repeated_failures() {
     }
     let r = c.post("/api/auth/login/finish", junk).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
-    let r = c.post("/api/auth/login/begin", json!({})).await;
+    let guess = json!({ "email": "a@x.test", "password": "a guess, not the password" });
+    let r = c.post("/api/auth/password/login", guess).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // Somebody else at this address may have a passkey that is right.
+    let r = c.post("/api/auth/login/begin", json!({})).await;
+    assert_eq!(r.status, StatusCode::OK);
 }
 
 #[tokio::test]

@@ -38,11 +38,11 @@ pub(crate) fn public_router() -> Router<AppState> {
         .route("/{token}/_page/", get(front_page))
         .route("/{token}/_page/{*path}", get(page))
         .route("/{token}/_open", get(back).post(unlock))
-        .route("/{token}/_comments", get(talk::read).post(talk::write));
-    Router::new()
-        .route(&format!("{ROOT}/_guest.js"), get(script))
-        .route(&format!("{ROOT}/_guest.css"), get(style))
-        .nest(ROOT, one)
+        .route("/{token}/_comments", get(talk::read).post(talk::write))
+        .route("/_guest.js", get(script))
+        .route("/_guest.css", get(style));
+    // `ROOT`, written out for the test that reads every address.
+    Router::new().nest("/_preview", one)
 }
 
 async fn script() -> impl IntoResponse {

@@ -4,7 +4,7 @@
 //! last-owner rule) runs inside a `BEGIN IMMEDIATE` transaction, so SQLite's
 //! single writer serializes it.
 
-use crate::{audit, begin_immediate, DbError};
+use crate::{audit, begin_immediate, sso, DbError};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -382,7 +382,10 @@ async fn owner_count(tx: &mut crate::Tx) -> Result<i64, DbError> {
 
 /// Drop a user's pending invites. Called when they stop being an owner, so a
 /// demoted or removed owner cannot come back through an invite they minted.
-async fn revoke_pending_invites(tx: &mut crate::Tx, user_id: &str) -> Result<(), DbError> {
+pub(crate) async fn revoke_pending_invites(
+    tx: &mut crate::Tx,
+    user_id: &str,
+) -> Result<(), DbError> {
     sqlx::query!(
         "DELETE FROM invites WHERE created_by = ? AND used_at IS NULL",
         user_id
@@ -408,13 +411,22 @@ pub async fn set_role(
     if current == Role::Owner && role != Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
     }
+    let ways = sso::ways_in(&mut tx).await?;
     if current == Role::Owner && role != Role::Owner {
         revoke_pending_invites(&mut tx, id).await?;
+        sso::end_exemption(&mut tx, id).await?;
     }
     let role_s = role_str(role);
     sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
         .execute(&mut *tx)
         .await?;
+    // Given by hand from now on. A group they are in still decides at the next
+    // sign-in with the provider.
+    sqlx::query("UPDATE sso_identities SET by_group = 0 WHERE user_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sso::keep_a_way_in(&mut tx, ways).await?;
     let detail = audit::changes(&[("role", role_str(current), role_s)]);
     audit::record(
         &mut *tx,
@@ -430,6 +442,8 @@ pub async fn set_role(
 }
 
 /// Remove a user (passkeys and sessions cascade). Refuses the last owner.
+/// Open invitations end, whoever made them: a link says nothing about who has
+/// it, and the person who goes could be one of them.
 pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
     let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
@@ -439,12 +453,27 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
     if role_from_db(&current.role)? == Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
     }
+    let ways = sso::ways_in(&mut tx).await?;
     revoke_pending_invites(&mut tx, id).await?;
+    let now = crate::now_ms();
+    let ended = sqlx::query("DELETE FROM invites WHERE used_at IS NULL AND expires_at > ?")
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    let detail = match ended {
+        0 => None,
+        1 => Some("one open invitation ended".to_owned()),
+        n => Some(format!("{n} open invitations ended")),
+    };
     // Before the delete, so the row keeps the name.
-    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
+    let detail = detail.as_deref();
+    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, detail).await?;
+    sso::keep_out(&mut tx, id, now).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;
+    sso::keep_a_way_in(&mut tx, ways).await?;
     tx.commit().await?;
     Ok(())
 }

@@ -196,7 +196,7 @@ async fn make(
     let note = wish.note();
     // Before the database is taken: this is slow on purpose.
     let password_hash = match wish.password {
-        Some(password) => Some(hash_for_link(password).await?),
+        Some(password) => Some(hash_for_link(state, &user.0.user_id, password).await?),
         None => None,
     };
     let new = New {

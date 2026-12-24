@@ -56,6 +56,9 @@ impl Connect {
     }
 }
 
+/// Where an app sends the browser of a person who wants to connect it.
+pub(crate) const AUTHORIZE: &str = "/oauth/authorize";
+
 /// Paths that apps call without a session of the editor. No route here reads a
 /// cookie, so there is nothing another website could make a browser do.
 pub(crate) fn without_cookies(path: &str) -> bool {
@@ -77,7 +80,7 @@ pub(crate) fn is_path(path: &str) -> bool {
 /// Those of them that a page of the site can have as well. Visitors who read
 /// one get the page.
 pub(crate) fn could_be_page(path: &str) -> bool {
-    path == "/oauth/authorize" || without_cookies(path)
+    path == AUTHORIZE || without_cookies(path)
 }
 
 /// Reading an address that apps only send to: the page of the site that has

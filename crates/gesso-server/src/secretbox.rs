@@ -45,6 +45,8 @@ pub enum Purpose {
     Deploy,
     /// Shared secret of an authenticator app.
     TwoFactor,
+    /// Client secret of the identity provider.
+    Sso,
 }
 
 impl Purpose {
@@ -55,6 +57,7 @@ impl Purpose {
             Purpose::Ai => (b"gesso-ai-v1", b"api-key"),
             Purpose::Deploy => (b"gesso-deploy-v1", b"secret"),
             Purpose::TwoFactor => (b"gesso-totp-v1", b"secret"),
+            Purpose::Sso => (b"gesso-sso-v1", b"client-secret"),
         }
     }
 }
@@ -258,6 +261,7 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<Tally, g
         ("webhooks", "id", Purpose::Webhook),
         ("deploy_targets", "kind", Purpose::Deploy),
         ("two_factor", "user_id", Purpose::TwoFactor),
+        ("sso", "id", Purpose::Sso),
     ] {
         reseal_table(&mut tx, keys, table, id, purpose, &mut tally).await?;
     }

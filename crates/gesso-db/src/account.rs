@@ -16,6 +16,10 @@ pub struct Device {
     pub created: i64,
     pub expires: i64,
     pub current: i64,
+    /// When it was last used, to within a few minutes.
+    pub seen: i64,
+    /// `password`, `passkey`, `sso`, or empty when it was not noted.
+    pub method: String,
 }
 
 pub async fn display_name(pool: &SqlitePool, user: &str) -> Result<String, DbError> {
@@ -44,7 +48,8 @@ pub async fn devices(
     current: &[u8],
 ) -> Result<Vec<Device>, DbError> {
     let now = now_ms();
-    Ok(sqlx::query_as!(Device,r#"SELECT session_id AS "id!", device AS "device!", created_at AS "created!", expires_at AS "expires!", (token_hash=?) AS "current!: i64" FROM sessions WHERE user_id=? AND expires_at>? ORDER BY (token_hash=?) DESC, created_at DESC"#,current,user,now,current).fetch_all(pool).await?)
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
+    Ok(sqlx::query_as!(Device,r#"SELECT session_id AS "id!", device AS "device!", created_at AS "created!", expires_at AS "expires!", (token_hash=?) AS "current!: i64", COALESCE(seen_at,created_at) AS "seen!: i64", method AS "method!" FROM sessions WHERE user_id=? AND expires_at>? AND COALESCE(seen_at,created_at)>? ORDER BY (token_hash=?) DESC, created_at DESC"#,current,user,now,used,current).fetch_all(pool).await?)
 }
 
 pub async fn revoke(
@@ -87,6 +92,7 @@ pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Res
 
 /// Recheck the verified credential when issuing a session, so a concurrent
 /// removal cannot race verification and mint a new session for a removed key.
+/// The same for whether this account may still sign in without the provider.
 pub async fn issue(
     pool: &SqlitePool,
     user: &str,
@@ -98,7 +104,9 @@ pub async fn issue(
 ) -> Result<bool, DbError> {
     Ok(sqlx::query!(
         "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
-        SELECT ?,user_id,?,?,?,1 FROM passkeys WHERE user_id=? AND credential_id=?",
+        SELECT ?,user_id,?,?,?,1 FROM passkeys k WHERE user_id=? AND credential_id=?
+        AND (NOT EXISTS (SELECT 1 FROM sso WHERE required=1)
+            OR EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id=k.user_id))",
         token,
         now,
         expires,

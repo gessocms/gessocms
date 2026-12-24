@@ -12,6 +12,7 @@ function isAccount(data: unknown): data is AccountInfo {
   return isRecord(data) && typeof data.name === 'string' && typeof data.displayName === 'string' &&
     typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
     (data.email === null || data.email === undefined || typeof data.email === 'string') &&
+    (data.sso === undefined || (isRecord(data.sso) && typeof data.sso.label === 'string' && typeof data.sso.connected === 'boolean')) &&
     (data.passwordEnabled === undefined || typeof data.passwordEnabled === 'boolean') &&
     [data.connections, data.stoppedConnections].every(n => n === undefined || typeof n === 'number') &&
     data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
@@ -22,8 +23,10 @@ export function Account({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
   const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
-  const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
+  const [view, setView] = useState<'profile' | 'keys'>('profile');
   const [settings, setSettings] = useState(false);
+  const [Sessions, setSessions] = useState<typeof import('./Sessions').Sessions | null>(null);
+  const [Sso, setSso] = useState<typeof import('./Sso').SsoAccount | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const [role, setRole] = useState<InviteRole>('viewer');
@@ -57,7 +60,20 @@ export function Account({ close }: { close: () => void }) {
     const mod = import.meta.env.DEV ? await import('../pages/Preferences') : await import(/* @vite-ignore */ url);
     setPreferences(() => mod.Preferences);
   }, 'Couldn’t open settings. Try again.');
-  const home = !Panel && !Preferences && !TwoStep && !settings;
+  const openSessions = () => run(async () => {
+    const url = './sessions.js';
+    const [mod] = await Promise.all([
+      import.meta.env.DEV ? import('./Sessions') : import(/* @vite-ignore */ url),
+      refresh(),
+    ]);
+    setSessions(() => mod.Sessions);
+  }, 'Couldn’t open settings. Try again.');
+  const openSso = () => run(async () => {
+    const url = './sso.js';
+    const mod = await (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url));
+    setSso(() => mod.SsoAccount);
+  }, 'Couldn’t open settings. Try again.');
+  const home = !Sessions && !Sso && !Panel && !Preferences && !TwoStep && !settings;
 
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true);
@@ -88,6 +104,8 @@ export function Account({ close }: { close: () => void }) {
           {home && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
         </div>
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
+          Sessions ? <Sessions user={user} refresh={refresh} back={() => setSessions(null)} /> :
+          Sso ? <Sso back={() => { setSso(null); void run(refresh, 'Reopen your account to refresh settings.'); }} /> :
           Preferences ? <Preferences back={() => setPreferences(null)} /> :
           TwoStep ? <TwoStep back={() => setTwoStep(null)} /> :
           settings ? <>
@@ -98,7 +116,8 @@ export function Account({ close }: { close: () => void }) {
             }} />
           </> : <>
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
-            <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
+            <button class="security-link" disabled={busy} onClick={openSessions}>Devices <span>{user.devices.length} ›</span></button>
+            {user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? 'Connected' : 'Connect'} ›</span></button>}
             <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
             <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';

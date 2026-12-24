@@ -13,7 +13,7 @@ On first run, Gesso prints its address and a setup token in the terminal. A brow
 
 Enter a display name, email, and a password of at least 15 characters. That owner can invite teammates. Teammates who open an invite link choose their own name, email, and password.
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. There is no reset by email. See [Lost access](#lost-access) for the ways back in.
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once, and two for one address or browser. There is no reset by email. See [Lost access](#lost-access) for the ways back in.
 
 ## Sign in
 
@@ -66,6 +66,8 @@ Anyone with the recovery key can reset the password. Treat it like a password. I
 
 **Reset links.** An owner opens **Team**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one, and a link stops working when the member changes the password in the meantime.
 
+When an [identity provider](#sign-in-with-an-identity-provider) is set up, the link can also connect it to the account. The old password stops working then. An owner who has to keep a password as a way in chooses a new one instead.
+
 **On the server.** Whoever can read the data directory can make a link for an owner, also while Gesso runs:
 
 ```sh
@@ -75,15 +77,80 @@ gesso reset-owner --data-dir ./data --remove-two-factor      # the phone is gone
 docker compose exec gesso /gesso reset-owner                 # in the container
 ```
 
-It prints a link that works once, for one hour. Making a link, using it, and every change to two-step sign-in is in the audit log.
+It prints a link that works once, for one hour. While an identity provider is required, this owner can also sign in without it from then on, even if nobody uses the link. The command says so, and it is in the audit log. Change it under **Team** when it is not needed any more. Making a link, using it, and every change to two-step sign-in is in the audit log.
 
 ## Sessions and devices
 
-The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, 7-day absolute lifetime (no sliding renewal). HTTPS is required except on localhost.
+The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, HTTPS is required except on localhost.
 
-**Account → Devices** lists sessions with a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/ai-apps.md#disconnect) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
+A session ends 7 days after the sign-in, and earlier when nobody used it for 3 days. Owners change both under **Team → Sessions and identity provider**: 15 minutes to 90 days without use, one hour to 90 days in all. A shorter time also ends sessions that are open now. Use is what a person does in the editor: typing, clicking, moving the pointer, scrolling, also in the canvas and in previews. What a tab saves or asks for by itself does not count. Scrolling inside a PDF counts from the click into it, and again when the pointer leaves it.
+
+**Account → Devices** lists sessions with their last use, how you signed in, and a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/ai-apps.md#disconnect) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
+
+**Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Team → Reset sign-in**. It does not change how that person signs in.
 
 `POST /api/auth/logout` revokes the current session and clears the cookie.
+
+### A new browser
+
+When your account is used in a browser it was not used in before, your other sessions ask whether it was you, and you get an email if [email](@/governance.md#email) is set up. **No, sign it out** ends every session of that browser. Then choose a new password. Browsers are told apart by a random cookie, `__Host-gesso_browser`, that is stored as a hash and signs nobody in. Clearing cookies makes a browser new.
+
+## Sign in with an identity provider
+
+Your team can sign in with Google Workspace, Microsoft Entra, Okta, Keycloak or another OpenID Connect provider. Gesso uses the authorization code flow with PKCE. It needs a provider that signs ID tokens with RS256, PS256, ES256 (or their longer variants) or EdDSA, and that Gesso can reach over HTTPS.
+
+1. At the provider, create a **web application**. As the redirect address enter the one Gesso shows, `https://cms.example.com/api/auth/sso/callback`.
+2. In Gesso open **Team → Sessions and identity provider → Set up a provider**. Enter a name for the button, the issuer, the client ID and the client secret. Saving reads the description of the provider and says what is wrong with it.
+3. Connect your own account. That shows that the settings work.
+
+| Provider | Issuer | Good to know |
+| --- | --- | --- |
+| Google Workspace | `https://accounts.google.com` | Enter your domains, because anybody can have a Google account. Google sends no groups, so roles by group do not work. Choose a role for new people instead. |
+| Microsoft Entra | `https://login.microsoftonline.com/<tenant ID>/v2.0` | Use the ID of your tenant, not `common`. Leave the domains empty: only people of your tenant get through, and an address may come without word that it was checked. Groups come as object IDs, and only when the app registration has a groups claim. For people in very many groups, send only the groups assigned to the application. |
+| Okta | `https://<your org>.okta.com` | Add a groups claim to the ID token, or ask for the scope `groups`. |
+| Keycloak | `https://<host>/realms/<realm>` | Add a group mapper. On a private network, start Gesso with `--allow-local-sso`. |
+
+These notes are a starting point and were not tried with each provider. Their own documentation decides. Gesso's tests run against a stand-in on the same computer.
+
+### Who gets in
+
+- **An account that is connected.** People connect theirs under **Account**. That takes their current password or a passkey.
+- **An invitation or a reset link.** Both can be used with the provider in place of a new password.
+- **The same email address**, if you allow it, the first time only. The provider has to have checked the address. It never works for an owner. If the provider does not say whether it checked, a person whose address belongs to an account here stays out until it does, or until they connect that account from the inside. Everybody else comes in as if this were off.
+- **New people**, if you allow it, with the role you choose.
+
+**Email domains** narrow the last one down to your own people. A domain counts only when the provider says that it checked the address. If it does not say so, the sign-in page and the audit log give that as the reason. Then invite the person, or leave the domains empty if all accounts at the provider belong to your team.
+
+Without one of these, somebody who comes from the provider stays out. Gesso remembers people by the ID the provider gives them, so a changed or reused address opens no account.
+
+### Roles by group
+
+Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Team**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
+
+New people without a listed group stay out, unless you also choose a role for them. When you change which group gives which role, people whose role came from a group sign in again.
+
+The group decides again at every sign-in with the provider, and only then. Somebody who also has a password or a passkey keeps the role until they next use the provider, unless you [require it](#require-it). If you change the role of such a person under **Team**, they get the role of their group back the next time, so change the group too.
+
+### Remove somebody
+
+Removing a member under **Team** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
+
+- Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
+- It keeps their name, these IDs and these addresses for that, and nothing else. For members it remembers an ID or address they had at a provider before, and deletes it with the account or when they are let in again.
+- Open invitations end, because one of them could be theirs. Invite the others again.
+- It cannot recognize somebody who comes with another account at the provider and an address it has never seen. Close their account at the provider as well.
+
+**Sessions and identity provider** under **Team** lists them as **Removed people**. **Let in again** deletes everything Gesso kept about them. So does an invitation they accept with the provider. An invitation they accept with a password gives them an account, which they can connect to the provider after you let them in again.
+
+### Require it
+
+With **Require**, passwords and passkeys stop working for everybody except the owners you choose. Those are your way in when the provider is down or its settings are wrong. Gesso only lets you turn it on after an owner signed in with the provider, and only with at least one chosen owner who has a password or a passkey. While it is on, Gesso refuses every step that would take the last such owner away, and you cannot remove the provider or point it somewhere else. If all else fails, `gesso reset-owner` gives an owner a new password that works.
+
+### What the provider does not decide
+
+- Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Team**. SCIM and sign-out by the provider are not supported.
+- Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one.
+- Two-step sign-in, passkeys and recovery keys of Gesso are not asked for after a sign-in with the provider.
 
 ## Roles
 
@@ -111,9 +178,15 @@ Failed password, passkey and code attempts use in-memory exponential backoff (cl
 
 | Key | Free attempts | Then | Cap | Forgotten after |
 | --- | --- | --- | --- | --- |
-| Account + IP | 5 | 1 s, doubling | 15 min | 30 min idle |
-| IP | 20 | 1 s, doubling | 15 min | 30 min idle |
+| Account + caller | 5 | 1 s, doubling | 15 min | 30 min idle |
+| Caller | 20 | 1 s, doubling | 15 min | 30 min idle |
 
-Pending WebAuthn challenges expire in two minutes, five per IP, 1000 globally.
+A caller is an IP address, or a browser in which this account signed in before (see [a new browser](#a-new-browser)). So strangers behind the same address cannot lock you out of the browser you use. The limits are the same for both. Wrong codes of two-step sign-in count for the account from all addresses together, and separately for each of its own browsers.
+
+Whoever opens a valid invitation or reset link, or signs in with a passkey, does not wait for the lock of their address.
+
+Pending WebAuthn challenges expire in two minutes, five per caller, 1000 globally. A sign-in at an identity provider has ten minutes, ten per caller. When there are too many, those of unknown callers go first. The lock for passwords has no part in it, because there is nothing to guess: only codes the provider refuses count, up to a pause of one minute. An answer nobody asked for is turned away without being counted.
+
+Failed attempts are in the audit log. Repeated ones from one address are one entry with their number, and after 200 entries the rest is one entry for all.
 
 The HTTP surface is listed in the [API reference](@/api.md#authentication). Production rules are in [Security](@/security.md).

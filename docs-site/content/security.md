@@ -50,6 +50,8 @@ Before you sign in, the server says whether it is set up and gives a number from
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
+**Sign in with an identity provider** uses the authorization code flow with PKCE, `state` and `nonce`. An answer counts once, for ten minutes, and only in the browser that asked: `nonce` and PKCE verifier are worked out from a random cookie, so a copy of the database completes no sign-in. The ID token must be signed with a key the provider publishes at that moment, with an asymmetric algorithm; `none` and `HS256` are never accepted. Issuer, audience, authorized party, nonce and times are checked, and the `iss` in the answer when the provider sends one. The client secret is encrypted like other credentials and is never sent to another issuer. Nobody gets the account of somebody else through an email address, unless an owner allows it for addresses the provider has checked, and never that of an owner.
+
 ## Threat model
 
 The editor, the static publish output, and the public content API are real today.
@@ -62,10 +64,35 @@ The editor, the static publish output, and the public content API are real today
 | Preview links (`/_preview/`) | Anyone who has the address | Passed on or guessed | 256-bit secret, stored as a hash and left out of the request log. An end date, an optional password with a limit on tries, `noindex`, no referrer to other sites. Checked again after a request has waited for its turn. Limits for each link on comments and on people waiting. One draft, or the whole draft site if somebody who may publish chose that |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
+| Outbound fetch (identity provider) | The server, tricked by an issuer | SSRF, forged sign-ins | Owner-only settings; HTTPS and public addresses only unless `--allow-local-sso`; no redirects; size and time limits; the checks above |
 | Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
+
+### Other websites
+
+Any website can make the browser of its visitor send requests to your Gesso: pictures, scripts, frames, forms, pop-ups. Those come from the same address as the person's own work, so they could use up the limits that person needs to sign in or to save.
+
+Browsers say which requests another website caused (`Sec-Fetch-Site`, or `Origin`), and a page cannot change that. Gesso uses it in two ways:
+
+- **The editor, sign-in and every other address under `/api/` turn them away** before anything is counted or read. So does every address that nobody serves. Links still work to the editor and back from an identity provider.
+- **What they may have is counted apart**: published pages, media, hosted forms, the public API, and the files of the editor. Links have a share of their own too. When a website keeps opening links to your editor, people who follow a link see a page with **try again**, and that works at once.
+
+| Limit | Shared by | Can another website use it up? |
+| --- | --- | --- |
+| Editor and sign-in, per IP | People at one address | No. Only the share for links |
+| Files of the editor, published pages, media, hosted forms, per IP | People at one address | Only the share for what other websites load. The canvas of the editor and pages that show your media elsewhere use it as well. It allows 1000 requests per second |
+| Answers to hosted forms, per IP | People at one address | Not for forms on your own site. A form somebody sends from a page on another host counts as a link |
+| Page views, per IP | People at one address | No |
+| Public API, per IP | People at one address | Only the share for other websites. Every website that uses the API in a browser has that share |
+| Public API, two requests at once | Everybody | Each visitor can add no more than the limit per IP |
+| Locks for wrong passwords, open sign-ins, places for checking a password, jobs, exports | See [Lockout](@/auth.md#lockout) | No. They need a request with a CSRF token, or a session |
+| 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host |
+
+Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by the cookies of Gesso, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
+
+Another host of your own domain, such as `www.example.com` beside `cms.example.com`, counts as another website too. Limits do not stop somebody who sends requests from the same address with a program of their own; put a proxy in front for that.
 
 ### What we are not defending against yet
 
@@ -107,13 +134,13 @@ Use this before anyone except you can reach the editor.
 
 **Passwords, optional passkeys, sessions, roles.** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Every handler asks for a named permission, not for a role.
 
-**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
+**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read. What another site loads from the editor or its API in a visitor's browser, a picture or a frame for example, is refused by its `Sec-Fetch` headers before it counts toward any limit. Links to the editor work.
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas is a separate sandboxed document with its own policy. It may load images and a web font stylesheet from other sites, as your page does, but its one script and one inline style are allowed only by hashes written when the editor is built, so a new inline script still does not run.
 
 **A policy per published site.** Gesso works it out from the published content and sends it with the pages. Only what a page shows counts: a video in a rich text item allows its player on the pages that list the item, not on others. Scripts are off unless measurements or an analytics service is on; inline scripts run only by hash, and only the fixed snippets Google and Plausible need. The same policy is in `_headers` for other hosts; see [Deploy](@/deploy.md).
 
-**Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
+**Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout counts failures by address, and separately for browsers an account signed in with before and for holders of a valid link, so strangers cannot lock people out of the browsers they use. Work that costs something, such as checking a password or an answer of the identity provider, has a few places. One caller gets two of them, and some are kept for known callers. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
 **Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/governance.md).
 

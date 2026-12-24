@@ -95,7 +95,7 @@ docker compose start gesso
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-Mail passwords, webhook secrets and addresses, deploy credentials, AI keys and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+Mail passwords, webhook secrets and addresses, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
 
 | Restoring | What to do |
 | --- | --- |
@@ -113,9 +113,11 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 
 ## Performance
 
+Every limit per IP counts in four shares of the same size, so [other websites cannot use up what your people need](@/security.md#other-websites).
+
 | Lever | Default | Effect |
 | --- | --- | --- |
-| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor, sign-in and editor scripts, per IP. `/healthz`, `GET /metrics`, the public API and the published site skip this limiter. |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor, sign-in and the API of the editor, per IP. `/healthz`, `GET /metrics`, the public API, the published site and the files of the editor skip this limiter. |
 | `--site-rate-limit-burst` / `--site-rate-limit-refill` | 4000 / 1000 | Published pages, media and hosted forms, per IP. Over it, visitors get a short HTML page with `Retry-After`. |
 | Compression | at publish | Brotli and gzip copies of HTML, CSS, SVG, XML, JSON and scripts, chosen by `Accept-Encoding`. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
@@ -142,8 +144,9 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. Password sign-in does not need this. |
 | Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
 | 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
-| 403 `cross-site request blocked` | `Origin` does not match `Host`. |
-| 401 on `/api/editor` | No valid session cookie, or it expired (7 days). |
+| 403 `cross-site request blocked` | `Origin` does not match `Host`, or another website loads or links to something that is only for the editor. See [Other websites](@/security.md#other-websites). |
+| 401 on `/api/editor` | No valid session cookie, or it ended: 7 days after the sign-in or after 3 days without use, unless an owner chose other times. |
+| Nobody can sign in with the identity provider | The reason is in the audit log under **Sign-in with the identity provider failed**. An owner who was chosen for it signs in with **Other ways to sign in**. If there is none, run `gesso reset-owner`. |
 | 403 `not allowed` | The role lacks the permission. See [Roles & review](@/governance.md). |
 | 409 `approval_required` | The site requires approval before publishing. Send the change for review. |
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |

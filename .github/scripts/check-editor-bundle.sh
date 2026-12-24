@@ -19,7 +19,12 @@
 # assets/consent.js, loaded when an app asks a person to connect it;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
-# assets/devices.js, loaded for profile, passkey and device settings;
+# assets/devices.js, loaded for profile and passkey settings, and assets/sessions.js
+# for the devices of an account;
+# assets/sso.js, loaded by the sign-in page and the account when an identity
+# provider is set up, assets/arrivals.js, loaded when a new browser signed in or
+# a provider sent somebody back, and assets/signInRules.js, loaded by the team
+# screen for sessions and the identity provider;
 # assets/password.js, loaded on demand for password access;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/brushPanel.js, the brush next to the name of the first site, and
@@ -153,7 +158,9 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4864}"
+  # Names every event: those of sessions and the identity provider (0.2 KB), and those of
+  # AI apps and preview links.
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The Marketplace lists its kits from the server and opens what it made.
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
@@ -166,8 +173,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
-  # Includes reset links, the two-step sign-in policy and five roles.
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
+  # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
+  # of a member and the way to signInRules.js (0.7 KB for both).
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
@@ -178,9 +186,18 @@ declare -A ON_DEMAND=(
   # Explains a request that cannot be answered, a full list, and what the app has already.
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
-  # Devices, password and two-step sign-in offer to end AI apps with other sessions, and say which
+  # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7936}"
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7808}"
+  # Everywhere an account is signed in, and what becomes of AI apps and keys when a session
+  # ends (0.6 KB, shared with devices.js, which this used to be a part of).
+  ["${DIST}/assets/sessions.js"]="${SESSIONS_BUDGET_BYTES:-4864}"
+  # The identity provider on the sign-in page and in an account. Loads only where there is one.
+  ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7936}"
+  # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
+  ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-5120}"
+  # How long sessions last and the settings of the identity provider, for owners.
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-13824}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
@@ -231,8 +248,9 @@ declare -A ON_DEMAND=(
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
-  # brush beside the form with its still picture (2.8 KB, see brushPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-11264}"
+  # brush beside the form with its still picture (2.8 KB, see brushPanel.js), and
+  # room for the identity provider (0.3 KB; what it shows is in sso.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-11520}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
   # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the

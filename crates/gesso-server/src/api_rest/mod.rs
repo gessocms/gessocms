@@ -33,7 +33,7 @@ pub use query::{
 
 use crate::config::Config;
 use crate::http::rate_limit::client_ip;
-use crate::http::{ApiError, ErrorBody, RateLimiter};
+use crate::http::{ApiError, ErrorBody, RateLimiter, Source};
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
@@ -163,6 +163,12 @@ fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
     ]
 }
 
+/// The addresses in [`rest`], for the test that reads all others in the code.
+#[cfg(test)]
+pub(crate) fn listed() -> impl Iterator<Item = &'static str> {
+    rest().into_iter().map(|(path, _)| path)
+}
+
 /// REST + GraphQL routes with their own state, ready to merge into the app.
 pub fn router<S: Clone + Send + Sync + 'static>(state: PublicState) -> Router<S> {
     (rest().into_iter())
@@ -190,7 +196,8 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
-    if !state.limiter.allow(ip) {
+    let source = req.extensions().get().copied();
+    if !state.limiter.allow(ip, source.unwrap_or(Source::Unsaid)) {
         return with_public_headers(ApiError::rate_limited().into_response());
     }
     let graphql = req.uri().path() == "/graphql";

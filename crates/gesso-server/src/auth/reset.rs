@@ -44,6 +44,8 @@ pub async fn run_cli(
 
     let token = session::new_token()?;
     let now = gesso_db::now_ms();
+    // Whatever is required: the new password has to open something.
+    let exempted = gesso_db::sso::exempt(&pool, &user.id).await?;
     gesso_db::passwords::create_reset(
         &pool,
         &user.id,
@@ -59,11 +61,7 @@ pub async fn run_cli(
         None,
         Some(&user.id),
         None,
-        Some(if args.remove_two_factor {
-            "command line, removes two-step sign-in"
-        } else {
-            "command line"
-        }),
+        Some(&detail(args.remove_two_factor, exempted)),
     )
     .await?;
     let origin = startup::known_origin(config, &pool).await;
@@ -75,6 +73,11 @@ pub async fn run_cli(
     );
     println!("  {origin}/editor/?reset#{token}\n");
     println!("Open it to choose a new password. All devices of this account are signed out then.");
+    if exempted {
+        println!(
+            "From now on this owner can sign in without the identity provider, although it is required for others, and whether or not the link is used. Change that under Team when it is not needed any more."
+        );
+    }
     if how.two_factor {
         println!(
             "{}",
@@ -86,6 +89,18 @@ pub async fn run_cli(
         );
     }
     Ok(())
+}
+
+/// For the audit log.
+fn detail(remove_two_factor: bool, exempted: bool) -> String {
+    let mut detail = "command line".to_owned();
+    if remove_two_factor {
+        detail.push_str(", removes two-step sign-in");
+    }
+    if exempted {
+        detail.push_str(", owner can now sign in without the identity provider");
+    }
+    detail
 }
 
 fn label(user: &User, how: &Methods) -> String {

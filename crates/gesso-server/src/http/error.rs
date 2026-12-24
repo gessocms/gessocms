@@ -189,6 +189,16 @@ impl ApiError {
         }
     }
 
+    /// The password or passkey was right, but this account signs in through
+    /// the identity provider only.
+    pub const fn sso_required() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            error: "sso_required",
+            message: "This account signs in through the identity provider.",
+        }
+    }
+
     pub const fn internal() -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
@@ -244,6 +254,9 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::Referenced(_) => Self::conflict("other items point at this one"),
             gesso_db::DbError::Loss(_) => Self::conflict("values would be lost"),
             gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
+            gesso_db::DbError::LastWayIn => Self::conflict(
+                "This is the last owner who can sign in without the identity provider. Let another owner do that first.",
+            ),
             gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),
             gesso_db::DbError::Sqlx(ref e) => {

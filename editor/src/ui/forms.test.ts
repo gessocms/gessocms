@@ -9,7 +9,7 @@ const sources = import.meta.glob<string>('../{auth,connect,media,pages,panels/ai
 const PARTS = ['../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
-  '../auth/RecoveryKey.tsx', '../connect/Consent.tsx', '../connect/EndConnections.tsx', '../connect/LevelChoice.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx', '../pages/Library.tsx',
+  '../auth/RecoveryKey.tsx', '../auth/Sso.tsx', '../connect/Consent.tsx', '../connect/EndConnections.tsx', '../connect/LevelChoice.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx', '../pages/Library.tsx',
   '../pages/Live.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx', '../share/Given.tsx',
 ];
 

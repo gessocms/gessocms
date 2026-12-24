@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM sessions WHERE expires_at > ?",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM sessions\n           WHERE expires_at > ? AND COALESCE(seen_at, created_at) > ?",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,11 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false
     ]
   },
-  "hash": "a37f0743ed4eedea381dd3962d35ac54398489eea802ce304825996dafbf464b"
+  "hash": "d5f3c853fa588aaa3ca2e28697ff9f372e5f242d4209a8b1dfb3177e4eb44f28"
 }

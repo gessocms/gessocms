@@ -187,6 +187,7 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("password_resets", "DELETE FROM password_resets"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
+        ("sso_attempts", "DELETE FROM sso_attempts"),
         ("ai_connections", "DELETE FROM ai_connections"),
         ("ai_codes", "DELETE FROM ai_codes"),
         ("preview_links", "DELETE FROM preview_links"),

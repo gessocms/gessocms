@@ -54,12 +54,17 @@ pub(super) async fn list(
     let keys = db::keys(&state.pool, id).await?;
     let connections = connections(&state, id).await?;
     let devices = db::devices(&state.pool, id, &current(&headers)?).await?;
-    Ok(Json(json!({
+    let mut body = json!({
         "name":user.name,"displayName":name,"email":email,"role":user.role,
         "passwordEnabled":password,"connections":connections.working,"stoppedConnections":connections.stopped,
         "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
-        "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"current":d.current==1})).collect::<Vec<_>>()
-    })))
+        "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"seen":d.seen,"method":d.method,"current":d.current==1})).collect::<Vec<_>>()
+    });
+    if let Some((label, _)) = gesso_db::sso::offer(&state.pool).await? {
+        let connected = gesso_db::sso::identity(&state.pool, id).await?.is_some();
+        body["sso"] = json!({ "label": label, "connected": connected });
+    }
+    Ok(Json(body))
 }
 
 pub(super) async fn profile(
@@ -149,7 +154,7 @@ pub(super) async fn begin(
     headers: HeaderMap,
     Wire(body): Wire<Target>,
 ) -> Res<Json<Value>> {
-    check_ip(&state, ip)?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
     let keys = db::keys(&state.pool, &user.user_id).await?;
     if keys.is_empty() {
         return Err(bad_request());
@@ -157,7 +162,7 @@ pub(super) async fn begin(
     if !body.id.is_empty() && (!keys.iter().any(|k| k.id == body.id) || keys.len() < 2) {
         return Err(bad_request());
     }
-    let mut opts = assertion_options(&state, ip, scope(&headers, &body.id)?).await?;
+    let mut opts = assertion_options(&state, &who, scope(&headers, &body.id)?).await?;
     opts.0["allowCredentials"] = json!(keys
         .iter()
         .filter(|k| k.id != body.id)
@@ -215,7 +220,8 @@ pub(super) async fn enroll(
     headers: HeaderMap,
     Wire(body): Wire<Enroll>,
 ) -> Res<Json<Value>> {
-    check_ip(&state, ip)?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    check_lock(&state, &who)?;
     let label = valid_name(&body.name)?;
     let keys = db::keys(&state.pool, &user.user_id).await?;
     if !keys.is_empty() {
@@ -225,14 +231,14 @@ pub(super) async fn enroll(
         return Err(ApiError::unprocessable("password required to add a passkey").into());
     }
     let reauth = if let Some(assertion) = body.assertion {
-        let verified = verify_login(&state, ip, assertion, scope(&headers, "")?).await?;
+        let verified = verify_login(&state, (ip, &who), assertion, scope(&headers, "")?).await?;
         if verified.id != user.user_id {
             return Err(ApiError::unauthorized().into());
         }
         "assertion"
     } else if let Some(current) = body.current_password {
         let stored = gesso_db::passwords::hash_for(&state.pool, &user.user_id).await?;
-        if !super::password::confirm(&state, &user.user_id, ip, current, stored).await? {
+        if !super::password::confirm(&state, &user.user_id, &who, current, stored).await? {
             return Err(ApiError::unauthorized().into());
         }
         "password"
@@ -245,7 +251,7 @@ pub(super) async fn enroll(
         "reauth": reauth,
         "label": label,
     });
-    let challenge = issue_challenge(&state, ip, "login", &payload).await?;
+    let challenge = issue_challenge(&state, &who, "login", &payload).await?;
     let mut opts = creation_options(&state, &challenge, &user.user_id, &user.name);
     opts["user"]["displayName"] = json!(db::display_name(&state.pool, &user.user_id).await?);
     opts["excludeCredentials"] = json!([]);
@@ -301,7 +307,9 @@ pub(super) async fn change(
     Wire(body): Wire<Change>,
 ) -> Res<Json<Value>> {
     let proof = body.assertion.id.clone();
-    let verified = verify_login(&state, ip, body.assertion, scope(&headers, &body.id)?).await?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    let from = (ip, &who);
+    let verified = verify_login(&state, from, body.assertion, scope(&headers, &body.id)?).await?;
     if verified.id != user.user_id {
         return Err(ApiError::unauthorized().into());
     }
@@ -329,7 +337,7 @@ pub(super) async fn change(
     // Reuse the login challenge store with a distinct payload. An assertion
     // cannot consume enrollment as a login (and vice versa).
     let payload = json!({"enroll":b64url(&current(&headers)?),"proof":proof,"label":label});
-    let challenge = issue_challenge(&state, ip, "login", &payload).await?;
+    let challenge = issue_challenge(&state, &who, "login", &payload).await?;
     let mut opts = creation_options(&state, &challenge, &user.user_id, &user.name);
     opts["user"]["displayName"] = json!(db::display_name(&state.pool, &user.user_id).await?);
     opts["excludeCredentials"] = json!(keys
@@ -346,8 +354,8 @@ pub(super) async fn finish(
     headers: HeaderMap,
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Json<Value>> {
-    check_ip(&state, ip)?;
-    let (reg, payload) = finish_registration(&state, ip, "login", &body).await?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    let (reg, payload) = finish_registration(&state, (ip, &who), "login", &body).await?;
     let token = current(&headers)?;
     if payload["enroll"] != b64url(&token) {
         return Err(ApiError::unauthorized().into());
