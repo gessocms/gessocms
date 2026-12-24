@@ -297,3 +297,43 @@ export function moveBlocks(browser: Browser, bin: string, shots = '') {
     return steps;
   });
 }
+
+/** From New page to the first words, and on the page only what was written. */
+export function startPage(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor, visitor } = site;
+    const steps: Record<string, unknown> = {};
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const make = async (title: string) => {
+      await editor.getByLabel('Page title').fill(title);
+      await button(editor, 'Create').click();
+      await canvasOf(editor).locator('#page [contenteditable]:focus').waitFor();
+    };
+    // From the first screen, and from the menu of a page that is open.
+    await editor.goto(`${base}/editor/?tab=Pages`);
+    await button(editor, 'New page').click();
+    await make('Opening hours');
+    if (shots) await editor.waitForTimeout(300), await editor.screenshot({ path: `${shots}/new-page.png` });
+    await editor.keyboard.type('Every day from nine to six.');
+    await editor.waitForTimeout(200);
+    const id = new URL(editor.url()).searchParams.get('page')!;
+    steps.address = new URL(editor.url()).search === `?page=${id}`;
+    await saved(editor);
+    steps.written = all(await treeOf(editor)).map(wordsOf).filter(Boolean);
+    await editor.keyboard.press('Escape');
+    await button(editor, 'Menu').click();
+    await button(editor, 'New page').click();
+    await make('Prices');
+    const empty = new URL(editor.url()).searchParams.get('page')!;
+    steps.other = empty !== id;
+    await editor.keyboard.press('Escape');
+    for (const page of [id, empty]) await call(editor, 'POST', `/api/editor/pages/${page}/publish`);
+    // A text without words is not on the page.
+    steps.visitors = [];
+    for (const slug of ['opening-hours', 'prices']) {
+      await visitor.goto(`${base}/${slug}/`);
+      (steps.visitors as unknown[]).push([(await visitor.locator('body').innerText()).includes('nine to six'), await visitor.locator('.gesso-rich').count()]);
+    }
+    return steps;
+  });
+}

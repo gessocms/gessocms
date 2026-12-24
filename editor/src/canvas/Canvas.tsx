@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
-import type { GessoHost, Node } from '../state';
+import type { GessoHost, Node, Page } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import type { Anchor } from '../panels/design/anchor';
 import type { Port } from '../layers/act';
+import { emptyText } from '../layers/empty';
 import { openFrame } from './document';
 import type { Act } from './stage';
 import { loadParts, partIds, withParts } from '../parts/parts';
@@ -292,6 +293,7 @@ export function Canvas() {
         lastBound = bound;
         lastParts = parts;
         post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), bound, plug, heard, echo, picks });
+        if (page) startWriting(page);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
@@ -337,6 +339,15 @@ export function Canvas() {
     host().act = act;
     host().write = port.write;
 
+    /** A page that was made a moment ago opens ready to write. */
+    const startWriting = (page: Page) => {
+      const url = new URL(location.href);
+      if (!url.searchParams.has('write') || url.searchParams.get('page') !== page.id) return;
+      url.searchParams.delete('write');
+      history.replaceState(history.state, '', url);
+      const words = canEdit() && emptyText(page.root);
+      if (words) port.write(words);
+    };
     const mode = () => post({ type: 'gesso:mode', direct: !building() });
     addEventListener('hashchange', mode);
     const onMsg = (e: MessageEvent) => {

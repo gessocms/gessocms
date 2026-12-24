@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { moveBlocks, oneMore, placePictures } from '../support/hands.ts';
+import { moveBlocks, oneMore, placePictures, startPage } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -55,5 +55,14 @@ test('blocks move, copy and go with the pointer and with the keyboard', { timeou
     removed: 2,
     back: 3,
     writer: ['Drag to move', 'Move down', 'Add something below'],
+  });
+});
+
+test('a new page opens with the cursor in an empty text, which visitors do not get', { timeout: 120_000 }, async ({ app }) => {
+  expect(await startPage(await browserOf(app), BIN)).toEqual({
+    address: true,
+    written: ['Opening hours', 'Every day from nine to six.'],
+    other: true,
+    visitors: [[true, 1], [false, 0]],
   });
 });

@@ -15,6 +15,7 @@ import { loadZone } from '../publish/siteZone';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
 import { tell } from '../publish/went';
+import { emptyText } from '../layers/empty';
 import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
@@ -515,13 +516,14 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           cookie: document.cookie,
           post: fetch,
           nodeOk: h.isNode,
-          load: (next) => {
+          load: async (next) => {
             done();
-            if (dashboard) {
-              location.assign('?page=' + encodeURIComponent(next.id));
-              return;
-            }
-            return showPage(next, 'push');
+            // It opens with the cursor where somebody writes next.
+            const words = emptyText(next.root);
+            if (dashboard) return location.assign('?page=' + encodeURIComponent(next.id) + (words ? '&write=1' : ''));
+            await showPage(next, 'push');
+            // The dialog gives the focus back when it closes, which is before this.
+            if (words) setTimeout(() => h.write?.(words));
           },
         },
       );
