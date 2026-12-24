@@ -380,6 +380,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_connection_in_use_is_waited_for_and_limited() {
+        let tmp = TempDir::new("limit-busy");
+        let pool = open(&Database::File(tmp.0.join("gesso.db")), true)
+            .await
+            .unwrap();
+        let mut busy = pool.acquire().await.unwrap();
+        sqlx::query("CREATE TEMP TABLE this_one (a)")
+            .execute(&mut *busy)
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            drop(busy);
+        });
+        limit(&pool, 1024 * 1024).await.unwrap();
+        while pool.num_idle() < pool.size() as usize {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        let (mut held, mut found) = (Vec::new(), false);
+        for _ in 0..pool.size() {
+            let mut conn = pool.acquire().await.unwrap();
+            let (pages, this): (i64, bool) = sqlx::query_as(
+                "SELECT max_page_count, EXISTS (SELECT 1 FROM temp.sqlite_schema) FROM pragma_max_page_count",
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            assert_eq!(pages, 256);
+            found |= this;
+            held.push(conn);
+        }
+        assert!(found, "the busy one is among them");
+    }
+
+    #[tokio::test]
     async fn schema_tells_new_current_old_and_newer_apart() {
         let tmp = TempDir::new("schema");
         let db = Database::File(tmp.0.join("gesso.db"));
