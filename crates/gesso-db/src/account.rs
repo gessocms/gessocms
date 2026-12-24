@@ -84,6 +84,7 @@ pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Res
 
 /// Recheck the verified credential when issuing a session, so a concurrent
 /// removal cannot race verification and mint a new session for a removed key.
+/// The same for whether this account may still sign in without the provider.
 pub async fn issue(
     pool: &SqlitePool,
     user: &str,
@@ -95,7 +96,9 @@ pub async fn issue(
 ) -> Result<bool, DbError> {
     Ok(sqlx::query!(
         "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
-        SELECT ?,user_id,?,?,?,1 FROM passkeys WHERE user_id=? AND credential_id=?",
+        SELECT ?,user_id,?,?,?,1 FROM passkeys k WHERE user_id=? AND credential_id=?
+        AND (NOT EXISTS (SELECT 1 FROM sso WHERE required=1)
+            OR EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id=k.user_id))",
         token,
         now,
         expires,

@@ -185,6 +185,7 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("password_resets", "DELETE FROM password_resets"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
+        ("sso_attempts", "DELETE FROM sso_attempts"),
     ] {
         let known: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")

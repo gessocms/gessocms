@@ -175,6 +175,7 @@ pub(super) async fn login(
     let Some((id, hash)) = record.filter(|_| verified) else {
         return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
     };
+    sso::may_sign_in_here(&state, &id).await?;
     let two_factor = gesso_db::two_factor::get(&state.pool, &id)
         .await?
         .is_some_and(|e| e.enabled_at.is_some());
@@ -259,6 +260,35 @@ pub(super) async fn begin(
     assertion_options(&state, ip, scope(&headers)?).await
 }
 
+/// Whoever is signed in proves again that it is them, with a passkey or the
+/// current password.
+pub(super) async fn prove(
+    state: &AppState,
+    user_id: &str,
+    ip: IpAddr,
+    headers: &axum::http::HeaderMap,
+    assertion: Option<LoginBody>,
+    current_password: Option<String>,
+) -> Res<users::User> {
+    let verified = if let Some(assertion) = assertion {
+        verify_login(state, ip, assertion, scope(headers)?).await?
+    } else if let Some(current) = current_password {
+        let stored = passwords::hash_for(&state.pool, user_id).await?;
+        if !confirm(state, user_id, ip, current, stored).await? {
+            return Err(ApiError::unauthorized().into());
+        }
+        users::get(&state.pool, user_id)
+            .await?
+            .ok_or_else(ApiError::unauthorized)?
+    } else {
+        return Err(ApiError::unauthorized().into());
+    };
+    if verified.id != user_id {
+        return Err(ApiError::unauthorized().into());
+    }
+    Ok(verified)
+}
+
 pub(super) async fn configure(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -266,22 +296,8 @@ pub(super) async fn configure(
     headers: axum::http::HeaderMap,
     Wire(body): Wire<Settings>,
 ) -> Res<Response> {
-    let verified = if let Some(assertion) = body.assertion {
-        verify_login(&state, ip, assertion, scope(&headers)?).await?
-    } else if let Some(current) = body.current_password {
-        let stored = passwords::hash_for(&state.pool, &user.user_id).await?;
-        if !confirm(&state, &user.user_id, ip, current, stored).await? {
-            return Err(ApiError::unauthorized().into());
-        }
-        users::get(&state.pool, &user.user_id)
-            .await?
-            .ok_or_else(ApiError::unauthorized)?
-    } else {
-        return Err(ApiError::unauthorized().into());
-    };
-    if verified.id != user.user_id {
-        return Err(ApiError::unauthorized().into());
-    }
+    let proof = (body.assertion, body.current_password);
+    let verified = prove(&state, &user.user_id, ip, &headers, proof.0, proof.1).await?;
     if body.disable {
         let keys = gesso_db::account::passkey_count(&state.pool, &verified.id).await?;
         if keys == 0 {
@@ -347,6 +363,10 @@ pub(super) async fn recover(
     Wire(body): Wire<Reset>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
+    // Before the link is used up: a password would open nothing.
+    if gesso_db::sso::is_no_use(&state.pool, &session::hash_token(&body.key), now()).await? {
+        return Err(ApiError::sso_required().into());
+    }
     let attempt = state
         .auth
         .account_lock
@@ -588,6 +608,7 @@ pub(super) async fn invite_accept(
     Wire(body): Wire<InviteAccept>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
+    sso::may_join_here(&state).await?;
     let name = valid_name(&body.name)?;
     let email = valid_email(&body.email)?;
     let hash = session::hash_token(&body.token);

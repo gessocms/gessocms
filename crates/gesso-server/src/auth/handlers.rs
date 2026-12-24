@@ -6,6 +6,7 @@
 mod devices;
 mod password;
 mod session_rules;
+mod sso;
 mod two_factor;
 
 use super::arrival::{self, Cookies, Method};
@@ -17,6 +18,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::to_bytes;
 use axum::extract::{DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::header::{self, HeaderValue};
+use axum::http::StatusCode;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -49,7 +51,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/login/finish", post(login_finish))
         .route("/invite/accept", post(password::invite_accept))
         .route("/invite/begin", post(invite_begin))
-        .route("/invite/finish", post(invite_finish));
+        .route("/invite/finish", post(invite_finish))
+        .route("/sso/begin", post(sso::begin))
+        .route("/sso/callback", get(sso::callback));
     let signed_in = Router::new()
         .route("/account", get(devices::list).post(devices::profile))
         .route("/devices/revoke", post(devices::revoke))
@@ -63,6 +67,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/password", get(password::status).post(password::configure))
         .route("/two-factor/disable", post(two_factor::disable))
         .route("/two-factor/codes", post(two_factor::codes))
+        .route("/sso/mine", get(sso::mine))
+        .route("/sso/connect", post(sso::connect))
+        .route("/sso/disconnect", post(sso::disconnect))
         .route("/me", get(me))
         .route("/logout/others", post(logout_others))
         .route(
@@ -90,6 +97,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/users/{id}", patch(set_role).delete(remove_user))
         .route("/users/{id}/reset", post(password::issue_reset))
         .route("/users/{id}/logout", post(session_rules::end_for_member))
+        .route(
+            "/sso",
+            get(sso::settings).put(sso::save).delete(sso::remove),
+        )
+        .route("/sso/required", axum::routing::put(sso::require))
         .route(
             "/sessions/policy",
             get(session_rules::limits).put(session_rules::set_limits),
@@ -256,6 +268,11 @@ fn user_json(u: &users::User) -> Value {
 
 /// Display name plus unique email used for password sign-in.
 const EMAIL_FIELD_MAX: usize = 254;
+
+/// The address as accounts store it, or nothing when it is none.
+pub(super) fn clean_email(raw: &str) -> Option<String> {
+    valid_email(raw).ok()
+}
 
 fn valid_email(raw: &str) -> Res<String> {
     let email = raw.trim().to_ascii_lowercase();
@@ -451,6 +468,9 @@ async fn status(
     // The shape of the ring beside the form. Not the name: a site can be unpublished.
     if let Some(name) = gesso_db::sites::first_name(&state.pool).await? {
         body["ring"] = gesso_core::ring::code(&name).into();
+    }
+    if let Some(offer) = sso::offer(&state).await? {
+        body["sso"] = offer;
     }
     match user {
         // Signed in only as far as setting up the second step.
@@ -770,6 +790,7 @@ async fn login_finish(
 ) -> Res<Response> {
     let cred_id = body.id.clone();
     let user = verify_login(&state, ip, body, json!({})).await?;
+    sso::may_sign_in_here(&state, &user.id).await?;
     let cookies = start_session(&state, &user.id, &cred_id, ip, &headers).await?;
     audit_event(&state, "login", Some(&user.id), ip, None).await;
     Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
@@ -925,6 +946,7 @@ async fn invite_begin(
     Wire(body): Wire<InviteBeginBody>,
 ) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
+    sso::may_join_here(&state).await?;
     let name = valid_name(&body.name)?;
     let hash = session::hash_token(&body.token);
     if !users::invite_is_valid(&state.pool, &hash, now()).await? {
@@ -949,6 +971,7 @@ async fn invite_finish(
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
+    sso::may_join_here(&state).await?;
     let (reg, payload) = finish_registration(&state, ip, "invite", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;
@@ -973,6 +996,7 @@ async fn invite_finish(
 async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
     let methods = gesso_db::two_factor::methods(&state.pool).await?;
+    let connected = gesso_db::sso::connected(&state.pool).await?;
     let list = all
         .iter()
         .map(|user| {
@@ -982,6 +1006,7 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
                 out["twoFactor"] = json!(m.two_factor);
                 out["passkeys"] = json!(m.passkeys);
             }
+            out["sso"] = json!(connected.contains(&user.id));
             out
         })
         .collect::<Vec<_>>();

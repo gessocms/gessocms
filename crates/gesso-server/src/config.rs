@@ -191,6 +191,11 @@ pub struct Config {
     #[arg(long, env = "GESSO_ALLOW_LOCAL_AI")]
     pub allow_local_ai: bool,
 
+    /// Allow an identity provider on loopback or a private network, such as a
+    /// Keycloak next to Gesso. Plain http only on loopback.
+    #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
+    pub allow_local_sso: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -497,6 +502,7 @@ pub(crate) fn test_config() -> Config {
         setup_token: None,
         ai_test_base_url: None,
         allow_local_ai: false,
+        allow_local_sso: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
     }

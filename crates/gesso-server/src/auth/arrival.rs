@@ -20,6 +20,7 @@ const BROWSER: &str = "__Host-gesso_browser";
 pub(super) enum Method {
     Password,
     Passkey,
+    Sso,
 }
 
 impl Method {
@@ -27,6 +28,7 @@ impl Method {
         match self {
             Self::Password => "password",
             Self::Passkey => "passkey",
+            Self::Sso => "sso",
         }
     }
 }

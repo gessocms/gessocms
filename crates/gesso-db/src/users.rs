@@ -4,7 +4,7 @@
 //! last-owner rule) runs inside a `BEGIN IMMEDIATE` transaction, so SQLite's
 //! single writer serializes it.
 
-use crate::{audit, begin_immediate, DbError};
+use crate::{audit, begin_immediate, sso, DbError};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -382,7 +382,10 @@ async fn owner_count(tx: &mut crate::Tx) -> Result<i64, DbError> {
 
 /// Drop a user's pending invites. Called when they stop being an owner, so a
 /// demoted or removed owner cannot come back through an invite they minted.
-async fn revoke_pending_invites(tx: &mut crate::Tx, user_id: &str) -> Result<(), DbError> {
+pub(crate) async fn revoke_pending_invites(
+    tx: &mut crate::Tx,
+    user_id: &str,
+) -> Result<(), DbError> {
     sqlx::query!(
         "DELETE FROM invites WHERE created_by = ? AND used_at IS NULL",
         user_id
@@ -408,13 +411,16 @@ pub async fn set_role(
     if current == Role::Owner && role != Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
     }
+    let ways = sso::ways_in(&mut tx).await?;
     if current == Role::Owner && role != Role::Owner {
         revoke_pending_invites(&mut tx, id).await?;
+        sso::end_exemption(&mut tx, id).await?;
     }
     let role_s = role_str(role);
     sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
         .execute(&mut *tx)
         .await?;
+    sso::keep_a_way_in(&mut tx, ways).await?;
     let detail = audit::changes(&[("role", role_str(current), role_s)]);
     audit::record(
         &mut *tx,
@@ -439,12 +445,14 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
     if role_from_db(&current.role)? == Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
     }
+    let ways = sso::ways_in(&mut tx).await?;
     revoke_pending_invites(&mut tx, id).await?;
     // Before the delete, so the row keeps the name.
     audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;
+    sso::keep_a_way_in(&mut tx, ways).await?;
     tx.commit().await?;
     Ok(())
 }

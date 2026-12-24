@@ -58,7 +58,8 @@ pub struct NewSession<'a> {
 /// Recheck the hash in the same statement that issues the session. A reset
 /// racing a successful verification must never leave an old password usable.
 /// The same goes for two-step sign-in: if it is on, a session without the
-/// second step is refused here, whatever the caller checked before.
+/// second step is refused here, whatever the caller checked before. And for
+/// an account that may only come in through the identity provider.
 pub async fn issue(
     pool: &SqlitePool,
     id: &str,
@@ -69,7 +70,9 @@ pub async fn issue(
         "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
         SELECT ?,user_id,?,?,?,? FROM passwords p WHERE user_id=? AND password_hash=?
         AND (? OR NOT EXISTS (SELECT 1 FROM two_factor t
-            WHERE t.user_id=p.user_id AND t.enabled_at IS NOT NULL))",
+            WHERE t.user_id=p.user_id AND t.enabled_at IS NOT NULL))
+        AND (NOT EXISTS (SELECT 1 FROM sso WHERE required=1)
+            OR EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id=p.user_id))",
         session.token,
         session.now,
         session.expires,
@@ -85,7 +88,7 @@ pub async fn issue(
 }
 
 /// Set or remove a password after a fresh passkey assertion or the current
-/// password. Only the requesting session stays, and a reset link made before
+/// password. It is only removed while there is a passkey. Only the requesting session stays, and a reset link made before
 /// stops working: whoever holds one must not be able to undo this.
 pub async fn configure(
     pool: &SqlitePool,
@@ -106,6 +109,15 @@ pub async fn configure(
     .is_none()
     {
         return Ok(false);
+    }
+    if credentials.is_none() {
+        let keys = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM passkeys WHERE user_id=?"#,
+            id
+        );
+        if keys.fetch_one(&mut *tx).await? == 0 {
+            return Ok(false);
+        }
     }
     sqlx::query!("DELETE FROM passwords WHERE user_id=?", id)
         .execute(&mut *tx)

@@ -44,6 +44,8 @@ pub async fn run_cli(
 
     let token = session::new_token()?;
     let now = gesso_db::now_ms();
+    // Whatever is required: the new password has to open something.
+    gesso_db::sso::exempt(&pool, &user.id).await?;
     gesso_db::passwords::create_reset(
         &pool,
         &user.id,

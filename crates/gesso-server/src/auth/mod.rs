@@ -6,6 +6,7 @@
 //! - `arrival`: the cookies of a new session, and the notice of a new browser.
 //! - `guard`: 401/403 middleware.
 //! - `setup`: who may create the first owner.
+//! - `oidc`: sign-in with an identity provider.
 //! - `reset`: `gesso reset-owner`.
 //! - `totp`: authenticator app and recovery codes.
 //! - `handlers`: the `/api/auth/*` routes.
@@ -14,6 +15,7 @@ mod arrival;
 mod guard;
 mod handlers;
 mod lockout;
+mod oidc;
 mod reset;
 mod session;
 mod setup;
