@@ -273,6 +273,67 @@ async fn removed_twice_and_let_in_once() {
     assert_eq!(s.sign_in(staff("mia")).await.1, IN);
 }
 
+fn names(list: &[Value]) -> Vec<&str> {
+    let mut names: Vec<_> = list.iter().map(|r| r["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    names
+}
+
+/// One address, two people: `desk@` goes from one to the next.
+#[tokio::test]
+async fn letting_one_in_lets_nobody_else_in() {
+    let mut s = scene(open()).await;
+    let password = s.password.clone();
+    let mut ivo = staff("ivo");
+    ivo["email"] = json!("desk@example.test");
+    assert_eq!(s.sign_in(unchecked(ivo.clone())).await.1, IN);
+    let id = s.id_of("ivo").await;
+    s.remove(&id).await;
+    let (_, id) = member(&s.env, &mut s.owner, "editor", "Desk", &password).await;
+    s.remove(&id).await;
+    let list = s.removed().await;
+    assert_eq!(names(&list), ["Desk", "ivo"]);
+    let of = |name: &str| list.iter().find(|r| r["name"] == name).unwrap().clone();
+    let tie = |name: &str| json!([{ "name": name, "how": "removed" }]);
+    assert_eq!(of("Desk")["ties"], tie("ivo"));
+    assert_eq!(of("ivo")["ties"], tie("Desk"));
+
+    s.let_in(&of("Desk")["id"]).await;
+    let list = s.removed().await;
+    assert_eq!(names(&list), ["ivo"]);
+    assert_eq!(list[0]["ties"], json!([]));
+    ivo["email"] = json!("elsewhere@example.test");
+    assert_eq!(s.sign_in(ivo.clone()).await.1, OUT, "nobody let him in");
+    // The address says nothing about which of the two it is.
+    let mut desk = staff("new");
+    desk["email"] = json!("desk@example.test");
+    assert_eq!(s.sign_in(desk).await.1, OUT);
+}
+
+/// The same with an invitation: it is for one person.
+#[tokio::test]
+async fn an_invitation_lets_one_person_in() {
+    let mut s = scene(open()).await;
+    let shared = |sub: &str| {
+        let mut who = unchecked(staff(sub));
+        who["email"] = json!("shared@example.test");
+        who
+    };
+    for sub in ["ira", "jo"] {
+        assert_eq!(s.sign_in(shared(sub)).await.1, IN);
+    }
+    for sub in ["ira", "jo"] {
+        let id = s.id_of(sub).await;
+        s.remove(&id).await;
+    }
+    assert_eq!(names(&s.removed().await), ["ira", "jo"]);
+    let mut b = s.browser();
+    let begun = json!({ "invite": s.invite().await });
+    assert_eq!(s.round(&mut b, begun, shared("jo")).await, IN);
+    assert_eq!(names(&s.removed().await), ["ira"]);
+    assert_eq!(s.sign_in(staff("ira")).await.1, OUT);
+}
+
 #[tokio::test]
 async fn what_belongs_to_another_account_keeps_nobody_out() {
     let mut s = scene(open()).await;

@@ -52,7 +52,7 @@ describe('team access', () => {
     label: 'Corp', issuer: 'https://id.example.test', clientId: 'c', hasSecret: true, rules,
     proven: true, required: false, connected: 3, byGroup: 2,
   };
-  const removed = [{ id: 'r', name: 'Mia', email: 'mia@example.test', at: 1 }];
+  const removed = [{ id: 'r', name: 'Mia', email: 'mia@example.test', at: 1, ties: [{ name: 'Ivo', how: 'removed' }] }];
   async function rulesPage(provided: object | null) {
     const setup = { provider: provided, owners: [], removed, redirectUri: 'https://cms.example/x' };
     vi.stubGlobal('fetch', async (path: string) =>
@@ -69,7 +69,9 @@ describe('team access', () => {
   it('lists whom an owner removed, also without a provider', async () => {
     const host = await rulesPage(null);
     expect(host.textContent).toContain('mia@example.test');
-    expect(button(host, 'Let Mia in again')).toBeTruthy();
+    expect(host.textContent).toContain('at the provider with Ivo');
+    await act(() => button(host, 'Let Mia in again').click());
+    await vi.waitFor(() => expect(host.textContent).toContain('stays out until Ivo may come back too'));
     act(() => render(null, host));
     host.remove();
   });

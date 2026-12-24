@@ -629,6 +629,13 @@ pub(super) async fn settings(State(state): State<AppState>) -> Res<Json<Value>> 
     Ok(Json(settings_json(&state).await?))
 }
 
+fn tie_json(tie: &db::Tie) -> Value {
+    let how = match tie.how {
+        db::How::Removed => "removed",
+    };
+    json!({ "name": tie.name, "how": how })
+}
+
 async fn settings_json(state: &AppState) -> Res<Value> {
     let owners: Vec<Value> = db::owners(&state.pool)
         .await?
@@ -640,10 +647,16 @@ async fn settings_json(state: &AppState) -> Res<Value> {
             })
         })
         .collect();
+    let ties = db::ties(&state.pool).await?;
     let removed: Vec<Value> = db::removed(&state.pool)
         .await?
         .iter()
-        .map(|r| json!({ "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at }))
+        .map(|r| {
+            let ties: Vec<Value> = ties.iter().filter(|t| t.of == r.id).map(tie_json).collect();
+            json!({
+                "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at, "ties": ties,
+            })
+        })
         .collect();
     let connected = db::connected(&state.pool).await?;
     let provider = match db::get(&state.pool).await? {

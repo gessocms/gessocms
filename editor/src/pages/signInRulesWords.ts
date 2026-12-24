@@ -65,6 +65,11 @@ export const SETUP = {
   letIn: 'Let in again',
   letInName: (name: string) => `Let ${name} in again`,
   letInDone: (name: string) => `${name} is no longer kept out.`,
+  letInBut: (name: string, others: string) => `${name} is off the list, but shared an address or ID at the provider with ${others}. Whoever comes with that stays out until ${others} may come back too.`,
+  /** Somebody else has what this person is recognized by. */
+  tie: {
+    removed: (name: string) => `Shared an address or ID at the provider with ${name}. Whoever comes with that stays out while one of them is on this list.`,
+  },
   group: 'Group',
   role: 'Role',
   addGroup: 'Add a group',

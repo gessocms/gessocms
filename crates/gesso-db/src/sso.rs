@@ -326,12 +326,16 @@ pub(crate) async fn keep_out(
                  AND ((i.issuer = sso_traces.issuer AND i.subject = value)
                      OR (sso_traces.issuer = '' AND i.email = value)))
              OR (issuer = '' AND EXISTS (SELECT 1 FROM users u WHERE u.id <> ?1 AND u.email = value)))",
-        // Removed before, under another account: from now on one entry.
+        // Removed before, under another account: from now on one entry. An ID or
+        // address alone does not say that, two people can have had it.
         "UPDATE OR IGNORE sso_traces SET removed_id = ?2 WHERE removed_id IN (
              SELECT old.removed_id FROM sso_traces old JOIN sso_traces new
                  ON new.issuer = old.issuer AND new.value = old.value
-             WHERE new.removed_id = ?2 AND old.removed_id <> ?2)",
-        "DELETE FROM removed_people WHERE id <> ?2 AND EXISTS (
+             JOIN removed_people was ON was.id = old.removed_id
+             JOIN removed_people now ON now.id = new.removed_id AND now.name = was.name
+             WHERE now.id = ?2 AND was.id <> ?2)",
+        "DELETE FROM removed_people WHERE id <> ?2
+         AND name = (SELECT name FROM removed_people WHERE id = ?2) AND EXISTS (
              SELECT 1 FROM sso_traces old JOIN sso_traces new
                  ON new.issuer = old.issuer AND new.value = old.value
              WHERE new.removed_id = ?2 AND old.removed_id = removed_people.id)",
@@ -408,6 +412,38 @@ pub struct Removed {
     pub name: String,
     pub email: Option<String>,
     pub removed_at: i64,
+}
+
+/// Somebody else with an ID or address of this person, see [`Tie`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "lowercase")]
+pub enum How {
+    /// Another removed person. Whoever comes with it stays out as long as one
+    /// of the two is on the list.
+    Removed,
+}
+
+/// Two people whom the same ID or address stands for. Nobody can tell from
+/// outside which of them comes with it, so an owner has to know.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Tie {
+    /// The removed person this is about.
+    pub of: String,
+    pub name: String,
+    pub how: How,
+}
+
+/// What ties the removed people to others.
+pub async fn ties(pool: &SqlitePool) -> Result<Vec<Tie>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT DISTINCT a.removed_id AS of, r.name, 'removed' AS how
+         FROM sso_traces a JOIN sso_traces b ON b.issuer = a.issuer AND b.value = a.value
+             AND b.removed_id <> a.removed_id
+         JOIN removed_people r ON r.id = b.removed_id
+         ORDER BY 1, 3, 2",
+    )
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Whom an owner removed and has not let in again.
@@ -1023,12 +1059,7 @@ impl Entry<'_> {
                 .await?;
                 match role.as_deref().and_then(Role::parse) {
                     Some(role) => {
-                        for id in self.removed_as().await? {
-                            sqlx::query("DELETE FROM removed_people WHERE id = ?")
-                                .bind(id)
-                                .execute(&mut *self.tx)
-                                .await?;
-                        }
+                        self.is_back().await?;
                         self.create(role, "invite_redeemed").await.map(Ok)
                     }
                     None => Ok(Err(Refusal::Invite)),
@@ -1083,6 +1114,28 @@ impl Entry<'_> {
             found.extend(ids);
         }
         Ok(found)
+    }
+
+    /// An owner invited this person, so they leave the list of those who were
+    /// removed. Who only shares an ID or address with them stays on it: in
+    /// doubt nobody else is let in.
+    async fn is_back(&mut self) -> Result<(), DbError> {
+        for id in self.removed_as().await? {
+            sqlx::query(
+                "DELETE FROM removed_people WHERE id = ?1 AND (name = ?2 OR (
+                     EXISTS (SELECT 1 FROM sso_traces
+                         WHERE removed_id = ?1 AND issuer = ?3 AND value = ?4)
+                     AND NOT EXISTS (SELECT 1 FROM sso_traces
+                         WHERE removed_id = ?1 AND issuer = ?3 AND value <> ?4)))",
+            )
+            .bind(id)
+            .bind(self.person.name)
+            .bind(self.person.issuer)
+            .bind(self.person.subject)
+            .execute(&mut *self.tx)
+            .await?;
+        }
+        Ok(())
     }
 
     /// The account with this address, its role, and whether nobody is

@@ -27,7 +27,8 @@ interface Provider {
   proven: boolean; required: boolean; connected: number; byGroup: number;
 }
 interface Owner { id: string; name: string; local: boolean; exempt: boolean; connected: boolean }
-interface Removed { id: string; name: string; email: string | null; at: number }
+interface Tie { name: string; how: keyof typeof SETUP.tie }
+interface Removed { id: string; name: string; email: string | null; at: number; ties: Tie[] }
 interface Setup { provider: Provider | null; owners: Owner[]; removed: Removed[]; redirectUri: string }
 
 const isSetup = (v: unknown): v is Setup =>
@@ -38,6 +39,11 @@ async function setup(method: 'GET' | 'PUT' | 'DELETE', path = '/sso', body?: obj
   if (!isSetup(data)) throw new Refused(SSO.failed, 0, '');
   return data;
 }
+
+const letIn = (r: Removed) => {
+  const others = r.ties.filter((t) => t.how === 'removed').map((t) => t.name);
+  return others.length ? SETUP.letInBut(r.name, others.join(', ')) : SETUP.letInDone(r.name);
+};
 
 /** The choices, with the stored value among them whatever it is. */
 export const choices = (usual: number[], now: number, most = Infinity) =>
@@ -301,9 +307,10 @@ function IdentityProvider({ me }: { me: string }) {
       <h3>{SETUP.keptOut}</h3>
       <p>{SETUP.keptOutHint}</p>
       {state.removed.map((r) => <div class="member" key={r.id}>
-        <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small></span>
+        <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small>
+          {r.ties.map((t) => <small key={t.how + t.name}>{SETUP.tie[t.how](t.name)}</small>)}</span>
         <Button disabled={busy} aria-label={SETUP.letInName(r.name)}
-          onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), SETUP.letInDone(r.name))}>{SETUP.letIn}</Button>
+          onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), letIn(r))}>{SETUP.letIn}</Button>
       </div>)}
     </div>}
     {removing && p && <Dialog title={SETUP.remove} onDismiss={() => setRemoving(false)}>
