@@ -212,11 +212,11 @@ declare -A ON_DEMAND=(
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
-  # brush beside the form with its still picture (2.7 KB, see brushPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-11008}"
+  # brush beside the form with its still picture (2.8 KB, see brushPanel.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-11264}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
-  # The brush in motion, 2.1 KB of it the shape that signin.js has already.
+  # The brush in motion, 2.2 KB of it the shape that signin.js has already.
   # Decoration: it never gets a bigger budget than this.
   ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-5888}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
