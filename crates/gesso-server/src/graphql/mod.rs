@@ -15,12 +15,13 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-use crate::api_rest::{cached_json, resolve_site, PublicState};
+use crate::api_rest::{cached_json, resolve_site, PublicState, Turn};
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use axum::Extension;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -105,7 +106,12 @@ fn gql_error(status: StatusCode, message: &str) -> Response {
 }
 
 /// `GET /graphql?query=...`
-pub async fn http_get(State(state): State<PublicState>, headers: HeaderMap, uri: Uri) -> Response {
+pub(crate) async fn http_get(
+    State(state): State<PublicState>,
+    Extension(turn): Extension<Turn>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
     if uri.query().is_some_and(|q| q.len() > MAX_BODY_BYTES) {
         return gql_error(StatusCode::PAYLOAD_TOO_LARGE, "request too large");
     }
@@ -136,6 +142,7 @@ pub async fn http_get(State(state): State<PublicState>, headers: HeaderMap, uri:
     };
     execute(
         &state,
+        turn,
         &headers,
         GqlBody {
             query,
@@ -149,7 +156,11 @@ pub async fn http_get(State(state): State<PublicState>, headers: HeaderMap, uri:
 }
 
 /// `POST /graphql` with `Content-Type: application/json`.
-pub async fn http_post(State(state): State<PublicState>, req: Request) -> Response {
+pub(crate) async fn http_post(
+    State(state): State<PublicState>,
+    Extension(turn): Extension<Turn>,
+    req: Request,
+) -> Response {
     let json_type = req
         .headers()
         .get(header::CONTENT_TYPE)
@@ -180,10 +191,16 @@ pub async fn http_post(State(state): State<PublicState>, req: Request) -> Respon
         Ok(b) => b,
         Err(_) => return gql_error(StatusCode::BAD_REQUEST, "invalid GraphQL request"),
     };
-    execute(&state, &parts.headers, body, false).await
+    execute(&state, turn, &parts.headers, body, false).await
 }
 
-async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: bool) -> Response {
+async fn execute(
+    state: &PublicState,
+    turn: Turn,
+    headers: &HeaderMap,
+    body: GqlBody,
+    get: bool,
+) -> Response {
     if body.query.len() > MAX_QUERY_BYTES {
         return gql_error(StatusCode::PAYLOAD_TOO_LARGE, "query too large");
     }
@@ -211,6 +228,7 @@ async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: b
             base: state.base(&site),
             site_id: site.id,
             db: tokio::sync::Mutex::new(()),
+            turn,
             read: 0.into(),
         });
     if let Some(name) = body.operation_name {

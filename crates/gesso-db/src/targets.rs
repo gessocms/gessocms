@@ -21,15 +21,22 @@ macro_rules! item_title {
 }
 pub(crate) use item_title;
 
-/// SQL for every page and item with the site it belongs to and what it is
-/// called, for `WITH targets AS (…)`.
-pub const TARGETS: &str = concat!(
-    "SELECT 'page' AS kind, id, site_id, collection_id, title, updated_at, deleted_at FROM pages
-     UNION ALL
-     SELECT 'item', i.id, c.site_id, i.collection_id, ",
-    item_title!(),
-    ", i.updated_at, i.deleted_at FROM items i JOIN collections c ON c.id = i.collection_id"
-);
+/// SQL for the pages and items whose ids the query `of` selects, with the site
+/// they belong to and what they are called, for `WITH targets AS (…)`. It looks
+/// up each of these ids, so it costs by them and not by the size of the site:
+/// the plus signs keep SQLite from going through a whole site for a condition
+/// on these columns.
+pub fn targets(of: &str) -> String {
+    format!(
+        "SELECT 'page' AS kind, id, +site_id AS site_id, +collection_id AS collection_id, title,
+                updated_at, +deleted_at AS deleted_at
+         FROM pages WHERE id IN ({of})
+         UNION ALL
+         SELECT 'item', i.id, c.site_id, +i.collection_id, {}, i.updated_at, +i.deleted_at
+         FROM items i CROSS JOIN collections c ON c.id = i.collection_id WHERE i.id IN ({of})",
+        item_title!()
+    )
+}
 
 /// The stored draft of a page or an item.
 #[derive(Debug, Clone, PartialEq)]

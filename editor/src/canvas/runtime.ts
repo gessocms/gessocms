@@ -170,6 +170,14 @@ export function bootCanvas(
     };
   }
 
+  /** `node` with what is new at one place in it. `own` leaves the children there as they are. */
+  function put(node: CanvasNode, at: number[], raw: unknown, own: boolean): CanvasNode {
+    const [first, ...rest] = at;
+    if (first !== undefined) return { ...node, children: node.children.map((child, i) => (i === first ? put(child, rest, raw, own) : child)) };
+    const now = readNode(raw) ?? node;
+    return own ? { ...now, children: node.children } : now;
+  }
+
   function readAll<T>(raw: unknown, read: (v: unknown) => T | null): T[] {
     return Array.isArray(raw) ? raw.map(read).filter((v): v is T & {} => v !== null) : [];
   }
@@ -1062,8 +1070,8 @@ export function bootCanvas(
     return all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
   }
 
-  function setTree(raw: unknown, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
-    tree = readNode(raw);
+  function setTree(nextTree: CanvasNode | null, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
+    tree = nextTree;
     const moved = select(nextSel);
     marks = [];
     editable = nextEdit === true;
@@ -1105,7 +1113,7 @@ export function bootCanvas(
     }
     if (type === 'gesso:tree') {
       const msg = d as {
-        tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean; bound?: unknown; plug?: unknown; dyed?: unknown;
+        tree?: unknown; changed?: [at: number[], node: unknown, own: boolean][]; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean; bound?: unknown; plug?: unknown; dyed?: unknown;
       };
       preview = msg.preview === true;
       dyed = preview && msg.dyed === true;
@@ -1114,9 +1122,11 @@ export function bootCanvas(
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
-      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, names: values?.names, drawn: rec(values?.drawn) ?? {} };
+      // What is not said again is as before.
+      if (!msg.changed || 'bound' in msg) bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, names: values?.names, drawn: rec(values?.drawn) ?? {} };
       setPlug(msg.plug);
-      setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
+      const now = msg.changed ? msg.changed.reduce((all, [at, node, own]) => all && put(all, at, node, own), tree) : readNode(msg.tree);
+      setTree(now, chosen(d, msg.selection), msg.marks, msg.editable);
     }
     else if (type === 'gesso:reveal' && typeof d.id === 'string') {
       find(d.id)?.scrollIntoView({ block: 'nearest' });

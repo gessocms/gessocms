@@ -52,6 +52,14 @@ pub(super) fn aliases(
         .ok_or_else(|| PublishError::Redirect(slug.to_owned()))
 }
 
+/// The front page can move, but nobody can write it down as a source.
+fn stored_source(text: &str) -> Option<Source> {
+    match text {
+        "" => Source::of("", None),
+        text => Source::parse(text).ok(),
+    }
+}
+
 /// Join the old paths that `pages` list with the stored redirects. `live`
 /// holds every path of the new site; nothing leads away from one of them, and
 /// a redirect to anything else is left out.
@@ -77,12 +85,7 @@ pub(super) fn resolve<'a>(
         let Some(to) = redirect.to.as_deref().filter(|to| live.contains(to)) else {
             continue;
         };
-        // The front page can move, but nobody can write it down as a source.
-        let source = match redirect.source.as_str() {
-            "" => Source::of("", None),
-            raw => Source::parse(raw).ok(),
-        };
-        if let Some(source) = source.filter(|source| !hides(source)) {
+        if let Some(source) = stored_source(&redirect.source).filter(|source| !hides(source)) {
             out.entry(source).or_insert_with(|| to.to_owned());
         }
     }
@@ -243,6 +246,22 @@ pub(crate) fn redirects_of(
             }
         })
         .collect()
+}
+
+/// Whether hosts of these kinds follow any of these old addresses, whatever
+/// pages the site has. If not, only [`redirects_of`] can tell.
+pub(crate) fn all_follow(kinds: &[&str], old: &[String]) -> bool {
+    let last = old.len() * 2;
+    old.iter()
+        .filter_map(|old| stored_source(old))
+        .all(|source| {
+            let old = Old {
+                line: source.query().is_none().then_some(last),
+                file: false,
+                source,
+            };
+            kinds.iter().all(|kind| crate::deploy::follows(kind, &old))
+        })
 }
 
 #[derive(Default)]
@@ -481,6 +500,15 @@ mod tests {
              /v1.2/ /blog/new/ 301!\n"
         );
         assert_eq!(files[5].1, r#"[["index.php","id=3","/blog/new/"]]"#);
+        let old = sources.map(str::to_owned);
+        assert!(!all_follow(&["webhook"], &old), "one has a query");
+        let plain: Vec<String> = old.into_iter().filter(|old| !old.contains('?')).collect();
+        assert!(all_follow(&["webhook", "cloudflare"], &plain));
+        assert!(!all_follow(&["webhook", "s3"], &plain));
+        let many: Vec<String> = (0..1001).map(|n| format!("old{n}")).collect();
+        assert!(all_follow(&["cloudflare"], &many[..1000]));
+        assert!(!all_follow(&["cloudflare"], &many));
+        assert!(all_follow(&["s3"], &[]));
         let missing: Vec<(String, Option<usize>)> = redirects_of(&[], &stored, &live)
             .into_iter()
             .filter(|old| !old.file)

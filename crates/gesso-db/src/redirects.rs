@@ -299,6 +299,21 @@ pub async fn get(
     row.map(to_redirect).transpose()
 }
 
+/// Those of a site with one of these sources.
+pub(crate) async fn from_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    sources: &str,
+) -> Result<Vec<Redirect>, DbError> {
+    let rows: Vec<Row> =
+        sqlx::query_as(select!("AND r.source IN (SELECT value FROM json_each(?))"))
+            .bind(site_id)
+            .bind(sources)
+            .fetch_all(conn)
+            .await?;
+    rows.into_iter().map(to_redirect).collect()
+}
+
 pub async fn list_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Redirect>, DbError> {
     let rows: Vec<Row> = sqlx::query_as(select!("ORDER BY r.source"))
         .bind(site_id)

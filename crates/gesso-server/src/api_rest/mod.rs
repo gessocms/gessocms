@@ -10,7 +10,8 @@
 //!   `GET` and `POST application/json` with queries only. Cookies are never
 //!   read, so CORS is `*` without credentials.
 //! - **Rate-limited per IP** with its own bucket ([`PublicApiConfig`]), separate
-//!   from the editor/global limiter, which skips these paths.
+//!   from the editor/global limiter, which skips these paths. The few places
+//!   for those who read at once are shared out by [`places`].
 //! - **Cache-friendly.** `ETag` + `Cache-Control: public, max-age=60`;
 //!   `If-None-Match` answers `304`.
 //!
@@ -21,18 +22,21 @@
 pub(crate) mod fixture;
 mod json;
 mod openapi;
+mod places;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use json::{item_json, Expand, Expanded};
+pub(crate) use places::Turn;
+pub use places::{Busy, Places};
 pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
     expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, DEFAULT_PAGE_SIZE,
 };
 
 use crate::config::Config;
-use crate::http::rate_limit::client_ip;
+use crate::http::rate_limit::{bucket_key, client_ip};
 use crate::http::{ApiError, ErrorBody, RateLimiter, Source};
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
@@ -41,7 +45,7 @@ use axum::http::{Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, MethodRouter};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use gesso_core::content::address::url_path;
 use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape, Site};
 use gesso_db::published::{self, ItemQuery, PublishedItem};
@@ -50,7 +54,6 @@ use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Semaphore;
 
 /// Longest query string the REST API reads.
 const MAX_QUERY_LEN: usize = 2048;
@@ -85,7 +88,8 @@ pub struct PublicApiConfig {
 
     /// Public API requests served at once. Each uses at most one database
     /// connection, so the editor always keeps the rest of the pool. Others
-    /// wait briefly, then get 503 + Retry-After.
+    /// wait briefly, then get 503 + Retry-After. All but one of them can go to
+    /// questions that look at every item of a collection.
     #[arg(long, env = "GESSO_PUBLIC_CONCURRENCY", default_value_t = 2)]
     pub public_concurrency: usize,
 }
@@ -102,8 +106,11 @@ impl Default for PublicApiConfig {
     }
 }
 
-/// How long a public request waits for a free slot before 503.
-const SLOT_WAIT: Duration = Duration::from_millis(500);
+/// How long a public request waits for a free place before 503.
+const PLACE_WAIT: Duration = Duration::from_millis(500);
+/// How long it may have one. An answer takes a few thousandths of a second, so
+/// this ends only what would keep others out.
+const PLACE_FOR: Duration = Duration::from_secs(5);
 
 /// State behind the public routes. Not part of `AppState`: the public router
 /// carries its own.
@@ -117,8 +124,8 @@ pub struct PublicState {
     pub site_url: Option<String>,
     pub graphql: Arc<crate::graphql::GraphqlState>,
     /// Public requests in flight (see [`PublicApiConfig::public_concurrency`]).
-    pub slots: Arc<Semaphore>,
-    pub slot_wait: Duration,
+    pub places: Places,
+    pub place_wait: Duration,
 }
 
 impl PublicState {
@@ -134,8 +141,8 @@ impl PublicState {
             site: c.public_site.clone(),
             site_url: config.site_url.clone(),
             graphql: Arc::new(crate::graphql::GraphqlState::new(c.graphql_introspection)),
-            slots: Arc::new(Semaphore::new(c.public_concurrency.clamp(1, 64))),
-            slot_wait: SLOT_WAIT,
+            places: Places::new(c.public_concurrency.clamp(1, 64)),
+            place_wait: PLACE_WAIT,
         }
     }
 
@@ -189,7 +196,7 @@ async fn not_found() -> ApiError {
 }
 
 /// Rate limit, method allow-list, CORS preflight and headers.
-async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Response {
+async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -> Response {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -239,15 +246,18 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
         return with_public_headers(res);
     }
     // Held until the response is built: bounds public database use.
-    let Ok(Ok(_slot)) =
-        tokio::time::timeout(state.slot_wait, state.slots.clone().acquire_owned()).await
-    else {
+    let Some(turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
         return with_public_headers(busy());
     };
-    with_public_headers(next.run(req).await)
+    req.extensions_mut().insert(turn.clone());
+    let answer = tokio::time::timeout(PLACE_FOR, next.run(req)).await;
+    with_public_headers(match answer {
+        Ok(answer) if !turn.refused() => answer,
+        _ => busy(),
+    })
 }
 
-/// 503 + Retry-After when every public slot is taken.
+/// 503 + Retry-After when no place came free in time.
 fn busy() -> Response {
     let mut res = (
         StatusCode::SERVICE_UNAVAILABLE,
@@ -440,6 +450,7 @@ async fn items_json(
 
 async fn list_items(
     State(state): State<PublicState>,
+    Extension(turn): Extension<Turn>,
     Path(slug): Path<String>,
     headers: HeaderMap,
     uri: Uri,
@@ -454,18 +465,23 @@ async fn list_items(
         .map_err(ApiError::bad_request)?;
     find_named(&state.pool, &schema, &mut params.filters).await?;
     let id = &shape.collection.id;
-    let total = published::count_items(&state.pool, id, &params.filters).await?;
     let query = ItemQuery {
         filters: params.filters,
         sort: params.sort,
         after,
         limit: params.limit,
+        count: true,
     };
-    let (rows, more) = published::list_items(&state.pool, id, &query).await?;
-    let last = rows.last().filter(|_| more);
+    if query.looks_at_all() {
+        // The guard answers instead of this.
+        turn.long().await.map_err(|Busy| ApiError::internal())?;
+    }
+    let found = published::list_items(&state.pool, id, &query).await?;
+    let rows = found.items;
+    let last = rows.last().filter(|_| found.more);
     let next = last.map(|last| encode_item_cursor(params.sort, last));
     let data = items_json(&state, &schema, shape, &base, &params.expand, &rows).await?;
-    let page = json!({ "limit": params.limit, "nextCursor": next, "total": total });
+    let page = json!({ "limit": params.limit, "nextCursor": next, "total": found.total });
     Ok(cached_json(
         &headers,
         &json!({ "data": data, "page": page }),

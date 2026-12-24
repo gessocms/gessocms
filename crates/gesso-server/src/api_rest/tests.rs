@@ -504,11 +504,13 @@ async fn public_reads_cannot_take_every_db_connection() {
     let mut cfg = test_config();
     cfg.public_api.public_concurrency = 1;
     let mut state = crate::http::AppState::new(&cfg, pool);
-    state.public.slot_wait = std::time::Duration::from_millis(50);
+    state.public.place_wait = std::time::Duration::from_millis(50);
     let app = crate::http::app_for_test(state.clone());
 
     // Every public slot is busy (a slow query, say).
-    let held = state.public.slots.clone().acquire_owned().await.unwrap();
+    let somebody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let wait = std::time::Duration::ZERO;
+    let held = state.public.places.turn(somebody, wait).await.unwrap();
     let r = get(&app, "/api/v1/pages").await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(r.body["error"], "busy");
@@ -533,7 +535,43 @@ async fn public_reads_cannot_take_every_db_connection() {
     for _ in 0..5 {
         assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
     }
-    assert_eq!(state.public.slots.available_permits(), 1);
+    assert_eq!(state.public.places.free(), 1);
+}
+
+/// Whoever asks for a plain list does not wait for questions that look at every
+/// item, and one place is never theirs.
+#[tokio::test]
+async fn questions_about_every_item_leave_a_place_for_the_others() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut state = crate::http::AppState::new(&test_config(), pool);
+    state.public.place_wait = std::time::Duration::from_millis(50);
+    let app = crate::http::app_for_test(state.clone());
+    let somebody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let wait = std::time::Duration::ZERO;
+    let held = state.public.places.turn(somebody, wait).await.unwrap();
+    held.long().await.unwrap();
+
+    let posts = "/api/v1/collections/posts/items";
+    let long = [
+        format!("{posts}?filter[title][contains]=a"),
+        format!("{posts}?sort=title"),
+        "/graphql?query=%7Bposts(filter:%7Btitle:%7Bcontains:%22a%22%7D%7D)%7Bitems%7Bslug%7D%7D%7D"
+            .to_owned(),
+    ];
+    for path in &long {
+        let refused = get(&app, path).await;
+        assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE, "{path}");
+        assert_eq!(refused.headers[header::RETRY_AFTER], "1");
+        let list = get(&app, &format!("{posts}?sort=-publishedAt")).await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.text);
+    }
+    drop(held);
+    for path in &long {
+        let found = get(&app, path).await;
+        assert_eq!(found.status, StatusCode::OK, "{}", found.text);
+    }
+    assert_eq!(state.public.places.free(), 2);
 }
 
 #[tokio::test]
@@ -563,7 +601,7 @@ async fn slots_are_returned_under_concurrent_load() {
             "{s}"
         );
     }
-    assert_eq!(state.public.slots.available_permits(), 2);
+    assert_eq!(state.public.places.free(), 2);
 }
 
 /// Run futures on separate tasks (truly concurrent) and collect results.

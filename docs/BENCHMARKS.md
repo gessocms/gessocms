@@ -234,6 +234,49 @@ that was busy with other work. "Before" is the commit before the first change.
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
 
+### What grows with a site
+
+Processor time of the server for one request, in milliseconds: medians of 3 runs
+in turns on the same data, lowest and highest in brackets, on the same laptop on
+24 Dec 2026. "Before" is the commit before short values, partial indexes and
+pages that are read on their own. A post has 3 KB of text.
+
+| | 1,000 posts, before | after | 10,000 posts, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| Home | 6.3 (6.3-9.6) | 0.7 (0.7-1.1) | 65 (62-73) | 1.1 (0.9-1.3) |
+| the bell | 3.1 (3.1-4.1) | 0.4 (0.4-0.5) | 29 (29-31) | 0.5 (0.5-0.9) |
+| counts of all posts and pages | 2.9 (2.8-4.4) | 0.4 (0.4-0.8) | 31 (30-31) | 3.0 (2.8-3.0) |
+| API filter that matches nothing | 4.7 (4.6-6.1) | 0.6 (0.6-0.6) | 49 (49-53) | 4.5 (4.1-6.1) |
+| API list without a filter | 1.3 (1.3-2.2) | 1.2 (1.2-1.2) | 1.6 (1.5-1.6) | 1.7 (1.5-2.0) |
+| a guest opens a page | 31 (31-43) | 1.4 (1.3-1.5) | 405 (357-420) | 1.6 (1.5-2.3) |
+| preview of a page | 32 (31-43) | 1.5 (1.4-1.6) | 306 (301-427) | 1.7 (1.6-2.0) |
+| checks of a page | 71 (70-96) | 9.6 (9.0-9.9) | 651 (640-849) | 24 (23-25) |
+| checks of a post | 51 (51-68) | 5.0 (4.7-5.2) | 482 (475-656) | 6.6 (5.9-7.8) |
+| save a title | 1.4 (1.3-2.2) | 1.3 (1.3-1.6) | 1.2 (1.2-1.5) | 1.6 (1.6-2.1) |
+
+With 3 posts there is no difference beyond the noise. A save writes the short
+values too, which is the price: up to half a millisecond. What still grows with
+the posts of a collection is a filter, a list that says how many pages it has,
+and the counts, all over short values. The page in "checks of a page" offers
+three drafts of tags, and each of those lists the posts it has.
+
+With a host that takes no more than some redirects, the check of a page still
+reads all addresses if the site has more old addresses than that: 254 ms with
+10,000 posts and as many old addresses, and 565 ms before.
+
+While 2 or 6 addresses filter a list of 10,000 posts as fast as the default
+limits let them, somebody else gets 100 of 100 lists, half of them within 3 ms,
+and saving in the editor takes 3 ms or less in the median. Before, 25 to 58 of
+100 were answered.
+
+A key typed on a page of 504 blocks takes 6.2 ms (6.1-6.5) of processor time in
+the browser, and took 8.9 ms (8.6-8.9) while the canvas got the whole page.
+
+`crates/gesso-server/src/cost_tests.rs` counts the steps of SQLite for these
+requests on a small and a large site, so growth fails a test on any machine.
+
+### Notes on the first table
+
 The two rows of processor time and the wakeups "after" are from one run of ten
 minutes (`--idle 600`): workers look once a minute, and 20 seconds can miss that.
 

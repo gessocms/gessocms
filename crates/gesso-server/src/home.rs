@@ -14,7 +14,7 @@ use gesso_core::content::{validate_id, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
-use gesso_db::targets::TARGETS;
+use gesso_db::targets::targets;
 use gesso_db::{connections, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, SqliteConnection};
@@ -67,7 +67,7 @@ struct Found {
     at: i64,
 }
 
-/// Pages and items of a site by a list of `target_id` and `at`.
+/// Pages and items of a site by a query for `target_id` and `at`.
 async fn find(
     conn: &mut SqliteConnection,
     from: &str,
@@ -75,12 +75,13 @@ async fn find(
     (site, person, most): (&str, &str, usize),
 ) -> Result<Vec<Found>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH found AS ({from}), targets AS ({targets})
          SELECT iif(EXISTS (SELECT 1 FROM pages p WHERE p.id = t.id AND p.page_kind = 'part'),
                     'part', t.kind) AS kind, t.id, t.collection_id, t.title, a.at
-         FROM {from} a JOIN targets t ON t.id = a.target_id
+         FROM found a JOIN targets t ON t.id = a.target_id
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL
-         ORDER BY {order}, t.id LIMIT {most}"
+         ORDER BY {order}, t.id LIMIT {most}",
+        targets = targets("SELECT target_id FROM found")
     )))
     .bind(site)
     .bind(person)
@@ -107,16 +108,16 @@ async fn home(
     // are shown. Few people have more than this at a time.
     let edited = find(
         &mut conn,
-        "(SELECT a.target_id, max(h.value ->> 'at') AS at FROM text_authors a, json_each(a.who_json) h
+        "SELECT a.target_id, max(h.value ->> 'at') AS at FROM text_authors a, json_each(a.who_json) h
           WHERE a.seen = 0 AND h.value ->> 'user_id' = ?2 AND h.value ->> 'past' IS NULL
-          GROUP BY a.target_id)",
+          GROUP BY a.target_id",
         "a.at DESC",
         (&site, &user.0.user_id, 2 * MOST),
     )
     .await?;
     let due = find(
         &mut conn,
-        "(SELECT target_id, due_at AS at FROM schedules WHERE status = 'pending' AND ?2 <> '')",
+        "SELECT target_id, due_at AS at FROM schedules WHERE status = 'pending' AND ?2 <> ''",
         "a.at",
         (&site, &user.0.user_id, FEW),
     )
@@ -217,13 +218,22 @@ async fn waiting(
     user: &AuthUser,
 ) -> Result<Vec<Waiting>, DbError> {
     let person = &user.0.user_id;
+    let news = format!(
+        "SELECT * FROM editorial_notifications
+         WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})"
+    );
+    let open = "SELECT * FROM approvals WHERE status IN ('in_review', 'changes_requested')";
+    let targets = targets(
+        "SELECT target_id FROM open UNION ALL SELECT target_id FROM unread_drafts
+         UNION ALL SELECT target_id FROM news",
+    );
     let mut out: Vec<Waiting> = sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH open AS ({open}), news AS ({news}), targets AS ({targets})
          SELECT iif(a.status = 'in_review', 'review', 'changes') AS kind, a.target_id AS id,
           iif(t.kind = 'page', t.id, NULL) AS page_id, iif(t.kind = 'item', t.id, NULL) AS item_id,
           t.collection_id, NULL AS thread_id, NULL AS review_id, t.title,
           coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at
-         FROM approvals a JOIN targets t ON t.id = a.target_id
+         FROM open a JOIN targets t ON t.id = a.target_id
          LEFT JOIN review_history h ON h.id = (
              SELECT max(id) FROM review_history WHERE target_id = a.target_id
              AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
@@ -242,12 +252,11 @@ async fn waiting(
           t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
           coalesce(u.display_name, u.name), n.detail,
           CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER)
-         FROM editorial_notifications n LEFT JOIN targets t ON t.id = n.target_id
+         FROM news n LEFT JOIN targets t ON t.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
          LEFT JOIN users u ON u.id = n.actor_id
          LEFT JOIN comment_threads c ON c.id = n.thread_id
-         WHERE n.recipient_id = ?3 AND n.read_at IS NULL AND n.kind NOT IN ({TASKS})
-           AND coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
+         WHERE coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
          ORDER BY at DESC LIMIT {MOST}"
     )))
@@ -281,7 +290,7 @@ async fn from_outside(
         total: i64,
     }
     let guests: Vec<Wrote> = sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({})
          SELECT kind, id, page_id, item_id, collection_id, thread_id, review_id,
           page_title AS title, actor_name AS by, '' AS note,
           CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER) AS at,
@@ -289,6 +298,7 @@ async fn from_outside(
          FROM ({}) WHERE site_id = ?2 AND read_at IS NULL
           AND id NOT IN (SELECT id FROM targets WHERE deleted_at IS NOT NULL)
          ORDER BY created_at DESC LIMIT {}",
+        targets(news::ABOUT),
         news::ENTRIES,
         news::MAX_ENTRIES
     )))
@@ -318,9 +328,10 @@ async fn from_outside(
 
 async fn open_comments(conn: &mut SqliteConnection, site: &str) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({})
          SELECT count(*) FROM comment_threads c JOIN targets t ON t.id = c.target_id
-         WHERE c.resolved_at IS NULL AND t.site_id = ? AND t.deleted_at IS NULL"
+         WHERE c.resolved_at IS NULL AND t.site_id = ? AND t.deleted_at IS NULL",
+        targets("SELECT target_id FROM comment_threads WHERE resolved_at IS NULL")
     )))
     .bind(site)
     .fetch_one(conn)
@@ -348,10 +359,29 @@ pub(crate) async fn front_in(
     site: &str,
 ) -> Result<Option<String>, DbError> {
     let front = sqlx::query_scalar(
-        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
-           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
+        "SELECT id FROM pages WHERE site_id = ?1 AND slug = '' AND page_kind = 'page'
+           AND deleted_at IS NULL AND published_at IS NOT NULL
+         UNION ALL
+         SELECT id FROM (SELECT id FROM pages INDEXED BY pages_published_slug_idx
+             WHERE site_id = ?1 AND page_kind = 'page' AND deleted_at IS NULL
+               AND published_at IS NOT NULL ORDER BY published_at, id LIMIT 1)
+         LIMIT 1",
     );
     Ok(front.bind(site).fetch_optional(conn).await?)
+}
+
+/// Whether visitors can open a page of the site beside `page`.
+pub(crate) async fn other_page_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    page: &str,
+) -> Result<bool, DbError> {
+    let other = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages INDEXED BY pages_published_slug_idx
+             WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
+               AND published_at IS NOT NULL AND id <> ?)",
+    );
+    Ok(other.bind(site).bind(page).fetch_one(conn).await?)
 }
 
 /// Whether visitors can open anything of the site: a page, or an item that has

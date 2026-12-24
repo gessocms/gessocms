@@ -2,8 +2,10 @@
 use crate::audit::{self, SITTING_MS};
 use crate::listing::Counts;
 use crate::sessions::Asked;
-use crate::standing::{item_changed, page_changed, standing_columns, standing_joins, Standing};
-use crate::targets::{item_title, TARGETS};
+use crate::standing::{
+    changed_items, changed_pages, page_changed, standing_columns, standing_joins, Standing,
+};
+use crate::targets::{item_title, targets};
 use crate::users::Audit;
 use crate::DbError;
 use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
@@ -76,29 +78,32 @@ macro_rules! summary {
             ".published_at IS NOT NULL AS public, ",
             $t,
             ".id IN planned AS planned, ",
+            $t,
+            ".id IN (",
             $changed,
-            " AS changed FROM ",
+            ") AS changed FROM ",
             $from,
             " WHERE deleted_at IS NULL)"
         )
     };
 }
 
+/// Both lists come from an index, so no item is read for this.
+const ITEMS: &str = summary!(
+    "items i INDEXED BY items_standing_idx",
+    "i",
+    changed_items!()
+);
+
 /// Every page and every item outside the trash.
 pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
     let pages = summary!(
         "(SELECT * FROM pages WHERE page_kind = 'page') p",
         "p",
-        page_changed!()
-    );
-    // The index has the times, so only what was edited since is compared.
-    let items = summary!(
-        "items i INDEXED BY items_standing_idx",
-        "i",
-        item_changed!()
+        changed_pages!()
     );
     let pages = sqlx::query_as(pages).fetch_one(pool).await?;
-    Ok((pages, sqlx::query_as(items).fetch_one(pool).await?))
+    Ok((pages, sqlx::query_as(ITEMS).fetch_one(pool).await?))
 }
 
 #[derive(sqlx::FromRow)]
@@ -264,11 +269,12 @@ pub async fn due(
     end: i64,
 ) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title, s.due_at, s.status
          FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
-         WHERE t.site_id = ? AND t.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND s.due_at >= ?2 AND s.due_at < ?3
          ORDER BY s.due_at, t.id",
+        targets = targets("SELECT target_id FROM schedules WHERE due_at >= ?2 AND due_at < ?3"),
         kind = kind!()
     )))
     .bind(site_id)
@@ -281,11 +287,15 @@ pub async fn due(
 /// What waits for a review, by title.
 pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title
          FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
          WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
          ORDER BY t.title COLLATE NOCASE, t.id",
+        // As the index of what waits has it.
+        targets = targets(
+            "SELECT target_id FROM approvals WHERE status IN ('in_review', 'changes_requested')"
+        ),
         kind = kind!()
     )))
     .bind(site_id)
@@ -355,6 +365,49 @@ mod tests {
     use crate::{audit, pages, sites, test_pool};
     use gesso_core::content::{new_id, Page, Site};
     use serde_json::Map;
+
+    /// After an import every item was saved and published at the same moment, so
+    /// the times say nothing and the texts would have to be compared.
+    #[tokio::test]
+    async fn counting_changes_reads_no_text_and_misses_none() {
+        let posts = crate::items::tests::posts(Vec::new()).await;
+        let (pool, posts) = (&posts.pool, &posts.collection.id);
+        let every = "WITH live(live) AS (VALUES (0), (1)), gone(gone) AS (VALUES (NULL), (9)),
+                 times(at) AS (VALUES (1), (5), (9)), same(same) AS (VALUES (0), (1))
+             INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at, deleted_at,
+                 published_at, first_published_at, published_slug, published_data_json, published_seo_json)
+             SELECT 'i' || row_number() OVER (), ?, 's' || row_number() OVER (), '{\"a\":1}', 1, at, gone,
+                 iif(live, 5, NULL), iif(live, 5, NULL), iif(live, 's' || row_number() OVER (), NULL),
+                 iif(live, iif(same, '{\"a\":1}', '{\"a\":2}'), NULL), iif(live, '{}', NULL)
+             FROM live, gone, times, same";
+        sqlx::query(every).bind(posts).execute(pool).await.unwrap();
+        let read = concat!(
+            "SELECT count(*) FROM items i NOT INDEXED WHERE i.deleted_at IS NULL AND ",
+            crate::standing::item_changed!()
+        );
+        let read: i64 = sqlx::query_scalar(read).fetch_one(pool).await.unwrap();
+        // Saved at the moment of publishing, and later.
+        assert_eq!(read, 2);
+        let (_, all) = summary(pool).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let one = crate::listing::counts_in(&mut conn, posts).await.unwrap();
+        drop(conn);
+        assert_eq!((all.changed, one.changed), (read, read));
+        assert_eq!((all.live, all.published, all.draft), (6, 4, 6));
+
+        // The program that SQLite makes of it opens the table and never looks
+        // into a row of it.
+        let root = "SELECT rootpage FROM sqlite_schema WHERE type = 'table' AND name = 'items'";
+        let root: i64 = sqlx::query_scalar(root).fetch_one(pool).await.unwrap();
+        let steps = sqlx::AssertSqlSafe(format!("EXPLAIN {ITEMS}"));
+        let steps: Vec<(i64, String, i64, i64)> =
+            sqlx::query_as(steps).fetch_all(pool).await.unwrap();
+        let of = |name: &'static str| steps.iter().filter(move |step| step.1 == name);
+        let tables = of("OpenRead").filter(|step| step.3 == root);
+        let tables: Vec<i64> = tables.map(|step| step.2).collect();
+        assert_eq!(tables.len(), 2);
+        assert!(!of("Column").any(|step| tables.contains(&step.2)));
+    }
 
     #[tokio::test]
     async fn a_sitting_of_edits_is_one_entry_and_pages_do_not_repeat() {

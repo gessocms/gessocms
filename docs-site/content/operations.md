@@ -123,7 +123,7 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 | `--site-rate-limit-burst` / `--site-rate-limit-refill` | 4000 / 1000 | Published pages, media and hosted forms, per IP. Over it, visitors get a short HTML page with `Retry-After`. |
 | Compression | at publish | Brotli and gzip copies of HTML, CSS, SVG, XML, JSON and scripts, chosen by `Accept-Encoding`. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
-| `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
+| `--public-concurrency` | 2 | Requests to REST and GraphQL that are answered at the same time. The editor keeps the rest of the 5 connections. A free place goes to the address that has the fewest, and one place is kept for questions that an index answers, so a slow filter of one visitor does not hold up the others. |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
 | `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 14 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 184 MiB, a 24 MP one of 10 MB 378 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 118 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |

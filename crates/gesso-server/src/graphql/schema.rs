@@ -30,7 +30,7 @@
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
     expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
-    typed_filter, Expand, Expanded, DEFAULT_PAGE_SIZE,
+    typed_filter, Busy, Expand, Expanded, Turn, DEFAULT_PAGE_SIZE,
 };
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
@@ -54,6 +54,8 @@ pub(crate) struct GqlCtx {
     /// Held around every query: async-graphql resolves aliases concurrently,
     /// and this keeps one request on one pool connection at a time.
     pub db: tokio::sync::Mutex<()>,
+    /// The place of this request among those that read at once.
+    pub turn: Turn,
     /// Bytes of content this request has read.
     pub read: AtomicUsize,
 }
@@ -642,27 +644,27 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                 find_named(&g.pool, &coll.all, &mut filters)
                     .await
                     .map_err(internal)?;
-                let total = match counts(&ctx) {
-                    true => Some(published::count_items(&g.pool, id, &filters).await),
-                    false => None,
-                };
-                let total = total.transpose().map_err(internal)?;
                 let query = ItemQuery {
                     filters,
                     sort,
                     after,
                     limit: first,
+                    count: counts(&ctx),
                 };
-                let (rows, more) = published::list_items(&g.pool, id, &query)
+                if query.looks_at_all() {
+                    g.turn.long().await.map_err(|Busy| Error::new("busy"))?;
+                }
+                let found = published::list_items(&g.pool, id, &query)
                     .await
                     .map_err(internal)?;
-                let last = rows.last().filter(|_| more);
+                let rows = found.items;
+                let last = rows.last().filter(|_| found.more);
                 let next = last.map(|last| encode_item_cursor(sort, last));
                 Ok(Some(FieldValue::owned_any(json!({
                     "items": coll.items(g, &rows, &data).await?,
                     "nextCursor": next,
-                    "hasNextPage": more,
-                    "totalCount": total,
+                    "hasNextPage": found.more,
+                    "totalCount": found.total,
                 }))))
             })
         },

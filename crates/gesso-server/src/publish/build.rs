@@ -141,13 +141,12 @@ pub async fn publish_site(
         stand_ins: false,
         all_drafts: false,
         out: Some(&root),
-        known: None,
+        near: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {
         let _lock = lock;
-        let resolver =
-            Resolver::new(&site.render.collections, &site.render.lang).in_zone(&site.render.zone);
+        let resolver = site.resolver();
         let hashes = Hashes::of_site(&site);
         let build = Build {
             incremental: req.incremental,

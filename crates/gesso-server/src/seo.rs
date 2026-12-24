@@ -298,12 +298,19 @@ async fn link_targets(
 
 /// Old addresses that a host in use cannot forward once this page is public.
 pub(crate) async fn lost_addresses(state: &AppState, id: &str) -> Res<Vec<(String, Vec<String>)>> {
-    Ok(
-        match gesso_db::deploy::list(&state.pool).await?.is_empty() {
-            true => Vec::new(),
-            false => targets(state, id).await?.lost,
-        },
-    )
+    let hosts = gesso_db::deploy::list(&state.pool).await?;
+    if hosts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let page = pages::get(&state.pool, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let old = addresses::old(&state.pool, &page.site_id).await?;
+    let kinds: Vec<&str> = hosts.iter().map(|host| host.kind.as_str()).collect();
+    if crate::publish::all_follow(&kinds, &old) {
+        return Ok(Vec::new());
+    }
+    Ok(targets(state, id).await?.lost)
 }
 
 /// Everything a link of this site can lead to, and what leads there.

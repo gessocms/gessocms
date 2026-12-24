@@ -26,6 +26,25 @@ macro_rules! item_changed {
               (i.published_slug, i.published_seo_json, i.published_data_json))"
     };
 }
+/// SQL for the ids of all pages outside the trash whose draft says something
+/// else. The index has exactly them, so this reads no content.
+macro_rules! changed_pages {
+    () => {
+        concat!(
+            "SELECT p.id FROM pages p INDEXED BY pages_changed WHERE p.deleted_at IS NULL AND ",
+            crate::standing::page_changed!()
+        )
+    };
+}
+/// [`changed_pages`] for items. A condition on `i.collection_id` can follow.
+macro_rules! changed_items {
+    () => {
+        concat!(
+            "SELECT i.id FROM items i INDEXED BY items_changed WHERE i.deleted_at IS NULL AND ",
+            crate::standing::item_changed!()
+        )
+    };
+}
 
 /// Columns of a [`Standing`] for the row `$t`, with the joins of
 /// [`standing_joins`].
@@ -65,7 +84,9 @@ macro_rules! standing_joins {
         )
     };
 }
-pub(crate) use {item_changed, page_changed, standing_columns, standing_joins};
+pub(crate) use {
+    changed_items, changed_pages, item_changed, page_changed, standing_columns, standing_joins,
+};
 
 /// What the next publish would bring.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]

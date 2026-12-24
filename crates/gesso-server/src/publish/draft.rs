@@ -2,8 +2,9 @@
 //! `/items/{id}/preview` answer with its page, `/checks` with what to look at
 //! before it goes live. Both put the page together exactly like a publish.
 
+use super::nearby::Nearby;
 use super::seen;
-use super::site::{Ask, Filled, Known, Row, Site, Uses, What};
+use super::site::{Ask, Filled, Row, Shown as Wanted, Site, Uses, Which};
 use super::{blocking, PublishError};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
@@ -23,11 +24,11 @@ use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, drafts, items, DbError};
-use gesso_render::{FieldValue, Resolver};
+use gesso_render::FieldValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod along;
@@ -65,15 +66,16 @@ struct Draft {
     doc: Doc,
     facts: Facts,
     site: Site,
-    known: Arc<Known>,
-    /// The live pages. The last one is the draft, when it is a page.
-    rows: Vec<Row>,
+    /// The draft, when it is a page of the site.
+    row: Option<Arc<Row>>,
     /// The item that is shown: the draft itself, or the sample of a template.
     item: Option<PublishedItem>,
     /// Place in `Site::schema` of the collection whose items the page lays out.
     shape: Option<usize>,
     /// Without the outer slashes; `None` when it has no page to show.
     path: Option<String>,
+    /// Its page, when it has one.
+    filled: Option<Filled>,
 }
 
 pub(super) fn broken(err: PublishError) -> Fail {
@@ -86,18 +88,13 @@ pub(super) fn broken(err: PublishError) -> Fail {
     }
 }
 
-/// The live pages around a draft.
-fn beside(rows: Vec<PublishedRow>) -> Result<Vec<Row>, PublishError> {
-    rows.into_iter().map(Row::beside).collect()
-}
-
 fn designs_of(rows: Vec<(String, PublishedRow)>) -> Result<Vec<(String, Row)>, PublishError> {
     let rows = rows.into_iter();
     rows.map(|(id, row)| Ok((id, Row::new(row)?))).collect()
 }
 
 /// What a stored draft is like once it is published.
-fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
+pub(super) fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
     Ok(PublishedRow {
         id: page.id.clone(),
         site_id: page.site_id.clone(),
@@ -130,18 +127,24 @@ enum Of {
 }
 
 impl Draft {
-    async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
-        Self::within(state, target, sample, Of::Draft, Around::Editor, None).await
+    async fn load(
+        state: &AppState,
+        target: &Target,
+        sample: Option<&str>,
+        number: u32,
+    ) -> Res<Self> {
+        Self::within(state, target, sample, Of::Draft, Around::Editor, number).await
     }
 
-    /// `known` are the addresses of the site, when they are at hand.
+    /// With page `number` of its list. It reads what this page shows and what it
+    /// leads to, not the site around it.
     async fn within(
         state: &AppState,
         target: &Target,
         sample: Option<&str>,
         of: Of,
         around: Around,
-        known: Option<Arc<Known>>,
+        number: u32,
     ) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
@@ -180,44 +183,29 @@ impl Draft {
         drop(conn);
 
         let all_drafts = around == Around::Drafts;
-        let (mut rows, mut templates) = match all_drafts {
-            true => (
-                drafts::page_rows(pool, &facts.site).await?,
-                drafts::template_rows(pool, &facts.site).await?,
-            ),
-            false => (
-                published::list_rows(pool, &facts.site).await?,
-                published::template_rows(pool, &facts.site).await?,
-            ),
+        let mut templates = match (&facts.collection, all_drafts) {
+            (None, _) => Vec::new(),
+            (Some(_), true) => drafts::template_rows(pool, &facts.site).await?,
+            (Some(_), false) => published::template_rows(pool, &facts.site).await?,
         };
-        let known = match known {
-            Some(known) => known,
-            None => Arc::new(Known::load(pool, &facts.site).await?),
-        };
-        let mut draft = None;
+        templates.retain(|(collection, _)| facts.collection.as_ref() == Some(collection));
+        let mut row = None;
         if let Doc::Page(page) = &doc {
-            let mut row = as_row(page)?;
+            let mut own = as_row(page)?;
             let version = match (of, all_drafts) {
                 (Of::Live, _) => parts::Version::Live,
                 (Of::Draft, false) => parts::Version::Next,
                 (Of::Draft, true) => parts::Version::Draft,
             };
-            place(pool, &mut row, version).await?;
+            place(pool, &mut own, version).await?;
             match &facts.collection {
-                Some(id) => {
-                    templates.retain(|(collection, _)| collection != id);
-                    templates.push((id.clone(), row));
-                }
-                None => {
-                    rows.retain(|old| old.id != row.id);
-                    draft = Some(row);
-                }
+                Some(id) => templates = vec![(id.clone(), own)],
+                None => row = Some(own),
             }
         }
-        let (rows, templates) = blocking(move || {
-            let mut rows = beside(rows)?;
-            rows.extend(draft.map(Row::new).transpose()?);
-            Ok((rows, designs_of(templates)?))
+        let (row, templates) = blocking(move || {
+            let row = row.map(Row::new).transpose()?;
+            Ok((row.map(Arc::new), designs_of(templates)?))
         })
         .await
         .map_err(broken)?;
@@ -236,7 +224,7 @@ impl Draft {
                     .filter(|(collection, _)| collection == id)
                     .map(|(_, row)| &row.uses),
             ),
-            None => only.extend(rows.last().map(|row| &row.uses)),
+            None => only.extend(row.iter().map(|row| &row.uses)),
         }
         let path = match shape {
             Some(at) => (item.as_ref()).and_then(|item| schema[at].collection.path_of(&item.slug)),
@@ -257,41 +245,38 @@ impl Draft {
             stand_ins: around == Around::Editor && matches!(doc, Doc::Page(_)),
             all_drafts,
             out: Some(&state.public_dir),
-            known: Some(&known),
+            near: Some(Nearby::new(&facts.site, all_drafts, row.as_deref()).from(path.as_deref())),
         };
-        let site = Site::load(pool, site, &rows, &templates, ask)
+        let site = Site::load(pool, site, &[], &templates, ask)
             .await
             .map_err(broken)?;
+        let what = match &item {
+            Some(item) => Some(Which::Item(item.id.clone())),
+            None => row.clone().map(Which::Page),
+        };
+        let shown = path.clone().zip(what);
+        let shown = shown.map(|(path, what)| Wanted { what, path, number });
+        let mut named: Vec<String> = item.iter().map(|item| item.id.clone()).collect();
+        if let (Doc::Item { item, .. }, Some(at)) = (&doc, shape) {
+            let links = references(&schema[at].fields, &item.data);
+            named.extend(links.into_iter().map(|link| link.id.to_owned()));
+        }
+        let (site, mut filled) =
+            (site.fill(shown.into_iter().collect(), named).await).map_err(broken)?;
         Ok(Self {
             doc,
             facts,
             site,
-            known,
-            rows,
+            row,
             item,
             shape,
             path,
+            filled: filled.pop().flatten(),
         })
     }
 
     fn shape(&self) -> Option<&Shape> {
         self.shape.map(|at| &self.site.schema[at])
-    }
-
-    /// Page `number` of the draft. `None` when it has no page to show.
-    fn fill(&self, number: u32) -> Result<Option<Filled>, PublishError> {
-        let Some(path) = &self.path else {
-            return Ok(None);
-        };
-        let what = match &self.item {
-            Some(item) => self.site.find(&item.id).map(What::Item),
-            None => self.rows.last().map(What::Page),
-        };
-        let collections = &self.site.render.collections;
-        let resolver =
-            Resolver::new(collections, &self.site.render.lang).in_zone(&self.site.render.zone);
-        what.map(|what| self.site.page(&what, path, number, &resolver))
-            .transpose()
     }
 }
 
@@ -302,7 +287,8 @@ pub(super) async fn preview(
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
-    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
+    let number = look.page.unwrap_or(1).max(1);
+    let mut draft = Draft::load(&state, &target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => "This collection has no items yet. Add one to see it in the template.",
@@ -310,21 +296,15 @@ pub(super) async fn preview(
         };
         return Err(ApiError::conflict(why).into());
     }
-    let number = look.page.unwrap_or(1).max(1);
+    let filled = draft.filled.take();
+    let filled = filled.filter(|filled| number <= filled.pages.max(1));
+    let filled = filled.ok_or_else(ApiError::not_found)?;
     let shown = blocking(move || {
-        let Some(filled) = draft.fill(number)? else {
-            return Ok(None);
-        };
-        if number > filled.pages.max(1) {
-            return Ok(None);
-        }
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
-        Ok(Some((html, draft.site.preview_policy(&filled.page))))
-    })
-    .await
-    .map_err(broken)?;
-    let (html, policy) = shown.ok_or_else(ApiError::not_found)?;
+        Ok((html, draft.site.preview_policy(&filled.page)))
+    });
+    let (html, policy) = shown.await.map_err(broken)?;
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
     let headers = [
         (header::CONTENT_SECURITY_POLICY, policy),
@@ -452,18 +432,17 @@ pub(super) async fn checks(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let seen = seen::token(&mut conn, &target).await?;
     drop(conn);
-    let draft = Draft::load(&state, &target, sample).await?;
+    let draft = Draft::load(&state, &target, sample, number).await?;
     let drafts = named_drafts(&state, &draft).await?;
     let mut with = Offers::default();
     with.first(&state, &draft, &drafts).await?;
     let Examined {
         path,
         facts,
-        rows,
-        known,
+        row,
         mut findings,
         hidden,
-    } = examine(&state, draft, drafts, number).await?;
+    } = examine(&state, draft, drafts).await?;
     with.linked(&state, &facts, &hidden).await?;
     with.settle(&state, &facts, &mut findings).await?;
     let going = along::Going {
@@ -471,23 +450,16 @@ pub(super) async fn checks(
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
-    along::look(
-        &state,
-        &user,
-        going,
-        Some((rows, known.clone())),
-        &mut with.0,
-    )
-    .await?;
+    along::look(&state, &user, going, row.as_deref(), &mut with.0).await?;
     let waiting = waiting::of(&state, &user, &facts).await?;
-    // Reading the site once more is only worth it when there is something to
-    // compare.
+    // Putting the page together once more is only worth it when there is
+    // something to compare.
     let asks = |f: &Finding| f.level != Level::Stop;
     if waiting.standing.public && findings.iter().any(asks) {
         let around = Around::Editor;
-        let live = Draft::within(&state, &target, sample, Of::Live, around, Some(known)).await?;
+        let live = Draft::within(&state, &target, sample, Of::Live, around, number).await?;
         let named = named_drafts(&state, &live).await?;
-        let live = examine(&state, live, named, number).await?.findings;
+        let live = examine(&state, live, named).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
             f.known |= f.is_in(&live);
         }
@@ -522,20 +494,14 @@ pub(super) async fn checks(
 struct Examined {
     path: Option<String>,
     facts: Facts,
-    rows: Vec<Row>,
-    known: Arc<Known>,
+    row: Option<Arc<Row>>,
     findings: Vec<Finding>,
     hidden: Hidden,
 }
 
 /// What one version of a page or an item says about itself, and its finished
 /// page about the site.
-async fn examine(
-    state: &AppState,
-    draft: Draft,
-    drafts: Vec<Choice>,
-    number: u32,
-) -> Res<Examined> {
+async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Examined> {
     let mut findings = refusals(state, &draft.doc).await?;
     findings.extend(deleted_files(state, &draft.doc).await?);
     if matches!(draft.doc, Doc::Page(_)) {
@@ -548,12 +514,9 @@ async fn examine(
             findings.extend(hidden_parts(vec![part]));
         }
     }
-    let own = draft.path.as_deref();
-    let paths = Paths::load(state, &draft.facts.site, &draft.known, &draft.rows, own).await?;
-    let trade = draft.site.trade;
-    let (path, facts, (rows, known), found, hidden) = blocking(move || {
+    let (draft, found, linked) = blocking(move || {
         let mut found = Vec::new();
-        let mut hidden = Hidden::default();
+        let mut linked = Linked::default();
         template(&draft, &mut found);
         if let Doc::Page(page) = &draft.doc {
             let row = as_row(page)?.parse()?;
@@ -568,40 +531,43 @@ async fn examine(
         bindings(&draft, &mut found);
         content(&draft, &drafts, &mut found);
         empty_lists(&draft, &mut found);
-        if let Some(filled) = draft.fill(number)? {
-            lists(&draft.site.schema, &filled, &mut found);
-            let html = draft.site.html(&filled.page)?;
-            hidden = links(&draft, &paths, &html, &mut found);
+        if let Some(filled) = &draft.filled {
+            lists(&draft.site.schema, filled, &mut found);
+            linked = Linked::on(&draft, &draft.site.html(&filled.page)?);
         }
         draft.site.texts.check()?;
-        hidden.around.extend(draft.site.menu_drafts.iter().cloned());
-        // A sample item says nothing about where a template would be, and a
-        // shared part has no place of its own.
-        let own = match &draft.doc {
-            Doc::Item { .. } => true,
-            Doc::Page(page) => page.has_address(),
-        };
-        let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, (draft.rows, draft.known), found, hidden))
+        Ok((draft, found, linked))
     })
     .await
     .map_err(broken)?;
     findings.extend(found);
-    // Once another page is online, visitors have read what stands on each.
+    let near = draft.site.near.as_ref();
+    let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let first = match facts.target.kind {
-        TargetKind::Page => !rows.iter().any(|row| row.row.id != facts.target.id),
-        TargetKind::Item => !crate::home::is_public(&mut conn, &facts.site).await?,
+    near.look(&mut conn, linked.paths()).await?;
+    let mut hidden = linked.check(&near, &mut findings);
+    hidden.around.extend(draft.site.menu_drafts);
+    // A sample item says nothing about where a template would be, and a shared
+    // part has no place of its own.
+    let own = match &draft.doc {
+        Doc::Item { .. } => true,
+        Doc::Page(page) => page.has_address(),
+    };
+    let path = draft.path.filter(|_| own);
+    // Once another page is online, visitors have read what stands on each.
+    let Facts { target, site, .. } = &draft.facts;
+    let first = match target.kind {
+        TargetKind::Page => !crate::home::other_page_in(&mut conn, site, &target.id).await?,
+        TargetKind::Item => !crate::home::is_public(&mut conn, site).await?,
     };
     if first && path.is_some() {
-        let left = crate::samples::on_every_page(&mut conn, &facts.site, trade).await?;
+        let left = crate::samples::on_every_page(&mut conn, site, draft.site.trade).await?;
         findings.extend(samples::around(&left));
     }
     Ok(Examined {
         path,
-        facts,
-        rows,
-        known,
+        facts: draft.facts,
+        row: draft.row,
         findings,
         hidden,
     })
@@ -963,9 +929,9 @@ impl Offers {
 
     /// The drafts that a list of the page would show, and what they name.
     async fn listed(&mut self, conn: &mut SqliteConnection, draft: &Draft, slug: &str) -> Res<()> {
-        let listed = |row: &Row| row.uses.collections.iter().any(|c| c == slug);
+        let listed = |row: &Arc<Row>| row.uses.collections.iter().any(|c| c == slug);
         let shape = draft.site.schema.iter().find(|s| s.collection.slug == slug);
-        let Some(shape) = shape.filter(|_| draft.rows.last().is_some_and(listed)) else {
+        let Some(shape) = shape.filter(|_| draft.row.as_ref().is_some_and(listed)) else {
             return Ok(());
         };
         let mut ids: Vec<(String, bool)> = sqlx::query_as(
@@ -1184,7 +1150,7 @@ fn empty_lists(draft: &Draft, out: &mut Vec<Finding>) {
     let (Doc::Page(_), None) = (&draft.doc, draft.shape) else {
         return;
     };
-    let Some(uses) = draft.rows.last().map(|row| &row.uses) else {
+    let Some(uses) = draft.row.as_ref().map(|row| &row.uses) else {
         return;
     };
     let of = |slug: &String| {
@@ -1335,9 +1301,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
         return;
     };
     let fields = &subject.shape.fields;
-    let collections = &draft.site.render.collections;
-    let resolver =
-        Resolver::new(collections, &draft.site.render.lang).in_zone(&draft.site.render.zone);
+    let resolver = draft.site.resolver();
 
     // Fields by what they name and nobody sees. Without a draft it is gone.
     let mut lost: BTreeMap<Option<&str>, BTreeSet<String>> = BTreeMap::new();
@@ -1450,43 +1414,6 @@ fn lists(schema: &[Shape], filled: &Filled, out: &mut Vec<Finding>) {
     }
 }
 
-/// Paths of pages and items, and whether visitors can open them.
-struct Paths(HashMap<String, bool>);
-
-impl Paths {
-    /// `rows` are the live pages, and `own` is the path of what goes live.
-    async fn load(
-        state: &AppState,
-        site: &str,
-        known: &Known,
-        rows: &[Row],
-        own: Option<&str>,
-    ) -> Res<Self> {
-        let mut all: HashMap<String, bool> = HashMap::new();
-        for (path, live) in &known.items {
-            *all.entry(path.clone()).or_default() |= live;
-        }
-        let drafts: Vec<String> = sqlx::query_scalar(
-            "SELECT slug FROM pages
-             WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL",
-        )
-        .bind(site)
-        .fetch_all(&state.pool)
-        .await
-        .map_err(DbError::from)?;
-        for path in drafts {
-            all.entry(path).or_default();
-        }
-        for row in rows {
-            all.insert(row.row.slug.clone(), true);
-        }
-        all.extend(own.map(|path| (path.to_owned(), true)));
-        // Without a home page the publisher writes a list of the pages there.
-        all.insert(String::new(), true);
-        Ok(Self(all))
-    }
-}
-
 /// Up to five addresses for a sentence.
 fn some(links: &[String]) -> String {
     let first = links.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
@@ -1504,12 +1431,13 @@ struct Dead {
 }
 
 impl Dead {
-    fn among(paths: BTreeSet<String>, all: &Paths, site: &Site) -> Self {
+    /// `near` has looked these paths up.
+    fn among(paths: BTreeSet<String>, near: &Nearby) -> Self {
         let mut dead = Self::default();
         for path in paths {
-            match all.0.get(&path) {
+            match near.opens(&path) {
                 Some(true) => {}
-                _ if site.forwards(&path) => {}
+                _ if near.forwards(&path) => {}
                 Some(false) => dead.hidden.push(address::url_path(&path)),
                 None => dead.missing.push(address::url_path(&path)),
             }
@@ -1541,49 +1469,72 @@ struct Hidden {
     around: Vec<String>,
 }
 
-/// Links that lead nowhere on the finished page. Those of the site around it
-/// and of a template are named as such: nothing in the draft can mend them.
-fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) -> Hidden {
-    let base = &draft.site.render.base_url;
-    let at = draft.path.as_deref();
-    let (before, main, after) = gesso_render::own_part(html);
-    let mut around = linked_paths(before, base, at);
-    around.extend(linked_paths(after, base, at));
-    let mut own = linked_paths(main, base, at);
-    let mut layout = BTreeSet::new();
-    if let Doc::Item { item, .. } = &draft.doc {
-        let mut written = BTreeSet::new();
-        if let Some(subject) = draft.site.find(&item.id) {
-            for value in subject.item.data.values() {
-                written_paths(value, base, at, &mut written);
+/// Where the links of a finished page lead. Those of the site around it and of
+/// a template are apart: nothing in the draft can mend them.
+#[derive(Default)]
+struct Linked {
+    own: BTreeSet<String>,
+    layout: BTreeSet<String>,
+    around: BTreeSet<String>,
+}
+
+impl Linked {
+    fn on(draft: &Draft, html: &str) -> Self {
+        let base = &draft.site.render.base_url;
+        let at = draft.path.as_deref();
+        let (before, main, after) = gesso_render::own_part(html);
+        let mut around = linked_paths(before, base, at);
+        around.extend(linked_paths(after, base, at));
+        let mut own = linked_paths(main, base, at);
+        let mut layout = BTreeSet::new();
+        if let Doc::Item { item, .. } = &draft.doc {
+            let mut written = BTreeSet::new();
+            if let Some(subject) = draft.site.find(&item.id) {
+                for value in subject.item.data.values() {
+                    written_paths(value, base, at, &mut written);
+                }
             }
+            (own, layout) = own.into_iter().partition(|path| written.contains(path));
         }
-        (own, layout) = own.into_iter().partition(|path| written.contains(path));
+        Self {
+            own,
+            layout,
+            around,
+        }
     }
-    let title = "Links and buttons";
-    let dead = |among| Dead::among(among, paths, &draft.site);
-    let Dead { missing, hidden } = dead(own);
-    out.extend(dead_links(missing));
-    // Each on its own: publishing one of them settles only that. The caller
-    // knows their names.
-    for path in &hidden {
-        let message = format!("It links to {path}, which visitors do not see yet.");
-        let found = Finding::new(Level::Warn, "link_draft", title, message);
-        out.push(found.links(vec![path.clone()]));
+
+    fn paths(&self) -> impl Iterator<Item = &str> {
+        let all = [&self.own, &self.layout, &self.around];
+        all.into_iter().flatten().map(String::as_str)
     }
-    let place = "The template links";
-    let layout = dead(layout);
-    let mut own = hidden;
-    own.extend(layout.hidden.iter().cloned());
-    out.extend(layout.shared("template_links", "Template", place));
-    let place = "The menu, header or footer of the site links";
-    let around = dead(around);
-    let hidden = Hidden {
-        own,
-        around: around.hidden.clone(),
-    };
-    out.extend(around.shared("site_links", "Site menu", place));
-    hidden
+
+    /// Say which of them lead nowhere. `near` has looked them up.
+    fn check(self, near: &Nearby, out: &mut Vec<Finding>) -> Hidden {
+        let title = "Links and buttons";
+        let dead = |among| Dead::among(among, near);
+        let Dead { missing, hidden } = dead(self.own);
+        out.extend(dead_links(missing));
+        // Each on its own: publishing one of them settles only that. The caller
+        // knows their names.
+        for path in &hidden {
+            let message = format!("It links to {path}, which visitors do not see yet.");
+            let found = Finding::new(Level::Warn, "link_draft", title, message);
+            out.push(found.links(vec![path.clone()]));
+        }
+        let place = "The template links";
+        let layout = dead(self.layout);
+        let mut own = hidden;
+        own.extend(layout.hidden.iter().cloned());
+        out.extend(layout.shared("template_links", "Template", place));
+        let place = "The menu, header or footer of the site links";
+        let around = dead(self.around);
+        let hidden = Hidden {
+            own,
+            around: around.hidden.clone(),
+        };
+        out.extend(around.shared("site_links", "Site menu", place));
+        hidden
+    }
 }
 
 fn dead_links(missing: Vec<String>) -> Option<Finding> {
@@ -1612,7 +1563,7 @@ fn written_paths(value: &FieldValue, base_url: &str, at: Option<&str>, out: &mut
 /// Paths of this site that `html` links to, without the outer slashes. Leaves
 /// out files and what Gesso answers itself. `at` is the path of the page around
 /// it, where relative addresses start.
-fn linked_paths(html: &str, base_url: &str, at: Option<&str>) -> BTreeSet<String> {
+pub(super) fn linked_paths(html: &str, base_url: &str, at: Option<&str>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (start, _) in html.match_indices("<a ") {
         let tag = &html[start..];

@@ -20,6 +20,8 @@ mod collaboration;
 pub mod config;
 mod connect;
 pub mod content;
+#[cfg(test)]
+mod cost_tests;
 mod dashboard;
 pub mod datadir;
 mod demo;

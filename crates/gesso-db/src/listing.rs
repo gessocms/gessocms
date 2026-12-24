@@ -4,7 +4,9 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
-use crate::standing::{self, item_changed, standing_columns, standing_joins, Standing};
+use crate::standing::{
+    self, changed_items, item_changed, standing_columns, standing_joins, Standing,
+};
 use crate::stop::Watch;
 use crate::targets::item_title;
 use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
@@ -95,7 +97,7 @@ fn picks(state: State) -> &'static str {
     match state {
         State::Trashed => "i.deleted_at IS NOT NULL",
         State::Live | State::Published => "i.deleted_at IS NULL AND i.published_at IS NOT NULL",
-        State::Changed => concat!("i.deleted_at IS NULL AND ", item_changed!()),
+        State::Changed => concat!("i.id IN (", changed_items!(), ")"),
         State::Scheduled => concat!("i.deleted_at IS NULL AND ", planned!()),
         State::Draft => concat!(
             "i.deleted_at IS NULL AND i.published_at IS NULL AND NOT ",
@@ -660,19 +662,21 @@ pub async fn counts_in(
     collection_id: &str,
 ) -> Result<Counts, DbError> {
     let watch = Watch::over(conn).await?;
+    // Everything here comes from an index, so no item is read for it.
     let counts = sqlx::query_as(concat!(
-        "SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
-                count(*) FILTER (WHERE here AND public) AS live,
-                count(*) FILTER (WHERE here AND public AND NOT changed) AS published,
-                count(*) FILTER (WHERE here AND changed) AS changed,
-                count(*) FILTER (WHERE NOT here) AS trashed,
-                count(*) FILTER (WHERE here AND planned) AS scheduled,
-                count(*) FILTER (WHERE here) AS total
-         FROM (SELECT i.deleted_at IS NULL AS here, i.published_at IS NOT NULL AS public, ",
-        planned!(),
-        " AS planned, ",
-        item_changed!(),
-        " AS changed FROM items i WHERE i.collection_id = ?)"
+        "SELECT hidden - planned_draft AS draft, live, live - changed AS published, changed,
+                trashed, scheduled, hidden + live AS total
+         FROM (SELECT count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NULL) AS hidden,
+                      count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NOT NULL) AS live,
+                      count(*) FILTER (WHERE deleted_at IS NOT NULL) AS trashed
+               FROM items WHERE collection_id = ?1),
+              (SELECT count(*) AS changed FROM (",
+        changed_items!(),
+        " AND i.collection_id = ?1)),
+              (SELECT count(*) AS scheduled,
+                      count(*) FILTER (WHERE i.published_at IS NULL) AS planned_draft
+               FROM schedules s CROSS JOIN items i ON i.id = s.target_id
+               WHERE s.status = 'pending' AND i.collection_id = ?1 AND i.deleted_at IS NULL)"
     ))
     .bind(collection_id)
     .fetch_one(&mut *conn)

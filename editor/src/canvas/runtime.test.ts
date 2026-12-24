@@ -160,6 +160,37 @@ describe('undo from the canvas', () => {
   });
 });
 
+describe('a page that is sent in part', () => {
+  const part = (changed: unknown[], more: object = {}) =>
+    draw(null, { tree: undefined, bound: undefined, changed, ...more });
+
+  it('changes what it names and leaves the rest alone', () => {
+    const [heading, other] = [at('h'), at('u')];
+    part([[[0], node('h', 'heading', { text: 'New' }), true], [[1], node('t', 'text', { text: 'Plain' }), false]]);
+    expect([at('h').textContent, at('t').textContent, at('u').textContent]).toEqual(['New', 'Plain', 'Other']);
+    expect([at('h'), at('u')]).toEqual([heading, other]);
+    part([]);
+    expect(at('h').textContent).toBe('New');
+  });
+
+  it('keeps the blocks inside of one that has another look', () => {
+    draw(null, { tree: node('page', 'section', {}, [node('s', 'section', {}, [node('in', 'text', { text: 'Inside' })])]) });
+    part([[[0], { ...node('s', 'section', {}), style: { color: 'red' } }, true]]);
+    expect(at('s').style.color).toBe('red');
+    expect(at('in').textContent).toBe('Inside');
+  });
+
+  it('shows the same values until others come', () => {
+    const title = { ...node('b', 'heading', {}), binding: { collection: 'posts', field: '$title' } };
+    draw(null, { tree: node('page', 'section', {}, [title]), bound: { nodes: { b: { value: 'First post' } }, problems: {} } });
+    const before = at('b').textContent;
+    const styled = [[[0], { ...title, style: { color: 'red' } }, true]];
+    tell({ type: 'gesso:tree', changed: styled, selection: null, marks: [], editable: true });
+    expect(before).not.toBe('{title}');
+    expect(at('b').textContent).toBe(before);
+  });
+});
+
 describe('a list without items', () => {
   const list = (empty?: string) =>
     node('page', 'section', {}, [

@@ -355,6 +355,21 @@ mod tests {
         assert_eq!(url("sqlite://x?mode=memory").file(), None);
     }
 
+    /// Readers on several connections do not wait for a lock around numbers that
+    /// nobody reads. See .cargo/config.toml.
+    #[tokio::test]
+    async fn sqlite_is_built_for_several_readers() {
+        let pool = crate::test_pool().await;
+        let options: Vec<String> = sqlx::query_scalar("PRAGMA compile_options")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert!(
+            options.iter().any(|one| one == "DEFAULT_MEMSTATUS=0"),
+            "{options:?}"
+        );
+    }
+
     #[tokio::test]
     async fn opens_a_file_whose_folder_contains_url_characters() {
         let tmp = TempDir::new("chars");

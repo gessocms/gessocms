@@ -309,8 +309,8 @@ async fn show_page(
 ) -> Result<Response, Response> {
     let refused = |why| refusal(why, token);
     let (link, _) = found(&state, token, path, headers).await?;
-    // Reads the whole site, so it stands in line. Only somebody who has a link
-    // gets here, and all who share one have one place.
+    // A page can take long to put together, so it stands in line. Only somebody
+    // who has a link gets here, and all who share one have one place.
     let line = format!("link:{}", link.id);
     let Some(_turn) = state.heavy.shared_turn(&line, MAX_WAITING).await else {
         let mut busy = note(
