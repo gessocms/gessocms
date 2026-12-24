@@ -19,9 +19,8 @@ import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
 import type { Node } from '../state/types';
 import { designWords } from '../words/design';
-import { history as past } from '../words/history';
+import { bar } from '../words/bar';
 import { publish as words, things } from '../words/publish';
-import { review } from '../words/review';
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
@@ -256,7 +255,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     }
   }
   // The second part has no room on a phone.
-  const verb = !publisher && writer ? review.send : !publisher && approver ? review.look : words.button;
+  const verb = !publisher && writer ? bar.send : !publisher && approver ? bar.look : words.button;
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   const designer = can('design');
@@ -356,7 +355,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             <button disabled={!writer} onClick={() => setCreating(true)}>New page</button>
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{words.later}</button>}
             {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{words.others.own}</button>}
-            {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{past.back}</button>}
+            {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{bar.back}</button>}
             {page && !template && <button class="seo-menu" onClick={() => void openGoogle()}>{words.google}</button>}
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? 'Rename' : 'Rename or change address'}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>Make home page</button>}

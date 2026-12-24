@@ -1,0 +1,16 @@
+/** Fields of a page in words. */
+import { kindLabel } from '../canvas/kinds';
+
+/** `style.mobile:font-size` reads as "font size (mobile)". */
+export function fieldLabel(field: string): string {
+  if (field === 'block') return 'position';
+  if (field === 'binding') return 'collection';
+  const [, device, name] = /^(?:style\.)?(?:(tablet|mobile):)?(.*)$/.exec(field)!;
+  return name.replaceAll('-', ' ') + (device ? ` (${device})` : '');
+}
+
+/** What the two edits have in common, as in "Paragraph text" or "Heading font size (mobile)". */
+export function overlapLabel(kind: string, field: string): string {
+  const name = `${kind === 'text' ? 'paragraph' : kindLabel(kind)} ${fieldLabel(field)}`;
+  return name[0].toUpperCase() + name.slice(1);
+}

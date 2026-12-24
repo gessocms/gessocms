@@ -1,4 +1,6 @@
 /** What people read when somebody else looks at their work. Change the words here. */
+import { bar } from './bar';
+
 export const review = {
   state: {
     unenrolled: 'Ask somebody to look at it first',
@@ -14,10 +16,10 @@ export const review = {
     changes_requested: 'asked for changes',
     withdrawn: 'ended the review',
   } as Record<string, string>,
-  send: 'Send for review',
+  send: bar.send,
   approve: 'Approve',
   ask: 'Ask for changes',
-  look: 'Review',
+  look: bar.look,
   open: 'Open the review',
   optional: 'A day that is planned is called off, and somebody else has to approve it before it goes online.',
   required: (one: string) => `On this site, somebody else approves a ${one} before it goes online.`,

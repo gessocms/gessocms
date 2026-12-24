@@ -1,4 +1,4 @@
-import { overlapLabel } from '../../api/pageEdits';
+import { overlapLabel } from '../../api/fieldLabels';
 import { isRecord } from '../../state/guards';
 import { findNode } from '../../state/find';
 import type { Node } from '../../state/types';

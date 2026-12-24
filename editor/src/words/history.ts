@@ -1,11 +1,12 @@
 /** Changes, versions and the ways back. Change the words here. */
+import { bar } from './bar';
+
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export const history = {
-  title: 'History',
+  title: bar.history,
   changes: 'Changes',
-  /** The one button of its kind. */
-  back: 'Back to what is live',
+  back: bar.back,
   backBusy: 'Going back…',
   backDone: 'This is what visitors see now. Your changes are kept in the history.',
   undo: 'Undo',

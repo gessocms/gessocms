@@ -1,5 +1,6 @@
 /** Edits of a page in words, for the question what to do about a conflict. */
 import { kindLabel } from '../canvas/kinds';
+import { fieldLabel, overlapLabel } from './fieldLabels';
 import { findNode } from '../state/find';
 import type { Binding, Node, Op } from '../state/types';
 import { fieldOf, nodeOf, type Item } from './persist';
@@ -53,20 +54,6 @@ function theirValue(node: Node, field: string): string {
   const style = field.startsWith('style.');
   const from: object = style ? (node.style ?? {}) : node.props;
   return String(Reflect.get(from, style ? field.slice(6) : field) ?? '') || 'None';
-}
-
-/** `style.mobile:font-size` reads as "font size (mobile)". */
-export function fieldLabel(field: string): string {
-  if (field === 'block') return 'position';
-  if (field === 'binding') return 'collection';
-  const [, device, name] = /^(?:style\.)?(?:(tablet|mobile):)?(.*)$/.exec(field)!;
-  return name.replaceAll('-', ' ') + (device ? ` (${device})` : '');
-}
-
-/** What the two edits have in common, as in "Paragraph text" or "Heading font size (mobile)". */
-export function overlapLabel(kind: string, field: string): string {
-  const name = `${kind === 'text' ? 'paragraph' : kindLabel(kind)} ${fieldLabel(field)}`;
-  return name[0].toUpperCase() + name.slice(1);
 }
 
 /** Everything typed or set and not saved, for pasting somewhere safe. */

@@ -1,7 +1,7 @@
 import { request } from '../api/request';
 import type { LiveState } from './api';
 import { withApproval } from './approvals';
-import { publish as words } from '../words/publish';
+import { bar } from '../words/bar';
 
 export type DeployRun = {
   /** `outdated`: the host does not have the latest changes, and none are on their way. */
@@ -106,7 +106,7 @@ export function addressDoubt(raw: string): string {
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
 export function deployLine(run: DeployRun | null, now = Date.now()): string {
   if (!run) return '';
-  if (run.dueAt && run.state !== 'running') return words.said.host(Math.max(1, Math.round((run.dueAt - now) / 1000)));
+  if (run.dueAt && run.state !== 'running') return bar.host(Math.max(1, Math.round((run.dueAt - now) / 1000)));
   const host = HOSTS[run.kind] ?? run.kind;
   if (run.state === 'failed') return `Sending to ${host} failed. ${run.error ?? 'An owner can see why in Settings.'}`;
   if (run.state === 'success') return '';

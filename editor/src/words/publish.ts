@@ -109,7 +109,6 @@ export const publish = {
     noAddress: 'Search engines and feeds need the public address of the site.',
     addAddress: 'Add the address',
     toMenu: (list: string) => `Put “${list}” in the menu`,
-    host: (seconds: number) => (seconds > 1 ? `Your host gets it in ${seconds} seconds.` : 'Your host gets it now.'),
     hostBack: 'Your host gets the old version too.',
   },
 };
