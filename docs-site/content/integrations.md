@@ -7,7 +7,7 @@ Gesso talks to the outside world in five places: a static export, a public conte
 
 ## First-party extensions
 
-**Settings → Add-ons → Plugins** installs exporters compiled into the binary. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system. Config is stored per site and applied on the next `gesso publish`.
+**Settings → Add-ons → Tools** installs exporters compiled into the binary. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system. Config is stored per site and applied on the next `gesso publish`.
 
 | Id | Label | Effect |
 | --- | --- | --- |

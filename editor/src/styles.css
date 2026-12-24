@@ -199,7 +199,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
 .account .security-link + .security-link { margin-top: 6px; }
 
-.account .identity button { margin-left: auto; white-space: nowrap; }
+.account .identity button { min-height: 40px; margin-left: auto; white-space: nowrap; }
 .account .security-link { display: flex; align-items: center; justify-content: space-between; }
 .account .security-link span { color: var(--muted); }
 .account .access-panel { border-bottom: 0; padding-bottom: 0; }

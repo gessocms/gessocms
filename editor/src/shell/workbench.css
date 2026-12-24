@@ -109,13 +109,13 @@ div.shell {
 .shell .d-space .d-link { color: var(--ink); padding: 4px; }
 dialog.page-dialog { width: min(480px, 92vw); display: block; border: none; border-radius: var(--radius-control); padding: 26px; box-shadow: 0 20px 90px var(--shade-2); }
 dialog.page-dialog::backdrop { background: var(--scrim); }
-dialog.page-dialog header { margin-bottom: 20px; }
+dialog.page-dialog header { margin: -8px -12px 12px 0; }
 dialog.page-dialog h2 { font-size: 21px; letter-spacing: -.04em; }
 dialog.page-dialog .field { font-weight: var(--medium); color: var(--ink); }
 dialog.page-dialog .field input { font-size: var(--text-lead); padding: 10px; font-weight: var(--regular); }
 dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
-.layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: 0; }
-.layout-options legend { color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); padding: 0 0 8px; }
+.page-form .layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: var(--space-2) 0 0; }
+.page-form .layout-options legend { color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); padding: 0 0 8px; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
 .layout-options input { position: absolute; opacity: 0; }

@@ -5,7 +5,7 @@
 .workspace .home h2 { margin: 0; font-size: 17px; }
 .home-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 44px; }
 .home section > header > :is(a, button) { margin-right: -14px; }
-.dashboard .home-columns section > p { color: var(--muted); }
+.dashboard .home-columns section > p { padding-top: var(--space-3); color: var(--muted); }
 .home-statistics { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); color: inherit; text-decoration: none; }
 .home-statistics:hover { border-color: var(--line-strong); }
 .dashboard .home-statistics p { margin: 4px 0 0; color: var(--muted); }

@@ -64,7 +64,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 
 On Linux and macOS, Gesso gives the data directory mode `0700` and the database files `0600`. If another program reads the published files directly, such as Nginx with its own user, point `--public-dir` at a folder outside the data directory. Two servers cannot use one data directory: the second one stops and says so.
 
-`gesso backup` (and **Settings → Backups → Create & Download Backup**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
+`gesso backup` (and **Settings → Backups → Create and download**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
 
 ```sh
 gesso backup --out gesso-snapshot.tar.gz

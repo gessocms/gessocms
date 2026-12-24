@@ -33,6 +33,7 @@
 .settings-filters .check { min-height: 40px; }
 .settings-payload { max-height: 40vh; margin: 0; padding: var(--space-4); overflow: auto; background: var(--wash); font-size: var(--text-caption); }
 .settings-wide td { overflow-wrap: break-word; max-width: 24rem; }
+.settings-wide td > time { white-space: nowrap; }
 .settings-deliveries small { display: block; color: var(--muted); }
 .approval-dialog, .request-dialog { white-space: normal; }
 .approval-dialog .g-dialog__body, .request-dialog .g-dialog__body, .approval-dialog form { display: grid; gap: var(--space-4); }
