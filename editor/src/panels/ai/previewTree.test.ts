@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../../api/fixtures';
 import { applyPatch, findNode } from '../../state/patch';
 import type { Patch } from '../../state/types';
-import { previewOutcome, previewTree, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
+import { previewOutcome, previewTree } from './previewTree';
 
 const proposal: Patch = [{ op: 'set', id: 'hero-sub', prop: 'text', value: 'Proposed' }];
 
@@ -25,11 +25,8 @@ describe('previewTree', () => {
   it('reports a conflict when a manual edit makes the proposal not apply', () => {
     const root = applyPatch(fixturePage.root, [{ op: 'remove', id: 'hero-sub' }]);
     const outcome = previewOutcome(root, proposal, applyPatch);
-    expect(outcome).toEqual({ ok: false, message: PROPOSAL_CONFLICT });
-    expect(PROPOSAL_CONFLICT).toMatch(/no longer applies/);
+    expect(outcome).toEqual({ ok: false });
     const live = previewOutcome(fixturePage.root, proposal, applyPatch);
     expect(live.ok).toBe(true);
-    expect(proposalChoice(true)).toEqual({ keep: false, undo: true });
-    expect(proposalChoice(false)).toEqual({ keep: true, undo: true });
   });
 });

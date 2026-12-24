@@ -14,7 +14,10 @@ import {
   providerOf,
   type ProviderInfo,
 } from './models';
-import { previewOutcome, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
+import { clashOf, rowOf, type SuggestionClash } from './clash';
+import { previewOutcome } from './previewTree';
+import './clash.css';
+import { suggestion as words } from '../../words/suggestions';
 
 declare global {
   var __gesso: GessoHost | undefined;
@@ -65,7 +68,7 @@ async function send(path: string, method: string, body?: unknown): Promise<unkno
   });
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    throw Object.assign(new Error(messageOf(data, res.status)), { field: isRecord(data) ? data.field : undefined });
+    throw Object.assign(new Error(messageOf(data, res.status)), { field: isRecord(data) ? data.field : undefined, clash: clashOf(data) });
   }
   return data;
 }
@@ -118,6 +121,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
   const [history, setHistory] = useState<PromptRow[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [clash, setClash] = useState<SuggestionClash>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -200,6 +204,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     setProposal(null);
     setConflict(false);
   }, [pageId]);
+  useEffect(() => setClash(undefined), [proposal]);
 
   useEffect(() => {
     if (!proposal || !pageRoot || proposal.pageId !== pageId) return;
@@ -299,27 +304,27 @@ export function AiPanel({ settingsOnly = false } = {}) {
     }
   };
 
-  const finish = async (action: 'keep' | 'undo') => {
+  /** `accept` is the revision that somebody has compared it with. */
+  const finish = async (action: 'keep' | 'undo', accept?: number) => {
     if (!proposal || !siteId || !pageId) return;
     const sticky = host().saveError();
     if (sticky) {
       setError(sticky);
       return;
     }
-    if (action === 'keep' && conflict) return;
     setBusy(true);
     setError('');
     try {
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes/${encodeURIComponent(proposal.id)}/${action}`;
       if (action === 'keep') {
         await host().enqueuePersist(async (seen) => {
-          const saved = await send(path, 'POST', seen);
-          // The server may have moved the change past someone else's edit.
-          const patch = isRecord(saved) && isPatch(saved.patch) ? saved.patch : proposal.patch;
+          const saved = await send(path, 'POST', { ...seen, accept });
+          // The server fits it to the page as it is now, and that may leave nothing to do.
+          const patch = isRecord(saved) && Array.isArray(saved.patch) ? (saved.patch as Patch) : proposal.patch;
           try {
             host().store.applyKept(patch);
           } catch {
-            throw new Error('The change was kept, but the page did not update.');
+            throw new Error(words.kept);
           }
           return saved;
         });
@@ -331,7 +336,9 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setProposal(null);
       setConflict(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the proposal.');
+      const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
+      if (found) setClash(found);
+      else setError(err instanceof Error ? err.message : words.failed);
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
     } finally {
@@ -459,17 +466,32 @@ export function AiPanel({ settingsOnly = false } = {}) {
         <button class="btn-ai" type="submit" disabled={!editable || busy || !key.configured || !prompt.trim()}>Send</button>
       </form>}
 
-      {proposal && (
-        <div class="ai-proposal">
-          <p>Proposed change</p>
+      {proposal && pageRoot && (
+        <section class="ai-proposal" aria-label={words.title}>
+          <p>{words.title}</p>
+          {clash ? (
+            <div class="ai-clash" role="alert">
+              <p>{clash.message || words.compare}</p>
+              {clash.differences.map((d) => {
+                const row = rowOf(d, pageRoot);
+                return (
+                  <dl key={d.node + d.field}>
+                    <dt>{row.what}</dt>
+                    <dd><small>{words.before}</small>{row.before}</dd>
+                    <dd><small>{words.suggested}</small>{row.suggested}</dd>
+                    <dd><small>{words.now}</small>{row.now}</dd>
+                  </dl>
+                );
+              })}
+            </div>
+          ) : conflict && <p class="ai-note" role="status">{words.stale}</p>}
           <div class="ai-actions">
-            <button type="button" disabled={busy || !proposalChoice(conflict).keep} onClick={() => void finish('keep')}>Keep</button>
-            <button type="button" disabled={busy || !proposalChoice(conflict).undo} onClick={() => void finish('undo')}>Undo</button>
+            <button type="button" disabled={busy} onClick={() => void finish('keep', clash?.revision)}>{clash ? words.useAnyway : words.keep}</button>
+            <button type="button" disabled={busy} onClick={() => void finish('undo')}>{clash ? words.keepMine : words.discard}</button>
           </div>
-        </div>
+        </section>
       )}
 
-      {conflict && <p class="ai-error" role="alert">{PROPOSAL_CONFLICT}</p>}
       {notice && <p class="ai-note" role="status">{notice}</p>}
       {error && <p class="ai-error" role="alert">{error}</p>}
 

@@ -710,7 +710,7 @@ mod tests {
             (&*differences[0].node, &*differences[0].field),
             ("bio", BLOCK)
         );
-        assert_eq!(keep(&[ours.clone()], ours.clone(), false).unwrap(), {
+        assert_eq!(keep(std::slice::from_ref(&ours), ours.clone(), false).unwrap(), {
             apply(&tree(), &ops(ours)).unwrap()
         });
     }
