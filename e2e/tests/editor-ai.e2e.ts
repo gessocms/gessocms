@@ -102,7 +102,7 @@ function mockProvider(): Promise<Server> {
   });
 }
 
-test('prompt previews a change, Keep applies it, and Undo discards the next one', async ({ app, screen, browser }) => {
+test('prompt previews a change, Keep applies it, and Discard drops the next one', async ({ app, screen, browser }) => {
   const mock = await mockProvider();
   try {
     await ensureOwner(app, screen, 'AI Tester');
@@ -151,7 +151,7 @@ test('prompt previews a change, Keep applies it, and Undo discards the next one'
     await screen.getByRole('button', 'Send').tap();
     await expect(frame.getByRole('heading', 'Discarded heading')).toBeVisible();
     await expect(screen.getByRole('treeitem', 'heading · Kept heading')).toBeVisible();
-    await browser.locator('.ai-proposal').getByRole('button', 'Undo').tap();
+    await browser.locator('.ai-proposal').getByRole('button', 'Discard').tap();
     await expect(frame.getByRole('heading', 'Discarded heading')).not.toBeVisible();
     await expect(frame.getByRole('heading', 'Kept heading')).toBeVisible();
     await expect(screen.getByRole('treeitem', 'heading · Kept heading')).toBeVisible();

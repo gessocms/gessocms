@@ -1,0 +1,150 @@
+// What the owner of a small site leans on: what visitors see is always in words, and there is a way back from everything.
+import type { Browser, Page } from 'playwright-core';
+import { call, withSite, type Site } from './parity.ts';
+import { button, join } from './screens.ts';
+
+const canvasOf = (page: Page) => page.frameLocator('iframe[title="Page canvas"]');
+const says = (page: Page, text: string) => page.locator('.edit-status').getByText(text, { exact: true }).waitFor();
+const panelOf = (page: Page) => page.locator('dialog.publish-panel');
+
+/** Write over the main heading on the canvas. */
+async function rewrite(page: Page, text: string): Promise<void> {
+  const heading = canvasOf(page).getByRole('heading', { level: 1 }).first();
+  await heading.dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+const headline = async ({ base, visitor }: Site) => {
+  await visitor.goto(base);
+  return visitor.getByRole('heading', { level: 1 }).first().innerText();
+};
+
+/** A page goes online, is changed, put back, and brought back to what is live. */
+export function wayBack(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor, pages } = site;
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const home = pages.find((page) => !page.slug)!;
+    await editor.goto(`${base}/editor/?page=${home.id}`);
+    await says(editor, 'Draft');
+    await button(editor, 'Publish').click();
+    const panel = panelOf(editor);
+    const first = (await panel.locator('.panel-effect').innerText()).split('.')[0];
+    await button(panel, 'Publish').click();
+    await says(editor, 'Live');
+    const before = await headline(site);
+
+    // Nothing new to look at, so a change goes online with one press.
+    await rewrite(editor, 'Look after things');
+    await says(editor, 'Live. Changes not published');
+    await button(editor, 'Publish').click();
+    await button(editor, 'Put the old version back online').waitFor();
+    const asked = await panel.count();
+    const published = await headline(site);
+    await button(editor, 'Put the old version back online').click();
+    await editor.getByText('The old version is online again.').waitFor();
+    await says(editor, 'Live. Changes not published');
+    const back = await headline(site);
+
+    // The history shows the page itself, and what was new in it.
+    await button(editor, 'Menu').click();
+    await button(editor, 'History').click();
+    const history = editor.getByRole('dialog', { name: 'History' });
+    await history.getByRole('option').first().waitFor();
+    const versions = await history.getByRole('option').count();
+    await history.getByRole('option').nth(1).click();
+    const old = history.frameLocator('iframe').first().getByRole('heading', { level: 1 }).first();
+    await old.locator('ins').first().waitFor();
+    const marked = [(await old.locator('ins').allInnerTexts()).join(' '), (await old.locator('del').allInnerTexts()).join(' ')];
+    await editor.keyboard.press('Escape');
+
+    // Two presses from the bar lead back to what visitors see.
+    await button(editor, 'Menu').click();
+    await button(editor, 'Back to what is live').click();
+    await says(editor, 'Live');
+    const draft = await canvasOf(editor).getByRole('heading', { level: 1 }).first().innerText();
+    return { first, asked, published, back: back === before, versions, marked, draft: draft === before };
+  });
+}
+
+/** A date that is still to come plans a post, in the time of the site, and the lists say so. */
+export function planAhead(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async ({ base, editor }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    // The site is from before it had a time zone of its own.
+    await editor.goto(`${base}/editor/?tab=${encodeURIComponent('Site settings')}`);
+    await editor.getByLabel('Time zone').selectOption('Asia/Tokyo');
+    await button(editor, 'Save changes').click();
+    await editor.getByText('Settings saved.').waitFor();
+
+    const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
+    const posts = collections.find((c) => c.slug === 'posts')!.id;
+    const { id } = await call<{ id: string }>(editor, 'POST', `/api/editor/collections/${posts}/items`, { data: { title: 'Spring opening' } });
+    await editor.goto(`${base}/editor/?item=${id}`);
+    await button(editor, 'Change the publication date').click();
+    await editor.locator('[data-field="$seo.published_at"] input').fill('2099-05-07T09:00');
+    await button(editor, 'Schedule').click();
+    const panel = panelOf(editor);
+    await panel.getByText('What you change until then goes online too.').waitFor();
+    const zone = await panel.getByText('Tokyo time').count();
+    await button(panel, 'Schedule').click();
+    await editor.locator('.live-card').getByText('It goes online').waitFor();
+    const { publish_at } = await call<{ publish_at: string }>(editor, 'GET', `/api/editor/items/${id}/schedule`);
+
+    await editor.goto(`${base}/editor/?collection=${posts}`);
+    await editor.getByRole('button', { name: /^Scheduled/ }).click();
+    const row = editor.getByRole('grid', { name: /^Posts, 1 row/ });
+    await row.getByRole('link', { name: 'Spring opening' }).waitFor();
+    const listed = /Scheduled: May 7, 2099, 9:00/.test(await row.innerText());
+    return { zone: zone > 0, at: Date.parse(publish_at), listed };
+  });
+}
+
+/** An editor without the design writes, publishes and changes the menu. An owner gives and brings back the rest. */
+export function withoutDesign(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor: owner, pages } = site;
+    await owner.setViewportSize({ width: 1440, height: 900 });
+    const ed = await join(browser, site, 'editor', 'Edda Editor');
+    try {
+      await button(ed, 'I’ve saved my key').click();
+      const nav = ed.locator('.site-nav');
+      await nav.waitFor();
+      const shown = async (names: string[]) => Promise.all(names.map((name) => button(nav, name).count()));
+      const screens = await shown(['Pages', 'Navigation', 'Themes', 'Components']);
+
+      await ed.goto(`${base}/editor/?tab=Navigation`);
+      const label = ed.getByLabel('Link label').first();
+      const was = await label.inputValue();
+      await label.fill('Stories');
+      await button(ed, 'Publish changes').click();
+      await ed.getByText('Published. Visitors see it now.').waitFor();
+      await ed.goto(`${base}/editor/?tab=Themes`);
+      await ed.getByText('This is part of the design').waitFor();
+      await ed.goto(`${base}/editor/?page=${pages.find((page) => !page.slug)!.id}`);
+      await says(ed, 'Draft');
+      const build = await button(ed, 'Build').count();
+
+      // The owner brings the old menu back.
+      await owner.goto(`${base}/editor/?tab=Navigation`);
+      await button(owner, 'History').click();
+      const looks = owner.getByRole('dialog', { name: 'History of the look' });
+      await looks.getByRole('option').nth(1).click();
+      await button(looks, 'Bring this look back').click();
+      await owner.getByText('This look is online again.').waitFor();
+      const menu = (await owner.getByLabel('Link label').first().inputValue()) === was;
+
+      await owner.goto(`${base}/editor/?tab=Team`);
+      await owner.locator('.member').getByLabel('May change the design').click();
+      await owner.getByText('may change the design from now on').waitFor();
+      await ed.reload();
+      await button(ed, 'Build').waitFor();
+      return { screens, build, menu };
+    } finally {
+      await ed.context().close();
+    }
+  });
+}

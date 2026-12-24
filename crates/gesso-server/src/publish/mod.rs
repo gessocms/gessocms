@@ -47,6 +47,7 @@ use gesso_core::content::{
 };
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
+use gesso_db::versions::{self, Went};
 use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -413,7 +414,9 @@ async fn publish(
         menu_too(&mut tx, &user, &bypass, actor, &about).await?;
     }
     // What was public until now can go back online with one step.
-    let was_public = published_at(&mut tx, &target).await.is_ok();
+    let before = Went::default();
+    let before = versions::keep_live_in(&mut tx, &about.site, &target, before).await?;
+    let was_public = before.is_some();
     let until = gesso_db::now_ms() + HOLD_MS;
     let hold = (was_public && body.with.is_empty()).then_some(until);
     let version = go_live_held(&mut tx, &state, actor, &target, approval, hold).await?;
@@ -443,7 +446,7 @@ async fn publish(
         "publishedAt": at,
         "version": version,
         "standing": standing,
-        "canPutBack": was_public && version.is_some(),
+        "canPutBack": was_public && version.is_some() && version != before,
         // When the host gets it, if somebody chose one.
         "hostGetsItAt": host.then_some(until),
         "staticExport": exported,

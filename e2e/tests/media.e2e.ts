@@ -110,9 +110,10 @@ test('filter unused images and replace a saved draft image from the media librar
   await replacement.click();
   await screen.getByRole('button', 'Confirm replacement').tap();
   await expect(picker).toContainText('across 1 draft.');
-  await browser.locator('.asset-usage:has-text("Not used anywhere")').waitFor();
+  // The way back from the replacement still shows the old image, so it does not count as unused.
+  await browser.locator('.asset-usage:has-text("Also in saved versions of 1 page")').waitFor();
   await screen.getByRole('button', 'Unused only').tap();
-  await expect(thumb).toBeVisible();
+  await expect(thumb).toBeHidden();
   await expect(replacement).toBeHidden();
   await screen.getByRole('button', 'Close media library').tap();
   await expect(image).toHaveAttribute('src', '/media/' + replacementHash + '.png');

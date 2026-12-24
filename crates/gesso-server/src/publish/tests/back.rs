@@ -79,6 +79,13 @@ impl Desk {
 }
 
 #[tokio::test]
+async fn publishing_the_same_again_offers_no_way_back() {
+    let desk = Desk::new().await;
+    let same = desk.publish().await;
+    assert_eq!(same["canPutBack"], false, "visitors see what they saw");
+}
+
+#[tokio::test]
 async fn a_price_goes_online_and_back_before_anybody_outside_hears() {
     let desk = Desk::new().await;
     let saved = desk.say("Coffee €14").await;
