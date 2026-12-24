@@ -87,6 +87,21 @@ impl ItemRow {
     }
 }
 
+/// The items with these ids, by id. Also those in the trash.
+pub(crate) async fn some_in(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> Result<Vec<Item>, DbError> {
+    let rows: Vec<ItemRow> = sqlx::query_as(columns!(
+        "SELECT",
+        "FROM items i WHERE i.id IN (SELECT value FROM json_each(?)) ORDER BY i.id"
+    ))
+    .bind(serde_json::to_string(ids)?)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(to_item).collect()
+}
+
 pub(crate) fn to_item(row: ItemRow) -> Result<Item, DbError> {
     let live = match (row.published_at, row.published_slug) {
         (Some(published_at), Some(slug)) => Some(Box::new(LiveItem {

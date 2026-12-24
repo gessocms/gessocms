@@ -754,10 +754,13 @@ async fn rewrite_all(
             return Ok(());
         };
         after.clone_from(&last.slug);
-        let next = part.into_iter().map(|item| Rewrite {
-            draft: change(&item.data),
-            live: item.live.as_ref().map(|l| change(&l.data)),
-            item,
+        let next = part.into_iter().map(|item| {
+            let mut next = item.clone();
+            next.data = change(&item.data);
+            if let Some(live) = &mut next.live {
+                live.data = change(&live.data);
+            }
+            Rewrite { item, next }
         });
         rewrite_items(conn, next.collect()).await?;
     }
@@ -830,7 +833,12 @@ async fn convert_items(
                 return Err(DbError::SchemaInUse);
             }
             if write && hits > 0 {
-                changed.push(Rewrite { item, draft, live });
+                let mut next = item.clone();
+                next.data = draft;
+                if let (Some(old), Some(data)) = (&mut next.live, live) {
+                    old.data = data;
+                }
+                changed.push(Rewrite { item, next });
             }
         }
         rewrite_items(conn, changed).await?;
@@ -847,17 +855,19 @@ fn shorten(value: &serde_json::Value) -> String {
     }
 }
 
-/// An item and the values it gets by a change of the schema.
-struct Rewrite {
-    item: Item,
-    draft: Data,
-    live: Option<Data>,
+/// An item, and as it is after a change of the schema or of the time zone.
+pub(crate) struct Rewrite {
+    pub item: Item,
+    pub next: Item,
 }
 
-/// Store the values of items after a change of the schema. Nobody edited the
-/// content, so their reviews and schedules stay. Everybody else waits for the
+/// Store the values, settings and dates of items after such a change. Nobody
+/// edited the content, so their reviews and schedules stay. Everybody else waits for the
 /// whole collection, so an item takes as few statements as it can.
-async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result<(), DbError> {
+pub(crate) async fn rewrite_items(
+    conn: &mut SqliteConnection,
+    all: Vec<Rewrite>,
+) -> Result<(), DbError> {
     if all.is_empty() {
         return Ok(());
     }
@@ -874,14 +884,19 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
     let open = pending::open_in(conn, &ids).await?;
     let (mut rows, mut notes, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut texts = Vec::new();
-    for Rewrite { item, draft, live } in all {
-        let edited = draft != item.data && item.deleted_at.is_none();
-        let live = live.map(|l| serde_json::to_string(&l)).transpose()?;
+    for Rewrite { item, next } in all {
+        let edited =
+            (&next.data, &next.seo) != (&item.data, &item.seo) && item.deleted_at.is_none();
+        let live = next.live.as_ref();
         rows.push(json!([
             item.id,
-            serde_json::to_string(&draft)?,
-            live,
-            edited
+            serde_json::to_string(&next.data)?,
+            live.map(|l| serde_json::to_string(&l.data)).transpose()?,
+            edited,
+            serde_json::to_string(&next.seo)?,
+            live.map(|l| serde_json::to_string(&l.seo)).transpose()?,
+            next.first_published_at,
+            live.map(|l| l.published_at),
         ]));
         if !edited {
             continue;
@@ -892,10 +907,6 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
             kept.push((target, held));
         }
         let before = Text::of_item(&item);
-        let next = Item {
-            data: draft,
-            ..item
-        };
         let touched = serde_json::to_string(&merge::diff(&before.node, &next.node()))?;
         if open.contains(&next.id) {
             texts.push((before, next.clone()));
@@ -906,6 +917,10 @@ async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result
     sqlx::query(
         "UPDATE items SET data_json = v.value ->> 1,
              published_data_json = coalesce(v.value ->> 2, published_data_json),
+             seo_json = v.value ->> 4,
+             published_seo_json = coalesce(v.value ->> 5, published_seo_json),
+             first_published_at = v.value ->> 6,
+             published_at = coalesce(v.value ->> 7, published_at),
              updated_at = iif(v.value ->> 3, ?, updated_at)
          FROM json_each(?) v WHERE items.id = v.value ->> 0",
     )

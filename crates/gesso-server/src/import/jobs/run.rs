@@ -857,12 +857,22 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    fn dates_of(&self, e: &Entry, item: &BundleItem) -> Dates {
+    /// Its dates, and the one it is published on when that is only a day.
+    fn dates_of(&self, e: &Entry, item: &BundleItem) -> (Dates, Option<i64>) {
         let pairs = self.plan.collections.iter().zip(&self.bundle.collections);
         let mut own = pairs.filter(|(plan, _)| plan.source == e.collection);
         let dates = own
             .next()
             .map_or(item.dates, |(plan, source)| plan.dates(source, item));
+        let first = first_day(&dates, is_public(e));
+        let is_day = first.is_some_and(migrate::dates::is_day);
+        let dates = self.dates_here(dates);
+        let whole = first_day(&dates, is_public(e)).filter(|_| is_day);
+        (dates, whole)
+    }
+
+    /// Days without a time begin where the site is.
+    fn dates_here(&self, dates: Dates) -> Dates {
         let zone = self.site.time_zone();
         let at = |ms: Option<i64>| ms.map(|ms| migrate::dates::in_zone(ms, &zone));
         Dates {
@@ -888,7 +898,10 @@ impl<'a> Run<'a> {
         ) else {
             return Ok(Err("Its collection is missing.".into()));
         };
-        let (dates, mut slug) = (&self.dates_of(e, source), slug.to_owned());
+        let (dates, whole) = self.dates_of(e, source);
+        let (dates, mut slug) = (&dates, slug.to_owned());
+        let zone = self.site.time_zone();
+        draft.days.extend(whole.map(|day| (String::new(), day)));
         let creator = person.unwrap_or(&self.user);
         let id = e.target_id.clone().unwrap_or_else(new_id);
         // It keeps this day whoever publishes it, and whenever.
@@ -914,6 +927,7 @@ impl<'a> Run<'a> {
             let mut part = tx.begin().await?;
             match items::create_in(&mut part, item).await {
                 Ok(item) => {
+                    gesso_db::days::mark_in(&mut part, &item.id, &draft.days, &zone).await?;
                     if creator != &self.user {
                         approvals::note_editor(&mut part, &Target::item(&item.id), &self.user)
                             .await?;
@@ -1334,7 +1348,10 @@ impl<'a> Run<'a> {
             .pages
             .iter()
             .map(|p| (("", p.path.as_str()), p.dates));
-        let dates: HashMap<(&str, &str), Dates> = items.chain(pages).collect();
+        let dates: HashMap<(&str, &str), Dates> = items
+            .chain(pages)
+            .map(|(of, dates)| (of, self.dates_here(dates)))
+            .collect();
         for chunk in waiting.chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {

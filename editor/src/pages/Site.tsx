@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { HERE, zoneName, zones } from '../collections/zones';
+import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
@@ -28,6 +29,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [lang, setLang] = useState(site.lang);
   const [search, setSearch] = useState(site.search);
   const [zone, setZone] = useState(site.timeZone ?? '');
+  const [unclear, ask] = useState<Unclear>();
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
   const [notice, note] = useState('');
@@ -45,11 +47,11 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   useUnsaved(changed);
   const edit = (set: (value: string) => void) => (e: { currentTarget: { value: string } }) => {
     note('');
+    ask(undefined);
     errors.clear();
     set(e.currentTarget.value);
   };
-  async function submit(e: Event) {
-    e.preventDefault();
+  async function submit(midnightDates?: MidnightDates) {
     if (busy) return;
     const question = change.publicUrl && change.publicUrl !== doubted ? addressDoubt(change.publicUrl) : '';
     if (question) {
@@ -60,7 +62,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     wait(true);
     errors.clear();
     try {
-      const next = await saveSite(site.id, change);
+      const next = await saveSite(site.id, { ...change, ...(midnightDates && { midnightDates }) });
       if (!next) return;
       setName(next.name);
       setUrl(next.publicUrl ?? '');
@@ -69,17 +71,20 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setZone(next.timeZone ?? '');
       knowZone(next.timeZone);
       custom(false);
+      ask(undefined);
       saved(next);
       note(t('pages.Site.settings_saved'));
     } catch (cause) {
-      errors.fail(cause);
+      const question = unclearIn(cause, zone);
+      if (question) ask(question);
+      else errors.fail(cause);
     } finally {
       wait(false);
     }
   }
   const preset = !site.publicUrl && site.effectiveUrl;
   const choices = LANGUAGES.includes(lang) || other ? LANGUAGES : [lang, ...LANGUAGES];
-  return <form class="settings-card" onSubmit={submit}>
+  return <form class="settings-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
     <h2>{t('pages.Site.general')}</h2>
     <label>{t('pages.Site.site_name')}
       <Input class="plain" required maxLength={120} value={name} disabled={busy} onInput={edit(setName)} {...errors.at('name')} />
@@ -116,6 +121,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       {errors.note('timeZone')}
       <small id="zone-help">{t('publish.zones.hint')}</small>
     </label>
+    {unclear && <div class="zone-days"><DaysQuestion about={unclear} busy={busy} answer={is => void submit(is)} /></div>}
     <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
       onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
     <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>

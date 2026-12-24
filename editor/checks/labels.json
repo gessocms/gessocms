@@ -1,6 +1,10 @@
 {
   "meanings": [
     {
+      "label": ", planned",
+      "means": "A day in the calendar with how much goes live on it."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -261,6 +265,10 @@
       "means": "Start a shared part without a section to make it from."
     },
     {
+      "label": "No, they are exact times",
+      "means": "Imported dates are moments, so visitors may read another day in the time zone of the site."
+    },
+    {
       "label": "Not yet",
       "means": "Close the panel without publishing."
     },
@@ -295,10 +303,6 @@
     {
       "label": "Picture",
       "means": "One picture with its description."
-    },
-    {
-      "label": ", planned",
-      "means": "A day in the calendar with how much goes live on it."
     },
     {
       "label": "Preview",
@@ -523,6 +527,10 @@
     {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
+    },
+    {
+      "label": "Yes, keep the days",
+      "means": "Imported dates name a day and no time, so they stay that day in the time zone of the site."
     }
   ],
   "retired": [

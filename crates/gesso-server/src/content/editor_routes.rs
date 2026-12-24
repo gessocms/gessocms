@@ -125,7 +125,19 @@ struct PatchSite {
     /// A name like `Europe/Lisbon`, or `UTC`.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
+    /// What dates of older imports at midnight UTC are, asked for once.
+    #[serde(rename = "midnightDates")]
+    midnight_dates: Option<MidnightDates>,
     search: Option<bool>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum MidnightDates {
+    /// The source named only a day. It stays that day.
+    Days,
+    /// The source meant this moment.
+    Moments,
 }
 
 impl WireBody for PatchSite {
@@ -197,6 +209,9 @@ async fn patch_site(
         site.settings.insert(publish::LANG_KEY.into(), lang.into());
     }
     if let Some(zone) = body.time_zone.as_deref().and_then(Zone::named) {
+        if zone != before.time_zone() {
+            move_days(&mut tx, &id, &zone, body.midnight_dates).await?;
+        }
         let name = zone.name().to_owned();
         site.settings
             .insert(gesso_core::content::ZONE_KEY.into(), name.into());
@@ -265,6 +280,41 @@ async fn patch_site(
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
     Ok(Json(SiteOut::new(&state, site)))
+}
+
+/// Dates that an import read as a day stay that day. Of older imports nobody
+/// knows which ones do, so that is asked instead of guessed.
+async fn move_days(
+    tx: &mut gesso_db::Tx,
+    site: &str,
+    zone: &Zone,
+    answer: Option<MidnightDates>,
+) -> Res<()> {
+    let unclear = gesso_db::days::unclear_in(tx, site, zone).await?;
+    if let Some(unclear) = unclear {
+        let Some(answer) = answer else {
+            let at = gesso_core::content::value::utc_from_ms(unclear.at);
+            let (title, count) = (unclear.title, unclear.count);
+            let message = format!(
+                "Dates of {count} imported entries are stored as midnight UTC, such as “{title}” on {}. \
+                 There it would be {}. Say with midnightDates whether they are days or moments.",
+                &at[..10],
+                &zone.local_ms(unclear.at)[..10],
+            );
+            return Err(Fail::Body(
+                axum::http::StatusCode::CONFLICT,
+                Box::new(serde_json::json!({
+                    "error": "dates_unclear",
+                    "count": count,
+                    "title": title,
+                    "at": at,
+                    "message": message,
+                })),
+            ));
+        };
+        gesso_db::days::settle_in(tx, site, answer == MidnightDates::Days).await?;
+    }
+    Ok(gesso_db::days::move_in(tx, site, zone).await?)
 }
 
 /// Record a change that is already committed.

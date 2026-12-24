@@ -141,3 +141,15 @@ BEGIN
     UPDATE approvals SET status = 'draft'
     WHERE target_id = NEW.id AND status IN ('approved', 'in_review');
 END;
+
+-- Dates of imported items that were only a day at the source. They are stored as
+-- the moment this day begins on the site, so they move with its time zone.
+CREATE TABLE whole_days (
+    item_id  TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    field_id TEXT NOT NULL,              -- '' for the publication date
+    day      TEXT NOT NULL,              -- YYYY-MM-DD
+    at       INTEGER NOT NULL,           -- the moment that stands for it
+    PRIMARY KEY (item_id, field_id)
+) WITHOUT ROWID;
+-- 0: from before this, when a day looked like a moment.
+ALTER TABLE import_jobs ADD COLUMN knows_days INTEGER NOT NULL DEFAULT 0;

@@ -89,6 +89,8 @@ Set the **Public address** of the site under **Settings** before you publish for
 
 A site from before Gesso had this setting keeps UTC, so nothing on it changes by itself. Owners are asked once on the overview whether to use the zone of their browser. When you choose a zone, or another one, the pages that show a date are written again. The public API and feeds name exact moments, so they do not depend on it.
 
+Dates that came with an [import](@/import.md) and were only a day at the old site stay that day in every time zone. An import from before Gesso kept that apart did not say so. Gesso then asks before the zone changes: it says how many of these dates visitors would read as another day, with an example, and you say whether they are days or exact times.
+
 ## Home page
 
 The page with an empty slug is what visitors see at `/`. Choose another with **Make home page**, see [Editor](@/editor.md#name-and-address). If you unpublish it or move it to the trash, Gesso warns you and offers another published page for its place. Without one, `/` shows the name of the site with links to its published pages, and all other pages stay up.

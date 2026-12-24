@@ -17,6 +17,7 @@ pub mod collections;
 #[cfg(test)]
 mod cost_tests;
 pub mod dashboard;
+pub mod days;
 pub mod deploy;
 pub mod extensions;
 pub mod imports;

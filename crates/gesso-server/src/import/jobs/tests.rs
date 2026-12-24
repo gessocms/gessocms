@@ -1328,6 +1328,92 @@ async fn a_day_without_a_time_begins_where_the_site_is() {
     assert_eq!(rows[1], row("2023-08-19 10:00:00", "2023-08-19T10:00:00Z"));
 }
 
+/// A site that gets a time zone after an import keeps the days of its posts. Of
+/// older imports the owner says what their dates are.
+#[tokio::test]
+async fn a_day_stays_that_day_when_the_site_gets_a_time_zone() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let import = async |name: &str| {
+        let csv = "title,date,doors\nA,2023-05-04,2023-05-04\nB,2023-08-19T00:00:00Z,2023-08-19T00:00:00Z\n";
+        let id = upload(&app, &owner, &format!("{name}.csv"), csv.as_bytes()).await;
+        choose(&owner, &id, |c| {
+            c["public"] = json!([name]);
+            c["kinds"] = json!({ name: { "doors": "datetime" } });
+        })
+        .await;
+        go(&app, &owner, &id).await;
+        id
+    };
+    let dates = async || -> Vec<(String, String, String, String)> {
+        sqlx::query_as(
+            "SELECT c.slug || '/' || i.slug, datetime(i.first_published_at / 1000, 'unixepoch'),
+                    json_extract(i.published_data_json, '$.doors'),
+                    json_extract(i.seo_json, '$.published_at')
+             FROM items i JOIN collections c ON c.id = i.collection_id ORDER BY 1",
+        )
+        .fetch_all(&app.pool)
+        .await
+        .unwrap()
+    };
+    let row = |of: &str, day: &str, at: &str| {
+        let utc = format!("{day}T{at}Z");
+        (of.to_owned(), format!("{day} {at}"), utc.clone(), utc)
+    };
+    import("new").await;
+    let zone = |name: &str| json!({ "timeZone": name });
+    owner
+        .patch("/sites/s", zone("America/Sao_Paulo"))
+        .await
+        .expect(200);
+    let (new_a, new_b) = (
+        row("new/a", "2023-05-04", "03:00:00"),
+        row("new/b", "2023-08-19", "00:00:00"),
+    );
+    assert_eq!(dates().await, [new_a.clone(), new_b.clone()]);
+    app.same_as_a_full_build().await;
+    // Back again, and what somebody changed since then stays.
+    owner.patch("/sites/s", zone("UTC")).await.expect(200);
+    let utc = row("new/a", "2023-05-04", "00:00:00");
+    assert_eq!(dates().await, [utc, new_b.clone()]);
+
+    // As an import from before this left it.
+    let old = import("old").await;
+    for sql in [
+        "DELETE FROM whole_days WHERE item_id IN (SELECT target_id FROM import_entries WHERE job_id = ?)",
+        "UPDATE import_jobs SET knows_days = 0 WHERE id = ?",
+    ] {
+        sqlx::query(sql).bind(&old).execute(&app.pool).await.unwrap();
+    }
+    let before = dates().await;
+    // The same day there, so there is nothing to ask.
+    owner
+        .patch("/sites/s", zone("Asia/Tokyo"))
+        .await
+        .expect(200);
+    owner.patch("/sites/s", zone("UTC")).await.expect(200);
+    assert_eq!(dates().await, before);
+    let asked = owner.patch("/sites/s", zone("America/Sao_Paulo")).await;
+    let asked = asked.expect(409).json();
+    assert_eq!(asked["error"], "dates_unclear");
+    assert_eq!((&asked["count"], &asked["title"]), (&json!(2), &json!("B")));
+    assert_eq!(asked["at"], "2023-08-19T00:00:00Z");
+    assert_eq!(dates().await, before, "nothing moves in silence");
+    let answer = json!({ "timeZone": "America/Sao_Paulo", "midnightDates": "days" });
+    owner.patch("/sites/s", answer).await.expect(200);
+    let old = [
+        row("old/a", "2023-05-04", "03:00:00"),
+        row("old/b", "2023-08-19", "03:00:00"),
+    ];
+    let all = dates().await;
+    assert_eq!((&all[..2], &all[2..]), (&[new_a, new_b][..], &old[..]));
+    app.same_as_a_full_build().await;
+    owner
+        .patch("/sites/s", zone("America/Denver"))
+        .await
+        .expect(200);
+}
+
 /// Entries go online in a collection whose own list is still a draft.
 #[tokio::test]
 async fn pages_that_visitors_cannot_find_are_named() {

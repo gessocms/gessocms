@@ -53,6 +53,11 @@ pub fn in_zone(ms: i64, zone: &Zone) -> i64 {
     }
 }
 
+/// Whether [`millis`] marked it as a day without a time.
+pub fn is_day(ms: i64) -> bool {
+    ms.rem_euclid(DAY_MS) == ONLY_A_DAY
+}
+
 /// `YYYY-MM-DD` of a moment.
 pub fn iso_day(ms: i64) -> String {
     let (y, m, d) = civil(ms.div_euclid(DAY_MS));

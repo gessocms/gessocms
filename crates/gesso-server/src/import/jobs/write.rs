@@ -53,6 +53,8 @@ pub(super) struct Writer<'a> {
 pub(super) struct Draft {
     pub data: Map<String, Value>,
     pub seo: Map<String, Value>,
+    /// Dates that were only a day at the source: id of the field, and moment.
+    pub days: Vec<(String, i64)>,
     pub lost: Lost,
 }
 
@@ -151,7 +153,7 @@ impl Writer<'_> {
         fields: &[Field],
     ) -> Draft {
         let mut lost = Lost::default();
-        let mut data = Map::new();
+        let (mut data, mut days) = (Map::new(), Vec::new());
         for f in &plan.fields {
             if f.target == FieldTarget::Published {
                 let raw = item.value(&f.source);
@@ -194,7 +196,7 @@ impl Writer<'_> {
                     let ids: Vec<&String> = ids.collect();
                     refs(field, &ids)
                 }
-                _ => self.value(value, f, field, &mut lost),
+                _ => self.value(value, f, field, &mut lost, &mut days),
             };
             match value {
                 Some(value) => {
@@ -216,7 +218,12 @@ impl Writer<'_> {
             }
         }
         let seo = self.seo(&item.seo, item.image.as_ref(), &mut lost);
-        Draft { data, seo, lost }
+        Draft {
+            data,
+            seo,
+            days,
+            lost,
+        }
     }
 
     fn author_name(&self, slugs: &[String]) -> String {
@@ -233,6 +240,7 @@ impl Writer<'_> {
         of: &FieldMapping,
         field: &Field,
         lost: &mut Lost,
+        days: &mut Vec<(String, i64)>,
     ) -> Option<Value> {
         let kind = super::site::kind_of(field.field_type)?;
         Some(match of.reading.read(value, kind)? {
@@ -241,7 +249,13 @@ impl Writer<'_> {
             FieldValue::RichText(html) => json!(self.text(&html, lost)),
             FieldValue::Number(n) => Value::Number(n),
             FieldValue::Bool(on) => json!(on),
-            FieldValue::DateTime(ms) => json!(value::utc_from_ms(dates::in_zone(ms, &self.zone))),
+            FieldValue::DateTime(ms) => {
+                let at = dates::in_zone(ms, &self.zone);
+                if dates::is_day(ms) {
+                    days.push((field.id.clone(), at));
+                }
+                json!(value::utc_from_ms(at))
+            }
             FieldValue::Media(one) => self.media(&one, kind == FieldKind::Image, lost)?,
             FieldValue::Gallery(list) => list
                 .iter()

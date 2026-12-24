@@ -31,3 +31,25 @@ it('asks for the time zone until an owner answers', async () => {
   expect(siteZone()).toBe('UTC');
   vi.unstubAllGlobals();
 });
+
+it('asks what imported dates are before it moves them', async () => {
+  globalThis.__gesso!.permissions = ['manageSettings'];
+  const sent: { midnightDates?: string }[] = [];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as { timeZone: string; midnightDates?: string };
+    sent.push(body);
+    return body.midnightDates
+      ? Response.json({ id: 's', timeZone: body.timeZone })
+      : Response.json({ error: 'dates_unclear', message: 'x', count: 3, title: 'New year', at: '2020-01-01T00:00:00Z' }, { status: 409 });
+  });
+  const answered = vi.fn(), host = document.createElement('div');
+  await act(() => render(<ZoneOffer siteId="s" answered={answered} />, host));
+  await act(async () => host.querySelector('button')!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain('3 imported entries'));
+  expect(host.textContent).toContain('“New year” from January 1, 2020');
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  await act(async () => host.querySelector('button')!.click());
+  await vi.waitFor(() => expect(answered).toHaveBeenCalled());
+  expect(sent).toEqual([{ timeZone: HERE }, { timeZone: HERE, midnightDates: 'days' }]);
+  vi.unstubAllGlobals();
+});

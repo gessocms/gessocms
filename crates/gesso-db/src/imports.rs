@@ -271,8 +271,8 @@ pub async fn create_in(conn: &mut SqliteConnection, new: &NewJob<'_>) -> Result<
     let now = now_ms();
     sqlx::query(
         "INSERT INTO import_jobs (id, site_id, user_id, state, source, is_feed, site_url,
-                                  created_at, updated_at)
-         VALUES (?, ?, ?, 'reading', ?, ?, ?, ?, ?)",
+                                  created_at, updated_at, knows_days)
+         VALUES (?, ?, ?, 'reading', ?, ?, ?, ?, ?, 1)",
     )
     .bind(new.id)
     .bind(new.site_id)

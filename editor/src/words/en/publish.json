@@ -173,8 +173,14 @@
   "when.until": "What you change until then goes online too. Changes by others wait.",
   "when.zone": "Day and time, {place}",
   "zones.busy": "Updating your site…",
+  "zones.days": {
+    "one": "One imported entry has a date without a clear time: “{title}” from {now}. In {place} visitors would read {then}. Is it only a day?",
+    "other": "{count} imported entries have a date without a clear time, such as “{title}” from {now}. In {place} visitors would read {then}. Are these dates only days?"
+  },
   "zones.failed": "Couldn’t change the time zone.",
   "zones.hint": "Days and times on your site are the ones on the clock there. Summer time is taken care of. Changing it updates the whole site once.",
+  "zones.keepDays": "Yes, keep the days",
+  "zones.keepTimes": "No, they are exact times",
   "zones.offer": "Which clock should your site use? Visitors read days and times in UTC now. Your own clock shows {here}.",
   "zones.place": "{city} time",
   "zones.title": "Time zone",
