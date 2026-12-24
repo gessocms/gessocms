@@ -479,6 +479,7 @@ pub async fn remove(
             n => ended.push(format!("{n} {what}s ended")),
         }
     }
+    end_links_by(&mut tx, id).await?;
     let detail = Some(ended.join(", ")).filter(|ended| !ended.is_empty());
     // Before the delete, so the row keeps the name.
     let detail = detail.as_deref();

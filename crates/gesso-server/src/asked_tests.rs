@@ -573,12 +573,18 @@ fn asks(text: &str) -> bool {
     ways.iter().any(|way| text.contains(way))
 }
 
-/// Writes of somebody who is signed in that do not ask again, and why.
+/// Writes that do not ask who somebody is, and why.
 const UNASKED: &[(&str, &str, &str)] = &[
+    ("api_rest/fixture.rs", "seed_blog", "what the tests read"),
     (
         "audit.rs",
         "export",
         "notes a download that begins right away",
+    ),
+    (
+        "auth/arrival.rs",
+        "tell",
+        "tells the one it is about, after a sign-in",
     ),
     (
         "auth/handlers/password.rs",
@@ -591,6 +597,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "marks something of their own as read",
     ),
     (
+        "connect/notice.rs",
+        "queue",
+        "tells the one it is about, after the key was made",
+    ),
+    (
         "content/editor_routes.rs",
         "record",
         "notes what is done already",
@@ -600,36 +611,71 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "export",
         "notes a download that begins right away",
     ),
+    ("demo/stage.rs", "furnish", "the demo, before anybody comes"),
     (
         "forms/mod.rs",
         "export",
         "notes a download that begins right away",
+    ),
+    ("forms/mod.rs", "receive", "an answer of a visitor"),
+    ("import/jobs/mod.rs", "read", "the server's own work"),
+    ("import/jobs/mod.rs", "tidy", "the server's own work"),
+    (
+        "import/jobs/mod.rs",
+        "wait_for_turn",
+        "the server's own work",
     ),
     (
         "mail.rs",
         "save_preferences",
         "which mail they get themselves",
     ),
+    ("mail.rs", "still", "the server's own work"),
+    ("mail.rs", "write", "the server's own work"),
     (
         "publish/archive.rs",
         "download",
         "notes a download that begins right away",
     ),
+    (
+        "publish/jobs.rs",
+        "drop",
+        "waits for its turn and writes nothing",
+    ),
+    ("publish/schedule.rs", "report", "the server's own work"),
+    (
+        "secretbox.rs",
+        "migrate",
+        "a command, and the start of the server",
+    ),
+    (
+        "share/talk.rs",
+        "write",
+        "a guest with a preview link, asked for by the link",
+    ),
+    ("templates.rs", "apply", "no request leads here"),
+    (
+        "webhooks/mod.rs",
+        "emit",
+        "tells about what is done already",
+    ),
 ];
 
-/// Whoever has a person in hand begins with them: [`AuthUser::begin`].
+/// Whoever has a person in hand begins with them: [`AuthUser::begin`]. A write
+/// without one is on the list, so that no person gets lost on the way to it.
 #[test]
 fn a_write_in_somebodys_name_asks_for_them() {
     let mut found = Vec::new();
     for (file, code) in sources() {
         for (name, text) in functions(&code) {
             let theirs = text.split(") ->").next().unwrap().contains("AuthUser");
-            let writes = ["gesso_db::begin_immediate(", "gesso_db::turn("];
-            if theirs && writes.iter().any(|write| text.contains(write)) {
+            let notes = theirs && text.contains("gesso_db::turn(");
+            if notes || text.contains("gesso_db::begin_immediate(") {
                 found.push((file.clone(), name));
             }
         }
     }
+    found.sort();
     let known = UNASKED.iter().map(|(file, name, _)| (*file, *name));
     let found: Vec<_> = found
         .iter()

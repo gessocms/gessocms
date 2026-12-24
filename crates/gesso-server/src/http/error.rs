@@ -16,7 +16,7 @@ pub struct ErrorBody {
 ///
 /// Constructors stay additive so handler PRs can reuse this type. `From<DbError>`
 /// lists every current variant so a new one fails to compile until it is mapped.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApiError {
     status: StatusCode,
     error: &'static str,

@@ -12,6 +12,7 @@ use gesso_core::content::{
 };
 use gesso_db::audit;
 use gesso_db::collections::MAX_PER_SITE;
+use gesso_db::sessions::{Asked, SessionUser};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
@@ -26,6 +27,8 @@ pub enum ImportError {
     NotFound,
     /// Others wrote for too long.
     Busy,
+    /// Whoever sent it may not any more.
+    Session(ApiError),
 }
 
 impl From<collections::CollectionError> for ImportError {
@@ -42,6 +45,7 @@ impl From<ImportError> for ApiError {
             }
             ImportError::Zip(_) => ApiError::bad_request("invalid zip archive"),
             ImportError::Empty => ApiError::unprocessable("no html pages in the archive"),
+            ImportError::Session(e) => e,
             ImportError::Conflict => ApiError::conflict("slug already exists"),
             ImportError::Duplicate(_) => ApiError::conflict("duplicate slug"),
             ImportError::Invalid => ApiError::unprocessable("import could not be applied"),
@@ -74,13 +78,13 @@ pub async fn run(
     state: &AppState,
     zip_bytes: Bytes,
     site_id: Option<&str>,
-    user_id: &str,
+    user: &SessionUser,
     ip: IpAddr,
 ) -> Result<Report, ImportError> {
     let prepared = tokio::task::spawn_blocking(move || prepare(zip_bytes))
         .await
         .map_err(|_| ImportError::Invalid)??;
-    apply_prepared(state, prepared, site_id, user_id, ip).await
+    apply_prepared(state, prepared, site_id, user, ip).await
 }
 
 fn prepare(zip_bytes: Bytes) -> Result<Prepared, ImportError> {
@@ -222,7 +226,7 @@ async fn apply_prepared(
     state: &AppState,
     prepared: Prepared,
     site_id: Option<&str>,
-    user_id: &str,
+    user: &SessionUser,
     ip: IpAddr,
 ) -> Result<Report, ImportError> {
     let (site_id, create_site) = resolve_site_plan(&state.pool, site_id).await?;
@@ -261,7 +265,7 @@ async fn apply_prepared(
         collections,
         mut warnings,
     } = parsed;
-    let media_map = ingest_images(state, &archive, &html, user_id, &mut warnings).await;
+    let media_map = ingest_images(state, &archive, &html, &user.user_id, &mut warnings).await;
     let parsed = ParsedImport {
         archive,
         html,
@@ -284,7 +288,7 @@ async fn apply_prepared(
     match persist(
         &state.pool,
         &site_id,
-        (user_id, &ip.to_string()),
+        (user, &ip.to_string()),
         create_site,
         &pages,
         &mut collections,
@@ -332,7 +336,7 @@ async fn apply_prepared(
         media: media_map.imported,
         warnings,
     };
-    audit_import(state, user_id, ip, &report).await;
+    audit_import(state, &user.user_id, ip, &report).await;
     Ok(report)
 }
 
@@ -464,14 +468,15 @@ async fn resolve_site_plan(
 async fn persist(
     pool: &sqlx::SqlitePool,
     site_id: &str,
-    (user_id, ip): (&str, &str),
+    (user, ip): (&SessionUser, &str),
     create_site: bool,
     pages: &[Page],
     collections: &mut Vec<MappedCollection>,
     pending_media: &[crate::media::Ingested<'_>],
     warnings: &mut Warnings,
 ) -> Result<(), ImportError> {
-    let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
+    let user_id = user.user_id.as_str();
+    let mut tx = Asked::By(user).begin(pool).await.map_err(map_db)?;
     if create_site {
         gesso_db::sites::create_in(
             &mut tx,
@@ -584,6 +589,9 @@ fn map_db(err: impl Into<gesso_db::DbError>) -> ImportError {
         gesso_db::DbError::Conflict | gesso_db::DbError::Address(_) => ImportError::Conflict,
         gesso_db::DbError::NotFound => ImportError::NotFound,
         gesso_db::DbError::Busy => ImportError::Busy,
+        e @ (gesso_db::DbError::SessionEnded
+        | gesso_db::DbError::SessionWeak
+        | gesso_db::DbError::SessionChanged) => ImportError::Session(e.into()),
         _ => ImportError::Invalid,
     }
 }

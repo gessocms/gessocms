@@ -99,10 +99,9 @@ async fn import(
     .await
     .map_err(|_| ApiError::busy())?
     .map_err(|_| ApiError::internal())?;
-    let user_id = user.user_id.clone();
     let task = tokio::spawn(async move {
         let _slot = slot;
-        apply::run(&state, zip, site_id.as_deref(), &user_id, ip).await
+        apply::run(&state, zip, site_id.as_deref(), &user, ip).await
     });
     match task.await.map_err(|_| ApiError::internal())? {
         Ok(report) => Ok((StatusCode::OK, Json(report)).into_response()),

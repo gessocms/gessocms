@@ -23,6 +23,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{ready, Context, Poll};
 use std::time::Duration;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 /// While a body arrives, how old the last answer may be. A reader of a form
@@ -70,15 +71,15 @@ impl StillIn {
     }
 }
 
-type Asking = Pin<Box<dyn Future<Output = Result<(), ApiError>> + Send>>;
-
 struct Watched {
     body: Body,
     pool: SqlitePool,
     user: Arc<SessionUser>,
     refused: Refused,
     asked: Instant,
-    asking: Option<Asking>,
+    /// A task of its own: a reader can stop here for good, and must not leave a
+    /// question behind that holds a connection.
+    asking: Option<JoinHandle<Result<(), ApiError>>>,
     /// What came last, until the answer is there.
     held: Option<Frame<Bytes>>,
     over: bool,
@@ -108,10 +109,11 @@ impl HttpBody for Watched {
                 Some(Ok(frame)) => self.held = Some(frame),
                 None => self.over = true,
             }
-            self.asking = Some(Box::pin(ask(self.pool.clone(), self.user.clone())));
+            self.asking = Some(tokio::spawn(ask(self.pool.clone(), self.user.clone())));
         }
         if let Some(asking) = &mut self.asking {
-            let answer = ready!(asking.as_mut().poll(cx));
+            let answer = ready!(Pin::new(asking).poll(cx));
+            let answer = answer.unwrap_or_else(|_| Err(ApiError::internal()));
             self.asking = None;
             self.asked = Instant::now();
             if let Err(why) = answer {
