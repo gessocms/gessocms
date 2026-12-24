@@ -27,10 +27,10 @@ export function Given({ links, name, fresh, gone }: {
     setNote('');
     setError('');
     try {
-      await withdrawLink(id, along);
+      const first = await withdrawLink(id, along);
       ask('');
       gone(id);
-      setNote(along ? WORDS.withdrawnAlong : WORDS.withdrawn);
+      setNote(WORDS.done(first, along));
       // Its button went with it.
       list.current?.focus();
     } catch (cause) {

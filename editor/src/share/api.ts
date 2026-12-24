@@ -1,4 +1,4 @@
-import { request } from '../api/request';
+import { request, RequestError } from '../api/request';
 
 /** A link that shows a draft to somebody without an account. */
 export interface PreviewLink {
@@ -64,6 +64,10 @@ export const makeLink = (draft: Draft, whole: boolean, wish: Wish) =>
 export const readAllLinks = (siteId: string, signal?: AbortSignal) =>
   request<{ links: PreviewLink[] }>(`/sites/${encodeURIComponent(siteId)}/preview-links`, { signal });
 
-/** `comments` deletes what guests began to talk about through it as well. */
+/** `comments` deletes what guests began to talk about through it as well. False when somebody else was faster. */
 export const withdrawLink = (id: string, comments = false) =>
-  request<void>('/preview-links/' + encodeURIComponent(id) + (comments ? '?comments=true' : ''), { method: 'DELETE' });
+  request<void>('/preview-links/' + encodeURIComponent(id) + (comments ? '?comments=true' : ''), { method: 'DELETE' })
+    .then(() => true, (cause) => {
+      if (cause instanceof RequestError && cause.status === 404) return false;
+      throw cause;
+    });

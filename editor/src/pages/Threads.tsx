@@ -38,6 +38,8 @@ async function request<T>(url: string, body?: object, signal?: AbortSignal, meth
     signal,
     ...(method !== 'GET' && { headers: headers(document.cookie), body: body && JSON.stringify(body) }),
   });
+  // Somebody else deleted it first.
+  if (method === 'DELETE' && response.status === 404) return undefined as T;
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(

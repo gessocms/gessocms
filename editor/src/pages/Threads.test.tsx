@@ -66,14 +66,14 @@ it('leaves keys alone that are not for the list', async () => {
   expect(box().value).toBe('Hi @bo');
 });
 
-it('deletes only what a guest began, after asking', async () => {
+it.each([204, 404])('deletes only what a guest began, after asking (%i)', async (status) => {
   const message = { id: 'm', authorName: 'Max', guest: true, body: 'Cheap watches', createdAt: '2026-12-24T09:00:00Z' };
   const thread = (id: string, first: object) => ({ id, nodeId: null, status: 'open', messages: [{ ...message, ...first }] });
   const calls: string[] = [];
   vi.stubGlobal('fetch', async (url: string, { method }: RequestInit = {}) => {
     if (method === 'DELETE') {
       calls.push(url);
-      return new Response(null, { status: 204 });
+      return status === 204 ? new Response(null, { status }) : Response.json({ message: 'gone' }, { status });
     }
     return Response.json(url.endsWith('/people') ? { people: [] }
       : { threads: [thread('t1', {}), thread('t2', { authorName: 'Ann', guest: false, body: 'Ours' })] });
@@ -94,4 +94,5 @@ it('deletes only what a guest began, after asking', async () => {
   await press('Delete');
   await vi.waitFor(() => expect(host.querySelectorAll('.comment-preview')).toHaveLength(1));
   expect(calls).toEqual(['/threads/t1']);
+  expect(host.querySelector('[role=alert]')).toBeNull();
 });

@@ -41,8 +41,10 @@ export const WORDS = {
   withdrawNamed: (link: PreviewLink) => `Withdraw the link ${link.note ? 'for ' + link.note : 'of ' + (link.by || 'a former member')} from ${moment(link.createdAt)}`,
   sure: 'Withdraw this link? It stops working at once for everyone who has it.',
   keep: 'Keep it',
-  withdrawn: 'Link withdrawn.',
-  withdrawnAlong: 'Link withdrawn and its comments deleted.',
+  /** `first` when nobody else had withdrawn it already. */
+  done: (first: boolean, along: boolean) =>
+    first ? (along ? 'Link withdrawn and its comments deleted.' : 'Link withdrawn.')
+      : 'This link was already withdrawn.' + (along ? ' Comments that are left can be deleted in the draft.' : ''),
   along: (n: number) => (n === 1 ? 'Also delete the conversation that guests began with it' : `Also delete the ${n} conversations that guests began with it`),
   alongHint: 'With every answer in them, for good.',
   stay: 'What guests wrote stays in the comments.',

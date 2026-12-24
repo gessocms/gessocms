@@ -18,6 +18,7 @@ let box: HTMLElement;
 let sent: { path: string; method: string; body: unknown }[];
 let given: Links;
 let down = false;
+let ended = false;
 let refuse: { message: string; field: string } | undefined;
 
 beforeEach(() => {
@@ -26,9 +27,11 @@ beforeEach(() => {
   sent = [];
   refuse = undefined;
   down = false;
+  ended = false;
   given = { links: [link], hasPage: true, maySite: false };
   vi.stubGlobal('fetch', async (path: string, { method = 'GET', body }: RequestInit) => {
     sent.push({ path, method, body: body && JSON.parse(String(body)) });
+    if (method === 'DELETE' && ended) return Response.json({ error: 'not_found', message: 'gone' }, { status: 404 });
     if (method === 'DELETE') return new Response(null, { status: 204 });
     if (down) return Response.json({ message: 'The server is busy.' }, { status: 503 });
     if (method === 'GET') return Response.json(given);
@@ -135,7 +138,19 @@ it('withdraws a link after asking', async () => {
   await press(button(WORDS.withdraw));
   expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/editor/preview-links/l1' });
   expect(box.querySelectorAll('li')).toHaveLength(1);
-  expect(box.textContent).toContain(WORDS.withdrawn);
+  expect(box.textContent).toContain('Link withdrawn.');
+});
+
+it('takes a link off the list that somebody else has withdrawn', async () => {
+  ended = true;
+  given.links = [{ ...link, talks: 2 }];
+  await open();
+  await press(button(WORDS.withdraw));
+  await act(() => box.querySelector<HTMLInputElement>('.share-sure input')!.click());
+  await press([...box.querySelectorAll<HTMLElement>('.share-sure button')].at(-1)!);
+  expect(box.querySelector('li')).toBeNull();
+  expect(box.querySelector('[role=alert]')).toBeNull();
+  expect(box.textContent).toContain('This link was already withdrawn. Comments that are left');
 });
 
 it('tells links apart by their note, their time and which is new', async () => {
@@ -168,7 +183,7 @@ it('deletes what guests wrote with a link only when that is asked for', async ()
   await act(() => along.click());
   await press([...box.querySelectorAll<HTMLElement>('.share-sure button')].at(-1)!);
   expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/editor/preview-links/l1?comments=true' });
-  expect(box.textContent).toContain(WORDS.withdrawnAlong);
+  expect(box.textContent).toContain('its comments deleted');
 });
 
 describe('every link of a site', () => {

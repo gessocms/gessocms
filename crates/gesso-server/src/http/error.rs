@@ -118,7 +118,7 @@ impl ApiError {
     }
 
     pub const fn not_found() -> Self {
-        Self::missing("not found")
+        Self::missing("This does not exist, or not any more. Reload to see what is there now.")
     }
 
     /// 404 with a message for people.
