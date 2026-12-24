@@ -3,17 +3,21 @@ import type { GessoHost } from '../state';
 import type { Page } from '../state/types';
 import { t } from '../words';
 import type { Subject } from './subject';
-import { tell } from './went';
+import { showing, tell, type Went } from './went';
 
 /** Say what the whole draft was replaced with, and offer the way back until something else is written. */
 export function tellReplaced(h: GessoHost, subject: Subject, said: { title: string; line: string }, undoable: boolean): void {
   const { store } = h;
-  const at = store.getState().page?.root;
-  tell({ what: 'draft', subject, said, undo: undoable ? () => store.undo() : undefined });
+  // Without a step of its own there is nothing to undo, only the page that it is about.
+  const now = () => (undoable ? store.lastStep() : store.getState().page?.root);
+  const at = now();
+  const card: Went = { what: 'draft', subject, said, undo: undoable ? () => store.undo() : undefined };
+  tell(card);
   const off = store.subscribe(() => {
-    if (store.getState().page?.root === at) return;
+    const ours = showing() === card;
+    if (ours && now() === at) return;
     off();
-    tell(undefined);
+    if (ours) tell(undefined);
   });
 }
 

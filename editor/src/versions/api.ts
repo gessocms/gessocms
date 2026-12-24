@@ -65,6 +65,8 @@ export interface RestoredPage {
   name: string;
   siteId: string;
   root: unknown;
+  /** The change that Undo takes back. Null when the draft said the same already. */
+  changeId?: string | null;
 }
 
 export async function restoreVersion(

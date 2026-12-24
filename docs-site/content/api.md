@@ -444,11 +444,11 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
-| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` |
-| `POST` | `changes/{id}/undo` | same |
+| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }`. Also does a restore of a page again that was undone. |
+| `POST` | `changes/{id}/undo` | same. 409 when a later change was kept. A restore of a page, and `back-to-live`, can be undone after later changes too, with title and search settings: what was written since stays, and it is 409 only when that is in the same place. |
 | `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at", "put_back" }] }`, newest first. `put_back`: it was online before, and somebody put it back. `kind` is `named` (room for 50), `published` (the latest 20) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
-| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"?, "user"? }` → editor page |
+| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` → editor page with `changeId`: undo that change to have the edits again. `null` when the draft said the same already. |
 
 A write to a draft can say what it was based on:
 

@@ -18,7 +18,7 @@ import { loadChooser } from '../sections/AddSection';
 import type { GessoHost, Node, Op } from '../state';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
-import { announce, Notices } from '../ui/notice';
+import { announce, Notices, withdraw } from '../ui/notice';
 import { AddSheet } from './AddSheet';
 import { calledIn, againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp } from './acts';
 import { insertOp, makeBlock, newNodeId } from './blocks';
@@ -255,7 +255,15 @@ function remove(id: string, say: string): void {
   const next = parent.children[index + 1] ?? parent.children[index - 1] ?? parent;
   store.apply([{ op: 'remove', id }]);
   store.select(next === root ? null : next.id);
-  announce({ text: say, action: { label: t('layers.act.undo'), run: () => (store.undo(), store.select(id)) } });
+  // It takes back this step and no other, so it goes with the next one.
+  const step = store.lastStep();
+  const notice = { text: say, action: { label: t('layers.act.undo'), run: () => (store.undo(), store.select(id)) } };
+  announce(notice);
+  const off = store.subscribe(() => {
+    if (store.lastStep() === step) return;
+    off();
+    withdraw(notice);
+  });
 }
 
 /** The block in what was copied, with ids of its own. */

@@ -347,13 +347,16 @@ function start(host: GessoHost): Saves {
     history: sessionStore(),
     open,
     save: (patch) => queue?.push(patch),
-    takeBack(change, otherwise) {
+    takeBack(change, redo, otherwise) {
       const q = queue;
       if (!q) return;
       const { site, page } = q.target;
-      const url = `/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(page)}/changes/${encodeURIComponent(change)}/undo`;
+      const url = `/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(page)}/changes/${encodeURIComponent(change)}/${redo ? 'keep' : 'undo'}`;
       // The name and the address are not in the step, so the page is read again.
-      q.run((seen) => request(url, { method: 'POST', body: seen })).then(() => void (q === queue && pull()), otherwise);
+      q.run((seen) => request(url, { method: 'POST', body: seen })).then(() => void (q === queue && pull()), () => {
+        otherwise();
+        say(t('api.saves.only_the_blocks'));
+      });
     },
     gesture: (patch) => (isTyping(patch) ? typing?.gesture : pointer),
     later(write) {

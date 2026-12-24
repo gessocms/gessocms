@@ -292,7 +292,7 @@ describe('replace', () => {
     expect(s.canUndo()).toBe(false);
   });
 
-  it('asks the server to take its own change back, and only for undo', () => {
+  it('asks the server to take its own change back, and to do it again', () => {
     const takeBack = vi.fn();
     const save = vi.fn();
     const s = enableEditing(createDoc(), { save, takeBack });
@@ -301,13 +301,38 @@ describe('replace', () => {
     s.replace({ ...page, root: applyPatch(page.root, [{ op: 'set', id: 'hero-title', prop: 'text', value: 'Live' }]) }, 'change');
     expect(save).not.toHaveBeenCalled();
     s.undo();
-    expect(takeBack).toHaveBeenCalledWith('change', expect.any(Function));
+    expect(takeBack).toHaveBeenLastCalledWith('change', false, expect.any(Function));
     expect(save).not.toHaveBeenCalled();
-    takeBack.mock.calls[0]![1]();
+    takeBack.mock.calls[0]![2]();
     expect(save).toHaveBeenLastCalledWith([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Make something quiet.' }]);
+    save.mockClear();
     s.redo();
+    expect(takeBack).toHaveBeenLastCalledWith('change', true, expect.any(Function));
     s.undo();
-    expect(takeBack).toHaveBeenCalledTimes(1);
+    expect(takeBack).toHaveBeenCalledTimes(3);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('is a step of its own when only the name differs, and none when nothing does', () => {
+    const takeBack = vi.fn();
+    const save = vi.fn();
+    const s = enableEditing(createDoc(), { save, takeBack });
+    const page = { ...fresh(), siteId: 'site' };
+    s.load(page);
+    type(s, 'My important words');
+    save.mockClear();
+    const written = s.getState().page!;
+    // The server had nothing to change: Undo is still about the typing.
+    const typed = s.lastStep();
+    expect(s.replace({ ...written })).toBe(false);
+    expect(s.lastStep()).toBe(typed);
+    expect(s.replace({ ...written, name: 'Contact' }, 'change')).toBe(true);
+    s.undo();
+    expect(takeBack).toHaveBeenCalledWith('change', false, expect.any(Function));
+    expect(s.getState().page!.root).toEqual(written.root);
+    expect(s.lastStep()).toBe(typed);
+    takeBack.mock.calls[0]![2]();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

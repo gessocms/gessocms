@@ -54,6 +54,7 @@
   "request.you_dont_have_permission_to": "You don’t have permission to do that.",
   "saves.block_full_the_rest_isnt": "Block full, the rest isn’t kept",
   "saves.latest_changes_loaded": "Latest changes loaded",
+  "saves.only_the_blocks": "Only what is on the page changed. Its title and settings stayed as they are. Other versions are in History.",
   "saves.s_changes_loaded": "{name}’s changes loaded",
   "saves.this_block_is_full_move": "This block is full. Move part of the text to another block.",
   "saves.youre_signed_out_sign_in": "You’re signed out. Sign in again to keep editing.",

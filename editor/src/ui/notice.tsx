@@ -22,6 +22,13 @@ export function announce(notice: Notice | string): void {
   changed();
 }
 
+/** Take it away, unless something else is said by now. */
+export function withdraw(notice: Notice): void {
+  if (current !== notice) return;
+  current = undefined;
+  changed();
+}
+
 export function Notices() {
   const [notice, setNotice] = useState(current);
   const [kept, keep] = useState(false);
