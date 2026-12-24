@@ -47,8 +47,8 @@ export type StyleName =
   | 'border-bottom'
   | 'text-decoration';
 
-/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below. */
-export type StyleKey = StyleName | `${'tablet' | 'mobile'}:${StyleName}`;
+/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below, or while a link or button is pointed at or has the focus. */
+export type StyleKey = `${'' | 'tablet:' | 'mobile:'}${'' | 'hover:' | 'focus:'}${StyleName}`;
 
 /** Parts of a node that take a value of their own from an item. */
 export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime';

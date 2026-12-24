@@ -1,5 +1,6 @@
 import { nodeLabel } from '../layers/label';
-import type { Node } from '../state/types';
+import { ownText } from '../parts/ownText';
+import type { Node, OwnWords } from '../state/types';
 import { bindingFacts } from './bindings';
 import { diffTrees } from './compareTrees';
 import { t } from '../words';
@@ -36,6 +37,10 @@ const PROPS: Record<string, string> = {
   padding: t('versions.describe.padding'),
   gap: t('versions.describe.gap'),
   format: t('versions.describe.written_as'),
+  look: t('versions.describe.style_of_the_site'),
+  part: 'Shared part',
+  own: t('versions.describe.what_this_page_says_itself'),
+  repeats: t('versions.describe.word_for_one_more'),
 };
 const SETTINGS: Record<string, string> = {
   title: t('versions.describe.search_title'),
@@ -55,15 +60,17 @@ const FORMATS: Record<string, string> = {
   'number:2': '1,234.50',
 };
 const WIDTHS: Record<string, string> = { tablet: t('versions.describe.on_tablets'), mobile: t('versions.describe.on_phones') };
+const STATES: Record<string, string> = { hover: t('versions.describe.while_pointed_at'), focus: t('versions.describe.with_the_keyboard_focus') };
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The full words are shown below the title. */
 const short = (text: string) => (text.length > 60 ? text.slice(0, 60).replace(/\W*\s\S*$/, '') + '…' : text);
 
-/** `tablet:font-size` reads as `Font size on tablets`. */
+/** `mobile:hover:color` reads as `Color on phones while pointed at`. */
 export function styleName(key: string): string {
-  const [width, name] = key.includes(':') ? key.split(':', 2) : ['', key];
-  return sentence(name.replace(/-/g, ' ')) + (WIDTHS[width] ?? '');
+  const when = key.split(':');
+  const name = when.pop()!;
+  return sentence(name.replace(/-/g, ' ')) + when.map((each) => STATES[each] ?? WIDTHS[each] ?? '').join('');
 }
 
 const plain = (html: string) =>
@@ -116,6 +123,7 @@ function details(before: Node, after: Node): Detail[] {
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (key === words || key === 'rich') continue;
     if (key === 'format') add(PROPS.format, FORMATS[String(a.format)], FORMATS[String(b.format)]);
+    else if (key === 'own') add(PROPS.own, plain(ownText((a.own ?? {}) as OwnWords)), plain(ownText((b.own ?? {}) as OwnWords)));
     else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src');
   }
   const [from, to]: Record<string, string | undefined>[] = [before.style ?? {}, after.style ?? {}];

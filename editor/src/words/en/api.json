@@ -39,6 +39,7 @@
   "pageEdits.moved_or_changed": "Moved or changed",
   "pageEdits.new": "New {kind}",
   "pageEdits.none": "None",
+  "pageEdits.own_words": "own words",
   "pageEdits.removed": "Removed",
   "queue.another_account_is_signed_in": "Another account is signed in on this browser now. Sign in as yourself again to save your edits.",
   "queue.someone_else_changed_this": "Someone else changed this {noun}.",

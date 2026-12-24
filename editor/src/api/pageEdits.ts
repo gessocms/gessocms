@@ -1,5 +1,6 @@
 /** Edits of a page in words, for the question what to do about a conflict. */
 import { kindLabel } from '../canvas/kinds';
+import { ownText } from '../parts/ownText';
 import { findNode } from '../state/find';
 import type { Binding, Node, Op } from '../state/types';
 import { fieldOf, nodeOf, type Item } from './persist';
@@ -37,7 +38,7 @@ function valueOf(op: Op): string {
       return t('api.pageEdits.moved');
     case 'set':
     case 'set_style':
-      return plain(String(op.value));
+      return plain(typeof op.value === 'object' ? ownText(op.value) : String(op.value));
     case 'set_content':
       return plain(op.content ?? '');
     case 'set_binding':
@@ -53,6 +54,7 @@ function theirValue(node: Node, field: string): string {
   if (field === 'binding') return source(node.binding);
   const style = field.startsWith('style.');
   const from: object = style ? (node.style ?? {}) : node.props;
+  if (field === 'own' && node.kind === 'part') return plain(ownText(node.props.own ?? {})) || t('api.pageEdits.none');
   return String(Reflect.get(from, style ? field.slice(6) : field) ?? '') || t('api.pageEdits.none');
 }
 
@@ -61,7 +63,8 @@ export function fieldLabel(field: string): string {
   if (field === 'block') return 'position';
   if (field === 'binding') return 'collection';
   const [, device, name] = /^(?:style\.)?(?:(tablet|mobile):)?(.*)$/.exec(field)!;
-  return name.replaceAll('-', ' ') + (device ? ` (${device})` : '');
+  if (name === 'own') return t('api.pageEdits.own_words');
+  return name.replaceAll('-', ' ').replace(/^(hover|focus):(.*)/, '$2 ($1)') + (device ? ` (${device})` : '');
 }
 
 /** What the two edits have in common, as in "Paragraph text" or "Heading font size (mobile)". */

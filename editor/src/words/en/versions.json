@@ -97,10 +97,15 @@
   "describe.social_description": "Social description",
   "describe.social_image": "Social image",
   "describe.social_title": "Social title",
+  "describe.style_of_the_site": "Style of the site",
   "describe.text": "Text",
   "describe.text_formatting": "Text formatting",
   "describe.the_whole_page": "The whole page",
+  "describe.what_this_page_says_itself": "What this page says itself",
+  "describe.while_pointed_at": " while pointed at",
   "describe.with_inside": ", with {count} {value} inside",
+  "describe.with_the_keyboard_focus": " with the keyboard focus",
+  "describe.word_for_one_more": "Word for one more",
   "describe.written_as": "Written as",
   "describe.yes": "Yes"
 }
