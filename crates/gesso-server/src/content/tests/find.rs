@@ -56,7 +56,7 @@ async fn a_number_and_words_are_found_wherever_they_stand() {
     assert_eq!(
         found,
         [
-            "draft item Opening: tel:|5550100|",
+            "draft item Opening: |5550100|",
             "live item Contact: Call (|555) 0100| today",
             "menu Café Nord, 555-0100: Café Nord, |555-0100|",
             "menu Ring us: https://wa.me/1212|5550100|",

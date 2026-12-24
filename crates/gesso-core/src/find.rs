@@ -749,23 +749,27 @@ impl Tag<'_> {
             };
             let value = value[1..].split(quote).next().unwrap_or_default();
             let value = value.strip_suffix('\\').unwrap_or(value);
-            if *name != "href=" || is_contact(value) {
-                found(value);
+            match *name {
+                "href=" => contact(value).into_iter().for_each(&mut found),
+                _ => found(value),
             }
         }
     }
 }
 
-/// Whether a link leads to a number or a mailbox, which people look for, and
-/// not to a page.
+/// The number or the mailbox that a link leads to, which people look for. The
+/// address of a page is none.
 #[must_use]
-pub fn is_contact(href: &str) -> bool {
-    let start = href.trim_start().get(..7).unwrap_or(href);
-    let start = start.to_ascii_lowercase();
-    ["tel:", "sms:", "mailto:"]
+pub fn contact(href: &str) -> Option<&str> {
+    let href = href.trim();
+    let (kind, rest) = href.split_once(':')?;
+    let is_contact = ["tel", "sms", "mailto"]
         .iter()
-        .any(|kind| start.starts_with(kind))
-        || href.contains("wa.me/")
+        .any(|known| kind.eq_ignore_ascii_case(known));
+    match is_contact {
+        true => Some(rest),
+        false => href.contains("wa.me/").then_some(href),
+    }
 }
 
 /// A text as a visitor reads it.

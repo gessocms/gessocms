@@ -13,7 +13,7 @@ use base64::Engine;
 use futures_util::TryStreamExt;
 use gesso_core::changes::{self, Node};
 use gesso_core::content::{self, Field, FieldType, Target};
-use gesso_core::find::{is_contact, Place, Query, Rank, Room, Text};
+use gesso_core::find::{contact, Place, Query, Rank, Room, Text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -388,9 +388,7 @@ fn menu(search: &mut Search, entries: &[Entry]) {
             updated_at: 0,
         };
         let mut texts = vec![plain(None, &entry.text, Rank::Title)];
-        if is_contact(&entry.href) {
-            texts.push(plain(None, &entry.href, Rank::Text));
-        }
+        texts.extend(contact(&entry.href).map(|href| plain(None, href, Rank::Text)));
         if let Some(mut hit) = search.find(&row, &texts) {
             hit.title.clone_from(&entry.text);
             search.keep(hit);
@@ -520,8 +518,9 @@ fn texts_of_blocks(node: &Node, out: &mut Texts) {
             ..plain(id(), value.to_owned(), rank)
         }),
         "alt" => out.push(plain(id(), value.to_owned(), Rank::Text)),
-        "href" if is_contact(value) => {
-            out.push(plain(id(), value.to_owned(), Rank::Text));
+        "href" => {
+            let href = contact(value).map(str::to_owned);
+            out.extend(href.map(|href| plain(id(), href, Rank::Text)));
         }
         _ => {}
     };
@@ -711,7 +710,10 @@ fn texts_of_field(field: &Field, data: &Map<String, Value>, out: &mut Texts) {
             | FieldType::RichText
             | FieldType::Number
             | FieldType::Email => text,
-            FieldType::Url if is_contact(&text) => text,
+            FieldType::Url => match contact(&text) {
+                Some(text) => text.to_owned(),
+                None => return,
+            },
             FieldType::Select => match labels(field).find(|(value, _)| *value == text) {
                 Some((_, label)) => label.to_owned(),
                 None => text,
