@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { planAhead, wayBack, withoutDesign } from '../support/trust.ts';
+import { planAhead, planBar, wayBack, withoutDesign } from '../support/trust.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -32,6 +32,11 @@ test('a page goes online, the old version is put back, and the draft goes back t
 test('a date to come plans a post in the time zone of the site', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await planAhead(browser(), BIN)).toEqual({ zone: true, at: Date.parse('2099-05-07T00:00:00Z'), listed: true });
+});
+
+test('a page with a plan says so in the bar at any width, beside what is saved', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await planBar(browser(), BIN)).toEqual([]);
 });
 
 test('an editor without the design still writes, publishes and changes the menu', { timeout: 120_000 }, async ({ app }) => {

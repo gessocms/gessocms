@@ -174,7 +174,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account select { font-size: var(--text-body); }
 
 .home-link { border: 0; background: none; cursor: pointer; padding: 0; }
-.account .security-link { width: 100%; min-height: 44px; margin-top: 18px; padding: 0 14px; text-align: left; font-weight: var(--medium); }
+.account .security-link { width: 100%; min-height: 44px; margin-top: 18px; padding: 0 10px; text-align: left; font-weight: var(--medium); }
 .credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
 .account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
 :is(.credentials, .signin form, .access-panel) small { display: block; margin-top: 6px; color: var(--muted); }

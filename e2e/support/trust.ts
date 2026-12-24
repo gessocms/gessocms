@@ -103,6 +103,44 @@ export function planAhead(browser: Browser, bin: string) {
   });
 }
 
+/** With a plan the bar has most to say. Tells at which widths a part of it stands over another, or leaves it. */
+export function planBar(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async ({ base, editor, pages }) => {
+    const { id } = pages.find(({ slug }) => slug === 'about')!;
+    const path = `/api/editor/pages/${id}`;
+    const seen = async () => (await call<{ seen: string }>(editor, 'GET', `${path}/checks`)).seen;
+    await call(editor, 'POST', `${path}/publish`, { seen: await seen() });
+    const { revision } = await call<{ revision: number }>(editor, 'GET', `${path}/approval`);
+    await call(editor, 'POST', `${path}/schedule`, { publish_at: '2099-12-27T17:39:00.000Z', revision, seen: await seen() });
+    await editor.goto(`${base}/editor/?page=${id}`);
+    await editor.locator('.edit-status .scheduled').waitFor({ state: 'attached' });
+    const wrong: string[] = [];
+    for (const width of [390, 761, 768, 900, 1120, 1121, 1280, 1440]) {
+      await editor.setViewportSize({ width, height: 900 });
+      await editor.waitForTimeout(200);
+      const found = await editor.locator('.topbar').evaluate((bar) => {
+        const box = (el: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect();
+        };
+        const at = ['.page-name', '.edit-status', '.save-state', '.history'].flatMap((name) => {
+          const el = [...bar.querySelectorAll(name)].find((each) => box(each).width > 0);
+          return el ? [{ name, ...box(el).toJSON() } as DOMRect & { name: string }] : [];
+        });
+        const { bottom } = bar.getBoundingClientRect();
+        const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return at.flatMap((a, i) => [
+          ...at.slice(i + 1).filter((b) => over(a, b)).map((b) => `${a.name} ${b.name}`),
+          ...(a.name !== '.history' && a.bottom > bottom ? [`${a.name} below`] : []),
+        ]);
+      });
+      wrong.push(...found.map((what) => `${width} ${what}`));
+    }
+    return wrong;
+  });
+}
+
 /** An editor without the design writes, publishes and changes the menu. An owner gives the rest. */
 export function withoutDesign(browser: Browser, bin: string) {
   return withSite(browser, bin, 'blog', async (site) => {
