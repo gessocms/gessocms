@@ -3,8 +3,9 @@
 use crate::revisions::{self, Author, Base, Clash};
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
-use gesso_core::changes::{ChangeSource, ChangeStatus, Patch, MAX_OPS};
+use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
+use gesso_core::suggest::{self, Around, Suggestion};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
@@ -299,7 +300,8 @@ pub struct Key<'a> {
     pub id: &'a str,
 }
 
-/// [`save`] for a stored proposal.
+/// Apply a stored suggestion. It is compared with the draft as it is now, not
+/// with what the tab in `base` has loaded.
 pub async fn keep(
     pool: &SqlitePool,
     key: Key<'_>,
@@ -342,12 +344,7 @@ async fn settle(
         .await?
         .ok_or(DbError::NotFound)?;
     if to == ChangeStatus::Kept && change.status == ChangeStatus::Proposed {
-        let doc = Doc::get_in_site(&mut tx, site_id, target)
-            .await?
-            .ok_or(DbError::NotFound)?;
-        change.patch = revisions::rebase_in(&mut tx, &doc, &base, change.patch)
-            .await?
-            .map_err(SaveError::Clash)?;
+        change.patch = fit_in(&mut tx, &change, &base).await?;
     }
     let behind = revisions::behind_in(&mut tx, target, &base).await?;
     let by = Author {
@@ -399,10 +396,59 @@ pub(crate) async fn record_in(
         .await?
         .ok_or(DbError::NotFound)?;
     cap(conn, new.site_id, new.target).await?;
+    let before = (!new.keep).then(|| doc.node());
     let inverse = doc.apply(&new.patch)?;
     doc.check_in(conn).await?;
     crate::bindings::check_patch_in(conn, &doc, &new.patch).await?;
-    insert_change(conn, new, inverse).await
+    let change = insert_change(conn, new, inverse).await?;
+    if let Some(before) = before {
+        remember_in(conn, &change, &before).await?;
+    }
+    Ok(change)
+}
+
+/// Store what a suggestion was made on. [`fit_in`] compares it with the draft.
+async fn remember_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    before: &Node,
+) -> Result<(), DbError> {
+    let around = suggest::around(before, &change.patch)
+        .map_err(|err| ValidationError::InvalidPatch(err.reason()))?;
+    sqlx::query("UPDATE changes SET base_revision = ?, around_json = ? WHERE id = ?")
+        .bind(revisions::current_in(conn, &change.target).await?)
+        .bind(serde_json::to_string(&around)?)
+        .bind(&change.id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Make the patch of a suggestion fit the draft as it is now. Nothing that
+/// somebody wrote since it was made is replaced, unless they have seen it: see
+/// [`Base::accept`].
+async fn fit_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    base: &Base<'_>,
+) -> Result<Patch, SaveError> {
+    let doc = Doc::get_in_site(conn, &change.site_id, &change.target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let (made_on, around): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT base_revision, around_json FROM changes WHERE id = ?")
+            .bind(&change.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let around: Option<Around> = around.as_deref().map(serde_json::from_str).transpose()?;
+    let suggestion = Suggestion {
+        patch: &change.patch,
+        inverse: &change.inverse,
+        around: around.as_ref(),
+    };
+    revisions::fit_in(conn, &doc, suggestion, made_on, base)
+        .await?
+        .map_err(SaveError::Clash)
 }
 
 async fn count_status(
@@ -630,7 +676,9 @@ pub async fn list(
     rows.into_iter().map(to_summary).collect()
 }
 
-/// `proposed → kept` (apply patch), `proposed → undone`, `kept → undone` (apply inverse).
+/// `proposed → kept` (apply patch), `proposed → undone`, `kept → undone` (apply
+/// inverse), without what [`keep`] and [`undo`] check.
+#[cfg(test)]
 pub async fn transition(
     pool: &SqlitePool,
     site_id: &str,
@@ -653,22 +701,21 @@ pub async fn transition(
     Ok(out)
 }
 
-/// Mark open proposed/kept rows undone without applying inverses (version restore).
-pub async fn supersede_open(
+/// Mark kept changes undone without applying their inverses: a restored version
+/// took their place. Suggestions stay open, and are compared with the draft
+/// when somebody keeps them.
+pub(crate) async fn supersede_kept(
     conn: &mut SqliteConnection,
     site_id: &str,
     target: &Target,
 ) -> Result<(), DbError> {
-    let now = now_ms();
-    sqlx::query!(
-        r#"
-        UPDATE changes SET status = 'undone', updated_at = ?
-        WHERE target_id = ? AND site_id = ? AND status IN ('proposed', 'kept')
-        "#,
-        now,
-        target.id,
-        site_id
+    sqlx::query(
+        "UPDATE changes SET status = 'undone', updated_at = ?
+         WHERE target_id = ? AND site_id = ? AND status = 'kept'",
     )
+    .bind(now_ms())
+    .bind(&target.id)
+    .bind(site_id)
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -1873,67 +1920,149 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keep_of_a_proposal_follows_the_same_rules() {
+    async fn whoever_saw_the_difference_can_keep_a_suggestion_all_the_same() {
         let pool = test_pool().await;
         let (site_id, page) = seed(&pool).await;
         let h = page.tree.children[0].id.clone();
-        let propose = || NewChange {
-            keep: false,
-            source: ChangeSource::Ai,
-            ..edit(&page, set_text(&h, "Idea"))
-        };
-        let a = record(&pool, propose()).await.unwrap();
-        let b = record(&pool, propose()).await.unwrap();
+        let id = suggest(&pool, &page, set_text(&h, "Idea")).await;
         save(&pool, edit(&page, set_text(&h, "Theirs")), base(1, "a"))
             .await
             .unwrap();
-        let err = super::keep(
-            &pool,
-            Key {
-                site_id: &site_id,
-                target: &Target::page(&page.id),
-                id: &a.id,
-            },
-            base(1, "b"),
-            None,
-            None,
-        )
-        .await;
-        assert!(matches!(err, Err(SaveError::Clash(_))));
-        assert_eq!(heading(&pool, &page).await, "Theirs");
-        let named = Base {
-            batch: Some("k1"),
-            ..base(2, "b")
+        let key = Key {
+            site_id: &site_id,
+            target: &Target::page(&page.id),
+            id: &id,
         };
-        let first = super::keep(
-            &pool,
-            Key {
-                site_id: &site_id,
-                target: &Target::page(&page.id),
-                id: &b.id,
-            },
-            named,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
-        let again = super::keep(
-            &pool,
-            Key {
-                site_id: &site_id,
-                target: &Target::page(&page.id),
-                id: &b.id,
-            },
-            named,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let keep = |base| super::keep(&pool, key, base, None, None);
+        for loaded in [1, 2] {
+            let refused = keep(base(loaded, "b")).await;
+            assert!(matches!(refused, Err(SaveError::Clash(_))));
+        }
+        // What was written after that has not been seen either.
+        save(&pool, edit(&page, set_text(&h, "Newer")), base(2, "a"))
+            .await
+            .unwrap();
+        let accept = |revision| Base {
+            accept: Some(revision),
+            batch: Some("k1"),
+            ..base(1, "b")
+        };
+        assert!(matches!(keep(accept(2)).await, Err(SaveError::Clash(_))));
+        assert_eq!(heading(&pool, &page).await, "Newer");
+        let first = keep(accept(3)).await.unwrap();
+        assert_eq!(heading(&pool, &page).await, "Idea");
+        let again = keep(accept(3)).await.unwrap();
         assert_eq!(
             (first.revision, again.revision, again.repeated),
-            (3, 3, true)
+            (4, 4, true)
         );
+    }
+
+    async fn suggest(pool: &SqlitePool, page: &Page, patch: Patch) -> String {
+        let new = NewChange {
+            keep: false,
+            source: ChangeSource::Ai,
+            ..edit(page, patch)
+        };
+        record(pool, new).await.unwrap().id
+    }
+
+    /// Keep it in a tab that has everything on screen that is stored now.
+    async fn keep_now(pool: &SqlitePool, page: &Page, id: &str) -> Result<Saved, SaveError> {
+        let key = Key {
+            site_id: &page.site_id,
+            target: &Target::page(&page.id),
+            id,
+        };
+        let now = pages::draft(pool, &page.id).await.unwrap().unwrap();
+        super::keep(pool, key, base(now.revision, "reviewer"), None, None).await
+    }
+
+    #[tokio::test]
+    async fn a_suggestion_never_overwrites_what_was_written_after_it() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let h = page.tree.children[0].id.clone();
+        let old = heading(&pool, &page).await;
+        let id = suggest(&pool, &page, set_text(&h, "Suggested")).await;
+        // Longer than the log of revisions reaches back.
+        for i in 0..600 {
+            let patch = match i {
+                20 => set_text(&h, "Typed by a person"),
+                _ => vec![Op::SetStyle {
+                    id: h.clone(),
+                    prop: "color".into(),
+                    value: json!(format!("#0000{:02x}", i % 256)),
+                }],
+            };
+            save(&pool, edit(&page, patch), Base::default())
+                .await
+                .unwrap();
+        }
+        let Err(SaveError::Clash(clash)) = keep_now(&pool, &page, &id).await else {
+            panic!("the text of a person was overwritten");
+        };
+        assert_eq!(heading(&pool, &page).await, "Typed by a person");
+        assert_eq!(clash.overlaps.len(), 1);
+        let difference = &clash.differences[0];
+        assert_eq!(
+            [&difference.old, &difference.suggested, &difference.current],
+            [
+                &Some(json!(old)),
+                &Some(json!("Suggested")),
+                &Some(json!("Typed by a person"))
+            ]
+        );
+        // The same number of saves, and none of them on the text.
+        let id = suggest(&pool, &page, set_text(&h, "Second")).await;
+        for i in 0..600 {
+            let patch = vec![Op::SetStyle {
+                id: h.clone(),
+                prop: "color".into(),
+                value: json!(format!("#00{:02x}00", i % 256)),
+            }];
+            save(&pool, edit(&page, patch), Base::default())
+                .await
+                .unwrap();
+        }
+        keep_now(&pool, &page, &id).await.unwrap();
+        assert_eq!(heading(&pool, &page).await, "Second");
+    }
+
+    #[tokio::test]
+    async fn a_suggestion_outlives_a_restore() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let h = page.tree.children[0].id.clone();
+        let target = Target::page(&page.id);
+        let old = heading(&pool, &page).await;
+        let version = crate::versions::save_named(
+            &pool,
+            crate::versions::NewNamed {
+                site_id: &site_id,
+                target: &target,
+                name: "Start",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let fits = suggest(&pool, &page, set_text(&h, "Suggested")).await;
+        save(&pool, edit(&page, set_text(&h, "Other")), Base::default())
+            .await
+            .unwrap();
+        let not = suggest(&pool, &page, set_text(&h, "Made for the other")).await;
+        let base = Base::default();
+        crate::versions::restore(&pool, &site_id, &target, &version.id, base, None, None)
+            .await
+            .unwrap();
+        assert_eq!(heading(&pool, &page).await, old);
+        assert!(matches!(
+            keep_now(&pool, &page, &not).await,
+            Err(SaveError::Clash(_))
+        ));
+        keep_now(&pool, &page, &fits).await.unwrap();
+        assert_eq!(heading(&pool, &page).await, "Suggested");
     }
 }

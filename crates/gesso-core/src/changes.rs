@@ -493,7 +493,7 @@ fn apply_op(
     }
 }
 
-fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
+pub(crate) fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
     match op {
         Op::Insert { node, .. } => {
             check_id(&node.id)?;
@@ -1170,7 +1170,7 @@ fn text_key(kind: &str) -> &'static str {
         "text"
     }
 }
-fn node_text(node: &Node) -> Option<String> {
+pub(crate) fn node_text(node: &Node) -> Option<String> {
     let key = text_key(&node.kind);
     [key, "text", "label"]
         .iter()
@@ -1321,7 +1321,7 @@ fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a No
 
 /// A stored page keeps literal content as text, so an op on it has to say so
 /// or its inverse could not find the old value.
-fn stored_op(op: &Op) -> Op {
+pub(crate) fn stored_op(op: &Op) -> Op {
     match op {
         Op::SetContent {
             id,

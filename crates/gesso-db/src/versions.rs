@@ -391,6 +391,7 @@ pub async fn restore(
         let head = revisions::head_in(&mut tx, target).await?;
         return Err(SaveError::Clash(Clash {
             overlaps: Vec::new(),
+            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
         }));
@@ -412,7 +413,7 @@ pub async fn restore(
         ..Author::default()
     };
     let saved = doc.update_in(&mut tx, &by).await?;
-    crate::changes::supersede_open(&mut tx, site_id, target).await?;
+    crate::changes::supersede_kept(&mut tx, site_id, target).await?;
     audit::record(
         &mut *tx,
         "version_restore",

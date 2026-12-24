@@ -569,8 +569,15 @@ async fn undo_follows_keep_order_not_record_order() {
     let bid = b.body["id"].as_str().unwrap().to_owned();
     ed.post(&format!("{}/{bid}/keep", env.changes()), json!({}))
         .await;
-    ed.post(&format!("{}/{aid}/keep", env.changes()), json!({}))
-        .await;
+    // The second one was suggested for a text that is gone by now.
+    let keep = format!("{}/{aid}/keep", env.changes());
+    let clash = ed.post(&keep, json!({})).await;
+    assert_eq!(clash.status, StatusCode::CONFLICT);
+    let difference = &clash.body["differences"][0];
+    assert_eq!(difference["suggested"], "A");
+    assert_eq!(difference["current"], "B");
+    let seen = json!({ "accept": clash.body["revision"] });
+    assert_eq!(ed.post(&keep, seen).await.status, StatusCode::OK);
     let undo = ed
         .post(&format!("{}/{bid}/undo", env.changes()), json!({}))
         .await;
