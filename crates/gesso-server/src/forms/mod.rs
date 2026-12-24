@@ -2,6 +2,7 @@
 pub(crate) mod csv;
 mod fields;
 pub(crate) mod mail;
+pub(crate) mod messages;
 pub(crate) mod page;
 mod protect;
 pub(crate) mod settings;
@@ -48,6 +49,8 @@ const DAY_MS: i64 = 86_400_000;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site_id}/forms", get(list).post(create))
+        .route("/sites/{site_id}/messages", get(messages::list))
+        .route("/sites/{site_id}/messages/read", post(messages::read))
         .route(
             "/sites/{site_id}/forms/{form_id}",
             axum::routing::patch(update).delete(remove),
