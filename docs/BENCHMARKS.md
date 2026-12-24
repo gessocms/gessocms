@@ -204,7 +204,7 @@ CI runs it on every pull request (job `footprint`). The ceilings in
 `scripts/footprint-budgets.json` are about twice the memory and four times the
 processor time of the laptop below. A budget that was not measured fails too.
 `wakeups_per_s` is the one that finds a worker that polls: at rest the server
-wakes up once in 20 seconds, and one look a second goes past the ceiling.
+wakes up about four times a minute, and one look a second goes past the ceiling.
 
 Medians of 3 runs in turns on 24 Dec 2026, on a laptop (Apple silicon, 10 cores)
 that was busy with other work. "Before" is the commit before the first change.
@@ -212,16 +212,19 @@ that was busy with other work. "Before" is the commit before the first change.
 | | before | after |
 | --- | ---: | ---: |
 | binary | 32.2 MB | 28.6 MB |
-| at rest, 3 posts: processor time in a minute | 28 ms ±6% | 0.14 ms ±21% |
-| at rest, 3 posts: wakeups in a second | 3.5 | 0.05 |
+| at rest, 3 posts: processor time in a minute | 28 ms ±6% | 2.3 ms |
+| at rest, 3 posts: wakeups in a second | 3.5 | 0.07 |
 | at rest, 3 posts: memory | 8.8 MB | 8.5 MB |
-| with an editor open, 3 posts: processor time in a minute | 37 ms ±6% | 13 ms ±29% |
+| with an editor open, 3 posts: processor time in a minute | 37 ms ±6% | 9 ms |
 | checks of a page, 1,000 posts | 128 ms ±15% | 63 ms ±20% |
 | checks of a post, 1,000 posts | 106 ms ±11% | 61 ms ±15% |
 | preview of a page, 1,000 posts | 49 ms ±15% | 38 ms ±20% |
 | save a draft, 1,000 posts | 3.2 ms ±15% | 1.7 ms ±34% |
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
+
+The two rows of processor time and the wakeups "after" are from one run of ten
+minutes (`--idle 600`): workers look once a minute, and 20 seconds can miss that.
 
 These did not change beyond the noise: a request of a visitor (0.2 ms), the list
 of the API with 1,000 posts (2 ms), sign-in (15 ms, and 19 MiB that a strong
