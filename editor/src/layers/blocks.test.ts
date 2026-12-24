@@ -103,6 +103,13 @@ describe('insertOp / removeOp', () => {
     expect(margin({}, 'section', 'last')).toBeUndefined();
   });
 
+  it('makes no section for somebody who may not change the design', () => {
+    const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
+    const text = makeBlock('text');
+    expect(insertOp(root, null, text)?.node.kind).toBe('section');
+    expect(insertOp(root, null, text, false, true)).toEqual({ op: 'insert', parent: 'root', index: 0, node: text });
+  });
+
   it('applyPatch insert then remove is identity', () => {
     const root = fresh();
     const node = makeBlock('button', 'NEWBUTTONBLOCK000000000001');

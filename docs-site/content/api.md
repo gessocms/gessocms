@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`, `needs_design`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The address of a page is one to six of them, like `docs/setup`, max 200 bytes. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -459,6 +459,18 @@ A `patch` is a list of ops, applied together or not at all:
 | `set_binding` | `id`, `binding`: `{ "collection", "field"?, "props"?, "list"? }`, or `null` to disconnect |
 
 A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` or `"binding"` and the reason in `message`.
+
+A patch of a page that [changes the design](@/governance.md#may-change-the-design), sent or kept by somebody without the permission `design`, answers **403** and writes nothing:
+
+```json
+{
+  "error": "needs_design",
+  "message": "Only people who may change the design can change how this looks: Heading “Opening hours”.",
+  "block": { "id": "01J…", "kind": "heading", "name": "Heading “Opening hours”" }
+}
+```
+
+What counts is the page before and after, not which ops lead there. A suggestion (without `keep`) is always stored. Whoever keeps it needs the permission.
 
 #### Shared parts
 

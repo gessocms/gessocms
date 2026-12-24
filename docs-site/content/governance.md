@@ -16,7 +16,7 @@ A role is a set of named permissions. The server checks the permission on every 
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Change the menu | yes | yes | | | |
-| Change the design: colors, fonts, header, footer, new shared parts, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
+| Change the design: styles and structure of a page, colors, fonts, header, footer, new shared parts, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
 | Manage the team | yes | | | | |
@@ -27,7 +27,20 @@ A role is a set of named permissions. The server checks the permission on every 
 
 An owner decides for each editor whether they **May change the design**, under **Team** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
 
-An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections. Within the page itself the setting is, for now, a matter of tidiness and not of protection: a person who can edit a page can still send any change of that page to the API.
+An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections.
+
+On a page, editors without it and Contributors can:
+
+- change words, links, pictures and their descriptions, and format words
+- add a text, a heading, a picture or a button as every new one looks, and a ready-made section
+- add a copy of a block beside it, with other words.
+- change the order of blocks within the same box
+- remove such a plain block, a whole section, or a block with one like it beside it
+- undo, restore a version and go back to what is live, because the page looked like that before
+
+Everything else on a page asks for **May change the design**: styles, the level of a heading, what a list shows, boxes, embeds, and moving a block into another box. The server checks it for every way to write a page, also for the API, imports and suggestions. A suggestion of the AI or of an agent may hold such a change. Then somebody who may change the design has to keep it.
+
+Before this version, a Contributor and an editor without the setting could change styles through the API. The server refuses that now.
 
 **Contributor** suits a writer or a client who prepares changes that somebody else puts live. **Reviewer** suits a person who reads, comments and approves but should not change the content. Owner, Editor and Viewer can do what they could before these roles existed, with two exceptions: deleting a page for good is now owner-only, and so are the mail, Turnstile and origin settings of a form.
 

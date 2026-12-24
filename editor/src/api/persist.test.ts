@@ -240,6 +240,19 @@ describe('SaveQueue', () => {
     expect(behind).toHaveBeenCalled();
   });
 
+  it('goes on after an edit that needs the permission to change the design', async () => {
+    const q = make();
+    const message = 'Only people who may change the design can add this here: Section “Hi”.';
+    answers = [() => refuse(403, { error: 'needs_design', message })];
+    q.push([text('Red')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'rejected' } });
+    q.push([text('Later', 'e')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.at(-1)?.patch).toEqual([text('Later', 'e')]);
+    await expect(q.flush()).rejects.toThrow(message);
+  });
+
   it('sends a better value for a refused field at once', async () => {
     const q = make();
     answers = [() => refuse(422)];

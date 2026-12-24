@@ -842,7 +842,7 @@ async fn a_thousand_random_patches() {
             assert_eq!(reply.json()["error"], "needs_design", "{about}");
             assert_eq!(now, start, "{about}");
             let content = |kind: &&str| ["words", "link", "copy", "order"].contains(kind);
-            assert!(!kinds.iter().all(|kind| content(kind)), "{about}");
+            assert!(!kinds.iter().all(content), "{about}");
             // Somebody who may design can do all of it.
             if done % 10 == 0 {
                 assert!(save(&dana, &id, body).await.status.is_success(), "{about}");
