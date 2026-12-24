@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
-pub(crate) use draft::offers;
+pub(crate) use draft::{offers, samples as whole};
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::start;

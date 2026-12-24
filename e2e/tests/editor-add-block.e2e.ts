@@ -3,14 +3,14 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace } from '../support/workspace.ts';
 
 test('adding a block with the page selected saves and survives reload', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Page Tester');
+  await ensureWorkspace(app, screen, 'Page Tester');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
 
-  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByRole('button', 'New page').tap();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill('Notes');

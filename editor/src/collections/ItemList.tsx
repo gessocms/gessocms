@@ -12,8 +12,8 @@ import { follow, go, stay, useSearch } from '../ui/route';
 import { createTemplate, csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
 import { BulkBar } from './Bulk';
 import { Filters } from './Filters';
-import { newItemUrl } from './Home';
-import { COLUMNS, GRIP, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
+import { newItemUrl } from './newItem';
+import { COLUMNS, GRIP, Icon, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
 import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, type Collection, type Row } from './model';
 import { announce } from '../ui/notice';
@@ -145,7 +145,6 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
     <section class="item-list">
       <header class="collection-head">
         <div>
-          <a class="item-back" href="?tab=Collections" onClick={follow}><Icon path={LEFT} /> {t('collections.ItemList.collections')}</a>
           <h1>{collection.name}</h1>
         </div>
         <div class="collection-tools">

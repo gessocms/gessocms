@@ -5,14 +5,14 @@
 // it with the top-bar Publish button.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
+import { ensureWorkspace, openScreen, uniqueSlug } from '../support/workspace.ts';
 
 test('create a new page and publish it from the top bar', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Page Tester');
   const slug = uniqueSlug('about-layout-test');
   const collectionName = uniqueSlug('Editorial archive');
 
-  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByRole('button', 'New page').tap();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await browser.locator('dialog[aria-label="New page"] .layout-options .article').click();
@@ -34,7 +34,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(browser.locator('.panel-when')).toBeHidden();
   await screen.getByRole('button', 'Close').tap();
   await screen.getByRole('button', 'Dashboard').tap();
-  await screen.getByRole('button', 'Calendar').tap();
+  await openScreen('Calendar');
   await browser.locator('.publishing-calendar h1:text-is("Calendar")').waitFor();
   await screen.getByRole('button', 'Next month').tap();
   await screen.getByRole('button', 'Today').tap();
@@ -74,18 +74,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await text.press('Tab');
   await browser.locator('.edit-status:has-text("Changes not published")').waitFor();
   await screen.getByRole('button', 'Dashboard').tap();
-  await browser.locator('.overview-event:has-text("About")').first().waitFor();
-  await browser.locator('.site-overview .status-total:has-text("Changes not published")').waitFor();
-  await screen.getByLabel('Ask Gesso').fill('Review this page');
-  await screen.getByRole('button', 'Continue').tap();
-  await expect(screen.getByRole('dialog', 'Choose a page')).toBeVisible();
-  await browser.locator('dialog[open] button').first().press('Escape');
-  await expect(screen.getByRole('dialog', 'Choose a page')).toBeHidden();
-  // A typed request would be lost with the next screen, which asks first.
-  await screen.getByLabel('Ask Gesso').fill('');
-  await screen.getByRole('button', 'Drafts').tap();
-  await screen.getByRole('button', 'Recent').tap();
-  await screen.getByRole('button', 'Pages').tap();
+  await browser.locator('.home-columns li:has-text("About") .state:has-text("Changes not published")').first().waitFor();
+  await screen.getByRole('link', 'Pages').tap();
   await screen.getByLabel('Search pages').fill(slug);
   await browser.locator('.page-card:only-child').waitFor();
   await browser.locator('.page-card:has-text("About") .state.changed').waitFor();
@@ -93,10 +83,10 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Phone').tap();
   await browser.locator('.phone-preview iframe').waitFor();
   await screen.getByRole('button', 'Close').tap();
-  await screen.getByRole('button', 'History').tap();
+  await screen.getByRole('link', 'History: About').tap();
   await browser.locator('.event-row:has-text("published")').waitFor();
 
-  await screen.getByRole('button', 'Marketplace').tap();
+  await openScreen('Marketplace');
   await browser.locator('.catalog article:has(h2:text-is("Article")) button').click();
   const layoutDialog = screen.getByRole('dialog', 'New page');
   await expect(layoutDialog).toBeVisible();
@@ -113,11 +103,11 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.list-empty .g-button--primary').click();
   await browser.locator('.item-title textarea').fill('Review notes');
   await browser.locator('.save-state:has-text("Saved")').waitFor();
-  await screen.getByRole('button', 'Collections').tap();
+  await openScreen('Collections');
   await browser.locator(`.collections a:has-text("${collectionName}")`).first().click();
   await browser.locator('.grid-row a:text-is("Review notes")').waitFor();
 
-  await screen.getByRole('button', 'Navigation').tap();
+  await openScreen('Navigation');
   await screen.getByRole('button', 'Add an entry').tap();
   await browser.locator('.rt-picker li button').first().click();
   await expect(browser.locator('input[aria-label="Link label"]').last()).not.toHaveValue('');
@@ -125,20 +115,20 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Publish changes').tap();
   await browser.locator('.ap-save:has-text("Visitors see it now")').waitFor();
 
-  await screen.getByRole('button', 'Forms').tap();
+  await openScreen('Forms');
   await screen.getByRole('button', 'New form').tap();
   await screen.getByLabel('Form name').fill('Enquiry');
   await screen.getByLabel('Label').fill('Message');
   await screen.getByRole('button', 'Create form').tap();
   await browser.locator('main :text("Enquiry")').first().waitFor();
 
-  await screen.getByRole('button', 'Plugins').tap();
+  await openScreen('Plugins');
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
-  await screen.getByRole('button', 'Navigation').tap();
+  await openScreen('Navigation');
   await browser.locator('input[aria-label="Link label"]').first().waitFor();
 
-  await screen.getByRole('button', 'Analytics').tap();
+  await openScreen('Analytics');
   await screen.getByRole('button', 'SEO').tap();
   await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
   const about = await browser.locator('.seo-toolbar option:has-text("About")').first().getAttribute('value');

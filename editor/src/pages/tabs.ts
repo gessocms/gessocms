@@ -3,9 +3,12 @@
  * they never change. What people read for them is in settingsTabs.ts.
  */
 export const SITE_SCREENS = [
-  'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Marketplace', 'Plugins', 'Integrations',
-  'AI settings', 'Team', 'Activity', 'Account',
+  'Overview', 'Analytics', 'Pages', 'Media', 'More', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace',
+  'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
 ] as const;
 
 /** Tabs of the Settings screen. All but the first are for owners. */
 export const SETTINGS_SCREENS = ['Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups'] as const;
+
+/** Screens that are gone, and where their addresses lead now. */
+export const MOVED: Record<string, (typeof SITE_SCREENS)[number]> = { Inbox: 'Overview', Plugins: 'Marketplace' };

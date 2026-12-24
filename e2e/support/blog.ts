@@ -65,7 +65,7 @@ export function readBlog(browser: Browser, bin: string) {
     };
 
     // The owner asks for a search file.
-    await editor.getByRole('button', { name: 'Site settings' }).click();
+    await editor.goto(`${base}/editor/?tab=${encodeURIComponent('Site settings')}`);
     const without = await status('/search.json');
     await editor.getByLabel('Publish a search file').check();
     await editor.getByRole('button', { name: 'Save changes' }).click();

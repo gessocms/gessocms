@@ -84,7 +84,7 @@
 .import-people label > span { min-width: 0; overflow-wrap: anywhere; }
 .import-people .g-select { flex: 0 1 220px; }
 
-.import-start { position: sticky; bottom: 0; z-index: 2; padding: var(--space-4); }
+.import-start { position: sticky; bottom: var(--foot, 0px); z-index: 2; padding: var(--space-4); }
 .import-start span { color: var(--muted); }
 .import-steps { margin: 0; display: grid; gap: var(--space-2); }
 .import-steps div { display: flex; justify-content: space-between; gap: var(--space-4); }

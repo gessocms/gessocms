@@ -30,18 +30,26 @@ export interface Command {
 }
 
 /** The screens of the dashboard that need more than a look. */
-const NEEDS: Record<string, Permission> = { Inbox: 'comment', Team: 'manageTeam', 'AI settings': 'edit' };
+const NEEDS: Record<string, Permission> = {
+  Media: 'edit', Forms: 'publish', Import: 'manageSchema', Themes: 'design', Components: 'design', Templates: 'design', Collections: 'design', Navigation: 'publish',
+  Marketplace: 'edit', Integrations: 'edit', Team: 'manageTeam', 'AI settings': 'edit',
+};
 
 /** Other words for a screen, from what people come to do there. */
 const WORDS: Record<string, string> = {
   Activity: t('collections.commands.undo_history'),
+  Analytics: t('collections.commands.visitors_views'),
   Calendar: t('collections.commands.schedule_plan'),
   Collections: t('collections.commands.trash_of_collections'),
   Components: t('collections.commands.phone_opening_hours'),
-  Inbox: t('collections.commands.comments_reviews'),
+  Forms: t('collections.commands.forms_responses'),
+  Import: t('collections.commands.settings_import'),
   Navigation: t('collections.commands.menu_header_footer'),
+  Overview: t('collections.commands.comments_reviews'),
   Pages: t('collections.commands.trash_deleted_restore'),
   Team: t('collections.commands.people_users_roles'),
+  Templates: t('collections.commands.design_layouts'),
+  Themes: t('collections.commands.design_fonts'),
 };
 
 export function commands(collections: Collection[], may: (permission: Permission) => boolean): Command[] {
@@ -61,6 +69,8 @@ export function commands(collections: Collection[], may: (permission: Permission
     }
   }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
+    // It is there only when the menu is full, and the menu says so.
+    if (tab === 'More') continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {

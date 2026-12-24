@@ -46,10 +46,10 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
       dialogRef.current.showModal();
       onDismiss();
     }}>
-    <header class="g-dialog__header">
+    <div class="g-dialog__header">
       <h2 class="g-dialog__title">{title}</h2>
       <Button variant="ghost" aria-label={t('ui.controls.close_dialog')} onClick={onDismiss}>×</Button>
-    </header>
+    </div>
     <div class="g-dialog__body">{children}</div>
   </dialog>;
 }

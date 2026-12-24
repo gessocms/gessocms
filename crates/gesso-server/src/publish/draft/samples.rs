@@ -132,11 +132,11 @@ impl Book {
     }
 }
 
-/// What is made up in the texts of one page or item, each with the id of its
-/// block or the key of its field.
-pub(super) fn find<'a>(
+/// What is made up in the texts of one page or item, each with its place: the
+/// id of a block or the key of a field.
+pub(crate) fn places<'a>(
     texts: impl Iterator<Item = (&'a str, &'a str)>,
-) -> (Option<Finding>, Vec<String>) {
+) -> Vec<(&'a str, &'static Sample)> {
     let book = &*BOOK;
     let mut around = 0;
     let mut found: Vec<(&str, usize)> = Vec::new();
@@ -155,13 +155,20 @@ pub(super) fn find<'a>(
         let Known { sample, from } = &book.known[*at];
         is_long(&sample.text) || from & around != 0
     });
+    let of = |(place, at): (&'a str, usize)| (place, &book.known[at].sample);
+    found.into_iter().map(of).collect()
+}
+
+/// The same as a finding, with the places once each.
+pub(super) fn find<'a>(
+    texts: impl Iterator<Item = (&'a str, &'a str)>,
+) -> (Option<Finding>, Vec<String>) {
     let mut places: Vec<String> = Vec::new();
     let mut samples: Vec<&'static Sample> = Vec::new();
-    for (place, at) in found {
+    for (place, sample) in self::places(texts) {
         if !places.iter().any(|known| known == place) {
             places.push(place.to_owned());
         }
-        let sample = &book.known[at].sample;
         if !samples.contains(&sample) {
             samples.push(sample);
         }

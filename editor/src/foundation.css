@@ -7,6 +7,7 @@
   background: var(--bg);
   font: var(--regular) 100%/var(--leading-body) var(--sans);
   color: var(--ink);
+  accent-color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
 [data-theme=light] { color-scheme: light; }
@@ -19,4 +20,5 @@ body { font-size: var(--text-ui); }
 }
 :where(strong,b,th) { font-weight: var(--medium); }
 :where(time,kbd,output) { font-variant-numeric: tabular-nums; }
+::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod along;
 mod readable;
-mod samples;
+pub(crate) mod samples;
 mod waiting;
 
 pub(super) use waiting::{others_in, Others};

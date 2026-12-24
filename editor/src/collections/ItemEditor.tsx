@@ -34,6 +34,7 @@ import { PublishedOn } from './PublishedOn';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
 import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
+import { opened } from './opened';
 import './item.css';
 import { t } from '../words';
 
@@ -188,6 +189,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     stay(itemUrl(item.id));
     requestAnimationFrame(() => reveal(field));
   }, [item.id]);
+  useEffect(() => opened(collection.id), [collection.id]);
   // Its address had to say which collection it goes into. Now the item says so itself.
   useEffect(() => {
     if (!item.fresh && new URLSearchParams(location.search).has('new')) stay(itemUrl(item.id));
@@ -545,13 +547,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         }}
       >
         <div class="item-main">
-          {bigTitle ? (
+          <h1 class="sr-only">{called}</h1>
+          {bigTitle && (
             <TitleField
               id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly}
               problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
               set={(value) => set(bigTitle.key, value)}
             />
-          ) : <h1 class="sr-only">{called}</h1>}
+          )}
           {middle.map(control)}
         </div>
         <aside class="item-side" aria-label={t('collections.ItemEditor.details')}>

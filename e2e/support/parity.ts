@@ -444,13 +444,33 @@ export interface Site {
   pages: { id: string; slug: string }[];
 }
 
-/** Run `use` against a new site on a server of its own, which is gone afterwards. */
-export async function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
+/** Run `use` against a server of its own where nobody has an account yet. It is gone afterwards. */
+export async function withServer<T>(bin: string, use: (base: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
   const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits], { stdio: 'ignore' });
+  try {
+    for (let i = 0; ; i++) {
+      if (await fetch(`${base}/healthz`).then((r) => r.ok, () => false)) break;
+      if (i > 300) throw new Error('the server did not start');
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    return await use(base);
+  } finally {
+    server.kill('SIGTERM');
+    await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Run `use` against a new site on a server of its own. */
+export function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
+  return withServer(bin, (base) => onSite(browser, base, name, use));
+}
+
+async function onSite<T>(browser: Browser, base: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
   const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
   // The published files are compared as any host would serve them. The canvas keeps its own policy.
   const outside = await browser.newContext({ bypassCSP: true });
@@ -466,11 +486,6 @@ export async function withSite<T>(browser: Browser, bin: string, name: (typeof S
             : route.abort(),
       );
     }
-    for (let i = 0; ; i++) {
-      if (await fetch(`${base}/healthz`).then((r) => r.ok, () => false)) break;
-      if (i > 300) throw new Error('the server did not start');
-      await new Promise((done) => setTimeout(done, 100));
-    }
     const editor = await inside.newPage();
     const visitor = await outside.newPage();
     await editor.goto(`${base}/editor/`);
@@ -480,9 +495,6 @@ export async function withSite<T>(browser: Browser, bin: string, name: (typeof S
   } finally {
     await inside.close();
     await outside.close();
-    server.kill('SIGTERM');
-    await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -600,8 +612,8 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
 export function designItems(browser: Browser, bin: string) {
   return withSite(browser, bin, 'journal', async ({ base, editor }) => {
     await addNotes(editor);
-    await editor.goto(`${base}/editor/?tab=Pages`);
-    await editor.getByRole('region', { name: 'Item templates' }).getByRole('button', { name: 'Design the note page' }).click();
+    await editor.goto(`${base}/editor/?tab=Templates`);
+    await editor.locator('.item-designs').getByRole('button', { name: 'Design the note page' }).click();
     await editor.getByRole('dialog', { name: 'Design the note page' }).getByRole('button', { name: 'Start designing' }).click();
     const bar = editor.getByRole('toolbar', { name: 'Preview of the note page' });
     await bar.waitFor();

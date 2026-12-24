@@ -346,7 +346,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         )
       ) : tab === 'Navigation' ? (
         <section>
-          <h1>{t('pages.look.menu')}</h1>
+          <h1>{t('pages.settingsTabs.navigation')}</h1>
           <p>{t('pages.look.menuHint')}</p>
           {ready && !draft.links.length && <p>{t('pages.look.empty')}</p>}
           {draft.links.map((l, i) => {

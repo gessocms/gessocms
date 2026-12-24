@@ -3,7 +3,7 @@ title = "Import"
 description = "Move a site from WordPress, Ghost, Webflow, a static site generator, web pages, a spreadsheet or a feed, and take it back if it is not right."
 +++
 
-**Import** in the sidebar moves an old site to Gesso. You choose a file, look at what it would make, change what you do not like, and start. Nothing changes on your site before that. On a new server, give your site a name and choose **import your content** below it.
+**Settings → Import** moves an old site to Gesso. You choose a file, look at what it would make, change what you do not like, and start. Nothing changes on your site before that. On a new server, give your site a name and choose **import your content** below it.
 
 You need to be an owner or an editor. If you may not publish, or the site asks for [approval](@/governance.md), everything comes in as drafts.
 
@@ -35,7 +35,7 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 - **Pictures and files** go into the media library with their alt text. Only the hosts you tick are asked. Videos and audio files that the old site played itself play in the text again, and files it offered for download stay links to the file. A video that no browser plays becomes a link too.
 - **Writers** keep their names. Choose the account of somebody who works here, and the entries belong to them.
 - **Old addresses** such as `/2024/03/my-post/` lead to the new page. Some cannot, such as `/?p=12`: the plan lists them, so that a server in front of the site can redirect them.
-- **What does not come along** lists shortcodes, blocks, settings of plugins and themes and comments, with the posts they are in. Other menus of the old site are listed with their new addresses, in case you want to build them under **Navigation**.
+- **What does not come along** lists shortcodes, blocks, settings of plugins and themes and comments, with the posts they are in. Other menus of the old site are listed with their new addresses, in case you want to build them under **Design → Menu and footer**.
 
 Dates stay as they were. Links between the pages of the old site lead to their new addresses.
 
@@ -54,7 +54,7 @@ The report starts with what is left to do, each with its button:
 - **Pages that nobody sees yet.** When entries are online but the page that lists them, or your start page, is still a draft, the report names that page. Look at it, then **Publish it**. If it leads on to other drafts, Gesso asks whether they go out with it.
 - **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates. What was planned there goes online on its day. You can also publish entries one by one or many at a time from their list: they keep the date of the old site either way.
 - **Planned entries** are in the calendar.
-- **The menu** opens in **Navigation**.
+- **The menu** opens in **Design → Menu and footer**.
 
 Readers of the old feed at `/feed/` are led to the new one, also when the posts went into a collection you had already, as long as that has a feed. That stays so after you give the collection another address.
 

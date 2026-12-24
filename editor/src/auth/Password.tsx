@@ -4,6 +4,8 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
 import { RecoveryKey } from './RecoveryKey';
+import { PasswordField } from './PasswordField';
+import { passwordProblem } from './passwordRule';
 import { t } from '../words';
 
 /** Password settings, or a new password for someone who cannot sign in. */
@@ -31,6 +33,7 @@ export function Password(props: AccessProps) {
     }
   }, [settings]);
 
+  const [shown, show] = useState(false);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -54,10 +57,9 @@ export function Password(props: AccessProps) {
     if (busy) return;
     const data = new FormData(form);
     const password = String(data.get('password'));
-    if (!password.trim() || [...password].length < 15 || new TextEncoder().encode(password).length > 512) {
-      return errors.fail(fieldProblem('password', t('auth.Password.use_at_least_15_characters')));
-    }
-    if (password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', t('auth.Password.passwords_do_not_match')));
+    const problem = passwordProblem(password);
+    if (problem) return errors.fail(fieldProblem('password', problem));
+    if (!shown && password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', t('auth.Password.passwords_do_not_match')));
     void run(async () => {
       if (settings) return setKey(await setPassword(password, useCurrent ? String(data.get('current') ?? '') : undefined));
       const account = await recoverAccount(resetKey || String(data.get('key')).trim(), password);
@@ -107,10 +109,10 @@ export function Password(props: AccessProps) {
         {errors.note('key')}
         {useCurrent && enabled && <label>{t('auth.Password.current_password')}<input name="current" required type="password" autoComplete="current-password" {...errors.at('current')} /></label>}
         {errors.note('current')}
-        <label>{t('auth.Password.new_password')}<input name="password" required type="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} /></label>
+        <PasswordField label={t('auth.Password.new_password')} shown={shown} show={show} name="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} />
         <small id="password-hint">{t('auth.Password.use_at_least_15_characters_2')}</small>
         {errors.note('password')}
-        <label>{t('auth.Password.confirm_password')}<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>
+        {!shown && <label>{t('auth.Password.confirm_password')}<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>}
         {errors.note('confirm')}
         {errors.rest()}
         <button type="submit" disabled={busy}>{busy ? t('auth.Password.please_wait') : !settings ? t('auth.Password.reset_password') : useCurrent ? t('auth.Password.save_password') : t('auth.Password.verify_with_passkey_and_save')}</button>

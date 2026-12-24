@@ -13,6 +13,7 @@ use crate::content::live::{self, Actor};
 use crate::content::trash::move_to_trash;
 use crate::content::{CreateItem, PatchItem};
 use crate::forms::{self, Draft};
+use crate::home::Waiting;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::media::handlers as media;
@@ -173,6 +174,54 @@ pub(crate) async fn list_in(
     .bind(PAGE)
     .fetch_all(conn)
     .await?)
+}
+
+/// The requests of others that this person may decide. One of the two has to be
+/// allowed to make the change itself.
+pub(crate) async fn to_decide(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &AuthUser,
+) -> Result<Vec<Waiting>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Asked {
+        #[sqlx(flatten)]
+        request: Waiting,
+        asks: String,
+        role: Option<String>,
+        may_design: Option<bool>,
+    }
+    let all: Vec<Asked> = sqlx::query_as(
+        "SELECT 'request' AS kind, r.id, NULL AS page_id, NULL AS item_id, NULL AS collection_id,
+          NULL AS thread_id, r.id AS review_id, r.title, r.message AS note, r.requested_at AS at,
+          coalesce(u.display_name, u.name) AS by, r.kind AS asks, u.role, u.may_design
+         FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by
+         WHERE r.site_id = ? AND r.status = 'pending' AND r.requested_by IS NOT ?
+         ORDER BY r.id DESC LIMIT ?",
+    )
+    .bind(site)
+    .bind(&user.0.user_id)
+    .bind(PAGE)
+    .fetch_all(conn)
+    .await?;
+    let mut out = Vec::new();
+    for Asked {
+        request,
+        asks,
+        role,
+        may_design,
+    } in all
+    {
+        let needed = Kind::parse(&asks)?.permission();
+        let asker = role.as_deref().and_then(Role::parse).map(|role| Access {
+            role,
+            design: may_design.unwrap_or(false),
+        });
+        if user.can(needed) || asker.is_some_and(|asker| asker.can(needed)) {
+            out.push(request);
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize)]

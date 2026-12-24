@@ -1,0 +1,127 @@
+/** What stands around every screen of the workspace: what waits for this person, new messages and the way to the site. */
+import { useEffect, useState } from 'preact/hooks';
+import { request } from '../api/request';
+import { onRoute } from '../ui/route';
+import { t } from '../words';
+
+const EVERY_MS = 60_000;
+const CHANGED = 'gesso:desk';
+
+/** For screens that settled something: read the list again now. */
+export const deskChanged = () => void dispatchEvent(new Event(CHANGED));
+
+export interface Waiting {
+  /** `review`, `changes`, `request`, `unread`, or the kind of a notification. */
+  kind: string;
+  /** Of the page or the item, of the request, or of the notification. */
+  id: string;
+  pageId: string | null;
+  itemId: string | null;
+  threadId: string | null;
+  reviewId: string | null;
+  title: string;
+  by: string | null;
+  note: string;
+  at: number;
+}
+
+export interface Desk {
+  waiting: Waiting[];
+  messages: { forms: number; unread: number };
+  /** Where visitors find the site. Null until a page is online. */
+  url: string | null;
+}
+
+export interface DeskState {
+  desk?: Desk;
+  failed: boolean;
+  reload: () => void;
+}
+
+/** Read again when the screen changes, when the window comes back, and once a minute while somebody can see it. */
+export function useDesk(siteId?: string): DeskState {
+  const [state, set] = useState<{ desk?: Desk; failed: boolean }>({ failed: false });
+  const [turn, again] = useState(0);
+  const reload = () => again((n) => n + 1);
+  useEffect(() => {
+    if (!siteId) return;
+    const wait = new AbortController();
+    request<Desk>(`/sites/${encodeURIComponent(siteId)}/desk`, { signal: wait.signal }).then(
+      (desk) => wait.signal.aborted || set({ desk, failed: false }),
+      () => wait.signal.aborted || set((old) => ({ ...old, failed: true })),
+    );
+    return () => wait.abort();
+  }, [siteId, turn]);
+  useEffect(() => {
+    let timer = 0;
+    const plan = () => {
+      clearInterval(timer);
+      if (!document.hidden) timer = window.setInterval(reload, EVERY_MS);
+    };
+    const back = () => {
+      plan();
+      if (!document.hidden) reload();
+    };
+    plan();
+    document.addEventListener('visibilitychange', back);
+    const stop = onRoute(reload);
+    addEventListener(CHANGED, reload);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', back);
+      stop();
+      removeEventListener(CHANGED, reload);
+    };
+  }, []);
+  return { ...state, reload };
+}
+
+/** What people did, after their name. */
+const DID: Record<string, string> = {
+  review: t('pages.waiting.review'),
+  changes: t('pages.waiting.changes'),
+  request: t('pages.waiting.request'),
+  unread: t('pages.waiting.unread'),
+  comment: t('pages.waiting.comment'),
+  reply: t('pages.waiting.reply'),
+  mention: t('pages.waiting.mention'),
+  resolved: t('pages.waiting.resolved'),
+  reopened: t('pages.waiting.reopened'),
+  review_submitted: t('pages.waiting.review'),
+  review_approved: t('pages.waiting.review_approved'),
+  changes_requested: t('pages.waiting.changes'),
+  review_withdrawn: t('pages.waiting.review_withdrawn'),
+  request_submitted: t('pages.waiting.request'),
+  request_approved: t('pages.waiting.request_approved'),
+  request_declined: t('pages.waiting.request_declined'),
+  schedule_cancelled: t('pages.waiting.schedule_cancelled'),
+};
+/** News that nobody in particular caused. */
+const EVENTS: Record<string, string> = {
+  request_stale: t('pages.waiting.request_stale'),
+  schedule_published: t('pages.waiting.schedule_published'),
+  schedule_stale: t('pages.waiting.schedule_stale'),
+  schedule_failed: t('pages.waiting.schedule_failed'),
+};
+
+/** What happened, under the title. */
+export function whatHappened({ kind, by }: { kind: string; by: string | null }): string {
+  return EVENTS[kind] ?? `${by || t('pages.waiting.somebody')} ${DID[kind] ?? t('pages.waiting.changed')}`;
+}
+
+/** Tasks go when they are done. Everything else goes when somebody has read it. */
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'unread'].includes(kind);
+
+/** The word on the button. */
+export const nextStep = (kind: string): string =>
+  kind === 'review' || kind === 'request' ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
+
+type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>;
+
+/** Where it is settled. */
+export function placeOf({ kind, pageId, itemId, threadId, reviewId }: Place): string {
+  if (reviewId) return '?request=' + encodeURIComponent(reviewId);
+  const target = itemId ? '?item=' + encodeURIComponent(itemId) : pageId ? '?page=' + encodeURIComponent(pageId) : '';
+  if (!target) return '?tab=Overview';
+  return target + (threadId ? '&comment=' + encodeURIComponent(threadId) : kind === 'unread' ? '' : '&review=1');
+}

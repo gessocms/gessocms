@@ -1,0 +1,86 @@
+/* The frame of the workspace: the menu, the bar above every screen, and the rows that several screens show. */
+.studio { --rail: 232px; --gutter: clamp(20px, 5.4vw, 74px); --bar: 88px; }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 20; padding: 10px 16px; border-radius: var(--radius-control); color: var(--on-ink); background: var(--ink); text-decoration: none; transform: translateY(-200%); }
+.skip:focus { transform: none; }
+.studio .dash-bar { display: flex; align-items: center; gap: var(--space-4); max-width: calc(var(--rail) + 1240px); min-height: var(--bar); padding: 0 var(--gutter) 0 calc(var(--rail) + var(--gutter)); border: 0; background: none; }
+.studio .dash-bar .wordmark { position: fixed; top: 22px; left: 26px; z-index: 6; margin: 0; font-size: 22px; line-height: 1.2; }
+.studio .page-search { display: flex; flex: 0 1 412px; align-items: center; gap: 10px; min-width: 0; min-height: 40px; margin-right: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--muted); background: var(--surface); font-size: var(--text-body); cursor: pointer; }
+.studio .page-search:hover { border-color: var(--line-strong); }
+.page-search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-search svg { flex: none; }
+.page-search kbd { margin-left: auto; font: inherit; font-size: var(--text-caption); white-space: nowrap; }
+.view-site { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; color: var(--ink); font-weight: var(--medium); text-decoration: none; white-space: nowrap; }
+.view-site:hover { text-decoration: underline; text-underline-offset: 3px; }
+.bell { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--surface); cursor: pointer; }
+.bell:hover { background: var(--wash); }
+.bell > span { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 4px; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: 11px; font-weight: var(--medium); line-height: 18px; text-align: center; }
+
+.studio .site-nav { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; gap: 2px; width: var(--rail); padding: 52px 14px 20px; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg); }
+.site-id { margin: 0 12px 20px; overflow: hidden; color: var(--muted); font-size: var(--text-body); text-overflow: ellipsis; white-space: nowrap; }
+.site-nav a { display: flex; flex: none; align-items: center; gap: 12px; min-height: clamp(36px, 5.2vh, 44px); padding: 0 12px; border-radius: var(--radius-control); color: var(--ink); font-size: 15px; text-decoration: none; }
+.site-nav a:hover { background: var(--wash); }
+.site-nav a[aria-current] { background: var(--wash); font-weight: var(--heading); }
+.site-nav svg { flex: none; }
+.nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-count { min-width: 22px; margin-left: auto; padding: 0 6px; border-radius: 11px; background: var(--wash-strong); font-size: var(--text-caption); font-weight: var(--medium); line-height: 22px; text-align: center; }
+.nav-bottom { display: grid; gap: 2px; margin-top: auto; padding-top: var(--space-4); }
+.site-nav .avatar { display: grid; flex: none; place-items: center; width: 26px; height: 26px; margin: 0 -5px; border-radius: 50%; background: var(--wash-strong); font-size: var(--text-caption); font-weight: var(--heading); }
+.site-nav .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.go-to { display: none; }
+
+.studio main.workspace { width: auto; max-width: 1240px; margin: 0 0 0 var(--rail); padding: 16px var(--gutter) 80px; }
+.workspace:focus { outline: none; }
+.parts { display: flex; gap: var(--space-6); margin: 0 0 var(--space-8); overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.parts a { flex: none; padding: 10px 0; border-bottom: 2px solid transparent; color: var(--muted); font-weight: var(--medium); text-decoration: none; }
+.parts a:hover { color: var(--ink); }
+.parts a[aria-current] { border-color: currentColor; color: var(--ink); }
+.parts a:focus-visible { outline-offset: -3px; }
+.parts--small { gap: var(--space-2); margin-top: calc(-1 * var(--space-4)); border: 0; }
+.parts--small a { padding: 6px 12px; border: 0; border-radius: var(--radius-control); font-size: var(--text-ui); }
+.parts--small a[aria-current] { background: var(--wash); }
+
+.studio .g-button { min-height: 40px; padding-inline: 14px; }
+
+/* A list of things to do or to open. */
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows > li { display: flex; align-items: center; gap: var(--space-4); padding: 14px 0; border-bottom: 1px solid var(--line); }
+.rows > li:last-child { border-bottom: 0; }
+.rows > li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rows > li > div > a { color: var(--ink); font-size: 15px; font-weight: var(--medium); text-decoration: none; }
+.rows > li > div > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dashboard .rows p { margin: 2px 0 0; color: var(--muted); font-size: var(--text-body); }
+.dashboard .rows .row-note { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.row-mark { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--wash); font-weight: var(--heading); }
+.row-mark--ai { border-radius: var(--radius-control); color: var(--accent); background: var(--accent-wash); }
+.row-state { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 60%; }
+.bell-panel h3 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-body); }
+
+/* The account as a screen. Elsewhere it is a window. */
+.account--screen { max-width: 460px; }
+.dashboard .workspace .account--screen h1 { margin: 0; }
+.account--screen > header button { font-size: var(--text-body); padding: 8px 14px; border: 1px solid var(--line); }
+.account--screen > label { margin-top: 28px; }
+
+@media (max-width: 900px) {
+  .studio { --rail: 0px; --gutter: 20px; --bar: 64px; --foot: calc(73px + env(safe-area-inset-bottom)); }
+  .studio .dash-bar { padding-inline: var(--gutter); }
+  .studio .dash-bar .wordmark { position: static; margin-right: auto; }
+  .studio .page-search { flex: none; order: 1; margin: 0; padding: 0 11px; }
+  .studio .page-search kbd { display: none; }
+  .studio .page-search span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .bell { order: 2; }
+  .studio main.workspace { padding-bottom: 104px; }
+  .studio .go-to { position: fixed; inset: auto 16px calc(12px + env(safe-area-inset-bottom)); z-index: 7; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border: 0; border-radius: var(--radius-control); color: var(--ink); background: none; font-size: 15px; font-weight: var(--medium); cursor: pointer; }
+  /* The bar behind it, down to the edge of the screen. */
+  .studio .go-to::before { content: ''; position: absolute; z-index: -2; inset: -12px -16px calc(-12px - env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .studio .go-to::after { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--line-strong); border-radius: inherit; }
+  .studio .site-nav { inset: auto 12px calc(var(--foot) + 8px) 12px; display: none; width: auto; max-height: calc(100dvh - 110px); padding: 16px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); }
+  .studio .site-nav[data-open] { display: flex; }
+  .site-nav a { min-height: 44px; }
+  .site-id { margin-bottom: 8px; }
+}
+@media (max-width: 560px) {
+  .view-site { width: 0; overflow: hidden; }
+  .rows > li { flex-wrap: wrap; gap: 10px 12px; }
+  .row-state { justify-content: flex-start; max-width: 100%; }
+}

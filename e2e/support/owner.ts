@@ -78,11 +78,11 @@ export async function ensureOwner(
     if (!live) throw new Error('no live browser surface');
     const page = live.page();
     const context = live.context();
-    const media = page.getByRole('button', { name: 'Media' });
+    const open = page.locator('.dashboard h1, .shell .topbar').first();
 
     const signedIn = async (timeout: number) => {
       try {
-        await media.waitFor({ state: 'visible', timeout });
+        await open.waitFor({ state: 'visible', timeout });
         return true;
       } catch {
         return false;

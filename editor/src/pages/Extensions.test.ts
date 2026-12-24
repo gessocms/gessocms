@@ -43,7 +43,7 @@ describe('Extensions page', () => {
   });
 
   it('marketplace tabs and categories match the UI', () => {
-    expect(TABS.map((t) => t.label)).toEqual(['Discover', 'Installed', 'API & Integrations']);
+    expect(TABS.map((t) => t.label)).toEqual(['Discover', 'Installed']);
     expect(CATEGORIES.map((c) => c.label)).toEqual([
       'All',
       'SEO',

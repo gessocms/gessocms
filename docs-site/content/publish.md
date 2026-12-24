@@ -113,7 +113,7 @@ To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy*
 
 ## Search and social previews
 
-Choose **Google and sharing** in the page editor, or open **Analytics → SEO** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
+Choose **Google and sharing** in the page editor, or open **Statistics → SEO** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
 Choose **Save** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
 

@@ -2,7 +2,7 @@
 import type { Browser, Locator, Page } from 'playwright-core';
 import { SETTINGS_SCREENS, SITE_SCREENS } from '../../editor/src/pages/tabs.ts';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
-import { checkScreen } from './screen-check.ts';
+import { inspect } from './axe.ts';
 
 type Block = { id: string; props: { text?: string }; children: Block[] };
 /** The part of the editor's own interface used here. */
@@ -18,6 +18,7 @@ const WIDTHS = [390, 768, 1440];
 export const PASSWORD = 'e2e-other-password';
 
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
+const entry = (page: Page, name: string) => page.locator('.site-nav').getByRole('link', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 export const focused = (field: Locator) => field.evaluate((el) => el === document.activeElement);
 
@@ -77,7 +78,7 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
         await editor.goto(`${base}/editor/?tab=${encodeURIComponent(tab)}`);
         await editor.locator('h1').first().waitFor();
         await editor.waitForLoadState('networkidle');
-        const problems = await editor.evaluate(checkScreen, { headings: true });
+        const problems = await inspect(editor, { headings: true });
         for (const problem of [...problems, ...errors.map((text) => `console: ${text}`)]) {
           const line = `${tab}: ${problem}`;
           found.set(line, [...(found.get(line) ?? []), width]);
@@ -95,42 +96,41 @@ export function leaveScreens(browser: Browser, bin: string): Promise<Record<stri
     await editor.setViewportSize({ width: 1440, height: 900 });
     const steps: Record<string, unknown> = {};
     await editor.goto(`${base}/editor/`);
-    await button(editor, 'Pages').click();
+    await entry(editor, 'Pages').click();
     await title(editor, 'Pages');
-    await button(editor, 'Forms').click();
-    await title(editor, 'Forms');
+    await entry(editor, 'Media').click();
+    await title(editor, 'Media');
     await editor.goBack();
     await title(editor, 'Pages');
     await editor.reload();
     await title(editor, 'Pages');
     await editor.goForward();
-    await title(editor, 'Forms');
+    await title(editor, 'Media');
 
     const { answers, asked } = questions(editor);
-    await button(editor, 'Site settings').click();
+    await entry(editor, 'Settings').click();
     const name = editor.getByLabel('Site name');
     await name.fill('Half a name');
     // Dialogs over the form leave it as it is, so closing them asks nothing.
-    await button(editor, 'Media').click();
-    await editor.getByRole('dialog', { name: 'Media library' }).waitFor();
+    await editor.locator('.bell').click();
+    await editor.getByRole('dialog').waitFor();
     await editor.keyboard.press('Escape');
     await editor.getByRole('dialog').waitFor({ state: 'detached' });
-    await button(editor, 'Menu').click();
-    await editor.locator('.account-trigger').click();
-    await editor.getByRole('dialog').getByText('Parity').first().waitFor();
+    await editor.locator('.page-search').click();
+    await editor.getByRole('dialog').waitFor();
     await editor.keyboard.press('Escape');
     await editor.getByRole('dialog').waitFor({ state: 'detached' });
     steps.dialogs = asked();
-    await button(editor, 'Pages').click();
+    await entry(editor, 'Pages').click();
     steps.byButton = [asked(), await name.inputValue()];
     await editor.goBack();
     await editor.waitForFunction(() => location.search.includes('settings'));
     steps.byBack = [asked(), await name.inputValue()];
     answers.push(true);
     await editor.goBack();
-    await title(editor, 'Forms');
+    await title(editor, 'Media');
     steps.agreed = asked();
-    await button(editor, 'Pages').click();
+    await entry(editor, 'Pages').click();
     await title(editor, 'Pages');
     steps.nothingTyped = asked();
     return steps;
@@ -166,7 +166,7 @@ export function leaveItem(browser: Browser, bin: string): Promise<Record<string,
     steps.byLink = asked();
 
     await name.fill('Half a change');
-    await button(editor, 'Pages').click();
+    await entry(editor, 'Pages').click();
     await title(editor, 'Pages');
     await editor.goBack();
     await name.waitFor();
@@ -320,9 +320,8 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
 
     const reviewer = await join(browser, site, 'reviewer', 'Rita Reviewer');
     await button(reviewer, 'I’ve saved my key').click();
-    await button(reviewer, 'Inbox').click();
-    const row = reviewer.locator('.inbox li, .inbox article, .inbox tr').filter({ hasText: 'Studio' }).first();
-    steps.inbox = (await row.innerText()).replace(/\s+/g, ' ');
+    const row = reviewer.locator('.home .rows li').filter({ hasText: 'Studio' }).first();
+    steps.waiting = (await row.innerText()).replace(/\s+/g, ' ');
     await row.getByRole('link').first().click();
     const changes = reviewer.locator('.page-changes');
     // Only the words that differ are marked.
@@ -354,22 +353,20 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     }
     const { asked } = questions(editor);
     const steps: Record<string, unknown> = {};
-    await editor.goto(`${base}/editor/?tab=Pages`);
-    await button(editor, 'Media').click();
-    const library = editor.getByRole('dialog', { name: 'Media library' });
+    await editor.goto(`${base}/editor/?tab=Media`);
+    const library = editor.locator('.asset-library');
     const image = button(library, 'photo.png');
     await image.click();
     const alt = library.getByLabel('Describe the picture of photo.png');
     await alt.fill('A lamp on a desk');
-    await button(library, 'Close media library').click();
+    await entry(editor, 'Pages').click();
     steps.close = [asked(), await alt.inputValue()];
     await button(library, 'Save the name and the description').click();
     await library.getByText('Saved photo.png.').waitFor();
-    await button(library, 'Close media library').click();
+    await entry(editor, 'Pages').click();
     await library.waitFor({ state: 'detached' });
     steps.saved = asked();
-    await editor.reload();
-    await button(editor, 'Media').click();
+    await entry(editor, 'Media').click();
     await image.click();
     steps.kept = await alt.inputValue();
 

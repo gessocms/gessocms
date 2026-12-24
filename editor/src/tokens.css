@@ -25,6 +25,8 @@
   --paper: var(--surface);
   --wash: light-dark(#f1f1f3, #29292d);
   --wash-strong: light-dark(#e4e4e7, #37373c);
+  /* The chosen part of a switch. */
+  --raised: light-dark(#fff, #45454c);
   --line: light-dark(#e4e4e7, #35353a);
   --line-strong: light-dark(#c4c4cb, #54545c);
   --signal: light-dark(#ff4823, #ff6a4a);
@@ -86,5 +88,7 @@
   --ink: light-dark(#23211e, #e8e5df);
   --muted: light-dark(#6d6962, #a5a199);
   --wash: light-dark(#f0ede7, #2e2e32);
+  /* The chosen part of a switch. */
+  --raised: light-dark(#fff, #45454c);
   --line: light-dark(#e5e1d9, #38383c);
 }

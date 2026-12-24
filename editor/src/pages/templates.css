@@ -1,5 +1,3 @@
-.item-designs { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--line); }
-.item-designs h2 { margin: 0 0 4px; font-size: 20px; font-weight: var(--medium); letter-spacing: -.03em; }
 .item-designs > p { margin: 0 0 24px; color: var(--muted); }
 .no-design { display: grid; place-items: center; aspect-ratio: 16/10; border: 1px dashed var(--line-strong); border-radius: 5px; text-align: center; }
 .no-design > div { padding: 16px; }

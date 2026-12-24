@@ -3,7 +3,7 @@ title = "Auth & team"
 description = "Email and password accounts, two-step sign-in, passkeys, account recovery, sessions, RBAC, and invites."
 +++
 
-Gesso uses **email and password** for sign-up and sign-in. The first account to finish setup is the **owner**. Two-step sign-in, WebAuthn passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
+Gesso uses **email and password** for sign-up and sign-in. The first account to finish setup is the **owner**. Two-step sign-in, WebAuthn passkeys, a single-use recovery key, and session management live under **Account**, behind your name in the menu. Owners manage teammates from **Settings → People**.
 
 Use `http://localhost:4848` locally. Password login works on that URL. If you later add a passkey, it is bound to `--origin` / `--rp-id`; a key registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` (and `--rp-id` if you use passkeys) before anyone registers.
 
@@ -36,7 +36,7 @@ The key shared with your phone is stored encrypted, like every [saved secret](@/
 
 ### Require it
 
-Owners choose under **Team → Require two-step sign-in** which roles must use it. People with those roles need a passkey, or a password and a code. Anyone without it sees the setup screen the next time they open Gesso and can do nothing else until it is done. Protect your own account before you require it for owners.
+Owners choose under **Settings → People → Require two-step sign-in** which roles must use it. People with those roles need a passkey, or a password and a code. Anyone without it sees the setup screen the next time they open Gesso and can do nothing else until it is done. Protect your own account before you require it for owners.
 
 ## Optional passkeys
 
@@ -64,7 +64,7 @@ Anyone with the recovery key can reset the password. Treat it like a password. I
 | Your phone and the recovery codes | Ask an owner for a reset link that also turns off two-step sign-in. |
 | Every owner is locked out | `gesso reset-owner` on the server. |
 
-**Reset links.** An owner opens **Team**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one, and a link stops working when the member changes the password in the meantime.
+**Reset links.** An owner opens **Settings → People**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one, and a link stops working when the member changes the password in the meantime.
 
 **On the server.** Whoever can read the data directory can make a link for an owner, also while Gesso runs:
 
@@ -99,11 +99,11 @@ The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Se
 
 ## Team invites
 
-Owners open **Team**, pick a role, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
+Owners open **Settings → People**, pick a role, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
 
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 
-Owners can list unused invites and revoke them from **Team** (`DELETE /api/auth/invites/{id}`). Changing a role is `PATCH /api/auth/users/{id}` with `{ "role": "editor" }`. Removing a user is `DELETE /api/auth/users/{id}`.
+Owners can list unused invites and revoke them from **Settings → People** (`DELETE /api/auth/invites/{id}`). Changing a role is `PATCH /api/auth/users/{id}` with `{ "role": "editor" }`. Removing a user is `DELETE /api/auth/users/{id}`.
 
 ## Lockout
 

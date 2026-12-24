@@ -1,0 +1,150 @@
+/** What stands in the menu of the workspace, for whom, and where an address belongs. */
+import { collectionUrl, type Collection, type SubField } from '../collections/model';
+import type { Permission } from '../state/role';
+import { t } from '../words';
+import { tabLabel, tabOf, tabUrl } from './settingsTabs';
+
+/** Kinds of posts in the menu before the rest goes under "More content". */
+const IN_MENU = 5;
+
+export interface Entry {
+  /** A screen of tabs.ts, or the id of a collection. */
+  id: string;
+  label: string;
+  url: string;
+  icon: string;
+}
+
+export interface Tab {
+  /** A screen of tabs.ts, or the id of a collection. */
+  id: string;
+  label: string;
+  url: string;
+}
+
+type May = (permission: Permission) => boolean;
+
+export interface Sorted {
+  /** In the menu, under their own names. */
+  main: Collection[];
+  /** Behind "More content". */
+  more: Collection[];
+  /** What is only a label for one other collection, by the id of that one. */
+  under: Map<string, Collection[]>;
+}
+
+const targets = (fields: SubField[]): string[] =>
+  fields.flatMap(({ type, options }) =>
+    type === 'repeater' ? targets(options?.fields ?? []) : (type === 'ref' || type === 'multiref') && options?.collection ? [options.collection] : [],
+  );
+
+/**
+ * Tags and authors of posts are tabs of the posts, because nothing else refers to them.
+ * What has pages of its own stands in the menu.
+ */
+export function sortOut(all: Collection[]): Sorted {
+  const usedBy = new Map<string, Set<Collection>>();
+  for (const c of all)
+    for (const slug of targets(c.fields)) if (slug !== c.slug) usedBy.set(slug, (usedBy.get(slug) ?? new Set()).add(c));
+  const above = (c: Collection) => {
+    const users = usedBy.get(c.slug);
+    return users?.size === 1 ? [...users][0] : undefined;
+  };
+  const rootOf = (c: Collection): Collection => {
+    const seen: Collection[] = [];
+    let at = c;
+    for (let top = above(at); top && !seen.includes(at); top = above(at)) {
+      seen.push(at);
+      at = top;
+    }
+    // Those that refer to each other in a circle belong to the first of them.
+    const circle = seen.includes(at) ? seen.slice(seen.indexOf(at)) : [at];
+    return all.find((one) => circle.includes(one))!;
+  };
+  const under = new Map<string, Collection[]>();
+  const roots: Collection[] = [];
+  for (const c of all) {
+    const root = rootOf(c);
+    if (root === c) roots.push(c);
+    else under.set(root.id, [...(under.get(root.id) ?? []), c]);
+  }
+  const main = roots.filter((c) => c.route !== null).slice(0, IN_MENU);
+  return { main, more: roots.filter((c) => !main.includes(c)), under };
+}
+
+/** The entries of the menu, without the one of the person. */
+export function entries(sorted: Sorted, may: May, forms: boolean): Entry[] {
+  const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
+  return [
+    screen('Overview'),
+    ...sorted.main.map(({ id, name }) => ({ id, label: name, url: collectionUrl(id), icon: 'post' })),
+    ...(sorted.more.length ? [screen('More')] : []),
+    screen('Pages'),
+    ...(may('edit') ? [screen('Media')] : []),
+    ...(forms && may('publish') ? [screen('Forms')] : []),
+    ...(may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
+    ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : []),
+  ];
+}
+
+const tab = (id: string, label = tabLabel(id)): Tab => ({ id, label, url: tabUrl(id) });
+
+/** The parts of Design. */
+export const DESIGN: Tab[] = ['Themes', 'Navigation', 'Components', 'Templates', 'Collections'].map((id) => tab(id));
+
+interface Part {
+  label: string;
+  /** The first one opens. */
+  screens: Tab[];
+}
+
+/** The parts of Settings, each with the screens in it. */
+export const SETTINGS: Part[] = [
+  { label: t('pages.menu.site'), screens: [tab('Site settings')] },
+  ...['Team', 'AI settings', 'Marketplace'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
+  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'Mail'].map((id) => tab(id)) },
+  ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
+  { label: tabLabel('Activity'), screens: ['Activity', 'Audit log'].map((id) => tab(id)) },
+];
+
+/** The part of Settings that holds a screen. */
+export const partOf = (screen: string) => SETTINGS.find(({ screens }) => screens.some(({ id }) => id === screen));
+
+/** The collection that an address is about. A post says nothing about its own: `open` is what the screen found out. */
+export function collectionAt(search: string, all: Collection[], open?: string): Collection | undefined {
+  const link = new URLSearchParams(search);
+  // The calendar shows the days of every kind, and `from` says whose tab was opened.
+  const id = link.get('collection') ?? link.get('from') ?? (link.has('item') ? open : undefined);
+  return all.find((c) => c.id === id);
+}
+
+/** A kind of posts and what belongs to it, as tabs above their lists. Empty for one that is gone. */
+export function tabsOf(sorted: Sorted, id: string): Tab[] {
+  const all = [...sorted.main, ...sorted.more];
+  const root = all.find((c) => c.id === id || sorted.under.get(c.id)?.some((other) => other.id === id));
+  if (!root) return [];
+  const list = (c: Collection): Tab => ({ id: c.id, label: c.name, url: collectionUrl(c.id) });
+  return [
+    list(root),
+    ...(root.route === null ? [] : [{ id: 'Calendar', label: tabLabel('Calendar'), url: `${tabUrl('Calendar')}&from=${encodeURIComponent(root.id)}` }]),
+    ...(sorted.under.get(root.id) ?? []).map(list),
+  ];
+}
+
+/** The entry of the menu that an address belongs to. */
+export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: string): string {
+  const has = (id: string) => shown.some((entry) => entry.id === id);
+  const all = [...sorted.main, ...sorted.more, ...[...sorted.under.values()].flat()];
+  const collection = collectionAt(search, all, open);
+  if (collection) {
+    const root = tabsOf(sorted, collection.id)[0]?.id;
+    return has(root) ? root : 'More';
+  }
+  const screen = tabOf(search);
+  if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
+  if (screen === 'Analytics') return 'Overview';
+  if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';
+  if (partOf(screen) && has('settings')) return 'settings';
+  if (screen === 'Collections') return has('More') ? 'More' : '';
+  return screen;
+}

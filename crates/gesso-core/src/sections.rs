@@ -37,7 +37,7 @@ pub struct Section {
 }
 
 /// A text that somebody made up, so that a check can ask for the real one.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sample {
     pub text: String,
@@ -45,7 +45,7 @@ pub struct Sample {
 }
 
 /// What a made-up text stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Fact {
     Phone,
@@ -57,6 +57,15 @@ pub enum Fact {
     Claim,
     /// An instruction in place of the text.
     Text,
+    /// The address of a website that does not exist.
+    Link,
+}
+
+impl Fact {
+    /// Something with one right answer, which can be asked once for all places.
+    pub const fn is_one(self) -> bool {
+        matches!(self, Self::Phone | Self::Hours | Self::Address | Self::Mail)
+    }
 }
 
 #[derive(Debug, Deserialize)]

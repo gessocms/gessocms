@@ -7,7 +7,7 @@ Gesso talks to the outside world in five places: a static export, a public conte
 
 ## First-party extensions
 
-**Marketplace → Extensions** installs exporters compiled into the binary. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system. Config is stored per site and applied on the next `gesso publish`.
+**Settings → Add-ons → Plugins** installs exporters compiled into the binary. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system. Config is stored per site and applied on the next `gesso publish`.
 
 | Id | Label | Effect |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ WASM plugins via wasmtime remain <span class="planned">planned</span>. There is 
 
 ## Webhooks
 
-Owners add endpoints under **Settings → Webhooks** and choose the events each one receives.
+Owners add endpoints under **Settings → Connections → Webhooks** and choose the events each one receives.
 
 | Group | Events |
 | --- | --- |
@@ -108,7 +108,7 @@ URLs must use `http` or `https` and resolve to a public address. Private, loopba
 
 ## API testing
 
-**Marketplace → Integrations** calls the public content API on the current host with `credentials: 'omit'`:
+**Settings → Connections → Content API** calls the public content API on the current host with `credentials: 'omit'`:
 
 - `GET /api/v1/pages`
 - `GET /api/v1/collections`

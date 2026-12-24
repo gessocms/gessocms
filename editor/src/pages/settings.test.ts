@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { activityLine } from './activity';
 import { auditQuery, detailText, eventName, NO_FILTER, subjectName } from './auditLogic';
 import { tabOf, tabUrl } from './settingsTabs';
-import { noticeLabel, noticeLink } from './Inbox';
 import { keepsPassword, mailDraft, mailPayload, type MailView } from './mailLogic';
 
 describe('audit log', () => {
@@ -23,6 +22,7 @@ describe('audit log', () => {
     expect(eventName('login_failed')).toBe('Sign-in failed');
     expect(eventName('page.schedule.cancel')).toBe('Page schedule cancelled');
     expect(eventName('page.create')).toBe('Page created');
+    expect(eventName('site.facts.undo')).toBe('Own details taken out again');
     expect(eventName('item.update')).toBe('Item changed');
     expect(eventName('item.unpublish')).toBe('Item taken offline');
     expect(eventName('collection.order')).toBe('Collection order changed');
@@ -102,21 +102,14 @@ it('says who did something, and what Gesso did by itself', () => {
   expect(activityLine('page.schedule.failed', 'Ann')).toEqual({ who: 'Gesso', what: 'could not publish on schedule' });
 });
 
-it('labels and links notifications', () => {
-  const notice = { pageId: 'p 1', threadId: null, reviewId: null };
-  expect(noticeLabel({ kind: 'schedule_failed', actorName: null })).toBe('Scheduled publishing failed');
-  expect(noticeLabel({ kind: 'mention', actorName: 'Ann' })).toBe('Ann mentioned you');
-  expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
-  expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
-  expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
-  expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
-});
-
 it('opens the screen that an address names', () => {
   for (const tab of ['Themes', 'Audit log', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
   expect(tabOf('')).toBe('Overview');
   expect(tabOf('?tab=nowhere')).toBe('Overview');
-  expect(tabOf('?request=r1')).toBe('Inbox');
+  expect(tabOf('?request=r1')).toBe('Overview');
+  // Screens that are gone lead to the one that has their work now.
+  expect(tabOf('?tab=Inbox')).toBe('Overview');
+  expect(tabOf('?tab=Plugins')).toBe('Marketplace');
   expect(tabOf('?item=i1')).toBe('Collections');
   expect(tabOf('?panel=forms&form=f')).toBe('Forms');
 });

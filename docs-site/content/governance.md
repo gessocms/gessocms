@@ -25,7 +25,7 @@ A role is a set of named permissions. The server checks the permission on every 
 
 ### May change the design
 
-An owner decides for each editor whether they **May change the design**, under **Team** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
+An owner decides for each editor whether they **May change the design**, under **Settings → People** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
 
 An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections.
 
@@ -46,7 +46,7 @@ Before this version, a Contributor and an editor without the setting could chang
 
 ## Require approval before publishing
 
-Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, a change that visitors would notice needs a second person's approval:
+Owners turn this on under **Settings → Site → Require approval before publishing**. While it is on, a change that visitors would notice needs a second person's approval:
 
 - publishing, scheduling and unpublishing a page or a collection item, and choosing the home page
 - moving a published page or item to the trash
@@ -83,7 +83,7 @@ If the site does not ask for approval every time, a review is about one version:
 
 The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. Putting back what was online a moment ago needs no second approval: exactly that was public already. The audit log says who did it.
 
-When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
+When you try such a change, Gesso offers **Send for review** and stores the change as a request. It waits on the **Home** of everyone who can approve it, and opens with each difference side by side. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 
@@ -95,13 +95,13 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 ## Notifications
 
-The dashboard bell shows comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
+**Home** and the bell show comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
 
 The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, in the publish panel and in the audit log.
 
 ### Email
 
-Email is off until an owner sets it up under **Settings → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days.
+Email is off until an owner sets it up under **Settings → Connections → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days.
 
 Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Owners can add a message for each new form response, which is off by default. That message names the form and does not contain the answers.
 
@@ -109,7 +109,7 @@ Gesso connects only to public mail hosts. A server on a private, loopback or lin
 
 ## Audit log
 
-**Settings → Audit log** is for owners. It lists sign-ins and failed sign-ins, password and passkey changes, invites and role changes, every change to content, publishing and scheduling, reviews and skipped approvals, settings, webhooks, plugins, deploys, backups, and exports of the site, form responses and the log itself.
+**Settings → Activity → Audit log** is for owners. It lists sign-ins and failed sign-ins, password and passkey changes, invites and role changes, every change to content, publishing and scheduling, reviews and skipped approvals, settings, webhooks, plugins, deploys, backups, and exports of the site, form responses and the log itself.
 
 Suggested changes and undone edits of page drafts are left out at first; **Show undone edits and AI suggestions** adds them. Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. For a setting, a name, an address or a role the detail has the old and the new value: `public address from "https://one.example" to "https://two.example"`. Form, mail and appearance changes name what changed without the values, because some of those are secrets or mail addresses. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
 

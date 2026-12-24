@@ -4,6 +4,7 @@ import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { mayLeave } from '../ui/unsaved';
 import { withApproval } from './approvals';
+import { deskChanged } from './desk';
 import { FormSettingsPanel } from './FormSettings';
 import type { Field } from './formFields';
 import { csvUrl, settingsPayload, type FormSettings } from './formsLogic';
@@ -55,12 +56,14 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
 
   useEffect(() => {
     void run(refresh);
+    // Who opened the list has seen that there is something new.
+    if (owner) void request(`/sites/${encodeURIComponent(siteId)}/messages/seen`, { method: 'POST', signal }).then(deskChanged, () => {});
     return () => controller.abort();
   }, []);
 
   return <section class="site-forms">
     <header class="site-forms-heading">
-      <h1>{t('pages.Forms.forms')}</h1>
+      <h1>{t('pages.settingsTabs.forms')}</h1>
       {writer && !creating && <Button variant="primary" disabled={busy || !forms} onClick={() => setCreating(true)}>{t('pages.Forms.new_form')}</Button>}
     </header>
     {error && <p role="alert">{error} {!forms && <Button onClick={() => void run(refresh)}>{t('pages.Forms.retry')}</Button>}</p>}
@@ -71,10 +74,12 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
       const made = await withApproval('publish', change, headers => request<SiteForm>(base, { signal, method: 'POST', headers, body: draft }));
       if (!made) return;
       setForms(previous => [made.value, ...(previous ?? [])]);
+      deskChanged();
       setCreating(false);
       setNotice(t('pages.Forms.form_created'));
     }} />}
     {!forms && busy && <p role="status">{t('pages.Forms.loading_forms')}</p>}
+    {writer && !owner && !!forms?.length && <p>{t('pages.Forms.answers_are_for_owners')}</p>}
     {forms?.length === 0 && !creating && <p>{t('pages.Forms.no_forms_yet')}</p>}
     {forms && forms.length > 0 && <ul class="site-forms-list">
       {forms.map(form => <li class="site-forms-panel site-forms-row" key={form.id}>

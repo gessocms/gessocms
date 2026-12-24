@@ -2,7 +2,7 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace, openScreen } from '../support/workspace.ts';
 
 type Live = ReturnType<NonNullable<ReturnType<typeof surfaceOf>>['page']>;
 
@@ -33,7 +33,7 @@ async function type(page: Live, from: string, to: string) {
 }
 
 test('typing on the canvas is saved without Enter, kept offline, and undone in one step', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Saving Tester');
+  await ensureWorkspace(app, screen, 'Saving Tester');
   const page = livePage();
   await browser.onDialog('accept');
   await newPage(page, 'Autosave', 'autosave-qa');
@@ -67,7 +67,7 @@ test('typing on the canvas is saved without Enter, kept offline, and undone in o
 });
 
 test('two tabs combine their edits and ask when they clash', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Clash Tester');
+  await ensureWorkspace(app, screen, 'Clash Tester');
   const one = livePage();
   await newPage(one, 'Shared', 'shared-qa');
   const two = await one.context().newPage();
@@ -102,7 +102,7 @@ test('two tabs combine their edits and ask when they clash', async ({ app, scree
 });
 
 test('text typed just before the tab goes away is kept', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Leaving Tester');
+  await ensureWorkspace(app, screen, 'Leaving Tester');
   const page = livePage();
   await browser.onDialog('accept');
   await newPage(page, 'Leaving', 'leaving-qa');
@@ -129,7 +129,7 @@ test('text typed just before the tab goes away is kept', async ({ app, screen, b
 });
 
 test('a click on Use theirs shows their text at once, and what follows is typed on it', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Theirs Tester');
+  await ensureWorkspace(app, screen, 'Theirs Tester');
   const one = livePage();
   await newPage(one, 'Theirs', 'theirs-qa');
   const two = await one.context().newPage();
@@ -156,7 +156,7 @@ test('a click on Use theirs shows their text at once, and what follows is typed 
 });
 
 test('Keep mine overwrites only what the question was about', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Mine Tester');
+  await ensureWorkspace(app, screen, 'Mine Tester');
   const one = livePage();
   await newPage(one, 'Mine', 'mine-qa');
   await one.getByRole('button', { name: 'Build', exact: true }).click();
@@ -197,12 +197,12 @@ test('Keep mine overwrites only what the question was about', async ({ app, scre
 });
 
 test('an unsent edit waits for the person who made it', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Account Tester');
+  await ensureWorkspace(app, screen, 'Account Tester');
   const owner = livePage();
   await newPage(owner, 'Whose', 'whose-qa');
   const url = owner.url();
   await owner.getByRole('button', { name: 'Dashboard', exact: true }).click();
-  await owner.getByRole('button', { name: 'Team', exact: true }).click();
+  await openScreen('Team', owner);
   await owner.getByLabel('Invite role').selectOption('editor');
   await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
   const second = owner.context().browser();
@@ -217,7 +217,7 @@ test('an unsent edit waits for the person who made it', async ({ app, screen, br
     await page.getByLabel('Confirm password').fill('e2e-second-pass1');
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await page.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await page.locator('.site-nav').waitFor();
     await page.goto(url);
     await heading(page, 'Whose');
 

@@ -1,0 +1,331 @@
+//! What a person finds on the first screen: their drafts, what waits for them,
+//! and what goes live next. The bell shows the same list of what waits.
+
+use crate::auth::AuthUser;
+use crate::http::wire::Res;
+use crate::http::{ApiError, AppState};
+use crate::reviews;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use gesso_core::content::{validate_id, Target, TargetKind};
+use gesso_core::roles::Permission;
+use gesso_db::dashboard::Entered;
+use gesso_db::standing::{self, Pending, Standing};
+use gesso_db::targets::TARGETS;
+use gesso_db::DbError;
+use serde::{Deserialize, Serialize};
+use sqlx::{AssertSqlSafe, SqliteConnection};
+
+/// Most of the own drafts and planned things on the first screen.
+const FEW: usize = 6;
+/// Nobody works through more than this in one go.
+const MOST: usize = 100;
+
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site}/home", get(home))
+        .route("/sites/{site}/desk", get(desk))
+        .route("/sites/{site}/messages/seen", post(seen))
+}
+
+fn target_of(about: &Entered) -> Target {
+    let kind = match about.kind.as_str() {
+        "item" => TargetKind::Item,
+        _ => TargetKind::Page,
+    };
+    Target {
+        kind,
+        id: about.id.clone(),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Work {
+    /// `page`, `item`, or `part` for a shared part.
+    kind: String,
+    id: String,
+    collection_id: Option<String>,
+    title: String,
+    /// When it was edited last, or when it goes live.
+    at: i64,
+    standing: Standing,
+}
+
+#[derive(Serialize)]
+struct Home {
+    drafts: Vec<Work>,
+    next: Vec<Work>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Found {
+    #[sqlx(flatten)]
+    about: Entered,
+    at: i64,
+}
+
+/// Pages and items of a site by a list of `target_id` and `at`.
+async fn find(
+    conn: &mut SqliteConnection,
+    from: &str,
+    order: &str,
+    (site, person, most): (&str, &str, usize),
+) -> Result<Vec<Found>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT iif(EXISTS (SELECT 1 FROM pages p WHERE p.id = t.id AND p.page_kind = 'part'),
+                    'part', t.kind) AS kind, t.id, t.collection_id, t.title, a.at
+         FROM {from} a JOIN targets t ON t.id = a.target_id
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL
+         ORDER BY {order}, t.id LIMIT {most}"
+    )))
+    .bind(site)
+    .bind(person)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    /// Every draft instead of the latest few.
+    #[serde(default)]
+    all: bool,
+}
+
+async fn home(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+    Query(asked): Query<Asked>,
+) -> Res<Json<Home>> {
+    validate_id(&site).map_err(|_| ApiError::not_found())?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    // A planned draft has its changes as well, so there can be more rows than
+    // are shown. Few people have more than this at a time.
+    let edited = find(
+        &mut conn,
+        "(SELECT a.target_id, max(h.value ->> 'at') AS at FROM text_authors a, json_each(a.who_json) h
+          WHERE a.seen = 0 AND h.value ->> 'user_id' = ?2 AND h.value ->> 'past' IS NULL
+          GROUP BY a.target_id)",
+        "a.at DESC",
+        (&site, &user.0.user_id, 2 * MOST),
+    )
+    .await?;
+    let due = find(
+        &mut conn,
+        "(SELECT target_id, due_at AS at FROM schedules WHERE status = 'pending' AND ?2 <> '')",
+        "a.at",
+        (&site, &user.0.user_id, FEW),
+    )
+    .await?;
+    let mut out = Home {
+        drafts: Vec::new(),
+        next: Vec::new(),
+    };
+    let most = if asked.all { MOST } else { FEW };
+    for row in edited {
+        if out.drafts.len() == most {
+            break;
+        }
+        let Some(standing) = standing::of(&mut conn, &target_of(&row.about)).await? else {
+            continue;
+        };
+        let open = !standing.public || standing.pending == Pending::Changes;
+        if open && standing.pending != Pending::Planned {
+            out.drafts.push(work(row.about, row.at, standing));
+        }
+    }
+    for row in due {
+        if let Some(standing) = standing::of(&mut conn, &target_of(&row.about)).await? {
+            out.next.push(work(row.about, row.at, standing));
+        }
+    }
+    Ok(Json(out))
+}
+
+fn work(about: Entered, at: i64, standing: Standing) -> Work {
+    Work {
+        kind: about.kind,
+        id: about.id,
+        collection_id: about.collection_id,
+        title: about.title,
+        at,
+        standing,
+    }
+}
+
+/// One thing that waits for the person who asks.
+#[derive(Default, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Waiting {
+    /// `review`, `changes`, `request`, `unread`, or the kind of a notification.
+    pub kind: String,
+    /// Of the notification, which is marked as read, or of the request.
+    pub id: String,
+    pub page_id: Option<String>,
+    pub item_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub thread_id: Option<String>,
+    pub review_id: Option<String>,
+    pub title: String,
+    pub by: Option<String>,
+    pub note: String,
+    pub at: i64,
+}
+
+#[derive(Serialize)]
+struct Messages {
+    forms: i64,
+    unread: i64,
+}
+
+/// What stands around every screen: the bell, the entry for messages and the
+/// way to the site.
+#[derive(Serialize)]
+struct Desk {
+    waiting: Vec<Waiting>,
+    messages: Messages,
+    /// Where visitors find the site. Nothing until a page is online.
+    url: Option<String>,
+}
+
+/// Told by the task itself, which stays until it is done.
+const TASKS: &str =
+    "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted'";
+
+/// Reviews, answers and drafts of agents that wait for this person, and what
+/// happened that they have not read yet.
+async fn waiting(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &AuthUser,
+) -> Result<Vec<Waiting>, DbError> {
+    let person = &user.0.user_id;
+    let mut out: Vec<Waiting> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT iif(a.status = 'in_review', 'review', 'changes') AS kind, a.target_id AS id,
+          iif(t.kind = 'page', t.id, NULL) AS page_id, iif(t.kind = 'item', t.id, NULL) AS item_id,
+          t.collection_id, NULL AS thread_id, NULL AS review_id, t.title,
+          coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at
+         FROM approvals a JOIN targets t ON t.id = a.target_id
+         LEFT JOIN review_history h ON h.id = (
+             SELECT max(id) FROM review_history WHERE target_id = a.target_id
+             AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
+         )
+         LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL
+           AND ((a.status = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3)
+             OR (a.status = 'changes_requested' AND a.submitted_by = ?3))
+         UNION ALL
+         SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
+          t.collection_id, NULL, NULL, t.title, d.agent, '', d.at
+         FROM unread_drafts d JOIN targets t ON t.id = d.target_id
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4
+         UNION ALL
+         SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
+          t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
+          coalesce(u.display_name, u.name), n.detail,
+          CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER)
+         FROM editorial_notifications n LEFT JOIN targets t ON t.id = n.target_id
+         LEFT JOIN review_requests r ON r.id = n.review_id
+         LEFT JOIN users u ON u.id = n.actor_id
+         LEFT JOIN comment_threads c ON c.id = n.thread_id
+         WHERE n.recipient_id = ?3 AND n.read_at IS NULL AND n.kind NOT IN ({TASKS})
+           AND coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
+           AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
+         ORDER BY at DESC LIMIT {MOST}"
+    )))
+    .bind(site)
+    .bind(user.can(Permission::Approve))
+    .bind(person)
+    .bind(user.can(Permission::Edit))
+    .fetch_all(&mut *conn)
+    .await?;
+    if user.can(Permission::Approve) {
+        out.extend(reviews::to_decide(conn, site, user).await?);
+        out.sort_by_key(|row| std::cmp::Reverse(row.at));
+        out.truncate(MOST);
+    }
+    Ok(out)
+}
+
+/// Everybody hears that there are forms, and owners how many answers are new:
+/// nobody else may read those.
+async fn messages(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &AuthUser,
+) -> Result<Messages, DbError> {
+    let (forms, unread) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM forms WHERE site_id = ?1),
+                (SELECT count(*) FROM (
+                     SELECT 1 FROM forms f JOIN form_submissions s ON s.form_id = f.id
+                     WHERE ?4 AND f.site_id = ?1 AND s.id > coalesce(
+                         (SELECT submission_id FROM messages_seen WHERE user_id = ?2 AND site_id = ?1), 0)
+                     LIMIT ?3))",
+    )
+    .bind(site)
+    .bind(&user.0.user_id)
+    .bind(MOST as i64)
+    .bind(user.can(Permission::ManageSettings))
+    .fetch_one(conn)
+    .await?;
+    Ok(Messages { forms, unread })
+}
+
+async fn desk(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+) -> Res<Json<Desk>> {
+    validate_id(&site).map_err(|_| ApiError::not_found())?;
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    let waiting = waiting(&mut tx, &site, &user).await?;
+    let messages = messages(&mut tx, &site, &user).await?;
+    let front: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
+           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
+    )
+    .bind(&site)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    tx.commit().await.map_err(DbError::from)?;
+    let url = match front {
+        Some(id) => crate::publish::live_link(&state, &Target::page(&id)).await?,
+        None => None,
+    };
+    Ok(Json(Desk {
+        waiting,
+        messages,
+        url,
+    }))
+}
+
+/// The person looked at the messages: none of them is new any more.
+async fn seen(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+) -> Res<StatusCode> {
+    user.require(Permission::ManageSettings)?;
+    validate_id(&site).map_err(|_| ApiError::not_found())?;
+    sqlx::query(
+        "INSERT INTO messages_seen (user_id, site_id, submission_id)
+         SELECT ?1, ?2, max(s.id) FROM forms f JOIN form_submissions s ON s.form_id = f.id
+         WHERE f.site_id = ?2 HAVING max(s.id) IS NOT NULL
+         ON CONFLICT (user_id, site_id) DO UPDATE SET submission_id = excluded.submission_id",
+    )
+    .bind(&user.0.user_id)
+    .bind(&site)
+    .execute(&mut *gesso_db::turn(&state.pool).await?)
+    .await
+    .map_err(DbError::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests;

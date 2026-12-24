@@ -1,14 +1,14 @@
 // Needs the editor embedded in the server: run `npm run build` in editor/ first.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureWorkspace, uniqueSlug, workspacePage } from '../support/workspace.ts';
+import { ensureWorkspace, openScreen, uniqueSlug, workspacePage } from '../support/workspace.ts';
 
 test('write an article with the keyboard, add a picture, save it and find it again', async ({ app, screen }) => {
   await ensureWorkspace(app, screen, 'Writing Tester');
   const page = workspacePage();
   const slug = uniqueSlug('article');
 
-  await page.getByRole('button', { name: 'Collections', exact: true }).click();
+  await openScreen('Collections');
   // A site without a collection shows the ways to start one at once.
   const own = page.getByRole('button', { name: /^Your own/ });
   const another = page.getByRole('button', { name: 'New collection', exact: true });
@@ -63,7 +63,7 @@ test('write an article with the keyboard, add a picture, save it and find it aga
   expect(saved).toContain('<table><thead><tr><th>Day</th><th>Tide</th><th></th></tr></thead>');
 
   await page.reload();
-  await page.getByRole('button', { name: 'Collections', exact: true }).click();
+  await openScreen('Collections');
   await page.locator('.collections').getByRole('link', { name: slug }).first().click();
   await page.locator('.grid-row').getByRole('link', { name: slug, exact: true }).click();
   await text.getByRole('heading', { name: 'The harbor' }).waitFor();

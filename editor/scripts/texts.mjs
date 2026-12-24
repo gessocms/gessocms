@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSync } from 'vite';
-import { SETTINGS_SCREENS, SITE_SCREENS } from '../src/pages/tabs.ts';
+import { MOVED, SETTINGS_SCREENS, SITE_SCREENS } from '../src/pages/tabs.ts';
 
 export const ROOT = join(import.meta.dirname, '..');
 export const SRC = join(ROOT, 'src');
@@ -25,7 +25,7 @@ const LOOKUP = /^(querySelector|querySelectorAll|closest|matches|getItem|setItem
  * Names of screens and panels, which the code hands on and compares. What people
  * read for them is in pages/settingsTabs.ts and pages/entry.tsx.
  */
-const NAMES = new Set([...SITE_SCREENS, ...SETTINGS_SCREENS, 'Media', 'Layers', 'Canvas', 'Inspector', 'Page content']);
+const NAMES = new Set([...SITE_SCREENS, ...SETTINGS_SCREENS, ...Object.keys(MOVED), 'Layers', 'Canvas', 'Inspector', 'Page content']);
 
 /** What stands between the tags as it is, or one or another of it. */
 const THROUGH = new Set(['ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression', 'ParenthesizedExpression']);
@@ -139,7 +139,7 @@ export function texts(file, code) {
   const isText = (text, context) => {
     const { place, name } = context;
     if (!isWord(text) || place === 'compare' || place === 'key') return false;
-    if (NAMES.has(text) && !context.within && (/^(call|return|var|top)$/.test(place) || (place === 'child' && !context.direct) || context.constant === 'SECTIONS' || context.listed)) return false;
+    if (NAMES.has(text) && !context.within && (/^(call|return|var|top)$/.test(place) || (place === 'child' && !context.direct) || /^(SECTIONS|MOVED)$/.test(context.constant) || context.listed)) return false;
     if (name === 'Error' && /^\p{Ll}/u.test(text)) return false; // For whoever reads the code.
     if (place === 'child') return context.direct || reads(text);
     if (/^(name|value|step)$/.test(name) && place !== 'call' && /^\p{Lu}\S* \S|^(\S+ ){2}/u.test(text)) return reads(text);

@@ -92,7 +92,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await first.waitForFunction((shape) => (window as unknown as { heard: Heard }).heard.at(-1)?.[1] === shape, SHAPE);
     const setup = await heard(first);
     await first.getByRole('button', { name: 'Create site' }).click();
-    await first.locator('iframe[title="Page canvas"]').waitFor();
+    await first.locator('.site-nav').waitFor();
 
     const { token } = await post(first, '/invites', { role: 'editor' });
     await post(first, '/two-factor/policy', { roles: ['editor'] }, 'PUT');

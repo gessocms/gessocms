@@ -70,9 +70,9 @@ test('a page is renamed and becomes the home page from the page library', { time
 
 test('a reviewer sees what a draft changes on the live page', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  const { inbox, before, after, ...steps } = await reviewDraft(browser(), BIN);
+  const { waiting, before, after, ...steps } = await reviewDraft(browser(), BIN);
   expect(steps).toEqual({ keyCut: false, notAllowed: [] });
-  expect(inbox).toContain('Cora Writer');
+  expect(waiting).toContain('Cora Writer');
   expect(before).toContain('Visitors see now');
   expect(before).not.toContain('A new first line');
   expect(after).toContain('A new first line');

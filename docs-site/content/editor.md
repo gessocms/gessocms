@@ -3,7 +3,7 @@ title = "Editor"
 description = "The canvas, Design and Pages tabs, new pages, publish, history, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, history, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
+Open `/editor/` after you [sign in](@/first-site.md). The workspace is [Home and the menu](@/first-site.md#work-with-pages) plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, history, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
@@ -91,7 +91,7 @@ In **Build**, the Layers panel is the page tree: sections, containers, and block
 
 A shared part is a section that is stored once and stands on several pages.
 
-- **Make one.** In **Build**, select a section or a box and choose **Make a shared part**. The page uses the part from then on. Under **Shared parts** in the dashboard you can also start with an empty one, or with a copy of a section.
+- **Make one.** In **Build**, select a section or a box and choose **Make a shared part**. The page uses the part from then on. Under **Design → Shared parts** you can also start with an empty one, or with a copy of a section.
 - **Add it to a page.** In **Build**, choose it under **Add → Shared parts**.
 - **Change it.** Select it on a page and choose **Edit the shared part**, also when it stands around every page, or **Edit** in the list. Everybody who writes can correct its words this way. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that is not online yet, Gesso says so and offers to publish both. A part that is online keeps its live version there until you publish its changes.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
@@ -158,13 +158,11 @@ The top bar says [where the page stands](@/publish.md#where-it-stands). **Publis
 
 **What changed** in the panel lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, picture and styles before and after, and the page settings such as the title, address and description. **Show both side by side** puts the live page beside the draft, and **Back to what is live** drops the changes. Everyone who opens the panel or a review sees this list.
 
-### Comments and inbox
+### Comments and what waits for you
 
 Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or the review. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
-
-The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
+**Home** lists what waits for you: reviews you can decide, changes somebody asked you for, answers to your comments, and what came of your own reviews. The bell at the top of every screen of the workspace shows the same list. A review stays until it is decided. **Mark as read** takes news off the list, for you alone. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. The list refreshes when you open the bell, go to another screen, return to the tab or stay for a minute.
 
 ### Editorial review
 
@@ -172,9 +170,9 @@ Open **Ask somebody to look at it first** in the publish panel, add a note and s
 
 ### Calendar
 
-Open **Calendar** in the dashboard to see the pages and items that go online by themselves, in the [time zone of the site](@/publish.md#time-zone). Select a day to see them. The **Waiting for review** list covers the site across all dates. Select a title there to open the review.
+Open **Calendar** above the list of your posts to see the pages and items that go online by themselves, in the [time zone of the site](@/publish.md#time-zone). Select a day to see them. The **Waiting for review** list covers the site across all dates. Select a title there to open the review.
 
-To publish later, choose **On a day you choose** in the publish panel, pick the day and time and the drafts that go out with the page, and select **Schedule**. Open the panel again to change the time or choose **Take it off the schedule**. **Pages** and the overview have a **Scheduled** filter, and collections have a **Scheduled** tab. Publishing now clears the schedule.
+To publish later, choose **On a day you choose** in the publish panel, pick the day and time and the drafts that go out with the page, and select **Schedule**. Open the panel again to change the time or choose **Take it off the schedule**. **Pages** has a **Scheduled** filter, and collections have a **Scheduled** tab. Publishing now clears the schedule.
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. The draft goes live as it is then, so a person who can publish may go on editing it. Two kinds of change stop the schedule: any edit while the page needs approval, and an edit by a person who cannot publish. The person who scheduled the page is told why. Read the new draft and choose **Keep the time**, or another time. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
@@ -241,7 +239,7 @@ The Pages tab lists the pages of the site, where you can rename them, change the
 
 One design, an item template, gives every item of a collection its page.
 
-1. Choose **Design the post page** in the **⋯** menu of the list of posts, or under **Item templates** below the pages in **Pages**. Until then your posts use a built-in layout. The button names your items by the singular name of the collection.
+1. Choose **Design the post page** in the **⋯** menu of the list of posts, or under **Design → Post layouts**. Until then your posts use a built-in layout. The button names your items by the singular name of the collection.
 2. Confirm the **address**. With `blog`, a post is at `/blog/my-first-post/`.
 3. Gesso opens a layout made from your fields: title, summary, author, date, picture and text, each connected already. Move, style, add and remove blocks like on any page.
 4. **Publish**. From then on visitors get every published item in this design.

@@ -19,10 +19,11 @@ it('offers only what somebody may do', () => {
   const reviewer = commands(all, (permission) => permission === 'comment' || permission === 'approve');
   expect(reviewer.some((c) => c.kind === 'do')).toBe(false);
   expect(reviewer.map((c) => c.name)).toContain('Posts');
-  expect(reviewer.map((c) => c.name)).toContain('Inbox');
+  expect(reviewer.map((c) => c.name)).toContain('Home');
+  expect(reviewer.map((c) => c.name)).not.toContain('Media');
   expect(reviewer.map((c) => c.name)).not.toContain('Fields of Posts');
   expect(reviewer.map((c) => c.name)).not.toContain('Team settings');
-  expect(reviewer.filter((c) => c.name === 'Team' && c.kind === 'screens')).toEqual([]);
+  expect(reviewer.filter((c) => c.name === 'People' && c.kind === 'screens')).toEqual([]);
 });
 
 it('finds names by the start of their words, without accents', () => {
@@ -35,8 +36,12 @@ it('finds names by the start of their words, without accents', () => {
 
 it('knows the words that people have for a screen', () => {
   const first = (search: string) => matching(commands(all, everything), search).map((c) => c.name);
+  for (const part of ['Colours and fonts', 'Menu and footer', 'Shared parts', 'Post layouts', 'Content types']) expect(first('design'), part).toContain(part);
   for (const [search, screen] of [
-    ['menu', 'Navigation'], ['trash', 'Pages'], ['schedule', 'Calendar'], ['people', 'Team'],
+    ['menu', 'Menu and footer'], ['trash', 'Pages'], ['schedule', 'Calendar'], ['people', 'People'],
     ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['undo', 'Activity'],
+    ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
+    ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Colours and fonts'], ['theme', 'Colours and fonts'],
+    ['visitors', 'Statistics'], ['team', 'People'],
   ]) expect(first(search!), search).toContain(screen);
 });

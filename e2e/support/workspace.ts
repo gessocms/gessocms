@@ -1,4 +1,5 @@
 import { surfaceOf } from '@e2e-dev/web';
+import type { Page } from 'playwright-core';
 import { engine } from './engine.ts';
 import { ensureOwner } from './owner.ts';
 
@@ -39,9 +40,9 @@ export async function ensureWorkspace(
     await screen.getByLabel('Site name').fill('North Studio');
     await ui.locator('label.starter.north-studio').click();
     await screen.getByRole('button', 'Create site').tap();
-    const editor = ui.getByRole('button', { name: 'Dashboard', exact: true });
+    const home = ui.locator('.site-nav');
     const refused = ui.locator('form:has(.starters) [role="alert"]');
-    await editor.or(refused).first().waitFor();
+    await home.or(refused).first().waitFor();
     if (await refused.isVisible()) {
       // Another test made the site meanwhile. An emptied form asks nothing on leaving.
       await screen.getByLabel('Site name').fill('');
@@ -51,16 +52,13 @@ export async function ensureWorkspace(
   if (await visible(ui.locator('.shell'), 1_000)) {
     await screen.getByRole('button', 'Dashboard').tap();
   }
-  await ui.locator('.dashboard').waitFor();
-  if (!(await visible(ui.locator('.site-nav'), 2_000))) {
-    await ui.locator('button[aria-label="New page"]').click();
-    await screen.getByLabel('Page title').fill('Workspace Home');
-    await screen.getByLabel('Page slug').fill(uniqueSlug('workspace-home'));
-    await ui.locator('dialog[aria-label="New page"] button[type="submit"]').click();
-    await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
-    await screen.getByRole('button', 'Dashboard').tap();
-    await ui.locator('.site-nav').waitFor();
-  }
+  await ui.locator('.site-nav').waitFor();
+}
+
+/** Opens a screen of the workspace by its name in addresses; see editor/src/pages/tabs.ts. */
+export async function openScreen(tab: string, ui: Page = page()): Promise<void> {
+  await ui.goto(new URL(`/editor/?tab=${encodeURIComponent(tab)}`, ui.url()).href);
+  await ui.locator('main h1').first().waitFor();
 }
 
 export async function createPage(
@@ -69,13 +67,8 @@ export async function createPage(
   slug: string,
 ): Promise<void> {
   const ui = page();
-  const fromDashboard = ui.locator('button[aria-label="New page"]');
-  if (await fromDashboard.isEnabled().catch(() => false)) {
-    await fromDashboard.click();
-  } else {
-    await screen.getByRole('button', 'Menu').tap();
-    await ui.getByRole('button', { name: 'New page', exact: true }).click();
-  }
+  if (await ui.locator('.shell').isVisible()) await screen.getByRole('button', 'Menu').tap();
+  await ui.getByRole('button', { name: 'New page', exact: true }).click();
   await ui.getByRole('dialog', { name: 'New page' }).waitFor();
   await screen.getByLabel('Page title').fill(title);
   await screen.getByLabel('Page slug').fill(slug);

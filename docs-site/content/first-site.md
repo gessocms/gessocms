@@ -20,11 +20,21 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
-3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
-4. Choose a starter (**Local business**, **North Studio**, **Product launch**, **Blog**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Addresses, telephone numbers, opening hours, prices and promises in a starter are samples too; Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
-5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
+3. Enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
+4. Choose a starter and select **Create site**. **More starting points** shows all of them: **Local business**, **Blog**, **Portfolio**, **North Studio**, **Blank**, **Product launch**, **Journal** and **Changelog**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Addresses, telephone numbers, opening hours, prices and promises in a starter are samples too. The next screen helps you to replace them, and Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
+5. **Home** opens with [Put your site online](#put-your-site-online). Publish from there, or open a page and edit it first.
 
-Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
+To end your session, open your name at the bottom of the menu and choose **Sign out**. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
+
+### Put your site online
+
+As long as nobody can see your site, **Home** shows what is left to do.
+
+1. **Your own details.** A starter comes with made-up ones, such as a mail address. Type yours and choose **Put them in**. Gesso replaces the made-up ones wherever they appear in the drafts, also in the link that calls a telephone number, and shows your address on the map if the starter has a place for one. **Undo** brings the example back, except where you wrote something else since.
+2. **The pages visitors will see.** Each page says whether it still has made-up details, prices, promises or web addresses. **Show the place** opens the page there. Pages with made-up details are left out until you tick them. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
+3. The button below puts the pages you ticked online. Example posts stay drafts until somebody publishes them.
+
+Once the site is online, Home asks for its web address if it has none, because feeds and search engines need it.
 
 ### The ring
 
@@ -34,33 +44,43 @@ Gesso is the white primer that painters lay on a canvas in many thin coats befor
 
 Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
-**Overview** shows recent page activity, the latest drafts across the workspace and page counts by where they stand. Once something is published, it also reminds you as long as the site has no public address, which feeds and search engines need. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
+**Home** says what waits for you, such as a page to review or an answer to a comment, lists your own drafts, and shows what goes live next. Start a page or a post there. Use the search field at the top or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
-Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
+The menu holds what your role can use. Each kind of post has an entry of its own, and **More content** leads to the others. **Messages** appears once the site has a form. On a phone, **Go to** opens the menu.
 
-Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Settings** to see the public address, the language and the state of the live site. Owners can change these and rename the site here without changing page titles or URLs.
+| In the menu | What is there |
+| --- | --- |
+| **Home** | What waits, your drafts, what goes live next, **Statistics** |
+| **Posts**, or what your posts are called | The list, the **Calendar**, and what belongs to them, such as authors and tags |
+| **Pages**, **Media** | Every page and every file |
+| **Messages** | Forms and their answers |
+| **Design** | **Colours and fonts**, **Menu and footer**, **Shared parts**, **Post layouts**, **Content types** |
+| **Settings** | **Site**, **People**, **AI**, **Add-ons**, **Connections**, **Import**, **Backups**, **Activity** |
+| Your name | Your account, and **Sign out** |
 
-**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
+Design is for owners and for editors who may change the design. Other editors find **Menu** in its place. Settings is for owners. **Settings → Site** has the web address, the language and the state of the live site. Renaming the site there does not change page titles or URLs. Links and bookmarks to the screens of earlier versions still work.
+
+**Settings → Add-ons** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
 
 Under **Pages**, search by title or path and filter by [where a page stands](@/publish.md#where-it-stands). **Changes not published** means that visitors see an older version. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
 
-Choose **History** on a page to see who edited or published it. **Activity** shows changes across pages. Owners can use **Team** to manage roles, invite collaborators, and revoke unused invitations.
+Choose **History** on a page to see who edited or published it. **Settings → Activity** shows changes across pages. Owners can use **Settings → People** to manage roles, invite collaborators, and revoke unused invitations.
 
 ## Reuse content and style your site
 
-Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Shared parts** for a section that stands on several pages, such as a call to action: you edit it once, and every page shows the change. See [Shared parts](@/editor.md#shared-parts).
+Use **Design → Content types** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Design → Shared parts** for a section that stands on several pages, such as a call to action: you edit it once, and every page shows the change. See [Shared parts](@/editor.md#shared-parts).
 
-A shared part can also stand at the top or at the bottom of every page. Choose that under **Shared parts**, then **Publish changes**. Under **Navigation**, **Add an entry** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Put under the entry above** for a child link.
+A shared part can also stand at the top or at the bottom of every page. Choose that under **Shared parts**, then **Publish changes**. Under **Design → Menu and footer**, **Add an entry** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Put under the entry above** for a child link.
 
 ### Header, footer and menu
 
-Under **Navigation** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again, with its child links. Both take their font and colors from the theme. The menu on the live site leaves out links to pages that are not published yet. Gesso says below a link when its page is still a draft, or when no page has that address.
+Under **Design → Menu and footer** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again, with its child links. Both take their font and colors from the theme. The menu on the live site leaves out links to pages that are not published yet. Gesso says below a link when its page is still a draft, or when no page has that address.
 
 A site made with an earlier version keeps its plain list of links. Choose **Use the site header** to change it, then remove any header your pages have of their own.
 
 ### Theme
 
-**Colours and fonts** sets the font, the text, paper and button colors, and the space around pages, and holds the [names and styles](@/editor.md#colours-and-fonts) that blocks can use. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Accent**, **Quiet text**). A block that uses one changes with the theme.
+**Design → Colours and fonts** sets the font, the text, paper and button colors, and the space around pages, and holds the [names and styles](@/editor.md#colours-and-fonts) that blocks can use. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Accent**, **Quiet text**). A block that uses one changes with the theme.
 
 A page with a font or colors of its own hides the theme. **Colours and fonts** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
 
@@ -68,17 +88,19 @@ Choose **Publish changes** before leaving these screens. The menu, header, foote
 
 ## Collect responses
 
-Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server, or put the form on a page with the **Form** block. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A copy of the site on another host sends its forms to your Gesso server, which has to be running.
+Open **Messages** and choose **New form**. Before the site has a form, the menu leaves Messages out: find it with the search field at the top. Add up to 30 fields. Share the public link from your running Gesso server, or put the form on a page with the **Form** block. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A copy of the site on another host sends its forms to your Gesso server, which has to be running.
 
 ## Check activity and connect apps
 
-**Analytics → Publishing** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
+**Statistics** is at the bottom of **Home**.
 
-**Analytics → SEO** checks page titles and URL slugs, including drafts. Choose a page for a five-point checklist covering title length, uniqueness, URL, main heading and image descriptions. **Edit page** opens the draft. Return to **SEO** after saving and choose **Recheck page** to refresh the results. Review blank image descriptions individually because decorative images can intentionally have empty alt text. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
+**Statistics → Publishing** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
+
+**Statistics → SEO** checks page titles and URL slugs, including drafts. Choose a page for a five-point checklist covering title length, uniqueness, URL, main heading and image descriptions. **Edit page** opens the draft. Return to **SEO** after saving and choose **Recheck page** to refresh the results. Review blank image descriptions individually because decorative images can intentionally have empty alt text. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
 
 ### Measure visits and performance
 
-Collection starts off. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds the script to the site it serves and rebuilds it; there is no tag to paste. If you serve a `gesso publish` folder from your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. ZIP downloads and deploys to static hosts leave the script out. Turn it on only if your consent rules allow it.
+Collection starts off. As owner, open **Statistics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds the script to the site it serves and rebuilds it; there is no tag to paste. If you serve a `gesso publish` folder from your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. ZIP downloads and deploys to static hosts leave the script out. Turn it on only if your consent rules allow it.
 
 The script sends one page view per document load and measures loading (LCP), interaction latency (INP) and layout shifts (CLS). The random ID joins readings from the same load. A reload counts again. The script ignores browsers signaling Do Not Track or Global Privacy Control. It sends no cookies, query parameters, fragments or persistent visitor IDs. It also sends the homepage or one simple URL slug, so views can be shown per page. The reporting database stores the day, site, view ID, readings and the ID of the matching published page or item. The later pages of a list count for its first. Tags added by hand before continue to work. Server access logs are separate.
 
@@ -90,19 +112,19 @@ The collector accepts public input. Apply request limits at the public proxy and
 
 ### Connect apps
 
-In **Marketplace → Extensions**, install first-party exporters such as **RSS feed**, **llms.txt**, **JSON-LD Article**, **Table of contents**, **Reading time**, or **Home link**. They apply on the next static export. Use **Integrations** to test the public [REST and GraphQL endpoints](@/api.md) for the current host. The catalog does not download third-party code.
+In **Settings → Add-ons → Plugins**, install first-party exporters such as **RSS feed**, **llms.txt**, **JSON-LD Article**, **Table of contents**, **Reading time**, or **Home link**. They apply on the next static export. Use **Settings → Connections → Content API** to test the public [REST and GraphQL endpoints](@/api.md) for the current host. The catalog does not download third-party code.
 
 ## Manage your profile, passkeys and devices
 
-Open **Menu → Account → Edit profile** to change your display name. Your email and original account name stay the same for password sign-in.
+Open your name at the bottom of the menu and choose **Edit profile** to change your display name. Your email and original account name stay the same for password sign-in.
 
 Password is the default. Optional passkeys live under **Account → Security**. To add one, choose **Add passkey**, give it a recognizable name, confirm your current password, and follow the browser prompt. You can register up to ten. Removing a lost key signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
 
-Open **Menu → Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
+Open **Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
 
 ## Password access and recovery
 
-1. Open **Menu → Account → Password and recovery**. Note the account name shown above the form.
+1. Open **Account → Password and recovery**. Note the account name shown above the form.
 2. Change the password there if you need to. Changing it with no passkey asks for the current password; changing it with a passkey asks for a passkey assertion. You cannot disable the password unless at least one passkey remains. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
 3. Next time, sign in with your email (or account name) and password.
 
@@ -112,11 +134,11 @@ Resetting with a key signs out every session. Changing or disabling your passwor
 
 Gesso has no email reset flow. Treat the recovery key like a password. If you lost the key too, see [Lost access](@/auth.md#lost-access).
 
-For a second step after the password, open **Menu → Account → Two-step sign-in**. See [Two-step sign-in](@/auth.md#two-step-sign-in).
+For a second step after the password, open **Account → Two-step sign-in**. See [Two-step sign-in](@/auth.md#two-step-sign-in).
 
 ## Invite a teammate
 
-As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. For an editor, tick **May change the design** if they should also see the screens for colors, layouts and collections. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
+As the owner, open **Settings → People**. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. For an editor, tick **May change the design** if they should also see the screens for colors, layouts and collections. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
 
 Open the link in a signed-out browser profile, enter a name, email, and password. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin.
 
@@ -126,9 +148,9 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `bac
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a panel that says what visitors will see. **Menu → History** shows earlier versions and brings them back.
+In the page editor: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a panel that says what visitors will see. **Menu → History** shows earlier versions and brings them back.
 
-The binary ships its starters (`local-business`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages, collections with sample items, and a list of what is made up in them (`samples`). `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
+The binary ships its starters (`local-business`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages, collections with sample items, and a list of what is made up in them (`samples`). `GET /api/editor/templates` lists them once you are signed in. The first screen offers these starters before the site is created.
 
 ## Also in the binary
 
