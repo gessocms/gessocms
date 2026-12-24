@@ -739,8 +739,87 @@ async fn a_request_goes_live_as_approved_or_not_at_all() {
     assert_eq!(notices(&eddie).await[0].0, "request_stale");
 
     // A change that cannot work is refused when it is asked for.
-    let clash = json!({ "kind": "item.update", "targetId": item, "change": { "data": {} } });
+    let clash =
+        json!({ "kind": "item.update", "targetId": item, "change": { "data": { "title": null } } });
     cora.post("/sites/s/reviews", clash).await.expect(422);
+}
+
+/// A request says which fields it changes. What a colleague wrote in the others
+/// stays in the draft, and whoever approves it is shown that it goes along.
+#[tokio::test]
+async fn a_request_about_one_field_leaves_the_others_alone() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let cora = app.person("cora", "contributor").await;
+    let ben = app.person("ben", "editor").await;
+    let eddie = app.person("eddie", "editor").await;
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let draft = async || owner.get(&path).await.expect(200).json()["data"].clone();
+    let approve = async |change: Value| {
+        let ask = json!({ "kind": "item.update", "targetId": item, "change": change });
+        let made = cora.post("/sites/s/reviews", ask).await.expect(201).json();
+        let decide = json!({ "action": "approve", "digest": made["digest"] });
+        let decided = format!("/reviews/{}", made["id"].as_str().unwrap());
+        eddie.post(&decided, decide).await.expect(200);
+        made
+    };
+    let by_ben = json!({ "set": { "author": "Benjamin" } });
+    ben.patch(&path, by_ben).await.expect(200);
+    let made = approve(json!({ "data": { "title": "Two" } })).await;
+    assert_eq!(made["waiting"][0]["name"], "ben", "{made}");
+    let told = made["changes"].as_array().unwrap().iter();
+    let told: Vec<_> = told.map(|change| change["path"].clone()).collect();
+    assert_eq!(told, ["data.title", "data.author"], "{made}");
+    assert_eq!(
+        draft().await,
+        json!({ "title": "Two", "author": "Benjamin" })
+    );
+
+    // The other ways to say it, and one that means to empty a field.
+    approve(json!({ "set": { "title": "Three" } })).await;
+    approve(json!({ "slug": "three" })).await;
+    assert_eq!(
+        draft().await,
+        json!({ "title": "Three", "author": "Benjamin" })
+    );
+    let made = approve(json!({ "data": { "author": null } })).await;
+    assert_eq!(made["changes"][0]["path"], "data.author");
+    assert_eq!(draft().await, json!({ "title": "Three" }));
+}
+
+/// The older form of the direct route replaces all fields. It does not throw
+/// away what somebody else wrote and nobody has published without a word.
+#[tokio::test]
+async fn a_whole_item_does_not_drop_the_words_of_others_unnoticed() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let by_ben = json!({ "set": { "author": "Benjamin" } });
+    ben.patch(&path, by_ben).await.expect(200);
+    let title = |seen: Option<&Value>| match seen {
+        Some(seen) => json!({ "data": { "title": "Two" }, "seen": seen }),
+        None => json!({ "data": { "title": "Two" } }),
+    };
+    let refused = owner.patch(&path, title(None)).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["by"]),
+        (&json!("look_first"), &json!(["ben"]))
+    );
+    let now = owner.get(&path).await.json();
+    assert_eq!(now["data"], json!({ "title": "One", "author": "Benjamin" }));
+    // His own he may drop, and whoever has looked too.
+    let checks = owner.get(&format!("{path}/checks")).await.json();
+    owner
+        .patch(&path, title(Some(&checks["seen"])))
+        .await
+        .expect(200);
+    ben.patch(&path, json!({ "set": { "author": "B." } }))
+        .await
+        .expect(200);
+    ben.patch(&path, title(None)).await.expect(200);
 }
 
 #[tokio::test]

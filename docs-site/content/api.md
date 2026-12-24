@@ -385,7 +385,7 @@ An item has a draft (`slug`, `data`, `seo`) and, once published, `live` with wha
 
 `code` is `required`, `type`, `format`, `pattern`, `choice`, `too_small`, `too_large`, `too_short`, `too_long`, `too_few`, `too_many`, `duplicate`, `missing_reference`, `missing_media` or `unknown`. The field of a repeater row is named like `sources[0].link`.
 
-The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, still works. `"status": "published"` publishes.
+The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, still works. `"status": "published"` publishes. When `data` leaves out a field in which somebody else wrote something that nobody has published, the answer is **409** `look_first` with their names in `by`; send `seen` from `GET /items/{id}/checks` to go on.
 
 #### Field types
 
@@ -635,7 +635,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/sites/{site}/reviews` | Needs `comment`. Query `status` = `pending` \| `decided`, `before`. `{ "requests", "nextBefore" }` |
-| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. `changes` in the answer shows the values as they will be saved, with rich text already cleaned, and as `planned` the date of a plan that ends with it. |
+| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. For `item.update`, `data` names only the fields that change: the others stay as they are in the draft, and `null` empties one. `changes` in the answer shows the values as they will be saved, with rich text already cleaned, and as `planned` the date of a plan that ends with it. |
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `waiting` (changes by others in the draft that go online with it, as in `checks`), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 

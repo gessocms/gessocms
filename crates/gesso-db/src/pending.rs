@@ -861,6 +861,23 @@ pub async fn authors_in(conn: &mut SqliteConnection, target: &Target) -> Result<
     Ok(waiting_in(conn, target, &doc, None).await?.authors())
 }
 
+/// [`authors_in`] for some fields of an item, as far as visitors do not see what
+/// the draft says there.
+pub async fn authors_of_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    fields: &[&str],
+) -> Result<Vec<Who>, DbError> {
+    let Some(doc) = Doc::get_in(conn, target).await? else {
+        return Ok(Vec::new());
+    };
+    let places = waiting_in(conn, target, &doc, None).await?.places;
+    let of_these = places
+        .into_iter()
+        .filter(|(place, _)| place.0.is_empty() && fields.contains(&place.1.as_str()));
+    Ok(together(of_these.flat_map(|(_, hands)| hands).collect()))
+}
+
 /// [`authors_in`] for `after`, what the draft would say after an edit that
 /// nobody has made yet. What only that edit says has no author here.
 pub async fn authors_after_in(

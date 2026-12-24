@@ -708,6 +708,31 @@ impl PatchItem {
         ops
     }
 
+    /// The same change with `data` as a request for a review means it: what it
+    /// does not name stays as it is in `item`, and `null` empties a field.
+    pub(crate) fn beside(mut self, item: &Item) -> Self {
+        self.data = self.data.map(|named| {
+            let mut all = item.data.clone();
+            for (key, value) in named {
+                match value {
+                    Value::Null => drop(all.remove(&key)),
+                    value => drop(all.insert(key, value)),
+                }
+            }
+            all
+        });
+        self
+    }
+
+    /// Fields that `item` has and the whole-item form leaves out.
+    fn left_out<'a>(&self, item: &'a Item) -> Vec<&'a str> {
+        let Some(data) = &self.data else {
+            return Vec::new();
+        };
+        let all = item.data.keys().map(String::as_str);
+        all.filter(|key| !data.contains_key(*key)).collect()
+    }
+
     /// Change `item` to what this asks for.
     pub(crate) fn apply(self, item: &mut Item) -> Res<()> {
         if self.is_empty() {
@@ -867,10 +892,6 @@ async fn put_whole(
     }
     let date = item.seo.get(PUBLISHED_AT).cloned();
     let seen = body.seen.clone();
-    body.apply(&mut item)?;
-    check_date(user, date.as_ref(), item.seo.get(PUBLISHED_AT))?;
-    let live = was_live || item.status == ItemStatus::Published;
-    let mut approval = Approval::Required;
     let target = Target::item(&item.id);
     let about = Facts::of(&mut tx, &target).await?;
     let told = Shown {
@@ -878,6 +899,11 @@ async fn put_whole(
         about: &about,
         seen: seen.as_deref(),
     };
+    told.drops(&mut tx, &body.left_out(&item)).await?;
+    body.apply(&mut item)?;
+    check_date(user, date.as_ref(), item.seo.get(PUBLISHED_AT))?;
+    let live = was_live || item.status == ItemStatus::Published;
+    let mut approval = Approval::Required;
     told.not_moved(&mut tx).await?;
     if was_live && item.status == ItemStatus::Draft && seen.is_none() {
         plan_known(&mut tx, &about, None).await?;

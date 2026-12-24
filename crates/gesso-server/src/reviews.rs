@@ -383,7 +383,10 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
                 .await?
                 .ok_or_else(ApiError::not_found)?;
             let was_live = item.status == ItemStatus::Published;
-            parsed::<PatchItem>(input.change)?.apply(&mut item)?;
+            // What the request does not name is not its business, also when
+            // somebody has yet to publish it.
+            let change = parsed::<PatchItem>(input.change)?.beside(&item);
+            change.apply(&mut item)?;
             if !was_live && item.status != ItemStatus::Published {
                 return Err(ApiError::unprocessable(
                     "This item is a draft. Save it without a review.",

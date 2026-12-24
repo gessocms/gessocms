@@ -9,7 +9,7 @@
 //!
 //! [`Cleared`] can only be had here, so nothing goes online past this.
 
-use super::draft::others_in;
+use super::draft::{but_me_in, others_in, Others};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::policy::Bypass;
@@ -209,10 +209,7 @@ impl Shown<'_> {
         }
         let me = self.user.0.user_id.as_str();
         let (target, title) = (&self.about.target, &self.about.title);
-        let mut names: Vec<String> = Vec::new();
-        for who in others_in(conn, me, target).await? {
-            names.push(who.name.unwrap_or_else(|| "somebody else".to_owned()));
-        }
+        let mut names = names_of(others_in(conn, me, target).await?);
         if names.is_empty() {
             names.extend(pending::unread_in(conn, target).await?);
         }
@@ -237,6 +234,40 @@ impl Shown<'_> {
             "message": message,
         })))
     }
+
+    /// Refuse a write that leaves out `fields` when others wrote something there
+    /// that nobody has published. Whoever has a token was shown it.
+    pub(crate) async fn drops(&self, conn: &mut SqliteConnection, fields: &[&str]) -> Res<()> {
+        if self.seen.is_some() || fields.is_empty() {
+            return Ok(());
+        }
+        let me = self.user.0.user_id.as_str();
+        let (target, title) = (&self.about.target, &self.about.title);
+        let theirs = pending::authors_of_in(conn, target, fields).await?;
+        let names = names_of(but_me_in(conn, me, theirs).await?);
+        if names.is_empty() {
+            return Ok(());
+        }
+        let message = format!(
+            "This leaves out text by {} in “{title}” that nobody has published. Look at it first, or change single fields with \"set\".",
+            names.join(", ")
+        );
+        Err(refused(json!({
+            "error": "look_first",
+            "id": target.id,
+            "title": title,
+            "by": names,
+            "plan": null,
+            "message": message,
+        })))
+    }
+}
+
+fn names_of(others: Vec<Others>) -> Vec<String> {
+    let names = others.into_iter().map(|who| who.name);
+    names
+        .map(|name| name.unwrap_or_else(|| "somebody else".to_owned()))
+        .collect()
 }
 
 /// Refuse to take something off the site, or to put it into the trash, when
