@@ -8,7 +8,7 @@ import type { SiteTools } from './Library';
 import { can } from '../state/role';
 import { collectionsChanged } from '../collections/changed';
 import { follow } from '../ui/route';
-import { SETTINGS_TABS } from './settingsTabs';
+import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 
 type Props = SiteTools & {
   writer: boolean; tab: string; select: (tab: string) => void;
@@ -57,8 +57,10 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
   </form>;
 }
 
+const KINDS = { '': 'All', layouts: 'Page layouts', kits: 'Collection kits', plugins: 'Plugins' };
+
 function Marketplace(props: Props) {
-  const [filter, choose] = useState('All');
+  const [filter, choose] = useState('');
   const [active, open] = useState('');
   const [kits, setKits] = useState<Product[]>([]);
   const [failed, fail] = useState(false);
@@ -71,11 +73,11 @@ function Marketplace(props: Props) {
     <h1>Marketplace</h1>
     <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
     <div class="catalog-filter">
-      {['All', 'Page layouts', 'Collection kits', 'Plugins'].map(label =>
-        <button key={label} aria-pressed={filter === label} onClick={() => choose(label)}>{label}</button>)}
+      {Object.entries(KINDS).map(([kind, label]) =>
+        <button key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
     </div>
-    {filter === 'Plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
-      {catalog.filter(item => filter === 'All' || Boolean(item.layout) === (filter === 'Page layouts')).map(item =>
+    {filter === 'plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
+      {catalog.filter(item => !filter || Boolean(item.layout) === (filter === 'layouts')).map(item =>
         <article key={item.id}>
           <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? 'Aa' : '↗' : <i />}</div>
           <small>{item.layout ? 'Page layout' : 'Collection kit'}</small>
@@ -87,7 +89,7 @@ function Marketplace(props: Props) {
             </Button>)}
           {active === item.id && <KitForm {...props} kit={item} />}
         </article>)}
-      {failed && filter !== 'Page layouts' && <p role="alert">Couldn’t load the collection kits. <a href="">Reload</a></p>}
+      {failed && filter !== 'layouts' && <p role="alert">Couldn’t load the collection kits. <a href="">Reload</a></p>}
     </div>}
   </>;
 }
@@ -171,8 +173,8 @@ function SettingsShell({ tab, select, owner, children }: {
     <header class="settings-heading">
       <h1>Settings</h1>
       {owner && <nav class="settings-tabs" aria-label="Settings">
-        {SETTINGS_TABS.map(([id, label]) =>
-          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{label}</button>)}
+        {Object.entries(SETTINGS_TABS).map(([id, label]) =>
+          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{id === 'Site settings' ? 'Site' : label}</button>)}
       </nav>}
     </header>
     {children}
@@ -183,7 +185,7 @@ export function Workspace(props: Props) {
   const { tab, select } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
-  const settings = SETTINGS_TABS.some(([id]) => id === tab);
+  const settings = Object.hasOwn(SETTINGS_TABS, tab);
   useEffect(() => {
     if (tab === 'Marketplace') return;
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
@@ -191,13 +193,13 @@ export function Workspace(props: Props) {
   if (tab === 'Marketplace') return <Marketplace {...props} />;
   if (settings) {
     const owner = can('manageSettings');
-    const inner = !owner && tab !== 'Site settings' ? <p>Only owners can manage {tab.toLowerCase()}.</p>
+    const inner = !owner && tab !== 'Site settings' ? <p>Only owners can manage {tabLabel(tab).toLowerCase()}.</p>
       : Panel ? <Panel />
       : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
     return <SettingsShell tab={tab} select={select} owner={owner}>{inner}</SettingsShell>;
   }
   return <>
-    {TITLED.includes(tab) && <h1 class="screen-title">{tab}</h1>}
+    {TITLED.includes(tab) && <h1 class="screen-title">{tabLabel(tab)}</h1>}
     {Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>}
   </>;
 }

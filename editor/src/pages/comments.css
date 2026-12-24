@@ -148,7 +148,7 @@
 .comments-scroll { overflow: auto; overscroll-behavior: contain; }
 .comments-empty,
 .comments-error { margin: 0; padding: 20px 16px; color: var(--muted); }
-.comments-error { color: var(--bad); background: var(--wash); padding-block: 10px; }
+.comments-error { color: var(--bad); background: var(--bad-wash); padding-block: 10px; }
 .comment-preview {
   display: grid;
   gap: 4px;

@@ -9,6 +9,7 @@ import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
+import { tabLabel } from './settingsTabs';
 import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import { HOSTS } from './liveApi';
 import type { Metadata, Snapshot } from './Metadata';
@@ -338,7 +339,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
                 <span class={message ? 'attention' : ''}>{message ? 'Review' : 'Passed'}</span>
                 <div>
                   <strong>{label}</strong>
-                  {message && <p>{message}{tab && can('manageAppearance') && <> <a href={'?tab=' + tab}>Open {tab}</a></>}</p>}
+                  {message && <p>{message}{tab && can('manageAppearance') && <> <a href={'?tab=' + tab}>Open {tabLabel(tab)}</a></>}</p>}
                 </div>
               </li>
             ))}

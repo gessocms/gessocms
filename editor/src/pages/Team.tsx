@@ -19,6 +19,8 @@ async function request(path: string, method = 'GET', role?: string) {
   return res.json();
 }
 
+const INVITED = { accepted: 'Accepted', expired: 'Expired', pending: 'Pending' };
+
 export function Team() {
   const [pending, setPending] = useState<{
     title: string; message: string; action: () => void; destructive?: boolean;
@@ -129,14 +131,14 @@ export function Team() {
       <h2>Invitations</h2>
       {!invites.length && !busy && <p>No invitations yet.</p>}
       {invites.map(i => {
-        const state = i.usedAt ? 'Accepted' : i.expiresAt <= Date.now() ? 'Expired' : 'Pending';
+        const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
           <span><strong>{roleLabel(i.role)} invitation</strong>
             <small>Created by {i.sender || 'former member'} · {date(i.createdAt)}</small>
-            <small>{i.usedAt ? 'Accepted ' + date(i.usedAt) : (state === 'Expired' ? 'Expired ' : 'Expires ') + date(i.expiresAt)}</small>
+            <small>{i.usedAt ? 'Accepted ' + date(i.usedAt) : (state === 'expired' ? 'Expired ' : 'Expires ') + date(i.expiresAt)}</small>
           </span>
-          <span class={'state ' + state.toLowerCase()}>{state}</span>
-          {state === 'Pending' && <Button variant="danger" disabled={busy} onClick={() => {
+          <span class={'state ' + state}>{INVITED[state]}</span>
+          {state === 'pending' && <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: 'Revoke invitation',
               message: 'The invitation link will stop working immediately.',

@@ -193,7 +193,7 @@ impl App {
         .bind(&id)
         .bind(SITE)
         .bind(slug)
-        .bind(slug)
+        .bind(if slug.is_empty() { "Home" } else { slug })
         .bind(tree.to_string())
         .execute(&self.pool)
         .await

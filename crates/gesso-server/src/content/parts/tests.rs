@@ -244,7 +244,8 @@ async fn old_components_become_parts_without_a_change_for_visitors() {
             { "id": new_id(), "kind": "text", "props": { "text": text }, "style": {}, "children": [] }
         ]})
     };
-    let component = |name: &str, place: &str| json!({ "id": new_id(), "name": name, "placement": place, "node": node(name) });
+    let component =
+        |name: &str, place: &str| json!({ "name": name, "placement": place, "node": node(name) });
     let doc = json!({ "revision": 3, "links": [], "components": [
         component("Top", "header"), component("Loose", "library"), component("End", "footer"),
         component("Second", "header"),

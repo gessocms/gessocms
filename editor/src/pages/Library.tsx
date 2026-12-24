@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { PagePreview } from '../canvas/PagePreview';
 import type { Node } from '../state/types';
 import { activityLine } from './activity';
-import { SETTINGS_TABS } from './settingsTabs';
+import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
 
@@ -219,6 +219,9 @@ export type SiteTools = {
   useLayout: (layout: string) => void;
 };
 
+/** What people read above each group of the menu. */
+const GROUPS: Record<string, string> = { Content: 'Content', Appearance: 'Appearance', Extensions: 'Extensions', Workspace: 'Workspace' };
+
 export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools & {
   media: ComponentChildren; inbox: ComponentChildren; tab: string; select: (tab: string) => boolean; name: string;
 }) {
@@ -302,9 +305,9 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, status, offset, tab, changes]);
   const paginate = (n: number) => { move(n); window.scrollTo(0, 0); };
-  const settingsTab = SETTINGS_TABS.some(([id]) => id === tab);
-  const destination = (label: string, title = label) =>
-    <button key={label} title={title} aria-label={label}
+  const settingsTab = Object.hasOwn(SETTINGS_TABS, tab);
+  const destination = (label: string, title = tabLabel(label)) =>
+    <button key={label} title={title} aria-label={tabLabel(label)}
       aria-current={tab === label || (label === 'Site settings' && settingsTab) ? 'page' : undefined}
       onClick={() => { expand(false); if (!select(label)) return; setPage(undefined); setTrash(undefined); say(''); window.scrollTo(0, 0); }}>
       {label === 'Account' ? <span class="avatar">{name[0] || 'A'}</span> :
@@ -328,7 +331,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       {site.id && can('comment') && destination('Inbox')}
       {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
-        <summary>{group}</summary>
+        <summary>{GROUPS[group]}</summary>
         {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div>
           : label === 'Collections' && tab === label ? <div class="nav-collections" key={label}>
             {destination(label)}<CollectionLinks siteId={site.id} done={() => expand(false)} />

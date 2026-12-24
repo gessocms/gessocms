@@ -17,6 +17,8 @@ const panels: Record<string, () => Promise<Panel>> = {
   },
 };
 
+const PANEL_LABELS: Record<string, string> = { SEO: 'SEO', Services: 'Services' };
+
 function OnDemand({ name, siteId, writer }: { name: string; siteId: string; writer: boolean }) {
   const [Panel, set] = useState<Panel>();
   const [failed, fail] = useState(false);
@@ -25,14 +27,14 @@ function OnDemand({ name, siteId, writer }: { name: string; siteId: string; writ
       .then((panel) => set(() => panel))
       .catch(() => fail(true));
   }, [name]);
-  if (failed) return <p role="alert">Could not load {name}. Reload the editor to try again.</p>;
-  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading {name}…</p>;
+  if (failed) return <p role="alert">Could not load {PANEL_LABELS[name]}. Reload the editor to try again.</p>;
+  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading {PANEL_LABELS[name]}…</p>;
 }
 
 type Day = [number, number, number, number];
 export function Analytics({ siteId, writer }: { siteId: string; writer: boolean }) {
   const base = '/api/editor/sites/' + encodeURIComponent(siteId);
-  const [section, select] = useState('Publishing');
+  const [section, select] = useState('publishing');
   const [days, change] = useState('7');
   const [rows, setRows] = useState<Day[]>();
   const [error, fail] = useState(false);
@@ -56,13 +58,13 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
   return (
     <section class="extension-view">
       <div class="analysis-tabs">
-        {['Publishing', 'Traffic & vitals', ...Object.keys(panels)].map((name) => (
+        {Object.entries<string>({ publishing: 'Publishing', traffic: 'Traffic & vitals', ...PANEL_LABELS }).map(([name, label]) => (
           <Button
             variant={section === name ? 'primary' : undefined}
             aria-pressed={section === name}
             onClick={() => select(name)}
           >
-            {name}
+            {label}
           </Button>
         ))}
         {!panels[section] && (
@@ -75,7 +77,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
       </div>
       {panels[section] ? (
         <OnDemand key={section} name={section} writer={writer} siteId={siteId} />
-      ) : section === 'Traffic & vitals' ? (
+      ) : section === 'traffic' ? (
         <Traffic siteId={siteId} days={days} />
       ) : (
         <>

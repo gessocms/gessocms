@@ -26,6 +26,10 @@ function host(): GessoHost {
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 /** Top-bar New and Publish. Loaded from assets/pages.js so the initial bundle stays small. */
+/** What people read for the parts of the editor, and for the layouts of a new page. */
+const PANELS: Record<string, string> = { Layers: 'Layers', Canvas: 'Canvas', Inspector: 'Inspector', 'Page content': 'Page content' };
+const LAYOUTS: Record<string, string> = { blank: 'blank', article: 'article', landing: 'landing' };
+
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
   const page = h.useDoc((s) => s.page);
@@ -227,16 +231,16 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {focus ? 'Exit focus' : 'Focus'}
         </button>
         <div class="editor-mode" role="group" aria-label="Editing mode">
-          {['Edit','Build'].map(label => (
-            <button key={label} aria-pressed={build === (label === 'Build')}
-              title={label === 'Edit' ? 'Edit text, links and images' : 'Design layouts, manage collections and use AI'}
-              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(label === 'Build'); }}>{label}</button>
+          {[false, true].map(on => (
+            <button key={String(on)} aria-pressed={build === on}
+              title={on ? 'Design layouts, manage collections and use AI' : 'Edit text, links and images'}
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(on); }}>{on ? 'Build' : 'Edit'}</button>
           ))}
         </div>
         <nav class="editor-switch" aria-label="Editor panels">
-          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(label => (
-            <button type="button" key={label} data-panel={label} aria-pressed={section === label}
-              onClick={() => { setSection(label); setTools(false); }}>{label}</button>
+          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
+            <button type="button" key={name} data-panel={name} aria-pressed={section === name}
+              onClick={() => { setSection(name); setTools(false); }}>{PANELS[name]}</button>
           ))}
         </nav>
         {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
@@ -464,7 +468,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             <legend>Starting layout</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
               <input type="radio" name="layout" checked={layout === value} onChange={() => setLayout(value)} />
-              <span>{value}</span>
+              <span>{LAYOUTS[value]}</span>
             </label>)}
           </fieldset>
           {errors.rest()}

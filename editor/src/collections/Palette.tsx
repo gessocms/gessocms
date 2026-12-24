@@ -29,14 +29,16 @@ async function search(site: string, q: string, signal: AbortSignal): Promise<Com
   ]);
   return [
     ...items.map((item): Command => ({
-      id: 'item:' + item.id, kind: 'Items', name: item.title,
+      id: 'item:' + item.id, kind: 'items', name: item.title,
       note: q ? STATES[item.state] : `Edited ${sinceText(item.updatedAt)}`, words: item.collectionId, url: itemUrl(item.id),
     })),
-    ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'Pages', name: page.name, note: '/' + page.slug, page: page.id })),
+    ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'pages', name: page.name, note: '/' + page.slug, page: page.id })),
   ];
 }
 
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
+const KINDS: Record<Command['kind'], string> = { do: 'Make something new', items: 'Items', pages: 'Pages', collections: 'Collections', screens: 'Screens' };
+
 export function Palette({ siteId, close, newPage }: { siteId: string; close: () => void; newPage: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -70,7 +72,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
   const first = matching(own, q);
   const names = new Map(collections?.map((c) => [c.id, c.name]));
   // The best commands stand above what was found, so Enter never waits for the server.
-  const list = [...first.filter((c) => c.kind === 'Do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'Do')];
+  const list = [...first.filter((c) => c.kind === 'do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'do')];
   const at = Math.min(active, list.length - 1);
   const waiting = !found || found.q !== q;
   useEffect(() => {
@@ -121,7 +123,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
             } else if (event.key === 'Enter' && !event.isComposing && list[at]) {
               event.preventDefault();
               // An answer to an earlier text must not be taken for this one.
-              if (waiting && ['Items', 'Pages'].includes(list[at].kind)) return;
+              if (waiting && ['items', 'pages'].includes(list[at].kind)) return;
               run(list[at], event.metaKey || event.ctrlKey);
             }
           }}
@@ -132,12 +134,12 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
         {list.map((command, i) => (
           <li
             key={command.id} id={`${id}-${i}`} role="option" aria-selected={i === at} class={list[i - 1]?.kind === command.kind ? undefined : 'is-first'}
-            data-kind={command.kind === 'Items' && !found?.q ? 'Last edited' : command.kind === 'Do' ? 'Make something new' : command.kind}
+            data-kind={command.kind === 'items' && !found?.q ? 'Last edited' : KINDS[command.kind]}
             onPointerMove={() => i !== at && move(i)}
             onClick={(event) => run(command, event.metaKey || event.ctrlKey)}
           >
             <span>{command.name}</span>
-            <small>{[command.kind === 'Items' && names.get(command.words!), command.note].filter(Boolean).join(' · ')}</small>
+            <small>{[command.kind === 'items' && names.get(command.words!), command.note].filter(Boolean).join(' · ')}</small>
           </li>
         ))}
       </ul>

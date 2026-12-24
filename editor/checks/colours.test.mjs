@@ -37,6 +37,8 @@ describe('the colours of the editor', () => {
   it('are all known where they are used', () => {
     expect(files.length).toBeGreaterThan(20);
     const names = new Set(files.flatMap(({ css }) => Array.from(css.matchAll(/--([\w-]+):/g), ([, name]) => name)));
+    // Text in the editor has the styles that gesso-render gives to published text.
+    names.add('rich-line');
     // Some are set from code, on the element that needs them.
     for (const file of all.filter((name) => /\.tsx?$/.test(name)))
       for (const [, name] of readFileSync(join(src, file), 'utf8').matchAll(/['"`{ ;]--([\w-]+)/g)) names.add(name);

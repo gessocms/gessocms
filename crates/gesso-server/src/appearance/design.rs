@@ -213,7 +213,7 @@ mod tests {
         let page = app.page("offer").await;
         let patch = json!([
             {"op": "insert", "parent": page, "index": 0, "node":
-                {"id": "01HSTVD10BUTT0NAAAAAAAAAAA", "kind": "button",
+                {"id": "01HSTVD10BTTN0AAAAAAAAAAAA", "kind": "button",
                  "props": {"text": "Go", "href": "/x", "look": "soft"},
                  "style": {"margin": "var(--site-space-wide)"}, "children": []}}
         ]);
@@ -238,7 +238,7 @@ mod tests {
                 json!({"keep": true, "patch": patch}),
             )
             .await
-            .expect(200);
+            .expect(201);
         owner
             .post(&format!("/pages/{page}/publish"), json!({}))
             .await
@@ -281,7 +281,7 @@ mod tests {
     async fn bad_values_are_named_and_weak_contrast_is_only_told() {
         let app = App::new().await;
         let owner = app.person("olga", "owner").await;
-        let writer = app.person("wim", "author").await;
+        let writer = app.person("wim", "editor").await;
         let change = |own: Value| json!({"revision": 0, "own": own});
         let dark = json!({"colors": [{"id": "sand", "name": "Sand", "value": "#ffeecc", "dark": "#332211"}]});
         let refused = owner.put(PATH, change(dark)).await.expect(422).json();

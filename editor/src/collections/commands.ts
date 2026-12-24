@@ -1,5 +1,5 @@
 /** What the command palette offers, apart from what it finds on the server. */
-import { SETTINGS_TABS, SITE_TABS, tabUrl } from '../pages/settingsTabs';
+import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl } from '../pages/settingsTabs';
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
 import { collectionUrl, lower, singular, type Collection } from './model';
@@ -7,7 +7,7 @@ import { collectionUrl, lower, singular, type Collection } from './model';
 export interface Command {
   id: string;
   /** What it is, for its heading in the list. */
-  kind: 'Do' | 'Items' | 'Pages' | 'Collections' | 'Screens';
+  kind: 'do' | 'items' | 'pages' | 'collections' | 'screens';
   name: string;
   /** More to tell it from others with the same name. */
   note?: string;
@@ -28,23 +28,23 @@ export function commands(collections: Collection[], may: (permission: Permission
   if (may('edit')) {
     for (const c of collections) {
       const one = lower(singular(c));
-      out.push({ id: 'new:' + c.id, kind: 'Do', name: `New ${one}`, note: c.name, words: `create add write ${c.name}`, url: `${collectionUrl(c.id)}&new=${newItemId()}` });
+      out.push({ id: 'new:' + c.id, kind: 'do', name: `New ${one}`, note: c.name, words: `create add write ${c.name}`, url: `${collectionUrl(c.id)}&new=${newItemId()}` });
     }
-    out.push({ id: 'new-page', kind: 'Do', name: 'New page', words: 'create add', newPage: true });
+    out.push({ id: 'new-page', kind: 'do', name: 'New page', words: 'create add', newPage: true });
   }
   for (const c of collections) {
-    out.push({ id: c.id, kind: 'Collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? 'item' : 'items'}`, words: singular(c), url: collectionUrl(c.id) });
+    out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? 'item' : 'items'}`, words: singular(c), url: collectionUrl(c.id) });
     if (may('manageSchema')) {
-      out.push({ id: 'fields:' + c.id, kind: 'Collections', name: `Fields of ${c.name}`, words: 'schema structure', url: collectionUrl(c.id, 'fields') });
-      out.push({ id: 'settings:' + c.id, kind: 'Collections', name: `Settings of ${c.name}`, words: 'address route feed rss seo api', url: collectionUrl(c.id, 'settings') });
+      out.push({ id: 'fields:' + c.id, kind: 'collections', name: `Fields of ${c.name}`, words: 'schema structure', url: collectionUrl(c.id, 'fields') });
+      out.push({ id: 'settings:' + c.id, kind: 'collections', name: `Settings of ${c.name}`, words: 'address route feed rss seo api', url: collectionUrl(c.id, 'settings') });
     }
   }
-  for (const tab of SITE_TABS) {
-    if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'Screens', name: tab, url: tabUrl(tab) });
+  for (const [tab, name] of Object.entries(SITE_TABS)) {
+    if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, url: tabUrl(tab) });
   }
   if (may('manageSettings')) {
-    for (const [tab, label] of SETTINGS_TABS) out.push({ id: tab, kind: 'Screens', name: tab, words: `settings ${label}`, url: tabUrl(tab) });
-  } else out.push({ id: 'Site settings', kind: 'Screens', name: 'Site settings', url: tabUrl('Site settings') });
+    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `settings ${name}`, url: tabUrl(tab) });
+  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), url: tabUrl('Site settings') });
   return out;
 }
 
@@ -63,7 +63,7 @@ export function score(search: string, name: string, words = ''): number {
 
 /** The commands that fit, the best ones first. Without a search: what people do most. */
 export function matching(all: Command[], search: string): Command[] {
-  if (!search.trim()) return all.filter((c) => c.kind === 'Do').slice(0, 6);
+  if (!search.trim()) return all.filter((c) => c.kind === 'do').slice(0, 6);
   return all
     .map((command) => ({ command, value: score(search, command.name, command.words) }))
     .filter(({ value }) => value)

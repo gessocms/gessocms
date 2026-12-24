@@ -23,7 +23,8 @@ type ReviewTask = About & {
 };
 
 type Tasks = { comments: CommentTask[]; reviews: ReviewTask[]; requests: RequestSummary[] };
-const filters = ['All', 'Comments', 'Approvals', 'Decided'] as const;
+const FILTERS = { all: 'All', comments: 'Comments', approvals: 'Approvals', decided: 'Decided' };
+const NOT_LOADED = 'Couldn’t load notifications.';
 
 function draftLink({ pageId, itemId }: About, threadId?: string | null) {
   return (
@@ -67,7 +68,7 @@ function useRefresh(reload: (update: (n: number) => number) => void) {
 }
 
 export function Inbox({ siteId }: { siteId: string }) {
-  const [filter, setFilter] = useState<(typeof filters)[number]>('All');
+  const [filter, setFilter] = useState('all');
   const [tasks, setTasks] = useState<Tasks>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -89,7 +90,7 @@ export function Inbox({ siteId }: { siteId: string }) {
   const [opened, openRequest] = useState(() => new URLSearchParams(location.search).get('request'));
   const [Requests, setRequests] = useState<typeof import('./Requests')>();
   const [requestsFailed, failRequests] = useState(false);
-  const wanted = !!opened || filter === 'Decided';
+  const wanted = !!opened || filter === 'decided';
   useEffect(() => {
     if (!wanted || Requests) return;
     const url = './requests.js';
@@ -105,9 +106,9 @@ export function Inbox({ siteId }: { siteId: string }) {
     history.replaceState(history.state, '', url);
   }
 
-  const comments = filter === 'Approvals' ? [] : (tasks?.comments ?? []);
-  const reviews = filter === 'Comments' ? [] : (tasks?.reviews ?? []);
-  const requests = filter === 'Comments' ? [] : (tasks?.requests ?? []);
+  const comments = filter === 'approvals' ? [] : (tasks?.comments ?? []);
+  const reviews = filter === 'comments' ? [] : (tasks?.reviews ?? []);
+  const requests = filter === 'comments' ? [] : (tasks?.requests ?? []);
   const waiting = tasks ? tasks.reviews.length + tasks.requests.length : 0;
   return (
     <section class="inbox" aria-labelledby="inbox-title">
@@ -118,14 +119,14 @@ export function Inbox({ siteId }: { siteId: string }) {
       )}
       {requestsFailed && <p role="alert">Couldn’t open the requests. Reload to try again.</p>}
       <div class="view-toggle inbox-filters" role="group" aria-label="Filter inbox">
-        {filters.map((label) => (
-          <button type="button" key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>
+        {Object.entries(FILTERS).map(([id, label]) => (
+          <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label}
-            {tasks && label !== 'Decided' && (
+            {tasks && id !== 'decided' && (
               <span aria-hidden="true">
-                {label === 'Comments'
+                {id === 'comments'
                   ? tasks.comments.length
-                  : label === 'Approvals'
+                  : id === 'approvals'
                     ? waiting
                     : tasks.comments.length + waiting}
               </span>
@@ -133,7 +134,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           </button>
         ))}
       </div>
-      {filter === 'Decided' ? (
+      {filter === 'decided' ? (
         Requests ? (
           <Requests.DecidedRequests siteId={siteId} open={openRequest} />
         ) : (
@@ -150,9 +151,9 @@ export function Inbox({ siteId }: { siteId: string }) {
         <p role="status">Loading inbox…</p>
       ) : !reviews.length && !comments.length && !requests.length ? (
         <p>
-          {filter === 'All'
+          {filter === 'all'
             ? 'You’re all caught up.'
-            : filter === 'Comments'
+            : filter === 'comments'
               ? 'No open comments.'
               : 'No pending approvals.'}
         </p>
@@ -264,11 +265,11 @@ export function NotificationCenter() {
       .then((result) => {
         if (!controller.signal.aborted) {
           setData(result);
-          setError((current) => (current === 'Couldn’t load notifications.' ? '' : current));
+          setError((current) => (current === NOT_LOADED ? '' : current));
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Couldn’t load notifications.');
+        if (!controller.signal.aborted) setError(NOT_LOADED);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

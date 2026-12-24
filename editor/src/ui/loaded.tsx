@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button } from './controls';
+import './kit.css';
 
 /** What was asked for, or why it did not come. */
 export interface Loaded<T> {
