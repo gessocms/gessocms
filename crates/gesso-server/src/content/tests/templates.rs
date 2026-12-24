@@ -221,6 +221,9 @@ async fn the_library_lists_the_templates_of_a_site() {
         one["collection"],
         json!({ "name": "Posts", "route": "blog" })
     );
+    let standing =
+        json!({ "public": false, "pending": "none", "goesLiveAt": null, "review": null });
+    assert_eq!(one["standing"], standing);
 }
 
 #[tokio::test]

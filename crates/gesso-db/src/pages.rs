@@ -1,6 +1,7 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
 use crate::revisions::{self, Author};
+use crate::standing::{self, Standing};
 use crate::{addresses, clamp_limit, now_ms, parse_object, redirects, DbError};
 use gesso_core::changes::editor_page_tree;
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
@@ -250,6 +251,9 @@ pub struct Template {
     pub title: String,
     pub updated_at: i64,
     pub published_at: Option<i64>,
+    /// What visitors see of it, and what waits.
+    #[sqlx(skip)]
+    pub standing: Standing,
 }
 
 /// Templates of one collection, or of the whole site, that are not in the trash.
@@ -258,7 +262,7 @@ pub async fn templates_in(
     site_id: &str,
     collection_id: Option<&str>,
 ) -> Result<Vec<Template>, DbError> {
-    Ok(sqlx::query_as(
+    let mut found: Vec<Template> = sqlx::query_as(
         "SELECT id, collection_id, title, updated_at, published_at FROM pages
          WHERE site_id = ?1 AND page_kind = 'item_template' AND deleted_at IS NULL
            AND (?2 IS NULL OR collection_id = ?2)
@@ -266,8 +270,13 @@ pub async fn templates_in(
     )
     .bind(site_id)
     .bind(collection_id)
-    .fetch_all(conn)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    for template in &mut found {
+        let target = Target::page(&template.id);
+        template.standing = standing::of(conn, &target).await?.unwrap_or_default();
+    }
+    Ok(found)
 }
 
 /// A draft as the editor loads it. One read, so the tree, its revision and the
