@@ -141,7 +141,6 @@ async fn create(state: &AppState, job: &NewJob<'_>) -> Res<Json<Value>> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     imports::create_in(&mut tx, job).await?;
     tx.commit().await.map_err(DbError::from)?;
-    state.imports.read.notify_one();
     let job = imports::get(&state.pool, job.id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -621,7 +620,6 @@ async fn start(
         )
         .into());
     }
-    state.imports.write.notify_one();
     let job = find(&state, &user, &id).await?;
     Ok(Json(view(&state, &job).await?))
 }
@@ -649,7 +647,7 @@ async fn change(
         .await?;
     }
     tx.commit().await.map_err(DbError::from)?;
-    at_work(state, &job.id).await
+    answer(state, &job.id).await
 }
 
 async fn move_on(conn: &mut SqliteConnection, job: &Job, from: &[State], to: State) -> Res<()> {
@@ -659,10 +657,8 @@ async fn move_on(conn: &mut SqliteConnection, job: &Job, from: &[State], to: Sta
     }
 }
 
-/// Wake the workers and answer with the job as it is now.
-async fn at_work(state: &AppState, id: &str) -> Res<Json<Value>> {
-    state.imports.read.notify_one();
-    state.imports.write.notify_one();
+/// Answer with the job as it is now.
+async fn answer(state: &AppState, id: &str) -> Res<Json<Value>> {
     let job = imports::get(&state.pool, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -721,7 +717,7 @@ async fn resume(
     // The rest is made with the rights of whoever goes on with it.
     imports::set_user(&mut tx, &id, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    at_work(&state, &id).await
+    answer(&state, &id).await
 }
 
 /// Ask the old site once more for the files that failed, and put them in.
@@ -803,7 +799,7 @@ async fn again(
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;
-    at_work(state, &job.id).await
+    answer(state, &job.id).await
 }
 
 async fn take_back(
@@ -854,7 +850,6 @@ async fn take_back(
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;
-    state.imports.write.notify_one();
     let job = find(&state, &user, &id).await?;
     Ok(Json(view(&state, &job).await?))
 }

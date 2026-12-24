@@ -25,6 +25,7 @@ mod write;
 pub(crate) use routes::{router, upload_router};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
+use crate::alarm::Alarm;
 use crate::http::AppState;
 use gesso_core::content::value::civil_from_days;
 use gesso_core::content::ValidationError;
@@ -59,8 +60,6 @@ const KEEP: Duration = Duration::from_secs(10 * 60);
 const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 pub(crate) struct Imports {
-    read: Notify,
-    write: Notify,
     /// Something went into `cache`.
     kept: Notify,
     cache: Mutex<Option<Cached>>,
@@ -77,8 +76,6 @@ struct Cached {
 impl Imports {
     pub(crate) fn new() -> Self {
         Self {
-            read: Notify::new(),
-            write: Notify::new(),
             kept: Notify::new(),
             cache: Mutex::new(None),
             started: Mutex::default(),
@@ -238,12 +235,8 @@ pub(crate) async fn run(state: AppState) {
         tracing::error!(error = ?e, "old imports could not be removed");
     }
     tokio::join!(
-        work(&state, &state.imports.read, &[State::Reading]),
-        work(
-            &state,
-            &state.imports.write,
-            &[State::Running, State::Undoing]
-        ),
+        work(&state, &[State::Reading]),
+        work(&state, &[State::Running, State::Undoing]),
         let_go(&state),
     );
 }
@@ -259,11 +252,12 @@ pub(crate) async fn pause(state: &AppState) {
     }
 }
 
-async fn work(state: &AppState, wake: &Notify, states: &[State]) {
+async fn work(state: &AppState, states: &[State]) {
+    let alarm = Alarm::new(&state.pool, &["import_jobs"]);
     loop {
         match step(state, states).await {
             Ok(true) => {}
-            Ok(false) => wake.notified().await,
+            Ok(false) => alarm.wait(None).await,
             Err(e) => {
                 tracing::error!(error = ?e, "imports cannot be read");
                 tokio::time::sleep(Duration::from_secs(10)).await;
