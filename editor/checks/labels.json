@@ -193,6 +193,10 @@
       "means": "A title inside a page."
     },
     {
+      "label": "Hide",
+      "means": "Hide it again."
+    },
+    {
       "label": "Hide both",
       "means": "Close the two pictures of a page."
     },
@@ -279,6 +283,10 @@
     {
       "label": "More content",
       "means": "The kinds of content that have no entry of their own in the menu."
+    },
+    {
+      "label": "More starting points",
+      "means": "The other starters."
     },
     {
       "label": "Move back",
@@ -477,12 +485,20 @@
       "means": "The sections that stand on several pages and are edited once."
     },
     {
+      "label": "Show",
+      "means": "Make what is hidden readable."
+    },
+    {
       "label": "Show both side by side",
       "means": "See a page as it was and as it is."
     },
     {
       "label": "Show earlier",
       "means": "Show what was read and what was decided before."
+    },
+    {
+      "label": "Show password",
+      "means": "Read the password while typing it."
     },
     {
       "label": "Show the picture",

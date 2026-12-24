@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { MediaButton } from '../media/Trigger';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
@@ -23,6 +22,12 @@ export const starters = [
   { id: 'changelog', name: t('pages.Dashboard.changelog'), detail: t('pages.Dashboard.release_notes_and_a_short') },
   { id: 'blank', name: t('pages.Dashboard.blank'), detail: t('pages.Dashboard.one_heading_nothing_else') },
 ];
+
+/** What most people come for, in this order. The rest is one button away. */
+const FIRST = ['local-business', 'blog', 'portfolio', 'company', 'north-studio', 'blank'];
+const place = ({ id }: { id: string }) => FIRST.indexOf(id);
+const first = starters.filter((s) => place(s) >= 0).sort((a, b) => place(a) - place(b));
+const more = starters.filter((s) => place(s) < 0);
 
 /** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
 function Sample({ id, name }: { id: string; name: string }) {
@@ -53,7 +58,8 @@ function FirstSite() {
     const timer = setTimeout(show, 400, name.trim());
     return () => clearTimeout(timer);
   }, [name]);
-  const [selected, select] = useState('north-studio');
+  const [selected, select] = useState(first[0].id);
+  const [all, showAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const unsaved = useUnsaved(!!name.trim());
@@ -65,9 +71,9 @@ function FirstSite() {
     setBusy(true);
     errors.clear();
     try {
-      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected, undefined, HERE);
+      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected, undefined, HERE);
       unsaved.done();
-      location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
+      location.assign(tabUrl(moving ? 'Import' : 'Overview'));
     } catch (err) {
       errors.fail(err);
       setBusy(false);
@@ -91,7 +97,7 @@ function FirstSite() {
       <fieldset disabled={busy}>
         <legend>{t('pages.Dashboard.choose_a_starting_point')}</legend>
         <div class="starters">
-          {starters.map(s => (
+          {[...first, ...(all ? more : [])].map(s => (
             <label key={s.id} class={'starter ' + s.id}>
               <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
               <Sample id={s.id} name={shown} />
@@ -100,10 +106,11 @@ function FirstSite() {
             </label>
           ))}
         </div>
+        {!all && more.length > 0 && <button type="button" class="link" onClick={() => showAll(true)}>{t('pages.Dashboard.more_starters')}</button>}
       </fieldset>
       {errors.rest()}
       <footer>
-        <span>{t('pages.Dashboard.next_edit_your_homepage_and', { b: <b>{t('pages.Dashboard.publish')}</b> })}</span>
+        <span>{t('pages.Dashboard.nobody_sees_it_yet')}</span>
         <button disabled={busy} type="submit">{busy ? t('pages.Dashboard.creating') : t('pages.Dashboard.create_site')} <span aria-hidden="true">→</span></button>
       </footer>
     </form>
@@ -181,7 +188,7 @@ export function Dashboard() {
       ) : <>
         <header class="dash-bar onboarding">
           <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
-          {firstSite && <><MediaButton /><PageActions dashboard /></>}
+          {firstSite && <PageActions dashboard />}
         </header>
         <main>
           {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>

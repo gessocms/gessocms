@@ -2,8 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { PasswordField } from './PasswordField';
 import { RecoveryKey } from './RecoveryKey';
 import type { Live } from './ring';
+import { passwordProblem } from './passwordRule';
 import { isSecret, overhear } from './ringEvents';
 import { RingPanel } from './RingPanel';
 import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
@@ -28,8 +30,6 @@ function takeReset(): string {
   return key;
 }
 
-const MIN_PASSWORD = 15;
-
 /** Whether the workspace has something to show. */
 const workspaceOpen = () => !!document.querySelector('.dashboard h1, .shell iframe');
 
@@ -45,6 +45,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [shown, showPassword] = useState(false);
   const [setupToken, setSetupToken] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   useUnsaved(!!recoveryKey, SHOWN_ONCE);
@@ -210,10 +211,10 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     setError('');
     errors.clear();
     if (create) {
-      if ([...password].length < MIN_PASSWORD || new TextEncoder().encode(password).length > 512) {
-        return errors.fail(fieldProblem('password', t('auth.AuthGate.use_at_least_15_characters')));
-      }
-      if (password !== confirm) return errors.fail(fieldProblem('confirm', t('auth.AuthGate.passwords_do_not_match')));
+      const problem = passwordProblem(password);
+      if (problem) return errors.fail(fieldProblem('password', problem));
+      // Whoever sees it types it once.
+      if (!shown && password !== confirm) return errors.fail(fieldProblem('confirm', t('auth.AuthGate.passwords_do_not_match')));
     }
     setBusy(true);
     try {
@@ -286,24 +287,22 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           <input type="email" autoComplete="username" value={email} maxLength={254} required
             disabled={busy} onInput={(e) => setEmail(e.currentTarget.value)} />
         </label>
-        <label>
-          {create ? t('auth.AuthGate.new_password') : t('auth.AuthGate.password')}
-          <input type="password" autoComplete={create ? 'new-password' : 'current-password'}
-            value={password} required disabled={busy}
-            onInput={(e) => setPassword(e.currentTarget.value)}
-            {...errors.at('password', create ? 'password-hint' : undefined)} />
+        <PasswordField label={create ? t('auth.AuthGate.new_password') : t('auth.AuthGate.password')} shown={shown} show={showPassword}
+          autoComplete={create ? 'new-password' : 'current-password'} value={password} disabled={busy}
+          onInput={(e) => setPassword(e.currentTarget.value)}
+          {...errors.at('password', create ? 'password-hint' : undefined)}>
           {!create && errors.note('password')}
-        </label>
+        </PasswordField>
         </>}
         {create && (
           <>
             <small id="password-hint">{t('auth.AuthGate.use_at_least_15_characters_2')}</small>
             {errors.note('password')}
-            <label>
+            {!shown && <label>
               {t('auth.AuthGate.confirm_password')}
               <input type="password" autoComplete="new-password" value={confirm} required
                 disabled={busy} onInput={(e) => setConfirm(e.currentTarget.value)} {...errors.at('confirm')} />
-            </label>
+            </label>}
             {errors.note('confirm')}
           </>
         )}

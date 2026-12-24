@@ -176,6 +176,9 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .credentials button.secondary, .signin button.secondary { color: var(--ink); background: transparent; border: 0; padding: 8px; margin-top: 8px; }
 .credentials button.secondary:hover, .signin button.secondary:hover { background: var(--wash); }
 .signin .credentials label, .account .credentials label { margin-top: 14px; }
+.password-field { position: relative; }
+.password-field input { padding-right: 72px; }
+.password-field label + button.secondary { position: absolute; right: 5px; width: auto; margin: 0; border: 0; padding: 0 10px; height: 36px; translate: 0 calc(-100% - 5px); font-size: var(--text-ui); }
 .recovery-key {
   display: block; width: 100%; margin-top: 12px; padding: 12px; resize: none; field-sizing: content;
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--wash); color: var(--ink);

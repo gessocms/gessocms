@@ -5,8 +5,8 @@ import { differs } from './unsaved';
 const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.tsx', {
   query: '?raw', import: 'default', eager: true,
 });
-/** Parts of Appearance.tsx, which keeps their input and asks. */
-const PARTS = ['../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
+/** Parts of other screens, which keep their input and ask. */
+const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
   '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
