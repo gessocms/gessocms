@@ -20,6 +20,7 @@ mod items;
 mod linked_files;
 mod live;
 mod panel;
+mod two_people;
 mod zones;
 
 async fn pool() -> SqlitePool {

@@ -364,6 +364,7 @@ pub async fn back_to_live(
             user: actor,
             client: base.client,
             batch: base.batch,
+            back: Some(&[]),
             ..Author::default()
         };
         // Blocks from an old release may not pass as an edit of today. They go

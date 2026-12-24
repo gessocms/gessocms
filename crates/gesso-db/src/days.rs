@@ -96,14 +96,13 @@ pub async fn settle_in(
 ) -> Result<(), DbError> {
     let mut schemas = Schemas::default();
     let mut after = String::new();
-    while are_days {
-        let Some(part) = old_part(conn, site, &mut after).await? else {
-            break;
-        };
-        for item in part {
-            if let Some(schema) = schemas.of(conn, &item.collection_id).await? {
-                let days = midnights(schema, &item);
-                mark_in(conn, &item.id, &days, &Zone::default()).await?;
+    if are_days {
+        while let Some(part) = old_part(conn, site, &mut after).await? {
+            for item in part {
+                if let Some(schema) = schemas.of(conn, &item.collection_id).await? {
+                    let days = midnights(schema, &item);
+                    mark_in(conn, &item.id, &days, &Zone::default()).await?;
+                }
             }
         }
     }

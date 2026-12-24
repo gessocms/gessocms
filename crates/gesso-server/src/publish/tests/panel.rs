@@ -583,3 +583,41 @@ async fn two_people_edit_one_shared_part() {
     assert!(shows("Open from ten"));
     desk.app.same_as_a_full_build().await;
 }
+
+/// The words a draft began with are those of whoever made it, also when they
+/// come back long after they were online.
+#[tokio::test]
+async fn the_first_words_come_back_with_who_wrote_them() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let posts = json!({ "name": "Posts", "slug": "posts", "kit": "posts" });
+    let posts = desk.ana.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    // Many titles: what they are called in the log must not get mixed up.
+    for n in 0..8 {
+        let new = json!({ "data": { "title": format!("Old {n}") } });
+        let path = format!("/collections/{posts}/items");
+        let post = desk.ana.post(&path, new).await.expect(201).json();
+        let of = format!("/items/{}", post["id"].as_str().unwrap());
+        desk.ana.publish(&of).await.expect(200);
+        let title = json!({ "set": { "title": format!("New {n}") } });
+        ben.patch(&of, title).await.expect(200);
+        ben.publish(&of).await.expect(200);
+        let id = post["id"].as_str().unwrap();
+        let all = ben.get(&format!("/sites/s/items/{id}/changes")).await;
+        let change = all.expect(200).json()["changes"][0]["id"].clone();
+        let undo = format!(
+            "/sites/s/items/{id}/changes/{}/undo",
+            change.as_str().unwrap()
+        );
+        ben.post(&undo, json!({})).await.expect(200);
+        let checks = ben.get(&format!("{of}/checks")).await.expect(200).json();
+        assert_eq!(checks["waiting"][0]["name"], "ana", "{n}: {checks}");
+        // Nobody else wrote what is live, so going back there names nobody.
+        ben.post(&format!("{of}/back-to-live"), json!({}))
+            .await
+            .expect(200);
+        let checks = ben.get(&format!("{of}/checks")).await.expect(200).json();
+        assert_eq!(checks["waiting"], json!([]));
+    }
+}

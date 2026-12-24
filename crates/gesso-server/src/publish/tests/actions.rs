@@ -10,17 +10,17 @@ use serde_json::Value;
 const NOBODY: &str = "01HSTVD10BBBBBBBBBBBBBBBBB";
 
 /// The same numbers every time, or a failure could not be looked into.
-struct Dice(u64);
+pub(super) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
+    pub fn roll(&mut self, sides: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 % sides as u64) as usize
     }
 
-    fn coin(&mut self) -> bool {
+    pub fn coin(&mut self) -> bool {
         self.roll(2) == 0
     }
 

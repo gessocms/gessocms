@@ -167,7 +167,10 @@ const REMEMBERED: i64 = 1000;
 fn mark(says: Option<&String>) -> i64 {
     let Some(says) = says else { return 0 };
     let hash = Sha256::digest(says.as_bytes());
-    i64::from_be_bytes(std::array::from_fn(|n| hash[n])).max(1)
+    match i64::from_be_bytes(std::array::from_fn(|n| hash[n])) {
+        0 => 1,
+        text => text,
+    }
 }
 
 /// Where two texts differ, seen from `now`: the place, and what it says now.
@@ -318,6 +321,39 @@ async fn rest_in(conn: &mut SqliteConnection, target: &Target) -> Result<Vec<Han
     Ok(hands.collect())
 }
 
+/// Whose text `text` is when nobody is noted for it yet: that of whoever made
+/// the draft. It is noted from now on. Nothing for a text that is known.
+async fn first_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    (node, field): (&str, &str),
+    text: i64,
+) -> Result<Vec<Hand>, DbError> {
+    if noted_in(conn, target, (node, field), text).await?.is_some() {
+        return Ok(Vec::new());
+    }
+    let mut hands = rest_in(conn, target).await?;
+    if let Some((made, _)) = noted_in(conn, target, ("", MADE), 0).await? {
+        join(&mut hands, made);
+    }
+    if !hands.is_empty() {
+        sqlx::query(
+            "INSERT INTO text_authors (target_id, node, field, text, who_json, revision, seen)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, coalesce(
+                 (SELECT published_at IS NOT NULL FROM pages WHERE id = ?1),
+                 (SELECT published_at IS NOT NULL FROM items WHERE id = ?1), 0))",
+        )
+        .bind(&target.id)
+        .bind(node)
+        .bind(field)
+        .bind(text)
+        .bind(serde_json::to_string(&hands)?)
+        .execute(conn)
+        .await?;
+    }
+    Ok(hands)
+}
+
 /// Note whose text the draft holds after a write that made `revision`.
 pub(crate) async fn note_in(
     conn: &mut SqliteConnection,
@@ -355,6 +391,12 @@ pub(crate) async fn note_in(
         let text = mark(says);
         let mut hands = own.clone();
         let known = noted_in(conn, target, (node, field), text).await?;
+        // What the draft said from the start is noted when it goes, so that it
+        // is known when it comes back.
+        let first = match old.get(place) {
+            Some(was) => first_in(conn, target, (node, field), mark(Some(was))).await?,
+            None => Vec::new(),
+        };
         let returns = known.filter(|(_, seen)| {
             by.back.is_some() || !seen || says.is_some_and(|says| says.len() > SHORT)
         });
@@ -366,8 +408,7 @@ pub(crate) async fn note_in(
             let mut theirs =
                 match noted_in(conn, target, (node, field), mark(old.get(place))).await? {
                     Some((hands, _)) => hands,
-                    None if old.contains_key(place) => rest_in(conn, target).await?,
-                    None => Vec::new(),
+                    None => first.clone(),
                 };
             theirs.retain(|hand| !own.iter().any(|own| own.who.is(&hand.who)));
             if !theirs.is_empty() {
