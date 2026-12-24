@@ -43,9 +43,10 @@ function useTrial(siteId: string, draft: Data, page: string | undefined, may: bo
       tryLook(siteId, draft, page, c.signal).then(
         (found) => set({ ...found, problem: '' }),
         (cause) => {
-          // Half a colour is not worth a word yet; the sample waits for the rest of it.
           if (c.signal.aborted) return;
-          set((old) => ({ ...old, problem: cause instanceof RequestError && cause.status === 400 ? '' : messageOf(cause) }));
+          // Half a colour is not worth a word yet, and publishing says itself when somebody else signed in.
+          const quiet = cause instanceof RequestError && (cause.status === 400 || cause.status === 401 || (cause.status === 409 && cause.code !== 'in_use'));
+          set((old) => ({ ...old, problem: quiet ? '' : messageOf(cause) }));
         },
       );
     }, TRY_MS);
