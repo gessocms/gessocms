@@ -11,13 +11,20 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .bar .grip { cursor: grab; touch-action: none; color: var(--muted); }
 .bar .remove { color: var(--bad); }
 .bar .says { padding: 0 10px 0 7px; color: var(--muted); font-weight: 400; }
-.another { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px dashed var(--signal); border-radius: 10px; background: var(--accent-wash); color: var(--accent); }
-.another:hover { border-style: solid; }
-.another.small { height: 30px; padding: 0 12px; border-radius: 15px; border-style: solid; box-shadow: 0 2px 8px var(--shade-2); }
+.bar .remove[aria-disabled] { color: var(--muted); opacity: .6; }
+.bar.folded { padding: 0; border-radius: 15px; box-shadow: 0 1px 4px var(--shade-2); }
+.bar.folded button { height: 28px; min-width: 34px; padding: 0 9px; border-radius: 14px; color: var(--muted); }
+.bar.folded svg { stroke-width: 2.6; }
+.reason { position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: 0; padding: 7px 11px; border-radius: 8px; background: var(--ink); color: var(--on-ink); white-space: nowrap; }
+.another { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 11px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 4px var(--shade-2); white-space: nowrap; }
+.another svg { color: var(--muted); }
+.another:hover { background: var(--wash); }
 .place { pointer-events: none; background: var(--signal); border-radius: 2px; }
 .into { position: absolute; pointer-events: none; outline: 2px dashed var(--signal); outline-offset: 2px; }
 .keys, .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (pointer: coarse) {
   .bar button { height: 40px; min-width: 40px; justify-content: center; }
-  .another.small { height: 40px; border-radius: 20px; }
+  .bar.folded { border-radius: 20px; }
+  .bar.folded button { height: 38px; min-width: 44px; border-radius: 19px; }
+  .another { height: 40px; padding: 0 16px 0 13px; border-radius: 20px; }
 }

@@ -26,7 +26,6 @@ const CHROME = [
   '[data-node-id]{scroll-margin:32px}',
   '.waiting *{cursor:progress}',
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
-  '.direct [data-node-id][contenteditable]:not(.ProseMirror){outline:2px solid #e44a25;outline-offset:4px}',
   // Words that came and went, in the history of a page.
   'ins[data-dye]{color:#0c5c40;background:#d9f4e7;text-decoration:underline;text-decoration-thickness:1px}',
   'del[data-dye]{color:#8f2116;background:#ffe5e1;text-decoration:line-through}',
@@ -47,7 +46,11 @@ const CHROME = [
   '#ui>*{position:absolute}',
   '#ui>[hidden]{display:none}',
   '#hover{outline:1px solid #918f86;outline-offset:-1px}',
-  '#sel{outline:2px solid #d63614;outline-offset:-2px}',
+  // With a light edge on both sides, for pages of the same colour.
+  '#sel{outline:2px solid #d63614;outline-offset:-2px;box-shadow:0 0 0 1px #fffc,inset 0 0 0 3px #fffc}',
+  // Whoever writes sees one soft frame. The name of the block is only read out.
+  '.direct :is(#sel,#hover){border-radius:7px}',
+  '.direct #sel-bar{clip-path:inset(50%)}',
   '#lock{outline:2px solid #5742cf;outline-offset:-2px}',
   '#sel-bar,#tip,#lock-open{position:absolute;left:0;top:0;transform:translateY(-100%);font:11px/16px system-ui,sans-serif;letter-spacing:0;white-space:nowrap;color:#fff}',
   '#sel-bar,#tip,#lock-open{zoom:var(--z,1)}',

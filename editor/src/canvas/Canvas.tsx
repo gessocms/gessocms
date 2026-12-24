@@ -361,6 +361,20 @@ export function Canvas() {
     };
     const mode = () => post({ type: 'gesso:mode', direct: !building() });
     addEventListener('hashchange', mode);
+    const finish = () => post({ type: 'gesso:done' });
+    addEventListener('gesso:done', finish);
+    /** One key leads from the page to what puts it online, and from there back to the page. */
+    const goal = () => document.querySelector<HTMLElement>('.topbar > .publish') ?? document.querySelector<HTMLElement>('.topbar > .view-page');
+    const toBar = () => goal()?.focus();
+    const jump = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || document.querySelector('dialog[open], [role=dialog]')) return;
+      e.preventDefault();
+      if (document.activeElement !== goal()) return toBar();
+      dispatchEvent(new Event('gesso:canvas'));
+      iframe.focus();
+      post({ type: 'gesso:focus' });
+    };
+    addEventListener('keydown', jump);
     const onMsg = (e: MessageEvent) => {
       if (e.source !== iframe.contentWindow) return;
       const data = e.data;
@@ -416,6 +430,8 @@ export function Canvas() {
         );
         return;
       }
+      if (type === 'gesso:go') return toBar();
+      if (type === 'gesso:editing') dispatchEvent(new CustomEvent('gesso:writing', { detail: typeof (data as { id?: unknown }).id === 'string' }));
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;
@@ -440,7 +456,7 @@ export function Canvas() {
         const section = SECTIONS[String(region)];
         if (!section) return;
         // Its words are for every editor. The list of all parts is not.
-        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}#edit` : '?tab=' + section;
+        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}&from=${encodeURIComponent(store.getState().page?.id ?? '')}#edit` : '?tab=' + section;
         void host().flushPersist().then(
           () => location.assign(to),
           (e: unknown) => alert(messageOf(e)),
@@ -468,6 +484,8 @@ export function Canvas() {
     changed = send;
     return () => {
       removeEventListener('hashchange', mode);
+      removeEventListener('gesso:done', finish);
+      removeEventListener('keydown', jump);
       window.removeEventListener('message', onMsg);
       document.removeEventListener('visibilitychange', onShow);
       request.abort();

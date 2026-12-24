@@ -24,10 +24,11 @@ const ICONS = {
   remove: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9',
   picture: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 3 3 2-2 3 3M10.5 6h.01',
   open: 'M6 3H3v10h10v-3M9 3h4v4M13 3 7 9',
+  tools: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
 };
 const NS = 'http://www.w3.org/2000/svg';
-/** Room that "Add another price" needs below a box to stand there all the time. */
-const ROOM = 34;
+/** Between the entries of a box and "Add another price". */
+const GAP = 12;
 /** How close to the edge of the window a dragged block makes the page move on. */
 const EDGE = 48;
 const MARK = 'data-gesso';
@@ -37,7 +38,7 @@ function icon(name: keyof typeof ICONS): SVGSVGElement {
   for (const [key, value] of Object.entries({ width: '16', height: '16', viewBox: '0 0 16 16', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', ICONS[name]);
-  if (name === 'grip') path.setAttribute('stroke-width', '2.4');
+  if (name === 'grip' || name === 'tools') path.setAttribute('stroke-width', '2.4');
   svg.append(path);
   return svg;
 }
@@ -70,6 +71,8 @@ export interface Drop {
 }
 
 type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
+
+const meet = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /** Between which of the blocks in a box the pointer is, and where the line shows it. */
 export function gapAt(boxes: Rect[], x: number, y: number): { index: number; line: Drop['line'] } | null {
@@ -123,24 +126,30 @@ export function hands(stage: Stage): Hands {
   style.replaceSync(tokens.replace(/:root\s*\{/, ':host{').replace(/--sans:[^;]*;/, '--sans:system-ui,sans-serif;') + sheet);
   root.adoptedStyleSheets = [style];
 
-  const keys = make('div', 'keys', { tabindex: '0', role: 'application', 'aria-label': t('canvas.hands.blocks_of_the_page') });
+  const keys = make('div', 'keys', { tabindex: '0', role: 'application', 'aria-label': t('canvas.hands.blocks_of_the_page'), 'aria-keyshortcuts': t('canvas.hands.controlenter_metaenter') });
   const said = make('div', 'said', { role: 'status' });
   const bar = make('div', 'bar', { role: 'toolbar' });
+  const reasons = make('p', 'reason', { hidden: '' });
   const into = make('div', 'into');
   const line = make('div', 'place');
   bar.hidden = into.hidden = line.hidden = true;
   const more = make('div');
-  root.append(keys, bar, more, into, line, said);
+  // The tools come last, so they lie on top.
+  root.append(keys, more, bar, reasons, into, line, said);
   stage.ui.prepend(host);
 
   let order: Node[] = [];
   let boxes: { box: Node; outer: boolean; button: HTMLButtonElement }[] = [];
   let drawn = '';
-  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string } | undefined;
+  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string; folded: boolean } | undefined;
   let drag: { place: Place; x: number; y: number; on: boolean; drop: Drop | null; frame: number; dx: number; dy: number } | null = null;
-  let over: string | null = null;
-  /** While somebody types, the bar does not cover the line above. */
+  /** The box of entries that the pointer is in. */
+  let over: Node | null = null;
+  const touch = matchMedia('(pointer: coarse)');
+  /** While somebody types, no tool stands beside the words. */
   let typing = false;
+  /** The text whose tools somebody asked for while writing in it. */
+  let unfolded = '';
   /** A block that was moved with a key, to say where it is once it is there. */
   let moved = '';
 
@@ -158,19 +167,23 @@ export function hands(stage: Stage): Hands {
   }
 
   /** What can be done with the selected block, drawn again only when that changes. */
-  function fill(at: Place, design: boolean): void {
+  function fill(at: Place, design: boolean, folded: boolean): void {
     const { tree } = stage.now();
     const { id, kind } = at.node;
     const wide = innerWidth;
     const from = stage.from();
     // Asked with every step of the scrollbar.
-    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item) return;
-    asked = { tree, id, design, wide, item: from?.item };
+    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item && asked.folded === folded) return;
+    asked = { tree, id, design, wide, item: from?.item, folded };
     const up = shiftOp(tree!, id, 'up');
     const down = shiftOp(tree!, id, 'down');
     const again = mayRepeat(at);
     const away = mayRemove(at, design);
     const here = stage.find(id)?.getBoundingClientRect();
+    if (folded) {
+      drawn = 'folded' + id;
+      return bar.replaceChildren(button('tools', t('canvas.hands.tools_for', { kind: blockName(kind) }), 'tools', () => ((unfolded = id), paint())));
+    }
     const beside = [-1, 1].some((step) => {
       const other = at.parent.children[at.index + step];
       const r = other && stage.find(other.id)?.getBoundingClientRect();
@@ -196,32 +209,60 @@ export function hands(stage: Stage): Hands {
       ...(down ? [button('down', beside ? t('canvas.hands.move_right') : t('canvas.hands.move_down'), beside ? 'right' : 'down', () => send({ what: 'down', id }))] : []),
       button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })),
       ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'again', () => send({ what: 'again', id }))] : []),
-      ...(away ? [button('remove', t('canvas.hands.remove'), 'remove', () => send({ what: 'remove', id }))] : []),
+      button('remove', t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse())),
     );
+    if (!away) bar.querySelector('.remove')!.setAttribute('aria-disabled', 'true');
     if (focused) (bar.querySelector<HTMLElement>('.' + focused) ?? bar.querySelector<HTMLElement>('button:not([tabindex])'))?.focus();
   }
 
+  /** Why this cannot be taken away, for the eyes and the ears. */
+  function refuse(): void {
+    reasons.textContent = t('canvas.hands.this_belongs_to_the_design');
+    reasons.hidden = false;
+    say(reasons.textContent);
+    putBar();
+  }
+
   function putBar(): void {
-    const { tree, id, writing, editable, design } = stage.now();
+    const { tree, id, writing, editable, design, direct } = stage.now();
     typing &&= writing === 'line';
+    if (id !== unfolded || !writing) unfolded = '';
     const at = tree && editable && writing !== 'text' && !typing && !drag?.on && id ? placeOf(tree, id) : undefined;
     const el = at && stage.find(at.node.id);
     bar.hidden = !el;
-    if (!at || !el) return;
-    fill(at, design);
+    if (!at || !el) return void (reasons.hidden = true);
+    if (asked?.id !== id) reasons.hidden = true;
+    // Whoever writes sees the words. One small button beside them has the tools.
+    const folded = direct && writing === 'line' && !unfolded;
+    bar.classList.toggle('folded', folded);
+    fill(at, design, folded);
     const z = zoom();
-    const r = stage.box(el);
+    const r = stage.framed(el);
     const [width, height] = [bar.offsetWidth * z, bar.offsetHeight * z];
-    const label = (document.getElementById('sel-bar')?.getBoundingClientRect().width ?? 0) + 8 * z;
     const wide = document.documentElement.clientWidth;
-    // On one line with the name of the block, or above it when that leaves too little room.
-    let x = Math.max(r.right - width, r.left + label);
-    let y = r.top - height - 4 * z;
-    if (x + width > wide - 4 * z) x = Math.max(wide - width - 4 * z, 4 * z);
-    if (x < r.left + label) y -= 18 * z;
+    let x: number;
+    let y: number;
+    if (folded) {
+      x = r.right + 6 * z;
+      y = Math.max(r.top + (Math.min(r.height, 60 * z) - height) / 2, 4 * z);
+      if (x + width > wide - 4 * z) [x, y] = [Math.max(r.right - width, 4 * z), r.top - height - 4 * z];
+    } else {
+      const label = direct ? 0 : (document.getElementById('sel-bar')?.getBoundingClientRect().width ?? 0) + 8 * z;
+      // On one line with the name of the block, or above it when that leaves too little room.
+      x = Math.max(r.right - width, r.left + label);
+      y = r.top - height - 4 * z;
+      if (x + width > wide - 4 * z) x = Math.max(wide - width - 4 * z, 4 * z);
+      if (x < r.left + label) y -= 18 * z;
+      // Beside a short text, so that the line above it can be read.
+      const around = el.parentElement!.getBoundingClientRect().right;
+      if (direct && r.width < el.getBoundingClientRect().width && r.right + 6 * z + width <= Math.min(around, wide)) [x, y] = [r.right + 6 * z, Math.max(r.top + (r.height - height) / 2, 4 * z)];
+    }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
-    bar.style.transform = `translate(${x}px,${y}px) scale(${z})`;
-    bar.style.visibility = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
+    const out = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
+    for (const [each, top] of [[bar, y], [reasons, y + height + 4 * z]] as const) {
+      each.style.transform = `translate(${x}px,${top}px) scale(${z})`;
+      each.style.visibility = out;
+    }
   }
 
   /** Where the next thing begins below a box. The space above the words of the next section is free as well. */
@@ -233,32 +274,45 @@ export function hands(stage: Stage): Hands {
     return around.getBoundingClientRect().bottom + room;
   }
 
-  /** At the end of each box of entries: always where there is room for it, otherwise while somebody is in the box. */
+  /** The nearest box of entries around a block. */
+  const boxOf = (id: string | null) => boxes.filter(({ box }) => id && (box.id === id || placeOf(box, id))).at(-1);
+
+  /**
+   * One more of what repeats, below its last entry: while the pointer or the cursor is there. Without
+   * a pointer nobody can look for it, so it stands wherever nothing else does.
+   */
   function putMore(): void {
-    const { id } = stage.now();
     const z = zoom();
-    for (const { box, outer, button: b } of boxes) {
-      const el = stage.find(box.id);
-      const r = el && !drag?.on ? el.getBoundingClientRect() : null;
-      if (!el || !r || !r.width || r.bottom < -ROOM * z || r.top > innerHeight) {
-        b.hidden = true;
-        continue;
-      }
-      const next = below(el);
-      const room = next - r.bottom;
-      const large = outer && room >= ROOM * z;
-      const inside = (at: string | null) => !!at && (at === box.id || !!placeOf(box, at));
-      b.hidden = !large && !inside(over) && !inside(id);
+    const wanted = [boxOf(stage.now().id), boxes.find(({ box }) => box === over), ...(touch.matches ? boxes.filter(({ outer }) => outer) : [])];
+    // What lies there already. Two buttons in one place would hide each other.
+    const taken: DOMRect[] = [bar, document.getElementById('plug')].filter((el): el is HTMLElement => !!el && getComputedStyle(el).visibility !== 'hidden').map((el) => el.getBoundingClientRect());
+    for (const each of new Set([...wanted.slice(0, 2), ...wanted, ...boxes])) {
+      if (!each) continue;
+      const b = each.button;
+      const at = wanted.indexOf(each);
+      const el = at >= 0 && !drag?.on ? stage.find(each.box.id) : null;
+      const r = el?.getBoundingClientRect();
+      b.hidden = !r?.width || r.bottom < 0 || r.top > innerHeight;
       if (b.hidden) continue;
-      b.classList.toggle('small', !large);
-      b.style.width = large ? r.width / z + 'px' : '';
-      b.style.height = large ? Math.min(room / z - 6, 40) + 'px' : '';
-      const x = large ? r.left : r.left + (r.width - b.offsetWidth * z) / 2;
-      // Below the box when that is free. Otherwise over its edge, and as little as can be over its words.
-      const free = room - b.offsetHeight * z;
-      const y = free >= 0 ? r.bottom + Math.min(12 * z, free / 2) : r.bottom - (outer ? 15 : 8) * z;
-      b.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+      const height = b.offsetHeight * z;
+      const free = below(el!) - r!.bottom - height;
+      // The lines within an entry are close together. Rather over the last one than over what follows.
+      const gap = each.outer ? Math.max(Math.min(GAP * z, free - 4 * z), 4 * z) : free >= 0 ? Math.min(GAP * z, free / 2) : -8 * z;
+      b.style.transform = `translate(${r!.left + (r!.width - b.offsetWidth * z) / 2}px,${r!.bottom + gap}px) scale(${z})`;
+      const own = b.getBoundingClientRect();
+      b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other));
+      if (!b.hidden) taken.push(own);
     }
+  }
+
+  /** The innermost box of entries at a point, with the way to its button. */
+  function boxAt(x: number, y: number): Node | null {
+    const z = zoom();
+    const found = boxes.filter(({ box, button: b }) => {
+      const r = stage.find(box.id)?.getBoundingClientRect();
+      return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom + (box === over ? (GAP + 8) * z + b.offsetHeight * z : 0);
+    });
+    return found.at(-1)?.box ?? null;
   }
 
   // --- moving with the pointer ----------------------------------------------
@@ -428,7 +482,7 @@ export function hands(stage: Stage): Hands {
     else if (key === 'enter') done(() => open(node));
     else if (key === 'escape') done(() => at.around.length > 1 && go(at.parent));
     else if (key === 'delete' || key === 'backspace') {
-      done(() => (mayRemove(at, design) ? send({ what: 'remove', id: node.id }) : say(t('canvas.hands.this_belongs_to_the_design'))));
+      done(() => (mayRemove(at, design) ? send({ what: 'remove', id: node.id }) : refuse()));
     } else if (key === 'tab' && root.activeElement === keys) {
       // The tools cannot be reached while their block is out of view. Then Tab goes on as it does anywhere.
       bar.querySelector<HTMLElement>('button:not(.grip)')?.focus();
@@ -521,7 +575,7 @@ export function hands(stage: Stage): Hands {
   });
   stage.page.addEventListener('mousemove', (e) => {
     if (typing) typing = false, putBar();
-    const at = stage.at(e.target);
+    const at = boxAt(e.clientX, e.clientY);
     if (at === over) return;
     over = at;
     putMore();
@@ -550,11 +604,13 @@ export function hands(stage: Stage): Hands {
         });
         more.replaceChildren(...boxes.map((each) => each.button));
       } else boxes.forEach((each, i) => (each.box = found[i].box));
+      if (over) over = boxes.find(({ box }) => box.id === over!.id)?.box ?? null;
       keys.tabIndex = editable ? 0 : -1;
       const at = moved && order.find(({ id }) => id === moved);
       if (at) (moved = ''), tell(at);
     },
     paint,
+    focus: () => keys.focus(),
   };
 }
 

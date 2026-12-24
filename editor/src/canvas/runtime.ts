@@ -681,11 +681,27 @@ export function bootCanvas(
     return range.getBoundingClientRect();
   }
 
+  /** What a frame goes around. Whoever writes sees the words in it, and nothing of the box they stand in. */
+  function framed(el: Element): DOMRect {
+    const r = box(el);
+    if (!direct) return r;
+    let [x, y, width, height] = [r.left, r.top, r.width, r.height];
+    if (/^(heading|text|link)$/.test(el instanceof HTMLElement ? drawn.get(el)?.view.kind ?? '' : '') || el.localName === 'summary') {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const words = range.getBoundingClientRect();
+      if (words.width && words.height) [x, y, width, height] = [words.left, words.top, words.width, words.height];
+    }
+    // Outside of it where the window has the room, so nothing of it is covered.
+    const more = x > 5 && x + width < innerWidth - 5 ? 5 : 0;
+    return new DOMRect(x - more, y - more, width + 2 * more, height + 2 * more);
+  }
+
   // The overlay is fixed, so it can never widen the page it is drawn over.
   function place(over: HTMLElement, el: Element | null): void {
     over.hidden = !el;
     if (!el) return;
-    const r = box(el);
+    const r = framed(el);
     over.style.top = r.top + 'px';
     over.style.left = r.left + 'px';
     over.style.width = r.width + 'px';
@@ -694,11 +710,12 @@ export function bootCanvas(
   }
 
   function paint(): void {
-    const at = selected();
-    place(sel, at);
+    if (!locked?.isConnected) locked = null;
+    // One thing at a time: what stands around the page, or something on it.
+    const at = locked ? null : selected();
+    place(sel, at && editing?.id === selId ? editing!.el : at);
     selLabel.textContent = at && tree ? findKind(tree, selId!) ?? '' : '';
     if (!hovered?.isConnected || preview) hovered = null;
-    if (!locked?.isConnected) locked = null;
     place(hover, hovered === at ? null : hovered);
     tip.textContent = REGIONS[hovered?.getAttribute('data-region') ?? '']?.[0] ?? '';
     place(lock, locked);
@@ -777,6 +794,7 @@ export function bootCanvas(
     if (text === editing.sent) return;
     editing.sent = text;
     report(text, el.textContent?.length ?? 0);
+    paint();
   }
 
   /** The text of the block that is being edited, as the editor keeps it now. */
@@ -874,10 +892,11 @@ export function bootCanvas(
       hands = loaded.gessoHands?.({
         page,
         ui: byId('ui')!,
-        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: selId, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
+        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: locked ? null : selId, direct, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
         find: (id) => (id === selId ? selected() : find(id)),
         at: (target) => nodeAt(target),
         box,
+        framed,
         from() {
           const el = selected()?.closest<HTMLElement>('[data-item]');
           return el ? { item: el.dataset.item!, one: el.dataset.one! } : null;
@@ -928,7 +947,7 @@ export function bootCanvas(
       },
       change: report,
       undo,
-      leave: () => stopEdit(),
+      leave: () => (stopEdit(), hands?.focus()),
       ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
         const { value, error } = await ask('upload', { file });
@@ -988,7 +1007,8 @@ export function bootCanvas(
   function select(id: string | null): boolean {
     const was = selId;
     selId = id;
-    if (editing?.writer && selId !== editing.id) stopEdit();
+    if (id !== was) locked = null;
+    if (editing && (!id || (editing.writer && selId !== editing.id))) stopEdit();
     return selId !== was && (follow = !!selId);
   }
 
@@ -1041,7 +1061,7 @@ export function bootCanvas(
     if (type === 'gesso:scale') byId('ui')!.style.setProperty('--z', '' + (1 / (num(d.scale) || 1)));
     if (type === 'gesso:mode') {
       direct = d.direct === true;
-      page.classList.toggle('direct', direct);
+      document.body.classList.toggle('direct', direct);
       if (tree) render();
     }
     if (type === 'gesso:tree') {
@@ -1072,7 +1092,9 @@ export function bootCanvas(
       const sample = d.sample === true;
       if (find(d.id)) begin(d.id, sample);
       else next = { id: d.id, sample };
-    } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
+    } else if (type === 'gesso:done') stopEdit(), paint();
+    else if (type === 'gesso:focus') hands?.focus();
+    else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {
       const n = num(d.n) ?? 0;
       waiting.get(n)?.(d as Fields);
@@ -1154,7 +1176,12 @@ export function bootCanvas(
     if (event.defaultPrevented || preview) return;
     const key = event.key.toLowerCase();
     if (key === 'escape') parent.postMessage({ type: 'gesso:exit-focus' }, '*');
-    else if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.shiftKey))) {
+    if (key === 'enter' && (event.metaKey || event.ctrlKey)) {
+      // On to what puts the page online.
+      event.preventDefault();
+      if (editing) stopEdit(), paint();
+      parent.postMessage({ type: 'gesso:go' }, '*');
+    } else if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.shiftKey))) {
       // One history for the page, wherever the focus is.
       event.preventDefault();
       undo(key === 'y' || event.shiftKey);
@@ -1174,11 +1201,12 @@ export function bootCanvas(
         e.preventDefault();
         stopEdit();
         paint();
+        hands?.focus();
       } else if (e.key === ' ' && !e.isComposing && editing.el.localName === 'summary') {
         // The browser would fold the text instead of writing a space.
         e.preventDefault();
         document.execCommand('insertText', false, ' ');
-      } else if (e.key === 'Enter' && !e.shiftKey) {
+      } else if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
         // Only a list of lines goes on with Enter. Anywhere else the cursor stays where it is.
         e.preventDefault();
         if (!e.isComposing && atEnd(editing.el) && (editing.el.textContent ?? '').trim() && inLines(editing.id)) {
