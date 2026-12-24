@@ -222,3 +222,37 @@ async fn a_relative_link_is_followed_before_publishing() {
     assert_eq!(found["links"], json!(["/blog/first/hello/"]));
     assert_eq!(found["level"], "warn");
 }
+
+/// An old address counts as long as what it leads to is on the site.
+#[tokio::test]
+async fn a_link_to_an_old_address_is_dead_while_its_page_is_in_the_trash() {
+    let desk = Desk::new().await;
+    let body = json!([{ "name": "Body", "key": "body", "type": "richtext" }]);
+    let posts = desk.collection("Posts", body).await;
+    let route = json!({ "route": "blog" });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let about = page(&desk, "about", "About", Vec::new()).await;
+    let publish = format!("/pages/{about}/publish");
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    let renamed = json!({ "slug": "about-us" });
+    let at = format!("/pages/{about}");
+    desk.owner.patch(&at, renamed).await.expect(200);
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    let body = json!({ "title": "First", "body": "<p><a href=\"/about/\">us</a></p>" });
+    let post = id(&desk.draft(&posts, body).await);
+    let dead = || async {
+        let checks = desk.owner.get(&format!("/items/{post}/checks")).await;
+        let checks = checks.expect(200).json();
+        let mut found = checks["findings"].as_array().unwrap().iter();
+        let found = found.find(|f| f["code"] == "link_missing");
+        found.map(|f| f["links"].clone())
+    };
+    assert_eq!(dead().await, None);
+    desk.owner.delete(&at).await.expect(204);
+    assert_eq!(dead().await, Some(json!(["/about/"])));
+    let restore = format!("{at}/restore");
+    desk.owner.post(&restore, json!({})).await.expect(200);
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    assert_eq!(dead().await, None);
+}
