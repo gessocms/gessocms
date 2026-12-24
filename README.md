@@ -30,16 +30,16 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
-- **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
+- **One binary.** Run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
-Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and agencies.
+Later: WASM plugins in a sandbox, and multi-site for franchises and agencies.
 
 ## Stack
 
 | Part | Choice |
 | --- | --- |
 | Server | Rust, [axum](https://github.com/tokio-rs/axum), tokio |
-| Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries. Postgres later. |
+| Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries |
 | Editor | [Preact](https://preactjs.com) + TypeScript + Vite, embedded in the binary |
 | Extensions | Nine first-party exporters in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). WASM plugins via [wasmtime](https://wasmtime.dev) later. |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
