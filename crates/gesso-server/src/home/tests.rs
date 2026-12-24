@@ -152,6 +152,8 @@ async fn a_message_is_new_until_an_owner_has_read_it() {
         let made = owner.post("/sites/s/forms", form.clone()).await.expect(201);
         forms.push(made.json()["id"].as_str().unwrap().to_owned());
     }
+    // Of another site, which comes later.
+    forms.push("theirs".to_owned());
     let answer = async |form: usize, text: &str| -> i64 {
         sqlx::query_scalar(
             "INSERT INTO form_submissions (form_id, answers, created_at) VALUES (?, ?, 1) RETURNING id",
@@ -217,6 +219,28 @@ async fn a_message_is_new_until_an_owner_has_read_it() {
         .await
         .unwrap();
     assert_eq!(kept, 0);
+
+    // Another site keeps its messages to itself, also when its form is asked for.
+    for sql in [
+        "INSERT INTO sites (id, name, domain, created_at) VALUES ('t', 'Other', 'other.test', 0)",
+        "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
+         SELECT 'theirs', 't', title, fields, settings, created_at FROM forms LIMIT 1",
+    ] {
+        sqlx::query(sql).execute(&app.pool).await.unwrap();
+    }
+    let theirs = answer(2, "not yours").await;
+    assert_eq!(list(&owner).await.len(), 3);
+    let asked = owner.get("/sites/s/messages?form=theirs").await;
+    assert_eq!(asked.expect(200).json()["messages"], json!([]));
+    assert_eq!(of(&owner).await, json!({ "forms": 2, "unread": 0 }));
+    read(json!({ "ids": [theirs] })).await;
+    read(json!({ "upTo": theirs })).await;
+    let marked = sqlx::query_scalar::<_, i64>(
+        "SELECT (SELECT count(*) FROM messages_read WHERE submission_id = ?1)
+              + (SELECT count(*) FROM messages_seen WHERE site_id = 't')",
+    );
+    let marked = marked.bind(theirs).fetch_one(&app.pool).await.unwrap();
+    assert_eq!(marked, 0);
 
     // What came in after the list was shown stays new.
     let fourth = answer(0, "four").await;
