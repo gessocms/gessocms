@@ -149,4 +149,6 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.view-count:text-is("0")').waitFor();
   await browser.locator('summary:has-text("How visits are counted")').click();
   await browser.locator('pre:has-text("metrics.js")').waitFor();
+  await screen.getByRole('tab', 'Speed').tap();
+  await browser.locator('.traffic-rating').nth(2).waitFor();
 });

@@ -48,12 +48,21 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
 
   await openScreen('Analytics');
   await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
-  for (const tab of ['Your work', 'Google', 'Speed', 'Visitors']) {
+  // The frame is there at once, so each part is known by what only it shows.
+  for (const [tab, own] of [
+    ['Your work', '.report-stats:has-text("Pages created")'],
+    ['Google', '.seo-page'],
+    ['Speed', ':is(button:text-is("Count visits"), .traffic-rating)'],
+    ['Visitors', ':is(button:text-is("Count visits"), .view-count)'],
+  ]) {
     await screen.getByRole('tab', tab).tap();
     await browser.locator(`[role=tab][aria-selected=true]:text-is("${tab}")`).waitFor();
+    await browser.locator(`main ${own}`).first().waitFor();
     await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
   }
-  await expect(browser.locator('main button:text-is("Count visits"), main .view-count').first()).toBeVisible();
+  await browser.locator('summary:text-is("Count with another service")').click();
+  await screen.getByRole('button', 'Add service').tap();
+  await expect(screen.getByRole('combobox', 'Service 1')).toBeVisible();
 
   await browser.locator('.site-nav').getByRole('link', { name: 'Home', exact: true }).click();
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
