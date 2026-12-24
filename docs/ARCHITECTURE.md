@@ -116,6 +116,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
+- `src/look`: Colours and fonts, with the names, the styles and the page that shows a draft of them. It merges `design.json` of `gesso-core` with what the site says itself, as the server does.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/publish`: the publish panel, loaded with the first **Publish** that needs a look, and what is said after it.
 - `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.

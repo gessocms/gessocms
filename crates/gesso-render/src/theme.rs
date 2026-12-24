@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-/// What is chosen in Themes. Everything else is worked out from these.
+/// What is chosen in Colours and fonts. Everything else is worked out from these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SiteTheme {
     /// `#rrggbb`, like the others.

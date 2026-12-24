@@ -882,7 +882,7 @@ mod tests {
         pages.chain(layouts)
     }
 
-    /// Otherwise the Themes screen would change nothing on them.
+    /// Otherwise Colours and fonts would change nothing on them.
     #[test]
     fn starters_take_their_font_and_colours_from_the_theme() {
         for t in list().unwrap() {

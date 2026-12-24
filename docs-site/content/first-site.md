@@ -60,11 +60,11 @@ A site made with an earlier version keeps its plain list of links. Choose **Use 
 
 ### Theme
 
-**Themes** sets the font, the text, paper and button colors, and the space around pages. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Theme accent**, **Theme muted text**). A block that uses one changes with the theme.
+**Colours and fonts** sets the font, the text, paper and button colors, and the space around pages, and holds the [names and styles](@/editor.md#colours-and-fonts) that blocks can use. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Accent**, **Quiet text**). A block that uses one changes with the theme.
 
-A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
+A page with a font or colors of its own hides the theme. **Colours and fonts** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
 
-Choose **Publish changes** before leaving these screens. The menu, header, footer, colors and what stands around every page have no draft: they are on your published pages right away. A shared part has a draft of its own, which you publish like a page. **History** beside the button shows the last 20 looks, and **Bring this look back** puts one online again. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
+Choose **Publish changes** before leaving these screens. The menu, header, footer, colors and what stands around every page have no draft: they are on your published pages right away. A shared part has a draft of its own, which you publish like a page. **History** beside the button shows the last 20 looks on a page of your site and says what differs, and **Bring this look back** puts one online again. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
 
 ## Collect responses
 

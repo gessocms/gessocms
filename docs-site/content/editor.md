@@ -51,7 +51,7 @@ A shared part is a section that is stored once and stands on several pages.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
 - **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
 
-**Where it is used** lists the pages. A part that a page still shows cannot be deleted. The list of shared parts, new ones, and what stands around every page are for people who [may change the design](@/governance.md#may-change-the-design).
+The list of shared parts says how much of the site shows each one, such as **Used on 4 pages** or **At the bottom of every page**. Open that line to see the part and the places, each with a link. **Delete** lists the places too: a part that something still shows cannot be deleted. **Rename** changes only the name you see here. The list of shared parts, new ones, and what stands around every page are for people who [may change the design](@/governance.md#may-change-the-design).
 
 A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is. A shared part cannot hold another one.
 
@@ -107,7 +107,7 @@ After publishing, Gesso tells you whether visitors see it and where, and offers 
 
 ## History
 
-**Menu → History** shows the page as it was. Choose a version in the list, with the mouse or the arrow keys: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
+**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. Choose a version, with the mouse or the arrow keys: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
 Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
@@ -119,7 +119,22 @@ In **Build**, choose **Design** to adjust spacing, typography, color and layout.
 
 The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Shared parts** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
-Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
+Color, size, space and corner fields offer the names of your site first: open the button beside a field to choose one, such as **Accent** or **Extra large**. A block that uses a name changes with it. You can also type a value of your own, such as a hex color.
+
+**Text style** and **Button style** give a block the look of a style. Choosing one takes away the values of the block that would hide it. **Change “Main” everywhere** opens the style itself. Links and buttons can have values of their own for when they are **Pointed at** and when they have the **Keyboard focus**: choose the state above the fields. A visitor on a phone has no pointer, so nothing important should show only then.
+
+A note appears under the color when the text is hard to read against what is behind it. It does not stop you.
+
+### Colours and fonts
+
+**Colours and fonts** in the dashboard holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
+
+- **Colours** are those of the theme, and your own under a name.
+- **Sizes** are the sizes of text, the spaces and the corners to choose from.
+- **Text styles** and **Buttons** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
+- **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
+
+A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style.
 
 The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colours of the editor**. The choice stays in this browser.
 

@@ -98,8 +98,8 @@ As owner, open **Analytics → Services**, choose a service and paste its ID. Ge
 | Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused, here and in custom head HTML: they can load any script. |
 | Cloudflare Web Analytics | The site token |
 
-Self-hosted copies of these services are not supported. **Custom head HTML** under **Themes** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
+Self-hosted copies of these services are not supported. **Custom head HTML** under **Colours and fonts → Icon and web font** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
 
 ## Web fonts
 
-Under **Themes → Webfont**, paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso downloads the font when you save and serves it from your site, so visitors never contact the font service. If the download fails, pages link to the service and the panel says why; **Try again** repeats it. Adobe Fonts are always linked, because their licence does not allow copies.
+Under **Colours and fonts → Icon and web font**, paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso downloads the font when you save and serves it from your site, so visitors never contact the font service. If the download fails, pages link to the service and the panel says why; **Try again** repeats it. Adobe Fonts are always linked, because their licence does not allow copies.
