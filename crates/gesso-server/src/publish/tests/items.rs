@@ -146,6 +146,8 @@ impl Blog {
             .await;
         }
         for n in 0..posts {
+            // Ids of one millisecond have no order, and it is what they sort by.
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
             blog.post(n).await;
         }
         blog
