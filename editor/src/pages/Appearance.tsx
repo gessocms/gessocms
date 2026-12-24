@@ -212,7 +212,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     openLook(() => LookHistory);
   }
   const current = !!draft.look;
-  return (
+  return <>
+    {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
+      setDraft(withLook(value));
+      openLook(null);
+      say(historyWords.look.restored);
+    }} />}
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={!may || busy || !ready}>
@@ -421,11 +426,6 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           {busy ? words.publishing : words.publish}
         </Button>}
       </div>
-      {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
-        setDraft(withLook(value));
-        openLook(null);
-        say(historyWords.look.restored);
-      }} />}
     </div>
-  );
+  </>;
 }

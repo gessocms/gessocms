@@ -177,7 +177,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .layers-add select { background: white; border-radius: 4px; }
 @media(max-width: 1210px) { .shell .edit-status { min-width: 9ch; margin-inline: 4px; } }
 /* What visitors see stays in sight, in a line of its own. */
-@media(max-width: 1120px) { .shell .edit-status { order: 9; flex: 1 0 100%; margin: 0; } }
+@media(max-width: 1120px) { .shell .edit-status { order: 9; flex: 1 1 60%; margin: 0; } .shell .saves { order: 10; } }
 @media(max-width: 460px) { .shell .editor-mode button { padding: 8px 6px; } }
 
 .focus-toggle { display: none; }

@@ -40,6 +40,6 @@ function ContentSlot() {
 
 export function BuildInspector() {
   // Whoever may not change the design still gets suggestions here.
-  if (!can('design')) return <AiSlot />;
+  if (!can('design')) return <div class="tabpanel"><AiSlot /></div>;
   return <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />;
 }
