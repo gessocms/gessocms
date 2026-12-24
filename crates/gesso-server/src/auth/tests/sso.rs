@@ -1289,3 +1289,93 @@ async fn the_account_and_the_status_say_what_there_is() {
         .get("sso")
         .is_none());
 }
+
+/// The provider takes its time, and an owner saves other rules meanwhile.
+#[tokio::test]
+async fn rules_saved_while_somebody_is_on_the_way_count_for_them() {
+    let bosses = json!([{ "group": "bosses", "role": "owner" }]);
+    let open = |more: Value| {
+        let mut rules = json!({ "create": true, "newcomerRole": "editor" });
+        rules
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        rules
+    };
+    let changes = [
+        (
+            "the group gives nothing",
+            open(json!({ "groups": bosses })),
+            open(json!({})),
+        ),
+        (
+            "the group gives less",
+            open(json!({ "groups": bosses })),
+            open(json!({ "groups": [{ "group": "bosses", "role": "viewer" }] })),
+        ),
+        ("nobody new", open(json!({})), json!({ "create": false })),
+        (
+            "newcomers do less",
+            open(json!({})),
+            open(json!({ "newcomerRole": "viewer" })),
+        ),
+        (
+            "another domain",
+            open(json!({ "domains": ["example.test"] })),
+            open(json!({ "domains": ["other.test"] })),
+        ),
+        (
+            "no second step",
+            open(json!({ "secondStep": true })),
+            open(json!({})),
+        ),
+        (
+            "shorter sessions",
+            open(json!({})),
+            open(json!({ "askAgainHours": 1 })),
+        ),
+    ];
+    for (what, before, after) in changes {
+        let mut s = scene(json!({})).await;
+        let pool = s.env.state.pool.clone();
+        s.connect_owner().await;
+        assert_eq!(s.sign_in(person("boss", MAIL)).await.1, IN);
+        // Without the secret, so that this stays the provider somebody
+        // signed in with.
+        let mut body = s.settings(before);
+        body.as_object_mut().unwrap().remove("clientSecret");
+        let saved = s.owner.put("/api/auth/sso", body.clone()).await;
+        assert_eq!(saved.status, StatusCode::OK, "{what}: {:?}", saved.body);
+
+        let mut who = person("ann", "ann@example.test");
+        who["groups"] = json!(["bosses"]);
+        let mut ann = s.browser();
+        let url = s.leave(&mut ann, json!({})).await;
+        let back = s.idp.authorize(&url, who.clone());
+        s.idp.world().slow = std::time::Duration::from_millis(600);
+        let meanwhile = async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            body["rules"] = after;
+            let saved = s.owner.put("/api/auth/sso", body.clone()).await;
+            assert_eq!(saved.status, StatusCode::OK, "{what}: {:?}", saved.body);
+        };
+        let (reply, ()) = tokio::join!(ann.get(&back), meanwhile);
+        assert_eq!(went_to(&reply), "/editor/?sso=again", "{what}");
+        assert!(!ann.is_in().await, "{what}");
+        assert_eq!(s.role("ann").await, None, "{what}");
+        let provider = gesso_db::sso::get(&pool).await.unwrap().unwrap();
+        assert!(provider.proven_at.is_some(), "{what}");
+
+        // Saving the same once more is no change, and holds nobody up.
+        let known = person("boss", MAIL);
+        let url = s.leave(&mut ann, json!({})).await;
+        let back = s.idp.authorize(&url, known);
+        let meanwhile = async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            let saved = s.owner.put("/api/auth/sso", body.clone()).await;
+            assert_eq!(saved.status, StatusCode::OK, "{what}");
+        };
+        let (reply, ()) = tokio::join!(ann.get(&back), meanwhile);
+        assert_eq!(went_to(&reply), IN, "{what}");
+    }
+}

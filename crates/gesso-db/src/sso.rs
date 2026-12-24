@@ -27,13 +27,13 @@ pub struct Provider {
     pub required: bool,
 }
 
-pub async fn get(pool: &SqlitePool) -> Result<Option<Provider>, DbError> {
+pub async fn get(db: impl sqlx::SqliteExecutor<'_>) -> Result<Option<Provider>, DbError> {
     Ok(sqlx::query_as(
         "SELECT label, issuer, client_id, nonce, ciphertext, metadata, checked_at, rules,
              revision, proven_at, required FROM sso WHERE id = ?",
     )
     .bind(ROW)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?)
 }
 
@@ -47,8 +47,30 @@ pub async fn offer(pool: &SqlitePool) -> Result<Option<(String, bool)>, DbError>
     )
 }
 
+/// What somebody worked with before their turn to write. Not much later it can
+/// be something else: a provider takes as long as it likes to answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Read<'a> {
+    pub revision: i64,
+    pub client_id: &'a str,
+    pub rules: &'a str,
+}
+
+impl Provider {
+    pub fn read(&self) -> Read<'_> {
+        Read {
+            revision: self.revision,
+            client_id: &self.client_id,
+            rules: &self.rules,
+        }
+    }
+}
+
 /// Settings to store. A `secret` of `None` keeps the one there is.
 pub struct Settings<'a> {
+    /// What these replace. [`Self::secret`], [`Self::regrouped`] and
+    /// [`Self::unconfirmed`] were found by comparing with it.
+    pub old: Option<Read<'a>>,
     pub label: &'a str,
     pub issuer: &'a str,
     pub client_id: &'a str,
@@ -94,19 +116,20 @@ pub enum Saved {
     /// Nobody could sign in with another provider or client yet, and most
     /// have no other way in.
     Required,
+    /// Somebody else saved in between.
+    Changed,
 }
 
 pub async fn save(pool: &SqlitePool, s: &Settings<'_>, by: By<'_>) -> Result<Saved, DbError> {
     let mut tx = by.asked.begin(pool).await?;
-    let old: Option<(String, String, bool)> =
-        sqlx::query_as("SELECT issuer, client_id, required FROM sso WHERE id = ?")
-            .bind(ROW)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let old = get(&mut *tx).await?;
+    if old.as_ref().map(Provider::read) != s.old {
+        return Ok(Saved::Changed);
+    }
     let other = old
         .as_ref()
-        .is_none_or(|(issuer, client, _)| issuer != s.issuer || client != s.client_id);
-    if other && old.as_ref().is_some_and(|(_, _, required)| *required) {
+        .is_none_or(|old| old.issuer != s.issuer || old.client_id != s.client_id);
+    if other && old.is_some_and(|old| old.required) {
         return Ok(Saved::Required);
     }
     let (nonce, ciphertext) = s.secret.flatten().unzip();
@@ -883,23 +906,20 @@ pub struct Entered {
 }
 
 /// Turn what the provider said into an account and a session, all at once.
+/// `read` is what [`Person`] was made with. With other rules by now this could
+/// be somebody else, with another role or none, so they have to come again.
 pub async fn enter(
     pool: &SqlitePool,
     purpose: &Purpose,
-    revision: i64,
+    read: Read<'_>,
     p: &Person<'_>,
     session: &Session<'_>,
     ip: &str,
     now: i64,
 ) -> Result<Result<Entered, Refusal>, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let current: Option<i64> =
-        sqlx::query_scalar("SELECT revision FROM sso WHERE id = ? AND issuer = ?")
-            .bind(ROW)
-            .bind(p.issuer)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if current != Some(revision) {
+    let now_is = get(&mut *tx).await?;
+    if !now_is.is_some_and(|now| now.issuer == p.issuer && now.read() == read) {
         return Ok(Err(Refusal::Changed));
     }
     let mut e = Entry {

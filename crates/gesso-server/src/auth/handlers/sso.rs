@@ -524,14 +524,14 @@ async fn come_back(
 
     let who = rules.read(&provider.issuer, &claims);
     let token = session::new_token().map_err(|_| Failed::setup("no random numbers"))?;
-    let mut limits = gesso_db::lifetimes::get(&state.pool).await?;
-    limits.longest = rules.lifetime(limits.longest);
     let t = now();
     sessions::purge_expired(&state.pool, t).await?;
+    let mut limits = gesso_db::lifetimes::get(&state.pool).await?;
+    limits.longest = rules.lifetime(limits.longest);
     let entered = db::enter(
         &state.pool,
         &purpose,
-        revision,
+        provider.read(),
         &db::Person {
             issuer: &provider.issuer,
             subject: &who.subject,
@@ -785,6 +785,7 @@ pub(super) async fn save(
         .as_ref()
         .map(|s| s.as_ref().map(|(nonce, text)| (&nonce[..], &text[..])));
     let settings = db::Settings {
+        old: old.as_ref().map(db::Provider::read),
         label,
         issuer: &meta.issuer,
         client_id,
@@ -802,10 +803,14 @@ pub(super) async fn save(
         ip: &ip.to_string(),
         now: now(),
     };
-    if db::save(&state.pool, &settings, by).await? == Saved::Required {
-        return Err(first_optional());
+    match db::save(&state.pool, &settings, by).await? {
+        Saved::Done => Ok(Json(settings_json(&state).await?).into_response()),
+        Saved::Required => Err(first_optional()),
+        Saved::Changed => Err(ApiError::conflict(
+            "Somebody else saved these settings in the meantime. Reload to see them.",
+        )
+        .into()),
     }
-    Ok(Json(settings_json(&state).await?).into_response())
 }
 
 fn first_optional() -> Reply {

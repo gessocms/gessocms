@@ -10,7 +10,7 @@
 //! a new site and from one that requires the provider, and goes on at random. Run the whole with
 //! `cargo test -p gesso-db --release any_order -- --ignored --nocapture`.
 
-use super::sso::{self, By, ByGroup, Person, Purpose, Session, Settings};
+use super::sso::{self, By, ByGroup, Person, Purpose, Read, Saved, Session, Settings};
 use crate::account::{self, NewKey};
 use crate::connections::Apps;
 use crate::passwords::{self, NewSession};
@@ -193,8 +193,14 @@ async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: ByGro
         device: "",
         expires: LATER,
     };
-    let revision = sso::get(pool).await.unwrap().map_or(0, |p| p.revision);
-    sso::enter(pool, &purpose, revision, &person, &session, "::1", NOW)
+    let provider = sso::get(pool).await.unwrap();
+    let nothing = Read {
+        revision: 0,
+        client_id: "",
+        rules: "",
+    };
+    let read = provider.as_ref().map_or(nothing, |p| p.read());
+    sso::enter(pool, &purpose, read, &person, &session, "::1", NOW)
         .await
         .unwrap()
         .is_ok()
@@ -209,7 +215,9 @@ async fn take(pool: &SqlitePool, step: Step) {
     };
     match step {
         Step::Save(issuer, new_secret) => {
+            let provider = sso::get(pool).await.unwrap();
             let settings = Settings {
+                old: provider.as_ref().map(|p| p.read()),
                 label: "ID",
                 issuer,
                 client_id: "c",
@@ -460,4 +468,33 @@ async fn no_steps_in_any_order_lock_every_owner_out() {
     let seen = explore(&pool, usize::MAX).await;
     println!("{} of them with the provider required", required(&seen));
     assert!(required(&seen) > 100, "too few to mean anything");
+}
+
+/// What the second of two owners changes was worked out from what the first
+/// one replaced: whether groups give other roles, and whose secret it is.
+#[tokio::test]
+async fn settings_saved_meanwhile_are_not_written_over() {
+    let pool = crate::test_pool().await;
+    let save = async |old: Option<Read<'_>>, rules| {
+        let settings = Settings {
+            old,
+            label: "ID",
+            issuer: ISSUER,
+            client_id: "c",
+            secret: None,
+            metadata: "{}",
+            rules,
+            longest: LATER,
+            regrouped: false,
+            unconfirmed: false,
+            current: &hash("ann"),
+        };
+        sso::save(&pool, &settings, by("x")).await.unwrap()
+    };
+    assert_eq!(save(None, "\"one\"").await, Saved::Done);
+    assert_eq!(save(None, "\"two\"").await, Saved::Changed);
+    let one = sso::get(&pool).await.unwrap().unwrap();
+    assert_eq!(save(Some(one.read()), "\"two\"").await, Saved::Done);
+    assert_eq!(save(Some(one.read()), "\"three\"").await, Saved::Changed);
+    assert_eq!(sso::get(&pool).await.unwrap().unwrap().rules, "\"two\"");
 }
