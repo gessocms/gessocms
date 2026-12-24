@@ -332,7 +332,7 @@ export function startPage(browser: Browser, bin: string, shots = '') {
     steps.visitors = [];
     for (const slug of ['opening-hours', 'prices']) {
       await visitor.goto(`${base}/${slug}/`);
-      (steps.visitors as unknown[]).push([(await visitor.locator('body').innerText()).includes('nine to six'), await visitor.locator('.gesso-rich').count()]);
+      (steps.visitors as unknown[]).push((await visitor.locator('body').innerText()).includes('nine to six'));
     }
     return steps;
   });

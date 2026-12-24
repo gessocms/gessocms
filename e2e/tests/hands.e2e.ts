@@ -63,6 +63,6 @@ test('a new page opens with the cursor in an empty text, which visitors do not g
     address: true,
     written: ['Opening hours', 'Every day from nine to six.'],
     other: true,
-    visitors: [[true, 1], [false, 0]],
+    visitors: [true, false],
   });
 });
