@@ -261,6 +261,43 @@ impl Design {
         }
         out
     }
+
+    /// Take over from `from` what `keep` names, and the names that these
+    /// styles refer to.
+    pub fn take(&mut self, from: &Self, keep: &[Used]) {
+        let mut variables: Vec<String> = Vec::new();
+        for used in keep {
+            match used {
+                Used::Variable(variable, _) => variables.push(variable.clone()),
+                Used::Look(family, id, _) => {
+                    let looks = match family {
+                        Looks::Text => &mut self.text,
+                        Looks::Button => &mut self.buttons,
+                    };
+                    let Some(look) = from.looks(*family).iter().find(|l| l.id == *id) else {
+                        continue;
+                    };
+                    let refers = look.style.values().flat_map(|css| self::variables(css));
+                    variables.extend(refers.map(str::to_owned));
+                    looks.push(look.clone());
+                }
+            }
+        }
+        for group in Group::ALL {
+            for name in from.names(group) {
+                let variable = group.variable(&name.id);
+                if variables.contains(&variable) && !self.names_variable(&variable) {
+                    match group {
+                        Group::Color => &mut self.colors,
+                        Group::Type => &mut self.sizes,
+                        Group::Space => &mut self.space,
+                        Group::Radius => &mut self.radius,
+                    }
+                    .push(name.clone());
+                }
+            }
+        }
+    }
 }
 
 /// A name as a page refers to it, and what people call it.
@@ -379,6 +416,30 @@ mod tests {
                 Used::Variable("--site-text-note".into(), "Notes".into())
             ]
         );
+    }
+
+    #[test]
+    fn what_is_taken_over_brings_the_names_it_refers_to() {
+        let now = design(json!({
+            "space": [{"id": "wide", "name": "Wide", "value": "96px"},
+                      {"id": "far", "name": "Far", "value": "128px"}],
+            "colors": [{"id": "sand", "name": "Sand", "value": "#ffeecc", "dark": "#332211"}],
+            "buttons": [{"id": "soft", "name": "Soft",
+                         "style": {"padding": "var(--site-space-wide)", "color": "var(--site-c-sand)"}}],
+        }));
+        let mut was = design(json!({"space": [{"id": "s", "name": "Tight", "value": "4px"}]}));
+        let gone = now.dropped(&was);
+        assert_eq!(gone.len(), 4);
+        let looks: Vec<Used> = gone
+            .into_iter()
+            .filter(|used| matches!(used, Used::Look(..)))
+            .collect();
+        was.take(&now, &looks);
+        assert_eq!(was.buttons, now.buttons);
+        assert_eq!(was.colors, now.colors, "with the value of a later version");
+        let space: Vec<&str> = was.space.iter().map(|n| &*n.id).collect();
+        assert_eq!(space, ["s", "wide"]);
+        assert_eq!(was.check(&now), Ok(()));
     }
 
     #[test]

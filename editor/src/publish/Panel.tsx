@@ -214,7 +214,12 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 }
 
 /** What will happen, in one sentence. */
-export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing }: Pick<Checks, 'path' | 'url' | 'standing'>, when = ''): string {
+export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing, shownOn }: Pick<Checks, 'path' | 'url' | 'standing' | 'shownOn'>, when = ''): string {
+  if (shownOn) {
+    return shownOn.everywhere ? t('publish.effect.everywhere')
+      : shownOn.pages ? t('publish.effect.pages', { count: shownOn.pages })
+      : t('publish.effect.nowhere');
+  }
   if (lays) return t('publish.effect.design', { many: lays });
   const address = (url ?? path)?.replace(/^https?:\/\//, '');
   if (!address) return standing.public ? t('publish.effect.noAddressChange') : t('publish.effect.noAddress');

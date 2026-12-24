@@ -16,6 +16,8 @@ const look = (more: Partial<Data> = {}): Data => ({ revision: 3, look: 1, links:
 it('names the parts of a look that differ', () => {
   expect(partsThatDiffer(look(), look({ revision: 9 }))).toEqual([]);
   expect(partsThatDiffer(look(), look({ links: [], footer: { show: true, text: 'Hi', menu: false } }))).toEqual(['Menu', 'Footer']);
+  const around = { header: [], footer: ['p'] }, design = { space: [{ id: 'wide', name: 'Wide', value: '96px' }] };
+  expect(partsThatDiffer(look(), look({ around, design }))).toEqual(['Names and styles', 'Shared parts at the top and bottom']);
 });
 
 it('goes through earlier looks with the keyboard and brings one back', async () => {

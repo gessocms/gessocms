@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { withParts, type SharedPart } from '../parts/parts';
 import type { Node } from '../state/types';
 import { CAME, dyeText, dyeTree, END, WENT } from './dye';
 
@@ -53,4 +54,13 @@ it('points out what changed in another way than its words, and nothing where not
   expect(dyeTree(page(text('a', 'A')), page(text('a', 'A', { color: 'red' }))).marks).toEqual(['a']);
   expect(dyeTree(page(text('a', 'A')), page(text('a', 'B', { color: 'red' }))).marks).toEqual(['a']);
   expect(dyeTree(page(text('a', 'A')), page(text('a', 'B'))).marks).toEqual([]);
+});
+
+it('marks what a page says itself in a shared part, and only that', () => {
+  const part = { blocks: [text('t', 'Call us'), node('b', 'button', { label: 'Call', href: '/call' })] } as unknown as SharedPart;
+  const use = (own: object) => withParts(page(node('one', 'part', { part: 'call', own })), { call: part });
+  expect(dyeTree(use({ t: { text: 'Call' } }), use({ t: { text: 'Call' } }))).toMatchObject({ marks: [], changed: false });
+  const { root, marks } = dyeTree(use({}), use({ t: { text: 'Call Ana' }, b: { href: '/ana' } }));
+  expect(words(root)).toEqual(['Call {us}[Ana]']);
+  expect(marks).toEqual(['one.b']);
 });

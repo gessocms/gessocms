@@ -1,17 +1,19 @@
 //! What the menu, header, footer and theme were before, and the way back.
 //! Every save goes online at once, so every save is a published version.
 
-use super::{commit, load_site, stale, Appearance};
+use super::{load_in, load_site, stale, write_in, Appearance};
 use crate::auth::AuthUser;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::content::live::Actor;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
+use crate::publish::owe;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::VersionKind;
 use gesso_core::roles::Permission;
-use gesso_db::{appearances, DbError};
+use gesso_db::{appearances, approvals, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -90,14 +92,24 @@ async fn restore(
 ) -> Res<Json<Appearance>> {
     user.require(Permission::ManageAppearance)?;
     let was = stored(&s, &at).await?;
-    let now = load_site(&s, &at.site_id).await?;
+    load_site(&s, &at.site_id).await?;
+    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let now = load_in(&mut tx, &at.site_id).await?;
     if now.revision != seen.revision {
         return Err(stale());
     }
-    let mut next = now.back_to(was);
+    let mut next = now.back_to(&mut tx, &at.site_id, was).await?;
     next.head_html = now.head_html;
     next.analytics = now.analytics;
-    let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &at.site_id, next).await?;
+    if approvals::required(&mut tx, &at.site_id).await? {
+        let admitted = bypass.admit(&mut tx, &user, &at.site_id, "appearance.update");
+        admitted.await.map_err(Fail::from)?;
+    }
+    let ip = ip.to_string();
+    let doc = write_in(&mut tx, Actor::of(&user, &ip), &at.site_id, next).await?;
+    let owed = owe(&s);
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&s);
     owed.pay().await;
     Ok(Json(doc))
 }

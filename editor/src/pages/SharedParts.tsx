@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { createPart, loadParts, loadUses, type SharedPart } from '../parts/parts';
+import { besideIt, stateLine, tone } from '../publish/standing';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog, Input, Select } from '../ui/controls';
@@ -60,7 +61,8 @@ export function SharedParts({ siteId, writer, draft, change }: {
             <li key={part.id}>
               <div>
                 <strong>{part.name}</strong>
-                <small>{part.publishedAt === null ? t('pages.SharedParts.not_published_yet_visitors_do') : part.hasUnpublishedEdits ? t('pages.SharedParts.published_with_changes_that_are') : t('pages.SharedParts.published')}</small>
+                <span class={'state ' + tone(part.standing)}>{stateLine(part.standing)}</span>
+                {besideIt(part.standing).map((label) => <span class="state beside" key={label}>{label}</span>)}
                 <Uses siteId={siteId} part={part} />
               </div>
               <Select aria-label={t('pages.SharedParts.where_stands', { name: part.name })} value={placeOf(draft.around, part.id)}
@@ -73,7 +75,7 @@ export function SharedParts({ siteId, writer, draft, change }: {
           ))}
         </ul>
       )}
-      {parts && writer && <Button onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}
+      {parts && writer && can('design') && <Button onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}
       {adding && <NewPart siteId={siteId} close={() => add(false)} />}
       {removing && <Delete part={removing} close={(gone) => (remove(undefined), gone && reload())} />}
     </section>

@@ -25,6 +25,8 @@ export type Theme = { font: string; ink: string; paper: string; accent?: string;
 export type Data = {
   revision: number;
   around?: Around;
+  /** Names and styles of the site. Absent when it has none of its own. */
+  design?: object;
   links: Link[];
   theme: Theme | null;
   /** Absent on a site from before Gesso drew a header from the theme. */

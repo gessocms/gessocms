@@ -242,6 +242,7 @@ pub async fn put_back_in(
             // Through the page's own type, so that the text is written the same
             // way as that of a draft.
             let tree: gesso_core::content::Node = serde_json::from_value(take("tree"))?;
+            parts::check_live(conn, site, &tree, &seo).await?;
             let tree = serde_json::to_string(&tree)?;
             let was = items::live_path_in(conn, target).await?;
             sqlx::query(

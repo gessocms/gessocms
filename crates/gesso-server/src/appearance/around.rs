@@ -25,6 +25,19 @@ pub(crate) struct Around {
 }
 
 impl Around {
+    /// Leave out the parts that are not there any more.
+    pub(super) async fn keep_existing(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+    ) -> Result<(), DbError> {
+        let there = gesso_db::parts::list_in(conn, site).await?;
+        for place in [&mut self.header, &mut self.footer] {
+            place.retain(|id| there.iter().any(|part| part.id == *id));
+        }
+        Ok(())
+    }
+
     fn all(&self) -> impl Iterator<Item = &String> {
         self.header.iter().chain(&self.footer)
     }

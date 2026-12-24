@@ -450,15 +450,25 @@ impl Appearance {
         self.links = links;
     }
 
-    /// The document `was` again, as a change of this one.
-    pub(crate) fn back_to(&self, mut was: Self) -> Self {
+    /// The document `was` again, as a change of this one. What the pages need
+    /// of this one stays, and shared parts that are gone stay away.
+    pub(crate) async fn back_to(
+        &self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        mut was: Self,
+    ) -> Result<Self, DbError> {
         // Its components are shared parts by now.
         if self.around.is_some() && was.around.is_none() {
             was.components.clear();
             was.around.clone_from(&self.around);
         }
+        if let Some(around) = &mut was.around {
+            around.keep_existing(conn, site).await?;
+        }
+        design::keep_used(conn, site, &self.design, &mut was.design).await?;
         was.revision = self.revision;
-        was
+        Ok(was)
     }
 
     /// Take links out of the menu that `was` did not have. True if there were

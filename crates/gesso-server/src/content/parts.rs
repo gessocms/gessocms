@@ -17,7 +17,9 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{self, apply_to_page, Op};
 use gesso_core::content::{new_id, part_slug, validate_id, Node, Page, Target, MAX_NAME_LEN};
 use gesso_core::parts;
+use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
+use gesso_db::standing::{Pending, Standing};
 use gesso_db::{audit, targets, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -49,6 +51,7 @@ struct Part {
     updated_at: i64,
     published_at: Option<i64>,
     has_unpublished_edits: bool,
+    standing: Standing,
     /// Its draft as the canvas draws it, for the parts that were asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     blocks: Option<Vec<EditorNode>>,
@@ -88,7 +91,8 @@ async fn list(
             revision: part.revision,
             updated_at: part.updated_at,
             published_at: part.published_at,
-            has_unpublished_edits: part.changed,
+            has_unpublished_edits: part.standing.pending != Pending::None,
+            standing: part.standing,
         });
     }
     Ok(Json(json!({ "parts": out })))
@@ -145,6 +149,7 @@ async fn create(
     Path(site): Path<String>,
     Wire(body): Wire<Create>,
 ) -> Res<(StatusCode, Json<EditorPage>)> {
+    user.require(Permission::Design)?;
     require_site(&state.pool, &site).await?;
     let (tree, seo) = body.stored()?;
     let id = new_id();

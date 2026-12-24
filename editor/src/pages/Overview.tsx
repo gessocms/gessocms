@@ -9,7 +9,7 @@ import { newItemId } from '../collections/ids';
 import { follow } from '../ui/route';
 import { shortDay } from '../ui/time';
 import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
-import { activityLine } from './activity';
+import { activityLine, editorHref as href } from './activity';
 import './overview.css';
 import { t } from '../words';
 
@@ -22,7 +22,6 @@ type Change = { id: number; actor: string | null; kind: string; page: string; ti
 type Counts = { total: number; live: number; draft: number; changed: number; scheduled: number };
 type Summary = Counts & { items: Counts };
 const STATUS = ['live', 'changed', 'scheduled', 'draft'] as const;
-const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 /** Nobody counts back more than a month, so that gets its date. */
 export function ago(at: number, now = Date.now()) {
@@ -165,7 +164,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
             <button aria-pressed={!recent} onClick={() => showRecent(false)}>{t('pages.Overview.drafts')}</button>
           </nav>
           {recent ? data.events.map(ev => {
-            const { who, what } = activityLine(ev.action, ev.actor);
+            const { who, what } = activityLine(ev.action, ev.actor, ev.kind);
             // A page in the trash or gone has nothing to open.
             return <a key={ev.id} class="overview-event" href={ev.open ? href(ev.page, ev.kind) : undefined}>
               <span class="overview-avatar">{(ev.actor || 'G')[0]}</span>

@@ -34,6 +34,8 @@ export interface Subject {
   name: string;
   /** What it lays out, when it is a design and no page of its own. */
   lays?: string;
+  /** It is a shared part: it changes the pages that show it. */
+  part?: boolean;
   siteId?: string;
   /** Its publication date, while that is still to come: publishing puts it online then. */
   due?: string;

@@ -32,10 +32,14 @@ const OWN: Record<string, string> = {
   'page.schedule.failed': t('pages.activity.could_not_publish_on_schedule'),
 };
 
-export function activityLine(action: string, actor: string | null): { who: string; what: string } {
+/** Where the editor opens it. A shared part is edited like a page. */
+export const editorHref = (id: string, kind = 'page'): string => `?${kind === 'part' ? 'page' : kind}=` + encodeURIComponent(id);
+
+export function activityLine(action: string, actor: string | null, kind = 'page'): { who: string; what: string } {
   // Most things are said of an item as of a page.
-  const shared = action.replace(/^item\./, 'page.');
+  const shared = action.replace(/^(item|part)\./, 'page.');
+  const of = (what: string) => (kind === 'part' ? t('pages.activity.the_shared_part', { what }) : what);
   const own = OWN[shared];
-  if (own) return { who: t('pages.activity.gesso'), what: own };
-  return { who: actor || t('pages.activity.former_member'), what: LABELS[action] ?? LABELS[shared] ?? 'updated' };
+  if (own) return { who: t('pages.activity.gesso'), what: of(own) };
+  return { who: actor || t('pages.activity.former_member'), what: of(LABELS[action] ?? LABELS[shared] ?? 'updated') };
 }

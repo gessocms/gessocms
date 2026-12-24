@@ -90,7 +90,7 @@ pub(crate) async fn move_to_trash(
     .await?;
     let event = event(conn, &about, ItemAction::Trashed).await?;
     crate::webhooks::queue_in(conn, &event).await?;
-    let why = format!("The {} was moved to the trash.", target.kind.as_str());
+    let why = format!("The {} was moved to the trash.", about.noun());
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
         .await
 }

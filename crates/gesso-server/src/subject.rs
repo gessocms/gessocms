@@ -7,7 +7,7 @@
 use crate::http::{ApiError, AppState};
 use axum::extract::{FromRequestParts, MatchedPath, RawPathParams};
 use axum::http::request::Parts;
-use gesso_core::content::{validate_id, Target, TargetKind};
+use gesso_core::content::{is_part_slug, validate_id, Target, TargetKind};
 use gesso_db::targets::{info_in, Doc, Info};
 use gesso_db::DbError;
 use serde::Serialize;
@@ -93,6 +93,18 @@ impl Facts {
         Ok((doc, facts))
     }
 
+    pub(crate) fn is_part(&self) -> bool {
+        is_part_slug(&self.slug)
+    }
+
+    /// What people call it.
+    pub(crate) fn noun(&self) -> &'static str {
+        match self.is_part() {
+            true => "shared part",
+            false => self.target.kind.as_str(),
+        }
+    }
+
     /// Start of the data of a webhook event.
     pub(crate) fn data(&self) -> Value {
         let (id, target) = (&self.target.id, self.target.kind);
@@ -100,6 +112,10 @@ impl Facts {
             "type": target.as_str(), "siteId": self.site,
             "slug": self.slug, "title": self.title,
         });
+        if self.is_part() {
+            data["type"] = json!("part");
+            data["slug"] = Value::Null;
+        }
         match target {
             TargetKind::Page => data["pageId"] = json!(id),
             TargetKind::Item => {

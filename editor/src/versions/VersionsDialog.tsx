@@ -2,8 +2,10 @@ import { useMemo } from 'preact/hooks';
 import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import type { GessoHost } from '../state';
+import { placeParts } from '../parts/parts';
 import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
+import { useLoaded } from '../ui/loaded';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
 import { dyeTree } from './dye';
 import { History, type VersionRow } from './History';
@@ -30,13 +32,17 @@ export async function restoreInto(h: GessoHost, siteId: string, pageId: string, 
 }
 
 /** The page as it was, with what became of its words. */
-function Shown({ pageId, before, after }: { pageId: string; before?: Node; after: Node }) {
-  const dyed = useMemo(() => before && dyeTree(before, after), [before, after]);
+function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: string; before?: Node; after: Node }) {
+  // The words that a page says itself in a shared part stand in the blocks of the part.
+  const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
+  const dyed = useMemo(() => placed?.[1] && dyeTree(placed[1], placed[0]!), [placed]);
+  if (error) return <p role="alert">{t('versions.history.versionFailed')}</p>;
+  if (!placed) return <p role="status">{t('versions.history.loading')}</p>;
   return (
     <>
       {dyed && !dyed.changed && <p class="muted">{t('versions.history.nothing')}</p>}
       {dyed && dyed.marks.length > 0 && <p class="muted">{t('versions.history.notWords')}</p>}
-      <PagePreview pageId={pageId} root={dyed?.root ?? after} marks={dyed?.marks ?? []} title={t('versions.history.title')} />
+      <PagePreview pageId={pageId} root={dyed?.root ?? placed[0]!} marks={dyed?.marks ?? []} title={t('versions.history.title')} />
     </>
   );
 }
@@ -56,7 +62,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
         if (!h.isNode(root)) throw new Error(t('versions.history.versionFailed'));
         return root;
       })}
-      view={(before, after) => <Shown pageId={page.id} before={before} after={after} />}
+      view={(before, after) => <Shown siteId={siteId} pageId={page.id} before={before} after={after} />}
       now={page.root}
       restore={writer ? {
         label: t('versions.history.restore'),

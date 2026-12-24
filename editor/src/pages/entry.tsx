@@ -17,7 +17,7 @@ import type { Done, Mending, Subject, With } from '../publish/subject';
 import { tell } from '../publish/went';
 import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
-import type { Node } from '../state/types';
+import type { Node, Page } from '../state/types';
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
@@ -53,7 +53,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const approver = can('approve');
   const standing = page?.standing ?? NEW;
   // It has no address: no page of its own to find, link to or make the front.
-  const template = page?.kind === 'item_template';
+  const placeless = page?.kind === 'item_template' || page?.kind === 'part';
   const open = waits(standing);
   const [live, setLive] = useState<typeof import('./Live')>();
   useEffect(() => {
@@ -216,7 +216,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     setNote('publish');
     tell(undefined);
     try {
-      const checks = await begin(pageSubject(page.id, page.name, template, page.siteId), (known) => void look(undefined, known));
+      const checks = await begin(pageSubject(page), (known) => void look(undefined, known));
       setNote('');
       if (checks !== null) await look(undefined, checks);
     } catch (e) {
@@ -231,7 +231,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     try {
       const done = await withApproval('publish', change, (extra) => publishCurrent('unpublish', {}, extra));
       setNote('');
-      if (done) tell({ what: 'offline', subject: pageSubject(page.id, page.name, template, page.siteId), done: done.value });
+      if (done) tell({ what: 'offline', subject: pageSubject(page), done: done.value });
     } catch (e) {
       setNote(message(e));
     }
@@ -294,7 +294,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         </span>}
       </>}
       {dashboard && <button type="button" class="text-btn" aria-label={t('pages.entry.new_page')} disabled={!writer} onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
-      {!dashboard && page && !template && (
+      {!dashboard && page && !placeless && (
         <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{t('publish.google')}</button>
       )}
       {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
@@ -310,8 +310,8 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View
-          key={page.id} subject={pageSubject(page.id, page.name, template, page.siteId)} known={panel.known} start={panel.start}
-          mend={mending(page.root, () => setSection('Canvas'), template ? undefined : () => void openGoogle())}
+          key={page.id} subject={pageSubject(page)} known={panel.known} start={panel.start}
+          mend={mending(page.root, () => setSection('Canvas'), placeless ? undefined : () => void openGoogle())}
           backToLive={async () => { await backToLive(); show(undefined); }}
           close={() => show(undefined)}
         />
@@ -363,14 +363,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
             {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{t('publish.others.own')}</button>}
             {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{t('publish.bar.back')}</button>}
-            {page && !template && <button class="seo-menu" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
-            {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? t('pages.entry.rename') : t('pages.entry.rename_or_change_address')}</button>}
+            {page && !placeless && <button class="seo-menu" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
+            {page && writer && <button type="button" onClick={() => void readdress(false)}>{placeless ? t('pages.entry.rename') : t('pages.entry.rename_or_change_address')}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>{t('pages.entry.make_home_page')}</button>}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
             <MediaButton />
             <VersionsButton />
           </>}
-          {standing.public && live && !template && <live.ViewLive key={page!.id + standing.pending} id={page!.id} />}
+          {standing.public && live && !placeless && <live.ViewLive key={page!.id + standing.pending} id={page!.id} />}
           {standing.public && (
             <button
               type="button"
@@ -423,11 +423,13 @@ export function publishCurrent(action: PublishAction, { also, menu }: With, head
 }
 
 /** The open page, for everything that publishes. */
-function pageSubject(id: string, name: string, template: boolean, siteId?: string): Subject {
+function pageSubject({ id, name, kind, siteId }: Page): Subject {
   const h = host();
+  const template = kind === 'item_template';
+  const part = kind === 'part';
   return {
-    kind: 'page', id, name, siteId,
-    one: template ? t('publish.things.design') : t('publish.things.page'),
+    kind: 'page', id, name, siteId, part,
+    one: part ? t('publish.things.part') : template ? t('publish.things.design') : t('publish.things.page'),
     lays: template ? t('publish.things.posts') : undefined,
     async flush() {
       await h.flushPersist();

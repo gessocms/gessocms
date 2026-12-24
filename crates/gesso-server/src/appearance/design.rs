@@ -18,7 +18,8 @@ use axum::{
 use gesso_core::blocks::Looks;
 use gesso_core::design::{Design, Group, Look, Used};
 use gesso_core::roles::Permission;
-use gesso_db::{approvals, usage, DbError};
+use gesso_db::usage::{self, Usage};
+use gesso_db::{approvals, DbError};
 use gesso_render::{theme_colors, weak_contrast, SiteTheme, WeakContrast};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
@@ -172,13 +173,36 @@ async fn save(
     Ok(Json(offer(doc)))
 }
 
+async fn uses(conn: &mut SqliteConnection, site: &str, of: &Used) -> Result<Usage, DbError> {
+    let target = match of {
+        Used::Variable(variable, _) => usage::Target::Variable { site, variable },
+        Used::Look(_, look, _) => usage::Target::Look { site, look },
+    };
+    usage::find(conn, target).await
+}
+
+/// The names of `now` that `was` does not have and that something refers to go
+/// back with it: a page that got one since would lose its look.
+pub(super) async fn keep_used(
+    conn: &mut SqliteConnection,
+    site: &str,
+    now: &Design,
+    was: &mut Design,
+) -> Result<(), DbError> {
+    let mut used = Vec::new();
+    for gone in now.dropped(was) {
+        if !uses(conn, site, &gone).await?.is_empty() {
+            used.push(gone);
+        }
+    }
+    was.take(now, &used);
+    Ok(())
+}
+
 /// Refuse to take away what a page still refers to: it would lose its look.
 async fn check_unused(conn: &mut SqliteConnection, site: &str, gone: &Used) -> Res<()> {
-    let (target, name) = match gone {
-        Used::Variable(variable, name) => (usage::Target::Variable { site, variable }, name),
-        Used::Look(_, look, name) => (usage::Target::Look { site, look }, name),
-    };
-    let used = usage::find(conn, target).await?;
+    let (Used::Variable(_, name) | Used::Look(_, _, name)) = gone;
+    let used = uses(conn, site, gone).await?;
     if used.is_empty() {
         return Ok(());
     }

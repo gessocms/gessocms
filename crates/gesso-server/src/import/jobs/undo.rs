@@ -196,7 +196,8 @@ impl Undo<'_> {
             ip: None,
         };
         if e.revision == Some(now.revision().into()) {
-            store_look(tx, actor, site, now.back_to(was)).await?;
+            let was = now.back_to(tx, site, was).await?;
+            store_look(tx, actor, site, was).await?;
             return Ok(None);
         }
         let mut gone = HashSet::new();

@@ -3,6 +3,7 @@ import type { Node } from '../state/types';
 import { boundTree, loadBound } from './bound';
 import { openFrame } from './document';
 import { loadSite, onlyPart } from './site';
+import { partIds, placeParts } from '../parts/parts';
 
 type Props = {
   pageId: string;
@@ -25,13 +26,16 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks }: P
     const frame = ref.current!;
     const abort = new AbortController();
     const site = loadSite(pageId, abort.signal);
+    const drawn = partIds(root).length
+      ? site.then((around) => placeParts(String(around?.siteId), [root], abort.signal)).then(([tree]) => tree, () => root)
+      : root;
     const bound = boundTree(root) && loadBound(pageId, root, item ? { item } : {}, abort.signal);
     const onMessage = async (e: MessageEvent) => {
       if (e.source !== frame.contentWindow || e.data?.type !== 'gesso:ready') return;
-      const [around, values] = await Promise.all([site, bound]);
+      const [around, values, tree] = await Promise.all([site, bound, drawn]);
       if (abort.signal.aborted) return;
       frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : around }, '*');
-      frame.contentWindow?.postMessage({ type: 'gesso:tree', tree: root, bound: values, preview: true, marks, dyed: !!marks }, '*');
+      frame.contentWindow?.postMessage({ type: 'gesso:tree', tree, bound: values, preview: true, marks, dyed: !!marks }, '*');
     };
     addEventListener('message', onMessage);
     openFrame(frame);

@@ -3,6 +3,7 @@
 //! [`gesso_core::parts`] for how a page refers to one.
 
 use crate::published::{PublishedPage, PublishedRow};
+use crate::standing::{page_changed, standing_columns, standing_joins, Standing};
 use crate::usage::{self, Usage};
 use crate::{pages, DbError};
 use gesso_core::changes::merge_extras_into_tree;
@@ -34,19 +35,21 @@ pub struct Summary {
     pub revision: i64,
     pub updated_at: i64,
     pub published_at: Option<i64>,
-    /// The draft says something else than the live version.
-    pub changed: bool,
+    /// Like that of a page.
+    #[sqlx(flatten)]
+    pub standing: Standing,
 }
 
 /// Every part of a site that is not in the trash, by name.
 pub async fn list_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<Summary>, DbError> {
-    Ok(sqlx::query_as(
-        "SELECT id, title, revision, updated_at, published_at,
-                published_at IS NOT NULL AND (title, tree_json, seo_json)
-                    IS NOT (published_title, published_tree_json, published_seo_json) AS changed
-         FROM pages WHERE site_id = ? AND page_kind = 'part' AND deleted_at IS NULL
-         ORDER BY title COLLATE NOCASE, id",
-    )
+    Ok(sqlx::query_as(concat!(
+        "SELECT p.id, p.title, p.revision, p.updated_at, p.published_at, ",
+        standing_columns!("p", page_changed!()),
+        " FROM pages p",
+        standing_joins!("p"),
+        "WHERE p.site_id = ? AND p.page_kind = 'part' AND p.deleted_at IS NULL
+         ORDER BY p.title COLLATE NOCASE, p.id",
+    ))
     .bind(site_id)
     .fetch_all(conn)
     .await?)
@@ -122,16 +125,65 @@ pub(crate) async fn check_in(
         ));
     }
     for id in added {
-        let there: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ? AND site_id = ? AND page_kind = 'part'
-                            AND deleted_at IS NULL)",
-        )
-        .bind(&id)
-        .bind(&page.site_id)
-        .fetch_one(&mut *conn)
-        .await?;
-        if !there {
-            return Err(refused("This shared part does not exist any more.".into()));
+        match look_up(conn, &page.site_id, &id).await? {
+            Some(part) if !part.trashed => {}
+            gone => return Err(refused(missing(gone.as_ref()))),
+        }
+    }
+    Ok(())
+}
+
+/// A part that a page refers to.
+#[derive(sqlx::FromRow)]
+struct Found {
+    title: String,
+    trashed: bool,
+    live: bool,
+}
+
+async fn look_up(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<Option<Found>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT title, deleted_at IS NOT NULL AS trashed, published_at IS NOT NULL AS live
+         FROM pages WHERE id = ? AND site_id = ? AND page_kind = 'part'",
+    )
+    .bind(id)
+    .bind(site)
+    .fetch_optional(conn)
+    .await?)
+}
+
+fn missing(part: Option<&Found>) -> String {
+    match part {
+        Some(part) => format!(
+            "The shared part “{}” is in the trash. Bring it back first.",
+            part.title
+        ),
+        None => "This shared part does not exist any more.".into(),
+    }
+}
+
+/// Whether visitors would find every part of a version that is about to go
+/// online again. They could not say what is missing.
+pub(crate) async fn check_live(
+    conn: &mut SqliteConnection,
+    site: &str,
+    tree: &Node,
+    seo: &Map<String, Value>,
+) -> Result<(), DbError> {
+    for id in parts::used(tree, seo) {
+        match look_up(conn, site, &id).await? {
+            Some(part) if part.live && !part.trashed => {}
+            Some(part) if !part.trashed => {
+                return Err(refused(format!(
+                    "The old version shows the shared part “{}”, which is not online. Publish it first.",
+                    part.title
+                )));
+            }
+            gone => return Err(refused(missing(gone.as_ref()))),
         }
     }
     Ok(())

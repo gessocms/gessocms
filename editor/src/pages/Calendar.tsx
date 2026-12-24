@@ -3,9 +3,10 @@ import { toLocal, toUtc } from '../collections/zones';
 import { siteZone, zonePlace } from '../publish/siteZone';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import type { Standing } from '../state/types';
+import { editorHref } from './activity';
 import { t } from '../words';
 
-type Entry = { kind: 'page' | 'item'; id: string; title: string; standing: Standing };
+type Entry = { kind: string; id: string; title: string; standing: Standing };
 /** What became of a day that was planned. */
 const STATUS = { pending: '', published: t('pages.calendar.status.published'), stale: t('pages.calendar.status.stale'), failed: t('pages.calendar.status.failed') };
 type Schedule = Entry & { at: number; status: keyof typeof STATUS };
@@ -18,7 +19,7 @@ const dayLabel = text({ dateStyle: 'full' });
 const timeLabel = text({ timeStyle: 'short' });
 const weekdayLabel = text({ weekday: 'short' });
 const weekdays = Array.from({ length: 7 }, (_, index) => weekdayLabel.format(Date.UTC(2024, 0, 7 + index)));
-const href = ({ kind, id }: Entry) => `?${kind}=` + encodeURIComponent(id);
+const href = ({ kind, id }: Entry) => editorHref(id, kind);
 const DAY = 86_400_000;
 const nameOf = (day: number) => new Date(day).toISOString().slice(0, 10);
 
@@ -98,7 +99,7 @@ export function Calendar({ siteId }: { siteId: string }) {
           {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ?
             <p role="alert">{t('pages.calendar.failed')} <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{t('pages.calendar.again')}</button></p> :
             entries.length ? <ul>{entries.map(item => <li key={item.id + item.at}>
-              <a href={href(item)}>{item.title}</a>
+              <a href={href(item)}>{item.title}</a>{item.kind === 'part' && <small> {t('publish.things.part')}</small>}
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
                 {STATUS[item.status] && ` · ${STATUS[item.status]}`}
                 {' '}<span class={'state ' + tone(item.standing)}>{stateLine(item.standing)}</span>
@@ -111,7 +112,7 @@ export function Calendar({ siteId }: { siteId: string }) {
         <h2>{t('pages.calendar.waiting')}</h2>
         {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ? <p>{t('pages.calendar.noQueue')}</p> :
           current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
-            <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{stateLine(entry.standing)}</small></li>
+            <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{entry.kind === 'part' && t('publish.things.part') + ', '}{stateLine(entry.standing)}</small></li>
           )}</ul> : <p>{t('pages.calendar.noneWaiting')}</p>}
       </section>
     </div>

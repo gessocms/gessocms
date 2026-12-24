@@ -24,7 +24,7 @@ export interface Finding {
 export interface NamedDraft {
   id: string;
   title: string;
-  kind: 'item' | 'template' | 'page';
+  kind: 'item' | 'template' | 'page' | 'part';
   /** Where visitors would find it. */
   path?: string;
   /** Name of the collection of an item. */
@@ -70,6 +70,8 @@ export interface Checks {
   review: boolean;
   /** Whether the menu leads there. `null`: it cannot be put there with this. */
   menu: boolean | null;
+  /** Where visitors see this shared part. `null` for everything else. */
+  shownOn?: { pages: number; everywhere: boolean } | null;
   /** Public, nothing new to look at, and only what this person wrote or kept. */
   atOnce: boolean;
 }
@@ -108,7 +110,7 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 }
 
 /** Said by the list of drafts, in better words. */
-export const LISTED = ['reference_draft', 'template_draft', 'link_draft', 'list_drafts'];
+export const LISTED = ['reference_draft', 'template_draft', 'link_draft', 'list_drafts', 'part_draft'];
 
 /** Whether the button publishes without a question. */
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);

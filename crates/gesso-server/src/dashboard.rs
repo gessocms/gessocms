@@ -170,7 +170,7 @@ async fn analytics(
     let rows:Vec<(i64,i64,i64,i64)>=sqlx::query_as(
         "SELECT a.at / 86400000, count(*) FILTER (WHERE a.event='page.create'),
         coalesce(sum(a.edits) FILTER (WHERE a.event='change_keep'), 0), count(*) FILTER (WHERE a.event='page.publish')
-        FROM audit_log a JOIN pages p ON a.subject=p.id
+        FROM audit_log a JOIN pages p ON a.subject=p.id AND p.page_kind <> 'part'
         WHERE p.site_id=? AND a.at>=? AND a.at<? AND a.event IN ('page.create','change_keep','page.publish')
         GROUP BY 1 ORDER BY 1 DESC")
         .bind(&site).bind(first*day).bind((today+1)*day).fetch_all(&state.pool).await.map_err(gesso_db::DbError::from)?;

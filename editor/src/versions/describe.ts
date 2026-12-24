@@ -38,7 +38,7 @@ const PROPS: Record<string, string> = {
   gap: t('versions.describe.gap'),
   format: t('versions.describe.written_as'),
   look: t('versions.describe.style_of_the_site'),
-  part: 'Shared part',
+  part: t('versions.describe.shared_part'),
   own: t('versions.describe.what_this_page_says_itself'),
   repeats: t('versions.describe.word_for_one_more'),
 };

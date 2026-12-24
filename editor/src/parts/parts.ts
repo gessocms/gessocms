@@ -1,6 +1,6 @@
 import { request } from '../api/request';
 import { blockOf } from '../blocks/registry';
-import type { Node, OwnWords } from '../state/types';
+import type { Node, OwnWords, Standing } from '../state/types';
 
 /** A section that is stored once and stands on several pages. */
 export interface SharedPart {
@@ -10,7 +10,7 @@ export interface SharedPart {
   updatedAt: number;
   /** Null until it is published: visitors see nothing in its place. */
   publishedAt: number | null;
-  hasUnpublishedEdits: boolean;
+  standing: Standing;
   /** Its draft, for the parts that were asked for. */
   blocks?: Node[];
 }
@@ -85,6 +85,14 @@ export function withParts(node: Node, parts: Parts): Node {
   }
   const children = node.children.map((child) => withParts(child, parts));
   return children.some((child, i) => child !== node.children[i]) ? { ...node, children } : node;
+}
+
+/** These trees of one site as they are drawn, with the drafts of their parts. */
+export async function placeParts(site: string, trees: Node[], signal?: AbortSignal): Promise<Node[]> {
+  const ids = [...new Set(trees.flatMap(partIds))];
+  if (!ids.length) return trees;
+  const parts = Object.fromEntries((await loadParts(site, ids, signal)).map((part) => [part.id, part]));
+  return trees.map((tree) => withParts(tree, parts));
 }
 
 /** The blocks of a part as blocks of the page, with ids of their own. */

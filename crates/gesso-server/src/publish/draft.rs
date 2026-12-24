@@ -428,6 +428,7 @@ pub(super) async fn checks(
         "waiting": waiting.others,
         "review": waiting.review,
         "menu": waiting.menu,
+        "shownOn": waiting.shown_on,
         "atOnce": at_once,
     })))
 }

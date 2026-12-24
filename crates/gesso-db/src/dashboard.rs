@@ -104,7 +104,7 @@ pub struct Event {
     pub id: i64,
     pub at: i64,
     pub action: String,
-    /// `page` or `item`.
+    /// `page`, `item`, or `part` for a shared part.
     pub kind: String,
     /// Id of the page or item.
     pub page: String,
@@ -198,7 +198,9 @@ pub async fn activity(
 async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
     Ok(sqlx::query_as(concat!(
         "SELECT a.id, a.at, a.event AS action, a.subject AS page, i.collection_id AS collection,
-                iif(i.id IS NOT NULL OR a.event GLOB 'item.*', 'item', 'page') AS kind,
+                CASE WHEN i.id IS NOT NULL OR a.event GLOB 'item.*' THEN 'item'
+                     WHEN p.page_kind = 'part' OR a.event GLOB 'part.*' THEN 'part'
+                     ELSE 'page' END AS kind,
                 COALESCE(p.title, iif(i.id IS NULL, NULL, ",
         item_title!(),
         "), a.label, iif(a.event GLOB 'item.*', 'Deleted item', 'Deleted page')) AS title,
@@ -213,7 +215,7 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
          WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
            AND (a.event IN ('change_keep', 'change_undo', 'version_save', 'version_restore',
                    'version_delete', 'back_to_live')
-                OR (substr(a.event, 1, 5) IN ('page.', 'item.') AND substr(a.event, 6) IN
+                OR (substr(a.event, 1, 5) IN ('page.', 'item.', 'part.') AND substr(a.event, 6) IN
                    ('create', 'publish', 'unpublish', 'put_back', 'update', 'trash', 'restore', 'delete',
                     'schedule', 'schedule.cancel', 'schedule.stale', 'schedule.failed',
                     'approval.submit', 'approval.approve', 'approval.request_changes',
@@ -227,10 +229,17 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
     .await?)
 }
 
+/// Kind of the target `t`, with shared parts by their own name.
+macro_rules! kind {
+    () => {
+        "iif(EXISTS (SELECT 1 FROM pages p WHERE p.id = t.id AND p.page_kind = 'part'), 'part', t.kind) AS kind"
+    };
+}
+
 /// A page or an item in the publishing calendar.
 #[derive(sqlx::FromRow)]
 pub struct Entered {
-    /// `page` or `item`.
+    /// `page`, `item`, or `part` for a shared part.
     pub kind: String,
     pub id: String,
     pub collection_id: Option<String>,
@@ -254,10 +263,11 @@ pub async fn due(
 ) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
-         SELECT t.kind, t.id, t.collection_id, t.title, s.due_at, s.status
+         SELECT {kind}, t.id, t.collection_id, t.title, s.due_at, s.status
          FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
          WHERE t.site_id = ? AND t.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
-         ORDER BY s.due_at, t.id"
+         ORDER BY s.due_at, t.id",
+        kind = kind!()
     )))
     .bind(site_id)
     .bind(start)
@@ -270,10 +280,11 @@ pub async fn due(
 pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
-         SELECT t.kind, t.id, t.collection_id, t.title
+         SELECT {kind}, t.id, t.collection_id, t.title
          FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
          WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
-         ORDER BY t.title COLLATE NOCASE, t.id"
+         ORDER BY t.title COLLATE NOCASE, t.id",
+        kind = kind!()
     )))
     .bind(site_id)
     .fetch_all(pool)

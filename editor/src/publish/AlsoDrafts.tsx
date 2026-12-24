@@ -8,6 +8,7 @@ import { t } from '../words';
 /** What it is, and where visitors find it. */
 function about({ kind, path, collection, sample, scheduled_for, unreadBy }: NamedDraft): string {
   const what = kind === 'template' ? t('collections.AlsoDrafts.design_of_these_pages')
+    : kind === 'part' ? t('publish.things.part')
     : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : t('collections.AlsoDrafts.page_at', { path }))
     : [collection, sample && t('collections.AlsoDrafts.sample_text')].filter(Boolean).join(', ');
   return [what, scheduled_for && t('collections.AlsoDrafts.planned_for_2', { scheduled_for: plannedText(scheduled_for) }), unreadBy && t('publish.too.unread', { agent: unreadBy })].filter(Boolean).join(', ');

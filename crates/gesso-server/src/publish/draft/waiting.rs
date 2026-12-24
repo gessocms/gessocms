@@ -23,6 +23,14 @@ pub(super) struct Others {
     change_id: String,
 }
 
+#[derive(Serialize)]
+pub(super) struct ShownOn {
+    /// Pages of the site, and layouts of the pages of items.
+    pages: usize,
+    /// It stands above or below every page.
+    everywhere: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Waiting {
     pub standing: Standing,
@@ -32,6 +40,8 @@ pub(super) struct Waiting {
     /// Whether the menu leads to this page. Absent for what cannot be put
     /// there with this publish.
     pub menu: Option<bool>,
+    /// Where visitors see this shared part. Absent for everything else.
+    pub shown_on: Option<ShownOn>,
     /// It is public, needs no review, and holds only what this person wrote or
     /// kept. Whether it can go out at once is then up to the findings.
     pub plain: bool,
@@ -81,12 +91,24 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         }
         _ => None,
     };
+    let shown_on = match facts.is_part() {
+        true => {
+            let used = gesso_db::parts::uses(&mut conn, &facts.site, &target.id).await?;
+            let live = || used.places.iter().filter(|place| place.live);
+            Some(ShownOn {
+                pages: live().filter(|place| place.kind == "page").count(),
+                everywhere: live().any(|place| matches!(place.kind, "header" | "footer")),
+            })
+        }
+        false => None,
+    };
     let plain = standing.public && !review && others.is_empty() && standing.unread_by.is_none();
     Ok(Waiting {
         standing,
         others,
         review,
         menu,
+        shown_on,
         plain,
     })
 }

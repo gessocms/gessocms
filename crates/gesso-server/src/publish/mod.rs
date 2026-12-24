@@ -42,7 +42,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{address, is_address, is_part_slug, validate_path, Item, Site, Target, TargetKind};
+use gesso_core::content::{address, is_address, validate_path, Item, Site, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
 use gesso_db::versions::{self, Went};
@@ -515,13 +515,8 @@ async fn live_event(
             site_id: Some(about.site.clone()),
         });
     }
-    if is_part_slug(&about.slug) {
-        return Ok(Event::ContentUpdated {
-            kind: "part".into(),
-            id: target.id.clone(),
-            collection_id: None,
-            site_id: Some(about.site.clone()),
-        });
+    if about.is_part() {
+        return Ok(part_changed(about));
     }
     Ok(Event::PagePublished {
         page_id: target.id.clone(),
@@ -529,6 +524,16 @@ async fn live_event(
         slug: about.slug.clone(),
         title: about.title.clone(),
     })
+}
+
+/// A shared part has no address that a listener could look at.
+fn part_changed(about: &Facts) -> Event {
+    Event::ContentUpdated {
+        kind: "part".into(),
+        id: about.target.id.clone(),
+        collection_id: None,
+        site_id: Some(about.site.clone()),
+    }
 }
 
 /// Lead to a page from the menu in the same step.
@@ -595,7 +600,7 @@ async fn go_live_held(
     )
     .await?;
     let schedule = gesso_db::schedules::cancel_in(conn, target).await?;
-    let why = format!("The {} was published early.", target.kind.as_str());
+    let why = format!("The {} was published early.", about.noun());
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
         .await?;
     let event = live_event(conn, &about, before.as_ref()).await?;
@@ -626,10 +631,11 @@ pub(crate) async fn take_down(
         None,
     )
     .await?;
-    let why = format!("The {} was unpublished.", target.kind.as_str());
+    let why = format!("The {} was unpublished.", about.noun());
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
         .await?;
     let event = match target.kind {
+        TargetKind::Page if about.is_part() => part_changed(&about),
         TargetKind::Page => Event::PageUnpublished {
             page_id: target.id.clone(),
             site_id: about.site,

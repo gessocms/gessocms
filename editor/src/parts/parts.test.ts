@@ -15,7 +15,7 @@ const blocks: Node[] = [
     ],
   },
 ];
-const call: SharedPart = { id: 'call', name: 'Call', revision: 1, updatedAt: 1, publishedAt: 1, hasUnpublishedEdits: false, blocks };
+const call: SharedPart = { id: 'call', name: 'Call', revision: 1, updatedAt: 1, publishedAt: 1, standing: { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null }, blocks };
 const use = (id: string, own?: PartNode['props']['own']): PartNode => ({ id, kind: 'part', props: { part: 'call', ...(own && { own }) }, children: [] });
 const page = (...children: Node[]): Node => ({ id: 'p', kind: 'page', props: {}, children });
 

@@ -33,7 +33,7 @@ export function Live() {
   useEffect(() => {
     setFront('');
     refuse('');
-    if (went?.what !== 'offline' || went.subject.kind !== 'page' || went.subject.lays) return;
+    if (went?.what !== 'offline' || went.subject.kind !== 'page' || went.subject.lays || went.subject.part) return;
     let gone = false;
     void livePage(went.subject.id).then(page => { if (!gone) setFront(frontLine(page)); }, () => {});
     return () => { gone = true; };
@@ -126,6 +126,7 @@ export function Live() {
         : t('publish.said.published');
   const line = !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
+    : went.what === 'online' && went.subject.part ? t('publish.said.part')
     : went.what === 'back' ? went.noticesLeft ? t('publish.said.left') : ''
     : went.what === 'offline' ? went.subject.lays ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
     : '';

@@ -5,7 +5,7 @@ import { PagePreview } from '../canvas/PagePreview';
 import type { Node, Standing } from '../state/types';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { FILTERS } from '../publish/filters';
-import { activityLine } from './activity';
+import { activityLine, editorHref as href } from './activity';
 import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
@@ -16,7 +16,6 @@ type Card = { id: string; name: string; slug: string; standing: Standing; update
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
-const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch('/api/editor/' + path, { signal });
@@ -90,7 +89,7 @@ function History({ page, close }: { page?: Card; close: () => void }) {
     {page && <button class="quiet" onClick={close}>{t('pages.Library.all_activity')}</button>}
     <h1 class="screen-title">{page ? page.name + t('pages.Library.edit_history') : t('pages.Library.activity')}</h1>
     {rows.map(row => {
-      const { who, what } = activityLine(row.action, row.actor);
+      const { who, what } = activityLine(row.action, row.actor, row.kind);
       return <div key={row.id} class="event-row">
         <span class="initial" aria-hidden="true">{Array.from(row.actor || 'G')[0]}</span>
         <span><strong>{who}</strong> {what} {row.open ? <a href={href(row.page, row.kind)}>{row.title}</a> : row.title}</span>

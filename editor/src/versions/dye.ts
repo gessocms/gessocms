@@ -44,7 +44,8 @@ function reword(node: Node, change: (text: string, key: string) => string): Node
 }
 /** Everything of a block that is no words of its own. */
 const rest = ({ kind, props, style, binding, content }: Node) => {
-  const { text, label, ...others } = props as Record<string, unknown>;
+  // What a page says itself in a shared part is marked in the blocks of the part.
+  const { text, label, own, ...others } = props as Record<string, unknown>;
   const sorted = (of: object = {}) => Object.entries(of).sort(([a], [b]) => (a < b ? -1 : 1));
   return [kind, sorted(others), sorted(style), binding, content, typeof text, typeof label];
 };

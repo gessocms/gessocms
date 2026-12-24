@@ -61,6 +61,8 @@ struct Extras {
 
 #[derive(Serialize)]
 struct Canvas {
+    #[serde(rename = "siteId")]
+    site_id: String,
     /// Styles of the element around the page, or `null` when there is none.
     root: Option<BTreeMap<String, String>>,
     webfont: Option<String>,
@@ -112,6 +114,7 @@ async fn read(
     after.extend(html("site-footer", drawn.footer));
     let has_shell = !before.is_empty() || !after.is_empty();
     Ok(Json(Canvas {
+        site_id: page.site_id.clone(),
         root: appearance
             .root_style()
             .or_else(|| has_shell.then(BTreeMap::new)),

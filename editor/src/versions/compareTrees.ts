@@ -1,4 +1,5 @@
 import type { Node } from '../state/types';
+import { isRecord } from '../state/guards';
 import { sameBinding } from './bindings';
 
 function indexTree(root: Node) {
@@ -11,9 +12,14 @@ function indexTree(root: Node) {
   return nodes;
 }
 
+/** What a page says itself in a shared part is an object of objects. */
+function sameValue(a: unknown, b: unknown): boolean {
+  return Object.is(a, b) || (isRecord(a) && isRecord(b) && sameFields(a, b));
+}
+
 function sameFields(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+  return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
 }
 
 /** One element that is not the same in both trees. An edited element may have moved too. */
