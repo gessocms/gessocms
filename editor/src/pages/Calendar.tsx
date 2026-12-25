@@ -5,7 +5,7 @@ import { toLocal, toUtc } from '../collections/zones';
 import { createRelease, listReleases, releaseUrl, type Listed } from '../publish/releases';
 import { plannedText, siteZone, zonePlace } from '../publish/siteZone';
 import { besideIt, stateLine, tone } from '../publish/standing';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import type { Standing } from '../state/types';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -295,7 +295,7 @@ export function Calendar({ siteId }: { siteId: string }) {
         </section>
       </div>
       <div class="publishing-side">
-      <Releases siteId={siteId} />
+      {everywhere() && <Releases siteId={siteId} />}
       <section class="publishing-review">
         <h2>{t('pages.calendar.waiting')}</h2>
         {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?

@@ -4,7 +4,7 @@ import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { withApproval } from '../pages/approvals';
 import { tomorrowIn } from '../pages/plans';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import type { Standing } from '../state/types';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -159,7 +159,7 @@ export function Later({ kind, id, siteId, standing, flush, changed }: {
         <h3>{t('publish.Later.end_date')}</h3>
         <EndDate path={`/${kind}s/${encodeURIComponent(id)}`} standing={standing} changed={changed} />
       </section>}
-      {can('edit') && siteId && <section>
+      {can('edit') && everywhere() && siteId && <section>
         <h3>{t('publish.Later.release')}</h3>
         {standing.releaseId ? <p>{t('publish.Later.it_goes_online_with_a')} <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a></p> : <>
           {standing.public && waits && (
