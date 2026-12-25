@@ -11,12 +11,10 @@ export const LIMITS = {
   saved: t('pages.signInRulesWords.saved'),
 };
 
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
 /** 90 minutes stays 90 minutes, 1440 is one day. */
 export function duration(minutes: number): string {
-  if (minutes % 1440 === 0) return count(minutes / 1440, t('pages.signInRulesWords.day'));
-  return minutes % 60 === 0 ? count(minutes / 60, t('pages.signInRulesWords.hour')) : count(minutes, t('pages.signInRulesWords.minute'));
+  if (minutes % 1440 === 0) return t('pages.signInRulesWords.days', { count: minutes / 1440 });
+  return minutes % 60 === 0 ? t('pages.signInRulesWords.hours', { count: minutes / 60 }) : t('pages.signInRulesWords.minutes', { count: minutes });
 }
 
 export const SETUP = {
@@ -31,7 +29,7 @@ export const SETUP = {
   saved: t('pages.signInRulesWords.provider_saved'),
   nextStep: t('pages.signInRulesWords.saved_now_connect_your_own'),
   connectMine: t('pages.signInRulesWords.connect_my_account'),
-  summary: (issuer: string, people: number) => `${issuer} · ${people === 1 ? t('pages.signInRulesWords.1_person') : t('pages.signInRulesWords.people', { people })} connected`,
+  summary: (issuer: string, people: number) => t('pages.signInRulesWords.connected', { issuer, count: people }),
   redirect: t('pages.signInRulesWords.redirect_address'),
   redirectHint: t('pages.signInRulesWords.enter_this_at_the_provider'),
   label: t('pages.signInRulesWords.name_on_the_button'),

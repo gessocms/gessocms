@@ -11,7 +11,7 @@
   "EditTools.remove_block": "Remove block",
   "EditTools.shared_parts": "Shared parts",
   "LayersPanel.collapse": "Collapse",
-  "LayersPanel.connection_broken": ". Connection broken: ",
+  "LayersPanel.connection_broken": "{block}. Connection broken: {problem}",
   "LayersPanel.couldnt_load_editing_tools": "Couldn’t load editing tools.",
   "LayersPanel.drag_to_reorder_altarrow_moves": "Drag to reorder. Alt+Arrow moves among siblings.",
   "LayersPanel.expand": "Expand",
@@ -137,9 +137,10 @@
     "one": "{count} step",
     "other": "{count} steps"
   },
+  "move.block": "block",
   "move.dragging_drop_on_a_layer": "Dragging. Drop on a layer to reorder.",
-  "move.drop_after": "Drop after ",
-  "move.drop_before": "Drop before ",
-  "move.drop_inside": "Drop inside ",
+  "move.drop_after": "Drop after {label}",
+  "move.drop_before": "Drop before {label}",
+  "move.drop_inside": "Drop inside {label}",
   "move.moved": "Moved"
 }

@@ -113,13 +113,13 @@ const NAMES: Record<string, string> = {
 };
 /** The last word of an event that has no name of its own. */
 const DONE: Record<string, string> = {
-  approve: 'approved', cancel: 'cancelled', close: 'closed', config: t('pages.auditLogic.settings_changed'), configure: t('pages.auditLogic.settings_changed'),
-  create: 'created', decline: 'declined', delete: 'deleted', disable: t('pages.auditLogic.turned_off'), download: 'downloaded',
-  duplicate: 'duplicated', order: t('pages.auditLogic.order_changed'),
-  enable: t('pages.auditLogic.turned_on'), expire: 'expired',
-  export: 'exported', import: 'imported', install: 'installed', mail: t('pages.auditLogic.mail_settings_changed'), open: 'opened',
-  publish: 'published', replace: 'replaced', restore: 'restored', run: 'started', save: 'saved', settings: t('pages.auditLogic.settings_changed'),
-  submit: t('pages.auditLogic.sent_for_review'), success: 'finished', uninstall: 'removed', update: 'changed', upload: 'uploaded', withdraw: 'withdrawn',
+  approve: t('pages.auditLogic.done_approved'), cancel: t('pages.auditLogic.done_cancelled'), close: t('pages.auditLogic.done_closed'), config: t('pages.auditLogic.settings_changed'), configure: t('pages.auditLogic.settings_changed'),
+  create: t('pages.auditLogic.done_created'), decline: t('pages.auditLogic.done_declined'), delete: t('pages.auditLogic.done_deleted'), disable: t('pages.auditLogic.turned_off'), download: t('pages.auditLogic.done_downloaded'),
+  duplicate: t('pages.auditLogic.done_duplicated'), order: t('pages.auditLogic.order_changed'),
+  enable: t('pages.auditLogic.turned_on'), expire: t('pages.auditLogic.done_expired'),
+  export: t('pages.auditLogic.done_exported'), import: t('pages.auditLogic.done_imported'), install: t('pages.auditLogic.done_installed'), mail: t('pages.auditLogic.mail_settings_changed'), open: t('pages.auditLogic.done_opened'),
+  publish: t('pages.auditLogic.done_published'), replace: t('pages.auditLogic.done_replaced'), restore: t('pages.auditLogic.done_restored'), run: t('pages.auditLogic.done_started'), save: t('pages.auditLogic.done_saved'), settings: t('pages.auditLogic.settings_changed'),
+  submit: t('pages.auditLogic.sent_for_review'), success: t('pages.auditLogic.done_finished'), uninstall: t('pages.auditLogic.done_removed'), update: t('pages.auditLogic.done_changed'), upload: t('pages.auditLogic.done_uploaded'), withdraw: t('pages.auditLogic.done_withdrawn'),
 };
 
 /** `page.schedule.cancel` reads as `Page schedule cancelled`. */
@@ -135,7 +135,7 @@ export function eventName(event: string): string {
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
-const PAGE_FIELDS: Record<string, string> = { title: 'title', slug: 'address' };
+const PAGE_FIELDS: Record<string, string> = { title: t('pages.auditLogic.field_title'), slug: t('canvas.names.address') };
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What the change was made to; empty when only the record's own id is known. */
@@ -161,10 +161,10 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   const both = /\bfrom (none|").* to (none|")/s.test(text);
   if (both) return upper(text);
   if (event === 'page.update') {
-    return t('pages.auditLogic.changed') + text.split(', ').map((field) => PAGE_FIELDS[field] ?? field).join(', ');
+    return t('pages.auditLogic.changed', { fields: text.split(', ').map((field) => PAGE_FIELDS[field] ?? field).join(', ') });
   }
   // Rows from before both values were recorded name only the old one.
-  if (event === 'site.settings' || event === 'site.rename') return t('pages.auditLogic.before') + text;
+  if (event === 'site.settings' || event === 'site.rename') return t('pages.auditLogic.before', { text });
   if (event.startsWith('review.')) return eventName(text);
   if (event === 'approval.bypass') {
     return text.replace(/^([a-z]+\.[a-z._]+): /, (_, action: string) => eventName(action) + ': ');

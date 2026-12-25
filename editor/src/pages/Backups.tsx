@@ -86,7 +86,7 @@ export function Backups() {
           if (!archive) return;
           void run(async () => {
             const report = await verifyBackup(archive);
-            setNotice(t('pages.Backups.archive_is_valid') + report.files + ' files · ' + formatBytes(report.bytes) + '.');
+            setNotice(t('pages.Backups.archive_is_valid', { files: report.files, size: formatBytes(report.bytes) }));
           });
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>

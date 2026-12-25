@@ -252,12 +252,12 @@ export function bulkActions(state: string): BulkAction[] {
   ];
 }
 export const BULK: Record<BulkAction, { name: string; doing: string; done: string }> = {
-  publish: { name: t('collections.table.publish'), doing: t('collections.table.publishing'), done: 'published' },
+  publish: { name: t('collections.table.publish'), doing: t('collections.table.publishing'), done: t('collections.table.published') },
   unpublish: { name: t('collections.table.unpublish'), doing: t('collections.table.unpublishing'), done: t('collections.table.taken_off_the_site') },
-  set: { name: t('collections.table.change_a_field'), doing: t('collections.table.changing'), done: 'changed' },
+  set: { name: t('collections.table.change_a_field'), doing: t('collections.table.changing'), done: t('collections.table.changed') },
   trash: { name: t('collections.table.move_to_trash'), doing: t('collections.table.moving_to_the_trash'), done: t('collections.table.moved_to_the_trash') },
   restore: { name: t('collections.table.restore'), doing: t('collections.table.restoring'), done: t('collections.table.restored_as_drafts') },
-  delete: { name: t('collections.table.delete_forever'), doing: t('collections.table.deleting'), done: 'deleted' },
+  delete: { name: t('collections.table.delete_forever'), doing: t('collections.table.deleting'), done: t('collections.table.deleted') },
 };
 
 export const refsById = (list: Choice[]) => new Map(list.map((ref) => [ref.id, ref]));

@@ -7,8 +7,8 @@ import { t } from '../words';
 
 const WEIGHTS = ['400', '500', '600', '700', '800'].map((value) => ({ value, label: value }));
 const LINES = [
-  { value: 'none', label: 'none' },
-  { value: 'underline', label: 'underline' },
+  { value: 'none', label: t('look.StyleEditor.is_none') },
+  { value: 'underline', label: t('look.StyleEditor.is_underline') },
   { value: 'line-through', label: t('look.StyleEditor.line_through') },
 ];
 const BORDERS = ['none', 'solid', 'dashed', 'dotted'].map((value) => ({ value, label: value }));

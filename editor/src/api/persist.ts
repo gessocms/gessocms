@@ -4,6 +4,7 @@ import { isRecord } from '../state/guards';
 import { squash } from '../state/history';
 import type { Node, Op, Page, Patch } from '../state/types';
 import { bytes, Queue, readJournals as read, type Batch, type Env, type Journal as Kept, type Target, type Wire } from './queue';
+import { t } from '../words';
 
 /** Below the server's 256 ops and 64 KiB per patch. */
 const MAX_BATCH_OPS = 200;
@@ -81,7 +82,7 @@ function sent(op: Op): object {
 }
 
 const wire: Wire<Op, Page, Target> = {
-  noun: 'page',
+  noun: t('api.persist.page'),
   journal: JOURNAL,
   request: ({ base, client, batch, accept, patch }, target) => ({
     url: changesUrl(target),

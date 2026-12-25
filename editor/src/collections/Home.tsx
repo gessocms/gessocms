@@ -16,7 +16,7 @@ import { Kits, NewCollection } from './NewCollection';
 import { announce } from '../ui/notice';
 import { t } from '../words';
 
-const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function Tools({ siteId, all, collection, set, reload }: {
   siteId: string;
@@ -99,14 +99,14 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
     <Dialog title={t('collections.Home.delete_2', { name })} onDismiss={() => busy || close()}>
       <p>
         {items
-          ? t('collections.Home.this_deletes_for_good_it', { items: count(items, t('collections.Home.item')), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, t('collections.Home.page')) }) : '' })
+          ? t('collections.Home.this_deletes_for_good_it', { items: count(items, t('collections.Home.item'), t('collections.Home.items')), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, t('collections.Home.page'), t('collections.Home.pages')) }) : '' })
           : t('collections.Home.the_collection_has_no_items')}
       </p>
       {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.Home.keep_it')}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void remove()}>
-          {items ? t('collections.Home.delete_and', { name, items: count(items, t('collections.Home.item')) }) : t('collections.Home.delete_3', { name })}
+          {items ? t('collections.Home.delete_and', { name, items: count(items, t('collections.Home.item'), t('collections.Home.items')) }) : t('collections.Home.delete_3', { name })}
         </Button>
       </div>
     </Dialog>
@@ -148,7 +148,7 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
                 </span>
               </a>
               <span class="collection-facts">
-                <span>{count(c.items, t('collections.Home.item'))}</span>
+                <span>{count(c.items, t('collections.Home.item'), t('collections.Home.items'))}</span>
                 <span>{c.live ? t('collections.Home.live', { live: c.live.toLocaleString() }) : t('collections.Home.none_live')}</span>
                 {c.route && <span class="route">/{c.route}/</span>}
               </span>

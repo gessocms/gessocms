@@ -121,7 +121,7 @@ export function ColorField({
       <span class="d-color">
         <input
           type="color"
-          aria-label={label + t('panels.design.fields.swatch')}
+          aria-label={t('panels.design.fields.swatch', { label })}
           value={toColorInput(meaning(value || from, names))}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
@@ -248,7 +248,7 @@ export function LengthField({
           onKeyDown={onKey}
         />
         <select
-          aria-label={label + t('panels.design.fields.unit')}
+          aria-label={t('panels.design.fields.unit', { label })}
           data-doc-input
           value={unit}
           onChange={(e) => {
@@ -297,7 +297,7 @@ export function SpacingField({
           type="button"
           class={linked ? 'd-link is-on' : 'd-link'}
           aria-pressed={linked}
-          aria-label={linked ? t('panels.design.fields.unlink') + label : t('panels.design.fields.link') + label}
+          aria-label={linked ? t('panels.design.fields.unlink', { label }) : t('panels.design.fields.link', { label })}
           onClick={() => onLinked(!linked)}
         >
           {linked ? t('panels.design.fields.edit_sides') : t('panels.design.fields.link_sides')}

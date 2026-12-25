@@ -101,14 +101,14 @@ export function Devices({ view, user, refresh, back }: Props) {
         {user.keys.map(k => (
           <div class="access-row" key={k.id}>
             <strong>{k.label}</strong>
-            <small>{k.used ? t('auth.Devices.last_used') + readable(k.used) : t('auth.Devices.added') + readable(k.created)}</small>
+            <small>{k.used ? t('auth.Devices.last_used', { when: readable(k.used) }) : t('auth.Devices.added', { when: readable(k.created) })}</small>
             <div>
               <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>{t('auth.Devices.rename')}</button>
               {(user.keys.length > 1 || user.passwordEnabled) && <button class="danger" disabled={busy} onClick={() => {
                 const last = user.keys.length === 1;
                 const msg = last
-                  ? t('auth.Devices.remove') + k.label + t('auth.Devices.you_will_still_sign_in')
-                  : t('auth.Devices.remove') + k.label + t('auth.Devices.and_sign_out_other_sessions');
+                  ? t('auth.Devices.you_will_still_sign_in', { label: k.label })
+                  : t('auth.Devices.and_sign_out_other_sessions', { label: k.label });
                 if (confirm(msg + ending.question(user, end))) {
                   void run(() => changeKey(k.id), t('auth.Devices.passkey_removed_other_sessions_signed') + ending.done(user, end));
                 }

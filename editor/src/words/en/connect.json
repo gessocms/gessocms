@@ -20,6 +20,8 @@
   "logic.of": "{value} of {count}",
   "notice.new_app_connected_to_your": "New app connected to your account",
   "notice.new_key_for_an_ai": "New key for an AI app or script on your account",
+  "words.30_days": "30 days",
+  "words.90_days": "90 days",
   "words.add_a_custom_connector_and": "Add a custom connector and paste the address. On a company plan, an owner has to add it.",
   "words.address_for_ai_apps": "Address for AI apps",
   "words.after_this_you_go_back": "After this you go back to",

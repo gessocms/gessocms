@@ -147,7 +147,7 @@ export const keys = {
   namePlaceholder: t('connect.words.for_example_cursor'),
   level: t('connect.words.may_do'),
   ends: t('connect.words.ends_after'),
-  days: { 30: '30 days', 90: '90 days', 365: t('connect.words.one_year') } as Record<number, string>,
+  days: { 30: t('connect.words.30_days'), 90: t('connect.words.90_days'), 365: t('connect.words.one_year') } as Record<number, string>,
   never: t('connect.words.no_end'),
   neverHint: t('connect.words.choose_this_only_if_you'),
   create: t('connect.words.make_key'),

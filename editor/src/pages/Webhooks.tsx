@@ -205,7 +205,7 @@ export function Webhooks() {
       </div>
     </Dialog>}
     {detail && <Dialog title={eventLabel(detail.event)} onDismiss={() => setDetail(undefined)}>
-      <p>{deliveryLabel(detail)} · {detail.attempts} {detail.attempts === 1 ? t('pages.Webhooks.attempt') : t('pages.Webhooks.attempts')}{detail.responseCode !== null && t('pages.Webhooks.http') + detail.responseCode}{detail.error && ' · ' + detail.error}</p>
+      <p>{deliveryLabel(detail)} · {t('pages.Webhooks.tried', { count: detail.attempts })}{detail.responseCode !== null && t('pages.Webhooks.http') + detail.responseCode}{detail.error && ' · ' + detail.error}</p>
       <p>{t('pages.Webhooks.delivery')} <code>{detail.id}</code></p>
       {detail.payload === null ? <p>{t('pages.Webhooks.the_body_of_this_delivery')}</p>
         : <pre class="settings-payload" tabIndex={0}>{JSON.stringify(detail.payload, null, 2)}</pre>}

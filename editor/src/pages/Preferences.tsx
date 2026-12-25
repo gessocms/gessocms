@@ -63,7 +63,7 @@ export function Preferences({ back }: { back: () => void }) {
             {view.demo ? view.demo : !view.mailEnabled
               ? t('pages.Preferences.this_site_does_not_send')
               : view.email
-                ? t('pages.Preferences.sent_to') + view.email + '.'
+                ? t('pages.Preferences.sent_to', { email: view.email })
                 : t('pages.Preferences.your_account_has_no_email')}
           </p>
           {TOPICS.filter(([topic]) => topic !== 'forms' || view.canReceiveForms).map(([topic, label]) => (

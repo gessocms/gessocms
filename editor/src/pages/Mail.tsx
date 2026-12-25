@@ -171,8 +171,8 @@ export function Mail({ siteId }: { siteId: string }) {
                 const result = await request<{ sent: boolean; to: string; error?: string }>(path + '/test', {
                   method: 'POST',
                 });
-                if (!result.sent) throw new Error(t('pages.Mail.the_test_mail_to') + result.to + ' failed: ' + result.error);
-                setNotice(t('pages.Mail.a_test_mail_was_sent') + result.to + '.');
+                if (!result.sent) throw new Error(t('pages.Mail.the_test_mail_to', { to: result.to, error: result.error }));
+                setNotice(t('pages.Mail.a_test_mail_was_sent', { to: result.to }));
               })
             }
           >

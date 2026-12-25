@@ -34,6 +34,8 @@ export function labels() {
       if (!isLabel(path)) continue;
       const dot = key.indexOf('.');
       const message = books[key.slice(0, dot)]?.[key.slice(dot + 1)];
+      // `dashed` in a list of lines is a value, not the name of something to press.
+      if (typeof message === 'string' && /^\p{Ll}[\p{Ll}-]*$/u.test(message)) continue;
       if (message !== undefined) found.set(key, typeof message === 'string' ? message : message.other);
     }
   for (const [kind, { name, choices = [] }] of Object.entries(blocks)) {

@@ -135,12 +135,12 @@ export function Team() {
               action: () => void run(() => request(`users/${encodeURIComponent(m.id)}/reset`, 'DELETE'), MEMBER.linkEnded),
             })}>{MEMBER.endLink}</Button></small>}</span>
         {m.id === me ? <span class="state">{t('pages.Team.owner')}</span> : <>
-          <Select aria-label={t('pages.Team.role_for') + m.name} value={m.byGroup ? '' : m.role} disabled={busy} onChange={e => {
+          <Select aria-label={t('pages.Team.role_for', { name: m.name })} value={m.byGroup ? '' : m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
             e.currentTarget.value = m.byGroup ? '' : m.role;
             if (next) setPending({
               title: t('pages.Team.change_role'),
-              message: t('pages.Team.change') + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
+              message: t('pages.Team.change', { name: m.name, role: roleLabel(next).toLowerCase() }) + ' ' + (next === 'owner'
                 ? t('pages.Team.owners_have_full_administrative_access')
                 : INVITE_ROLES.find(r => r.role === next)?.detail + '.') + (m.byGroup ? ' ' + MEMBER.byGroup : ''),
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: next }), t('pages.Team.role_updated')),
@@ -153,7 +153,7 @@ export function Team() {
           {m.role === 'editor' && <MayDesign on={m.design} busy={busy} who={m.name} set={on => void run(
             () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, design: on }),
             on ? t('pages.design.given', { name: m.name }) : t('pages.design.taken', { name: m.name }))} />}
-          <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for') + m.name} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
+          <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for', { name: m.name })} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
           <Button disabled={busy} onClick={() => {
             setPending({
               title: t('pages.Team.remove_member'),
@@ -173,7 +173,7 @@ export function Team() {
         return <div class="member" key={i.id}>
           <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
             <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: readable(i.createdAt) })}</small>
-            <small>{i.usedAt ? t('pages.Team.accepted_2') + readable(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + readable(i.expiresAt)}</small>
+            <small>{i.usedAt ? t('pages.Team.accepted_2', { when: readable(i.usedAt) }) : state === 'expired' ? t('pages.Team.expired_2', { when: readable(i.expiresAt) }) : t('pages.Team.expires', { when: readable(i.expiresAt) })}</small>
           </span>
           <span class={'state ' + state}>{INVITED[state]}</span>
           {state === 'pending' && <Button disabled={busy} onClick={() => {

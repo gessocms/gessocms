@@ -410,7 +410,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
             {page && !placeless && <button type="button" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
             {page && writer && !placeless && <button type="button" onClick={() => {
-              sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: 'page', save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
+              sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: t('api.persist.page'), save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
             }}>{SHARE}</button>}
             <VersionsButton onRestored={(undoable) => page && tellReplaced(h, pageSubject(page), {
               title: t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),

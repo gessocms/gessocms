@@ -5,7 +5,7 @@ import { t } from '../words';
 export const MEMBER = {
   signOut: t('pages.memberSessionsWords.sign_out_everywhere'),
   hint: (name: string) => t('pages.memberSessionsWords.lost_a_laptop_or_left', { name }),
-  ended: (n: number) => (n ? `${n} ${n === 1 ? t('pages.memberSessionsWords.session') : t('pages.memberSessionsWords.sessions')} ended.` : t('pages.memberSessionsWords.there_was_no_session_to')),
+  ended: (n: number) => (n ? t('pages.memberSessionsWords.sessions_ended', { count: n }) : t('pages.memberSessionsWords.there_was_no_session_to')),
   rules: t('pages.memberSessionsWords.sessions_and_identity_provider'),
   reset: (name: string) => t('pages.memberSessionsWords.make_a_one_time_link', { name }),
   /** A password alone opens nothing while the provider is required. */
@@ -19,9 +19,9 @@ export const MEMBER = {
   shared: (name: string, other: string) => t('pages.memberSessionsWords.has_the_same_email_address', { other, name }),
   open: t('pages.memberSessionsWords.open_invitations_and_reset_links'),
   /** On the row of whoever it lets in. Without a name it was made on the server. */
-  link: (r: OpenReset, until: string) => t('pages.memberSessionsWords.open_reset_link_expires', { value: r.by ? ' by ' + r.by : t('pages.memberSessionsWords.made_on_the_server'), value2: r.removesTwoFactor ? t('pages.memberSessionsWords.also_turns_off_two_step') : '', until }),
+  link: (r: OpenReset, until: string) => t('pages.memberSessionsWords.open_reset_link_expires', { value: r.by ? t('pages.memberSessionsWords.by', { by: r.by }) : t('pages.memberSessionsWords.made_on_the_server'), value2: r.removesTwoFactor ? t('pages.memberSessionsWords.also_turns_off_two_step') : '', until }),
   endLink: t('pages.memberSessionsWords.end_link'),
-  endLinkOf: (name: string) => t('pages.memberSessionsWords.end_the_reset_link_of') + name,
+  endLinkOf: (name: string) => t('pages.memberSessionsWords.end_the_reset_link_of', { name }),
   linkGone: t('pages.memberSessionsWords.whoever_has_the_link_cannot'),
   linkEnded: t('pages.memberSessionsWords.reset_link_ended'),
   byGroup: t('pages.memberSessionsWords.their_role_comes_from_a'),

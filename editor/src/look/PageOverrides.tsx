@@ -82,7 +82,7 @@ export function PageOverrides({ siteId, theme, saved, onUse }: {
     }
   }
   const all = pages.every((page) => page.font && page.colors);
-  const what = all ? t('pages.ThemeLook.font_and_colors') : pages.some((page) => page.colors) ? t('pages.ThemeLook.font_or_colors') : 'font';
+  const what = all ? t('pages.ThemeLook.font_and_colors') : pages.some((page) => page.colors) ? t('pages.ThemeLook.font_or_colors') : t('pages.ThemeLook.font');
   return (
     <div aria-live="polite">
       {error && <Problem>{error}</Problem>}

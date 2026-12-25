@@ -86,5 +86,5 @@ export function readingNote(texts: string[]): string {
   const named = texts.slice(0, 3).map((text) => `“${text}”`);
   const more = texts.length - named.length;
   const last = more ? t('pages.readable.more', { more }) : named.pop();
-  return t('pages.readable.hard_to_read_against_the', { value: named.length ? t('pages.readable.and_are', { named: named.join(', '), last }) : `${last} is` });
+  return t('pages.readable.hard_to_read_against_the', { value: named.length ? t('pages.readable.and_are', { named: named.join(', '), last }) : t('pages.readable.is', { last }) });
 }

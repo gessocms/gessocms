@@ -797,6 +797,10 @@
       "means": "Put something else in its place."
     },
     {
+      "label": "Reset sign-in for",
+      "means": "Make a link with which a member signs in again, read out with their name."
+    },
+    {
       "label": "Save",
       "means": "Keep what was typed in this form."
     },
@@ -983,6 +987,10 @@
     {
       "label": "Undo",
       "means": "Take back the last edit."
+    },
+    {
+      "label": "Unlink",
+      "means": "Let each side of a margin or a corner have its own value."
     },
     {
       "label": "Unpublish",
@@ -1436,7 +1444,6 @@
     "Installed",
     "Invitations",
     "Invite a teammate",
-    "it",
     "I’ve saved it",
     "I’ve saved my codes",
     "I’ve saved my key",

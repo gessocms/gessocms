@@ -15,37 +15,37 @@ import { parseColor, parseShadow, readProp, readSides, serializeShadow, type Uni
 import { t } from '../../words';
 
 const DISPLAY = [
-  { value: 'block', label: 'block' },
-  { value: 'flex', label: 'flex' },
-  { value: 'grid', label: 'grid' },
-  { value: 'inline', label: 'inline' },
-  { value: 'inline-block', label: 'inline-block' },
-  { value: 'inline-flex', label: 'inline-flex' },
-  { value: 'none', label: 'none' },
+  { value: 'block', label: t('panels.design.DesignPanel.is_block') },
+  { value: 'flex', label: t('panels.design.DesignPanel.is_flex') },
+  { value: 'grid', label: t('panels.design.DesignPanel.is_grid') },
+  { value: 'inline', label: t('panels.design.DesignPanel.is_inline') },
+  { value: 'inline-block', label: t('panels.design.DesignPanel.is_inline_block') },
+  { value: 'inline-flex', label: t('panels.design.DesignPanel.is_inline_flex') },
+  { value: 'none', label: t('panels.design.DesignPanel.is_none') },
 ];
 const FLEX_DIR = [
-  { value: 'row', label: 'row' },
-  { value: 'column', label: 'column' },
-  { value: 'row-reverse', label: 'row-reverse' },
-  { value: 'column-reverse', label: 'column-reverse' },
+  { value: 'row', label: t('panels.design.DesignPanel.is_row') },
+  { value: 'column', label: t('panels.design.DesignPanel.is_column') },
+  { value: 'row-reverse', label: t('panels.design.DesignPanel.is_row_reverse') },
+  { value: 'column-reverse', label: t('panels.design.DesignPanel.is_column_reverse') },
 ];
 const WRAP = [
-  { value: 'wrap', label: 'wrap' },
+  { value: 'wrap', label: t('panels.design.DesignPanel.is_wrap') },
   { value: 'nowrap', label: t('panels.design.DesignPanel.one_line') },
 ];
 const ALIGN = [
-  { value: 'flex-start', label: 'start' },
-  { value: 'center', label: 'center' },
-  { value: 'flex-end', label: 'end' },
-  { value: 'stretch', label: 'stretch' },
-  { value: 'baseline', label: 'baseline' },
+  { value: 'flex-start', label: t('panels.design.DesignPanel.is_start') },
+  { value: 'center', label: t('panels.design.DesignPanel.is_center') },
+  { value: 'flex-end', label: t('panels.design.DesignPanel.is_end') },
+  { value: 'stretch', label: t('panels.design.DesignPanel.is_stretch') },
+  { value: 'baseline', label: t('panels.design.DesignPanel.is_baseline') },
 ];
 const JUSTIFY = [
-  { value: 'flex-start', label: 'start' },
-  { value: 'center', label: 'center' },
-  { value: 'flex-end', label: 'end' },
-  { value: 'space-between', label: 'between' },
-  { value: 'space-around', label: 'around' },
+  { value: 'flex-start', label: t('panels.design.DesignPanel.is_start') },
+  { value: 'center', label: t('panels.design.DesignPanel.is_center') },
+  { value: 'flex-end', label: t('panels.design.DesignPanel.is_end') },
+  { value: 'space-between', label: t('panels.design.DesignPanel.is_between') },
+  { value: 'space-around', label: t('panels.design.DesignPanel.is_around') },
 ];
 const FONTS = [
   { value: 'inherit', label: t('panels.design.DesignPanel.inherit') },
@@ -60,21 +60,21 @@ const WEIGHTS = [
   { value: '700', label: '700' },
 ];
 const ALIGNS = [
-  { value: 'left', label: 'left' },
-  { value: 'center', label: 'center' },
-  { value: 'right', label: 'right' },
-  { value: 'justify', label: 'justify' },
+  { value: 'left', label: t('panels.design.DesignPanel.is_left') },
+  { value: 'center', label: t('panels.design.DesignPanel.is_center') },
+  { value: 'right', label: t('panels.design.DesignPanel.is_right') },
+  { value: 'justify', label: t('panels.design.DesignPanel.is_justify') },
 ];
 const BORDERS = [
-  { value: 'none', label: 'none' },
-  { value: 'solid', label: 'solid' },
-  { value: 'dashed', label: 'dashed' },
-  { value: 'dotted', label: 'dotted' },
+  { value: 'none', label: t('panels.design.DesignPanel.is_none') },
+  { value: 'solid', label: t('panels.design.DesignPanel.is_solid') },
+  { value: 'dashed', label: t('panels.design.DesignPanel.is_dashed') },
+  { value: 'dotted', label: t('panels.design.DesignPanel.is_dotted') },
 ];
 
 const LINES = [
-  { value: 'none', label: 'none' },
-  { value: 'underline', label: 'underline' },
+  { value: 'none', label: t('panels.design.DesignPanel.is_none') },
+  { value: 'underline', label: t('panels.design.DesignPanel.is_underline') },
   { value: 'line-through', label: t('panels.design.DesignPanel.line_through') },
 ];
 const STATES: [State, string][] = [['', t('panels.design.DesignPanel.normal')], ['hover:', t('panels.design.DesignPanel.pointed_at')], ['focus:', t('panels.design.DesignPanel.keyboard_focus')]];
@@ -148,14 +148,14 @@ export function DesignPanel() {
           <button
             type="button"
             class="d-link"
-            aria-label={t('panels.design.DesignPanel.reset') + label}
+            aria-label={t('panels.design.DesignPanel.reset', { label })}
             title={t('panels.design.DesignPanel.use_the_value_from_wider')}
             onClick={() => applyStyles(id, mine.map((n) => ({ prop: `${at}${n}`, value: '' })))}
           >
             {t('panels.design.DesignPanel.reset_2')}
           </button>
         )}
-        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.map((id) => DEVICES.find((d) => d.id === id)!.label.toLowerCase()).join(' and ') })}</small>}
+        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.map((id) => DEVICES.find((d) => d.id === id)!.label.toLowerCase()).join(t('panels.design.DesignPanel.and')) })}</small>}
       </div>
     );
   };

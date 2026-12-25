@@ -75,9 +75,9 @@ export function rowName(path: string): string {
 
 /** A value as a reviewer reads it. */
 export function shown(value: unknown, path = ''): string {
-  if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return 'nothing';
-  if (value === '') return '(empty)';
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return t('pages.requestLogic.nothing');
+  if (value === '') return t('pages.requestLogic.empty');
+  if (typeof value === 'boolean') return value ? t('pages.requestLogic.yes') : t('pages.requestLogic.no');
   if (typeof value === 'string' && path === 'planned') return readable(Date.parse(value));
   if (typeof value === 'number' && TIMES.includes(path)) return readable(value);
   if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) return value.join(', ');
@@ -88,7 +88,7 @@ export function shown(value: unknown, path = ''): string {
 function formField({ label, kind, required, options }: Field): string {
   const about = [KIND_OPTIONS.find((known) => known.value === kind)?.label ?? kind];
   if (options?.length) about.push(options.join(', '));
-  if (required) about.push('required');
+  if (required) about.push(t('pages.requestLogic.required'));
   return `${label} (${about.join('; ')})`;
 }
 

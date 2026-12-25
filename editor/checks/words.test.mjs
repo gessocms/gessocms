@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bare, labels } from '../scripts/labels.mjs';
+import { BY_ENGLISH } from '../plugins/words.ts';
 import { read, sources, SRC, texts } from '../scripts/texts.mjs';
 import { calls, move, readBooks } from '../scripts/words.mjs';
 import known from './labels.json' with { type: 'json' };
@@ -57,7 +58,7 @@ describe('the texts of the editor', () => {
   it('are in the same files in every language', () => {
     const books = (language) => readdirSync(join(SRC, 'words', language)).sort();
     const languages = readdirSync(join(SRC, 'words'), { withFileTypes: true }).filter((at) => at.isDirectory());
-    for (const { name } of languages) expect(books('en')).toEqual(expect.arrayContaining(books(name).filter((file) => !/^(blocks|sections)\.json$/.test(file))));
+    for (const { name } of languages) expect(books('en')).toEqual(expect.arrayContaining(books(name).filter((file) => !BY_ENGLISH.test(file))));
   });
 
   it('are moved word for word, and once', () => {

@@ -189,7 +189,7 @@ export function LayersPanel() {
               role="treeitem"
               class="layer"
               tabIndex={tab}
-              aria-label={nodeLabel(node, parts) + (problem ? t('layers.LayersPanel.connection_broken') + problem : '')}
+              aria-label={problem ? t('layers.LayersPanel.connection_broken', { block: nodeLabel(node, parts), problem }) : nodeLabel(node, parts)}
               aria-selected={selected}
               aria-expanded={kids ? open : undefined}
               aria-level={level}

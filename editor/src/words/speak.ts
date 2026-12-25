@@ -4,9 +4,10 @@ import { LANGUAGES, type Language } from './languages';
 export const LANGUAGE = import.meta.env.LANGUAGE;
 
 /** Opens the editor in another language from now on, on this browser. The server reads the cookie (editor_assets.rs). */
-export function speak(language: Language): void {
+export function speak(language: Language, address?: string): void {
   document.cookie = `gesso_language=${language}; path=/editor; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
-  location.reload();
+  if (address) location.assign(address);
+  else location.reload();
 }
 
 /** One that the browser asks for and this build is not in. For a page that somebody cannot read yet. */

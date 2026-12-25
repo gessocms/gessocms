@@ -97,7 +97,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     if (pick && !chosen!.includes(item.id)) pick(item);
     // In the library itself its description is asked for beside it.
     if (!pick && alone.current) choose(item);
-    setNotice(t('media.MediaPicker.uploaded_2', { value: sent.current === 1 ? item.name : `${sent.current} files` }));
+    setNotice(t('media.MediaPicker.uploaded_2', { value: sent.current === 1 ? item.name : t('media.MediaPicker.files', { n: sent.current }) }));
   });
   useUnsaved(uploads.busy, t('media.MediaPicker.leave_now_uploads_that_are'));
   const { mayClose } = useUnsavedInside();

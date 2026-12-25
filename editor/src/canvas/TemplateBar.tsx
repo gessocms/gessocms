@@ -63,7 +63,7 @@ export function TemplateBar() {
     const next = items[at < 0 ? 0 : at + by];
     if (next) show(next.id);
   };
-  const one = collection?.singular.toLowerCase() ?? 'item';
+  const one = collection?.singular.toLowerCase() ?? t('collections.model.item');
   return (
     <div class="sample-bar" role="toolbar" aria-label={t('canvas.TemplateBar.preview_of_the_page', { one })}>
       {!sample && asked ? (

@@ -63,10 +63,11 @@ export function isVerifyReport(v: unknown): v is VerifyReport {
   );
 }
 
+const amount = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1, useGrouping: false });
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1).replace(/\.0$/, '') + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
+  if (bytes < 1024 * 1024) return amount(bytes / 1024) + ' KB';
+  return amount(bytes / (1024 * 1024)) + ' MB';
 }
 
 async function failure(res: Response): Promise<Error> {

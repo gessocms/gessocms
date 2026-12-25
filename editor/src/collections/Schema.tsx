@@ -113,7 +113,7 @@ function Fields({ siteId, collection, set, reload }: {
   return (
     <>
       <p class="schema-intro">
-        {t('collections.Schema.what_every_is_made_of', { singular_name: lower(collection.singular_name || 'item') })}
+        {t('collections.Schema.what_every_is_made_of', { singular_name: lower(collection.singular_name || t('collections.model.item')) })}
       </p>
       <ol class="field-list" ref={list as never}>
         {fields.map((field, i) => (

@@ -214,7 +214,7 @@ export function singular(collection: Pick<Collection, 'name' | 'singular_name'>)
 export const lower = (name: string) => (/^\p{Lu}\p{Lu}/u.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1));
 
 /** What several of them are called. Not every name can be counted: "3 posts", but not "3 archive". */
-export const plural = ({ name }: Pick<Collection, 'name'>) => (/s$/i.test(name.trim()) ? lower(name.trim()) : 'items');
+export const plural = ({ name }: Pick<Collection, 'name'>) => (/s$/i.test(name.trim()) ? lower(name.trim()) : t('collections.model.items'));
 export const countText = (n: number, collection: Pick<Collection, 'name' | 'singular_name'>) =>
   `${n.toLocaleString()} ${n === 1 ? lower(singular(collection)) : plural(collection)}`;
 
