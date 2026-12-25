@@ -393,9 +393,23 @@ pub async fn cancel_in(
     Ok(waiting)
 }
 
-/// When the next schedule is due.
+/// The release that this draft goes live with, and what it is called.
+pub async fn release_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.id, r.name FROM schedules s JOIN releases r ON r.id = s.release_id
+         WHERE s.target_id = ? AND s.status = 'pending'",
+    )
+    .bind(&target.id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// When the next schedule is due. Those of a release go with that.
 pub async fn next_due(db: impl SqliteExecutor<'_>) -> Result<Option<i64>, DbError> {
-    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending'";
+    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending' AND release_id IS NULL";
     Ok(sqlx::query_scalar(sql).fetch_one(db).await?)
 }
 
@@ -407,7 +421,8 @@ pub async fn run_due(
     goes_live: impl Fn() + Sync,
 ) -> Result<(), DbError> {
     let due: Vec<(String, String)> = sqlx::query_as(
-        "SELECT target_kind, target_id FROM schedules WHERE status = 'pending' AND due_at <= ?
+        "SELECT target_kind, target_id FROM schedules
+         WHERE status = 'pending' AND release_id IS NULL AND due_at <= ?
          ORDER BY due_at, target_id LIMIT ?",
     )
     .bind(now)

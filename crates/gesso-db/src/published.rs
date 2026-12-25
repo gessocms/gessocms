@@ -327,6 +327,39 @@ pub async fn put_back_in(
     Ok(PutBack { left, now, plan })
 }
 
+/// The version that visitors see now. None when it is not online.
+pub async fn live_version_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<String>, DbError> {
+    let info = targets::info_in(conn, target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    versions::keep_live_in(conn, &info.site_id, target, Went::default()).await
+}
+
+/// Make `version` live again that somebody took off the site. The draft stays
+/// as it is.
+pub async fn show_again_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    version: &str,
+    by: Option<&str>,
+) -> Result<String, DbError> {
+    let info = targets::info_in(conn, target)
+        .await?
+        .filter(|info| !info.deleted)
+        .ok_or(DbError::NotFound)?;
+    let old = versions::published_as_in(conn, version)
+        .await?
+        .ok_or(DbError::NoEarlier)?;
+    let snapshot = serde_json::from_str(&old.snapshot_json)?;
+    let at = old.live_at.unwrap_or(old.created_at);
+    show_in(conn, target, &info, snapshot, at).await?;
+    let authors = pending::parse(old.authors_json.as_deref())?;
+    went_live(conn, &info.site_id, target, None, authors, by).await
+}
+
 /// Show visitors `snapshot`, the content of a version, as public since `at`.
 /// Everything that publishing a draft checks is checked. The draft stays.
 async fn show_in(

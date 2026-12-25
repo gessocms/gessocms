@@ -25,6 +25,7 @@ mod origin;
 mod out_dir;
 mod precompress;
 mod redirects;
+mod releases;
 pub(crate) mod schedule;
 mod sections;
 pub(crate) mod seen;
@@ -305,7 +306,7 @@ pub fn editor_routes() -> Router<AppState> {
 /// Reviews of drafts. Reviewers cannot edit, so these sit outside the editor
 /// guard and check their own permissions.
 pub(crate) fn review_routes() -> Router<AppState> {
-    approval::routes()
+    approval::routes().merge(releases::routes())
 }
 
 /// The guard only asks for the right to edit. Everything here also changes, or

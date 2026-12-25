@@ -316,6 +316,29 @@ pub async fn review_in(
     Ok(())
 }
 
+/// The day the review is needed by, on the calendar of the site.
+pub async fn due_on_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<String>, DbError> {
+    let day: Option<Option<String>> =
+        sqlx::query_scalar("SELECT due_on FROM releases WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(day.flatten())
+}
+
+pub async fn needed_by_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    day: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE releases SET due_on = ? WHERE id = ?")
+        .bind(day)
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// All of it goes online at this moment. The drafts have their plans already.
 pub async fn plan_in(
     conn: &mut SqliteConnection,

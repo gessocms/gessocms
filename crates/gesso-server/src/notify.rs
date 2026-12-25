@@ -583,6 +583,17 @@ pub(crate) fn readable(at: &str, zone: &Zone) -> String {
     said.unwrap_or_else(|| at.to_owned())
 }
 
+/// `2030-01-02` as `2 Jan 2030`.
+pub(crate) fn readable_day(day: &str) -> String {
+    let said = || {
+        let month: usize = day.get(5..7)?.parse().ok()?;
+        let month = MONTHS.get(month.checked_sub(1)?)?;
+        let number = day.get(8..10)?.trim_start_matches('0');
+        Some(format!("{number} {month} {}", day.get(..4)?))
+    };
+    said().unwrap_or_else(|| day.to_owned())
+}
+
 /// People named with `@` in `text`, out of everyone who can take part in a
 /// discussion. The longest matching name wins, so "@Ann Lee" is not "Ann".
 pub(crate) async fn mentioned(

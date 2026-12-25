@@ -54,6 +54,20 @@ async fn read(
     }))
 }
 
+/// Refuse to move the plan of one draft out of a release: all of that goes
+/// online at one moment.
+async fn not_in_release(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+    let Some((id, name)) = schedules::release_in(conn, target).await? else {
+        return Ok(());
+    };
+    let body = json!({
+        "error": "in_release",
+        "release": id,
+        "message": format!("This goes online with the release “{name}”. Change the date there."),
+    });
+    Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)))
+}
+
 /// The plan of a draft, with what waits for the same moment if there is any.
 fn beside(mut plan: Value, with: &[schedules::Together]) -> Value {
     if !with.is_empty() {
@@ -129,6 +143,7 @@ async fn set(
     if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
+    not_in_release(&mut tx, &target).await?;
     let together = schedules::together_in(&mut tx, &target).await?;
     let ip = ip.to_string();
     let plan = Plan {
@@ -195,6 +210,7 @@ impl Plan<'_> {
         if about.site != site {
             return Err(unknown());
         }
+        not_in_release(conn, &target).await?;
         let sooner = schedules::due_in(conn, &target).await?;
         if gesso_db::standing::settled_in(conn, &target).await?
             || sooner.is_some_and(|due_at| due_at <= self.due_at && !moves)
@@ -311,6 +327,7 @@ async fn cancel(
     all.push(target);
     let actor = (user.0.user_id.as_str(), Some(&*ip.to_string()));
     for target in &all {
+        not_in_release(&mut tx, target).await?;
         let (_, about) = Facts::draft(&mut tx, target).await?;
         let schedule = schedules::cancel_in(&mut tx, target).await?;
         notify::schedule_cancelled(&mut tx, &state, &about, schedule, actor, "").await?;
@@ -337,7 +354,8 @@ pub(crate) async fn run(state: AppState) {
 async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
     let starts = schedules::next_due(&state.pool).await?;
     let ends = gesso_db::ends::next_due(&state.pool).await?;
-    Ok([starts, ends].into_iter().flatten().min())
+    let releases = gesso_db::releases::next_due(&state.pool).await?;
+    Ok([starts, ends, releases].into_iter().flatten().min())
 }
 
 /// Publish what is due and take down what ends, then pass on every outcome that nobody heard about:
@@ -355,7 +373,10 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
         }
     }
     owed.pay().await;
-    ran.and(super::ends::fire_due(state, now).await)
+    // Releases go first: one of them can bring back what ends on the same day.
+    let released = super::releases::fire_due(state, now).await;
+    ran.and(released)
+        .and(super::ends::fire_due(state, now).await)
 }
 
 async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {

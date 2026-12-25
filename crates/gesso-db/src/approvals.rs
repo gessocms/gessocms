@@ -310,6 +310,32 @@ pub struct Reviewer {
     pub name: String,
 }
 
+/// Everybody with one of these roles, by name.
+pub async fn reviewers_in(
+    conn: &mut SqliteConnection,
+    roles: &[&str],
+) -> Result<Vec<Reviewer>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, coalesce(display_name, name) AS name FROM users
+         WHERE role IN (SELECT value FROM json_each(?)) ORDER BY 2, id LIMIT 200",
+    )
+    .bind(serde_json::to_string(roles)?)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Everybody who wrote in the draft since it was approved or published last.
+pub async fn editors_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Vec<String>, DbError> {
+    let sql = "SELECT user_id FROM draft_editors WHERE target_id = ?";
+    Ok(sqlx::query_scalar(sql)
+        .bind(&target.id)
+        .fetch_all(conn)
+        .await?)
+}
+
 /// Whom somebody asked, by name. `about` is a page, an item or a release.
 pub async fn asked_in(conn: &mut SqliteConnection, about: &str) -> Result<Vec<Reviewer>, DbError> {
     Ok(sqlx::query_as(
