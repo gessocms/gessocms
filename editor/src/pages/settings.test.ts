@@ -21,11 +21,13 @@ describe('audit log', () => {
   it('names events', () => {
     expect(eventName('login_failed')).toBe('Sign-in failed');
     expect(eventName('page.schedule.cancel')).toBe('Page schedule cancelled');
+    expect(eventName('version_restore')).toBe('Version put back');
+    expect(eventName('setup')).toBe('First owner created');
     expect(eventName('page.create')).toBe('Page created');
     expect(eventName('site.facts.undo')).toBe('Own details taken out again');
     expect(eventName('item.update')).toBe('Item changed');
     expect(eventName('item.unpublish')).toBe('Item unpublished');
-    expect(eventName('collection.order')).toBe('Collection order changed');
+    expect(eventName('collection.order')).toBe('Order of content types changed');
     expect(eventName('ai_key_save')).toBe('AI key saved');
     expect(eventName('extension.uninstall')).toBe('Extension removed');
     expect(eventName('connection.replace')).toBe('AI app replaced');
@@ -58,6 +60,12 @@ describe('audit log', () => {
     expect(text('media.upload', 'image/png 1067B 0 variants')).toBe('PNG, 1 KB');
     expect(text('invite_created', 'editor')).toBe('Editor');
     expect(text('ai_key_save', 'openai')).toBe('OpenAI');
+    expect(text('version_restore', '1 block')).toBe('1 block');
+    expect(text('version_save', 'settings')).toBe('settings');
+    expect(text('role_changed', 'role from "viewer" to "editor"; may change the design from "no" to "yes"')).toBe('Role from "Viewer" to "Editor"; may change the design from "no" to "yes"');
+    expect(text('site.rename', 'name from "role" to "yes"')).toBe('Name from "role" to "yes"');
+    expect(text('form.submissions.delete', 'all 12 responses')).toBe('All: 12 messages');
+    expect(text('appearance.update', 'around, theme')).toBe('Shared parts on every page, colors and fonts');
     expect(text('login', null)).toBe('');
   });
 

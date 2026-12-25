@@ -32,7 +32,7 @@ interface Person {
 }
 
 const CATEGORIES: Record<string, string> = {
-  access: t('pages.Audit.access'), people: t('pages.Audit.people'), content: t('pages.Audit.content'), publishing: t('pages.Audit.publishing'), settings: t('pages.Audit.settings'), data: t('pages.Audit.data'),
+  access: t('pages.Audit.access'), people: t('pages.Audit.people'), content: t('pages.Audit.content'), publishing: t('pages.Audit.publishing'), reviews: t('pages.Audit.reviews'), settings: t('pages.Audit.settings'), data: t('pages.Audit.data'),
 };
 const title = (name: string) => CATEGORIES[name] ?? name;
 

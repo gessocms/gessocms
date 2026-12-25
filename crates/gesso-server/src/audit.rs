@@ -33,6 +33,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "reset_*",
             "two_factor_*",
             "bootstrap*",
+            "setup",
             "connection.*",
             "sso_*",
         ],
@@ -292,13 +293,14 @@ mod tests {
         }
     }
 
-    /// Read the sources, so that a new event cannot be left out of the filters.
+    /// Read the sources, so that a new event cannot be left out of the filters or
+    /// of the sentences of the editor.
     #[test]
     fn every_recorded_event_has_a_category() {
         fn sources(dir: &std::path::Path, out: &mut String) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
-                if path.is_dir() {
+                if path.is_dir() && !path.ends_with("tests") {
                     sources(&path, out);
                 } else if path.extension().is_some_and(|ext| ext == "rs")
                     && !path.ends_with("audit.rs")
@@ -314,6 +316,7 @@ mod tests {
         sources(&root.join("src"), &mut text);
         sources(&root.join("../gesso-db/src"), &mut text);
         // The event is the first literal after the call that records it.
+        let sentences = include_str!("../../../editor/src/pages/auditLogic.ts");
         let mut seen = 0;
         for call in [
             "audit::record(",
@@ -338,7 +341,8 @@ mod tests {
                     true => ["page", "item"]
                         .map(|kind| format!("{kind}.{event}"))
                         .to_vec(),
-                    false if event.contains(' ') || !event.contains(['.', '_']) => continue,
+                    false if event.contains(' ') => continue,
+                    false if !event.contains(['.', '_']) && event != "setup" => continue,
                     false => vec![event.to_owned()],
                 };
                 for event in events {
@@ -350,6 +354,11 @@ mod tests {
                                 .strip_suffix('*')
                                 .map_or(*pattern == event, |start| event.starts_with(start)))),
                         "{event} is in no category"
+                    );
+                    assert!(
+                        sentences.contains(&format!("  {event}: t("))
+                            || sentences.contains(&format!("  '{event}': t(")),
+                        "{event} has no sentence in auditLogic.ts"
                     );
                 }
             }
