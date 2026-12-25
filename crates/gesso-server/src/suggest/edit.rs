@@ -1282,6 +1282,16 @@ impl Work {
         out
     }
 
+    /// Whether there are more blocks than before, or a shared part shows more.
+    pub(crate) fn grows(&self) -> bool {
+        !self.built.is_empty()
+            || self.ops.iter().any(|op| match op {
+                Op::Insert { .. } => true,
+                Op::Set { prop, .. } => matches!(prop.as_str(), "part" | "own" | "variant"),
+                _ => false,
+            })
+    }
+
     pub(crate) fn has_edits(&self) -> bool {
         !self.ops.is_empty()
     }

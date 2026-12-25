@@ -362,6 +362,11 @@ async fn put(
         let (desk, ops, built) = (work.desk.clone(), work.ops.clone(), work.built.clone());
         let stored = change_sets::store_in(conn, set, desk, ops, built, who.hand()).await;
         doc = stored.map_err(|error| refused(error, &work, count))?;
+        if let (Doc::Page(page), true) = (&doc, work.grows()) {
+            // It could be kept, and never be published.
+            let fits = gesso_db::parts::check_size(conn, page).await;
+            fits.map_err(|error| refused(error, &work, count))?;
+        }
     }
     if work.trash.is_some() {
         let new = NewPart {

@@ -871,3 +871,19 @@ pub(crate) mod files {
         format!("{} is {a} file, and its name says {wanted}.", quoted(name))
     }
 }
+
+pub(crate) mod told {
+    pub(crate) fn moments(states: &str, may: &str, enter: &str) -> String {
+        format!(
+            "In front of the name of a style can stand, in this order and each with a colon behind it: tablet \
+             (screens of 768 pixels and less) or mobile (480 and less), then dark (only in dark mode), then one \
+             state, as in mobile:flex-direction, dark:color or mobile:dark:hover:color. States: {states}. In dark \
+             mode and in a state only these change: {may}. enter: stands alone, as in enter:opacity. It is where a \
+             block comes from when it scrolls into view, and takes {enter}.\n\
+             \"look\" takes the name of one style of the site for a heading, a text or a button, and \"classes\" of \
+             any block the names of block styles with a space between two.\n\
+             Prefer the names of the site, such as var(--site-space-m), to values of your own: they follow its \
+             design and dark mode, and a plain color does not."
+        )
+    }
+}

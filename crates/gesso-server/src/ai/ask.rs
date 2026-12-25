@@ -483,20 +483,36 @@ async fn question(
     })
 }
 
+/// Most bytes about the names of the design.
+const MAX_LOOK: usize = 8 * 1024;
+
 /// `var(--site-space-m) "Medium" 16px`, one name on a line.
 fn look(design: &Design) -> String {
-    let mut out = String::new();
+    let mut lines = Vec::new();
     for group in Group::ALL {
         for name in design.all_names(group) {
             let value = name.value.as_deref().unwrap_or_default();
             let variable = group.variable(&name.id);
-            out.push_str(&format!("var({variable}) {} {value}\n", quoted(&name.name)));
+            lines.push(format!("var({variable}) {} {value}\n", quoted(&name.name)));
         }
     }
-    for (kind, family) in [("text", Looks::Text), ("button", Looks::Button)] {
+    for (kind, family) in [
+        ("look of a heading or a text", Looks::Text),
+        ("look of a button", Looks::Button),
+        ("classes of any block", Looks::Block),
+    ] {
         let looks = design.all_looks(family);
         let looks: Vec<&str> = looks.iter().map(|look| look.id.as_str()).collect();
-        out.push_str(&format!("look of a {kind}: {}\n", looks.join(", ")));
+        if !looks.is_empty() {
+            lines.push(format!("{kind}: {}\n", looks.join(", ")));
+        }
+    }
+    // The styles come first: without them nothing else says their names.
+    let mut out = String::new();
+    for line in lines.iter().rev() {
+        if out.len() + line.len() <= MAX_LOOK {
+            out.push_str(line);
+        }
     }
     out
 }

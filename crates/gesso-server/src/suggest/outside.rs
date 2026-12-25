@@ -5,7 +5,7 @@
 
 use gesso_core::changes::Node;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -121,14 +121,30 @@ fn by_name(key: &str) -> Option<What> {
     }
 }
 
+/// Whether these are words. Those that only look like an address lead nowhere.
+fn says(key: &str, value: &Value, own: Option<&str>, out: &mut BTreeSet<Outside>) -> bool {
+    let words = matches!(key, "text" | "label" | "alt" | "title");
+    if let Some(text) = value.as_str().filter(|_| words) {
+        in_html(text, own, out);
+    }
+    words
+}
+
 /// Everything in this page or entry that leads away.
 pub(crate) fn of_node(node: &Node, own: Option<&str>) -> BTreeSet<Outside> {
     fn visit(node: &Node, own: Option<&str>, out: &mut BTreeSet<Outside>) {
         for (key, value) in &node.props {
-            // Words that only look like an address lead nowhere.
-            if matches!(key.as_str(), "text" | "label" | "alt" | "title") {
-                if let Value::String(text) = value {
-                    in_html(text, own, out);
+            if says(key, value, own, out) {
+                continue;
+            }
+            // What the page says differently in a shared part, block by block.
+            if key == "own" {
+                let blocks = value.as_object().into_iter().flat_map(Map::values);
+                for (key, value) in blocks.filter_map(Value::as_object).flatten() {
+                    if !says(key, value, own, out) {
+                        let what = by_name(key).unwrap_or(What::Link);
+                        in_value(value, what, own, out);
+                    }
                 }
                 continue;
             }
@@ -235,6 +251,27 @@ mod tests {
                 (What::Picture, "https://pics.test/b.png".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn what_a_page_says_in_a_shared_part_is_read_too() {
+        let page: Node = serde_json::from_value(json!({
+            "id": "p", "kind": "page", "props": {}, "children": [
+                { "id": "a", "kind": "part", "children": [], "props": { "part": "x", "own": {
+                    "b": { "text": "https://no.link", "href": "https://evil.test/" },
+                    "c": { "src": "https://pics.test/a.png", "alt": "https://no.link" },
+                    "d": { "text": "<p><a href=\"https://more.test/\">b</a></p>" }
+                } } }
+            ]
+        }))
+        .unwrap();
+        let found: Vec<_> = of_node(&page, OWN).into_iter().map(|one| one.url).collect();
+        let want = [
+            "https://evil.test/",
+            "https://more.test/",
+            "https://pics.test/a.png",
+        ];
+        assert_eq!(found, want);
     }
 
     #[test]

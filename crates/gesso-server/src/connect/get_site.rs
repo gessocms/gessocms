@@ -52,13 +52,14 @@ async fn run(call: Call<'_>) -> Result<Answer, Problem> {
         Part::Overview => overview(&call).await?,
         Part::Collections => fields(&call).await?,
         Part::Blocks => format!(
-            "{}\n\n{}\n{}\n\n{}\n{}\n{}",
+            "{}\n\n{}\n{}\n\n{}\n{}\n{}\n{}",
             say::BLOCKS_HEAD,
             told::blocks(),
             say::SECTIONS_HEAD,
             told::sections(),
             say::STYLES_HEAD,
-            told::styles()
+            told::styles(),
+            told::moments()
         ),
         Part::Design => design(&call).await?,
     }))

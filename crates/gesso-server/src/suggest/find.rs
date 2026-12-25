@@ -187,6 +187,16 @@ fn spots_of(node: &Node, refs: &Refs, names: &Names, out: &mut Vec<Spot>) {
             && string("alt").unwrap_or_default().is_empty());
     spot.line = Some(describe(node, names).0);
     out.push(spot);
+    let own = node.props.get("own").and_then(Value::as_object);
+    for said in own.into_iter().flat_map(|own| own.values()) {
+        let string = |name: &str| said[name].as_str().unwrap_or_default();
+        let mut spot = Spot::of(of, "own", string("text"));
+        spot.rich = spot.text.contains('<');
+        let links = hrefs_in(&spot.text).chain(srcs_in(&spot.text));
+        let all = links.chain([string("href"), string("src")]);
+        spot.leads = all.map(str::to_owned).collect();
+        out.push(spot);
+    }
     for name in ["alt", "href"] {
         if let Some(said) = string(name).filter(|said| !said.is_empty()) {
             out.push(Spot::of(of, name, said));

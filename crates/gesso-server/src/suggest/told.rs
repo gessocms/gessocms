@@ -1,12 +1,14 @@
 //! What there is to build with, as an app or a model reads it. It comes from
 //! the same tables that every answer is checked against.
 
+use super::say::told as say;
 use super::value::names_of;
 use gesso_core::blocks::{self, PropType};
 use gesso_core::content::Schema;
-use gesso_core::css::style_props;
+use gesso_core::css::{self, style_props, State};
 use gesso_core::icons;
 use gesso_core::sections::{self, Said, Section};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Most characters of the example words of one text of a section.
@@ -35,7 +37,9 @@ pub(crate) fn blocks() -> &'static str {
     static BLOCKS: LazyLock<String> = LazyLock::new(|| {
         let mut out = String::new();
         for (kind, block) in blocks::all().filter(|(_, block)| block.agent) {
-            let names = names_of(kind).into_iter().map(|name| {
+            // Every block takes block styles, so [`moments`] says it once.
+            let names = names_of(kind).into_iter();
+            let names = names.filter(|name| *name != "classes").map(|name| {
                 let Some(prop) = blocks::prop(kind, name) else {
                     return name.to_owned();
                 };
@@ -99,6 +103,43 @@ pub(crate) fn styles() -> &'static str {
     &STYLES
 }
 
+/// When a style can be another one, and how a block wears the styles of the
+/// site.
+pub(crate) fn moments() -> &'static str {
+    static MOMENTS: LazyLock<String> = LazyLock::new(|| {
+        let can = |state: &&State, kind: &str| {
+            blocks::block(kind).is_some_and(|block| block.agent && block.has_state(state))
+        };
+        let (enter, states): (Vec<_>, Vec<_>) =
+            css::states().iter().partition(|one| one.is_enter());
+        // States by the blocks that have them.
+        let mut on: BTreeMap<Vec<&str>, Vec<&str>> = BTreeMap::new();
+        for state in states {
+            let kinds = blocks::all().map(|(kind, _)| kind);
+            let kinds: Vec<&str> = kinds.filter(|kind| can(&state, kind)).collect();
+            on.entry(kinds).or_default().push(&state.id);
+        }
+        let most = on.keys().map(Vec::len).max().unwrap_or_default();
+        let on = on.iter().map(|(kinds, states)| {
+            let of = match kinds.len() == most {
+                true => "any block".to_owned(),
+                false => kinds.join(", "),
+            };
+            format!("{} ({of})", states.join(", "))
+        });
+        let may = style_props().filter(|(_, prop)| prop.agent && prop.states);
+        let may: Vec<&str> = may.map(|(name, _)| name).collect();
+        let enter = enter.iter().flat_map(|one| one.only());
+        let enter: Vec<&str> = enter.map(String::as_str).collect();
+        say::moments(
+            &on.collect::<Vec<_>>().join(", "),
+            &may.join(", "),
+            &enter.join(", "),
+        )
+    });
+    &MOMENTS
+}
+
 /// `posts "Posts": title (text), cover (image)`, one collection on a line.
 pub(crate) fn collections(schema: &Schema) -> String {
     let mut out = String::new();
@@ -138,8 +179,12 @@ mod tests {
         }
         assert!(sections().contains("prices (a list of {name, price, text})"));
         assert!(styles().contains("font-size"));
+        for state in css::states() {
+            assert!(moments().contains(state.id.as_str()), "{}", state.id);
+        }
+        assert!(moments().contains("(any block)") && moments().contains("opacity"));
         // A model reads this with every question.
-        let size = blocks().len() + sections().len() + styles().len();
+        let size = blocks().len() + sections().len() + styles().len() + moments().len();
         assert!(size < 24_000, "{size}");
     }
 }

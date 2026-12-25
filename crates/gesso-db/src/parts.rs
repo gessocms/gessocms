@@ -241,7 +241,7 @@ pub(crate) async fn check_live(conn: &mut SqliteConnection, page: &Page) -> Resu
 /// Whether visitors would get everything of this page once it is online, and of
 /// the pages that show it if it is a part. A few small parts in each other can
 /// make a page larger than one can be, and the rest of it would be missing.
-pub(crate) async fn check_size(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
+pub async fn check_size(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
     let used = parts::used(&page.tree, &page.seo);
     if !used.is_empty() {
         let all = load_in(conn, &page.site_id, used, Version::Next).await?;

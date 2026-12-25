@@ -43,9 +43,8 @@ do not stand in each other.
 
 const DESIGN: &str = "\
 The look is set with \"name\":\"style.font-size\", and in a new block with \"style\":{\"font-size\":\"24px\"}. \
-style.mobile:font-size is for screens of 480 pixels and less, style.tablet:font-size for 768 and less. Rows of \
-columns need a mobile:flex-direction of column or a flex-wrap of wrap. Prefer the variables of the site, such as \
-var(--site-space-m), where the outline shows them.
+Rows of columns need a mobile:flex-direction of column or a flex-wrap of wrap. Use only names of the design that \
+stand below or in the outline.
 ";
 
 const NO_DESIGN: &str = "\
@@ -148,7 +147,7 @@ pub fn page(design: bool) -> &'static str {
 
 fn written(intro: &str, design: bool) -> String {
     let look = match design {
-        true => format!("{DESIGN}Styles: {}.\n", told::styles()),
+        true => format!("{DESIGN}Styles: {}.\n{}\n", told::styles(), told::moments()),
         false => NO_DESIGN.to_owned(),
     };
     format!(
