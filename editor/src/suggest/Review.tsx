@@ -19,8 +19,8 @@ import { useUnsaved } from '../ui/unsaved';
 import { describeBlocks, type Detail } from '../versions/describe';
 import { shorten, textDiff } from '../versions/textDiff';
 import {
-  answer, clashText, describeParts, discard, editUrl, isOpen, isStale, keep, keepable, loadPicture, mayGoOnline, onlyClashes, publishKept,
-  readSides, readSuggestion, takeBack, type Clashing, type Doc, type Lead, type Outcome, type Sides as Both, type Suggestion,
+  answer, clashText, describeParts, discard, editUrl, isOnline, isOpen, isStale, keep, keepable, loadPicture, mayGoOnline, onlyClashes, publishKept,
+  readSides, readSuggestion, takeBack, whereItStands, type Clashing, type Doc, type Lead, type Outcome, type Sides as Both, type Suggestion,
 } from './model';
 import { Load, Sides } from './Sides';
 import './review.css';
@@ -42,6 +42,9 @@ const BLOCK: Record<string, string> = {
   added: t('pages.Changes.added'), removed: t('pages.Changes.removed'), edited: t('pages.Changes.changed'), moved: t('pages.Changes.moved'),
 };
 
+/** What the words of a block are called. Its title has them already. */
+const WORDS = [t('versions.describe.text'), t('versions.describe.label')];
+
 interface Row extends Detail {
   /** What the block it is about is called. */
   block?: string;
@@ -56,7 +59,7 @@ function rowsOf(doc: Doc, both: Both | undefined, collections: Collection[]): Ro
     const root = both.after.root;
     for (const { title, kind, details } of describeBlocks(before?.root ?? { ...root, children: [] }, root)) {
       if (!details.length) rows.push({ what: '', before: '', after: '', block: title, kind });
-      details.forEach((detail) => rows.push({ ...detail, block: title, kind }));
+      details.forEach((detail) => rows.push(WORDS.includes(detail.what) ? { ...detail, what: '', block: title.split(' · ')[0], kind } : { ...detail, block: title, kind }));
     }
   } else if (both) {
     const names: Names = { refs: new Map(both.refs.map((one) => [one.id, one])), media: new Map(both.media.map((one) => [one.id, one])) };
@@ -90,7 +93,7 @@ function Beside({ left, right, row }: { left: string; right: string; row: Row })
 }
 
 /** Somebody changed the same place after the app had read it. Both texts, before anybody decides. */
-function Since({ doc, app, field }: { doc: Doc; app: string; field: (key: string) => string }) {
+function Since({ doc, app, field, children }: { doc: Doc; app: string; field: (key: string) => string; children?: ComponentChildren }) {
   const who = doc.since ?? t('pages.waiting.somebody');
   return (
     <div class="review-since">
@@ -105,6 +108,7 @@ function Since({ doc, app, field }: { doc: Doc; app: string; field: (key: string
           </div>
         );
       })}
+      {children}
     </div>
   );
 }
@@ -139,7 +143,7 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
   const { value, error, reload } = useLoaded(async (signal) => (near && open ? readSides(siteId, set.id, doc.id, signal) : undefined), [near && open, doc.revision, set.seen]);
   const rows = useMemo(() => rowsOf(doc, value, collections), [doc, value, collections]);
   const trash = doc.parts.some(({ kind }) => kind === 'trash');
-  const page = value && 'root' in value.after ? value : undefined;
+  const page = value && 'root' in value.after && !onlyClashes(doc) ? value : undefined;
   const href = doc.status === 'undone' ? undefined : editUrl(doc);
   const field = (key: string) => collections.find(({ id }) => id === doc.collectionId)?.fields.find((one) => one.key === key)?.name ?? '';
   const heading = `change-${doc.id}`;
@@ -156,19 +160,20 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
             {!onlyClashes(doc) && <Button disabled={busy} aria-label={`${t('suggest.keep')}: ${doc.title}`} onClick={() => decide('keep', [doc])}>{t('suggest.keep')}</Button>}
           </div>
         )}
-        {outcome?.online ? <Badge tone="good">{t('suggest.did.online')}</Badge>
+        {isOnline(doc) ? <Badge tone="good">{t('suggest.did.online')}</Badge>
           : doc.status === 'kept' ? <Badge tone="good">{t('suggest.did.kept')}</Badge>
           : doc.status === 'undone' || !open ? <Badge>{t('suggest.did.not')}</Badge> : null}
       </header>
-      {outcome && !outcome.online && (
+      {outcome && !outcome.online && !isOnline(doc) && (
         <p class="review-why" role="status">{t('suggest.publish.not', { why: outcome.why ?? '' })}{' '}
           {href && <a href={doc.kind === 'item' ? href : href + '&review=1'} onClick={doc.kind === 'item' ? follow : undefined}>{t('suggest.publish.look')}</a>}</p>
       )}
       {open && <>
         {trash && <p class="review-trash">{t('suggest.trash')}</p>}
-        {(doc.clashes.length > 0) && <Since doc={doc} app={set.app} field={field} />}
-        {doc.clashes.length > 0 && set.can.decide && (
-          <Button disabled={busy} onClick={() => decide('replace', [doc])}>{t('suggest.since.replace', { app: set.app })}</Button>
+        {doc.clashes.length > 0 && (
+          <Since doc={doc} app={set.app} field={field}>
+            {set.can.decide && <Button disabled={busy} onClick={() => decide('replace', [doc])}>{t('suggest.since.replace', { app: set.app })}</Button>}
+          </Since>
         )}
         {error && <LoadError retry={reload}>{error}</LoadError>}
         {doc.edited && !value && !error && <Skeleton label={t('suggest.sides.loading')} />}
@@ -263,14 +268,6 @@ function Replies({ siteId, set, changed }: { siteId: string; set: Suggestion; ch
   );
 }
 
-const OVER: Record<Exclude<Suggestion['state'], 'open'>, string> = {
-  kept: t('suggest.over.kept'),
-  partly_kept: t('suggest.over.partly_kept'),
-  discarded: t('suggest.over.discarded'),
-  published: t('suggest.over.published'),
-  expired: t('suggest.over.expired'),
-};
-
 export function Review({ siteId, id, collections }: { siteId: string; id: string; collections: Collection[] }) {
   const { value: set, error, reload, set: take } = useLoaded((signal) => readSuggestion(siteId, id, signal), [siteId, id]);
   const [busy, wait] = useState('');
@@ -295,6 +292,8 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
       if (isStale(cause)) await readSuggestion(siteId, id, new AbortController().signal).then(take, () => {});
     } finally {
       wait('');
+      // The button is gone with what it decided about.
+      requestAnimationFrame(() => document.activeElement === document.body && document.getElementById('screen')?.focus({ preventScroll: true }));
     }
   };
   /** A text of a person stays, unless somebody chose the other one for this very page. */
@@ -325,7 +324,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
   </> : set.can.undo ? (
     <Button disabled={!!busy} onClick={() => confirm(t('suggest.undo.ask')) && void run('undo', async () => { take(await takeBack(siteId, id)); say({}); })}>{t('suggest.undo.button')}</Button>
   ) : undefined;
-  const online = Object.values(outcomes);
+  const tried = Object.values(outcomes);
   return (
     <Screen class="review" title={set.note || t('suggest.title')} back={back} actions={actions} about={
       <span class="review-by">
@@ -338,8 +337,8 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
       </span>
     }>
       <div role="status">
-        {set.state !== 'open' && !online.length && <p class="review-over">{OVER[set.state]}</p>}
-        {online.length > 0 && <p class="review-over">{online.every((one) => one.online) ? t('suggest.publish.all') : t('suggest.publish.some', { count: online.filter((one) => one.online).length, all: online.length })}</p>}
+        {set.state !== 'open' ? <p class="review-over">{whereItStands(set)}</p>
+          : tried.length > 0 && <p class="review-over">{tried.every((one) => one.online) ? t('suggest.publish.all') : t('suggest.publish.some', { count: tried.filter((one) => one.online).length, all: tried.length })}</p>}
       </div>
       {problem && <Problem>{problem}</Problem>}
       {set.state === 'open' && <Outside set={set} pictures={pictures} load={load} />}

@@ -43,6 +43,7 @@
 .review ins { padding: 0 2px; border-radius: 3px; color: var(--good); background: var(--good-wash); text-decoration: none; }
 .review-rows img { max-width: 100%; max-height: 160px; border-radius: 4px; }
 .review-since { display: grid; gap: var(--space-3); padding: 14px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); background: var(--warn-wash); }
+.review-since > .g-button { justify-self: start; }
 .dashboard main .review-since > p { color: var(--warn); }
 .dashboard main .review-trash { color: var(--bad); }
 .review-look { margin-left: -14px; }

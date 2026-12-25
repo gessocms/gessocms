@@ -554,7 +554,7 @@ export function Canvas() {
         {unread && (
           <p class="canvas-note" role="status">
             {t('canvas.Canvas.unread', { app: unread })}
-            <button type="button" class="g-btn g-btn--quiet" onClick={() => openRef.current()}>{t('canvas.Canvas.load_pictures')}</button>
+            <button type="button" class="g-button g-button--secondary" onClick={() => openRef.current()}>{t('canvas.Canvas.load_pictures')}</button>
           </p>
         )}
         {menu && <menu.View {...menu.props} />}

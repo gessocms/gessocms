@@ -137,6 +137,18 @@ export const keepable = (docs: Doc[]) => docs.filter((doc) => isOpen(doc) && !on
 /** What can go online without another question, as far as it is known before the server is asked. */
 export const mayGoOnline = (docs: Doc[]) => keepable(docs).some((doc) => doc.kind !== 'media' && !!doc.standing?.public);
 
+/** Kept, and visitors see it: nothing of the draft waits. */
+export const isOnline = ({ status, standing }: Doc) => status === 'kept' && !!standing?.public && standing.pending === 'none';
+
+/** Where a suggestion stands that nobody has to decide about any more. */
+export function whereItStands({ state, docs }: Pick<Suggestion, 'state' | 'docs'>): string {
+  if (state === 'expired') return t('suggest.over.expired');
+  if (state === 'discarded') return t('suggest.over.discarded');
+  const online = docs.filter(({ status, standing }) => status === 'kept' && standing).every(isOnline);
+  return state === 'partly_kept' ? (online ? t('suggest.over.partly_online') : t('suggest.over.partly_kept'))
+    : online || state === 'published' ? t('suggest.over.published') : t('suggest.over.kept');
+}
+
 /** Where the draft is edited. */
 export const editUrl = ({ id, kind }: Doc): string | undefined =>
   kind === 'item' ? itemUrl(id) : kind === 'media' || kind === 'site' ? undefined : '?page=' + encodeURIComponent(id);
