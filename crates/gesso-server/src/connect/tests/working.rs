@@ -179,3 +179,50 @@ async fn whoever_lost_a_right_meanwhile_writes_nothing() {
         assert_eq!(turn.is_ok(), open, "{connection} {role:?} {may}");
     }
 }
+
+/// A draft in which a person wrote is theirs by now.
+#[tokio::test]
+async fn a_draft_that_somebody_wrote_in_is_named_when_a_change_is_taken_back() {
+    let desk = Desk::new("product-launch").await;
+    let ask = json!({
+        "kind": "page",
+        "title": "Jobs",
+        "blocks": [{ "kind": "heading", "level": 1, "text": "Jobs" }],
+    });
+    let result = desk.result("create_content", ask).await;
+    let id = result["structuredContent"]["change"].as_str().unwrap();
+    let ben = desk.app.person("Ben", "editor").await;
+    let page: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = 'jobs'")
+        .fetch_one(&desk.app.pool)
+        .await
+        .unwrap();
+    let target = gesso_core::content::Target::page(&page);
+    let mut conn = desk.app.pool.acquire().await.unwrap();
+    let doc = gesso_db::targets::Doc::get_in(&mut conn, &target).await;
+    drop(conn);
+    let set = gesso_core::changes::Op::Set {
+        id: doc.unwrap().unwrap().node().children[0].id.clone(),
+        prop: "anchor".into(),
+        value: json!("work"),
+    };
+    let new = gesso_db::changes::NewChange {
+        site_id: &desk.site,
+        target: &target,
+        source: gesso_core::changes::ChangeSource::User,
+        patch: vec![set],
+        built: &[],
+        created_by: Some(&ben.id),
+        ip: None,
+        keep: true,
+        right: gesso_db::Right::Design,
+    };
+    let here = gesso_db::sessions::Asked::Here;
+    let base = gesso_db::revisions::Base::default();
+    let saved = gesso_db::changes::save(&desk.app.pool, here, new, base).await;
+    saved.unwrap();
+    let back = desk.call("undo_change", json!({ "change": id })).await;
+    assert!(
+        back.contains("The draft /jobs stays, because Ben has written in it."),
+        "{back}"
+    );
+}

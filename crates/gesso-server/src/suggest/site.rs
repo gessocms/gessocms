@@ -111,7 +111,7 @@ fn menu_text(menu: &Value) -> String {
 }
 
 /// One line for each step: what it was and what it should be.
-fn line(kind: &str, name: &str, before: &Value, after: &Value) -> String {
+pub(super) fn line(kind: &str, name: &str, before: &Value, after: &Value) -> String {
     match kind {
         part::MENU => format!(
             "[menu] {}",

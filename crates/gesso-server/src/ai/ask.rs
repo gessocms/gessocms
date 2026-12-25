@@ -1115,7 +1115,8 @@ async fn take_back(
 ) -> Result<usize, Problem> {
     let set = change::own(conn, site, who, set).await?;
     let by = (Some(who.id()), who.ip);
-    Ok(decide::take_back(conn, state, by, &set, Which::All).await?)
+    let back = decide::take_back(conn, state, by, &set, Which::All).await?;
+    Ok(back.trashed)
 }
 
 #[derive(Serialize)]

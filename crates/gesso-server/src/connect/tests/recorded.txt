@@ -352,7 +352,13 @@ changed_since: Ben changed the same part of /about since. Read it again and sugg
 <<< ok {"change":"ch_1","edits":4,"problems":0,"review":"http://localhost:4848/editor/?change=ch_1","state":"kept"}
 change ch_1  "Say more clearly who writes"  kept
 
-/about  "About"  kept
+/about  "About"  kept: it is in the draft
+[r25] h1 "Who writes here" => h1 "The people behind this"
+[r37] text "Questions, corrections and photos of repaired chairs are all welcome." => text "Questions, corrections and photos of mended chairs are all welcome."
+added:
+[r39] text | We answer **within a week**.
+added:
+[r40] link "Write to the editors" (leads nowhere)
 
 >>> publish_change {"change":"ch_1"}
 <<< refused {"error":"needs_person"}
@@ -661,13 +667,13 @@ description: "Casa Lume: how to repair things, keep them, and know when not to."
 
 >>> edit_content {"edits":[{"at":"/#r4","do":"set","value":"Hours: never on Sundays"}],"note":"Shorter"}
 <<< refused {"error":"would_lose"}
-would_lose: Edit 1 of 1: The new text leaves out {{keep x1sf: table 1x1}}. Every {{keep …}} line stands for something that Markdown cannot say. Put it back, on a line of its own. To take it away, remove the block. Nothing was changed.
+would_lose: Edit 1 of 1: The new text leaves out {{keep x1sf: table 1x1}}. Every {{keep …}} line stands for something that Markdown cannot say. Put it back, on a line of its own. To take it away, use do remove with that id in "at", such as posts/my-post#k3f9. Nothing was changed.
 
 >>> edit_content {"edits":[{"at":"/#r4","do":"remove"},{"at":"/#r16","do":"move","place":"before","from":"r5"}],"note":"Tags before posts"}
 <<< ok {"change":"ch_7","edits":2,"problems":0,"review":"http://localhost:4848/editor/?change=ch_7","state":"open"}
 change ch_7 "Tags before posts" waits for a person to decide: http://localhost:4848/editor/?change=ch_7
 
 /  rev 2  (suggested: the page itself is as it was)
-removed: text | Hours …
+removed: text | Hours\n\n{{keep x1sf: table 1x1}}
 moved: [r5] section
 

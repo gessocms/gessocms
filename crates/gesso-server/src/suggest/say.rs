@@ -481,6 +481,15 @@ pub(crate) mod whole {
 /// Of a change that is there.
 pub(crate) mod tell {
     pub(crate) const WAITING: &str = "waits for a person";
+    pub(crate) const KEPT: &str = "kept: it is in the draft";
+    pub(crate) const ONLINE: &str = "kept, and online";
+    pub(crate) const APPROVAL: &str = "kept, and waits for an approval";
+    pub(crate) const STILL: &str =
+        "taken back in the draft, and visitors read it until somebody publishes the page";
+    pub(crate) const TAKEN_BACK: &str = "taken back";
+    pub(crate) fn planned(at: &str) -> String {
+        format!("kept, and goes online {at}")
+    }
     pub(crate) const NEW_DRAFT: &str = "a new draft: read it at its address";
     pub(crate) const NONE_OPEN: &str = "No change of this app waits for a person.";
     pub(crate) const GONE: &str = "is not there any more";

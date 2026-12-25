@@ -292,7 +292,7 @@ impl Bench {
         let by = (Some(self.user.0.user_id.as_str()), None);
         let gone = decide::take_back(&mut tx, &self.app.state, by, &set, Which::All).await;
         tx.commit().await.unwrap();
-        gone.unwrap()
+        gone.unwrap().trashed
     }
 
     /// A person takes back what was kept.

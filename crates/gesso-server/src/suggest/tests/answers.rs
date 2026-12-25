@@ -129,3 +129,72 @@ async fn what_the_line_of_a_block_leaves_out_is_named() {
     let answer = bench.edit(edit).await.unwrap().text("http://x");
     assert!(answer.contains("(as before)"), "{answer}");
 }
+
+/// A change can be read after it is decided, and never says that visitors see
+/// something else than they do.
+#[tokio::test]
+async fn a_decided_change_says_what_it_did_and_where_that_is_now() {
+    let bench = Bench::with("product-launch").await;
+    bench.go_live("/").await;
+    let home = bench.read("/").await;
+    let at = format!("/#{}", find(&home, "Pay for the team"));
+    let edits = |text: &str| {
+        json!([
+            { "at": at, "do": "set", "value": text },
+            { "at": "/", "do": "set", "name": "description", "value": text },
+        ])
+    };
+    let id = bench.edit(edits("Flowers.")).await.unwrap().set.id;
+    let head = |text: &str| text.lines().next().unwrap().to_owned();
+    let says = |text: &str| {
+        let shown = text.contains("=> h2 \"Flowers.\"") && text.contains("=> \"Flowers.\"");
+        assert!(shown && text.contains("Pay for the team"), "{text}");
+    };
+    bench.keep(&id, &BTreeMap::new()).await;
+    let read = bench.told(&id).await;
+    says(&read);
+    assert!(head(&read).ends_with("  kept"), "{read}");
+    assert!(read.contains("it is in the draft"), "{read}");
+    // A person publishes the page, not the app.
+    bench.go_live("/").await;
+    let read = bench.told(&id).await;
+    says(&read);
+    assert!(head(&read).ends_with("  published"), "{read}");
+    // The draft is back, and visitors go on reading it.
+    bench.undo(&id).await;
+    let read = bench.told(&id).await;
+    says(&read);
+    assert!(head(&read).ends_with("  taken back"), "{read}");
+    assert!(read.contains("visitors read it until"), "{read}");
+    bench.go_live("/").await;
+    let read = bench.told(&id).await;
+    assert!(!read.contains("visitors"), "{read}");
+    // Nobody ever kept this one.
+    let id = bench.edit(edits("Trees.")).await.unwrap().set.id;
+    bench.take_back(&id).await;
+    let read = bench.told(&id).await;
+    assert!(head(&read).ends_with("  discarded"), "{read}");
+    assert!(
+        read.contains("Trees.") && !read.contains("visitors"),
+        "{read}"
+    );
+}
+
+#[tokio::test]
+async fn an_expired_change_waits_for_nobody() {
+    let bench = Bench::with("product-launch").await;
+    let edit = json!([{ "at": "/", "do": "set", "name": "description", "value": "Short." }]);
+    let id = bench.edit(edit).await.unwrap().set.id;
+    sqlx::query("UPDATE change_sets SET expires_at = 1")
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    crate::suggest::decide::expire(&bench.app.state)
+        .await
+        .unwrap();
+    let read = bench.told(&id).await;
+    assert!(
+        read.contains("expired") && !read.contains("waits"),
+        "{read}"
+    );
+}

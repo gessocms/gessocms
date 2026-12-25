@@ -218,7 +218,7 @@ async fn undo(call: Call<'_>) -> Result<Answer, Problem> {
             .into());
     }
     let by = (Some(&*caller.user.0.user_id), caller.ip.as_deref());
-    let drafts = decide::take_back(&mut tx, state, by, &set, Which::All).await?;
+    let back = decide::take_back(&mut tx, state, by, &set, Which::All).await?;
     let set = change_sets::get_in(&mut tx, &caller.site, &set.id).await?;
     let set = set.ok_or(DbError::NotFound)?;
     caller
@@ -226,7 +226,7 @@ async fn undo(call: Call<'_>) -> Result<Answer, Problem> {
         .await?;
     tx.commit().await?;
     crate::webhooks::wake(state);
-    let mut text = say::taken_back(&set.id, drafts);
+    let mut text = say::taken_back(&set.id, &back);
     if matches!(set.state, State::Kept | State::PartlyKept) {
         text = format!("{text}\n{}", say::part_kept(&set.id));
     }

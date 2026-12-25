@@ -13,11 +13,12 @@ use super::say::{self, files, tell as say_tell, whole};
 use super::site;
 use crate::http::AppState;
 use crate::notify::readable;
-use gesso_core::changes::{find, ChangeStatus, Node, Op};
+use gesso_core::changes::{apply_mut, find, ChangeStatus, Node, Op};
 use gesso_core::content::{Field, Target};
 use gesso_core::suggest::Difference;
 use gesso_db::change_sets::{self, field_of, part, ChangeSet, Part, State};
 use gesso_db::changes::{self, Change};
+use gesso_db::standing::{self, Pending};
 use gesso_db::targets::{info_in, Doc};
 use gesso_db::{sites, DbError};
 use serde_json::Value;
@@ -42,8 +43,10 @@ pub(crate) struct Told {
     /// Edited by a person since: of a draft, or of the same place that an edit
     /// is about.
     pub since: Option<String>,
-    /// What was there and what is suggested. Empty once it is decided.
+    /// What was there and what is suggested, or was.
     pub lines: Vec<String>,
+    /// Somebody took it back, and visitors still read it.
+    pub still: bool,
     /// What somebody should repair before this goes online.
     pub problems: Vec<String>,
 }
@@ -291,8 +294,92 @@ async fn part_in(
     Ok(())
 }
 
-/// Everything in a change, in the order of the first edit. What was decided is
-/// named without its lines: it is in the page by now, or gone.
+/// What visitors see of this page or entry, when that is not its draft.
+async fn older_live_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Doc>, DbError> {
+    if standing::settled_in(conn, target).await? {
+        return Ok(None);
+    }
+    match Doc::get_in(conn, target).await? {
+        Some(doc) => doc.live_in(conn).await,
+        None => Ok(None),
+    }
+}
+
+/// An edit that somebody has decided about: what it changed, whatever became of
+/// the page since.
+async fn decided_edit_in(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    edit: &Change,
+    told: &mut Told,
+) -> Result<(), DbError> {
+    let Some(draft) = Doc::get_in(conn, &edit.target).await? else {
+        return Ok(());
+    };
+    // Step by step: what others took away since does not matter.
+    let mut before = draft.node();
+    for op in edit.inverse.iter().rev() {
+        let _ = apply_mut(&mut before, std::slice::from_ref(op));
+    }
+    let mut after = before.clone();
+    for op in &edit.patch {
+        let _ = apply_mut(&mut after, std::slice::from_ref(op));
+    }
+    learn(conn, names, &draft, &before).await?;
+    learn(conn, names, &draft, &after).await?;
+    let fields = fields_of(names, &draft);
+    told.lines
+        .extend(lines((&before, &after), &edit.patch, fields, names));
+    if edit.status == ChangeStatus::Undone && edit.kept_seq.is_some() {
+        if let Some(live) = older_live_in(conn, &edit.target).await? {
+            let live = live.node();
+            told.still |= edit.patch.iter().zip(&edit.inverse).any(|(op, back)| {
+                let shows = |id: &str, prop: &str, value: &Value| {
+                    find(&live, id).and_then(|node| node.props.get(prop)) == Some(value)
+                };
+                match (op, back) {
+                    (Op::Insert { node, .. }, _) => find(&live, &node.id).is_some(),
+                    (Op::Remove { id }, _) => find(&live, id).is_none(),
+                    (Op::Set { id, prop, value }, back) => op != back && shows(id, prop, value),
+                    _ => false,
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
+async fn decided_part_in(
+    conn: &mut SqliteConnection,
+    part: &Part,
+    told: &mut Told,
+) -> Result<(), DbError> {
+    let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
+    let line = || whole::from_to(&text(&part.before), &text(&part.after));
+    told.lines.push(match part.kind.as_str() {
+        part::DRAFT | part::FILE => return Ok(()),
+        part::TRASH => whole::TO_TRASH.to_owned(),
+        part::ALT => format!("[alt] {}", line()),
+        part::MENU | part::DESIGN | part::REDIRECT => {
+            site::line(&part.kind, &part.name, &part.before, &part.after)
+        }
+        _ => format!("[{}] {}", part.name, line()),
+    });
+    let undone = part.status == ChangeStatus::Undone && part.kind == part::FIELD;
+    if let Some(target) = part
+        .target()
+        .filter(|_| undone && part.before != part.after)
+    {
+        let live = older_live_in(conn, &target).await?;
+        told.still |= live.is_some_and(|live| field_of(&live, &part.name) == part.after);
+    }
+    Ok(())
+}
+
+/// Everything in a change, in the order of the first edit.
 pub(crate) async fn told_in(
     conn: &mut SqliteConnection,
     names: &mut Names,
@@ -320,6 +407,7 @@ pub(crate) async fn told_in(
                     status,
                     draft: false,
                     since: None,
+                    still: false,
                     lines: Vec::new(),
                     problems: Vec::new(),
                 });
@@ -336,14 +424,18 @@ pub(crate) async fn told_in(
         .map(|part| place(&part.subject, part.target(), part.status))
         .collect();
     for (at, edit) in of_edits.iter().zip(&edits) {
-        if edit.status == ChangeStatus::Proposed {
-            edit_in(conn, names, edit, &mut all[*at]).await?;
+        match edit.status {
+            ChangeStatus::Proposed => edit_in(conn, names, edit, &mut all[*at]).await?,
+            _ => decided_edit_in(conn, names, edit, &mut all[*at]).await?,
         }
     }
     for (at, part) in of_parts.iter().zip(&parts) {
         match part.status {
             ChangeStatus::Proposed => part_in(conn, names, part, &mut all[*at]).await?,
-            _ => all[*at].draft |= part.kind == part::DRAFT,
+            _ => {
+                all[*at].draft |= part.kind == part::DRAFT;
+                decided_part_in(conn, part, &mut all[*at]).await?;
+            }
         }
     }
     let weak = site::hard_to_read(conn, &set.site_id, &parts).await?;
@@ -371,6 +463,83 @@ pub(crate) async fn told_in(
     }
     all.retain(|told| !told.address.is_empty() || !told.lines.is_empty());
     Ok(all)
+}
+
+/// Where one part of a change is now.
+#[derive(Debug, PartialEq, Eq)]
+enum Place {
+    /// Nobody has decided about it.
+    Waiting,
+    /// In the draft.
+    Kept,
+    Online,
+    /// Goes online at this moment.
+    Planned(String),
+    /// Kept, and somebody has to approve it.
+    Approval,
+    /// Taken back in the draft only.
+    Still,
+    Over(State),
+}
+
+async fn place_in(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    one: &Told,
+) -> Result<Place, DbError> {
+    match one.status {
+        // Nobody can decide about it any more.
+        ChangeStatus::Proposed if set.state == State::Expired => {
+            return Ok(Place::Over(State::Expired))
+        }
+        ChangeStatus::Proposed => return Ok(Place::Waiting),
+        ChangeStatus::Kept => {}
+        _ if one.still => return Ok(Place::Still),
+        _ if set.state == State::Expired => return Ok(Place::Over(State::Expired)),
+        _ => return Ok(Place::Over(State::Discarded)),
+    }
+    let Some(target) = &one.target else {
+        if one.subject != set.site_id {
+            return Ok(Place::Kept);
+        }
+        let parts = change_sets::parts_in(conn, &set.id).await?;
+        return Ok(match site::stands_in(conn, set, &parts).await? {
+            Some(site::Stands::Online) => Place::Online,
+            Some(site::Stands::Waiting) => Place::Approval,
+            _ => Place::Kept,
+        });
+    };
+    let standing = standing::of(conn, target).await?.unwrap_or_default();
+    Ok(match (standing.pending, standing.goes_live_at) {
+        (Pending::Planned, Some(at)) => Place::Planned(at),
+        (Pending::None, _) if standing.public => Place::Online,
+        _ => Place::Kept,
+    })
+}
+
+/// The state of a change in a word. What a person kept may have gone online
+/// since without the app, and what went online may be taken back.
+fn stands(set: &ChangeSet, told: &[Told], places: &[Place]) -> &'static str {
+    let kept = |one: &Told| one.status == ChangeStatus::Kept;
+    let over = matches!(
+        set.state,
+        State::Kept | State::PartlyKept | State::Published
+    );
+    if places.contains(&Place::Still) || (over && !told.iter().any(kept)) {
+        return say_tell::TAKEN_BACK;
+    }
+    let online = |place: &Place| *place == Place::Online;
+    let mut mine = told
+        .iter()
+        .zip(places)
+        .filter(|(one, _)| kept(one) && (one.target.is_some() || one.subject == set.site_id));
+    let any = mine.clone().next().is_some();
+    match set.state {
+        State::Kept if any && mine.all(|(_, place)| online(place)) => {
+            whole::state(State::Published)
+        }
+        state => whole::state(state),
+    }
 }
 
 /// The answer to `read_change`: one change of this app, or the open ones.
@@ -413,11 +582,15 @@ pub(crate) async fn read(
     let set = own(conn, site, who, id).await?;
     let mut names = Names::load(conn, site).await?;
     let told = told_in(conn, &mut names, &set).await?;
+    let mut places = Vec::with_capacity(told.len());
+    for one in &told {
+        places.push(place_in(conn, &set, one).await?);
+    }
     let mut out = format!(
         "change {}  {}  {}{}",
         set.id,
         quoted(&set.note),
-        whole::state(set.state),
+        stands(&set, &told, &places),
         until(&set)
     );
     if set.state == State::Open {
@@ -431,12 +604,15 @@ pub(crate) async fn read(
         ));
     }
     let mut problems = 0;
-    for one in &told {
-        let state = match (one.status, set.state) {
-            (ChangeStatus::Proposed, _) => say_tell::WAITING,
-            (ChangeStatus::Kept, _) => whole::state(State::Kept),
-            (_, State::Expired) => whole::state(State::Expired),
-            _ => whole::state(State::Discarded),
+    for (one, place) in told.iter().zip(places) {
+        let state = match place {
+            Place::Waiting => say_tell::WAITING.to_owned(),
+            Place::Kept => say_tell::KEPT.to_owned(),
+            Place::Online => say_tell::ONLINE.to_owned(),
+            Place::Planned(at) => say_tell::planned(&readable(&at, &zone)),
+            Place::Approval => say_tell::APPROVAL.to_owned(),
+            Place::Still => say_tell::STILL.to_owned(),
+            Place::Over(state) => whole::state(state).to_owned(),
         };
         // The whole site has no title.
         let title = match one.title.as_str() {

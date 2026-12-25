@@ -502,7 +502,8 @@ async fn an_app_can_ask_how_its_changes_stand() {
         told.contains("  kept\n") || told.ends_with("  kept"),
         "{told}"
     );
-    assert!(!told.contains("waits") && !told.contains("=>"), "{told}");
+    // What it changed can still be read once it is decided.
+    assert!(!told.contains("waits") && told.contains("=>"), "{told}");
 }
 
 #[tokio::test]

@@ -335,21 +335,30 @@ async fn tell_in(
     queue_in(conn, &event).await
 }
 
+/// What became of the drafts of a change that was taken back.
+#[derive(Debug, Default)]
+pub(crate) struct Back {
+    /// How many went to the trash.
+    pub trashed: usize,
+    /// Address of each that stays, and who has written in it last.
+    pub stay: Vec<(String, Option<String>)>,
+}
+
 /// Take back what is open in a change: a person discards it, the app withdraws
 /// it, or its time is over. Drafts that it made go to the trash, unless a
 /// person has written in them: those stay, as ordinary drafts. What was kept
 /// before stays kept.
 ///
-/// Returns how many drafts went to the trash.
+/// Says what became of the drafts.
 pub(crate) async fn take_back(
     conn: &mut SqliteConnection,
     state: &AppState,
     (user, ip): (Option<&str>, Option<&str>),
     set: &ChangeSet,
     which: Which<'_>,
-) -> Result<usize, DbError> {
+) -> Result<Back, DbError> {
     let (edits, parts) = waiting_in(conn, set, which).await?;
-    let mut trashed = 0;
+    let mut back = Back::default();
     // Edits to a draft go first: they say nothing once it is gone.
     for edit in edits {
         match change_sets::undo_edits_in(conn, edit, (user, ip)).await {
@@ -365,19 +374,23 @@ pub(crate) async fn take_back(
                 .is_some_and(|info| !info.deleted);
             if there && change_sets::touched_in(conn, &one).await? {
                 pending::read_in(conn, &target).await?;
+                let by = gesso_db::revisions::head_in(conn, &target).await?.name;
+                if let Some((address, _)) = called(conn, &target).await? {
+                    back.stay.push((address, by));
+                }
             } else if there {
                 // Nobody is named for a change whose person is gone.
                 let who = user.or(set.user_id.as_deref()).unwrap_or_default();
                 let actor = Actor { user: who, ip };
                 crate::content::trash::move_to_trash(conn, state, actor, &target, true).await?;
-                trashed += 1;
+                back.trashed += 1;
             }
         }
         change_sets::decided_in(conn, &one.id, ChangeStatus::Undone).await?;
     }
     // Drafts that stay do not wait for a file any more.
     files::settle_in(conn, set, user).await?;
-    Ok(trashed)
+    Ok(back)
 }
 
 /// What stops somebody from taking back what was kept.

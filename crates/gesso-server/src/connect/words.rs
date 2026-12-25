@@ -103,19 +103,27 @@ pub(super) mod refused {
 
 /// Answers of the tools that read and change something.
 pub(super) mod done {
+    use crate::suggest::decide::Back;
+    use crate::suggest::say::whole::SOMEBODY;
+
     pub(crate) const NO_PREVIEW: &str = "(no small picture of it to show here)";
     pub(crate) const WHEN: &str = "\"when\" has to be a time to come, with its zone.";
     pub(crate) const WHEN_ALLOWED: &str =
         "Such as 2027-01-31T09:00:00+01:00 or 2027-01-31T08:00:00Z.";
     pub(crate) const WHEN_NEXT: &str = "Leave it out to publish now.";
 
-    pub(crate) fn taken_back(id: &str, drafts: usize) -> String {
-        let drafts = match drafts {
+    pub(crate) fn taken_back(id: &str, back: &Back) -> String {
+        let drafts = match back.trashed {
             0 => String::new(),
             1 => " One new draft of it is in the trash.".to_owned(),
             n => format!(" {n} new drafts of it are in the trash."),
         };
-        format!("The change {id} is taken back.{drafts} Everything else is as it was.")
+        let stay = back.stay.iter().map(|(address, by)| {
+            let by = by.as_deref().unwrap_or(SOMEBODY);
+            format!(" The draft {address} stays, because {by} has written in it.")
+        });
+        let stay: String = stay.collect();
+        format!("The change {id} is taken back.{drafts}{stay} Everything else is as it was.")
     }
     pub(crate) fn part_kept(id: &str) -> String {
         format!("What a person kept of {id} stays. Suggest the reverse with edit_content to change it back.")
