@@ -8,6 +8,7 @@ import { csrfFromCookie, isRecord } from './webauthn';
 import { Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
+import { asSaid } from '../api/said';
 
 interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
 interface Enrolment { secret: string; size: number; path: string }
@@ -29,7 +30,7 @@ async function request(path: string, body?: object): Promise<unknown> {
 
 /** The server says it in words only. */
 export const refusedField = (message: string) =>
-  message.startsWith('That password') ? 'current' : message.startsWith('That code') ? 'code' : '';
+  asSaid(message).startsWith('That password') ? 'current' : asSaid(message).startsWith('That code') ? 'code' : '';
 
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'

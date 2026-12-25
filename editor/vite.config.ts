@@ -113,7 +113,7 @@ const ENTRIES = {
 // Rolldown still traces `const url = './seo.js'; import(url)` and fails unless
 // those specifiers are left external. @vite-ignore is not enough on a variable.
 function leaveRuntimeChunks(): Plugin {
-  const runtime = new Set(Object.keys(ENTRIES).map((name) => `./${name}.js`));
+  const runtime = new Set([...Object.keys(ENTRIES), 'answers'].map((name) => `./${name}.js`));
   return {
     name: 'leave-runtime-chunks',
     resolveId(source) {
@@ -240,6 +240,8 @@ const files = await load<WordFiles>('node:fs');
 const WORDS = decodeURIComponent(new URL('./src/words', import.meta.url).pathname);
 // `npm run build` builds English, and scripts/languages.mjs each other language beside it.
 const { GESSO_LANGUAGE: language = 'en' } = (await load<{ env: Record<string, string | undefined> }>('node:process')).env;
+// What the server says is English, so only the other languages have words for it.
+const entries = language === 'en' ? ENTRIES : { ...ENTRIES, answers: 'src/api/answers.ts' };
 const names = language === 'en' ? undefined : readNames(files, WORDS, language);
 
 export default defineConfig({
@@ -266,10 +268,10 @@ export default defineConfig({
       // when the Media button is first clicked (see src/media/Trigger.tsx).
       // assets/pages.js loads for New page and Publish. The layer tree is part
       // of the first paint, so it stays in the initial graph.
-      input: { index: 'index.html', ...ENTRIES },
+      input: { index: 'index.html', ...entries },
       output: {
         entryFileNames: (chunk) =>
-          Object.hasOwn(ENTRIES, chunk.name) ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
+          Object.hasOwn(entries, chunk.name) ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
         // What the first load shares with the rest: one file instead of seventeen small ones, which weigh more.
         codeSplitting: { groups: [{ name: ofFirstLoad, debugName: 'first' }] },
       },

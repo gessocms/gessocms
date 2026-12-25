@@ -29,6 +29,36 @@
   "SaveStatus.your_edits_are_kept_on_2": "Your edits are kept on this device. Select to try again now.",
   "SaveStatus.your_edits_are_older_than": "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
   "SaveStatus.yours": "Yours",
+  "answers.and": "{first} and {last}",
+  "answers.files": {
+    "one": "{count} file",
+    "other": "{count} files"
+  },
+  "answers.items": {
+    "one": "{count} item",
+    "other": "{count} items"
+  },
+  "answers.more": "{count} more",
+  "answers.pages": {
+    "one": "{count} page",
+    "other": "{count} pages"
+  },
+  "answers.pictures": {
+    "one": "{count} picture",
+    "other": "{count} pictures"
+  },
+  "answers.places": {
+    "one": "{count} place",
+    "other": "{count} places"
+  },
+  "answers.prices": {
+    "one": "{count} price",
+    "other": "{count} prices"
+  },
+  "answers.texts": {
+    "one": "{count} text",
+    "other": "{count} texts"
+  },
   "client.invalid_response": "invalid response",
   "fieldLabels.collection": "collection",
   "fieldLabels.of_a_block": "{block} {field}",

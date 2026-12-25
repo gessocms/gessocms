@@ -1,6 +1,6 @@
 /**
  * The sentences that the server says in the editor, read from its Rust sources. They stay English there: an answer
- * is the same for everybody, and a build in another language puts its own words in (src/words/answers.ts).
+ * is the same for everybody, and a build in another language puts its own words in (src/api/answers.ts).
  *
  * Every text that reads like a sentence counts, so a new one is noticed. checks/server-texts.json says which are not
  * for the editor (logs, mails, what AI apps read, published pages), and names the few that are no sentence.
@@ -44,7 +44,7 @@ export function sentences() {
   const out = {};
   for (const crate of ['gesso-core', 'gesso-db', 'gesso-render', 'gesso-server'])
     for (const path of files(join(CRATES, crate, 'src'))) {
-      const texts = literals(readFileSync(path, 'utf8')).filter((text) => SENTENCE.test(text) && !SQL.test(text) && / \p{Ll}|\p{Ll} |\} /u.test(text));
+      const texts = literals(readFileSync(path, 'utf8')).filter((text) => SENTENCE.test(text) && !SQL.test(text) && /\p{Ll}{2}/u.test(text.replace(/\{\w*\}/g, '')) && !text.startsWith('Bearer ') && / \p{Ll}|\p{Ll} |\} /u.test(text));
       if (texts.length) out[path.slice(CRATES.length + 1)] = [...new Set(texts)];
     }
   return out;

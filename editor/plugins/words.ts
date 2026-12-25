@@ -17,6 +17,7 @@ export type Translated = Record<string, [english: Message, own: Message]>;
 
 /** Says in which language dates, numbers and lists are written. See `localeModule`. */
 const LOCALE = 'virtual:locale';
+const SERVER = 'virtual:server-words';
 const FORMATS = /^(DateTimeFormat|NumberFormat|RelativeTimeFormat|ListFormat|DisplayNames|Segmenter)$/;
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
@@ -198,8 +199,11 @@ export function wordCatalogue(fs: Files, dir: string, language = 'en'): Plugin {
     name: 'word-catalogue',
     enforce: 'pre',
     buildStart: read,
-    resolveId: (id) => (id === LOCALE ? '\0' + LOCALE : undefined),
-    load: (id) => (id === '\0' + LOCALE ? localeModule(language) : undefined),
+    resolveId: (id) => (id === LOCALE || id === SERVER ? '\0' + id : undefined),
+    load: (id) =>
+      id === '\0' + LOCALE ? localeModule(language)
+        : id === '\0' + SERVER ? `export default ${language === 'en' ? '{}' : fs.readFileSync(`${dir}/${language}/server.json`, 'utf8')};`
+          : undefined,
     // The first page has no script yet that could say it, so its texts stand in the document.
     transformIndexHtml: {
       order: 'pre',

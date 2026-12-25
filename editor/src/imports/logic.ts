@@ -2,6 +2,7 @@ import type {
   Choices, CollectionChoice, FieldChoice, Job, JobRow, Note, Plan, PlannedCollection, PlannedField, Progress, Step,
 } from './api';
 import { t } from '../words';
+import { asSaid } from '../api/said';
 
 export const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -113,7 +114,7 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   if (types.some((note) => note.name.startsWith('shop_'))) out.push(t('imports.logic.orders_coupons_and_other_data'));
   const plugins = codes.filter((note) => !FORMS.test(note.name));
   if (plugins.length) out.push(t('imports.logic.what_plugins_showed_inside_the', { plugins: names(plugins) }));
-  const fields = of('field').filter((note) => note.detail.startsWith('Pages have no'));
+  const fields = of('field').filter((note) => asSaid(note.detail).startsWith('Pages have no'));
   if (fields.length) out.push(t('imports.logic.custom_fields_of_pages_those', { fields: names(fields) }));
   for (const c of plan.collections) {
     const lost = c.target === 'skip' ? [] : c.fields.filter((f) => f.target === 'skip' && f.filled);

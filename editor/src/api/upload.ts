@@ -1,4 +1,5 @@
 import { t } from '../words';
+import { ofForm } from './said';
 
 export interface Upload {
   signal?: AbortSignal;
@@ -21,7 +22,7 @@ export const sendForm = (
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (event) => event.lengthComputable && onProgress?.(event.loaded / event.total);
     // A status outside this range is no answer that a Response can hold.
-    xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: Math.max(200, xhr.status) }));
+    xhr.onload = () => resolve(ofForm(new Response(xhr.status === 204 ? null : xhr.responseText, { status: Math.max(200, xhr.status) }), path));
     xhr.onerror = () => reject(new Error(t('api.upload.the_connection_was_lost_check')));
     xhr.onabort = aborted;
     signal?.addEventListener('abort', () => xhr.abort(), { once: true });

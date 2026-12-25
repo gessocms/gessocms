@@ -417,11 +417,11 @@ pub(super) fn find<'a>(
     if left.is_empty() {
         return (None, places);
     }
-    let still = match held {
-        true => "Still from the example",
-        false => "Still our suggestions",
+    let left_over = counted(&left);
+    let message = match held {
+        true => format!("Still from the example: {left_over}."),
+        false => format!("Still our suggestions: {left_over}."),
     };
-    let message = format!("{still}: {}.", counted(&left));
     let mut finding = Finding::new(Level::Warn, "sample_fact", "Not yours yet", message);
     finding.samples = left;
     (Some(finding), places)

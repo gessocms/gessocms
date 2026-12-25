@@ -6,6 +6,7 @@ import './state';
 import './styles.css';
 import { applyTheme } from './ui/theme';
 import { t } from './words';
+import { answered } from './api/said';
 
 applyTheme();
 
@@ -14,6 +15,7 @@ const app = <App />;
 
 const user = () => globalThis.__gesso?.user;
 globalThis.fetch = signed(fetch.bind(globalThis), user);
+if (import.meta.env.LANGUAGE !== 'en') globalThis.fetch = answered(globalThis.fetch);
 tellUse(window, user);
 
 async function start() {

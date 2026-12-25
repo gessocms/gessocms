@@ -119,6 +119,84 @@
     "Yours",
     "A sua"
   ],
+  "answers.and": [
+    "{first} and {last}",
+    "{first} e {last}"
+  ],
+  "answers.files": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} arquivo",
+      "other": "{count} arquivos"
+    }
+  ],
+  "answers.items": [
+    {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
+    {
+      "one": "{count} item",
+      "other": "{count} itens"
+    }
+  ],
+  "answers.more": [
+    "{count} more",
+    "mais {count}"
+  ],
+  "answers.pages": [
+    {
+      "one": "{count} page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "{count} página",
+      "other": "{count} páginas"
+    }
+  ],
+  "answers.pictures": [
+    {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "{count} imagem",
+      "other": "{count} imagens"
+    }
+  ],
+  "answers.places": [
+    {
+      "one": "{count} place",
+      "other": "{count} places"
+    },
+    {
+      "one": "{count} lugar",
+      "other": "{count} lugares"
+    }
+  ],
+  "answers.prices": [
+    {
+      "one": "{count} price",
+      "other": "{count} prices"
+    },
+    {
+      "one": "{count} preço",
+      "other": "{count} preços"
+    }
+  ],
+  "answers.texts": [
+    {
+      "one": "{count} text",
+      "other": "{count} texts"
+    },
+    {
+      "one": "{count} texto",
+      "other": "{count} textos"
+    }
+  ],
   "client.invalid_response": [
     "invalid response",
     "resposta inválida"
