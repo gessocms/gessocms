@@ -33,23 +33,26 @@ mod items;
 pub(crate) mod layout;
 
 pub(crate) use canvas::editor_blocks;
+use gesso_core::addons;
 use gesso_core::changes::MAX_NODES;
 use gesso_core::content::Binding;
 use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_core::repeat::OPTIONAL;
 use gesso_db::published::PublishedPage;
+use gesso_render::addon::Given;
 use gesso_render::{
     player_of, FileAsset, ImageAsset, Marks, Place, RenderNode, RenderNodeKind, RenderPage, Seo,
     Special, Style,
 };
 use items::rich_images;
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
-    collection, forms, hrefs, image_field_values, image_srcs, item, item_with, link_names,
-    listed_collections, marks, media_field_values, media_values, reached, read_keys, searches,
-    take_texts, LongText,
+    addon_blocks, collection, forms, hrefs, image_field_values, image_srcs, item, item_with,
+    link_names, listed_collections, marks, media_field_values, media_values, reached, read_keys,
+    searches, take_texts, LongText,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
@@ -258,6 +261,7 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "contents" => RenderNodeKind::Contents,
         "search" => RenderNodeKind::Search,
         "modes" => RenderNodeKind::Modes,
+        addons::KIND => RenderNodeKind::Addon,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
@@ -327,6 +331,35 @@ fn picture(n: &Value, key: &str, media: &dyn MediaSource) -> Option<ImageAsset> 
     Some(found.unwrap_or_else(|| ImageAsset::new(src, "")))
 }
 
+/// What somebody wrote into a block of an add-on, without what is gone.
+fn addon(n: &Value, media: &dyn MediaSource) -> Option<Given> {
+    let map = |key: &str| {
+        let map = attr(n, key).and_then(Value::as_object);
+        map.cloned().unwrap_or_default()
+    };
+    let mut fields = Value::Object(map(addons::FIELDS));
+    let mut images = BTreeMap::new();
+    addons::rewrite(&mut fields, &mut |key, value| {
+        match key {
+            "src" if value.is_empty() || media.deleted(value) => return None,
+            "src" => {
+                let found = media.resolve(value);
+                let found = found.unwrap_or_else(|| ImageAsset::new(value, ""));
+                images.insert(value.to_owned(), found);
+            }
+            "href" if leads_to_gone(value, media) => return None,
+            _ => {}
+        }
+        Some(value.to_owned())
+    });
+    Some(Given {
+        block: attr_str(n, addons::BLOCK)?.to_owned(),
+        fields: fields.as_object().cloned().unwrap_or_default(),
+        options: map(addons::OPTIONS),
+        images,
+    })
+}
+
 /// What only this kind of block has.
 fn special(n: &Value, kind: RenderNodeKind, media: &dyn MediaSource) -> Option<Special> {
     let on = |key: &str| (attr(n, key) == Some(&Value::Bool(true))).then_some(Special::On);
@@ -342,6 +375,7 @@ fn special(n: &Value, kind: RenderNodeKind, media: &dyn MediaSource) -> Option<S
             attr_str(n, "src").filter(|src| player_of(src) == Some("audio"))?;
             Some(Special::Film(Box::new(picture(n, "src", media)?)))
         }
+        RenderNodeKind::Addon => Some(Special::Addon(Box::new(addon(n, media)?))),
         RenderNodeKind::Embed => on("ask"),
         RenderNodeKind::List => match attr_str(n, "marks")? {
             "numbers" => Some(Special::Marks(Marks::Numbers)),

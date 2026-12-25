@@ -15,7 +15,7 @@ use gesso_core::content::{
     ItemStatus, Page, MAX_NAME_LEN, PUBLISHED_AT,
 };
 use gesso_core::design::Design;
-use gesso_core::{names, parts};
+use gesso_core::{addons, names, parts};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -365,7 +365,8 @@ impl Builder<'_> {
         if rich && block.props.contains_key("rich") {
             props.insert("rich".into(), Value::Bool(true));
         }
-        if kind == parts::KIND && !props.contains_key("part") {
+        let named = |what: &str, name| kind == what && !props.contains_key(name);
+        if named(parts::KIND, "part") || named(addons::KIND, addons::BLOCK) {
             return Ok(None);
         }
         let mut children = Vec::with_capacity(node.children.len());
@@ -432,6 +433,23 @@ impl Builder<'_> {
             }
             // Ids in it are those of the part, which `own` puts in place.
             PropType::Own => Some(self.own(value)),
+            PropType::Addon => {
+                let name = text?;
+                if self.site.addons.get(name).is_none() {
+                    self.notes.add(Left::Addon, name);
+                    return None;
+                }
+                Some(name.into())
+            }
+            PropType::Fields => {
+                let mut value = value.clone();
+                addons::rewrite(&mut value, &mut |key, text| match key {
+                    "src" => self.picture(text).map(Picture::src),
+                    "href" => self.link(text),
+                    _ => Some(names::plain(text)),
+                });
+                Some(value)
+            }
             PropType::Classes => self.classes(text?).map(Value::from),
             PropType::Shared => Some(self.shared(kind, value)),
             _ => Some(value.clone()),

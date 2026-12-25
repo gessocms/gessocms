@@ -5,6 +5,7 @@
 //! Which properties and styles there are comes from `blocks.json` and
 //! `styles.json`, and what a field takes from its collection.
 
+use super::addon;
 use super::address::{self, Thing};
 use super::names::{self, Names};
 use super::outline::{form_of, has_unseen, is_rich, markdown, quoted};
@@ -164,6 +165,7 @@ pub(crate) async fn set(
             // Spaces at the start of a line belong to a program.
             vec![set(name, said.trim_end().trim_start_matches('\n').into())]
         }
+        PropType::Fields => vec![set(name, addon::said(conn, names, node, value).await?)],
         PropType::Own => vec![set(name, own::said(conn, names, node, value).await?)],
         PropType::Variant => vec![set(name, own::look(conn, names, node, value).await?.into())],
         PropType::Text => {
@@ -245,6 +247,7 @@ pub(crate) async fn set(
 
 fn what_fits(prop: &Prop, value: &Value) -> String {
     match prop.kind {
+        PropType::Addon | PropType::Options => say::ADDON_BLOCK.into(),
         PropType::Flag => say::FLAG.into(),
         PropType::Choice => {
             let options: Vec<&str> = prop.options.iter().map(String::as_str).collect();
@@ -444,7 +447,8 @@ pub(crate) async fn dead_links(
         match value {
             Value::String(href) if prop == "href" => out.push(href.to_owned()),
             Value::String(html) => out.extend(hrefs_in(html).map(str::to_owned)),
-            // What a page says of its own in a shared part.
+            Value::Array(all) => all.iter().for_each(|value| said("", value, out)),
+            // What a page says of its own in a shared part or a block of an add-on.
             Value::Object(all) => all.iter().for_each(|(prop, value)| said(prop, value, out)),
             _ => {}
         }

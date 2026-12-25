@@ -218,6 +218,24 @@ pub async fn open_count_in(conn: &mut SqliteConnection, connection: &str) -> Res
     .await?)
 }
 
+/// How many changes with this name wait for a person on a site.
+pub async fn waiting_of_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    app: &str,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM change_sets
+         WHERE site_id = ? AND app = ? AND connection_id IS NULL AND state = 'open'
+           AND expires_at > ?",
+    )
+    .bind(site)
+    .bind(app)
+    .bind(now_ms())
+    .fetch_one(conn)
+    .await?)
+}
+
 /// How many blocks and fields these edits of a page or an entry are about. A
 /// block that comes with others inside is one.
 pub fn places(edit: &Change) -> usize {

@@ -283,7 +283,19 @@ pub(crate) async fn fetch_now(
     max: u64,
     allow_loopback: bool,
 ) -> Result<PathBuf, FetchError> {
+    fetch_now_from(BTreeSet::new(), url, dir, max, allow_loopback).await
+}
+
+/// The same, and only from these hosts if there are any.
+pub(crate) async fn fetch_now_from(
+    hosts: BTreeSet<String>,
+    url: &str,
+    dir: &Path,
+    max: u64,
+    allow_loopback: bool,
+) -> Result<PathBuf, FetchError> {
     let options = FetchOptions {
+        hosts,
         allow_loopback,
         retries: 0,
         idle: Duration::from_secs(10),
@@ -620,7 +632,10 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         connection: &mut Option<Connection>,
     ) -> Result<Response<Incoming>, FetchError> {
         let origin = origin_of(url)?;
-        if !self.is_document && !self.options.hosts.contains(&origin.1) {
+        // A document may come from anywhere, unless somebody said from where.
+        let hosts = &self.options.hosts;
+        let is_free = self.is_document && hosts.is_empty();
+        if !is_free && !hosts.contains(&origin.1) {
             return Err(FetchError::Host(origin.1));
         }
         let mut open = match connection.take() {

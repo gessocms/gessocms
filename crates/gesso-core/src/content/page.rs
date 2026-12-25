@@ -14,7 +14,9 @@ const MAX_TEXT_LEN: usize = 65_536;
 const MAX_STYLE_VALUE_LEN: usize = 256;
 const MAX_STYLE_KEY_LEN: usize = 64;
 const MAX_KIND_LEN: usize = 64;
-const MAX_SEO_DEPTH: usize = 8;
+/// The words in an entry of a block of an add-on, where a page says them
+/// differently in a shared part.
+const MAX_SEO_DEPTH: usize = 12;
 
 /// A page in a site. Layout is a tree of [`Node`]s, stored as JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

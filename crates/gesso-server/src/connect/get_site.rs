@@ -52,9 +52,10 @@ async fn run(call: Call<'_>) -> Result<Answer, Problem> {
         Part::Overview => overview(&call).await?,
         Part::Collections => fields(&call).await?,
         Part::Blocks => format!(
-            "{}\n\n{}\n{}\n\n{}\n{}\n{}\n{}",
+            "{}\n\n{}{}\n{}\n\n{}\n{}\n{}\n{}",
             say::BLOCKS_HEAD,
             told::blocks(),
+            addons(&call).await?,
             say::SECTIONS_HEAD,
             told::sections(),
             say::STYLES_HEAD,
@@ -63,6 +64,11 @@ async fn run(call: Call<'_>) -> Result<Answer, Problem> {
         ),
         Part::Design => design(&call).await?,
     }))
+}
+
+async fn addons(call: &Call<'_>) -> Result<String, DbError> {
+    let mut conn = call.state.pool.acquire().await?;
+    crate::suggest::addon::told(&mut conn, &call.caller.site).await
 }
 
 /// Every field with what it takes.

@@ -248,6 +248,7 @@ pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
             | RenderNodeKind::Contents
             | RenderNodeKind::Search
             | RenderNodeKind::Modes
+            | RenderNodeKind::Addon
     )
 }
 
@@ -664,11 +665,13 @@ pub(crate) async fn sample(
 
 /// The files that a block shows.
 fn files_of(block: &mut RenderNode) -> impl Iterator<Item = &mut ImageAsset> {
-    let film = match &mut block.special {
-        Some(Special::Film(film)) => Some(&mut **film),
-        _ => None,
+    let (film, shown) = match &mut block.special {
+        Some(Special::Film(film)) => (Some(&mut **film), None),
+        Some(Special::Addon(given)) => (None, Some(given.images.values_mut())),
+        _ => (None, None),
     };
-    block.image.iter_mut().chain(film)
+    let shown = shown.into_iter().flatten();
+    block.image.iter_mut().chain(film).chain(shown)
 }
 
 const LATER: &str = "/media/";

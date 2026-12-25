@@ -85,6 +85,7 @@ fn taken(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
         id: new_id(),
         design: Design::default(),
         shapes: Vec::new(),
+        addons: Default::default(),
     };
     let built = build(opened, &site, &design, &mut notes).map_err(|refused| refused.0)?;
     let stored = json!({

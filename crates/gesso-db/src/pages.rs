@@ -5,7 +5,8 @@ use crate::revisions::{self, Author};
 use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::{
-    addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, versions, DbError,
+    addons, addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, versions,
+    DbError,
 };
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use serde_json::{json, Value};
@@ -48,6 +49,7 @@ pub async fn create_in(
     page.validate()?;
     right.check_new(&page)?;
     parts::check_in(conn, &page, None).await?;
+    addons::check_in(conn, &page, None).await?;
     if page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, None).await?;
     }
@@ -387,6 +389,7 @@ async fn write_in(
     page.validate()?;
     right.check_in(conn, &before, page).await?;
     parts::check_in(conn, page, Some(&before)).await?;
+    addons::check_in(conn, page, Some(&before)).await?;
     let target = Target::page(&page.id);
     if page.slug != before.slug && page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;

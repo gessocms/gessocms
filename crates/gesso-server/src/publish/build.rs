@@ -144,7 +144,8 @@ pub async fn publish_site(
         near: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
-    super::blocking(move || {
+    let changers = site.changers.clone();
+    let report = super::blocking(move || {
         let _lock = lock;
         let resolver = site.resolver();
         let hashes = Hashes::of_site(&site);
@@ -168,7 +169,9 @@ pub async fn publish_site(
             ..report
         })
     })
-    .await
+    .await?;
+    changers.report(pool, &report.site_id).await;
+    Ok(report)
 }
 
 /// Hash every row, and read what a page uses unless the last publish already

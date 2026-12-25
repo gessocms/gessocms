@@ -40,7 +40,13 @@ pub(crate) struct Frame {
 impl Frame {
     /// `page` is [`own_page`] in the look of `site`, with its bindings filled in. Nothing here counts
     /// visitors or runs a script of the site: what people type is private.
-    pub(crate) fn of(id: &str, site: &RenderSite, page: &RenderPage) -> Result<Self, RenderError> {
+    /// `ext` has only the blocks that can stand around the page.
+    pub(crate) fn of(
+        id: &str,
+        site: &RenderSite,
+        page: &RenderPage,
+        ext: &ExtensionRuntime,
+    ) -> Result<Self, RenderError> {
         let site = RenderSite {
             head_html: None,
             head: HeadAssets {
@@ -49,11 +55,10 @@ impl Frame {
             },
             ..site.emptied()
         };
-        let none = ExtensionRuntime::empty();
-        let policy = SitePolicy::for_site(&site, &[PageMeta::of(&site, page)], &none);
+        let policy = SitePolicy::for_site(&site, &[PageMeta::of(&site, page)], ext);
         Ok(Self {
             site: id.to_owned(),
-            html: render_page_with(&site, page, &RenderOptions::default(), &none)?.html,
+            html: render_page_with(&site, page, &RenderOptions::default(), ext)?.html,
             csp: policy.served(),
             csp_check: policy.with_bot_check().served(),
             lang: site.lang,
@@ -85,7 +90,7 @@ impl Frame {
             },
             ..RenderSite::single(page.clone())
         };
-        Self::of(&site.id, &around, &page).map_err(|e| {
+        Self::of(&site.id, &around, &page, &ExtensionRuntime::empty()).map_err(|e| {
             tracing::error!(error = %e, "could not write a form page");
             ApiError::internal()
         })

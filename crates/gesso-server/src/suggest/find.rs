@@ -197,6 +197,15 @@ fn spots_of(node: &Node, refs: &Refs, names: &Names, out: &mut Vec<Spot>) {
         spot.leads = all.map(str::to_owned).collect();
         out.push(spot);
     }
+    if let Some(fields) = node.props.get(gesso_core::addons::FIELDS) {
+        gesso_core::addons::each(fields, &mut |key, value| {
+            let mut spot = Spot::of(of, gesso_core::addons::FIELDS, value);
+            if matches!(key, "href" | "src") {
+                spot.leads = vec![value.to_owned()];
+            }
+            out.push(spot);
+        });
+    }
     for name in ["alt", "href"] {
         if let Some(said) = string(name).filter(|said| !said.is_empty()) {
             out.push(Spot::of(of, name, said));

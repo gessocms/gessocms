@@ -15,6 +15,11 @@ repository = "https://github.com/gessocms/gessocms"
 rust-version = "1.89"
 
 [workspace.dependencies]
+# Runs the programs of add-ons. An interpreter: it makes no machine code, so it
+# needs no memory that can be executed, and it is a tenth of the size of a compiler.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "stable", "auto-dispatch"] }
+# Programs for its tests.
+wat = "1"
 argon2 = { version = "0.5.3", features = ["zeroize"] }
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }

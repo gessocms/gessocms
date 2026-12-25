@@ -7,9 +7,8 @@
 //! finds them here without knowing the add-on. Which values a block takes is in
 //! the file of the add-on, see `gesso-render/src/addon`.
 
-use crate::changes::{looks_like_href, looks_like_img, Node};
+use crate::changes::{looks_like_href, looks_like_img};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
 
 pub const KIND: &str = "addon";
 /// Name of the block, content, and look: the properties of such a block.
@@ -51,19 +50,6 @@ pub fn is_key(key: &str) -> bool {
 pub fn split_name(name: &str) -> Option<(&str, &str)> {
     name.split_once('/')
         .filter(|(addon, block)| is_id(addon) && is_id(block))
-}
-
-/// The block that this one stands for.
-#[must_use]
-pub fn block_of(node: &Node) -> Option<&str> {
-    let name = node.props.get(BLOCK).filter(|_| node.kind == KIND)?;
-    name.as_str().filter(|name| split_name(name).is_some())
-}
-
-/// Names of the add-on blocks in `tree`.
-pub fn used(tree: &Node, out: &mut BTreeSet<String>) {
-    out.extend(block_of(tree).map(str::to_owned));
-    tree.children.iter().for_each(|child| used(child, out));
 }
 
 /// Whether this has the form of what somebody wrote into such a block.

@@ -818,6 +818,15 @@ fn a_write_in_somebodys_name_asks_for_them() {
 
 /// What only owners may do and does not ask again itself, and why.
 const OWNERS_ONLY: &[(&str, &str, &str)] = &[
+    ("addons/routes.rs", "install", "`Edit::begin` asks"),
+    ("addons/routes.rs", "load", "`note` asks"),
+    (
+        "addons/routes.rs",
+        "look",
+        "keeps a file for whoever sent it",
+    ),
+    ("addons/routes.rs", "newest", "`note` asks"),
+    ("addons/routes.rs", "preview_waiting", READS),
     ("appearance.rs", "save_analytics", "`commit` asks"),
     ("audit.rs", "export", READS),
     ("audit.rs", "list", READS),

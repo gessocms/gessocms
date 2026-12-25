@@ -17,6 +17,8 @@ pub(super) struct Site {
     pub id: String,
     pub design: Design,
     pub shapes: Vec<Shape>,
+    /// The blocks that its add-ons bring.
+    pub addons: gesso_render::addon::Blocks,
 }
 
 /// Fit `file` to the site. Answers with the design the site needs for it: its

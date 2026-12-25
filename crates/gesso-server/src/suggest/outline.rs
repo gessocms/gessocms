@@ -417,6 +417,13 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
         }
         return (line, body);
     }
+    if node.kind == gesso_core::addons::KIND {
+        line.push_str(&super::addon::shown(node, names));
+        if let Some(anchor) = text("anchor") {
+            line = format!("{line} anchor=#{anchor}");
+        }
+        return (line, body);
+    }
     if node.kind == "part" {
         if let Some((address, name)) = text("part").and_then(|id| names.other(id)) {
             line = format!("{address} {} {}", quoted(name), say::PART);
@@ -557,7 +564,11 @@ fn design_props(node: &Node) -> String {
         let said = |kind| {
             matches!(
                 kind,
-                PropType::Level | PropType::Anchor | PropType::Part | PropType::Variant
+                PropType::Level
+                    | PropType::Anchor
+                    | PropType::Part
+                    | PropType::Variant
+                    | PropType::Addon
             )
         };
         prop.is_some_and(|prop| match name {

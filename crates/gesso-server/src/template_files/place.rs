@@ -18,7 +18,8 @@ use gesso_core::roles::Permission;
 use gesso_db::published::{PublishedItem, PublishedPage};
 use gesso_db::revisions::Author;
 use gesso_db::{approvals, audit, pending, DbError};
-use gesso_render::{render_page, RenderOptions, RenderSite};
+use gesso_render::addon::Blocks;
+use gesso_render::{render_page_with, ExtensionRuntime, RenderOptions, RenderSite};
 use serde::Serialize;
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
@@ -31,6 +32,7 @@ pub(super) struct Arranged {
     /// Whether that is another one than now.
     pub changes_look: bool,
     name: String,
+    addons: Blocks,
 }
 
 pub(super) async fn arrange(
@@ -49,6 +51,7 @@ pub(super) async fn arrange(
         id: site.to_owned(),
         design: appearance.design().clone(),
         shapes: gesso_db::published::site_schema_in(conn, site).await?,
+        addons: gesso_db::addons::blocks_in(conn, site).await?,
     };
     let design = fit(conn, &on, &mut opened.file, look).await?;
     let built = build(opened, &on, &design, notes)?;
@@ -63,6 +66,7 @@ pub(super) async fn arrange(
         look: appearance,
         changes_look,
         name,
+        addons: on.addons,
     })
 }
 
@@ -112,7 +116,9 @@ pub(super) fn draw(arranged: &Arranged, at: usize, folder: &str) -> Res<String> 
         crate::render::collection(&shape, &items, media)
     });
     site.collections = collections.collect();
-    let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
+    let mut ext = ExtensionRuntime::empty();
+    ext.blocks = arranged.addons.clone();
+    let rendered = render_page_with(&site, &site.pages[0], &RenderOptions::default(), &ext);
     let mut html = rendered.map_err(|_| ApiError::internal())?.html;
     for picture in built.pictures.values() {
         let src = picture.src();

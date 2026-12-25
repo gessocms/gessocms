@@ -1,0 +1,11 @@
+<div class="{{look}} {{lines ? "lined" : "open"}}">
+  {{#if photo}}{{picture photo "24rem"}}{{/if}}
+  {{#if title}}<h2>{{title}}</h2>{{/if}}
+  <ul>
+    {{#each days as entry}}
+      <li><strong>{{entry.day}}</strong> <span>{{entry.hours}}</span></li>
+    {{/each}}
+  </ul>
+  {{#if note}}<p>{{note}}</p>{{/if}}
+  {{#if more and label}}<p><a href="{{more}}">{{label}}</a></p>{{/if}}
+</div>

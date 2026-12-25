@@ -50,7 +50,13 @@ fn sample(name: &str, prop: &Prop, file: &str) -> Option<(Value, String)> {
         PropType::Look => look(json!("main")),
         PropType::Classes => look(json!("card wide")),
         // They need something of the site, and have tests of their own.
-        PropType::Form | PropType::Part | PropType::Own | PropType::Variant => return None,
+        PropType::Form
+        | PropType::Part
+        | PropType::Own
+        | PropType::Variant
+        | PropType::Addon
+        | PropType::Fields
+        | PropType::Options => return None,
         other => panic!("{name} is {other:?}"),
     })
 }

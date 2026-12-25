@@ -40,6 +40,12 @@ pub enum Target<'a> {
         site: &'a str,
         class: &'a str,
     },
+    /// A block that an add-on brings, as `add-on/block`, or all of them as
+    /// `add-on/`.
+    Addon {
+        site: &'a str,
+        block: &'a str,
+    },
 }
 
 /// One thing that uses the target.
@@ -227,6 +233,7 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
         Target::Look { site, look } => (look, Some(site)),
         Target::Class { site, class } => (class, Some(site)),
         Target::Part { site, id } => (id, Some(site)),
+        Target::Addon { site, block } => (block, Some(site)),
     };
     let collection = matches!(target, Target::Collection { .. });
     // The text search only narrows the rows; `mentions` decides.
@@ -568,6 +575,9 @@ fn mentions(value: &Value, target: Target<'_>) -> bool {
         Target::Look { look, .. } => key == "look" && text == look,
         Target::Class { class, .. } => key == "classes" && text.split(' ').any(|c| c == class),
         Target::Part { id, .. } => key == "part" && text == id,
+        Target::Addon { block, .. } => {
+            key == "block" && (text == block || (block.ends_with('/') && text.starts_with(block)))
+        }
         Target::Variable { variable, .. } => variables(text).any(|name| name == variable),
         Target::Media(wanted) => {
             let mut found = false;
