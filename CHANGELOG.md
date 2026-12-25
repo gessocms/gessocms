@@ -68,6 +68,9 @@ There is no release yet. This is what the first one will contain.
   The menu and the design are online as soon as you keep them, or wait for an
   approval where your site asks for one. What you kept can be taken back, and
   what you discarded can be brought back.
+- Apps and the built-in AI can suggest every block and section, dark mode, block
+  styles and the looks of shared parts, as far as the person may set them. The
+  review names each of these changes and shows both sides in light and dark.
 - The draft of a colleague is approved in a bar below its text, which stays open
   for corrections. **Approve and publish** is one step.
 - Links to a draft for people without an account, who can comment if you want.
@@ -90,7 +93,10 @@ There is no release yet. This is what the first one will contain.
 - The panel before publishing names pages that still have the old number.
 - Home names a page of your menu that is not online.
 - Dark mode for visitors, as their device says or as they choose with a switch.
-  Gesso works out the dark colors, and you can change each of them.
+  Gesso works out the dark colors, and you can change each of them. The panel
+  before publishing names text that is hard to read in the dark.
+- Content types made from a template have the names of their fields in the
+  language that you chose for the editor.
 - **Block styles** for every kind of block, with where each is used.
 - Names for shadows, widths, fonts, weights, line heights and gradients, and
   sizes of text that grow with the screen. Every name can have another one.
