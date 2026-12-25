@@ -535,6 +535,11 @@ pub(crate) fn forms(tree: &Value, out: &mut Vec<String>) {
     });
 }
 
+/// Whether `tree` has a search box.
+pub(crate) fn searches(tree: &Value) -> bool {
+    super::any(tree, &|n| super::kind_of(n) == RenderNodeKind::Search)
+}
+
 /// The address of every library file `tree` shows or links to, those in rich
 /// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
@@ -545,7 +550,7 @@ pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
             }
         }
         let shows: &[&str] = match super::kind_of(n) {
-            RenderNodeKind::Image | RenderNodeKind::Logo => &["src"],
+            RenderNodeKind::Image | RenderNodeKind::Logo | RenderNodeKind::Audio => &["src"],
             RenderNodeKind::Video => &["src", "poster"],
             _ => &[],
         };

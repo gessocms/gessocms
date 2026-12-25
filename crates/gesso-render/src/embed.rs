@@ -48,6 +48,16 @@ impl EmbedProvider {
         }
     }
 
+    /// What the other site is called.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::YouTube => "YouTube",
+            Self::Vimeo => "Vimeo",
+            Self::GoogleMaps => "Google Maps",
+            Self::Calendly => "Calendly",
+        }
+    }
+
     fn title(self) -> &'static str {
         match self {
             Self::YouTube => "YouTube video",

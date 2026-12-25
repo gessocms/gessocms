@@ -156,3 +156,53 @@ async fn a_film_and_an_icon_are_shown_as_published() {
         assert!(file.is_file(), "{}", file.display());
     }
 }
+
+/// Only a page with a search box brings a script, and only then does the site
+/// have what can be found.
+#[tokio::test]
+async fn a_search_box_brings_what_it_needs() {
+    let desk = Desk::new().await;
+    desk.place("text", json!({ "text": "Bread" })).await;
+    desk.publish().await;
+    let public = &desk.app.state.public_dir;
+    assert!(!public.join("search.json").exists());
+    assert!(!desk.live().contains("<script"));
+
+    let id = desk.place("search", json!({})).await;
+    let drawn = desk.drawn().await;
+    let shown = drawn[&id].as_str().unwrap();
+    assert!(shown.starts_with("<form class=\"gesso-search\" role=\"search\""));
+    assert!(!shown.contains("<script"), "{shown}");
+
+    desk.publish().await;
+    let live = desk.live();
+    let (_, src) = live.split_once("<script type=\"module\" src=\"/").unwrap();
+    let (src, _) = src.split_once('"').unwrap();
+    assert!(src.starts_with("media/gesso/search-"), "{src}");
+    assert!(public.join(src).is_file());
+    let index = std::fs::read_to_string(public.join("search.json")).unwrap();
+    assert!(index.contains("Bread"), "{index}");
+    let headers = std::fs::read_to_string(public.join("_headers")).unwrap();
+    assert!(headers.contains("script-src 'self';"), "{headers}");
+}
+
+#[tokio::test]
+async fn the_canvas_shows_the_headings_and_the_way_as_published() {
+    let desk = Desk::new().await;
+    let text = json!({ "text": "Opening hours", "level": 2 });
+    let heading = desk.place("heading", text).await;
+    let contents = desk.place("contents", json!({})).await;
+    let way = desk.place("breadcrumbs", json!({})).await;
+    let drawn = desk.drawn().await;
+    desk.publish().await;
+    let live = desk.live();
+    for id in [&contents, &way] {
+        let shown = drawn[id].as_str().unwrap();
+        assert!(live.contains(shown), "{shown} in {live}");
+    }
+    assert!(drawn[&contents]
+        .as_str()
+        .unwrap()
+        .contains(">Opening hours</a>"));
+    assert!(drawn[&heading].is_null());
+}

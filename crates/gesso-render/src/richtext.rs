@@ -1146,12 +1146,30 @@ pub(crate) fn clean(input: &str) -> String {
 
 /// Writes rich text into a published page: pictures with every size from the
 /// media library, embeds as frames, tables that scroll on small screens.
-pub(crate) struct Publisher<'a> {
+pub(crate) struct Publisher<'a, 'i> {
     pub images: &'a BTreeMap<String, ImageAsset>,
     pub first_image: &'a mut bool,
+    /// The `id` of each heading in it, on a page that lists its headings.
+    pub ids: &'a mut dyn Iterator<Item = Option<&'i str>>,
 }
 
-impl Publisher<'_> {
+/// The level and the words of the headings in rich text, in order.
+pub(crate) fn headings(input: &str) -> Vec<(u8, String)> {
+    fn walk(pieces: &[Piece], out: &mut Vec<(u8, String)>) {
+        for piece in pieces {
+            let Piece::Element(el) = piece else { continue };
+            match el.tag.strip_prefix('h').and_then(|n| n.parse().ok()) {
+                Some(level) => out.push((level, plain(piece).trim().to_owned())),
+                None => walk(&el.children, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&parse(input), &mut out);
+    out
+}
+
+impl Publisher<'_, '_> {
     pub(crate) fn write(&mut self, input: &str, out: &mut String) {
         if input.contains('<') {
             self.pieces(&parse(input), "", out);
@@ -1189,6 +1207,14 @@ impl Publisher<'_> {
             "li" if el.attr("data-checked").is_some() => self.task(el, out),
             "figure" => self.figure(el, out),
             "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, parent, out),
+            tag if is_heading(tag) => {
+                let id = self.ids.next().flatten();
+                let id = id.map(|id| ("id", id.to_owned()));
+                let attrs: Attrs = id.into_iter().chain(el.attrs.iter().cloned()).collect();
+                write_tag(tag, &attrs, out);
+                self.pieces(&el.children, tag, out);
+                close_tag(tag, out);
+            }
             tag => {
                 write_tag(tag, &el.attrs, out);
                 // Cells need to know whether their row is a heading.
@@ -2114,6 +2140,7 @@ mod tests {
             Publisher {
                 images: &BTreeMap::new(),
                 first_image: &mut first,
+                ids: &mut std::iter::empty(),
             }
             .write(&input, &mut published);
             // With the text and the values gone, only our own words are left.
@@ -2172,6 +2199,7 @@ mod tests {
         Publisher {
             images,
             first_image: &mut first,
+            ids: &mut std::iter::empty(),
         }
         .write(html, &mut out);
         out

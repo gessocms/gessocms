@@ -41,6 +41,9 @@ pub(super) struct Uses {
     pub forms: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// Visitors can search there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
 }
 
 impl Uses {
@@ -54,6 +57,7 @@ impl Uses {
         render::listed_collections(&tree, &mut uses.collections);
         render::image_srcs(&tree, &mut uses.images);
         render::forms(&tree, &mut uses.forms);
+        uses.search = render::searches(&tree);
         Ok(uses)
     }
 
@@ -248,6 +252,7 @@ impl Site {
             render::image_srcs(tree, &mut shared_uses.images);
             render::forms(tree, &mut shared_uses.forms);
             render::listed_collections(tree, &mut shared_uses.collections);
+            shared_uses.search |= render::searches(tree);
         }
         shared_uses.images.extend(appearance.pictures());
         let all: Vec<&Uses> = match ask.only {
@@ -429,7 +434,8 @@ impl Site {
             trade: super::whole::Trade::of(found.starter()),
             render: RenderSite {
                 feeds,
-                search: origin::searchable(&found),
+                // A search box needs it, whatever the settings say.
+                search: origin::searchable(&found) || all.iter().any(|uses| uses.search),
                 base_url,
                 lang,
                 zone: found.time_zone(),

@@ -15,6 +15,10 @@
 //! | image           | `img` (+ `srcset` from media variants)      |
 //! | collection-list | `div`, children repeated per published item |
 //! | embed           | `div.gesso-embed` around a provider iframe  |
+//! | list            | `ul` or `ol`, a line is an `li`             |
+//! | quote           | `figure` of `blockquote` and `figcaption`   |
+//! | table           | `div` around a `table`                      |
+//! | tabs            | `div` of `details`                          |
 //!
 //! The tree is read as JSON so both stored shapes work: core nodes (`style`,
 //! `text`, `binding`) and editor nodes (`props`, `style`, `content`). Content
@@ -34,7 +38,8 @@ use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_core::repeat::OPTIONAL;
 use gesso_db::published::PublishedPage;
 use gesso_render::{
-    player_of, FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Special, Style,
+    player_of, FileAsset, ImageAsset, Marks, Place, RenderNode, RenderNodeKind, RenderPage, Seo,
+    Special, Style,
 };
 use items::rich_images;
 use serde_json::{Map, Value};
@@ -42,8 +47,8 @@ use serde_json::{Map, Value};
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
     collection, forms, hrefs, image_field_values, image_srcs, item, item_with, link_names,
-    listed_collections, marks, media_field_values, media_values, reached, read_keys, take_texts,
-    LongText,
+    listed_collections, marks, media_field_values, media_values, reached, read_keys, searches,
+    take_texts, LongText,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
@@ -174,7 +179,7 @@ fn waits(n: &Value) -> bool {
     let kind = kind_of(n);
     let site = |icon| gesso_core::icons::icon(icon).is_some_and(|icon| !icon.sites.is_empty());
     let has = match kind {
-        RenderNodeKind::Image => attr_str(n, "src"),
+        RenderNodeKind::Image | RenderNodeKind::Audio => attr_str(n, "src"),
         // The mark of another site is there to lead to it.
         RenderNodeKind::Icon => match attr_str(n, "icon") {
             Some(icon) if site(icon) => attr_str(n, "href"),
@@ -196,6 +201,10 @@ fn shows(node: &RenderNode) -> bool {
         RenderNodeKind::Section
         | RenderNodeKind::Container
         | RenderNodeKind::Divider
+        | RenderNodeKind::List
+        | RenderNodeKind::Quote
+        | RenderNodeKind::Table
+        | RenderNodeKind::Tabs
         | RenderNodeKind::Unknown => node.text.is_some(),
         RenderNodeKind::Icon => node.text.is_some() || node.href.is_some(),
         _ => true,
@@ -223,7 +232,7 @@ fn attr_str<'a>(n: &'a Value, key: &str) -> Option<&'a str> {
 fn kind_of(n: &Value) -> RenderNodeKind {
     match n.get("kind").and_then(Value::as_str).unwrap_or("") {
         "section" => RenderNodeKind::Section,
-        "container" | "columns" | "button-group" | "gallery" | "social-links" => {
+        "container" | "columns" | "button-group" | "gallery" | "social-links" | "spacer" => {
             RenderNodeKind::Container
         }
         "heading" => RenderNodeKind::Heading,
@@ -240,6 +249,15 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "form" => RenderNodeKind::Form,
         "logo" => RenderNodeKind::Logo,
         "menu" => RenderNodeKind::Menu,
+        "list" => RenderNodeKind::List,
+        "quote" => RenderNodeKind::Quote,
+        "table" => RenderNodeKind::Table,
+        "tabs" => RenderNodeKind::Tabs,
+        "code" => RenderNodeKind::Code,
+        "audio" => RenderNodeKind::Audio,
+        "breadcrumbs" => RenderNodeKind::Breadcrumbs,
+        "contents" => RenderNodeKind::Contents,
+        "search" => RenderNodeKind::Search,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
@@ -320,11 +338,76 @@ fn special(n: &Value, kind: RenderNodeKind, media: &dyn MediaSource) -> Option<S
             attr_str(n, "src").filter(|src| player_of(src) == Some("video"))?;
             Some(Special::Film(Box::new(picture(n, "src", media)?)))
         }
+        RenderNodeKind::Audio => {
+            attr_str(n, "src").filter(|src| player_of(src) == Some("audio"))?;
+            Some(Special::Film(Box::new(picture(n, "src", media)?)))
+        }
+        RenderNodeKind::Embed => on("ask"),
+        RenderNodeKind::List => match attr_str(n, "marks")? {
+            "numbers" => Some(Special::Marks(Marks::Numbers)),
+            "ticks" => Some(Special::Marks(Marks::Ticks)),
+            "none" => Some(Special::Marks(Marks::None)),
+            _ => None,
+        },
         RenderNodeKind::Form => media.form(attr_str(n, "form")?).map(Special::Form),
         RenderNodeKind::Accordion => on("open"),
         RenderNodeKind::Menu => on("stacked"),
         _ => None,
     }
+}
+
+/// `child` as one part of the block around it. Words become that part
+/// themselves, anything else stands inside it.
+fn placed(child: RenderNode, place: Place) -> RenderNode {
+    let words = child.kind == RenderNodeKind::Text && child.children.is_empty();
+    // A cell without a value would move the others.
+    let own = match place {
+        Place::Row => child.kind == RenderNodeKind::Container,
+        Place::Cell | Place::ColumnHead | Place::RowHead => words && child.binding.is_none(),
+        _ => words,
+    };
+    let part = match own {
+        true => child,
+        false => RenderNode::new("", RenderNodeKind::Container).with_child(child),
+    };
+    part.with_special(Special::Place(place))
+}
+
+/// Tell the children of a list, a quote or a table what they are in it. The
+/// canvas follows the same rules, see `placed` in `editor/src/canvas/runtime.ts`.
+fn give_places(out: &mut RenderNode, n: &Value) {
+    let children = std::mem::take(&mut out.children);
+    let last = children.len().saturating_sub(1);
+    let on = |key: &str| attr(n, key) == Some(&Value::Bool(true));
+    let (head, side) = (on("head"), on("side"));
+    let each = children.into_iter().enumerate();
+    out.children = match out.kind {
+        RenderNodeKind::List => each.map(|(_, c)| placed(c, Place::Line)).collect(),
+        RenderNodeKind::Quote => each
+            .map(|(i, c)| match i {
+                0 => placed(c, Place::Words),
+                i if i == last => placed(c, Place::Source),
+                _ => c,
+            })
+            .collect(),
+        RenderNodeKind::Table => each
+            .map(|(y, row)| {
+                let mut row = placed(row, Place::Row);
+                let cells = std::mem::take(&mut row.children);
+                let cells = cells.into_iter().enumerate().map(|(x, cell)| {
+                    let place = match (y, x) {
+                        (0, _) if head => Place::ColumnHead,
+                        (_, 0) if side => Place::RowHead,
+                        _ => Place::Cell,
+                    };
+                    placed(cell, place)
+                });
+                row.children = cells.collect();
+                row
+            })
+            .collect(),
+        _ => each.map(|(_, c)| c).collect(),
+    };
 }
 
 pub(crate) fn node(
@@ -394,6 +477,12 @@ pub(crate) fn node(
             out.text = text.map(str::to_owned);
         }
         RenderNodeKind::Logo => out.image = picture(n, "src", media),
+        RenderNodeKind::Contents => {
+            out.level = attr(n, "depth")
+                .and_then(Value::as_u64)
+                .filter(|l| (2..=4).contains(l))
+                .map(|l| l as u8);
+        }
         RenderNodeKind::Video => {
             out.image = picture(n, "poster", media);
             out.text = text.map(str::to_owned);
@@ -415,6 +504,12 @@ pub(crate) fn node(
     // A card in which nobody has written anything yet.
     if waiting && !shows(&out) {
         return None;
+    }
+    if matches!(
+        kind,
+        RenderNodeKind::List | RenderNodeKind::Quote | RenderNodeKind::Table
+    ) {
+        give_places(&mut out, n);
     }
     Some(out)
 }

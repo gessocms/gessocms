@@ -55,6 +55,117 @@ fn posts(media: &dyn MediaSource) -> gesso_render::Collection {
     collection(&shape, &items, media)
 }
 
+/// What a page at `/guide/start` below "Guide" has between its landmarks.
+fn body(children: Value) -> String {
+    let tree = json!({ "id": "r", "kind": "page", "children": children });
+    let mut page = page(&published("guide/start", tree), &NoMedia);
+    let crumb = |title: &str, slug: &str| gesso_render::Crumb {
+        title: title.into(),
+        slug: slug.into(),
+    };
+    page.crumbs = vec![crumb("The site", ""), crumb("Guide", "guide")];
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &RenderOptions::default());
+    let html = html.unwrap().html;
+    let (_, body) = html.split_once("<body>").unwrap();
+    body.replace(['\n'], "")
+}
+
+fn text(text: &str) -> Value {
+    json!({ "id": text, "kind": "text", "props": { "text": text } })
+}
+
+#[test]
+fn a_list_a_quote_and_a_table_give_their_children_a_place() {
+    let list = |marks: &str| {
+        body(
+            json!([{ "id": "l", "kind": "list", "props": { "marks": marks }, "children": [
+            text("One"),
+            { "id": "h", "kind": "heading", "props": { "text": "Two", "level": 3 } },
+        ] }]),
+        )
+    };
+    assert!(
+        list("points").contains("<ul class=\"gesso-list\"><li>One</li><li><h3>Two</h3></li></ul>")
+    );
+    assert!(list("numbers").contains("<ol class=\"gesso-list\"><li>One</li>"));
+    assert!(list("ticks").contains("<ul class=\"gesso-list gesso-ticks\" role=\"list\"><li>"));
+
+    let quote =
+        body(json!([{ "id": "q", "kind": "quote", "children": [text("So good"), text("Ann")] }]));
+    assert!(quote.contains("<figure class=\"gesso-quote\"><blockquote>So good</blockquote><figcaption>Ann</figcaption></figure>"));
+
+    let row = |cells: Value| json!({ "id": "r", "kind": "container", "children": cells });
+    let table = body(
+        json!([{ "id": "t", "kind": "table", "props": { "text": "Prices", "head": true, "side": true },
+        "children": [
+            row(json!([text("What"), text("Price")])),
+            row(json!([text("Cut"), { "id": "b", "kind": "button", "props": { "label": "Book" } }])),
+        ] }]),
+    );
+    assert!(
+        table.contains("<div class=\"gesso-sheet\" role=\"region\" aria-label=\"Prices\" tabindex=\"0\"><table><caption>Prices</caption><tr><th scope=\"col\">What</th><th scope=\"col\">Price</th></tr><tr><th scope=\"row\">Cut</th><td><button type=\"button\">Book</button></td></tr></table></div>"),
+        "{table}"
+    );
+}
+
+#[test]
+fn one_tab_is_open_and_opening_another_closes_it() {
+    let tab = |text: &str, open: bool| json!({ "id": text, "kind": "accordion", "props": { "text": text, "open": open }, "children": [] });
+    let tabs = |a, b| {
+        body(json!([
+            { "id": "t", "kind": "tabs", "children": [tab("A", a), tab("B", b)] },
+            { "id": "u", "kind": "tabs", "children": [tab("C", false)] },
+        ]))
+    };
+    let names = |html: &str| -> Vec<String> {
+        let parts = html.split("<details name=\"").skip(1);
+        parts
+            .map(|p| p[..p.find('"').unwrap()].to_owned())
+            .collect()
+    };
+    let html = tabs(false, false);
+    let found = names(&html);
+    assert_eq!(found.len(), 3, "{html}");
+    assert!(found[0] == found[1] && found[0] != found[2]);
+    assert!(html.contains(" open class=\"gesso-fold\"><summary>A<"));
+    let html = tabs(false, true);
+    assert!(
+        html.contains("<summary>B<") && !html.contains(" open class=\"gesso-fold\"><summary>A<")
+    );
+}
+
+#[test]
+fn a_page_says_where_it_is_and_what_is_on_it() {
+    let html = body(json!([
+        { "id": "w", "kind": "breadcrumbs" },
+        { "id": "c", "kind": "contents", "props": { "depth": 3 } },
+        { "id": "a", "kind": "heading", "props": { "text": "First & last", "level": 2 } },
+        { "id": "b", "kind": "text", "props": { "rich": true, "text": "<h3>Inside</h3><p>x</p><h4>Too deep</h4><h2>Next</h2>" } },
+        { "id": "d", "kind": "heading", "props": { "text": "Named", "level": 2, "anchor": "team" } },
+    ]));
+    assert!(html.contains("<nav class=\"gesso-crumbs\" aria-label=\"You are here\"><ol><li><a href=\"/\">Home</a></li><li><a href=\"/guide/\">Guide</a></li><li aria-current=\"page\">Home</li></ol></nav>"), "{html}");
+    assert!(html.contains("<nav class=\"gesso-toc\" aria-label=\"Table of contents\"><ol><li data-level=\"2\"><a href=\"#gesso-h-1\">First &amp; last</a></li><li data-level=\"3\"><a href=\"#gesso-h-2\">Inside</a></li><li data-level=\"2\"><a href=\"#gesso-h-3\">Next</a></li><li data-level=\"2\"><a href=\"#team\">Named</a></li></ol></nav>"), "{html}");
+    assert!(html.contains("<h2 id=\"gesso-h-1\">First"));
+    assert!(html.contains(
+        "<h3 id=\"gesso-h-2\">Inside</h3><p>x</p><h4>Too deep</h4><h2 id=\"gesso-h-3\">Next</h2>"
+    ));
+    assert!(html.contains("<h2 id=\"team\">Named"));
+}
+
+#[test]
+fn code_stays_as_it_was_written_and_a_map_can_wait_for_a_click() {
+    let html = body(json!([
+        { "id": "c", "kind": "code", "props": { "text": "if a < b {\n  go();\n}" } },
+        { "id": "m", "kind": "embed", "props": { "href": "https://maps.google.com/?q=Lisbon&output=embed", "ask": true, "text": "The shop" } },
+    ]));
+    assert!(html.contains(
+        "<pre class=\"gesso-code\" tabindex=\"0\"><code>if a &lt; b {  go();}</code></pre>"
+    ));
+    assert!(html.contains("<div class=\"gesso-embed gesso-ask\"><details><summary><span>Show content from Google Maps</span></summary><div class=\"gesso-embed\""));
+    assert!(html.contains(" loading=\"lazy\""));
+}
+
 fn html(tree: Value, media: &dyn MediaSource, pretty: bool) -> String {
     let mut site = RenderSite::single(page(&published("", tree), media));
     site.collections.push(posts(media));

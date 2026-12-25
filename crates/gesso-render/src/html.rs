@@ -1,6 +1,6 @@
 //! Page tree → HTML document. No executable JavaScript. Inline critical CSS.
 
-use crate::blocks::{self, Special};
+use crate::blocks::{self, Around, Marks, Special};
 use crate::css::{look_class, CssIntern};
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
@@ -530,6 +530,11 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::Form
                 | RenderNodeKind::Logo
                 | RenderNodeKind::Menu
+                | RenderNodeKind::Table
+                | RenderNodeKind::Audio
+                | RenderNodeKind::Breadcrumbs
+                | RenderNodeKind::Contents
+                | RenderNodeKind::Search
         );
         (here && words) || node.children.iter().any(|c| walk(c, here, family, worn))
     }
@@ -621,7 +626,7 @@ fn write_node(
         }
         RenderNodeKind::Embed => {
             indent(out, opts, depth);
-            write_embed(out, intern, node);
+            write_embed(out, &site.lang, intern, node);
             return Ok(());
         }
         RenderNodeKind::SiteHeader => {
@@ -639,13 +644,24 @@ fn write_node(
         | RenderNodeKind::Divider
         | RenderNodeKind::Form
         | RenderNodeKind::Logo
-        | RenderNodeKind::Menu => {
+        | RenderNodeKind::Menu
+        | RenderNodeKind::Code
+        | RenderNodeKind::Audio
+        | RenderNodeKind::Breadcrumbs
+        | RenderNodeKind::Contents
+        | RenderNodeKind::Search => {
             indent(out, opts, depth);
             let look = look(node, &site.shell.design);
             let look = look.map(|(family, look)| look_class(family, &look.id));
             let own = intern.class_attr(&node.style);
             let classes = [look.as_deref().unwrap_or(""), &own].join(" ");
-            blocks::write(out, site, slug, node, classes.trim(), ext);
+            let around = Around {
+                slug,
+                title: &page.title,
+                crumbs: &page.crumbs,
+                headings,
+            };
+            blocks::write(out, site, &around, node, classes.trim(), ext);
             return Ok(());
         }
         RenderNodeKind::Slot => {
@@ -706,11 +722,11 @@ fn write_node(
     let look = look(node, &site.shell.design).map(|(family, look)| look_class(family, &look.id));
     let look = look.as_deref().unwrap_or("");
     let folds = node.kind == RenderNodeKind::Accordion;
-    match (folds, styled) {
+    match blocks::class_of_box(node) {
         // The style of its words belongs to the line that opens it.
-        (true, _) => write_class(out, intern, node, "", "gesso-fold"),
-        (_, true) => write_class(out, intern, node, look, richtext::CLASS),
-        _ => write_class(out, intern, node, look, ""),
+        Some(shape) => write_class(out, intern, node, "", shape),
+        None if styled => write_class(out, intern, node, look, richtext::CLASS),
+        None => write_class(out, intern, node, look, ""),
     }
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
@@ -726,6 +742,7 @@ fn write_node(
     if folds && node.special == Some(Special::On) {
         out.push_str(" open");
     }
+    blocks::write_attrs(out, node);
     out.push('>');
 
     let inner_depth = depth.saturating_add(usize::from(opts.pretty));
@@ -740,19 +757,29 @@ fn write_node(
                 let _ = write!(out, " class=\"{look}\"");
             }
             out.push('>');
-            write_inner_text(out, node, first_image);
+            write_inner_text(out, node, first_image, headings);
             out.push_str("</summary>");
+        }
+        _ if node.kind == RenderNodeKind::Table => {
+            out.push_str("<table>");
+            if node.text.as_deref().is_some_and(|t| !t.is_empty()) {
+                out.push_str("<caption>");
+                write_inner_text(out, node, first_image, headings);
+                out.push_str("</caption>");
+            }
         }
         Some(href) if node.text.as_deref().is_some_and(|t| !t.is_empty()) => {
             out.push_str("<a style=\"color:inherit;text-decoration:inherit\"");
             write_href(out, site, ext, href);
             out.push('>');
-            write_inner_text(out, node, first_image);
+            write_inner_text(out, node, first_image, headings);
             out.push_str("</a>");
         }
-        _ => write_inner_text(out, node, first_image),
+        _ => write_inner_text(out, node, first_image, headings),
     }
+    let mut tabs = blocks::Tabs::of(node, out.len());
     for child in &node.children {
+        let start = out.len();
         write_node(
             out,
             site,
@@ -768,9 +795,15 @@ fn write_node(
             words,
             below,
         )?;
+        if let Some(tabs) = &mut tabs {
+            tabs.join(out, start, child);
+        }
         if opts.pretty {
             out.push('\n');
         }
+    }
+    if node.kind == RenderNodeKind::Table {
+        out.push_str("</table>");
     }
     if let Some(links) = page
         .paging
@@ -894,7 +927,7 @@ pub(crate) fn write_picture(
     }
 }
 
-fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
+fn write_embed(out: &mut String, lang: &str, intern: &CssIntern, node: &RenderNode) {
     let Some(raw) = node.href.as_deref() else {
         return;
     };
@@ -902,7 +935,23 @@ fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
         return;
     };
     let classes = intern.class_attr(&node.style);
-    write_frame(out, &embed, &classes, node.text.as_deref());
+    if node.special != Some(Special::On) {
+        write_frame(out, &embed, &classes, node.text.as_deref());
+        return;
+    }
+    // A frame in text that is folded away loads nothing from the other site.
+    out.push_str("<div class=\"");
+    if !classes.is_empty() {
+        out.push_str(&classes);
+        out.push(' ');
+    }
+    out.push_str("gesso-embed gesso-ask\"><details><summary><span>");
+    let name = embed.provider.name();
+    let says = crate::words(lang).show_from.replace("{name}", name);
+    escape_text_into(&says, out);
+    out.push_str("</span></summary>");
+    write_frame(out, &embed, "", node.text.as_deref());
+    out.push_str("</details></div>");
 }
 
 /// The frame of an embed. Without a title it is named after its provider.
@@ -990,7 +1039,7 @@ fn html_id<'a>(node: &'a RenderNode, headings: &'a [Heading]) -> Option<&'a str>
     None
 }
 
-fn looks_like_html_id(s: &str) -> bool {
+pub(crate) fn looks_like_html_id(s: &str) -> bool {
     let b = s.as_bytes();
     (1..=64).contains(&b.len())
         && b[0].is_ascii_alphabetic()
@@ -1012,7 +1061,12 @@ fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode, look: &s
     out.push('"');
 }
 
-fn write_inner_text(out: &mut String, node: &RenderNode, first_image: &mut bool) {
+fn write_inner_text(
+    out: &mut String,
+    node: &RenderNode,
+    first_image: &mut bool,
+    headings: &[Heading],
+) {
     let Some(text) = node.text.as_deref() else {
         return;
     };
@@ -1023,7 +1077,8 @@ fn write_inner_text(out: &mut String, node: &RenderNode, first_image: &mut bool)
         out.push_str("\">");
     }
     if node.rich {
-        write_rich_text(out, text, &node.text_images, first_image);
+        let mut ids = ext::ids_in(headings, &node.id);
+        write_rich_text(out, text, &node.text_images, first_image, &mut ids);
     } else {
         escape_text_into(text, out);
     }
@@ -1095,10 +1150,12 @@ fn write_rich_text(
     html: &str,
     images: &BTreeMap<String, ImageAsset>,
     first_image: &mut bool,
+    ids: &mut dyn Iterator<Item = Option<&str>>,
 ) {
     richtext::Publisher {
         images,
         first_image,
+        ids,
     }
     .write(html, out);
 }
@@ -1163,6 +1220,9 @@ impl Styles {
 }
 
 fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
+    if let Some(Special::Place(place)) = &node.special {
+        return place.tag();
+    }
     match node.kind {
         RenderNodeKind::Section => "section",
         RenderNodeKind::Container
@@ -1176,7 +1236,19 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         | RenderNodeKind::Form
         | RenderNodeKind::Logo
         | RenderNodeKind::Menu
+        | RenderNodeKind::Table
+        | RenderNodeKind::Tabs
+        | RenderNodeKind::Code
+        | RenderNodeKind::Audio
+        | RenderNodeKind::Breadcrumbs
+        | RenderNodeKind::Contents
+        | RenderNodeKind::Search
         | RenderNodeKind::Embed => "div",
+        RenderNodeKind::List => match node.special {
+            Some(Special::Marks(Marks::Numbers)) => "ol",
+            _ => "ul",
+        },
+        RenderNodeKind::Quote => "figure",
         RenderNodeKind::Accordion => "details",
         RenderNodeKind::SiteHeader => "header",
         RenderNodeKind::SiteFooter => "footer",
@@ -1282,7 +1354,8 @@ mod tests {
         for row in cases["published"].as_array().unwrap() {
             let [name, html, want] = [0, 1, 2].map(|i| row[i].as_str().unwrap());
             let mut out = String::new();
-            write_rich_text(&mut out, html, &BTreeMap::new(), &mut false);
+            let mut ids = std::iter::empty();
+            write_rich_text(&mut out, html, &BTreeMap::new(), &mut false, &mut ids);
             // The canvas loads pictures at once and has a card for a frame.
             let mut out = out.replace(" loading=\"lazy\" decoding=\"async\"", "");
             if let Some((before, rest)) = out.split_once("<iframe") {

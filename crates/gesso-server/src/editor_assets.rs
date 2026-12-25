@@ -156,6 +156,14 @@ pub(crate) fn metrics_script() -> Option<Vec<u8>> {
     script
 }
 
+/// What makes a search box find something.
+pub(crate) fn search_script() -> Option<Vec<u8>> {
+    let script = Assets::get("assets/search.js").map(|file| file.data.into_owned());
+    #[cfg(test)]
+    let script = script.or_else(|| Some(b"/* search */".to_vec()));
+    script
+}
+
 /// Each coding is its own representation, so it has its own tag.
 fn etag_for(hash: &[u8; 32], coding: Option<Coding>) -> HeaderValue {
     let mut tag = String::with_capacity(70);

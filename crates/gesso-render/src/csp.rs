@@ -9,6 +9,7 @@ use crate::html::{each_shown, Shown};
 use crate::model::{FontCss, ImageAsset, PageMeta, RenderNode, RenderSite};
 use crate::paths::plain_origin;
 use crate::sanitize::{sanitize_url, UrlKind};
+use crate::search;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -32,6 +33,9 @@ pub struct Outside {
     /// Whether it has a form that Gesso receives.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub form: bool,
+    /// Whether it has a search box, which works with a script.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
 }
 
 impl Outside {
@@ -39,6 +43,7 @@ impl Outside {
     pub(crate) fn of(tree: &RenderNode) -> Self {
         let mut out = Self {
             form: crate::shell::has(tree, crate::RenderNodeKind::Form),
+            search: crate::shell::has(tree, crate::RenderNodeKind::Search),
             ..Self::default()
         };
         each_shown(tree, &mut |shown| match shown {
@@ -74,6 +79,8 @@ pub struct SitePolicy {
     form: BTreeSet<String>,
     /// Site ID when Gesso's own page-view script is on.
     metrics: Option<String>,
+    /// Whether a page runs Gesso's own script for searching.
+    search: bool,
     /// Public address of the site; empty while it is not known.
     origin: String,
 }
@@ -88,6 +95,7 @@ impl SitePolicy {
                 .and_then(|url| plain_origin(&url))
                 .unwrap_or_default(),
             metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
+            search: site.head.search.is_some() && pages.iter().any(|page| page.outside.search),
             ..Self::default()
         };
         for page in pages {
@@ -175,7 +183,7 @@ impl SitePolicy {
             Reports::To(_) => self.metrics.as_deref(),
         };
         let mut out = String::from("default-src 'self'");
-        let own_script = site.map(|_| "'self'");
+        let own_script = (site.is_some() || self.search).then_some("'self'");
         directive(&mut out, "script-src", own_script, &self.script);
         directive(&mut out, "style-src", Some("'unsafe-inline'"), &self.style);
         directive(&mut out, "img-src", Some("'self' data:"), &self.img);
@@ -185,11 +193,15 @@ impl SitePolicy {
         if self.script.is_empty() {
             directive(&mut out, "connect-src", Some("'self'"), &self.connect);
         } else {
-            let own = match (reports, site) {
-                (Reports::To(origin), Some(site)) if !origin.is_empty() => {
-                    Some(format!("{origin}/metrics/{site}"))
+            let own = match reports {
+                Reports::To(origin) if !origin.is_empty() => {
+                    let reports = site.map(|site| format!("{origin}/metrics/{site}"));
+                    let index = self.search.then(|| format!("{origin}/{}", search::FILE));
+                    let own: Vec<String> = reports.into_iter().chain(index).collect();
+                    (!own.is_empty()).then(|| own.join(" "))
                 }
-                _ => None,
+                // On a host that serves nothing but this site.
+                _ => self.search.then(|| "'self'".to_owned()),
             };
             directive(&mut out, "connect-src", own.as_deref(), &self.connect);
         }

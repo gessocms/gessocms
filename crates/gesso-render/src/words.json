@@ -9,7 +9,9 @@
     "thanks": "Thank you", "received": "Your answers have been sent.",
     "closed": "This form is closed", "closedText": "It is not accepting any more answers.",
     "failed": "The form was not sent", "failedText": "Something went wrong. Please go back and try again.",
-    "contents": "Table of contents", "minRead": "{n} min read", "email": "Email"
+    "contents": "Table of contents", "minRead": "{n} min read", "email": "Email",
+    "home": "Home", "here": "You are here", "search": "Search", "results": "Results: {n}",
+    "nothing": "Nothing found", "showFrom": "Show content from {name}"
   },
   "ar": {
     "send": "إرسال", "optional": "اختياري", "choose": "اختر…", "check": "يرجى مراجعة الحقول المحددة.",
@@ -21,7 +23,9 @@
     "thanks": "شكرًا لك", "received": "تم إرسال إجاباتك.",
     "closed": "هذا النموذج مغلق", "closedText": "لم يعد يستقبل إجابات.",
     "failed": "لم يتم إرسال النموذج", "failedText": "حدث خطأ ما. يرجى الرجوع والمحاولة مرة أخرى.",
-    "contents": "جدول المحتويات", "minRead": "مدة القراءة: {n} د", "email": "البريد الإلكتروني"
+    "contents": "جدول المحتويات", "minRead": "مدة القراءة: {n} د", "email": "البريد الإلكتروني",
+    "home": "الرئيسية", "here": "أنت هنا", "search": "بحث", "results": "النتائج: {n}",
+    "nothing": "لم يتم العثور على شيء", "showFrom": "عرض المحتوى من {name}"
   },
   "ca": {
     "send": "Envia", "optional": "opcional", "choose": "Trieu…", "check": "Reviseu els camps marcats.",
@@ -33,7 +37,9 @@
     "thanks": "Gràcies", "received": "Les vostres respostes s’han enviat.",
     "closed": "Aquest formulari està tancat", "closedText": "Ja no accepta més respostes.",
     "failed": "El formulari no s’ha enviat", "failedText": "Alguna cosa ha fallat. Torneu enrere i proveu-ho de nou.",
-    "contents": "Taula de continguts", "minRead": "{n} min de lectura", "email": "Correu electrònic"
+    "contents": "Taula de continguts", "minRead": "{n} min de lectura", "email": "Correu electrònic",
+    "home": "Inici", "here": "Sou aquí", "search": "Cerca", "results": "Resultats: {n}",
+    "nothing": "No s’ha trobat res", "showFrom": "Mostra el contingut de {name}"
   },
   "cs": {
     "send": "Odeslat", "optional": "nepovinné", "choose": "Vyberte…", "check": "Zkontrolujte prosím označená pole.",
@@ -45,7 +51,9 @@
     "thanks": "Děkujeme", "received": "Vaše odpovědi byly odeslány.",
     "closed": "Tento formulář je uzavřen", "closedText": "Další odpovědi už nepřijímá.",
     "failed": "Formulář nebyl odeslán", "failedText": "Něco se nepovedlo. Vraťte se prosím zpět a zkuste to znovu.",
-    "contents": "Obsah", "minRead": "{n} min čtení", "email": "E-mail"
+    "contents": "Obsah", "minRead": "{n} min čtení", "email": "E-mail",
+    "home": "Domů", "here": "Jste zde", "search": "Hledat", "results": "Výsledky: {n}",
+    "nothing": "Nic nenalezeno", "showFrom": "Zobrazit obsah z {name}"
   },
   "da": {
     "send": "Send", "optional": "valgfrit", "choose": "Vælg…", "check": "Kontrollér de markerede felter.",
@@ -57,7 +65,9 @@
     "thanks": "Tak", "received": "Dine svar er sendt.",
     "closed": "Formularen er lukket", "closedText": "Den tager ikke imod flere svar.",
     "failed": "Formularen blev ikke sendt", "failedText": "Noget gik galt. Gå tilbage, og prøv igen.",
-    "contents": "Indholdsfortegnelse", "minRead": "{n} min. læsetid", "email": "E-mail"
+    "contents": "Indholdsfortegnelse", "minRead": "{n} min. læsetid", "email": "E-mail",
+    "home": "Forside", "here": "Du er her", "search": "Søg", "results": "Resultater: {n}",
+    "nothing": "Intet fundet", "showFrom": "Vis indhold fra {name}"
   },
   "de": {
     "send": "Senden", "optional": "optional", "choose": "Bitte wählen…", "check": "Bitte prüfen Sie die markierten Felder.",
@@ -69,7 +79,9 @@
     "thanks": "Vielen Dank", "received": "Ihre Antworten wurden gesendet.",
     "closed": "Dieses Formular ist geschlossen", "closedText": "Es nimmt keine weiteren Antworten an.",
     "failed": "Das Formular wurde nicht gesendet", "failedText": "Etwas ist schiefgegangen. Bitte gehen Sie zurück und versuchen Sie es noch einmal.",
-    "contents": "Inhaltsverzeichnis", "minRead": "{n} Min. Lesezeit", "email": "E-Mail"
+    "contents": "Inhaltsverzeichnis", "minRead": "{n} Min. Lesezeit", "email": "E-Mail",
+    "home": "Startseite", "here": "Sie sind hier", "search": "Suchen", "results": "Ergebnisse: {n}",
+    "nothing": "Nichts gefunden", "showFrom": "Inhalt von {name} anzeigen"
   },
   "el": {
     "send": "Αποστολή", "optional": "προαιρετικό", "choose": "Επιλέξτε…", "check": "Ελέγξτε τα επισημασμένα πεδία.",
@@ -81,7 +93,9 @@
     "thanks": "Ευχαριστούμε", "received": "Οι απαντήσεις σας στάλθηκαν.",
     "closed": "Αυτή η φόρμα έχει κλείσει", "closedText": "Δεν δέχεται άλλες απαντήσεις.",
     "failed": "Η φόρμα δεν στάλθηκε", "failedText": "Κάτι πήγε στραβά. Επιστρέψτε και δοκιμάστε ξανά.",
-    "contents": "Πίνακας περιεχομένων", "minRead": "{n} λεπτά ανάγνωσης", "email": "Email"
+    "contents": "Πίνακας περιεχομένων", "minRead": "{n} λεπτά ανάγνωσης", "email": "Email",
+    "home": "Αρχική", "here": "Βρίσκεστε εδώ", "search": "Αναζήτηση", "results": "Αποτελέσματα: {n}",
+    "nothing": "Δεν βρέθηκε τίποτα", "showFrom": "Εμφάνιση περιεχομένου από {name}"
   },
   "es": {
     "send": "Enviar", "optional": "opcional", "choose": "Elija…", "check": "Revise los campos marcados.",
@@ -93,7 +107,9 @@
     "thanks": "Gracias", "received": "Sus respuestas se han enviado.",
     "closed": "Este formulario está cerrado", "closedText": "Ya no acepta más respuestas.",
     "failed": "El formulario no se ha enviado", "failedText": "Algo ha salido mal. Vuelva atrás e inténtelo de nuevo.",
-    "contents": "Índice", "minRead": "{n} min de lectura", "email": "Correo electrónico"
+    "contents": "Índice", "minRead": "{n} min de lectura", "email": "Correo electrónico",
+    "home": "Inicio", "here": "Está aquí", "search": "Buscar", "results": "Resultados: {n}",
+    "nothing": "No se ha encontrado nada", "showFrom": "Mostrar contenido de {name}"
   },
   "fi": {
     "send": "Lähetä", "optional": "valinnainen", "choose": "Valitse…", "check": "Tarkista merkityt kentät.",
@@ -105,7 +121,9 @@
     "thanks": "Kiitos", "received": "Vastauksesi on lähetetty.",
     "closed": "Tämä lomake on suljettu", "closedText": "Se ei ota enää vastaan vastauksia.",
     "failed": "Lomaketta ei lähetetty", "failedText": "Jokin meni vikaan. Palaa takaisin ja yritä uudelleen.",
-    "contents": "Sisällysluettelo", "minRead": "Lukuaika {n} min", "email": "Sähköposti"
+    "contents": "Sisällysluettelo", "minRead": "Lukuaika {n} min", "email": "Sähköposti",
+    "home": "Etusivu", "here": "Olet tässä", "search": "Haku", "results": "Tuloksia: {n}",
+    "nothing": "Mitään ei löytynyt", "showFrom": "Näytä sisältö: {name}"
   },
   "fr": {
     "send": "Envoyer", "optional": "facultatif", "choose": "Choisir…", "check": "Veuillez vérifier les champs signalés.",
@@ -117,7 +135,9 @@
     "thanks": "Merci", "received": "Vos réponses ont été envoyées.",
     "closed": "Ce formulaire est fermé", "closedText": "Il n’accepte plus de réponses.",
     "failed": "Le formulaire n’a pas été envoyé", "failedText": "Un problème est survenu. Revenez en arrière et réessayez.",
-    "contents": "Table des matières", "minRead": "{n} min de lecture", "email": "E-mail"
+    "contents": "Table des matières", "minRead": "{n} min de lecture", "email": "E-mail",
+    "home": "Accueil", "here": "Vous êtes ici", "search": "Rechercher", "results": "Résultats : {n}",
+    "nothing": "Aucun résultat", "showFrom": "Afficher le contenu de {name}"
   },
   "he": {
     "send": "שליחה", "optional": "לא חובה", "choose": "בחירה…", "check": "יש לבדוק את השדות המסומנים.",
@@ -129,7 +149,9 @@
     "thanks": "תודה", "received": "התשובות נשלחו.",
     "closed": "הטופס הזה סגור", "closedText": "הוא לא מקבל עוד תשובות.",
     "failed": "הטופס לא נשלח", "failedText": "משהו השתבש. יש לחזור אחורה ולנסות שוב.",
-    "contents": "תוכן העניינים", "minRead": "{n} דק׳ קריאה", "email": "אימייל"
+    "contents": "תוכן העניינים", "minRead": "{n} דק׳ קריאה", "email": "אימייל",
+    "home": "דף הבית", "here": "אתם כאן", "search": "חיפוש", "results": "תוצאות: {n}",
+    "nothing": "לא נמצא דבר", "showFrom": "הצגת תוכן מ-{name}"
   },
   "hi": {
     "send": "भेजें", "optional": "वैकल्पिक", "choose": "चुनें…", "check": "कृपया चिह्नित फ़ील्ड जाँचें।",
@@ -141,7 +163,9 @@
     "thanks": "धन्यवाद", "received": "आपके जवाब भेज दिए गए हैं।",
     "closed": "यह फ़ॉर्म बंद है", "closedText": "यह अब और जवाब नहीं ले रहा है।",
     "failed": "फ़ॉर्म नहीं भेजा गया", "failedText": "कुछ गड़बड़ हो गई। कृपया वापस जाकर फिर से कोशिश करें।",
-    "contents": "विषय सूची", "minRead": "{n} मिनट में पढ़ें", "email": "ईमेल"
+    "contents": "विषय सूची", "minRead": "{n} मिनट में पढ़ें", "email": "ईमेल",
+    "home": "होम", "here": "आप यहाँ हैं", "search": "खोजें", "results": "परिणाम: {n}",
+    "nothing": "कुछ नहीं मिला", "showFrom": "{name} की सामग्री दिखाएँ"
   },
   "hu": {
     "send": "Küldés", "optional": "nem kötelező", "choose": "Válasszon…", "check": "Ellenőrizze a megjelölt mezőket.",
@@ -153,7 +177,9 @@
     "thanks": "Köszönjük", "received": "A válaszait elküldtük.",
     "closed": "Ez az űrlap lezárult", "closedText": "Nem fogad több választ.",
     "failed": "Az űrlap nem lett elküldve", "failedText": "Valami hiba történt. Lépjen vissza, és próbálja újra.",
-    "contents": "Tartalomjegyzék", "minRead": "{n} perc olvasás", "email": "E-mail"
+    "contents": "Tartalomjegyzék", "minRead": "{n} perc olvasás", "email": "E-mail",
+    "home": "Kezdőlap", "here": "Ön itt van", "search": "Keresés", "results": "Találatok: {n}",
+    "nothing": "Nincs találat", "showFrom": "Tartalom megjelenítése innen: {name}"
   },
   "id": {
     "send": "Kirim", "optional": "opsional", "choose": "Pilih…", "check": "Periksa kolom yang ditandai.",
@@ -165,7 +191,9 @@
     "thanks": "Terima kasih", "received": "Jawaban Anda sudah terkirim.",
     "closed": "Formulir ini sudah ditutup", "closedText": "Formulir ini tidak menerima jawaban lagi.",
     "failed": "Formulir tidak terkirim", "failedText": "Terjadi kesalahan. Kembali dan coba lagi.",
-    "contents": "Daftar isi", "minRead": "{n} menit baca", "email": "Email"
+    "contents": "Daftar isi", "minRead": "{n} menit baca", "email": "Email",
+    "home": "Beranda", "here": "Anda di sini", "search": "Cari", "results": "Hasil: {n}",
+    "nothing": "Tidak ada yang ditemukan", "showFrom": "Tampilkan konten dari {name}"
   },
   "it": {
     "send": "Invia", "optional": "facoltativo", "choose": "Scegli…", "check": "Controlla i campi evidenziati.",
@@ -177,7 +205,9 @@
     "thanks": "Grazie", "received": "Le tue risposte sono state inviate.",
     "closed": "Questo modulo è chiuso", "closedText": "Non accetta altre risposte.",
     "failed": "Il modulo non è stato inviato", "failedText": "Qualcosa è andato storto. Torna indietro e riprova.",
-    "contents": "Indice", "minRead": "{n} min di lettura", "email": "E-mail"
+    "contents": "Indice", "minRead": "{n} min di lettura", "email": "E-mail",
+    "home": "Pagina iniziale", "here": "Sei qui", "search": "Cerca", "results": "Risultati: {n}",
+    "nothing": "Nessun risultato", "showFrom": "Mostra il contenuto di {name}"
   },
   "ja": {
     "send": "送信", "optional": "任意", "choose": "選択してください…", "check": "印の付いた項目を確認してください。",
@@ -189,7 +219,9 @@
     "thanks": "ありがとうございます", "received": "回答を送信しました。",
     "closed": "このフォームは終了しました", "closedText": "現在、回答は受け付けていません。",
     "failed": "フォームを送信できませんでした", "failedText": "問題が発生しました。前のページに戻って、もう一度お試しください。",
-    "contents": "目次", "minRead": "{n}分で読めます", "email": "メールアドレス"
+    "contents": "目次", "minRead": "{n}分で読めます", "email": "メールアドレス",
+    "home": "ホーム", "here": "現在位置", "search": "検索", "results": "検索結果: {n}件",
+    "nothing": "見つかりませんでした", "showFrom": "{name} のコンテンツを表示"
   },
   "ko": {
     "send": "보내기", "optional": "선택 사항", "choose": "선택하세요…", "check": "표시된 항목을 확인해 주세요.",
@@ -201,7 +233,9 @@
     "thanks": "감사합니다", "received": "답변이 전송되었습니다.",
     "closed": "마감된 양식입니다", "closedText": "더 이상 답변을 받지 않습니다.",
     "failed": "양식이 전송되지 않았습니다", "failedText": "문제가 발생했습니다. 뒤로 돌아가 다시 시도해 주세요.",
-    "contents": "목차", "minRead": "읽는 시간 {n}분", "email": "이메일"
+    "contents": "목차", "minRead": "읽는 시간 {n}분", "email": "이메일",
+    "home": "홈", "here": "현재 위치", "search": "검색", "results": "결과: {n}개",
+    "nothing": "결과가 없습니다", "showFrom": "{name} 콘텐츠 표시"
   },
   "nl": {
     "send": "Versturen", "optional": "optioneel", "choose": "Kies…", "check": "Controleer de gemarkeerde velden.",
@@ -213,7 +247,9 @@
     "thanks": "Bedankt", "received": "Je antwoorden zijn verstuurd.",
     "closed": "Dit formulier is gesloten", "closedText": "Het neemt geen antwoorden meer aan.",
     "failed": "Het formulier is niet verstuurd", "failedText": "Er ging iets mis. Ga terug en probeer het opnieuw.",
-    "contents": "Inhoudsopgave", "minRead": "{n} min. leestijd", "email": "E-mail"
+    "contents": "Inhoudsopgave", "minRead": "{n} min. leestijd", "email": "E-mail",
+    "home": "Startpagina", "here": "U bent hier", "search": "Zoeken", "results": "Resultaten: {n}",
+    "nothing": "Niets gevonden", "showFrom": "Inhoud van {name} tonen"
   },
   "no": {
     "send": "Send", "optional": "valgfritt", "choose": "Velg…", "check": "Kontroller de markerte feltene.",
@@ -225,7 +261,9 @@
     "thanks": "Takk", "received": "Svarene dine er sendt.",
     "closed": "Skjemaet er stengt", "closedText": "Det tar ikke imot flere svar.",
     "failed": "Skjemaet ble ikke sendt", "failedText": "Noe gikk galt. Gå tilbake og prøv igjen.",
-    "contents": "Innholdsfortegnelse", "minRead": "{n} min lesetid", "email": "E-post"
+    "contents": "Innholdsfortegnelse", "minRead": "{n} min lesetid", "email": "E-post",
+    "home": "Forside", "here": "Du er her", "search": "Søk", "results": "Treff: {n}",
+    "nothing": "Ingen treff", "showFrom": "Vis innhold fra {name}"
   },
   "pl": {
     "send": "Wyślij", "optional": "opcjonalne", "choose": "Wybierz…", "check": "Sprawdź zaznaczone pola.",
@@ -237,7 +275,9 @@
     "thanks": "Dziękujemy", "received": "Odpowiedzi zostały wysłane.",
     "closed": "Ten formularz jest zamknięty", "closedText": "Nie przyjmuje już odpowiedzi.",
     "failed": "Formularz nie został wysłany", "failedText": "Coś poszło nie tak. Wróć i spróbuj ponownie.",
-    "contents": "Spis treści", "minRead": "{n} min czytania", "email": "E-mail"
+    "contents": "Spis treści", "minRead": "{n} min czytania", "email": "E-mail",
+    "home": "Strona główna", "here": "Jesteś tutaj", "search": "Szukaj", "results": "Wyniki: {n}",
+    "nothing": "Nic nie znaleziono", "showFrom": "Pokaż treść z {name}"
   },
   "pt": {
     "send": "Enviar", "optional": "opcional", "choose": "Escolha…", "check": "Verifique os campos marcados.",
@@ -249,7 +289,9 @@
     "thanks": "Obrigado", "received": "Suas respostas foram enviadas.",
     "closed": "Este formulário está fechado", "closedText": "Ele não aceita mais respostas.",
     "failed": "O formulário não foi enviado", "failedText": "Algo deu errado. Volte e tente novamente.",
-    "contents": "Índice", "minRead": "{n} min de leitura", "email": "E-mail"
+    "contents": "Índice", "minRead": "{n} min de leitura", "email": "E-mail",
+    "home": "Início", "here": "Você está aqui", "search": "Buscar", "results": "Resultados: {n}",
+    "nothing": "Nada encontrado", "showFrom": "Mostrar conteúdo de {name}"
   },
   "ro": {
     "send": "Trimite", "optional": "opțional", "choose": "Alegeți…", "check": "Verificați câmpurile marcate.",
@@ -261,7 +303,9 @@
     "thanks": "Mulțumim", "received": "Răspunsurile au fost trimise.",
     "closed": "Acest formular este închis", "closedText": "Nu mai acceptă răspunsuri.",
     "failed": "Formularul nu a fost trimis", "failedText": "Ceva nu a mers bine. Reveniți și încercați din nou.",
-    "contents": "Cuprins", "minRead": "{n} min de citit", "email": "E-mail"
+    "contents": "Cuprins", "minRead": "{n} min de citit", "email": "E-mail",
+    "home": "Acasă", "here": "Vă aflați aici", "search": "Căutare", "results": "Rezultate: {n}",
+    "nothing": "Nu s-a găsit nimic", "showFrom": "Afișează conținutul de la {name}"
   },
   "ru": {
     "send": "Отправить", "optional": "необязательно", "choose": "Выберите…", "check": "Проверьте отмеченные поля.",
@@ -273,7 +317,9 @@
     "thanks": "Спасибо", "received": "Ваши ответы отправлены.",
     "closed": "Эта форма закрыта", "closedText": "Она больше не принимает ответы.",
     "failed": "Форма не отправлена", "failedText": "Что-то пошло не так. Вернитесь назад и попробуйте снова.",
-    "contents": "Содержание", "minRead": "{n} мин чтения", "email": "Эл. почта"
+    "contents": "Содержание", "minRead": "{n} мин чтения", "email": "Эл. почта",
+    "home": "Главная", "here": "Вы здесь", "search": "Поиск", "results": "Результаты: {n}",
+    "nothing": "Ничего не найдено", "showFrom": "Показать содержимое {name}"
   },
   "sv": {
     "send": "Skicka", "optional": "valfritt", "choose": "Välj…", "check": "Kontrollera de markerade fälten.",
@@ -285,7 +331,9 @@
     "thanks": "Tack", "received": "Dina svar har skickats.",
     "closed": "Formuläret är stängt", "closedText": "Det tar inte emot fler svar.",
     "failed": "Formuläret skickades inte", "failedText": "Något gick fel. Gå tillbaka och försök igen.",
-    "contents": "Innehållsförteckning", "minRead": "{n} min läsning", "email": "E-post"
+    "contents": "Innehållsförteckning", "minRead": "{n} min läsning", "email": "E-post",
+    "home": "Startsida", "here": "Du är här", "search": "Sök", "results": "Träffar: {n}",
+    "nothing": "Inget hittades", "showFrom": "Visa innehåll från {name}"
   },
   "tr": {
     "send": "Gönder", "optional": "isteğe bağlı", "choose": "Seçin…", "check": "Lütfen işaretli alanları kontrol edin.",
@@ -297,7 +345,9 @@
     "thanks": "Teşekkürler", "received": "Yanıtlarınız gönderildi.",
     "closed": "Bu form kapalı", "closedText": "Artık yanıt kabul etmiyor.",
     "failed": "Form gönderilmedi", "failedText": "Bir sorun oluştu. Lütfen geri dönüp yeniden deneyin.",
-    "contents": "İçindekiler", "minRead": "{n} dk okuma", "email": "E-posta"
+    "contents": "İçindekiler", "minRead": "{n} dk okuma", "email": "E-posta",
+    "home": "Ana sayfa", "here": "Buradasınız", "search": "Ara", "results": "Sonuçlar: {n}",
+    "nothing": "Hiçbir şey bulunamadı", "showFrom": "{name} içeriğini göster"
   },
   "uk": {
     "send": "Надіслати", "optional": "необов’язково", "choose": "Виберіть…", "check": "Перевірте позначені поля.",
@@ -309,7 +359,9 @@
     "thanks": "Дякуємо", "received": "Ваші відповіді надіслано.",
     "closed": "Цю форму закрито", "closedText": "Вона більше не приймає відповідей.",
     "failed": "Форму не надіслано", "failedText": "Щось пішло не так. Поверніться назад і спробуйте ще раз.",
-    "contents": "Зміст", "minRead": "{n} хв читання", "email": "Ел. пошта"
+    "contents": "Зміст", "minRead": "{n} хв читання", "email": "Ел. пошта",
+    "home": "Головна", "here": "Ви тут", "search": "Пошук", "results": "Результати: {n}",
+    "nothing": "Нічого не знайдено", "showFrom": "Показати вміст із {name}"
   },
   "vi": {
     "send": "Gửi", "optional": "không bắt buộc", "choose": "Chọn…", "check": "Vui lòng kiểm tra các ô được đánh dấu.",
@@ -321,7 +373,9 @@
     "thanks": "Cảm ơn bạn", "received": "Câu trả lời của bạn đã được gửi.",
     "closed": "Biểu mẫu này đã đóng", "closedText": "Biểu mẫu không nhận thêm câu trả lời.",
     "failed": "Biểu mẫu chưa được gửi", "failedText": "Đã xảy ra lỗi. Vui lòng quay lại và thử lần nữa.",
-    "contents": "Mục lục", "minRead": "{n} phút đọc", "email": "Email"
+    "contents": "Mục lục", "minRead": "{n} phút đọc", "email": "Email",
+    "home": "Trang chủ", "here": "Bạn đang ở đây", "search": "Tìm kiếm", "results": "Kết quả: {n}",
+    "nothing": "Không tìm thấy gì", "showFrom": "Hiện nội dung từ {name}"
   },
   "zh": {
     "send": "发送", "optional": "选填", "choose": "请选择…", "check": "请检查标出的字段。",
@@ -333,7 +387,9 @@
     "thanks": "谢谢", "received": "您的回答已发送。",
     "closed": "此表单已关闭", "closedText": "不再接受新的回答。",
     "failed": "表单未发送", "failedText": "出现问题。请返回后重试。",
-    "contents": "目录", "minRead": "阅读需 {n} 分钟", "email": "电子邮件"
+    "contents": "目录", "minRead": "阅读需 {n} 分钟", "email": "电子邮件",
+    "home": "首页", "here": "当前位置", "search": "搜索", "results": "结果：{n}",
+    "nothing": "未找到任何内容", "showFrom": "显示来自 {name} 的内容"
   },
   "zh-Hant": {
     "send": "傳送", "optional": "選填", "choose": "請選擇…", "check": "請檢查標示的欄位。",
@@ -345,6 +401,8 @@
     "thanks": "謝謝", "received": "您的回答已傳送。",
     "closed": "此表單已關閉", "closedText": "不再接受新的回答。",
     "failed": "表單未傳送", "failedText": "發生問題。請返回後再試一次。",
-    "contents": "目錄", "minRead": "閱讀需 {n} 分鐘", "email": "電子郵件"
+    "contents": "目錄", "minRead": "閱讀需 {n} 分鐘", "email": "電子郵件",
+    "home": "首頁", "here": "目前位置", "search": "搜尋", "results": "結果：{n}",
+    "nothing": "找不到任何內容", "showFrom": "顯示來自 {name} 的內容"
   }
 }

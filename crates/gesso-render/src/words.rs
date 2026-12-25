@@ -35,6 +35,16 @@ pub struct Words {
     /// `{n}` stands for the number.
     pub min_read: String,
     pub email: String,
+    /// The first step of the way to a page.
+    pub home: String,
+    /// Names the links that lead back up from a page.
+    pub here: String,
+    pub search: String,
+    /// `{n}` stands for the number.
+    pub results: String,
+    pub nothing: String,
+    /// `{name}` stands for the other site.
+    pub show_from: String,
 }
 
 static ALL: LazyLock<HashMap<String, Words>> = LazyLock::new(|| {
@@ -95,6 +105,8 @@ mod tests {
         for (lang, said) in &all {
             assert!(said.values().all(|text| !text.trim().is_empty()), "{lang}");
             assert!(said["minRead"].contains("{n}"), "{lang}");
+            assert!(said["results"].contains("{n}"), "{lang}");
+            assert!(said["showFrom"].contains("{name}"), "{lang}");
             let same = said.iter().filter(|(key, text)| all["en"][*key] == **text);
             // Short ones such as "Email" and "optional" may be the same.
             assert!(lang == "en" || same.count() < 3, "{lang} is not translated");

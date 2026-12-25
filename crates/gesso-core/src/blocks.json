@@ -177,7 +177,8 @@
     "text": "text",
     "props": {
       "href": { "type": "url", "name": "Address", "content": true, "agent": true },
-      "text": { "type": "text", "name": "Words", "content": true, "agent": true }
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true },
+      "ask": { "type": "flag", "name": "Load it only after a click" }
     },
     "choices": [
       { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where", "start": { "style": { "background-color": "var(--site-surface)" } } },
@@ -312,6 +313,140 @@
     "box": true,
     "props": {},
     "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" } }
+  },
+  "list": {
+    "name": "List",
+    "about": "Short lines with a point, a number or a tick in front.",
+    "search": "bullet points numbers steps ticks check marks ul ol",
+    "box": true,
+    "props": {
+      "marks": { "type": "choice", "name": "In front of each line", "agent": true, "options": ["points", "numbers", "ticks", "none"] },
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "line" },
+      "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+      "children": [
+        { "kind": "text", "props": { "text": "First line" }, "style": { "margin": "0" } },
+        { "kind": "text", "props": { "text": "Second line" }, "style": { "margin": "0" } },
+        { "kind": "text", "props": { "text": "Third line" }, "style": { "margin": "0" } }
+      ]
+    }
+  },
+  "quote": {
+    "name": "Quote",
+    "about": "What somebody said, with the name below it.",
+    "search": "citation blockquote testimonial review praise words",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" }
+    },
+    "start": {
+      "style": {
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-s)",
+        "padding-left": "var(--site-space-l)",
+        "border-left": "3px solid var(--site-accent)"
+      },
+      "children": [
+        { "kind": "text", "props": { "text": "What somebody said, word for word", "look": "subheading" }, "style": { "margin": "0" } },
+        { "kind": "text", "props": { "text": "Their name", "look": "small" }, "style": { "margin": "0" } }
+      ]
+    }
+  },
+  "table": {
+    "name": "Table",
+    "about": "Rows and columns, for example sizes with their prices.",
+    "search": "grid rows columns cells spreadsheet compare data",
+    "box": true,
+    "text": "text",
+    "props": {
+      "text": { "type": "text", "name": "Title of the table", "content": true, "agent": true },
+      "head": { "type": "flag", "name": "First row is a heading", "agent": true },
+      "side": { "type": "flag", "name": "First column is a heading", "agent": true },
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "row", "head": true },
+      "children": [
+        { "kind": "container", "children": [{ "kind": "text", "props": { "text": "What" } }, { "kind": "text", "props": { "text": "Price" } }] },
+        { "kind": "container", "children": [{ "kind": "text", "props": { "text": "First thing" } }, { "kind": "text", "props": { "text": "Its price" } }] },
+        { "kind": "container", "children": [{ "kind": "text", "props": { "text": "Second thing" } }, { "kind": "text", "props": { "text": "Its price" } }] }
+      ]
+    }
+  },
+  "tabs": {
+    "name": "Tabs",
+    "about": "Several texts in one place, of which visitors read one at a time. On a phone they fold out below each other.",
+    "search": "switch panels tabbed",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "tab" },
+      "children": [
+        { "kind": "accordion", "props": { "text": "First tab" }, "children": [{ "kind": "text", "props": { "text": "What visitors read at once" } }] },
+        { "kind": "accordion", "props": { "text": "Second tab" }, "children": [{ "kind": "text", "props": { "text": "What they read after a click" } }] }
+      ]
+    }
+  },
+  "code": {
+    "name": "Code",
+    "about": "Lines of a program or a command, exactly as they are written.",
+    "search": "program source snippet command terminal pre monospace",
+    "plain": true,
+    "text": "text",
+    "drawn": true,
+    "props": {
+      "text": { "type": "text", "name": "Lines", "content": true, "agent": true }
+    }
+  },
+  "audio": {
+    "name": "Recording",
+    "about": "Music, speech or a podcast from your library.",
+    "search": "audio sound music podcast mp3 listen play episode",
+    "plain": true,
+    "text": "text",
+    "drawn": true,
+    "props": {
+      "src": { "type": "picture", "name": "Recording", "content": true, "agent": true },
+      "text": { "type": "text", "name": "Title", "content": true, "agent": true }
+    }
+  },
+  "spacer": {
+    "name": "Empty space",
+    "about": "More room between two things.",
+    "search": "spacer gap distance blank white space",
+    "props": {},
+    "start": { "style": { "height": "var(--site-space-xl)" } }
+  },
+  "breadcrumbs": {
+    "name": "Breadcrumbs",
+    "about": "The way from the home page to this one, as links. The home page shows none.",
+    "search": "where you are path trail navigation hierarchy",
+    "drawn": true,
+    "props": {}
+  },
+  "contents": {
+    "name": "Table of contents",
+    "about": "The headings of the page as links to them. It follows the page by itself.",
+    "search": "toc on this page overview jump headings outline",
+    "drawn": true,
+    "props": {
+      "depth": { "type": "number", "name": "Down to which heading", "agent": true, "min": 2, "max": 4 }
+    }
+  },
+  "search": {
+    "name": "Search box",
+    "about": "Visitors type a word and get the pages that have it.",
+    "search": "find visitor search field lookup",
+    "drawn": true,
+    "props": {}
   },
   "part": {
     "name": "Shared part",
