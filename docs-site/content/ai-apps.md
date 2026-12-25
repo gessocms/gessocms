@@ -24,7 +24,7 @@ It works with your site through ten tools:
 | `undo_change` | Takes its own change back while nobody has decided | Suggest changes |
 | `publish_change` | Publishes what a person has kept, now or later | Suggest, and publish what people kept |
 
-An app never gets messages from visitors, passwords, or the people in your team. It cannot delete anything for good, import, change settings or change the fields of a collection, and it does not see private comments of others.
+An app never gets messages from visitors, passwords, or the accounts of your team. It reads the name of a colleague only where that person answered one of its suggestions or changed the same place. It cannot delete anything for good, import, change settings or change the fields of a collection, and it does not see private comments of others.
 
 You choose the level when you connect the app:
 

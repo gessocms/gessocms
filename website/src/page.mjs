@@ -94,7 +94,7 @@ function hero({ site, brush, picture }) {
 
 function apps({ site, picture }) {
   const connect = link(`${site.docs}/ai-apps/`, 'How to connect an app', ' class="more"');
-  const never = 'Messages from your visitors, passwords, or who is on your team.';
+  const never = 'Messages from your visitors, passwords, or the accounts of your team.';
   const key = 'an access key from an AI provider such as OpenAI or Anthropic';
   if (site.suggestions) {
     return `<section class="wrap" id="what">

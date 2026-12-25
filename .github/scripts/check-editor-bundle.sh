@@ -122,7 +122,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-16384}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10880}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
   # Shows the words of a suggestion as they come, can stop, and says what was used (0.7 KB).
   # Asks before a page is published without the suggestion on its canvas (0.4 KB, and 1.2 KB of the
@@ -282,8 +282,9 @@ declare -A ON_DEMAND=(
   # One whole sentence for each event, instead of a noun and a verb that fit together in English only (3 KB).
   # Its shared files have names of the build in it, which weigh some bytes more or less each time.
   # Says what the server wrote about suggestions and keys in the language of the editor, and leads to the suggestion (0.5 KB).
-  # Has the sentences for support, closing, moving and deleting a site, how long entries are kept, and the places support looked at (0.6 KB).
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12928}"
+  # Has the sentences for support, closing, moving and deleting a site, how long entries are kept, and the places support looked at (1.2 KB with
+  # the suggestions and templates among them).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-13696}"
   # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-7296}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
@@ -461,14 +462,16 @@ declare -A ON_DEMAND=(
   # Opens one file by its address, which search leads to (0.3 KB).
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-17664}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11776}"
+  # Says when the site has no room for another file.
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11904}"
   # Also asks for a link by mail (0.3 KB).
   # A site that moves here from another server, on the first screen, and the door for somebody from support.
   ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-7680}"
   # What only an owner needs who also looks after the server: closing the site, support, how long the audit log
   # goes back, a backup for another server and deleting everything. Loads where one of them is shown.
-  # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings.
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-21504}"
+  # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings. The log says
+  # more about suggestions and names their places (0.7 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-22272}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
