@@ -718,6 +718,14 @@ fn map_special(
             // The block has room for the marks itself.
             node.style
                 .retain(|key, v| !(key == "padding-left" && v == "40px"));
+            for (key, value) in &mut node.style {
+                let sides = value.as_str().map(|v| v.split(' ').collect::<Vec<_>>());
+                if let (true, Some([top, right, bottom, _])) =
+                    (key.ends_with("margin"), sides.as_deref())
+                {
+                    *value = json!(format!("{top} {right} {bottom} 0"));
+                }
+            }
             ctx.say(&node, json!({ "rich": true }));
             Some(Some(node))
         }
@@ -1115,6 +1123,8 @@ impl Line {
             looks.get(at, 0, "display").starts_with("inline")
                 && !matches!(looks.get(at, 0, "position"), "absolute" | "fixed")
         });
+        let own = raw_text(el);
+        self.space = self.space || own.starts_with(|c: char| c.is_ascii_whitespace());
         self.add(node, Some(inline));
     }
 

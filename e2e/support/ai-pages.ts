@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { call, withSite } from './parity.ts';
+import { call, compareOpen, withSite } from './parity.ts';
 import { zipStore } from './zip.ts';
 
 type Shot = (page: Page, name: string) => Promise<unknown>;
@@ -106,7 +106,7 @@ function compare(was: Seen, is: Seen): Loss {
   };
 }
 
-export interface Imported { status: number; losses: Record<string, Loss[]>; warnings: { path: string; kind: string; detail: string }[]; message?: string }
+export interface Imported { status: number; losses: Record<string, Loss[]>; canvas: string[]; warnings: { path: string; kind: string; detail: string }[]; message?: string }
 
 /** Import every page, publish it, and compare it with itself. */
 export function importAiPages(browser: Browser, bin: string, shot: Shot = async () => {}, only?: string): Promise<Record<string, Imported>> {
@@ -136,7 +136,7 @@ export function importAiPages(browser: Browser, bin: string, shot: Shot = async 
           const res = await fetch('/api/editor/import', { method: 'POST', headers: { 'x-csrf-token': csrf }, body });
           return { status: res.status, body: await res.json() as { pages?: { id: string }[]; warnings?: Imported['warnings']; message?: string } };
         }, zipStore(own).toString('base64'));
-        found[name] = { status: answer.status, losses: {}, warnings: answer.body.warnings ?? [], message: answer.body.message };
+        found[name] = { status: answer.status, losses: {}, canvas: [], warnings: answer.body.warnings ?? [], message: answer.body.message };
         const id = answer.body.pages?.[0]?.id;
         if (!id) continue;
         await call(editor, 'POST', `/api/editor/pages/${id}/publish`);
@@ -155,6 +155,9 @@ export function importAiPages(browser: Browser, bin: string, shot: Shot = async 
           await shot(original, `${name}-${width}-was`);
           await shot(visitor, `${name}-${width}-is`);
         }
+        // Whoever goes on with the page in the editor sees the same.
+        await editor.goto(`${base}/editor/?page=${id}#design`);
+        await compareOpen({ editor, visitor }, name, { compared: 0, problems: found[name].canvas });
       }
       return found;
     } finally {
