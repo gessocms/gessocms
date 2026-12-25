@@ -132,7 +132,7 @@ function Drawn({ part }: { part: SharedPart }) {
   if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_shared')}</LoadError>;
   if (!value) return <Skeleton label={t('pages.SharedParts.loading')} />;
   if (!value.children.length) return <p>{t('pages.SharedParts.it_is_empty_edit_it')}</p>;
-  return <div class="part-preview"><PagePreview pageId={part.id} root={value} title={t('pages.SharedParts.preview_of', { name: part.name })} part inert /></div>;
+  return <div class="part-preview"><PagePreview pageId={part.id} root={value} title={t('pages.SharedParts.preview_of', { name: part.name })} part inert closed={!!part.standing.unreadBy} /></div>;
 }
 
 function Delete({ siteId, part, close }: { siteId: string; part: SharedPart; close: (gone: boolean) => void }) {

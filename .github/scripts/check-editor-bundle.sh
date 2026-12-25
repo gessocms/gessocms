@@ -11,6 +11,8 @@
 # assets/publish.js, loaded when publishing needs a decision, and assets/changes.js,
 # loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
+# assets/review.js, loaded to read what an app suggests;
+# assets/reviewBar.js, loaded to decide about the draft of a colleague;
 # assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
@@ -100,6 +102,9 @@ INDEX="${DIST}/index.html"
 # the first load does without. AI apps, preview links, sessions and the identity provider
 # have that frame too.
 declare -A ON_DEMAND=(
+  # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
+  # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history.
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14336}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
@@ -115,8 +120,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
-  # the way to a preview link (0.3 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62976}"
+  # the way to a preview link (0.3 KB) and to the review of a colleague (0.3 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-63488}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -156,6 +161,10 @@ declare -A ON_DEMAND=(
   # One review request with everything it would change, whose waiting text goes online
   # with it, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-9984}"
+  # What an app suggests: each page before and after in words, on request drawn, the addresses that lead
+  # away, and the decision. Loads with the address of a suggestion. 8 KB are its own: the words for what
+  # differs between two pages, the frames and saving are what the history and the page editor have too.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-35840}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
@@ -196,7 +205,7 @@ declare -A ON_DEMAND=(
   # The messages of every form with what was read, choosing several and deleting them, and below
   # them the forms with their menu, their settings and the way to a new one (10 KB more than the list of forms alone).
   # Answers a message by mail or telephone, and says whether a mail comes for new ones (0.4 KB).
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23296}"
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23552}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -230,7 +239,8 @@ declare -A ON_DEMAND=(
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
   # goes into the menu (0.2 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27392}"
+  # Opens the review of what an app suggests (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27648}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -289,7 +299,8 @@ declare -A ON_DEMAND=(
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
   # Passes on what the tools at a block ask for, and says where a block is (0.3 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6656}"
+  # Leaves out pictures of other sites in a draft that nobody has read, and offers to load them (0.2 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6912}"
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.

@@ -217,6 +217,18 @@ pub async fn open_count_in(conn: &mut SqliteConnection, connection: &str) -> Res
     .await?)
 }
 
+/// How many pages, entries and files wait for a decision in this change.
+pub async fn size_in(conn: &mut SqliteConnection, set: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM (
+             SELECT target_id FROM changes WHERE set_id = ?1 AND status = 'proposed'
+             UNION SELECT subject FROM change_parts WHERE set_id = ?1 AND status = 'proposed')",
+    )
+    .bind(set)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Something of a change that is not an edit of blocks or fields.
 #[derive(Debug, Clone)]
 pub struct Part {
@@ -813,6 +825,40 @@ pub async fn keep_fields_in(
         ..Author::default()
     };
     doc.update_in(conn, &by, Right::Allowed(Because::NoLook))
+        .await?;
+    Ok(theirs)
+}
+
+/// Put back what [`keep_fields_in`] wrote. Returns the values that somebody
+/// changed since: nothing is written then.
+pub async fn undo_fields_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    parts: &[Part],
+    user: &str,
+) -> Result<Vec<Part>, DbError> {
+    let Some(target) = parts.first().and_then(Part::target) else {
+        return Ok(Vec::new());
+    };
+    let mut doc = Doc::get_in_site(conn, site_id, &target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let differs = |part: &&Part| {
+        let now = field_of(&doc, &part.name);
+        now != part.before && now != part.after
+    };
+    let theirs: Vec<Part> = parts.iter().filter(differs).cloned().collect();
+    if !theirs.is_empty() {
+        return Ok(theirs);
+    }
+    versions::before_suggestion_in(conn, site_id, &target, Some(user)).await?;
+    for part in parts {
+        let before = part.before.as_str().unwrap_or_default();
+        set_field(&mut doc, &part.name, before);
+        decided_in(conn, &part.id, ChangeStatus::Undone).await?;
+    }
+    let by = Author::user(user);
+    doc.update_in(conn, &by, Right::Allowed(Because::WasHere))
         .await?;
     Ok(theirs)
 }

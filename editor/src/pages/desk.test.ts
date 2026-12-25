@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isTask, placeOf, whatHappened } from './desk';
+import { isTask, nextStep, placeOf, whatHappened } from './desk';
 
 const about = { pageId: 'p 1', itemId: null, threadId: null, reviewId: null };
 const says = (event: Parameters<typeof whatHappened>[0]) => whatHappened(event).join('');
@@ -36,7 +36,14 @@ it('leads to where it is settled', () => {
   expect(placeOf({ ...about, pageId: null, kind: 'request_approved' })).toBe('?tab=Overview');
 });
 
+it('leads from what an app suggests to its review', () => {
+  expect(says({ kind: 'suggestion', by: 'Claude', count: 2 })).toBe('Claude suggests 2 changes');
+  expect(says({ kind: 'suggestion', by: 'Claude', count: 1 })).toBe('Claude suggests 1 change');
+  expect(placeOf({ ...about, pageId: null, id: 'ch_4k2p', kind: 'suggestion' })).toBe('?change=ch_4k2p');
+  expect(nextStep('suggestion')).toBe('Review');
+});
+
 it('keeps a task until it is done, and news until it is read', () => {
-  expect(['review', 'changes', 'request', 'unread'].every(isTask)).toBe(true);
+  expect(['review', 'changes', 'request', 'suggestion', 'unread'].every(isTask)).toBe(true);
   expect(['review_approved', 'mention', 'schedule_published', 'comment', 'key_made'].some(isTask)).toBe(false);
 });

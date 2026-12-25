@@ -6,6 +6,7 @@ mod edits;
 pub(crate) mod files;
 mod finding;
 mod outlines;
+mod reviews;
 mod site;
 
 use super::address;

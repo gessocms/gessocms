@@ -271,12 +271,41 @@ pub async fn fetch_document(
 ) -> Result<PathBuf, FetchError> {
     let options = FetchOptions {
         allow_loopback,
+        ..FetchOptions::default()
+    };
+    one(url, dir, max, options).await
+}
+
+/// The same for somebody who waits for it: one attempt, and not for long.
+pub(crate) async fn fetch_now(
+    url: &str,
+    dir: &Path,
+    max: u64,
+    allow_loopback: bool,
+) -> Result<PathBuf, FetchError> {
+    let options = FetchOptions {
+        allow_loopback,
+        retries: 0,
+        idle: Duration::from_secs(10),
+        deadline: Duration::from_secs(20),
+        ..FetchOptions::default()
+    };
+    one(url, dir, max, options).await
+}
+
+async fn one(
+    url: &str,
+    dir: &Path,
+    max: u64,
+    options: FetchOptions,
+) -> Result<PathBuf, FetchError> {
+    let options = FetchOptions {
         max_file: MaxFile {
             image: max,
             document: max,
             av: max,
         },
-        ..FetchOptions::default()
+        ..options
     };
     let file = Download {
         key: String::new(),

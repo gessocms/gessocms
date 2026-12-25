@@ -45,7 +45,7 @@ test('a live page is moved to the trash after a question, and comes back as a dr
 
 test('a reviewer sees what came of the decision', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await approveDraft(browser(), BIN)).toEqual({ focused: true, seen: true, footer: ['Close'] });
+  expect(await approveDraft(browser(), BIN)).toEqual({ focused: true, seen: true, left: ['Close the review'], dialogs: 0 });
 });
 
 test('deleting a version asks first, and refused changes say why and keep what was typed', { timeout: 120_000 }, async ({ app }) => {

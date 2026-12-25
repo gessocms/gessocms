@@ -47,6 +47,8 @@ export type ApprovalState = {
   can_bypass: boolean;
   /** Names of others who can approve it, once it changed after somebody had looked at it. */
   reviewers?: string[];
+  /** Where the draft leads that the live version does not. Only for whoever decides about it. */
+  outside?: { what: 'link' | 'embed' | 'picture' | 'redirect'; url: string }[];
   history: { action: string; by: string | null; note: string; at: number; current: boolean }[];
 };
 

@@ -109,6 +109,10 @@
       "means": "Agree to a change, which is made at once."
     },
     {
+      "label": "Approve and publish",
+      "means": "Approve the draft of a colleague and put it online in one step."
+    },
+    {
       "label": "Ask for changes",
       "means": "Send a draft back to its author with a note."
     },
@@ -309,6 +313,10 @@
       "means": "Say what somebody would miss who cannot see it."
     },
     {
+      "label": "Description of the picture",
+      "means": "What a picture shows, as a suggestion would change it."
+    },
+    {
       "label": "Description:",
       "means": "What was written about a picture for people who cannot see it."
     },
@@ -319,6 +327,10 @@
     {
       "label": "Discard",
       "means": "Throw a suggestion away."
+    },
+    {
+      "label": "Discard all",
+      "means": "Turns down everything of a suggestion that is not decided."
     },
     {
       "label": "Dividing line",
@@ -405,6 +417,10 @@
       "means": "Close what somebody else changed."
     },
     {
+      "label": "Hide the page",
+      "means": "Takes the drawn page off the review again."
+    },
+    {
       "label": "Hide them",
       "means": "Close the list of what is still from the example."
     },
@@ -441,6 +457,14 @@
       "means": "Texts of the site that have what was searched for."
     },
     {
+      "label": "Keep all",
+      "means": "Takes everything of a suggestion into the drafts."
+    },
+    {
+      "label": "Keep and publish",
+      "means": "Takes a suggestion into the drafts and puts online what needs no question."
+    },
+    {
       "label": "Keep the text as it is now",
       "means": "Your text stays and the suggestion goes."
     },
@@ -469,8 +493,16 @@
       "means": "The blocks of a page as a tree."
     },
     {
+      "label": "layout",
+      "means": "What lays out the entries of a kind."
+    },
+    {
       "label": "Layouts",
       "means": "The page that shows one item of a kind of content."
+    },
+    {
+      "label": "Leads to new addresses outside your site",
+      "means": "The title above every address that a suggestion would add."
     },
     {
       "label": "Leave it",
@@ -497,6 +529,14 @@
       "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
+      "label": "Load picture",
+      "means": "Lets the server fetch one picture from another site, to look at it."
+    },
+    {
+      "label": "Load pictures",
+      "means": "Shows the pictures of other sites in a draft that nobody has read."
+    },
+    {
       "label": "Logo",
       "means": "The name or the picture of the site, which leads to the home page."
     },
@@ -507,6 +547,10 @@
     {
       "label": "Look in the trash",
       "means": "Show what is in the trash of this list."
+    },
+    {
+      "label": "Look of the site",
+      "means": "Colours, sizes and styles, as a suggestion would change them."
     },
     {
       "label": "Make a shared part",
@@ -677,6 +721,10 @@
       "means": "One picture with its description."
     },
     {
+      "label": "Post",
+      "means": "One entry of the site, where its kind has no name of its own."
+    },
+    {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
     },
@@ -761,6 +809,10 @@
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
+      "label": "Redirect",
+      "means": "An old address that leads to another place."
+    },
+    {
       "label": "Redo",
       "means": "Do the edit again that was taken back."
     },
@@ -795,6 +847,10 @@
     {
       "label": "Replace",
       "means": "Put something else in its place."
+    },
+    {
+      "label": "Reply to",
+      "means": "Opens the answer to the app that suggested something."
     },
     {
       "label": "Save",
@@ -833,6 +889,10 @@
       "means": "Opens the draft in a new tab, drawn like the live page."
     },
     {
+      "label": "See what changed",
+      "means": "Show what a draft changes on the live page, before and after."
+    },
+    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
     },
@@ -863,6 +923,10 @@
     {
       "label": "Show earlier",
       "means": "Show what was read and what was decided before."
+    },
+    {
+      "label": "Show it on the page",
+      "means": "Draws the page as it is and as an app suggests it."
     },
     {
       "label": "Show more comments",
@@ -1007,6 +1071,10 @@
     {
       "label": "Use the suggestion",
       "means": "Put the suggested text in place of yours."
+    },
+    {
+      "label": "Use the text of here",
+      "means": "Puts the text of an app in the place of one that a person wrote since."
     },
     {
       "label": "Use what the part says",

@@ -22,6 +22,7 @@ interface Files {
   share: typeof import('./en/share.json');
   shell: typeof import('./en/shell.json');
   state: typeof import('./en/state.json');
+  suggest: typeof import('./en/suggest.json');
   ui: typeof import('./en/ui.json');
   versions: typeof import('./en/versions.json');
 }

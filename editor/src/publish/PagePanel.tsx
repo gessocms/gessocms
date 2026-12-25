@@ -9,8 +9,8 @@ export { PublishPanel };
 /** The panel for a page or a design, which compares two trees. */
 export function PagePanel({ backToLive, ...props }: Omit<PanelProps, 'changes'> & { backToLive: () => Promise<void> }) {
   return (
-    <PublishPanel {...props} changes={({ revision, busy }) => (
-      <Compare id={props.subject.id} revision={revision}>
+    <PublishPanel {...props} changes={({ revision, busy, unread }) => (
+      <Compare id={props.subject.id} revision={revision} closed={unread}>
         {can('edit') && <Button disabled={busy} onClick={() => void backToLive()}>{t('versions.history.back')}</Button>}
       </Compare>
     )} />

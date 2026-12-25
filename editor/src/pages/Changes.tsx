@@ -67,9 +67,11 @@ function Row({ detail }: { detail: Detail }) {
 }
 
 /** What this draft would change on the page that visitors see now. */
-export function Changes({ id, revision, children }: {
+export function Changes({ id, revision, closed, children }: {
   id: string;
   revision: string;
+  /** Nobody has read this draft of an app yet. */
+  closed?: boolean;
   /** What to do about them. */
   children?: ComponentChildren;
 }) {
@@ -147,7 +149,7 @@ export function Changes({ id, revision, children }: {
           </figure>
           <figure>
             <figcaption>{t('versions.history.draft')}</figcaption>
-            <PagePreview pageId={id} root={draft.root} title={t('pages.Changes.draft_preview')} />
+            <PagePreview pageId={id} root={draft.root} closed={closed} title={t('pages.Changes.draft_preview')} />
           </figure>
         </div>
       )}

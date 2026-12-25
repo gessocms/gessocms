@@ -15,7 +15,7 @@ use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::targets;
-use gesso_db::{connections, DbError};
+use gesso_db::{change_sets, connections, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 
@@ -162,7 +162,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[derive(Default, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
-    /// `review`, `changes`, `request`, `unread`, or the kind of a notification.
+    /// `review`, `changes`, `request`, `unread`, `suggestion`, or the kind of a
+    /// notification.
     pub kind: String,
     /// Of the notification, which is marked as read, or of the request.
     pub id: String,
@@ -178,8 +179,8 @@ pub(crate) struct Waiting {
     /// Somebody with a preview link wrote it, under a name nobody has checked.
     #[sqlx(default)]
     pub guest: bool,
-    /// How many comments of guests on this draft are new. The row is about the
-    /// last one.
+    /// How many comments of guests on this draft are new: the row is about the
+    /// last one. Of a suggestion, how many pages, entries and files it is about.
     #[sqlx(default)]
     pub count: i64,
 }
@@ -224,8 +225,17 @@ macro_rules! words {
 const TASKS: &str =
     "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted'";
 
-/// Reviews, answers and drafts of agents that wait for this person, and what
-/// happened that they have not read yet.
+/// What apps suggest and nobody has decided about, one row each. Their drafts
+/// are in there, and not a second time by themselves.
+macro_rules! suggested {
+    () => {
+        "SELECT id FROM change_sets
+         WHERE site_id = ?1 AND state = 'open' AND connection_id IS NOT NULL AND expires_at > ?6"
+    };
+}
+
+/// Reviews, answers, suggestions and drafts of agents that wait for this
+/// person, and what happened that they have not read yet.
 async fn waiting(
     conn: &mut SqliteConnection,
     site: &str,
@@ -260,7 +270,10 @@ async fn waiting(
          SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
           t.collection_id, NULL, NULL, t.title, d.agent, '', d.at
          FROM unread_drafts d JOIN targets t ON t.id = d.target_id
-         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
+         UNION ALL
+         SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at
+         FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
           t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
@@ -274,15 +287,20 @@ async fn waiting(
          WHERE coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
          ORDER BY at DESC LIMIT {MOST}",
-        said = words!("n.thread_id", "w.author_id = n.actor_id")
+        said = words!("n.thread_id", "w.author_id = n.actor_id"),
+        suggested = suggested!()
     )))
     .bind(site)
     .bind(user.can(Permission::Approve))
     .bind(person)
     .bind(user.can(Permission::Edit))
     .bind(user.can(Permission::Comment))
+    .bind(gesso_db::now_ms())
     .fetch_all(&mut *conn)
     .await?;
+    for row in out.iter_mut().filter(|row| row.kind == "suggestion") {
+        row.count = change_sets::size_in(conn, &row.id).await?;
+    }
     if user.can(Permission::Approve) {
         out.extend(reviews::to_decide(conn, site, user).await?);
         out.sort_by_key(|row| std::cmp::Reverse(row.at));

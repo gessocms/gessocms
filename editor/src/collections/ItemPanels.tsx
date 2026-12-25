@@ -113,6 +113,10 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
   return namesOf(item);
 }
 
+/** The same in one line. Empty for what visitors do not see yet. */
+export const gistOfItem = ({ collection, doc }: OpenItem): string =>
+  doc.live ? gistOfDetails(describeItem(collection.fields, doc.live, contentOf(doc))) : '';
+
 /** What the draft would change for visitors, for the panel that publishes it. */
 export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
   const { collection, doc } = item;
@@ -248,7 +252,7 @@ function Preview({ item, site, close }: PanelProps) {
           {error ? <Problem>{t('collections.ItemPanels.couldnt_open_the_preview', { error })}</Problem>
             : !ready ? <p role="status">{t('collections.ItemPanels.drawing_the_preview')}</p>
             : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}>
-              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} title={title} />
+              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} closed={!!item.standing?.unreadBy} title={title} />
                 : <iframe sandbox="" src={`/api/editor/items/${encodeURIComponent(item.id)}/preview`} title={title} />}
             </div>}
         </>

@@ -47,6 +47,22 @@ A change that nobody has decided about ends after 30 days. Drafts it made go to 
 
 An app cannot publish a change before a person has kept it, and not when the same draft holds an edit by somebody else. It never goes past an approval that your site asks for.
 
+## Look at a suggestion
+
+What an app suggests waits on **Home** and in the bell of everybody who can edit, such as "Claude suggests 2 changes". Nothing has changed on your site until somebody keeps it. **Review** opens one screen with
+
+- the note of the app, its name, and who asked it;
+- every new address outside your site in full: links, embeds, pictures and redirects. That is how a page takes words of its readers elsewhere, so read these first;
+- each page with the words before and after. **Show it on the page** draws both next to each other, for a desktop or a phone.
+
+**Keep** puts the change of a page into its draft, **Discard** drops it, and **Keep all** and **Discard all** do so for every page. With the right to publish you also get **Keep and publish**. It publishes the pages that are public already and that bring no question. The others stay drafts, and each says why. A site that asks for approval still asks. **Take it back** ends what you kept, as long as nobody wrote on top.
+
+When somebody changed the same text after the app had read it, that place shows both texts. **Keep all** leaves the text of your colleague alone. You can use the text of the app there, one page at a time.
+
+**Reply** leaves a note that the app reads the next time it asks. A suggestion that nobody keeps expires after 30 days. A new page that the app made then goes to the trash, unless somebody has edited it.
+
+Opening a suggestion asks no other computer for anything. A picture from another site is shown as a box with its address, because an address can carry words of a private draft with it. **Load picture** gets it through your server. The same holds for the editor and the preview of a draft that an app wrote and nobody has read.
+
 ## Connect one
 
 Owners open **Settings → AI → AI apps**, everybody else the link **AI apps** under **Account**. Everybody with an account on the site can connect apps for themselves.
