@@ -591,6 +591,7 @@ impl<'a> Planner<'a> {
                     work.place_for(&one.node, Some(id), place_of(edit, "after")?)?
                 }
             };
+            self.plan.notes.extend(one.examples);
             let mut node = one.node;
             if one.section {
                 work.built.push(node.clone());

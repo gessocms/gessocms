@@ -240,6 +240,9 @@ pub(crate) mod block {
     pub(crate) fn no_text(section: &str, name: &str) -> String {
         format!("The section \"{section}\" does not take \"{name}\" like this.")
     }
+    pub(crate) fn examples(section: &str, names: &str) -> String {
+        format!("The section \"{section}\" still has its example words for {names}.")
+    }
     pub(crate) fn texts(names: &str) -> String {
         format!("Its texts are {names}.")
     }

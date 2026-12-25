@@ -67,7 +67,11 @@ async fn every_kind_of_edit_is_suggested_and_the_page_stays_as_it_was() {
     assert!(!done.docs[0].own);
     assert_eq!(done.docs[0].revision, 1);
     // A page that does not exist yet is no mistake.
-    assert_eq!(done.notes, ["/kontakt is no page of this site yet."]);
+    let notes = [
+        "/kontakt is no page of this site yet.",
+        "The section \"prices\" still has its example words for note and prices.",
+    ];
+    assert_eq!(done.notes, notes);
     let text = done.text("http://x");
     for line in [
         "h2 \"Pay for the team, not for every feature.\" => h2 | Pay for people, *not* features.",
@@ -471,7 +475,6 @@ async fn entries_are_edited_field_by_field() {
         read.starts_with(&format!("{post}  entry of \"Posts\" ")),
         "{read}"
     );
-    println!("{read}");
     let target = bench.target(&post).await;
     let before = bench.doc(&target).await;
     let edits = json!([

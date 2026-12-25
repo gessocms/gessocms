@@ -40,10 +40,7 @@ async fn a_new_page_is_a_draft_that_the_same_change_goes_on_writing() {
     let made = bench.create(new).await.unwrap();
     let doc = &made.docs[0];
     assert_eq!((doc.address.as_str(), doc.own), ("/pricing", true));
-    let text = made.text("x");
-    println!("{text}");
     let read = bench.read("/pricing").await;
-    println!("{read}");
     assert!(
         read.contains("Draft, made by Claude, not read yet"),
         "{read}"
@@ -271,7 +268,6 @@ async fn an_app_publishes_only_what_was_kept_and_nothing_of_anybody_else() {
     let mixed = bench.publish(&id).await.unwrap_err();
     assert_eq!(mixed.code, Code::NeedsPerson);
     let text = mixed.text();
-    println!("{text}");
     assert!(
         text.contains("/ also holds") && text.contains("Ben"),
         "{text}"

@@ -26,6 +26,8 @@ pub(crate) struct Built {
     pub node: Node,
     /// The server made it, from a ready-made section.
     pub section: bool,
+    /// Texts of the section that still are its examples.
+    pub examples: Option<String>,
 }
 
 /// Space that the theme leaves between two blocks. See `spaced` in
@@ -86,15 +88,13 @@ pub(crate) async fn all(
     let mut out = Vec::with_capacity(list.len());
     for (at, value) in list.iter().enumerate() {
         let built = match value.get("section") {
-            Some(_) => section(conn, names, around, value).await.map(|node| Built {
-                node,
-                section: true,
-            }),
+            Some(_) => section(conn, names, around, value).await,
             None => {
                 let node = block(conn, names, around, value, &mut left, 0).await;
                 node.map(|node| Built {
                     node,
                     section: false,
+                    examples: None,
                 })
             }
         };
@@ -255,7 +255,7 @@ async fn section(
     names: &mut Names,
     around: &Around,
     value: &Value,
-) -> Result<Node, Problem> {
+) -> Result<Built, Problem> {
     let shape = || refuse(Code::ValueRefused, say::SHAPE);
     let name = value["section"].as_str().ok_or_else(shape)?;
     let keys = value.as_object().into_iter().flat_map(Map::keys);
@@ -313,7 +313,14 @@ async fn section(
         }
     }
     said(conn, names, around, &mut node, &given).await?;
-    Ok(node)
+    let left = known.texts.keys().filter(|key| !texts.contains_key(*key));
+    let left: Vec<&str> = left.map(String::as_str).collect();
+    let examples = (!left.is_empty()).then(|| say::examples(name, &super::say::list(&left)));
+    Ok(Built {
+        node,
+        section: true,
+        examples,
+    })
 }
 
 /// Check the words, links and pictures that somebody gave to a section, and
