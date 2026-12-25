@@ -91,9 +91,19 @@ it('asks for the same again when somebody goes on with taking it back', async ()
   await act(() => document.querySelector<HTMLElement>('.approval-dialog button')!.click());
 });
 
+it('does not ask an old site for what was in the export', async () => {
+  vi.stubGlobal('__gesso', { permissions: ['edit'] });
+  const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [] };
+  const file: Progress = { ...page, step: 'file', done: 0, failed: 3, away: 1, total: 3 };
+  await show(job({ progress: [page, file], can: { ...nothing, fetch_again: true }, next }), { 'GET /report': [200, report] });
+  const rows = [...box.querySelectorAll('.import-next li')].map((row) => row.textContent);
+  expect(rows.find((row) => row?.includes('2 files of the export did not come in'))).not.toMatch(/old site|Try again/);
+  expect(rows.find((row) => row?.includes('1 file is missing'))).toContain('Try again');
+});
+
 it('lists what is left to do, each with its button', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema', 'manageSettings', 'delete'] });
-  const file: Progress = { ...page, step: 'file', done: 0, failed: 2, total: 2 };
+  const file: Progress = { ...page, step: 'file', done: 0, failed: 2, away: 2, total: 2 };
   const now = job({
     progress: [page, file], can: { ...nothing, fetch_again: true, publish: true },
     next: { needs_address: true, drafts: 4, needs_approval: false, planned: 1, has_menu: false, hidden: [] },

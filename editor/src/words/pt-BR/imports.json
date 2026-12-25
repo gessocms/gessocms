@@ -235,6 +235,20 @@
     "Ask somebody who may publish.",
     "Peça a alguém que possa publicar."
   ],
+  "NextSteps.broken": [
+    {
+      "one": "1 file of the export did not come in",
+      "other": "{count} files of the export did not come in"
+    },
+    {
+      "one": "1 arquivo da exportação não entrou",
+      "other": "{count} arquivos da exportação não entraram"
+    }
+  ],
+  "NextSteps.broken_in_export": [
+    "Gesso cannot use what is in the export. Under “What could not be imported” stands why. If you have a good copy, add it in Media and put it where it belongs.",
+    "O Gesso não consegue usar o que está na exportação. Em “O que não pôde ser importado” está o motivo. Se você tem uma cópia boa, adicione em Mídia e coloque no lugar certo."
+  ],
   "NextSteps.cancel": [
     "Cancel",
     "Cancelar"

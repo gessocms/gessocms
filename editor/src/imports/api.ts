@@ -8,7 +8,11 @@ export type Step =
   | 'look' | 'front';
 export type Outcome = 'pending' | 'done' | 'reused' | 'skipped' | 'failed' | 'undone';
 
-export type Progress = Record<Outcome, number> & { step: Step; total: number; to_publish: number; published: number };
+export type Progress = Record<Outcome, number> & {
+  step: Step; total: number; to_publish: number; published: number;
+  /** Files that failed and that another site has, not the export. */
+  away?: number;
+};
 
 export interface JobRow {
   id: string;

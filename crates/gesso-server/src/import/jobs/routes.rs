@@ -369,6 +369,12 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
         None => None,
     };
     let counts = imports::counts(&state.pool, &job.id).await?;
+    // What another site has not given out may come later. What the export has
+    // no use of now, it never has.
+    let failed_away: i64 = (counts.iter())
+        .filter(|c| c.step == "file" && c.state == "failed" && c.away)
+        .map(|c| c.entries)
+        .sum();
     let mut progress = Vec::new();
     let mut files_left = false;
     for step in Step::ALL {
@@ -394,17 +400,18 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
         own.insert("total".into(), json!(total));
         own.insert("to_publish".into(), json!(live(1)));
         own.insert("published".into(), json!(live(2)));
+        if step == Step::File {
+            own.insert("away".into(), json!(failed_away));
+        }
         progress.push(Value::Object(own));
     }
     let stopped = matches!(job.state, State::Cancelled | State::Failed);
     let has_source = has_source(state, &job.id).await;
     let mut out = summary(job, by.as_deref());
-    let failed = |c: &&imports::Count| c.step == "file" && c.state == "failed";
-    let has_failed = counts.iter().any(|c| failed(&c));
     let (mut can_fetch, mut can_publish) = (false, false);
     if job.state == State::Done {
         let next = next_steps(state, job).await?;
-        can_fetch = has_source && has_failed;
+        can_fetch = has_source && failed_away > 0;
         can_publish = has_source && next.drafts > 0 && !next.needs_approval;
         out.insert("next".into(), json!(next));
     }

@@ -1035,6 +1035,7 @@ async fn files_that_failed_can_be_fetched_again() {
     work(&app).await;
     let job = show(&owner, &id).await;
     assert_eq!(job["can"]["fetch_again"], true, "{job:#}");
+    assert_eq!(progress(&job, "file")["away"], 3);
     assert!(folder(&app.state, &id).join(SOURCE).exists());
     assert_ne!(contents(&app).await, whole);
 
@@ -1904,11 +1905,11 @@ async fn pages_of_a_zip_keep_their_blocks_and_get_a_start_page() {
     let app = app().await;
     let owner = app.person("ada", "owner").await;
     let mut zip = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let files: [(&str, Vec<u8>); 3] = [
+    let files: [(&str, Vec<u8>); 4] = [
         (
             "my-site/index.html",
             b"<title>Home</title><h1>Welcome</h1><p>Read <a href=\"about.html\">about us</a>.</p>\
-              <img src=\"img/a.png\" alt=\"A wall\">"
+              <img src=\"img/a.png\" alt=\"A wall\"><img src=\"img/b.png\" alt=\"A gate\">"
                 .to_vec(),
         ),
         (
@@ -1916,6 +1917,7 @@ async fn pages_of_a_zip_keep_their_blocks_and_get_a_start_page() {
             b"<title>About</title><h1>About</h1>".to_vec(),
         ),
         ("my-site/img/a.png", picture("a")),
+        ("my-site/img/b.png", b"no picture".to_vec()),
     ];
     for (name, bytes) in files {
         zip.start_file(name, ::zip::write::SimpleFileOptions::default())
@@ -1940,6 +1942,13 @@ async fn pages_of_a_zip_keep_their_blocks_and_get_a_start_page() {
         "{home}"
     );
     assert!(served(&app, "about").contains("About"));
+    // Nobody can be asked again for what was damaged in the archive.
+    let files = progress(&job, "file");
+    assert_eq!((&files["failed"], &files["away"]), (&json!(1), &json!(0)));
+    assert_eq!(job["can"]["fetch_again"], false);
+    let again = format!("/imports/{id}/files");
+    owner.post(&again, Value::Null).await.expect(409);
+    assert!(!folder(&app.state, &id).exists());
 }
 
 #[tokio::test]

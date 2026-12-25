@@ -76,7 +76,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     }
     wait(false);
   }
-  const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
+  const { failed = 0, away = 0 } = job.progress.find((p) => p.step === 'file') ?? {};
   const { menu } = report;
   const steps: ComponentChildren[] = [];
   if (address) steps.push(<Row key="address" title={t('imports.NextSteps.the_public_address_is_set')}>{t('imports.NextSteps.search_engines_feeds_and_shared', { address })}</Row>);
@@ -85,10 +85,15 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
       note={t('imports.NextSteps.without_it_there_is_no') + (oldAddress(report.site_url) ? t('imports.NextSteps.keep_this_one_if_the') : '')}
       saved={(site) => keep(site.publicUrl ?? '')} /></li>);
   }
-  if (files) {
-    steps.push(<Row key="files" title={t('imports.NextSteps.missing', { files: count(files, t('imports.NextSteps.file_is'), t('imports.NextSteps.files_are')) })}
+  if (failed > away) {
+    steps.push(<Row key="broken" title={t('imports.NextSteps.broken', { count: failed - away })}>
+      {t('imports.NextSteps.broken_in_export')}
+    </Row>);
+  }
+  if (away) {
+    steps.push(<Row key="files" title={t('imports.NextSteps.missing', { files: count(away, t('imports.NextSteps.file_is'), t('imports.NextSteps.files_are')) })}
       action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>{t('imports.NextSteps.try_again')}</Button>}>
-      {job.can.fetch_again ? t('imports.NextSteps.the_old_site_did_not', { value: files === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.them'), value2: files === 1 ? t('imports.NextSteps.it_goes_where_it_belongs') : t('imports.NextSteps.they_go_where_they_belong') })
+      {job.can.fetch_again ? t('imports.NextSteps.the_old_site_did_not', { value: away === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.them'), value2: away === 1 ? t('imports.NextSteps.it_goes_where_it_belongs') : t('imports.NextSteps.they_go_where_they_belong') })
         : t('imports.NextSteps.the_export_is_not_on')}
     </Row>);
   }

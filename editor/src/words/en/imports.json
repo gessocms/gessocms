@@ -58,6 +58,11 @@
   "JobView.you_stopped_this_import_what": "You stopped this import. What was made until then is still there.",
   "NextSteps.add_a_menu": "Add a menu",
   "NextSteps.ask_somebody_who_may_publish": "Ask somebody who may publish.",
+  "NextSteps.broken": {
+    "one": "1 file of the export did not come in",
+    "other": "{count} files of the export did not come in"
+  },
+  "NextSteps.broken_in_export": "Gesso cannot use what is in the export. Under “What could not be imported” stands why. If you have a good copy, add it in Media and put it where it belongs.",
   "NextSteps.cancel": "Cancel",
   "NextSteps.entries_and_pages_were": "items and pages were",
   "NextSteps.entries_go": "items go",

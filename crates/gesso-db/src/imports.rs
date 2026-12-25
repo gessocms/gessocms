@@ -639,7 +639,7 @@ pub async fn publish_again_in(conn: &mut SqliteConnection, id: &str) -> Result<u
 pub async fn fetch_again_in(conn: &mut SqliteConnection, id: &str) -> Result<u64, DbError> {
     let done = sqlx::query(
         "UPDATE import_entries SET state = 'pending', detail = NULL, memo = 'late'
-         WHERE job_id = ? AND step = 'file' AND state = 'failed'",
+         WHERE job_id = ? AND step = 'file' AND state = 'failed' AND source LIKE 'http%://%'",
     )
     .bind(id)
     .execute(conn)
@@ -885,13 +885,16 @@ pub struct Count {
     pub step: String,
     pub state: String,
     pub live: i64,
+    /// Files that another site has. The rest came in the export.
+    pub away: bool,
     pub entries: i64,
 }
 
 pub async fn counts(pool: &SqlitePool, job: &str) -> Result<Vec<Count>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT step, state, live, count(*) AS entries FROM import_entries
-         WHERE job_id = ? GROUP BY step, state, live",
+        "SELECT step, state, live, step = 'file' AND source LIKE 'http%://%' AS away,
+                count(*) AS entries
+         FROM import_entries WHERE job_id = ? GROUP BY step, state, live, away",
     )
     .bind(job)
     .fetch_all(pool)
