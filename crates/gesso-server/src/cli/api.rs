@@ -33,14 +33,14 @@ impl std::fmt::Display for Refused {
             Some(detail) => f.write_str(detail)?,
             None => write!(f, "The site answered with status {}.", self.status)?,
         }
-        if let Some(field) = self.body["field"].as_str() {
-            write!(f, " ({field})")?;
+        let lists = ["problems", "findings"].iter();
+        let lists = lists.filter_map(|key| self.body[*key].as_array());
+        let several: Vec<&Value> = lists.flatten().collect();
+        if let (Some(field), 0..=1) = (self.body["field"].as_str(), several.len()) {
+            // One problem is what the sentence says already.
+            return write!(f, " ({field})");
         }
-        let several = ["problems", "findings"].iter();
-        for one in several
-            .filter_map(|key| self.body[*key].as_array())
-            .flatten()
-        {
+        for one in several {
             let place = one["field"].as_str().or(one["title"].as_str());
             let message = one["message"].as_str().unwrap_or_default();
             write!(f, "\n  {}: {message}", place.unwrap_or("-"))?;
@@ -250,5 +250,19 @@ mod tests {
             api.url(&["pages", "docs/a b"], &[("q", "x y".to_owned())]),
             format!("https://a.test{BASE}/pages/docs%2Fa%20b?q=x+y")
         );
+    }
+
+    #[test]
+    fn one_problem_is_said_once_and_several_are_listed() {
+        let said = |body: Value| Refused { status: 422, body }.to_string();
+        let one = serde_json::json!({ "field": "day", "message": "No date." });
+        let two = serde_json::json!({ "field": "place", "message": "Too long." });
+        let body = |all: Vec<&Value>| serde_json::json!({ "detail": "No date.", "field": "day", "problems": all });
+        assert_eq!(said(body(vec![&one])), "No date. (day)");
+        assert_eq!(
+            said(body(vec![&one, &two])),
+            "No date.\n  day: No date.\n  place: Too long."
+        );
+        assert_eq!(said(Value::Null), "The site answered with status 422.");
     }
 }

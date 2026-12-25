@@ -226,7 +226,14 @@ Keep `.env` out of git. Now start it:
 npm run dev
 ```
 
-Open `http://localhost:4321`, suggest an event, and look into **Events** in the editor: it is there as a draft. Publish it, and it is on the list. On a server, run `npm run build`, and start it with the key in the environment: `GESSO_KEY=gso_… npm start`.
+Open `http://localhost:4321`, suggest an event, and look into **Events** in the editor: it is there as a draft. Publish it, and it is on the list. 
+On a server, Astro takes a form only from a domain that it knows. Add yours to `astro.config.mjs`, above `adapter`:
+
+```js
+security: { allowedDomains: [{ hostname: 'events.example.com', protocol: 'https' }] },
+```
+
+Then run `npm run build`, and start it with the key in the environment: `GESSO_KEY=gso_… npm start`. The proxy in front of it has to send `X-Forwarded-Host` and `X-Forwarded-Proto`.
 
 At the end, delete the key “Setup”.
 
