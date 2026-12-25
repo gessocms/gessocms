@@ -150,10 +150,10 @@ it('offers each block that can be put back by itself, with its section and what 
   const then = page(section('a', text('t', 'Bread €3'), text('gone', 'Cake')), section('b', text('m', 'Tea')));
   const now = page(section('a', text('m', 'Tea'), text('t', 'Bread €4')), section('b'), section('new', text('n', 'Hours')));
   expect(picksOf(then, now)).toEqual([
-    { id: 'm', title: 'Text · Tea', said: 'Moved since then. It goes back to its place.', inside: 'Section' },
-    { id: 't', title: 'Text · Bread €4', said: '“Bread €3” is now “Bread €4”', inside: 'Section' },
+    { id: 'm', title: 'Text · Tea', said: 'Moved since then. It goes back to its place.' },
+    { id: 't', title: 'Text · Bread €4', said: '“Bread €3” is now “Bread €4”', inside: 'Tea' },
     { id: 'new', title: 'Section, with 1 block inside', said: 'New since then. It goes away.' },
-    { id: 'gone', title: 'Text · Cake', said: 'Gone since then. It comes back.', inside: 'Section' },
+    { id: 'gone', title: 'Text · Cake', said: 'Gone since then. It comes back.', inside: 'Bread €3' },
   ]);
   expect(picksOf(now, now)).toEqual([]);
 });

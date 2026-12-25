@@ -346,7 +346,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-10240}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
-  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-15872}"
+  # Any two can be compared (0.7 KB, shared).
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-17408}"
   # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-7168}"
   # Says in one line what changed in each version (2.8 KB, shared with items).

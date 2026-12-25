@@ -275,3 +275,53 @@ async fn what_was_online_stays_thinned_out_for_ever() {
     assert!(of_2025.clone().all(|day| day.ends_with("T13")));
     assert_eq!(of_2025.count(), 8);
 }
+
+/// What a page of 500 blocks costs that is edited every hour for a month.
+#[tokio::test]
+#[ignore = "measurement: run with --ignored --nocapture"]
+async fn size_and_time_of_a_large_page() {
+    let desk = Desk::new().await;
+    let page = desk.page("large").await;
+    let target = Target::page(&page.id);
+    let mut large = page.clone();
+    let block = large.tree.children[1].clone();
+    large.tree.children.extend((0..495).map(|_| {
+        let mut next = block.clone();
+        next.id = new_id();
+        next.text = Some("Bread, cake and coffee from nine to five. ".repeat(3));
+        next
+    }));
+    let snapshot = crate::pages::snapshot(&large);
+    let mut conn = desk.pool.acquire().await.unwrap();
+    let now = crate::now_ms();
+    let start = std::time::Instant::now();
+    for hour in (1..=30 * 24).rev() {
+        let edited = now - hour * HOUR;
+        let mut snapshot = snapshot.clone();
+        snapshot["title"] = json!(hour);
+        versions::hourly_in(&mut conn, &target, (edited, edited + HOUR), || snapshot)
+            .await
+            .unwrap();
+    }
+    let kept = start.elapsed();
+    let start = std::time::Instant::now();
+    for _ in 0..1000 {
+        versions::hourly_in(&mut conn, &target, (now, now), || unreachable!())
+            .await
+            .unwrap();
+    }
+    let same_hour = start.elapsed();
+    let (rows, bytes): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), sum(length(snapshot_json)) FROM versions WHERE target_id = ?",
+    )
+    .bind(&target.id)
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    println!(
+        "{} bytes a version, {rows} kept, {bytes} bytes in all; {:?} for the first save of an hour, {:?} for the others",
+        snapshot.to_string().len(),
+        kept / 720,
+        same_hour / 1000
+    );
+}

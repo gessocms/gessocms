@@ -260,11 +260,13 @@ export function picksOf(then: Node, now: Node): Pick[] {
   for (const { children } of [then, now]) children.forEach((section) => inside(section, section));
   return describeBlocks(then, now).map(({ id, title, kind, details }) => {
     const section = top.get(id);
+    // A section is known by its first words.
+    const first = section?.id !== id && everyNode(section ?? now).find(wording);
     return {
       id,
       title,
       said: kind === 'edited' ? gistOfDetails(details) : SINCE[kind],
-      ...(section && section.id !== id && { inside: sentence(short(nodeLabel(section))) }),
+      ...(section && first && first.id !== id && { inside: short(wording(first)) }),
     };
   });
 }

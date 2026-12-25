@@ -16,6 +16,8 @@ There is no release yet. This is what the first one will contain.
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison.
+- A version of how each hour of editing left a page or an item, for 90 days.
+  Any two can be compared, and single blocks or fields put back.
 - Ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.
