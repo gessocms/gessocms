@@ -6,6 +6,7 @@ export const SITE_TABS: Record<string, string> = {
   Overview: t('pages.settingsTabs.overview'),
   Analytics: t('pages.settingsTabs.analytics'),
   Pages: t('pages.settingsTabs.pages'),
+  Languages: t('pages.settingsTabs.languages'),
   Media: t('pages.settingsTabs.media'),
   More: t('pages.menu.more'),
   Collections: t('pages.settingsTabs.collections'),

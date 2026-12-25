@@ -8,9 +8,10 @@ use crate::suggest::told;
 use gesso_core::blocks::Looks;
 use gesso_core::content::Field;
 use gesso_db::connections::Level;
-use gesso_db::{collections, redirects, sites, standing, DbError};
+use gesso_db::{collections, redirects, sites, standing, translations, DbError};
 use serde::Deserialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::fmt::Write;
 
 /// Pages and collections that are listed by name.
@@ -54,7 +55,7 @@ async fn run(call: Call<'_>) -> Result<Answer, Problem> {
         Part::Blocks => format!(
             "{}\n\n{}\n{}\n\n{}\n{}\n{}\n{}",
             say::BLOCKS_HEAD,
-            told::blocks(),
+            blocks(&call).await?,
             say::SECTIONS_HEAD,
             told::sections(),
             say::STYLES_HEAD,
@@ -63,6 +64,20 @@ async fn run(call: Call<'_>) -> Result<Answer, Problem> {
         ),
         Part::Design => design(&call).await?,
     }))
+}
+
+/// Every block that is of use on this site.
+async fn blocks(call: &Call<'_>) -> Result<Cow<'static, str>, DbError> {
+    let mut conn = call.state.pool.acquire().await?;
+    let all = translations::languages_in(&mut conn, &call.caller.site).await?;
+    let told = told::blocks();
+    if all.several() {
+        return Ok(told.into());
+    }
+    let some = told.lines().filter(|line| !line.starts_with("languages:"));
+    Ok(some
+        .fold(String::new(), |out, line| out + line + "\n")
+        .into())
 }
 
 /// Every field with what it takes.

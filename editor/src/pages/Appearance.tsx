@@ -39,7 +39,7 @@ export type Data = {
   theme: Theme | null;
   /** Absent on a site from before Gesso drew a header from the theme. */
   look?: number;
-  header?: { show: boolean; center: boolean; line: boolean; logo?: string; modes?: boolean; button?: { label: string; href: string } };
+  header?: { show: boolean; center: boolean; line: boolean; logo?: string; modes?: boolean; languages?: boolean; button?: { label: string; href: string } };
   footer?: { show: boolean; text: string; menu: boolean };
   favicon?: string | null;
   webfont_url?: string | null;
@@ -51,6 +51,8 @@ export type Data = {
   removed?: { tag: string; reason: string }[];
   /** Nobody sees any of it yet, because no page is online. */
   offline?: boolean;
+  /** The site has more than one language. */
+  several?: boolean;
 };
 type Webfont = { css?: string; files: number; bytes: number; reason?: string };
 const blank: Data = { revision: 0, links: [], theme: null };

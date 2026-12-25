@@ -130,6 +130,9 @@ pub(crate) struct Appearance {
     /// only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     offline: bool,
+    /// The site has more than one language. Said by the server, and not stored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    several: bool,
 }
 
 /// Where the web font's files come from.
@@ -1045,6 +1048,9 @@ async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<App
     let mut doc = load_site(&s, &id).await?;
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
     doc.offline = !crate::home::is_public(&mut conn, &id).await?;
+    doc.several = gesso_db::translations::languages_in(&mut conn, &id)
+        .await?
+        .several();
     Ok(Json(doc))
 }
 impl Appearance {
@@ -1054,6 +1060,7 @@ impl Appearance {
     fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<Vec<RemovedTag>> {
         self.removed.clear();
         self.offline = false;
+        self.several = false;
         let removed = apply_head_html(self, previous, trusted)?;
         apply_analytics(self, previous, trusted)?;
         if !self.plugins.is_empty() && !trusted {

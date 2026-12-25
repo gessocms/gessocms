@@ -46,12 +46,24 @@ export function frontLine({ front, live }: Pick<LivePage, 'front' | 'live'>): st
     : t('pages.liveApi.no_page_is_live_now');
 }
 
+/** One language of a site with several. */
+export type Tongue = {
+  lang: string;
+  /** What it calls itself. */
+  name: string;
+  /** In front of its addresses. Empty for the main one. */
+  folder: string;
+  rtl: boolean;
+};
+
 export type Site = {
   id: string;
   name: string;
   publicUrl: string | null;
   effectiveUrl: string | null;
   lang: string;
+  /** All of them, the main one first. Absent with only one. */
+  languages?: Tongue[];
   /** Whether the site has a `search.json`. */
   search: boolean;
   /** Whose clock visitors read. `null`: nobody has chosen, so it is UTC. */
@@ -90,7 +102,7 @@ export async function readSite(siteId?: string): Promise<Site> {
 }
 
 /** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
-export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; search?: boolean; timeZone?: string; midnightDates?: 'days' | 'moments' }) =>
+export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; languages?: string[]; search?: boolean; timeZone?: string; midnightDates?: 'days' | 'moments' }) =>
   (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
 
 /** A question about an address nobody on the internet can open; empty when it looks right. */

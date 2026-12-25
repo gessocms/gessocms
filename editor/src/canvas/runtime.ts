@@ -210,9 +210,9 @@ export function bootCanvas(
       const n = num(node.props[key]);
       if (n !== null && n >= 0 && n <= max && !(key in all)) all[key] = n + 'px';
     }
-    Object.assign(all, rec(night[node.id]));
+    Object.assign(all, night[node.id]);
     const keys = Object.keys(all).sort();
-    const modes = ['', ...(dark ? ['dark:'] : [])];
+    const modes = dark ? ['', 'dark:'] : [''];
     const widths = ['', ...(narrow.matches ? ['tablet:'] : []), ...(phone.matches ? ['mobile:'] : [])];
     return ['', ...(forced && node.id === selId ? [forced + ':'] : [])].flatMap((state) => modes.flatMap((mode) => widths.flatMap((width) => {
       const at = width + mode + state;
@@ -294,7 +294,7 @@ export function bootCanvas(
     const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
     const classes = str(props.classes).replace(/[^\w -]/g, '').replace(/[^ ]+/g, 'c-$&').trim();
     if (classes) v.attrs.class = classes;
-    const worn = { ...node.style, ...rec(night[node.id]) };
+    const worn = { ...node.style, ...(night[node.id] as Fields) };
     for (const key in worn) {
       // The rest of its look is on the element itself, which outweighs a stylesheet.
       const [, at, mode, state, prop] = /^(tablet:|mobile:)?(dark:)?([a-z-]+):(.+)$/.exec(key) ?? [];

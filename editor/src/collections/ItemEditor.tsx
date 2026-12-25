@@ -19,6 +19,7 @@ import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { SHARE, sharePreview } from '../share/open';
+import { LANGUAGES, showLanguages } from '../languages/open';
 import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
@@ -536,6 +537,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {can('edit') && doc.path && <button type="button" onClick={() => {
                 sharePreview({ kind: 'item', id: item.id, siteId: collection.site_id, noun: one, save: () => item.flush() }).catch((cause) => announce(messageOf(cause)));
               }}>{SHARE}</button>}
+              {doc.lang && <button type="button" onClick={() => void item.flush().then(() => showLanguages('item', item.id)).catch((cause) => announce(messageOf(cause)))}>{LANGUAGES}</button>}
               {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}

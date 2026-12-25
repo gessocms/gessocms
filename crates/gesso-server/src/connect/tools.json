@@ -35,7 +35,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "Exact words to look for, ignoring case."
+            "description": "Exact words, ignoring case."
           },
           "links_to": {
             "type": "string",
@@ -51,7 +51,7 @@
           },
           "in": {
             "type": "string",
-            "description": "Limit to a collection (posts), a path (/docs/) or media."
+            "description": "A collection (posts), a path (/docs/) or media."
           },
           "status": {
             "type": "string",
@@ -71,7 +71,7 @@
           },
           "after": {
             "type": "string",
-            "description": "Cursor of the last answer."
+            "description": "From the last answer."
           }
         },
         "required": [],
@@ -152,7 +152,7 @@
           },
           "slug": {
             "type": "string",
-            "description": "Leave out to make it from the title."
+            "description": "Default: made from the title."
           },
           "fields": {
             "type": "object",
@@ -171,11 +171,10 @@
           },
           "translation_of": {
             "type": "string",
-            "description": "Address of the original to copy."
+            "description": "Its original. Needs language."
           },
           "language": {
-            "type": "string",
-            "description": "Such as pt-BR, with translation_of."
+            "type": "string"
           },
           "change": {
             "type": "string",

@@ -16,7 +16,7 @@ use crate::modes::{modes_script, write_modes};
 use crate::phrases::{self, Phrases, ENGLISH};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::theme::{self, SiteTheme};
-use crate::tongues::write_switch;
+use crate::tongues::{leads, write_switch};
 use gesso_core::design::Design;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -158,6 +158,7 @@ const TOOLS_CSS: &str = ".site-tools{display:flex;align-items:center;gap:8px 16p
 /// Without it, every name of the theme is there.
 pub(crate) fn stylesheet(
     site: &RenderSite,
+    alternates: &[Alternate],
     header: bool,
     footer: bool,
     css: Option<&[&str]>,
@@ -195,7 +196,7 @@ pub(crate) fn stylesheet(
         if css.is_some() && modes {
             out.extend(crate::blocks::rules_of("gesso-modes"));
         }
-        let languages = h.languages && !site.languages.is_empty();
+        let languages = h.languages && leads(site, alternates);
         if css.is_some() && languages {
             out.extend(crate::blocks::rules_of("gesso-languages"));
         }
@@ -364,7 +365,7 @@ pub(crate) fn write_header(
         },
     );
     let modes = header.modes && modes_script(&site.shell).is_some();
-    let languages = header.languages && !site.languages.is_empty();
+    let languages = header.languages && leads(site, alternates);
     let more = |out: &mut String| {
         if languages {
             write_switch(out, site, alternates, "gesso-languages");
@@ -445,7 +446,13 @@ pub fn draw_shell(
     let shell = &site.shell;
     let mut out = DrawnShell {
         css: crate::css::all_looks(&shell.design)
-            + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None)
+            + &stylesheet(
+                site,
+                alternates,
+                shell.header.is_some(),
+                shell.footer.is_some(),
+                None,
+            )
             + &crate::blocks::whole_stylesheet(shell.buttons),
         ..DrawnShell::default()
     };

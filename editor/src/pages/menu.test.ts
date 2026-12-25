@@ -82,6 +82,7 @@ describe('where an address belongs', () => {
   it('marks the entry of every screen', () => {
     expect(at('')).toBe('Overview');
     expect(at('?tab=Analytics')).toBe('Overview');
+    expect(at('?tab=Languages&lang=pt')).toBe('Pages');
     expect(at('?request=1')).toBe('Overview');
     expect(at('?collection=tags')).toBe('posts');
     expect(at('?collection=prices')).toBe('More');
@@ -104,7 +105,7 @@ describe('where an address belongs', () => {
   });
 
   it('has a place for every screen there is', () => {
-    const own = ['Overview', 'Analytics', 'Pages', 'Media', 'More', 'Calendar', 'Forms', 'Account'];
+    const own = ['Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Calendar', 'Forms', 'Account'];
     const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];
     expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
     expect(partOf('Webhooks')?.label).toBe('Connections');

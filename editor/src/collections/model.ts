@@ -124,6 +124,8 @@ export interface ItemDoc extends Content {
   id: string;
   collection_id: string;
   site_id: string;
+  /** The language it is in, on a site with several. */
+  lang?: string;
   title: string;
   state: State;
   status: 'draft' | 'published';

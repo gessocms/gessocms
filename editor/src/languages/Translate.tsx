@@ -199,7 +199,7 @@ function Side({ one, now, label, put, disabled, round, side, errors }: {
 /** Ask the AI for texts. What it says goes into the fields, and stays there until the person saves it. */
 function useProposals(siteId: string, pair: Pair, found: (key: string, text: string) => void, over: () => void) {
   const [state, set] = useState<{ stop?: () => void; done: number; of: number; problem: string; used?: Use }>({ done: 0, of: 0, problem: '' });
-  const asking = useRef<AbortController>();
+  const asking = useRef<AbortController | null>(null);
   useEffect(() => () => asking.current?.abort(), []);
   async function start(texts: Said[]) {
     const { signal } = (asking.current = new AbortController());

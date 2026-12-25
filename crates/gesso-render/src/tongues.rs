@@ -1,7 +1,7 @@
 //! The way from a page to the same one in another language.
 
 use crate::blocks::attr;
-use crate::model::{Alternate, RenderPage, RenderSite};
+use crate::model::{Alternate, RenderPage, RenderSite, SiteLanguage};
 use crate::paths::{page_url, url_path};
 
 /// Language and address of every version of this page, for its head. Search
@@ -19,14 +19,11 @@ pub(crate) fn alternates(site: &RenderSite, page: &RenderPage) -> Vec<(String, S
     out
 }
 
-/// Links to this page in the other languages, or to their front pages where it
-/// has not been translated. Nothing while there is no other one.
-pub(crate) fn write_switch(
-    out: &mut String,
-    site: &RenderSite,
+/// The languages that a page leads to, with where. The page itself is among them.
+fn shown<'a>(
+    site: &'a RenderSite,
     alternates: &[Alternate],
-    class: &str,
-) {
+) -> Vec<(&'a SiteLanguage, String, bool)> {
     let shown = site.languages.iter().filter_map(|language| {
         let here = language.folder == site.folder;
         let same = alternates.iter().find(|a| a.lang == language.lang);
@@ -41,7 +38,27 @@ pub(crate) fn write_switch(
         Some((language, href, here))
     });
     let shown: Vec<_> = shown.collect();
-    if shown.len() < 2 {
+    match shown.len() {
+        0 | 1 => Vec::new(),
+        _ => shown,
+    }
+}
+
+/// Whether a page leads to any other language.
+pub(crate) fn leads(site: &RenderSite, alternates: &[Alternate]) -> bool {
+    !shown(site, alternates).is_empty()
+}
+
+/// Links to this page in the other languages, or to their front pages where it
+/// has not been translated. Nothing while there is no other one.
+pub(crate) fn write_switch(
+    out: &mut String,
+    site: &RenderSite,
+    alternates: &[Alternate],
+    class: &str,
+) {
+    let shown = shown(site, alternates);
+    if shown.is_empty() {
         return;
     }
     let names: Vec<&str> = shown.iter().map(|(l, ..)| l.name.as_str()).collect();

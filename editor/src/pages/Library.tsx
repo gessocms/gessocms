@@ -12,7 +12,7 @@ import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
 import { useDesk, waitsIn } from './desk';
 import { LeftEdits } from './LeftEdits';
-import { collectionAt, DESIGN, entries, entryOf, partOf, SETTINGS, sortOut, tabsOf, type Entry } from './menu';
+import { collectionAt, DESIGN, entries, entryOf, PAGES, partOf, SETTINGS, sortOut, tabsOf, type Entry } from './menu';
 import { PageList } from './PageList';
 import { Parts } from './Parts';
 import { SideMenu } from './SideMenu';
@@ -55,6 +55,10 @@ const loadCalendar = () => {
 const loadTeam = () => {
   const url = './team.js?v=2';
   return (import.meta.env.DEV ? import('./Team') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Team')>)).then((mod) => mod.Team);
+};
+const loadLanguages = () => {
+  const url = './languages.js';
+  return (import.meta.env.DEV ? import('../languages/Languages') : (import(/* @vite-ignore */ url) as Promise<typeof import('../languages/Languages')>)).then((mod) => mod.Languages);
 };
 const loadTemplates = () => {
   const url = './templates.js';
@@ -163,6 +167,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
       return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main[0]} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }
     if (tab === 'Pages') return <PageList siteId={site.id} newPage={newPage} />;
+    if (tab === 'Languages') return <Fetched key={tab} load={loadLanguages} siteId={site.id} />;
     if (tab === 'Activity') return <Timeline />;
     if (tab === 'Calendar') return <Fetched key={tab} load={loadCalendar} siteId={site.id} />;
     if (tab === 'Team') return can('manageTeam') ? <Fetched key={tab} load={loadTeam} /> : <Screen about={t('pages.Library.only_owners_can_manage_the')} />;
@@ -188,6 +193,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
         <Around.Provider value={{ title, tabs: !inItem && <>
           {!collections && (list || tab === 'Calendar') && <div class="parts" aria-hidden="true"><a>&nbsp;</a></div>}
           {(one || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : one!.id} />}
+          {state.desk?.languages && (tab === 'Pages' || tab === 'Languages') && <Parts label={SITE_TABS.Pages} tabs={PAGES} open={tab} />}
           {design && designer && <Parts label={t('pages.menu.design')} tabs={DESIGN} open={tab} />}
           {settings && owner && <Parts label={t('pages.menu.settings')} tabs={SETTINGS.map(({ label, screens: [first] }) => ({ ...first, label }))} open={settings.screens[0].id} />}
           {settings && owner && <Parts small label={settings.label} tabs={settings.screens} open={tab} />}

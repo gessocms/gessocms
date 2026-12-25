@@ -186,6 +186,8 @@ export interface Page {
   collectionId?: string | null;
   root: Node;
   siteId?: string;
+  /** The language it is in, on a site with several. */
+  lang?: string;
   standing?: Standing;
   /** Draft revision on the server that `root` was read from. */
   revision?: number;

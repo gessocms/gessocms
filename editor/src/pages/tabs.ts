@@ -3,7 +3,7 @@
  * they never change. What people read for them is in settingsTabs.ts.
  */
 export const SITE_SCREENS = [
-  'Overview', 'Analytics', 'Pages', 'Media', 'More', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace',
+  'Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace',
   'Integrations', 'AI apps', 'AI settings', 'Team', 'Activity', 'Account',
 ] as const;
 

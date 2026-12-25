@@ -2569,6 +2569,14 @@
     "Where “{name}” stands",
     "Onde “{name}” aparece"
   ],
+  "Site.add": [
+    "Add",
+    "Adicionar"
+  ],
+  "Site.add_a_language": [
+    "Add a language",
+    "Adicionar um idioma"
+  ],
   "Site.address_of_the_editor": [
     "Address of the editor",
     "Endereço do editor"
@@ -2580,6 +2588,10 @@
   "Site.checking": [
     "Checking…",
     "Verificando…"
+  ],
+  "Site.choose_a_language": [
+    "Choose a language",
+    "Escolha um idioma"
   ],
   "Site.couldnt_load_the_deploy_settings": [
     "Couldn’t load the deploy settings.",
@@ -2641,6 +2653,14 @@
     "Only owners can change these settings.",
     "Só proprietários podem mudar estas configurações."
   ],
+  "Site.other_languages": [
+    "Other languages",
+    "Outros idiomas"
+  ],
+  "Site.other_languages_what": [
+    "Pages, posts, the menu and forms can be translated. Each language has addresses of its own, such as /pt/.",
+    "Páginas, posts, o menu e formulários podem ser traduzidos. Cada idioma tem endereços próprios, como /pt/."
+  ],
   "Site.page": [
     "page",
     "página"
@@ -2672,6 +2692,14 @@
   "Site.puts_the_titles_and_texts": [
     "Only needed for a search box on this site or in another app: puts the titles and texts of everything public in one file, {code}. Pages hidden from search engines and private content types are left out.",
     "Só é preciso para uma caixa de pesquisa neste site ou em outro app: coloca os títulos e textos de tudo o que é público em um arquivo, {code}. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
+  ],
+  "Site.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "Site.remove_language": [
+    "Remove {name}",
+    "Remover {name}"
   ],
   "Site.require_approval_before_publishing": [
     "Require approval before publishing",
@@ -2733,6 +2761,10 @@
     "View site",
     "Ver site"
   ],
+  "Site.where_to_translate": [
+    "Translate the site in {languages}, beside the pages. Links to the other languages can be shown in the header, or as a block on a page.",
+    "Traduza o site em {languages}, ao lado das páginas. Links para os outros idiomas podem aparecer no cabeçalho ou como um bloco em uma página."
+  ],
   "Site.where_visitors_find_this_site": [
     "Where visitors find this site. Search engines, feeds and shared links use it. Without it, search engines get no list of your pages, and cannot tell which address of a page is the right one.",
     "Onde os visitantes encontram este site. Buscadores, feeds e links compartilhados o usam. Sem ele, os buscadores não recebem a lista das suas páginas nem sabem qual endereço de uma página é o certo."
@@ -2788,6 +2820,10 @@
   "SiteHeader.line_under_the_header": [
     "Line under the header",
     "Linha abaixo do cabeçalho"
+  ],
+  "SiteHeader.links_to_the_other_languages": [
+    "Links to the other languages",
+    "Links para os outros idiomas"
   ],
   "SiteHeader.logo": [
     "Logo",
@@ -6934,6 +6970,10 @@
   "settingsTabs.integrations": [
     "Content API",
     "API de conteúdo"
+  ],
+  "settingsTabs.languages": [
+    "Languages",
+    "Idiomas"
   ],
   "settingsTabs.mail": [
     "Mail",

@@ -34,7 +34,8 @@ Published items. Without `sort` they come in the order of their address.
 | --- | --- | --- |
 | `collection` | path | The `slug` of the collection. |
 | `limit` | query | How many to answer with at once. 1 to 100, otherwise 20. |
-| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it. |
+| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort`, `filter` and `language` with it. |
+| `language` | query | Only what is in this language, on a site with several, such as `pt-BR`. Without it, all languages are in the list. |
 | `sort` | query | `slug`, `updatedAt`, `publishedAt`, `position` or the key of a field whose `sort` is true. A `-` in front turns it round. A field with one of those four names is reached as `data.slug`. |
 | `filter` | query | `filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. At most 8 filters, all of which have to fit. |
 | `expand` | query | Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author. |
@@ -91,7 +92,8 @@ Every published page in the order of its address, without its content.
 | Parameter | In | What it does |
 | --- | --- | --- |
 | `limit` | query | How many to answer with at once. 1 to 100, otherwise 20. |
-| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it. |
+| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort`, `filter` and `language` with it. |
+| `language` | query | Only what is in this language, on a site with several, such as `pt-BR`. Without it, all languages are in the list. |
 
 | Status | Answer |
 | --- | --- |
@@ -215,8 +217,10 @@ What `expand` puts in the place of a picture.
 | --- | --- | --- |
 | `data` | object | Its values by the key of the field. A field without a value is left out. References and files are ids, or an `Item`, an `Image` or a `File` where `expand` named them, and `null` when that is not public. |
 | `id` | string |  |
+| `language` (optional) | string | The language it is in. Only there on a site with several. |
 | `publishedAt` | integer | When it first went live, or the date it was given, in milliseconds since 1970. |
 | `slug` | string |  |
+| `translations` (optional) | list of [Translation](#translation) | The same in the other languages, as far as it is published. Only there on a site with several, and not on what `expand` put in. |
 | `updatedAt` | integer | When this version went live, in milliseconds since 1970. |
 | `url` | string or null | `null` for items without a page of their own. |
 
@@ -244,10 +248,12 @@ What `expand` puts in the place of a picture.
 
 | Key | Type | What it is |
 | --- | --- | --- |
+| `language` (optional) | string | The language it is in. Only there on a site with several. |
 | `publishedAt` | integer | When this version went live, in milliseconds since 1970. |
 | `seo` | object | Search and social settings of the page. |
 | `slug` | string | Address without the outer slashes. Empty for the home page. |
 | `title` | string |  |
+| `translations` (optional) | list of [Translation](#translation) | The same in the other languages, as far as it is published. Only there on a site with several. |
 | `tree` | [Block](#block) |  |
 | `url` | string | Whole address, or the path while the site has none. |
 
@@ -270,9 +276,11 @@ A page without its content.
 
 | Key | Type | What it is |
 | --- | --- | --- |
+| `language` (optional) | string | The language it is in. Only there on a site with several. |
 | `publishedAt` | integer | When this version went live, in milliseconds since 1970. |
 | `slug` | string | Address without the outer slashes. Empty for the home page. |
 | `title` | string |  |
+| `translations` (optional) | list of [Translation](#translation) | The same in the other languages, as far as it is published. Only there on a site with several. |
 | `url` | string | Whole address, or the path while the site has none. |
 
 ### Part
@@ -284,3 +292,13 @@ Where a part stands in its list.
 | `limit` | integer | The most entries of this part. |
 | `nextCursor` | string or null | Send it as `cursor` for the next part. `null` at the end. |
 | `total` | integer | How many there are in all parts. |
+
+### Translation
+
+Where the same is in another language.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `language` | string |  |
+| `slug` | string |  |
+| `url` | string or null | `null` for items without a page of their own. |

@@ -364,7 +364,7 @@ async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site) -> Res<()>
     }
     for lang in now.more().iter().filter(|lang| was.find(lang).is_none()) {
         let folder = languages::folder(lang);
-        let taken = address::reserved_name(&folder).is_some();
+        let taken = address::served_name(&folder).is_some();
         let route = collections::list_in(tx, &site.id).await?;
         let route = route.iter().find(|c| {
             let route = c.route.as_deref().unwrap_or_default();

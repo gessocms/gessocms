@@ -2,6 +2,7 @@
 
 use super::fixture;
 use crate::testkit::{App, Person, SITE};
+use gesso_core::changes::to_stored;
 use serde_json::{json, Value};
 
 struct Paper {
@@ -15,14 +16,27 @@ struct Paper {
 }
 
 fn list() -> Value {
-    json!({ "id": "news", "kind": "collection-list",
+    json!({ "id": "01J000000000000000000000N0", "kind": "collection-list",
         "binding": { "collection": "posts" },
-        "children": [{ "id": "n", "kind": "text",
+        "children": [{ "id": "01J000000000000000000000N1", "kind": "text",
             "binding": { "collection": "posts", "field": "title" } }] })
 }
 
 fn text(id: &str, words: &str) -> Value {
     json!({ "id": id, "kind": "text", "props": { "text": words } })
+}
+
+/// A stored page that nobody has edited.
+async fn page(app: &App, slug: &str, title: &str, tree: Value) -> String {
+    let (tree, seo) = to_stored(&serde_json::from_value(tree).unwrap());
+    let id = fixture::page(&app.pool, SITE, slug, title, json!(tree)).await;
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(json!(seo).to_string())
+        .bind(&id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    id
 }
 
 impl Paper {
@@ -45,15 +59,15 @@ impl Paper {
               "options": ["Sales", "Help"] }] });
         let form = owner.post("/sites/s/forms", form).await.expect(201).json();
         let form = form["id"].as_str().unwrap().to_owned();
-        let link = json!({ "id": "go", "kind": "button",
-            "props": { "text": "About us", "href": "/about#team" } });
-        let home = json!({ "id": "root", "kind": "page",
-            "children": [text("t", "Welcome"), link, list()] });
-        let home = fixture::page(&app.pool, SITE, "", "Home", home).await;
-        let ask = json!({ "id": "f", "kind": "form", "props": { "form": form } });
-        let about = json!({ "id": "root", "kind": "page",
-            "children": [text("t", "Who we are"), ask] });
-        let about = fixture::page(&app.pool, SITE, "about", "About", about).await;
+        let link = json!({ "id": "01J000000000000000000000G0", "kind": "button",
+            "props": { "label": "About us", "href": "/about#team" } });
+        let home = json!({ "id": "01J000000000000000000000R0", "kind": "page",
+            "children": [text("01J0000000000000000000000T", "Welcome"), link, list()] });
+        let home = page(&app, "", "Home", home).await;
+        let ask = json!({ "id": "01J000000000000000000000F0", "kind": "form", "props": { "form": form } });
+        let about = json!({ "id": "01J000000000000000000000R0", "kind": "page",
+            "children": [text("01J0000000000000000000000T", "Who we are"), ask] });
+        let about = page(&app, "about", "About", about).await;
         for path in [
             format!("/items/{post}"),
             format!("/pages/{home}"),
@@ -62,13 +76,13 @@ impl Paper {
             owner.publish(&path).await.expect(200);
         }
         let look = owner.get("/sites/s/appearance").await.expect(200).json();
-        let mut next = look["appearance"].clone();
-        next["header"] = json!({ "show": true, "languages": true });
-        next["footer"] = json!({ "show": true, "text": "Made with care" });
+        let mut next = look;
+        next["header"] = json!({ "show": true, "center": false, "line": false,
+            "languages": true });
+        next["footer"] = json!({ "show": true, "text": "Made with care", "menu": true });
         next["links"] = json!([
             { "label": "About", "href": "/about" },
             { "label": "Posts elsewhere", "href": "https://example.com" }]);
-        let next = json!({ "appearance": next, "revision": look["revision"] });
         let before = app.state.rebuild.asked();
         owner.put("/sites/s/appearance", next).await.expect(200);
         app.rebuilt(before).await;
@@ -116,11 +130,12 @@ impl Paper {
     async fn translated() -> Self {
         let paper = Self::new().await;
         paper.speak(json!(["pt-BR", "ar"])).await;
-        let about = json!({ "$title": "Sobre nós", "t.text": "Quem somos" });
+        let about =
+            json!({ "$title": "Sobre nós", "01J0000000000000000000000T.text": "Quem somos" });
         paper
             .say(&format!("/pages/{}", paper.about), "pt-BR", about)
             .await;
-        let home = json!({ "$title": "Início", "t.text": "Olá", "go.text": "Sobre nós" });
+        let home = json!({ "$title": "Início", "01J0000000000000000000000T.text": "Olá", "01J000000000000000000000G0.label": "Sobre nós" });
         paper
             .say(&format!("/pages/{}", paper.home), "pt-BR", home)
             .await;
@@ -219,7 +234,7 @@ async fn a_translation_is_a_page_of_its_own() {
 #[tokio::test]
 async fn right_to_left_says_so_and_turns_the_design() {
     let paper = Paper::translated().await;
-    let home = json!({ "$title": "الرئيسية", "t.text": "مرحبا" });
+    let home = json!({ "$title": "الرئيسية", "01J0000000000000000000000T.text": "مرحبا" });
     paper
         .say(&format!("/pages/{}", paper.home), "ar", home)
         .await;
@@ -247,14 +262,18 @@ async fn an_edit_of_the_original_says_what_is_old_now() {
             .unwrap()
             .clone()
     };
-    assert_eq!(of(&pair, "t.text")["state"], "done", "{pair}");
+    assert_eq!(
+        of(&pair, "01J0000000000000000000000T.text")["state"],
+        "done",
+        "{pair}"
+    );
     assert_eq!(pair["own"]["slug"], "sobre-nos");
-    let change = json!({ "patch": [{ "op": "set", "id": "t", "prop": "text",
+    let change = json!({ "patch": [{ "op": "set", "id": "01J0000000000000000000000T", "prop": "text",
         "value": "Who we are now" }], "keep": true });
     let to = format!("/sites/s/pages/{}/changes", paper.about);
     paper.owner.post(&to, change).await.expect(201);
     let pair = paper.owner.get(&path).await.expect(200).json();
-    let old = of(&pair, "t.text");
+    let old = of(&pair, "01J0000000000000000000000T.text");
     assert_eq!(
         (&old["state"], &old["now"]),
         (&json!("outdated"), &json!("Quem somos"))
@@ -280,9 +299,12 @@ async fn an_edit_of_the_original_says_what_is_old_now() {
     );
     // Somebody looked at it, and it still says the right thing.
     let same = json!({ "revision": pair["own"]["revision"],
-        "texts": { "t.text": { "text": "Quem somos", "seen": old["seen"] } } });
+        "texts": { "01J0000000000000000000000T.text": { "text": "Quem somos", "seen": old["seen"] } } });
     let pair = paper.owner.put(&path, same).await.expect(200).json();
-    assert_eq!(of(&pair, "t.text")["state"], "done");
+    assert_eq!(
+        of(&pair, "01J0000000000000000000000T.text")["state"],
+        "done"
+    );
     let group = format!("/pages/{}/languages", paper.about);
     let group = paper.owner.get(&group).await.expect(200).json();
     assert_eq!(group["languages"][1]["state"], "done", "{group}");
@@ -294,12 +316,12 @@ async fn a_new_section_of_the_original_comes_along() {
     let paper = Paper::translated().await;
     let path = format!("/pages/{}/languages/pt-BR", paper.about);
     let change = json!({ "patch": [{ "op": "insert", "parent": paper.about, "index": 1,
-        "node": text("more", "Come by") }], "keep": true });
+        "node": text("01J000000000000000000000M0", "Come by") }], "keep": true });
     let to = format!("/sites/s/pages/{}/changes", paper.about);
     paper.owner.post(&to, change).await.expect(201);
     let pair = paper.owner.get(&path).await.expect(200).json();
     assert_eq!(pair["own"]["layout"], true, "{pair}");
-    let texts = json!({ "more.text": { "text": "Apareça" } });
+    let texts = json!({ "01J000000000000000000000M0.text": { "text": "Apareça" } });
     let save = |layout: bool| json!({ "revision": pair["own"]["revision"], "texts": texts, "layout": layout });
     paper.owner.put(&path, save(false)).await.expect(422);
     let pair = paper.owner.put(&path, save(true)).await.expect(200).json();
@@ -339,10 +361,7 @@ async fn a_form_speaks_to_visitors_and_answers_in_the_words_of_its_owner() {
         .await;
     let form = form.expect(200).text;
     assert!(form.contains("Contato") && form.contains("Nome"), "{form}");
-    let sent = paper
-        .app
-        .submit(&to, "field0=Ana&field1=Help&website=")
-        .await;
+    let sent = paper.app.submit(&to, "field0=Ana&field1=Help").await;
     assert!(sent.is_success(), "{sent}");
     let got = format!("/sites/s/forms/{}/submissions", paper.form);
     let got = paper.owner.get(&got).await.expect(200).json();
@@ -384,8 +403,8 @@ async fn a_language_goes_when_nothing_is_left_in_it() {
 #[tokio::test]
 async fn a_shared_part_and_a_design_have_languages_too() {
     let paper = Paper::translated().await;
-    let part = json!({ "name": "Call", "node": { "id": "c", "kind": "section",
-        "children": [text("w", "Call us")] } });
+    let part = json!({ "name": "Call", "node": { "id": "01J0000000000000000000000C", "kind": "section",
+        "children": [text("01J0000000000000000000000W", "Call us")] } });
     let part = paper
         .owner
         .post("/sites/s/parts", part)
@@ -416,7 +435,7 @@ async fn a_shared_part_and_a_design_have_languages_too() {
     let own = own["rows"][1]["own"]["id"].as_str().unwrap().to_owned();
     for page in [&paper.about, &own] {
         let put = json!({ "patch": [{ "op": "insert", "parent": page, "index": 0,
-            "node": { "id": "use", "kind": "part", "props": { "part": part } } }],
+            "node": { "id": "01J00000000000000000000VSE", "kind": "part", "props": { "part": part } } }],
             "keep": true });
         paper
             .owner

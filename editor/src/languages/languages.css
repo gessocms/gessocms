@@ -1,0 +1,54 @@
+.lang-tools { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
+.lang-tools label { display: grid; gap: 6px; flex: 1 1 200px; max-width: 320px; font-size: var(--text-ui); font-weight: var(--medium); }
+.lang-more { margin-top: var(--space-4); }
+.lang-dialog { width: min(640px, calc(100% - 32px)); }
+.lang-dialog .rows { margin-top: calc(-1 * var(--space-3)); }
+.rows .g-badge { flex: none; }
+
+.lang-head { display: grid; gap: var(--space-3); max-width: 68ch; margin-bottom: var(--space-6); }
+.dashboard .lang-head p { margin: 0; color: var(--muted); }
+.lang-head a { color: var(--ink); }
+.lang-note { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.lang-note ul { margin: 0; padding-inline-start: 18px; }
+.lang-ai { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.lang-ai small { color: var(--muted); font-size: var(--text-caption); }
+.lang-slug { display: grid; gap: 6px; max-width: 560px; margin-bottom: var(--space-6); font-size: var(--text-ui); font-weight: var(--medium); }
+.lang-slug > span:first-of-type { display: flex; align-items: center; gap: 6px; }
+.lang-slug > span:first-of-type > span { flex: none; max-width: 50%; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.lang-slug .g-input { flex: 1; min-width: 0; }
+
+.lang-names, .lang-texts > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-6); }
+.lang-names { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); font-weight: var(--medium); }
+.lang-texts { margin: 0; padding: 0; list-style: none; }
+.lang-texts > li { padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+.lang-original { min-width: 0; overflow-wrap: anywhere; }
+.lang-original small { color: var(--muted); font-size: var(--text-caption); }
+.dashboard .lang-original p { margin: 0; color: var(--ink); white-space: pre-line; }
+.lang-rich { max-height: 480px; overflow: auto; }
+.lang-rich > :first-child { margin-top: 0; }
+.lang-rich :is(img, video) { max-width: 100%; height: auto; }
+.lang-own { display: grid; align-content: start; justify-items: start; gap: var(--space-2); min-width: 0; }
+.lang-own > :first-child { width: 100%; }
+.lang-own textarea { field-sizing: content; min-height: 40px; padding: 9px 12px; line-height: 1.5; resize: vertical; }
+.lang-own .rt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lang-old { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+.lang-form { display: grid; gap: var(--space-4); max-width: 760px; }
+.lang-form fieldset { display: grid; gap: var(--space-4); min-width: 0; margin: 0; padding: 0; border: 0; }
+.lang-form label:not(.check) { display: grid; gap: 6px; font-size: var(--text-ui); font-weight: var(--medium); }
+.lang-form .g-input { width: 100%; }
+.lang-menu { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); list-style: none; }
+.lang-menu li { padding: 4px 0; }
+.lang-menu .is-under { padding-inline-start: var(--space-6); }
+.lang-form .lang-pair { grid-template-columns: 1fr 1.4fr; }
+.lang-pair > div { display: grid; align-content: start; gap: 6px; font-size: var(--text-ui); font-weight: var(--medium); }
+.lang-words { border-bottom: 1px solid var(--line); }
+.lang-words summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; cursor: pointer; }
+.lang-words .lang-form { padding: var(--space-2) 0 var(--space-6); }
+.lang-field, .lang-options { display: grid; gap: var(--space-3); }
+.lang-options { padding-inline-start: var(--space-6); }
+
+@media (max-width: 760px) {
+  .lang-names { display: none; }
+  .lang-texts > li, .lang-form .lang-pair { grid-template-columns: minmax(0, 1fr); }
+}

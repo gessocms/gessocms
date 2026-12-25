@@ -483,6 +483,7 @@ fn write_head(
     ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons));
     let mut shell_css = shell::stylesheet(
         site,
+        &page.alternates,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
         Some(&[css, &ext_css]),

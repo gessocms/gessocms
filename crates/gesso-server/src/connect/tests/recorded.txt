@@ -452,7 +452,7 @@ value_refused: Edit 1 of 1: "href" cannot be "not a link". A link is a page such
 
 >>> edit_content {"edits":[{"at":"/#r3","do":"insert","place":"after","blocks":[{"kind":"carousel"}]}],"note":"A block that does not exist"}
 <<< refused {"error":"unknown_kind"}
-unknown_kind: Edit 1 of 1: Block 1: There is no kind of block "carousel". Kinds: accordion, audio, breadcrumbs, button, button-group, code, collection-list, columns, container, contents, divider, embed, form, gallery, heading, icon, image, link, list, logo, menu, modes, quote, search, section, social-links, spacer, table, tabs, text, video. get_site with part blocks lists all of them. Nothing was changed.
+unknown_kind: Edit 1 of 1: Block 1: There is no kind of block "carousel". Kinds: accordion, audio, breadcrumbs, button, button-group, code, collection-list, columns, container, contents, divider, embed, form, gallery, heading, icon, image, languages, link, list, logo, menu, modes, quote, search, section, social-links, spacer, table, tabs, text, video. get_site with part blocks lists all of them. Nothing was changed.
 
 >>> edit_content {"edits":[],"note":"Nothing"}
 <<< refused {"error":"value_refused"}

@@ -40,6 +40,7 @@
 # loaded there and for the changes of a draft to show two states beside each other;
 # assets/share.js, loaded by "Share a preview" in the menus of pages and items,
 # and assets/links.js, loaded by Settings for every link of the site;
+# assets/languages.js, loaded on a site with several languages to translate it;
 # assets/ai.js, loaded by the AI tab, and assets/assist.js, loaded by every button that
 # asks the AI of the editor for something; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
@@ -125,7 +126,8 @@ declare -A ON_DEMAND=(
   # Asks before a page is published without the suggestion on its canvas (0.4 KB, and 1.2 KB of the
   # shared dialog, which the page editor has).
   # Waits for the list of changes, which has a file of its own, before anybody can keep them, and gives the focus back (2 KB, most of it shared with every screen).
-  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-13824}"
+  # Counts the names of all screens, one more of them.
+  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-13952}"
   # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
   # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
   ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
@@ -145,7 +147,8 @@ declare -A ON_DEMAND=(
   # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
   # Links for calls and mail follow what they say (0.9 KB).
   # What it shares with a page also makes one from a saved template (0.1 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65536}"
+  # With the entry for the languages of an item in its menu.
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65792}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -176,6 +179,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-12032}"
   # The same list for a whole site, in Settings.
   ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-9216}"
+  # A site with several languages: what is translated, one page beside its translation, the menu and the
+  # forms in another language, and the versions of the page that is open. Loads on such a site only.
+  # 6.6 KB of its own; the frame of a screen, the fields of the menu and the way to the AI are shared.
+  ["${DIST}/assets/languages.js"]="${LANGUAGES_BUDGET_BYTES:-29440}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
   # Names every text and picture that is still from the example, page by page (0.2 KB), stores
@@ -217,7 +224,8 @@ declare -A ON_DEMAND=(
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
   # Knows block styles, and looks at dark mode as well (0.9 KB).
   # With the same rules for dark mode as night.js (0.1 KB).
-  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3200}"
+  # Counts the file that turns pages dark, which also turns their sides around (0.4 KB).
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3712}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-9984}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-8704}"
@@ -227,7 +235,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11264}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-18944}"
+  # With the links to the other languages in the header, and the fields of the menu in a file of their own, which the languages share (0.4 KB).
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-19456}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js. Has names for all ten kinds of
   # value with their use, block styles, dark colours and sizes that grow with the screen (8 KB).
@@ -320,7 +329,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-12672}"
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14080}"
+  # With the list of the other languages of the site (1.1 KB), and what tells the menu about them (1.4 KB, loaded already).
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-16512}"
   # One's own number, hours, address and mail, for a site that is online.
   ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-7936}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
@@ -351,7 +361,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-24320}"
   # What the blocks of a page need in dark mode, as dark.rs works it out for visitors.
   # Buttons and drawings in the colors of the theme, as visitors get them (0.1 KB).
-  ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-1920}"
+  # Also turns the sides of a page around that is read from right to left (0.4 KB).
+  ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-2432}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
@@ -383,7 +394,8 @@ declare -A ON_DEMAND=(
   # Asks for the design of the site, to offer the switch between light and dark only where there is dark mode (0.3 KB).
   # Removes and moves several blocks, and searches what to add (0.2 KB).
   # Weighed with what the other work on the editor added to the parts it shares (0.8 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-13696}"
+  # With the block that leads to the other languages.
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-13824}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -452,11 +464,13 @@ declare -A ON_DEMAND=(
   # Opens one file by its address, which search leads to (0.3 KB).
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-17664}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11776}"
+  # Counts the names of all screens, one more of them.
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11904}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19328}"
+  # With the entry for the languages of a page in its menu.
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19456}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9984}"
   # Pages in the trash: restore, delete forever, and the way there.

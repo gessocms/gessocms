@@ -1044,8 +1044,15 @@ async fn save(
                     false => Right::of(user.0.access()),
                 },
             };
-            match gesso_db::changes::save_in(&mut tx, new, base).await {
-                Ok(_) => beside(&mut tx, me, (was_page, &page), slug.as_deref()).await,
+            // Nothing but a title, or only that an old text still fits.
+            let saved = match new.patch.is_empty() {
+                true => Ok(()),
+                false => gesso_db::changes::save_in(&mut tx, new, base)
+                    .await
+                    .map(drop),
+            };
+            match saved {
+                Ok(()) => beside(&mut tx, me, (was_page, &page), slug.as_deref()).await,
                 Err(error) => Err(error),
             }
         }
@@ -1055,9 +1062,12 @@ async fn save(
                 item.slug = slug;
             }
             let patch = was.patch_to(&item);
-            live::save_item(&mut tx, actor, was, patch, base)
-                .await
-                .map(drop)
+            match patch.is_empty() {
+                true => Ok(()),
+                false => live::save_item(&mut tx, actor, was, patch, base)
+                    .await
+                    .map(drop),
+            }
         }
         _ => return Err(ApiError::internal().into()),
     };
