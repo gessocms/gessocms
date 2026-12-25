@@ -106,6 +106,8 @@ pub struct AppState {
     pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
     pub(crate) deploys: Arc<crate::deploy::Deploys>,
     pub(crate) connect: Arc<crate::connect::Connect>,
+    /// Open screens that hear what the others do.
+    pub(crate) stream: Arc<crate::stream::Hub>,
 }
 
 impl AppState {
@@ -165,6 +167,7 @@ impl AppState {
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),
             connect: Arc::new(crate::connect::Connect::new()),
+            stream: Arc::default(),
         };
         // The demo has no webhooks, and what it does beside its answers starts
         // with its first visitor.
@@ -265,7 +268,16 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::connect::upload_router())
         .nest("/api/auth", crate::auth::moving_router())
         .layer(upload_timeout());
+    // These answer for as long as somebody looks at the screen.
+    let streams = Router::new().nest(
+        "/api/editor",
+        crate::stream::router().layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::auth::signed_in_guard,
+        )),
+    );
     quick
+        .merge(streams)
         .merge(callback)
         .merge(prompts)
         .merge(uploads)

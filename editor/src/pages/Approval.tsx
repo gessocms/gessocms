@@ -6,6 +6,7 @@ import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { Ask, AskedLine, NOBODY, type Person } from '../publish/Ask';
 import { headers } from '../api/csrf';
 import { bypassHeader } from './approvals';
 import { STATE } from './reviewStates';
@@ -51,6 +52,11 @@ export type ApprovalState = {
   reviewers?: string[];
   /** Where the draft leads that the live version does not. Only for whoever decides about it. */
   outside?: { what: 'link' | 'embed' | 'picture' | 'redirect'; url: string }[];
+  /** Whom somebody asked. Nobody means everybody who may approve it. */
+  asked?: Person[];
+  due_on?: string | null;
+  /** Whom this person can ask. */
+  can_ask?: Person[];
   history: { action: string; by: string | null; note: string; at: number; current: boolean }[];
 };
 
@@ -104,6 +110,7 @@ export function Approval({
 }) {
   const [note, write] = useState('');
   const [reason, explain] = useState('');
+  const [ask, choose] = useState(NOBODY);
   const errors = useFieldErrors();
   const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
@@ -126,7 +133,7 @@ export function Approval({
       const r = await fetch(`/api/editor/${kind}s/${encodeURIComponent(id)}/approval`, {
         method: 'POST',
         headers: headers(document.cookie),
-        body: JSON.stringify({ action, revision: value.revision, note: note.trim() }),
+        body: JSON.stringify({ action, revision: value.revision, note: note.trim(), ...(action === 'submit' && { reviewers: ask.reviewers, due_on: ask.due || null }) }),
       });
       const result: unknown = await r.json().catch(() => null);
       if (!r.ok) {
@@ -137,6 +144,7 @@ export function Approval({
       const next = result as ApprovalState;
       update(next);
       write('');
+      choose(NOBODY);
       say(decided(action, next, !!publish));
     } catch (e) {
       errors.fail(e);
@@ -165,6 +173,7 @@ export function Approval({
         )}
         {value.note && <blockquote>{value.note}</blockquote>}
         {hint && <p>{hint}</p>}
+        <AskedLine asked={value.asked} due={value.due_on} />
         {(value.can_submit || value.can_approve || value.can_request_changes) && (
           <label>
             {t('pages.review.note')}
@@ -185,6 +194,7 @@ export function Approval({
         {can('edit') && (value.can_submit || value.can_approve) && (
           <AskAi disabled={busy} want={() => ({ what: 'summary', kind, id, keep: value.can_submit })} done={write}>{t('pages.Approval.summary')}</AskAi>
         )}
+        {value.can_submit && <Ask people={value.can_ask ?? []} value={ask} set={choose} disabled={busy} errors={errors} />}
         <div>
           {value.can_submit && (
             <Button disabled={busy} onClick={() => act('submit')}>

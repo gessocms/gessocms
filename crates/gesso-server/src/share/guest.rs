@@ -239,13 +239,14 @@ fn comment_panel() -> String {
     format!(
         r#"<section id="comments" aria-label="{comments}" hidden><div class="head"><h2 id="about" tabindex="-1">{comments}</h2><button type="button" id="close">{close}</button></div>
 <div id="threads" aria-live="polite"></div>
-<form id="write"><label>{name}<input name="name" maxlength="60" autocomplete="name" required></label><label>{comment}<textarea name="body" maxlength="2000" rows="3" required></textarea></label><p class="hint">{who}</p><p id="said" role="status"></p><button type="submit" class="primary">{send}</button></form></section>"#,
+<form id="write"><label>{name}<input name="name" maxlength="60" autocomplete="name" required></label><label>{comment}<textarea name="body" maxlength="2000" rows="3" required></textarea></label><p id="at" class="at"><button type="button" id="point">{point}</button><span id="spot"></span></p><p class="hint">{who}</p><p id="said" role="status"></p><button type="submit" class="primary">{send}</button></form></section>"#,
         comments = words::COMMENTS,
         close = words::CLOSE,
         name = words::NAME,
         comment = words::COMMENT,
         who = words::WHO_READS,
         send = words::SEND,
+        point = words::POINT,
     )
 }
 

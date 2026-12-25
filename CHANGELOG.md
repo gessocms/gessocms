@@ -97,7 +97,18 @@ There is no release yet. This is what the first one will contain.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
   draft of a colleague is approved in a bar below its text, which stays open for
   corrections. **Approve and publish** is one step.
-- Links to a draft for people without an account, who can comment if you want.
+- Reviewers and a day can be chosen for a review, and a draft can be compared
+  with what was approved last. Whoever may comment can suggest another text for
+  a block or a field.
+- Releases: drafts, a new look, redirects and pages that go offline, with one
+  review, one day, one button to publish and one way back.
+- A day on which a page or an item goes offline by itself. The calendar moves
+  what is planned to another day, by dragging or with the keyboard, and shows
+  releases, end dates and reviews that are due.
+- Changes and comments of others appear at once, on one connection for each tab
+  that ends when nobody looks at the tab.
+- Links to a draft for people without an account, who can comment if you want
+  and point at the place they write about.
 - Home and the bell list what waits for you, comments of guests included, and
   name a page of your menu that is not online. The menu holds what your role
   can use.

@@ -13,6 +13,7 @@ use gesso_core::content::address::{url_path, Source};
 use gesso_core::content::{validate_id, Page, Site, Target};
 use gesso_db::approvals::revision;
 use gesso_db::rights::{Because, Right};
+use gesso_db::targets::Doc;
 use gesso_db::{addresses, pages, published, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -404,7 +405,8 @@ async fn targets(state: &AppState, id: &str) -> Res<Targets> {
 
 /// The draft beside what visitors see now, both in the form the editor uses.
 /// `live` is `null` while the page is not published. `revision` names the
-/// draft that an approval is about.
+/// draft that an approval is about. `approved` is what the draft said when it
+/// was approved last.
 async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
     validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
@@ -423,6 +425,7 @@ async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Re
         }),
         None => None,
     };
+    let approved = gesso_db::approvals::approved_in(&mut tx, &Target::page(&id)).await?;
     let side = |page: &Page| {
         json!({
             "title": page.title,
@@ -434,6 +437,15 @@ async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Re
     Ok(Json(json!({
         "revision": revision(&draft),
         "draft": side(&draft),
-        "live": live.as_ref().map(side),
+        "live": live.as_ref().map(&side),
+        "approved": approved.and_then(|then| match &then.doc {
+            Doc::Page(page) => {
+                let mut out = side(page);
+                out["by"] = json!(then.by);
+                out["at"] = json!(then.at);
+                Some(out)
+            }
+            Doc::Item { .. } => None,
+        }),
     })))
 }

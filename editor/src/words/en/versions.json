@@ -196,6 +196,10 @@
     "one": "{count} change since it was published",
     "other": "{count} changes since it was published"
   },
+  "history.sinceApproval": {
+    "one": "One change since it was approved",
+    "other": "{count} changes since it was approved"
+  },
   "history.sinceBefore": "What was new in it",
   "history.suggestion": "Show the suggestion",
   "history.title": "History",

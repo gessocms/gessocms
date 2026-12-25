@@ -25,8 +25,8 @@ export const shortState = (standing: Standing): string =>
     : standing.public && standing.pending === 'changes' ? t('publish.states.changes') : stateLine(standing);
 
 /** What stands beside the sentence, never instead of it. */
-export function besideIt({ review, unreadBy }: Standing): string[] {
-  return [...(review ? [REVIEW[review]] : []), ...(unreadBy ? [t('publish.states.unread', { agent: unreadBy })] : [])];
+export function besideIt({ review, unreadBy, endsAt, releaseId }: Standing): string[] {
+  return [...(review ? [REVIEW[review]] : []), ...(unreadBy ? [t('publish.states.unread', { agent: unreadBy })] : []), ...(endsAt ? [t('publish.standing.offline_from', { endsAt: plannedDay(endsAt) })] : []), ...(releaseId ? [t('publish.standing.in_a_release')] : [])];
 }
 
 /** The class that gives a state its colour. */

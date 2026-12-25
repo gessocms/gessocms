@@ -939,6 +939,7 @@ impl Asking {
             user: &self.user,
             app: APP,
             connection: None,
+            person: false,
             ip: Some(&self.ip),
         }
     }
@@ -1266,6 +1267,7 @@ pub(super) async fn discard(
         user: &user,
         app: APP,
         connection: None,
+        person: false,
         ip: Some(&ip),
     };
     let mut tx = user.begin(&state.pool).await?;

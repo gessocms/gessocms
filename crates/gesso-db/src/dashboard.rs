@@ -333,7 +333,8 @@ pub struct Due {
     pub status: String,
 }
 
-/// What is scheduled in a stretch of time, soonest first.
+/// What is scheduled in a stretch of time, soonest first. What goes online with
+/// a release is not in it: see [`releases_due`].
 pub async fn due(
     pool: &SqlitePool,
     site_id: &str,
@@ -345,6 +346,7 @@ pub async fn due(
          SELECT {kind}, t.id, t.collection_id, t.title, s.due_at, s.status
          FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND s.due_at >= ?2 AND s.due_at < ?3
+           AND s.release_id IS NULL
          ORDER BY s.due_at, t.id",
         targets = targets("SELECT target_id FROM schedules WHERE due_at >= ?2 AND due_at < ?3"),
         kind = kind!()
@@ -356,14 +358,76 @@ pub async fn due(
     .await?)
 }
 
-/// What waits for a review, by title.
-pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>, DbError> {
+/// What goes offline in a stretch of time, soonest first.
+pub async fn ending(
+    pool: &SqlitePool,
+    site_id: &str,
+    start: i64,
+    end: i64,
+) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({targets})
-         SELECT {kind}, t.id, t.collection_id, t.title
+         SELECT {kind}, t.id, t.collection_id, t.title, e.due_at, e.status
+         FROM end_dates e JOIN targets t ON t.kind = e.target_kind AND t.id = e.target_id
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND e.due_at >= ?2 AND e.due_at < ?3
+         ORDER BY e.due_at, t.id",
+        targets = targets("SELECT target_id FROM end_dates WHERE due_at >= ?2 AND due_at < ?3"),
+        kind = kind!()
+    )))
+    .bind(site_id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// A release in the calendar, on the day it is planned for or went online.
+#[derive(Debug, sqlx::FromRow, serde::Serialize)]
+pub struct ReleaseDue {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub at: i64,
+    pub count: i64,
+}
+
+pub async fn releases_due(
+    pool: &SqlitePool,
+    site_id: &str,
+    start: i64,
+    end: i64,
+) -> Result<Vec<ReleaseDue>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM (
+            SELECT r.id, r.name, r.state, iif(r.state = 'planned', r.due_at, r.published_at) AS at,
+                (SELECT count(*) FROM release_entries e WHERE e.release_id = r.id) AS count
+            FROM releases r WHERE r.site_id = ? AND r.state IN ('planned', 'published'))
+         WHERE at >= ? AND at < ? ORDER BY at, id",
+    )
+    .bind(site_id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Something that waits for a review, and by when it should be done.
+#[derive(sqlx::FromRow)]
+pub struct Waits {
+    #[sqlx(flatten)]
+    pub about: Entered,
+    /// A day such as `2031-05-04`.
+    pub due_on: Option<String>,
+}
+
+/// What waits for a review: what is due first, then by title.
+pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Waits>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({targets})
+         SELECT {kind}, t.id, t.collection_id, t.title, a.due_on
          FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
          WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
-         ORDER BY t.title COLLATE NOCASE, t.id",
+         ORDER BY a.due_on IS NULL, a.due_on, t.title COLLATE NOCASE, t.id",
         // As the index of what waits has it.
         targets = targets(
             "SELECT target_id FROM approvals WHERE status IN ('in_review', 'changes_requested')"

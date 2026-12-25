@@ -202,8 +202,8 @@ it('writes a heading once above what belongs to it', async () => {
 it('keeps what asks for nothing in one closed line', async () => {
   const found = [finding('alt', 'warn', { known: true }), finding('description', 'note')];
   await show(checks(found));
-  const older = host.querySelector<HTMLDetailsElement>('.panel-older')!;
-  expect([older.open, older.querySelector('summary')!.textContent]).toEqual([false, '1 older problem on this page · 1 thing to know']);
+  const closed = [...host.querySelectorAll<HTMLDetailsElement>('.panel-older')].map((line) => [line.open, line.querySelector('summary')!.textContent]);
+  expect(closed).toContainEqual([false, '1 older problem on this page · 1 thing to know']);
   expect(host.querySelector('.panel-foot .panel-passed')!.textContent!.trim()).toBe('No new problems found');
   expect(sorted({ findings: found }).look).toEqual([]);
 });

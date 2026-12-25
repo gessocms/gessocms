@@ -58,6 +58,7 @@ mod share;
 pub mod site;
 mod start;
 pub mod startup;
+mod stream;
 mod subject;
 mod suggest;
 mod template_files;

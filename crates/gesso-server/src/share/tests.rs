@@ -533,3 +533,28 @@ async fn nothing_from_a_guest_is_markup() {
     let odd = desk.guest("/_preview/%22%3E%3Cb%3E/").await.expect(404);
     assert!(!odd.text.contains("<b>"));
 }
+
+#[tokio::test]
+async fn a_guest_points_at_a_place_and_the_team_finds_the_block() {
+    let desk = Desk::new().await;
+    let words = |id: &str, words: &str| json!({ "id": id, "kind": "text", "text": words });
+    let tree = json!([
+        words("one", "Open every day"),
+        words("two", "Bread  and\nrolls")
+    ]);
+    let page = desk.page("news", tree).await;
+    let wish = json!({ "days": 7, "comments": true });
+    let (link, _) = desk
+        .link(&desk.owner, &format!("/pages/{page}"), wish)
+        .await;
+    let say = |quote: &str| json!({ "path": "news", "name": "Gus", "body": "Hm", "quote": quote });
+    let all = desk.say(&link, say("Bread and rolls")).await.expect(200);
+    assert_eq!(all.json()["threads"][0]["quote"], "Bread and rolls");
+    desk.say(&link, say("Nowhere at all")).await.expect(200);
+    desk.say(&link, say(&"x".repeat(301))).await.expect(422);
+    let threads = desk.owner.get(&format!("/pages/{page}/comments")).await;
+    let threads = threads.expect(200).json();
+    assert_eq!(threads["threads"][0]["nodeId"], "two");
+    assert_eq!(threads["threads"][1]["nodeId"], json!(null));
+    assert_eq!(threads["threads"][1]["quote"], "Nowhere at all");
+}

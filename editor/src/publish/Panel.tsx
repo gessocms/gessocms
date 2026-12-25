@@ -10,6 +10,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
+import { More } from './More';
 import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { follows } from './plan';
@@ -220,6 +221,15 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </When>
       )}
       {ready && review}
+      {!checks.lays && (publisher || can('edit')) && (
+        <More title={t('publish.Panel.end_date_and_release')} class="panel-older">
+          {({ Later }) => <Later kind={kind} id={id} siteId={subject.siteId} standing={standing} flush={subject.flush} changed={() => {
+            void subject.refresh();
+            changed?.();
+            again();
+          }} />}
+        </More>
+      )}
       <Older parts={parts} mend={mend} leave={leave} />
       {errors.rest()}
       <div class="panel-foot">

@@ -11,12 +11,13 @@ use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
-use gesso_core::roles::Permission;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::targets;
 use gesso_db::{change_sets, connections, translations, DbError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// Most of the own drafts and planned things on the first screen.
@@ -162,8 +163,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[derive(Default, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
-    /// `review`, `changes`, `request`, `unread`, `suggestion`, or the kind of a
-    /// notification.
+    /// `review`, `changes`, `request`, `unread`, `suggestion` of an app,
+    /// `suggested` by a person, or the kind of a notification.
     pub kind: String,
     /// Of the notification, which is marked as read, or of the request.
     pub id: String,
@@ -172,6 +173,11 @@ pub(crate) struct Waiting {
     pub collection_id: Option<String>,
     pub thread_id: Option<String>,
     pub review_id: Option<String>,
+    #[sqlx(default)]
+    pub release_id: Option<String>,
+    /// The day a review is needed by.
+    #[sqlx(default)]
+    pub due_on: Option<String>,
     pub title: String,
     pub by: Option<String>,
     pub note: String,
@@ -229,14 +235,31 @@ macro_rules! words {
 
 /// Told by the task itself, which stays until it is done.
 const TASKS: &str =
-    "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted'";
+    "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted',
+     'release_submitted', 'release_changes_requested', 'suggested'";
 
 /// What apps suggest and nobody has decided about, one row each. Their drafts
 /// are in there, and not a second time by themselves.
 macro_rules! suggested {
     () => {
         "SELECT id FROM change_sets
-         WHERE site_id = ?1 AND state = 'open' AND connection_id IS NOT NULL AND expires_at > ?6"
+         WHERE site_id = ?1 AND state = 'open' AND (connection_id IS NOT NULL OR by_person = 1)
+          AND expires_at > ?6"
+    };
+}
+
+/// SQL that is true when the person `?3` was asked for the review of `$about`:
+/// by name, or because nobody was who may still approve.
+macro_rules! asked {
+    ($about:literal) => {
+        concat!(
+            "(NOT EXISTS (SELECT 1 FROM asked_reviewers w JOIN users r ON r.id = w.user_id
+                WHERE r.role IN (SELECT value FROM json_each(?7)) AND w.about = ",
+            $about,
+            ") OR EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = ",
+            $about,
+            " AND w.user_id = ?3))"
+        )
     };
 }
 
@@ -262,7 +285,8 @@ async fn waiting(
          SELECT iif(a.status = 'in_review', 'review', 'changes') AS kind, a.target_id AS id,
           iif(t.kind = 'page', t.id, NULL) AS page_id, iif(t.kind = 'item', t.id, NULL) AS item_id,
           t.collection_id, NULL AS thread_id, NULL AS review_id, t.title,
-          coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at, 0 AS made
+          coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at, 0 AS made,
+          NULL AS release_id, a.due_on
          FROM open a JOIN targets t ON t.id = a.target_id
          LEFT JOIN review_history h ON h.id = (
              SELECT max(id) FROM review_history WHERE target_id = a.target_id
@@ -270,31 +294,46 @@ async fn waiting(
          )
          LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL
-           AND ((a.status = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3)
+           AND a.target_id NOT IN (SELECT e.target_id FROM release_entries e
+               JOIN releases r ON r.id = e.release_id
+               WHERE r.review IN ('in_review', 'changes_requested') AND r.state IN ('open', 'planned'))
+           AND ((a.status = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3 AND {me_asked})
              OR (a.status = 'changes_requested' AND a.submitted_by = ?3))
          UNION ALL
+         SELECT iif(a.review = 'in_review', 'release_review', 'release_changes'), a.id, NULL, NULL,
+          NULL, NULL, NULL, a.name, coalesce(u.display_name, u.name), a.review_note, a.updated_at, 0,
+          a.id, a.due_on
+         FROM releases a LEFT JOIN users u
+          ON u.id = iif(a.review = 'in_review', a.submitted_by, a.reviewed_by)
+         WHERE a.site_id = ?1 AND a.state IN ('open', 'planned')
+           AND ((a.review = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3 AND {release_asks_me})
+             OR (a.review = 'changes_requested' AND a.submitted_by = ?3))
+         UNION ALL
          SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
-          t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0
+          t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0, NULL, NULL
          FROM unread_drafts d JOIN targets t ON t.id = d.target_id
          LEFT JOIN change_sets s ON s.id = d.unread_from
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
           AND (s.connection_id IS NOT NULL OR coalesce(s.user_id, ?3) = ?3)
          UNION ALL
-         SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0
+         SELECT iif(s.by_person = 1, 'suggested', 'suggestion'), s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0, NULL, NULL
          FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
-          t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
+          t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title, e.name),
           coalesce(u.display_name, u.name),
           iif(?5 AND n.kind IN ('comment', 'reply', 'mention'), coalesce({said}, ''), n.detail),
-          CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER), n.made
+          CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER), n.made, n.release_id, NULL
          FROM news n LEFT JOIN targets t ON t.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
+         LEFT JOIN releases e ON e.id = n.release_id
          LEFT JOIN users u ON u.id = n.actor_id
          LEFT JOIN comment_threads c ON c.id = n.thread_id
-         WHERE coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
+         WHERE coalesce(t.site_id, r.site_id, e.site_id) = ?1 AND t.deleted_at IS NULL
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
          ORDER BY at DESC, made DESC LIMIT {MOST}",
+        me_asked = asked!("a.target_id"),
+        release_asks_me = asked!("a.id"),
         said = words!("n.thread_id", "w.author_id = n.actor_id"),
         suggested = suggested!()
     )))
@@ -304,9 +343,13 @@ async fn waiting(
     .bind(user.can(Permission::Edit))
     .bind(user.can(Permission::Comment))
     .bind(gesso_db::now_ms())
+    .bind(json!(Role::with(Permission::Approve)).to_string())
     .fetch_all(&mut *conn)
     .await?;
-    for row in out.iter_mut().filter(|row| row.kind == "suggestion") {
+    for row in out
+        .iter_mut()
+        .filter(|row| row.kind == "suggestion" || row.kind == "suggested")
+    {
         row.count = change_sets::size_in(conn, &row.id).await?;
     }
     if user.can(Permission::Approve) {

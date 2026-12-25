@@ -24,6 +24,7 @@ pub(crate) mod names;
 pub(crate) mod outline;
 pub(crate) mod outside;
 mod own;
+pub(crate) mod person;
 pub(crate) mod picture;
 pub(crate) mod read;
 pub(crate) mod refs;

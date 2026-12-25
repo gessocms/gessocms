@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { dayIn, startIn, weekStart } from './Calendar';
+import { dayIn, onDay, startIn, weekStart } from './Calendar';
 
 it('puts a moment on the day of the site, not of this device', () => {
   const late = Date.parse('2027-03-31T23:30:00Z');
@@ -23,4 +23,12 @@ it('begins the week as people do where the dates are from', () => {
   vi.stubGlobal('Intl', { ...Intl, Locale: Plain });
   expect(['es', 'pt', 'en-US', 'de'].map(weekStart)).toEqual([1, 0, 0, 1]);
   vi.unstubAllGlobals();
+});
+
+it('keeps the time on the clock when something goes to another day, over a change of clocks', () => {
+  const nine = Date.parse('2027-03-26T08:00:00Z');
+  expect(Date.parse(onDay('Europe/Berlin', nine, Date.UTC(2027, 2, 29)))).toBe(Date.parse('2027-03-29T07:00:00Z'));
+  // Late in the evening on the site is the next day in UTC.
+  const late = Date.parse('2027-06-02T02:30:00Z');
+  expect(Date.parse(onDay('America/New_York', late, Date.UTC(2027, 5, 9)))).toBe(Date.parse('2027-06-10T02:30:00Z'));
 });

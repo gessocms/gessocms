@@ -769,6 +769,16 @@
       "other": "{count} alterações desde a publicação"
     }
   ],
+  "history.sinceApproval": [
+    {
+      "one": "One change since it was approved",
+      "other": "{count} changes since it was approved"
+    },
+    {
+      "one": "Uma alteração desde a aprovação",
+      "other": "{count} alterações desde a aprovação"
+    }
+  ],
   "history.sinceBefore": [
     "What was new in it",
     "O que era novo nela"

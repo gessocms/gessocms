@@ -55,6 +55,20 @@ async fn read(
     }))
 }
 
+/// Refuse to move the plan of one draft out of a release: all of that goes
+/// online at one moment.
+pub(super) async fn not_in_release(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+    let Some((id, name)) = schedules::release_in(conn, target).await? else {
+        return Ok(());
+    };
+    let body = json!({
+        "error": "in_release",
+        "release": id,
+        "message": format!("This goes online with the release “{name}”. Change the date there."),
+    });
+    Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)))
+}
+
 /// The plan of a draft, with what waits for the same moment if there is any.
 fn beside(mut plan: Value, with: &[schedules::Together]) -> Value {
     if !with.is_empty() {
@@ -90,6 +104,29 @@ impl WireBody for SetSchedule {
     }
 }
 
+/// A moment as somebody sent it, `2030-01-02T03:04:05Z`, in the form that plans
+/// keep and in milliseconds. Nothing when it is none, or over.
+pub(crate) async fn moment_of(
+    conn: &mut SqliteConnection,
+    text: &str,
+) -> Result<Option<(String, i64)>, DbError> {
+    let at = match text.len() {
+        20 if text.ends_with('Z') => format!("{}.000Z", text.trim_end_matches('Z')),
+        24 => text.to_owned(),
+        _ => return Ok(None),
+    };
+    // The canonical round-trip rejects malformed dates and explicit offsets.
+    let due: Option<i64> = sqlx::query_scalar(
+        "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
+         THEN unixepoch(?1) * 1000 + CAST(substr(?1, 21, 3) AS INTEGER) END",
+    )
+    .bind(&at)
+    .fetch_one(conn)
+    .await?;
+    let due = due.filter(|due| *due > gesso_db::now_ms());
+    Ok(due.map(|due| (at, due)))
+}
+
 async fn set(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
@@ -99,30 +136,15 @@ async fn set(
     Wire(input): Wire<SetSchedule>,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    let publish_at = match input.publish_at.len() {
-        20 if input.publish_at.ends_with('Z') => {
-            format!("{}.000Z", input.publish_at.trim_end_matches('Z'))
-        }
-        24 => input.publish_at,
-        _ => return Err(ApiError::unprocessable("enter a valid UTC publish time").into()),
-    };
     let mut tx = user.begin(&state.pool).await?;
-    // The canonical round-trip rejects malformed dates and explicit offsets.
-    let due_at: Option<i64> = sqlx::query_scalar(
-        "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
-         THEN unixepoch(?1) * 1000 + CAST(substr(?1, 21, 3) AS INTEGER) END",
-    )
-    .bind(&publish_at)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    let due_at = due_at
-        .filter(|due_at| *due_at > gesso_db::now_ms())
+    let (_, due_at) = moment_of(&mut tx, &input.publish_at)
+        .await?
         .ok_or_else(|| ApiError::unprocessable("enter a valid future UTC publish time"))?;
     let (doc, about) = Facts::draft(&mut tx, &target).await?;
     if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
+    not_in_release(&mut tx, &target).await?;
     let together = schedules::together_in(&mut tx, &target).await?;
     let ip = ip.to_string();
     let plan = Plan {
@@ -189,6 +211,7 @@ impl Plan<'_> {
         if about.site != site {
             return Err(unknown());
         }
+        not_in_release(conn, &target).await?;
         let sooner = schedules::due_in(conn, &target).await?;
         if gesso_db::standing::settled_in(conn, &target).await?
             || sooner.is_some_and(|due_at| due_at <= self.due_at && !moves)
@@ -305,6 +328,7 @@ async fn cancel(
     all.push(target);
     let actor = (user.0.user_id.as_str(), Some(&*ip.to_string()));
     for target in &all {
+        not_in_release(&mut tx, target).await?;
         let (_, about) = Facts::draft(&mut tx, target).await?;
         let schedule = schedules::cancel_in(&mut tx, target).await?;
         notify::schedule_cancelled(&mut tx, &state, &about, schedule, actor, "").await?;
@@ -315,11 +339,11 @@ async fn cancel(
 }
 
 pub(crate) async fn run(state: AppState) {
-    let alarm = Alarm::new(&state.pool, &["schedules"]);
+    let alarm = Alarm::new(&state.pool, &["schedules", "end_dates", "releases"]);
     loop {
         state.switch.writable().await;
         let fired = fire_due(&state, gesso_db::now_ms()).await;
-        match fired.and(schedules::next_due(&state.pool).await) {
+        match fired.and(next_due(&state).await) {
             Ok(due) => alarm.wait(due).await,
             Err(error) => {
                 tracing::error!(%error, "scheduled publishing failed");
@@ -329,12 +353,20 @@ pub(crate) async fn run(state: AppState) {
     }
 }
 
-/// Publish what is due, then pass on every outcome that nobody heard about:
+async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
+    let starts = schedules::next_due(&state.pool).await?;
+    let ends = gesso_db::ends::next_due(&state.pool).await?;
+    let releases = gesso_db::releases::next_due(&state.pool).await?;
+    Ok([starts, ends, releases].into_iter().flatten().min())
+}
+
+/// Publish what is due and take down what ends, then pass on every outcome that nobody heard about:
 /// those of this run, of an edit that made a schedule stale, and of a run that
 /// was cut short.
 pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
     let owed = super::owe_if(state, false);
-    let mut ran = schedules::run_due(&state.pool, now, || owed.note()).await;
+    let open = || !state.switch.now().read_only();
+    let mut ran = schedules::run_due_while(&state.pool, now, open, || owed.note()).await;
     // An outcome that cannot be passed on must not hold up the rest.
     for outcome in schedules::unreported(&state.pool).await? {
         match report(state, &outcome).await {
@@ -344,7 +376,10 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
         }
     }
     owed.pay().await;
-    ran
+    // Releases go first: one of them can bring back what ends on the same day.
+    let released = super::releases::fire_due(state, now).await;
+    ran.and(released)
+        .and(super::ends::fire_due(state, now).await)
 }
 
 async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {

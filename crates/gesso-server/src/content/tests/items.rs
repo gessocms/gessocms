@@ -1397,3 +1397,28 @@ async fn the_site_follows_a_change_to_many_items_that_is_cut_off() {
         app.same_as_a_full_build().await;
     }
 }
+
+#[tokio::test]
+async fn an_item_says_what_was_approved_last() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "News" })).await;
+    let path = format!("/items/{}", id(&item));
+    let on = json!({ "requireApproval": true });
+    desk.owner.put("/sites/s/policy", on).await.expect(200);
+    let approved = format!("{path}/approved");
+    assert_eq!(eddie.get(&approved).await.expect(200).json(), Value::Null);
+
+    let approval = format!("{path}/approval");
+    let revision = eddie.get(&approval).await.expect(200).json()["revision"].clone();
+    let act = |action: &str| json!({ "action": action, "revision": revision });
+    desk.owner.post(&approval, act("submit")).await.expect(200);
+    eddie.post(&approval, act("approve")).await.expect(200);
+    let edit = json!({ "base": item["revision"], "set": { "title": "Newer" } });
+    desk.owner.patch(&path, edit).await.expect(200);
+
+    let then = eddie.get(&approved).await.expect(200).json();
+    assert_eq!(then["data"]["title"], "News", "{then}");
+    assert_eq!(then["by"], "eddie");
+}

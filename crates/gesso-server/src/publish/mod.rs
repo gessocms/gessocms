@@ -15,7 +15,9 @@ mod approval;
 pub(crate) mod archive;
 mod back;
 mod build;
+mod calendar;
 mod draft;
+mod ends;
 mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
@@ -24,6 +26,7 @@ mod origin;
 mod out_dir;
 mod precompress;
 mod redirects;
+mod releases;
 pub(crate) mod schedule;
 mod sections;
 pub(crate) mod seen;
@@ -300,12 +303,14 @@ pub fn editor_routes() -> Router<AppState> {
         .merge(archive::routes())
         .merge(jobs::routes())
         .merge(schedule::routes())
+        .merge(ends::routes())
+        .merge(calendar::routes())
 }
 
 /// Reviews of drafts. Reviewers cannot edit, so these sit outside the editor
 /// guard and check their own permissions.
 pub(crate) fn review_routes() -> Router<AppState> {
-    approval::routes()
+    approval::routes().merge(releases::routes())
 }
 
 /// The guard only asks for the right to edit. Everything here also changes, or
@@ -659,8 +664,27 @@ pub(crate) async fn take_down(
     actor: Actor<'_>,
     target: &Target,
 ) -> Result<(), DbError> {
+    take_down_but(conn, state, actor, target, false).await
+}
+
+/// `again`: a day on which it goes online once more stays planned.
+async fn take_down_but(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    target: &Target,
+    again: bool,
+) -> Result<(), DbError> {
     let (_, about) = Facts::draft(conn, target).await?;
-    let schedule = published::unpublish_in(conn, target).await?;
+    let plan = match again {
+        true => gesso_db::schedules::plan_in(conn, target).await?,
+        false => None,
+    };
+    let mut schedule = published::unpublish_in(conn, target).await?;
+    if let Some(plan) = &plan {
+        gesso_db::schedules::keep_in(conn, target, plan).await?;
+        schedule = None;
+    }
     gesso_db::audit::record(
         &mut *conn,
         &target.event("unpublish"),

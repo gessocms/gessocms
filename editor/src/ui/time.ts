@@ -12,9 +12,13 @@ export const shortDay = (at: number | string, now = Date.now()): string => {
   return shorter((day.getFullYear() === new Date(now).getFullYear() ? recent : old).format(day));
 };
 
-const utcDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const inUtc = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const;
+const utcDay = new Intl.DateTimeFormat(undefined, inUtc);
 /** A day that is counted in days since 1970, like Mar 20. */
 export const dayOf = (day: number): string => shorter(utcDay.format(day * 864e5));
+/** `2027-03-20` as people read it, with the year when it is not this one. */
+export const plainDay = (day: string): string =>
+  Number.parseInt(day, 10) === new Date().getFullYear() ? dayOf(Date.parse(day) / 864e5) : shorter(new Intl.DateTimeFormat(undefined, { ...inUtc, year: 'numeric' }).format(Date.parse(day)));
 
 /** How every screen writes a moment. The year is there when it is not this one. */
 export const momentIn = (timeZone?: string) => {

@@ -12,7 +12,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - Collections with templates, a schema designer, lists for ten thousand items with saved views, and an item editor that saves while you type; appearance (theme with accent color, site header and footer, menu that folds on phones, shared components, favicon, webfont, owner-only custom head HTML); nine first-party extensions (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
 - SEO drafts, social cards, canonicals, redirects, checks before publishing.
-- Editorial review, required approval per site, scheduled publish, contextual comments and mentions, one list of what waits, notifications in the workspace and by email.
+- Editorial review, required approval per site, scheduled publish, contextual comments and mentions, texts that people suggest, reviewers with a due date, releases, end dates, a calendar to move things in, one list of what waits, notifications in the workspace and by email.
 - Audit log with filters and CSV export, durable signed webhooks with retries and redelivery, as JSON or as messages for Slack and Discord.
 - For whoever runs a server: moving a site to another server and back, a new password by mail, mail settings for the whole server, details for monitors, a storage limit, closing a site for a while, timed access for support, deleting everything.
 - Preview links to a draft or the whole draft site: with an end date, an optional password and comments by guests.

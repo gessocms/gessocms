@@ -42,10 +42,11 @@ export const tabLabel = (tab: string): string => SITE_TABS[tab] ?? SETTINGS_TABS
 /** The screen that `?tab=` asks for, by the name it had when the address was written. */
 export const askedTab = (search: string): string => new URLSearchParams(search).get('tab') ?? '';
 
-/** The dashboard screen that an address names. `request`, `item` and `panel` are links in notification mail too, and apps give people the one with `change`. */
+/** The dashboard screen that an address names. `request`, `release`, `item` and `panel` are links in notification mail too, and apps give people the one with `change`. */
 export function tabOf(search: string): string {
   const link = new URLSearchParams(search);
   if (link.has('request') || link.has('change')) return 'Overview';
+  if (link.has('release')) return 'Calendar';
   if (link.has('item') || link.has('collection')) return 'Collections';
   if (link.get('panel') === 'forms') return 'Forms';
   const asked = askedTab(search);

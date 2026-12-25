@@ -24,8 +24,18 @@ interface Thread {
   status: 'open' | 'resolved';
   /** Guests of the preview link it came from read it too. */
   shared?: boolean;
+  /** What a guest pointed at, as it was then. */
+  quote?: string | null;
+  /** Another text that somebody typed for this place, and what became of it. */
+  changeId?: string | null;
+  changeState?: string | null;
   messages: Message[];
 }
+
+const BECAME: Record<string, string> = {
+  open: t('pages.Threads.nobody_has_decided_about_it'), kept: t('pages.Threads.it_was_kept'), partly_kept: t('pages.Threads.a_part_of_it_was'),
+  discarded: t('pages.Threads.it_was_discarded'), published: t('pages.Threads.it_was_kept_and_is'), expired: t('pages.Threads.it_expired'),
+};
 
 const MAX_BODY_LENGTH = 2000;
 const SHARED_REPLY = t('pages.Threads.reply_guests_with_the_preview');
@@ -91,13 +101,16 @@ export function Threads({
   const [scope, setScope] = useState<'all' | 'selected'>('all');
   const [composer, setComposer] = useState<{ nodeId: string | null }>();
   const [draft, setDraft] = useState('');
-  const { mayClose } = useUnsaved(!!draft.trim());
+  /** The text of the chosen place, and what somebody makes of it. */
+  const [other, suggest] = useState<{ was: string; text: string }>();
+  const { mayClose } = useUnsaved(!!draft.trim() || (!!other && other.text !== other.was));
   const dismiss = () => {
     if (!busy && mayClose()) onClose();
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
+  const talk = useRef<string>(undefined);
   const [names, setNames] = useState<string[]>([]);
   const [caret, setCaret] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -132,7 +145,7 @@ export function Threads({
     request<{ threads: Thread[] }>(endpoint, undefined, controller.signal)
       .then((result) => {
         setThreads(result.threads);
-        if (initialThread) {
+        if (initialThread && !threads) {
           const linked = result.threads.find((thread) => thread.id === initialThread);
           if (linked) setStatus(linked.status);
           else {
@@ -146,6 +159,18 @@ export function Threads({
       });
     return () => controller.abort();
   }, [endpoint, attempt]);
+
+  // Somebody else wrote while the list is on screen.
+  useEffect(() => {
+    const heard = (event: Event) => {
+      const now = (event as CustomEvent<{ id: string; talk: string }>).detail;
+      if (!endpoint.includes(`/${encodeURIComponent(now.id)}/`)) return;
+      if (talk.current !== undefined && talk.current !== now.talk) retry((n) => n + 1);
+      talk.current = now.talk;
+    };
+    addEventListener('gesso:draft', heard);
+    return () => removeEventListener('gesso:draft', heard);
+  }, [endpoint]);
 
   function mention(name: string) {
     const next = insertMention(draft, caret, name);
@@ -175,14 +200,33 @@ export function Threads({
     setComposer(undefined);
     setActive(undefined);
     setDraft('');
+    suggest(undefined);
     setError('');
+  }
+
+  const suggestions = endpoint.replace(/comments$/, 'suggestions');
+  /** Show the text of the chosen place, to write another one. */
+  async function another(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await about.save();
+      const { text } = await request<{ text: string | null }>(suggestions + '?part=' + encodeURIComponent(id));
+      if (text === null) setError(t('pages.Threads.another_text_cannot_be_suggested', { part }));
+      else suggest({ was: text, text });
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function mutate(action: 'create' | 'reply' | 'resolve' | 'reopen') {
     if (busy || !writer) return;
     const text = draft.trim();
     const posting = action === 'create' || action === 'reply';
-    if (posting && !text) return;
+    const offers = action === 'create' && composer?.nodeId && other && other.text !== other.was;
+    if (posting && !text && !offers) return;
     setBusy(true);
     setError('');
     try {
@@ -190,7 +234,8 @@ export function Threads({
       let changed: Thread;
       if (action === 'create' && composer) {
         if (composer.nodeId) await about.save();
-        changed = await request<Thread>(endpoint, { body: text, nodeId: composer.nodeId });
+        changed = offers ? await request<Thread>(suggestions, { nodeId: composer.nodeId, text: other.text, body: text })
+          : await request<Thread>(endpoint, { body: text, nodeId: composer.nodeId });
       } else if (threadUrl) {
         changed =
           action === 'reply'
@@ -204,6 +249,7 @@ export function Threads({
       setStatus(changed.status);
       setComposer(undefined);
       if (posting) setDraft('');
+      suggest(undefined);
     } catch (failure) {
       setError(messageOf(failure));
     } finally {
@@ -347,6 +393,12 @@ export function Threads({
               {t('pages.Threads.loading_comments')}
             </p>
           )}
+          {active?.quote && <blockquote class="comment-quote">{active.quote}</blockquote>}
+          {active?.changeId && (
+            <p class="comment-change">{t('pages.Threads.another_text_is_suggested_here', { BECAME: BECAME[active.changeState ?? 'open'] })}{' '}
+              <a href={'?change=' + encodeURIComponent(active.changeId)}>{active.changeState === 'open' ? t('pages.Threads.review') : t('pages.Threads.see_it')}</a>
+            </p>
+          )}
           {active &&
             active.messages.map((message) => (
               <article class="comment-message" key={message.id}>
@@ -440,11 +492,19 @@ export function Threads({
               ))}
             </div>
           )}
+          {composer?.nodeId && (other ? (
+            <label class="comment-other">{t('pages.Threads.suggested_text')}
+              <textarea value={other.text} rows={Math.min(10, 3 + other.text.split('\n').length)} disabled={busy} onInput={(event) => suggest({ ...other, text: event.currentTarget.value })} />
+              <small>{t('pages.Threads.nothing_changes_until_somebody_keeps')}</small>
+            </label>
+          ) : (
+            <button type="button" class="comments-secondary" disabled={busy} onClick={() => void another(composer.nodeId!)}>{t('pages.Threads.suggest_another_text')}</button>
+          ))}
           <button
             type="submit"
             class="comments-primary"
             disabled={
-              busy || !draft.trim() || !!(composer?.nodeId && about.labelOf(composer.nodeId) === undefined)
+              busy || (!draft.trim() && !(composer?.nodeId && other && other.text !== other.was)) || !!(composer?.nodeId && about.labelOf(composer.nodeId) === undefined)
             }
           >
             {composer ? t('pages.Threads.post_comment') : t('pages.Threads.post_reply')}

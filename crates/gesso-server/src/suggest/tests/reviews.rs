@@ -60,8 +60,7 @@ async fn a_review_says_who_asked_and_what_would_change() {
         (&docs[0]["edited"], &docs[0]["draft"]),
         (&json!(true), &json!(false))
     );
-    let can =
-        json!({ "decide": true, "publish": true, "reply": true, "undo": false, "reopen": false });
+    let can = json!({ "decide": true, "withdraw": false, "publish": true, "reply": true, "undo": false, "reopen": false });
     assert_eq!(view["can"], can);
 
     let of = docs[0]["id"].as_str().unwrap();

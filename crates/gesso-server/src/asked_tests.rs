@@ -777,11 +777,13 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "download",
         "notes a download that begins right away",
     ),
+    ("publish/ends.rs", "fire", "the server's own work"),
     (
         "publish/jobs.rs",
         "drop",
         "waits for its turn and writes nothing",
     ),
+    ("publish/releases/go.rs", "fire", "the server's own work"),
     ("publish/schedule.rs", "report", "the server's own work"),
     ("secretbox.rs", "count", "takes back what it wrote"),
     (

@@ -1,0 +1,8 @@
+.ask-who { margin: 8px 0; }
+.ask-who > summary { cursor: pointer; font-size: var(--text-ui); }
+.ask-who fieldset { display: grid; gap: 6px; min-width: 0; margin: 10px 0 0; padding: 0; border: 0; }
+.ask-who legend { padding: 0; font-size: var(--text-ui); font-weight: var(--medium); }
+.ask-who fieldset label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.ask-who small { color: var(--muted); font-size: var(--text-caption); }
+.ask-who .ask-due { display: grid; gap: 6px; justify-items: start; margin: 12px 0 0; font-size: var(--text-ui); }
+.asked-line { color: var(--muted); }

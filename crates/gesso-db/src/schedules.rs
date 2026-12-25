@@ -297,6 +297,15 @@ pub(crate) async fn respell_in(
     Ok(())
 }
 
+/// Put a plan back that ended only because its page or item left the site.
+pub async fn keep_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    plan: &Plan,
+) -> Result<(), DbError> {
+    store(conn, target, plan).await
+}
+
 /// Remember the plan that ends because its draft goes online early with
 /// `version`, so that it is there again when that version leaves the site.
 pub async fn keep_with_in(
@@ -339,7 +348,7 @@ pub async fn plan_again_in(
         .flatten();
     let Some(kept) = kept else { return Ok(None) };
     let plan: Plan = serde_json::from_str(&kept)?;
-    if due_in(conn, target).await?.is_some() || !is_backed(conn, &plan, now).await? {
+    if due_in(conn, target).await?.is_some() || !is_backed(conn, plan.actor.as_deref(), plan.bypass, now).await? {
         return Ok(None);
     }
     if plan.due_at <= now {
@@ -386,48 +395,114 @@ pub async fn cancel_in(
 }
 
 /// Said when a plan ends with the right of whoever made it.
-const NOBODY: &str = "the person who scheduled it can no longer publish";
+pub const NOBODY: &str = "the person who scheduled it can no longer publish";
 
 /// End the plans of somebody who is about to have this `role`, or none, and may
 /// not carry them out with it. Otherwise pages and the calendar would name a
 /// time at which nothing happens. [`unreported`] has them, so people hear of it.
+///
+/// The release or the last day that they planned ends in [`crate::releases`]
+/// and [`crate::ends`], with the reason noted here: whoever carries plans out
+/// comes for it at once, puts all of it back and tells people.
 pub(crate) async fn end_of(
     conn: &mut SqliteConnection,
     user: &str,
     role: Option<Role>,
 ) -> Result<(), DbError> {
     let may = |permission| role.is_some_and(|role| role.can(permission));
-    sqlx::query(
+    for end in [
         "UPDATE schedules SET status = 'stale', reason = ?
+         WHERE actor = ? AND status = 'pending' AND release_id IS NULL
+           AND NOT (? AND (? OR NOT bypass))",
+        "UPDATE releases SET reason = ?
+         WHERE actor = ? AND state = 'planned' AND NOT (? AND (? OR NOT bypass))",
+        "UPDATE end_dates SET reason = ?
          WHERE actor = ? AND status = 'pending' AND NOT (? AND (? OR NOT bypass))",
-    )
-    .bind(NOBODY)
-    .bind(user)
-    .bind(may(Permission::Publish))
-    .bind(may(Permission::BypassApproval))
-    .execute(conn)
-    .await?;
+    ] {
+        sqlx::query(end)
+            .bind(NOBODY)
+            .bind(user)
+            .bind(may(Permission::Publish))
+            .bind(may(Permission::BypassApproval))
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
-/// Whether the person who made this plan can still carry it out.
-async fn is_backed(conn: &mut SqliteConnection, plan: &Plan, now: i64) -> Result<bool, DbError> {
+/// Whether the person who planned something can still carry it out. `bypass`:
+/// without the approval that the site asks for.
+pub async fn is_backed(
+    conn: &mut SqliteConnection,
+    actor: Option<&str>,
+    bypass: bool,
+    now: i64,
+) -> Result<bool, DbError> {
     // The account of a visitor can still be there a moment after their time.
     let role: Option<String> = sqlx::query_scalar(
         "SELECT role FROM users WHERE id = ? AND (visits_until IS NULL OR visits_until > ?)",
     )
-    .bind(&plan.actor)
+    .bind(actor)
     .bind(now)
     .fetch_optional(conn)
     .await?;
     let role = role.as_deref().and_then(Role::parse);
     let may = |permission| role.is_some_and(|role| role.can(permission));
-    Ok(may(Permission::Publish) && (!plan.bypass || may(Permission::BypassApproval)))
+    Ok(may(Permission::Publish) && (!bypass || may(Permission::BypassApproval)))
 }
 
-/// When the next schedule is due.
+/// A plan that got another moment: who made it for when, and whether it went
+/// past the approval that the site asks for.
+pub struct Moved {
+    pub by: Cancelled,
+    pub bypass: bool,
+}
+
+/// Another moment for a plan. What it publishes stays as it was planned.
+pub async fn move_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    publish_at: &str,
+    due_at: i64,
+) -> Result<Option<Moved>, DbError> {
+    let old: Option<(Option<String>, String, bool)> = sqlx::query_as(
+        "SELECT actor, publish_at, bypass FROM schedules
+         WHERE target_id = ? AND status = 'pending'",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let sql = "UPDATE schedules SET publish_at = ?, due_at = ?
+        WHERE target_id = ? AND status = 'pending'";
+    sqlx::query(sql)
+        .bind(publish_at)
+        .bind(due_at)
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
+    Ok(old.map(|(actor, publish_at, bypass)| Moved {
+        by: Cancelled { actor, publish_at },
+        bypass,
+    }))
+}
+
+/// The release that this draft goes live with, and what it is called.
+pub async fn release_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.id, r.name FROM schedules s JOIN releases r ON r.id = s.release_id
+         WHERE s.target_id = ? AND s.status = 'pending'",
+    )
+    .bind(&target.id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// When the next schedule is due. Those of a release go with that.
 pub async fn next_due(db: impl SqliteExecutor<'_>) -> Result<Option<i64>, DbError> {
-    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending'";
+    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending' AND release_id IS NULL";
     Ok(sqlx::query_scalar(sql).fetch_one(db).await?)
 }
 
@@ -438,8 +513,20 @@ pub async fn run_due(
     now: i64,
     goes_live: impl Fn() + Sync,
 ) -> Result<(), DbError> {
+    run_due_while(pool, now, || true, goes_live).await
+}
+
+/// The same as long as `open` says that something may be written. It is asked
+/// when the turn at the database has come. The rest stays due.
+pub async fn run_due_while(
+    pool: &SqlitePool,
+    now: i64,
+    open: impl Fn() -> bool + Sync,
+    goes_live: impl Fn() + Sync,
+) -> Result<(), DbError> {
     let due: Vec<(String, String)> = sqlx::query_as(
-        "SELECT target_kind, target_id FROM schedules WHERE status = 'pending' AND due_at <= ?
+        "SELECT target_kind, target_id FROM schedules
+         WHERE status = 'pending' AND release_id IS NULL AND due_at <= ?
          ORDER BY due_at, target_id LIMIT ?",
     )
     .bind(now)
@@ -453,7 +540,7 @@ pub async fn run_due(
             kind: kind.parse()?,
             id,
         };
-        if let Err(err) = run_one(pool, now, &target, &goes_live).await {
+        if let Err(err) = run_one(pool, now, &target, &open, &goes_live).await {
             outcome = Err(err);
         }
     }
@@ -464,15 +551,19 @@ async fn run_one(
     pool: &SqlitePool,
     now: i64,
     target: &Target,
+    open: &(impl Fn() -> bool + Sync),
     goes_live: &(impl Fn() + Sync),
 ) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
+    if !open() {
+        return Ok(());
+    }
     // Look again under the write lock: a second worker sees the terminal status.
     let plan = plan_in(&mut tx, target).await?;
     let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
-    let (status, reason) = if !is_backed(&mut tx, &plan, now).await? {
+    let (status, reason) = if !is_backed(&mut tx, plan.actor.as_deref(), plan.bypass, now).await? {
         ("failed", Some(NOBODY.to_owned()))
     } else {
         // A savepoint, so a refusal half way leaves nothing behind.

@@ -135,6 +135,7 @@ impl Caller {
             user: &self.user,
             app: &self.app,
             connection: Some(&self.connection),
+            person: false,
             ip: self.ip.as_deref(),
         }
     }

@@ -65,7 +65,11 @@ macro_rules! standing_columns {
             ".published_at IS NOT NULL AND NOT ",
             $changed,
             " THEN NULL ELSE a.status END AS review,
-             n.agent AS unread_by"
+             n.agent AS unread_by,
+             (SELECT e.end_at FROM end_dates e WHERE e.target_id = ",
+            $t,
+            ".id AND e.status = 'pending') AS ends_at,
+             s.release_id AS release_id"
         )
     };
 }
@@ -119,6 +123,12 @@ pub struct Standing {
     /// The agent that made this draft, while no person has read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unread_by: Option<String>,
+    /// The day it goes offline by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<String>,
+    /// The release that its plan belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_id: Option<String>,
 }
 
 /// The first pages of a site by address, with their title and where they stand.

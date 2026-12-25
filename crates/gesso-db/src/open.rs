@@ -260,6 +260,11 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
             "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'
              WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
         ),
+        (
+            "releases",
+            "UPDATE releases SET state = 'open', reason = 'a backup was restored after that time'
+             WHERE state = 'planned' AND due_at <= unixepoch() * 1000",
+        ),
         // Its name up to version 33 of the schema, with no place for a reason at
         // first. Migration 66 reads the list and gives them the one above.
         (

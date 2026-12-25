@@ -658,7 +658,9 @@ pub(crate) async fn read(
         let mut open =
             change_sets::list_in(conn, site, who.connection, true, None, MAX_LIST).await?;
         let mine = |set: &ChangeSet| set.user_id.as_deref() == Some(who.id());
-        open.retain(|set| who.connection.is_some() || (set.connection_id.is_none() && mine(set)));
+        open.retain(|set| {
+            who.connection.is_some() || (set.connection_id.is_none() && !set.by_person && mine(set))
+        });
         let lines = open.iter().map(|set| {
             let state = whole::state(set.state);
             format!("{}  {}  {state}{}", set.id, quoted(&set.note), until(set))

@@ -6,6 +6,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::share::news;
 use crate::subject::{Facts, Subject};
+use crate::suggest::person;
 use crate::webhooks::Event;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -29,7 +30,11 @@ pub(crate) fn routes() -> Router<AppState> {
             "/{target}/comments/{thread}",
             post(set_status).delete(remove),
         )
-        .route("/{target}/comments/{thread}/replies", post(reply));
+        .route("/{target}/comments/{thread}/replies", post(reply))
+        .route(
+            "/{target}/suggestions",
+            get(crate::suggest::person::words).post(suggest),
+        );
     Router::new()
         .nest("/pages", threads.clone())
         .nest("/items", threads)
@@ -57,6 +62,11 @@ struct Thread {
     resolved_at: Option<String>,
     /// A guest began it through a link that still exists, and reads the answers.
     shared: bool,
+    /// What it stood at in the words of whoever began it.
+    quote: String,
+    /// The suggestion that somebody made with it, and what became of that.
+    change_id: Option<String>,
+    change_state: Option<String>,
     #[sqlx(skip)]
     messages: Vec<Message>,
 }
@@ -86,12 +96,15 @@ async fn load_threads(
     thread: Option<&str>,
 ) -> Res<Vec<Thread>> {
     let mut threads: Vec<Thread> = sqlx::query_as(
-        "SELECT id, iif(target_kind = 'page', target_id, NULL) AS page_id,
-          iif(target_kind = 'item', target_id, NULL) AS item_id, node_id, created_at, resolved_at,
-          link_id IS NOT NULL AS shared,
+        "SELECT t.id, iif(target_kind = 'page', target_id, NULL) AS page_id,
+          iif(target_kind = 'item', target_id, NULL) AS item_id, node_id, t.created_at, resolved_at,
+          link_id IS NOT NULL AS shared, quote, change_id,
+          iif(s.state = 'open' AND s.expires_at <= CAST(unixepoch('subsec') * 1000 AS INTEGER),
+              'expired', s.state) AS change_state,
           CASE WHEN resolved_at IS NULL THEN 'open' ELSE 'resolved' END AS status
-         FROM comment_threads WHERE target_id = ? AND target_kind = ? AND (? IS NULL OR id = ?)
-         ORDER BY created_at, id",
+         FROM comment_threads t LEFT JOIN change_sets s ON s.id = t.change_id
+         WHERE target_id = ? AND target_kind = ? AND (? IS NULL OR t.id = ?)
+         ORDER BY t.created_at, t.id",
     )
     .bind(&target.id)
     .bind(target.kind.as_str())
@@ -167,7 +180,7 @@ struct Reply {
     body: String,
 }
 
-fn check_body(body: &str) -> Res<()> {
+pub(crate) fn check_body(body: &str) -> Res<()> {
     if !(1..=2000).contains(&body.trim().chars().count()) || body.contains('\0') {
         return Err(Fail::field(
             "body",
@@ -323,6 +336,61 @@ async fn create(
         &input.body,
     )
     .await?;
+    let result = load_thread(&mut tx, &target, &thread).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok(Json(result))
+}
+
+/// Another text for one block or field, with a comment that says why. It waits
+/// in the same review as what an app suggests.
+async fn suggest(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Subject(target): Subject,
+    Wire(input): Wire<person::Suggestion>,
+) -> Res<Json<Thread>> {
+    user.require(Permission::Comment)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    let ip = ip.to_string();
+    let change = person::suggest(&mut tx, &user, &ip, &about, &input).await?;
+    let thread = new_id();
+    sqlx::query(
+        "INSERT INTO comment_threads (id, target_kind, target_id, node_id, change_id)
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&thread)
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .bind(&input.node_id)
+    .bind(&change)
+    .execute(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    let author = user.0.user_id.as_str();
+    insert_message(&mut tx, &thread, author, &input.body).await?;
+    // Whoever is named hears that, everybody who can decide of the suggestion.
+    let mentioned = notify::mentioned(&mut tx, &input.body).await?;
+    let notice = |kind| Notice {
+        kind,
+        site: &about.site,
+        title: &about.title,
+        about: About::Draft {
+            target: &about.target,
+            thread: Some(&thread),
+        },
+        actor: Some(author),
+        detail: "",
+        quote: &input.body,
+    };
+    let named = notice(Kind::Mention);
+    notify::send(&mut tx, &state, &named, To::People(&mentioned)).await?;
+    let others = To::Holding(Permission::Edit, &mentioned);
+    notify::send(&mut tx, &state, &notice(Kind::Suggested), others).await?;
+    let said = Some(input.body.as_str());
+    tell(&mut tx, "comment.created", &about, &thread, author, said).await?;
     let result = load_thread(&mut tx, &target, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -614,6 +682,7 @@ struct Notification {
     page_title: String,
     thread_id: Option<String>,
     review_id: Option<String>,
+    release_id: Option<String>,
     detail: String,
     actor_name: Option<String>,
     /// It is about comments of guests, and the name is one that a guest gave.
@@ -647,6 +716,7 @@ impl From<gesso_db::connections::Notice> for Notification {
             page_title: app.name,
             thread_id: None,
             review_id: None,
+            release_id: None,
             detail: app.host,
             actor_name: None,
             guest: false,
@@ -747,17 +817,18 @@ async fn listed(conn: &mut SqliteConnection, member: &str) -> Result<Vec<Notific
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH news AS ({news}), targets AS ({targets})
          SELECT * FROM (
-             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
+             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id, e.site_id) AS site_id,
               iif(p.kind = 'page', p.id, NULL) AS page_id,
               iif(p.kind = 'item', p.id, NULL) AS item_id,
-              p.collection_id, coalesce(p.title, r.title) AS page_title,
+              p.collection_id, coalesce(p.title, r.title, e.name) AS page_title,
               n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
-              0 AS guest, 0 AS count, n.created_at, n.read_at, n.number
+              0 AS guest, 0 AS count, n.created_at, n.read_at, n.number, n.release_id
              FROM news n LEFT JOIN targets p ON p.id = n.target_id
              LEFT JOIN review_requests r ON r.id = n.review_id
+             LEFT JOIN releases e ON e.id = n.release_id
              LEFT JOIN users u ON u.id = n.actor_id)
          UNION ALL
-         SELECT *, 0 FROM ({} LIMIT {})
+         SELECT *, 0, NULL FROM ({} LIMIT {})
          ORDER BY created_at DESC, number DESC",
         news::ENTRIES,
         news::MAX_ENTRIES,

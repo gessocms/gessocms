@@ -8,6 +8,7 @@
 import { useEffect, useReducer } from 'preact/hooks';
 import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
+import { hearDraft, hears, type Heard } from '../api/stream';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
 import { isRecord } from '../state/guards';
 import { edited, NEW } from '../state/standing';
@@ -224,6 +225,20 @@ export class OpenItem {
     } catch {
       this.offline = true;
     }
+    this.tell();
+  }
+
+  /** Somebody did something, and the server says so at once. */
+  heard(now: Heard): void {
+    if (me() && now.user !== me()) return void this.poll();
+    this.offline = false;
+    this.people = (now.people as Person[] | undefined) ?? [];
+    this.editor = (now.editedBy as Person | null) ?? null;
+    const { queue } = this;
+    if (queue.idle && now.revision === queue.base && isRecord(now.standing)) {
+      this.doc = { ...this.doc, standing: now.standing as unknown as Standing };
+    }
+    queue.notice(now.revision);
     this.tell();
   }
 
@@ -450,9 +465,17 @@ export function useItem(item: OpenItem | undefined): void {
     const poll = async () => {
       clearTimeout(timer);
       await item.poll();
-      if (!gone) timer = setTimeout(poll, document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+      if (!gone) timer = setTimeout(poll, document.hidden || hears(item.id) ? HIDDEN_POLL_MS : POLL_MS);
     };
     void poll();
+    const heard = (event: Event) => {
+      const now = (event as CustomEvent<Heard>).detail;
+      if (now.id === item.id && !item.fresh) item.heard(now);
+    };
+    const ask = () => void poll();
+    addEventListener('gesso:draft', heard);
+    addEventListener('gesso:quiet', ask);
+    const quiet = item.fresh ? () => {} : hearDraft({ kind: 'item', id: item.id, client: tab });
     const seen = () => void (document.hidden || poll());
     const online = () => {
       item.queue.wake();
@@ -471,6 +494,9 @@ export function useItem(item: OpenItem | undefined): void {
       gone = true;
       clearTimeout(timer);
       stop();
+      quiet();
+      removeEventListener('gesso:draft', heard);
+      removeEventListener('gesso:quiet', ask);
       item.leave();
       document.removeEventListener('visibilitychange', seen);
       removeEventListener('online', online);
@@ -486,5 +512,5 @@ export function useItem(item: OpenItem | undefined): void {
         () => {},
       );
     };
-  }, [item]);
+  }, [item, item?.fresh]);
 }

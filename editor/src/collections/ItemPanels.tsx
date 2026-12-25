@@ -11,6 +11,7 @@ import { asLive } from '../state/standing';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
+import { TabList } from '../ui/kit';
 import { follow, go } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
@@ -118,18 +119,31 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
 export const gistOfItem = ({ collection, doc }: OpenItem): string =>
   doc.live ? gistOfDetails(describeItem(collection.fields, doc.live, contentOf(doc))) : '';
 
-/** What the draft would change for visitors, for the panel that publishes it. */
+/** What the draft would change for visitors, and what is new since somebody approved it. */
 export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
-  const { collection, doc } = item;
-  const names = useNames(item, doc.live);
-  if (!doc.live) return <p>{t('versions.history.notLive')}</p>;
-  const details = describeItem(collection.fields, doc.live, contentOf(doc), names);
-  if (!details.length) return <p>{t('versions.history.same')}</p>;
+  const { doc } = item;
+  const [since, compare] = useState<'live' | 'approved'>('live');
+  // Without an answer there is nothing more to choose.
+  const { value: approved } = useLoaded<(Content & { by: string | null }) | null>(
+    (signal) => request(`/items/${encodeURIComponent(item.id)}/approved`, { signal }), [item.id, doc.revision]);
+  if (!doc.live && !approved) return <p>{t('versions.history.notLive')}</p>;
+  const then = !!approved && (since === 'approved' || !doc.live);
+  const list = <Since key={String(then)} item={item} from={then ? approved : doc.live!} then={then}>{children}</Since>;
+  return doc.live && approved ? (
+    <TabList label={t('pages.Changes.compare_the_draft_with')} open={since} onOpen={compare}
+      tabs={[{ id: 'live', label: t('pages.Changes.what_is_online') }, { id: 'approved', label: t('pages.Changes.what_approved', { by: approved.by || t('pages.Changes.somebody') }) }]}>{list}</TabList>
+  ) : list;
+}
+
+function Since({ item, from, then, children }: { item: OpenItem; from: Content; then: boolean; children?: ComponentChildren }) {
+  const names = useNames(item, from);
+  const details = describeItem(item.collection.fields, from, contentOf(item.doc), names);
+  if (!details.length) return <p>{then ? t('pages.Changes.nothing_was_changed_since_it') : t('versions.history.same')}</p>;
   return (
     <>
-      <h3>{t('versions.history.since', { count: details.length })}</h3>
-      <Differences details={details} before={t('versions.history.now')} after={t('versions.history.draft')} />
-      {children && <div class="panel-actions">{children}</div>}
+      <h3>{then ? t('versions.history.sinceApproval', { count: details.length }) : t('versions.history.since', { count: details.length })}</h3>
+      <Differences details={details} before={then ? t('pages.Changes.approved') : t('versions.history.now')} after={t('versions.history.draft')} />
+      {children && !then && <div class="panel-actions">{children}</div>}
     </>
   );
 }
