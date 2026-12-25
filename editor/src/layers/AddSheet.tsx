@@ -8,7 +8,9 @@ import { written } from './written';
 import { t } from '../words';
 
 /** The logo and the menu belong to the header and the footer. */
-const OFFERED = CHOICES.filter(({ kind }) => written(kind) && !['logo', 'menu', 'modes'].includes(kind));
+const OFFERED = CHOICES.filter(({ kind }) => written(kind) && !['logo', 'menu', 'modes', 'table'].includes(kind));
+/** Boxes with words in them. Whoever may change the design finds them by their name, and the list stays short. */
+const NAMED = CHOICES.filter(({ kind }) => ['table', 'list', 'quote', 'tabs'].includes(kind));
 
 /** Whether every typed word starts a word of a text. */
 function finds(typed: string): (text: string) => boolean {
@@ -28,13 +30,14 @@ export function AddSheet({ where, search, add, addSection, close }: {
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    // Closed, and not only removed, it gives the focus back.
-    return () => el.close();
+    // Closed, and not only removed, it gives the focus back. Nobody closed it then: what comes instead stays.
+    const quiet = (e: Event) => e.stopImmediatePropagation();
+    return () => (el.addEventListener('close', quiet, true), el.close());
   }, []);
   // Without the permission to change the design, only what every page can take.
   const [typed, type] = useState('');
   const fits = finds(typed);
-  const offered = OFFERED.filter((choice) => (can('design') || blockOf(choice.kind)?.plain) && fits(`${choice.name} ${choice.about} ${choice.search ?? ''}`));
+  const offered = [...(typed.trim() && can('design') ? NAMED : []), ...OFFERED].filter((choice) => (can('design') || blockOf(choice.kind)?.plain) && fits(`${choice.name} ${choice.about} ${choice.search ?? ''}`));
   const section = fits(`${t('sections.AddSection.add_a_section')} ${t('layers.AddSheet.prices_questions_opening_hours_and')}`);
   return (
     <dialog ref={dialog} class="insert-sheet" aria-label={t('layers.QuickEdit.add_content')} onClose={close}

@@ -9,9 +9,9 @@
  * A text with a number has a form for one and for the rest: { "one": "…", "other": "…" }. What stands in
  * braces is filled in, so it stays as it is. src/words/<language>/GLOSSARY.md says which word is used for what.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fewerHoles, sameHoles, styleNames } from '../plugins/words.ts';
+import { entryWords, fewerHoles, sameHoles, styleNames } from '../plugins/words.ts';
 import { LANGUAGES } from '../src/words/languages.ts';
 import { serverTexts } from './server.mjs';
 import { ROOT, SRC } from './texts.mjs';
@@ -29,15 +29,11 @@ export function names() {
     take(block);
     block.choices?.forEach(take);
   }
-  const words = (node) => {
-    if (node.props?.repeats) found.add(node.props.repeats);
-    node.children?.forEach(words);
-  };
   for (const section of Object.values(load(join(CORE, 'sections.json')))) {
     take(section);
     found.add(section.group);
-    words(section.tree);
   }
+  for (const word of entryWords({ readFileSync, readdirSync }, join(ROOT, '..'))) found.add(word);
   for (const icon of Object.values(load(join(CORE, 'icons.json')))) take(icon);
   const design = load(join(CORE, 'design.json'));
   for (const list of Object.values(design)) if (Array.isArray(list)) for (const one of list) if (one.name) found.add(one.name);

@@ -18,7 +18,7 @@ use crate::publish::check_page_path;
 use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, find, Node, Op};
 use gesso_core::content::{Field, FieldType, Target};
-use gesso_core::repeat;
+use gesso_core::{guard, repeat};
 use gesso_db::change_sets::{self, field_of, Desk};
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, bindings, revisions, DbError};
@@ -1339,6 +1339,13 @@ impl Work {
     /// Whether it says anything that was not there before.
     pub(crate) fn changes(&self) -> bool {
         !self.beside.is_empty() || self.trash.is_some() || self.node != self.desk.doc.node()
+    }
+
+    /// Where a table is that these edits would pull apart.
+    pub(crate) fn uneven(&self) -> Option<String> {
+        let before = self.desk.doc.node();
+        let table = guard::uneven(&before, &self.node)?;
+        Some(format!("{}#{}", self.address, self.refs.short(&table.id)))
     }
 
     pub(crate) fn has_edits(&self) -> bool {

@@ -17,7 +17,7 @@ import { loadZone } from '../publish/siteZone';
 import { besideIt, shortState, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
 import { putBack, tell, useOlder, type Went } from '../publish/went';
-import { repeating, repeats } from '../layers/repeating';
+import { repeating, wordOf } from '../layers/repeating';
 import { emptyText } from '../layers/empty';
 import { findLinking, findNode } from '../state/find';
 import { asLive, NEW } from '../state/standing';
@@ -347,7 +347,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         </div>}
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
           {!build && writing && <>
-            {box && <button type="button" class="switch-more" onClick={() => h.act?.({ what: 'again', id: box.children.at(-1)!.id })}>{t('canvas.hands.add_another', { word: repeats(box) })}</button>}
+            {box && <button type="button" class="switch-more" onClick={() => h.act?.({ what: 'again', id: box.children.at(-1)!.id })}>{t('canvas.hands.add_another', { word: wordOf(box) })}</button>}
             <button type="button" class="switch-done" onClick={() => dispatchEvent(new Event('gesso:done'))}>{t('pages.entry.done')}</button>
           </>}
           {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (

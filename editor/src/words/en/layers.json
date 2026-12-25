@@ -61,6 +61,7 @@
   "act.only_somebody_who_may_change_2": "Only somebody who may change the design can remove this.",
   "act.removed": "{kind} removed",
   "act.stop": "Stop",
+  "act.the_cell_is_empty": "The cell is empty",
   "act.this_browser_does_not_let": "This browser does not let Gesso copy it.",
   "act.this_could_not_be_pasted": "This could not be pasted here.",
   "act.try_again": "Try again",
@@ -167,6 +168,10 @@
   "counts.quote": {
     "one": "{count} quote",
     "other": "{count} quotes"
+  },
+  "counts.row": {
+    "one": "{count} row",
+    "other": "{count} rows"
   },
   "counts.service": {
     "one": "{count} service",

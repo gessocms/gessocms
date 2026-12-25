@@ -27,6 +27,10 @@ export function moveOp(root: Node, id: NodeId, targetId: NodeId, where: DropWher
     index = where === 'before' ? i : i + 1;
   }
 
+  // A cell stays in its row, and a table takes nothing from elsewhere: its rows have equally many cells.
+  const inRow = (box: NodeId | undefined) => !!box && locate(root, box)?.parent?.kind === 'table';
+  if (inRow(info.parent?.id) || (info.parent?.id !== parent && (inRow(parent) || locate(root, parent)?.node.kind === 'table'))) return null;
+
   if (info.parent && info.parent.id === parent) {
     const from = info.parent.children.findIndex((c) => c.id === id);
     if (from < index) index -= 1;

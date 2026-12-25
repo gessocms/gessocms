@@ -148,11 +148,11 @@ function Choose({ node, prop, label, options }: { node: OwnNode; prop: 'marks' |
   );
 }
 
-/** Every row gets or loses its last cell, as one step to undo. */
+/** Every row gets or loses its last cell, as one step to undo. A row that was shorter has as many as the others then. */
 function Columns({ node }: { node: Extract<OwnNode, { kind: 'table' }> }) {
   const rows = node.children.filter((row) => row.kind === 'container');
   const most = Math.max(0, ...rows.map((row) => row.children.length));
-  const add = () => rows.map((row): Op => ({ op: 'insert', parent: row.id, index: row.children.length, node: { id: newNodeId(), kind: 'text', props: { text: '' }, children: [] } }));
+  const add = () => rows.flatMap((row) => Array.from({ length: most + 1 - row.children.length }, (_, i): Op => ({ op: 'insert', parent: row.id, index: row.children.length + i, node: { id: newNodeId(), kind: 'text', props: { text: '' }, children: [] } })));
   const remove = () => rows.filter((row) => row.children.length === most).map((row): Op => ({ op: 'remove', id: row.children[most - 1].id }));
   return (
     <div class="d-row">

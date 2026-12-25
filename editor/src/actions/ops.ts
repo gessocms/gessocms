@@ -3,7 +3,7 @@ import { blockOf } from '../blocks/registry';
 import { cssOk } from '../canvas/css';
 import { newNodeId } from '../layers/basics';
 import { mayHave } from '../panels/design/moments';
-import { placeOf, type Place } from '../layers/acts';
+import { emptyOps, isCell, isRow, placeOf, type Place } from '../layers/acts';
 import type { Node, NodeId, Op, Patch, StyleKey } from '../state/types';
 
 /** These blocks as they stand on the page, from top to bottom. One inside another goes with it, and the page itself is none. */
@@ -21,7 +21,7 @@ export function removeOps(places: Place[]): { patch: Patch; next: NodeId | null 
   const { parent, index } = places.at(-1)!;
   const stays = ({ id }: Node) => !gone.has(id);
   const next = parent.children.slice(index).find(stays) ?? parent.children.slice(0, index).reverse().find(stays) ?? parent;
-  return { patch: places.map(({ node }): Op => ({ op: 'remove', id: node.id })), next: next.kind === 'page' ? null : next.id };
+  return { patch: places.flatMap((at): Patch => (isCell(at) ? emptyOps(at) : [{ op: 'remove', id: at.node.id }])), next: next.kind === 'page' ? null : next.id };
 }
 
 /** Copies right after the last of them. An address on the page is there once. */
@@ -36,14 +36,14 @@ export function shiftOps(places: Place[], dir: 'up' | 'down'): Patch {
   const by = dir === 'up' ? -1 : 1;
   const [first] = places;
   const all = dir === 'up' ? places : [...places].reverse();
-  if (!first || all.some(({ parent, index }) => parent !== first.parent || !parent.children[index + by])) return [];
+  if (!first || isCell(first) || all.some(({ parent, index }) => parent !== first.parent || !parent.children[index + by])) return [];
   return all.map(({ node, parent, index }): Op => ({ op: 'move', id: node.id, parent: parent.id, index: index + by }));
 }
 
 /** What makes a row of a box, which the box around some of its blocks needs too. */
 const ROW = /^(?:tablet:|mobile:)?(display|flex-direction|flex-wrap|gap|row-gap|column-gap|align-items|justify-content)$/;
 
-export const mayWrap = (places: Place[]) => places.length > 0 && places.every(({ node, parent }) => parent === places[0]!.parent && node.kind !== 'section');
+export const mayWrap = (places: Place[]) => places.length > 0 && !(places.length > 1 && isCell(places[0]!)) && !isRow(places[0]!) && places.every(({ node, parent }) => parent === places[0]!.parent && node.kind !== 'section');
 
 /** A container in the place of the first, with all of them in it. */
 export function wrapOps(places: Place[], id = newNodeId()): Patch {
@@ -54,7 +54,8 @@ export function wrapOps(places: Place[], id = newNodeId()): Patch {
   return [{ op: 'insert', parent: parent.id, index, node: box }, ...places.map(({ node }, i): Op => ({ op: 'move', id: node.id, parent: id, index: i }))];
 }
 
-export const mayUnwrap = ({ node, parent }: Place) => node.kind === 'container' && node.children.length > 0 && parent.kind !== 'page';
+export const mayUnwrap = (at: Place) => !isRow(at) && (!isCell(at) || at.node.children.length === 1) && holds(at);
+const holds = ({ node, parent }: Place) => node.kind === 'container' && node.children.length > 0 && parent.kind !== 'page';
 
 /** What is in a container takes its place. */
 export const unwrapOps = ({ node, parent, index }: Place): Patch => [

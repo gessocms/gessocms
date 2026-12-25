@@ -25,7 +25,7 @@ import { announce, Notices, withdraw } from '../ui/notice';
 import { AddSheet } from './AddSheet';
 import type { Tools } from '../actions/list';
 import { clipOf, clipped } from './clip';
-import { calledIn, againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp, type Place } from './acts';
+import { calledIn, againOp, emptyOps, firstWords, isCell, isRow, mayRemove, mayRepeat, outside, placeOf, shiftOp, wholeOf, type Place } from './acts';
 import { insertOp, makeBlock, newNodeId } from './blocks';
 import { extraText } from './label';
 import { alike } from './repeat';
@@ -229,8 +229,9 @@ async function upload(files: File[], at: string | null): Promise<void> {
 function addTo(at: string | null, { above, instead, search }: { above?: boolean; instead?: boolean; search?: boolean } = {}): void {
   const root = tree();
   if (!root) return;
-  const near = at ? placeOf(root, at) : undefined;
-  const empty = instead && near && mayRemove(near, can('design')) ? near : undefined;
+  const chosen = at ? placeOf(root, at) : undefined;
+  const empty = instead && chosen && mayRemove(chosen, can('design')) ? chosen : undefined;
+  const near = chosen && (empty ?? outside(root, chosen));
   const beside = above || empty;
   const into = !beside && !!near && (isInside(near) || (near.parent === root && /^(section|container)$/.test(near.node.kind)));
   const first = into ? firstWords(near.node) : undefined;
@@ -286,6 +287,14 @@ function remove(id: string, say: string): void {
   const root = tree();
   const at = root && placeOf(root, id);
   if (!at) return;
+  if (isCell(at)) {
+    const ops = emptyOps(at);
+    if (!ops.length) return;
+    store.apply(ops);
+    const [, made] = ops;
+    store.select(made?.op === 'insert' ? made.node.id : id);
+    return tellDone(say, id);
+  }
   const { parent, index } = at;
   const next = parent.children[index + 1] ?? parent.children[index - 1] ?? parent;
   store.apply([{ op: 'remove', id }]);
@@ -323,7 +332,11 @@ function paste(html: string, at: string | null): void {
   let root = tree()!;
   let after = at;
   for (const node of nodes) {
-    const near = after ? placeOf(root, after) : undefined;
+    let near = after ? placeOf(root, after) : undefined;
+    // Beside a cell or a row comes one more row, and anything else after the table.
+    if (near) near = wholeOf(root, near);
+    if (near && isRow(near) && !near.parent.children.some((other) => alike(other, node))) near = outside(root, near);
+    after = near?.node.id ?? null;
     let op: Insert | null = null;
     if (near && (ops.length || near.parent.children.some((other) => alike(other, node)))) {
       op = { op: 'insert', parent: near.parent.id, index: near.index + 1, node };
@@ -471,6 +484,9 @@ function build(asked: Craft): void {
   }, lost);
 }
 
+/** A table and its rows take no block from elsewhere: one row would have a cell more than the others. */
+const takesNone = (root: Node, box: Node): boolean => box.kind === 'table' || placeOf(root, box.id)?.parent.kind === 'table';
+
 const CRAFT = ['menu', 'key', 'also', 'style', 'zoom', 'copied', 'bench'];
 
 export function act(asked: Act, by: Port): void {
@@ -487,21 +503,23 @@ export function act(asked: Act, by: Port): void {
   if (asked.what === 'post') return void leave('?item=' + encodeURIComponent(asked.item));
   const at = 'id' in asked && placeOf(root, asked.id);
   if (!at) return;
-  const { node } = at;
+  // A cell stays in its row, so the row is what moves and comes again.
+  const whole = /^(again|copy|up|down)$/.test(asked.what) ? wholeOf(root, at) : at;
+  const { node } = whole;
   // With several chosen, it is about all of them.
   if (h.store.getState().also?.length && /^(cut|remove|up|down)$/.test(asked.what)) {
     return void loadActions().then((m) => m.run(h, tools, asked.what === 'cut' ? 'remove' : asked.what), lost);
   }
   switch (asked.what) {
     case 'again':
-      if (mayRepeat(at)) put(againOp(at));
+      if (mayRepeat(whole)) put(againOp(whole));
       return;
     case 'copy': {
-      if (!mayRepeat(at)) return;
+      if (!mayRepeat(whole)) return;
       const copy = twin(node);
-      h.store.apply([{ op: 'insert', parent: at.parent.id, index: at.index + 1, node: copy }]);
+      h.store.apply([{ op: 'insert', parent: whole.parent.id, index: whole.index + 1, node: copy }]);
       h.store.select(copy.id);
-      return tellDone(t('layers.act.copied', { kind: calledIn(at) }), node.id);
+      return tellDone(t('layers.act.copied', { kind: calledIn(whole) }), node.id);
     }
     case 'up':
     case 'down': {
@@ -512,13 +530,14 @@ export function act(asked: Act, by: Port): void {
     case 'move': {
       const same = asked.parent === at.parent.id;
       const box = same ? at.parent : h.findNode(root, asked.parent);
-      if (!box || (!same && !can('design')) || h.findNode(node, box.id)) return;
+      if (!box || isCell(at) || (!same && (!can('design') || takesNone(root, box))) || h.findNode(node, box.id)) return;
       h.store.apply([{ op: 'move', id: node.id, parent: box.id, index: Math.min(asked.index, box.children.length - Number(same)) }]);
       return;
     }
     case 'cut':
     case 'remove':
       if (!mayRemove(at, can('design'))) return announce(t('layers.act.only_somebody_who_may_change_2'));
+      if (isCell(at)) return remove(node.id, t('layers.act.the_cell_is_empty'));
       return remove(node.id, asked.what === 'cut' ? t('layers.act.cut', { kind: calledIn(at) }) : t('layers.act.removed', { kind: calledIn(at) }));
     case 'picture':
       return void choosePicture(node.id, true);

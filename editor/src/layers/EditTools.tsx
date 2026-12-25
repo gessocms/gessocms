@@ -90,6 +90,7 @@ export function EditTools() {
         if (!id || !root) return;
         const op = removeOp(root, id);
         if (op) h.store.apply([op]);
+        else h.act?.({ what: 'remove', id });
       }}>
         {t('layers.EditTools.remove')}
       </button>

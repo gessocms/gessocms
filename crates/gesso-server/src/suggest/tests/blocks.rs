@@ -341,17 +341,44 @@ async fn a_table_a_list_and_tabs_are_edited_cell_by_cell() {
     let haircut = find(&read, "\"Haircut\"");
     let grid = find(&read, "table \"Our prices\"");
     let row_of = find(read.split("\"Price\"").nth(1).unwrap(), "] container");
+    // One cell alone would push the prices under the wrong words.
+    let (at_haircut, at_price) = (format!("/pricing#{haircut}"), format!("/pricing#{price}"));
+    for (edits, why) in [
+        (
+            json!([{ "at": at_haircut, "do": "insert", "place": "after", "blocks": [text("20 minutes")] }]),
+            "same number of cells any more",
+        ),
+        (
+            json!([{ "at": at_price, "do": "remove" }]),
+            "same number of cells any more",
+        ),
+        (
+            json!([{ "at": format!("/pricing#{line}"), "do": "move", "place": "after", "from": haircut }]),
+            "same number of cells any more",
+        ),
+        (
+            json!([{ "at": "/pricing", "do": "insert", "blocks": [
+                { "kind": "table", "blocks": [row(["What", "Price"]), { "kind": "container", "blocks": [text("One")] }] }
+            ] }]),
+            "An empty cell is",
+        ),
+    ] {
+        let refused = bench.edit_in(Some(&made), edits, Map::new()).await;
+        let refused = refused.unwrap_err().text();
+        assert!(refused.contains(why), "{refused}");
+    }
     let edits = json!([
+        { "at": format!("/pricing#{haircut}"), "do": "set", "value": "" },
+        { "at": format!("/pricing#{haircut}"), "do": "set", "value": "Cut" },
         { "at": format!("/pricing#{price}"), "do": "set", "value": "$32" },
         { "at": format!("/pricing#{line}"), "do": "repeat", "texts": ["Coffee"] },
-        { "at": format!("/pricing#{haircut}"), "do": "insert", "place": "after", "blocks": [text("20 minutes")] },
         { "at": format!("/pricing#{row_of}"), "do": "insert", "place": "after", "blocks": [row(["Shave", "$12"])] },
         { "at": format!("/pricing#{grid}"), "do": "insert", "place": "inside",
           "blocks": [{ "kind": "container", "blocks": [text("Color"), { "kind": "container", "blocks": [text("$40")] }] }] },
     ]);
     bench.edit_in(Some(&made), edits, Map::new()).await.unwrap();
     let read = bench.read("/pricing").await;
-    for line in ["\"$32\"", "\"Coffee\"", "\"20 minutes\""] {
+    for line in ["\"$32\"", "\"Coffee\"", "\"Shave\"", "\"Cut\""] {
         assert!(read.contains(line), "{line}\n{read}");
     }
     let page = bench.doc(&bench.target("/pricing").await).await.node();

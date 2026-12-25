@@ -116,6 +116,10 @@ pub(crate) mod edit {
         "Give the ref of the block in \"at\", or a longer piece of the text.";
     pub(crate) const FIND_READ: &str =
         "Read the block again, and send the text exactly as it is there.";
+    pub(crate) const EVEN: &str = "Insert or remove whole rows, give every row one cell more or less in the same call, or set the text of a cell to \"\".";
+    pub(crate) fn uneven(address: &str) -> String {
+        format!("The rows of the table at {address} would not have the same number of cells any more, so what is in them would stand under the wrong headings.")
+    }
     pub(crate) const SAME: &str =
         "Everything is like that already, so there is nothing to suggest.";
     pub(crate) const TRASHED: &str = "An edit before this one moves it to the trash.";
@@ -305,6 +309,7 @@ pub(crate) mod block {
     pub(crate) const TOO_MANY: &str = "That is more than one change can hold.";
     pub(crate) const POINTS: &str = "The lines of a list are its blocks: {\"kind\":\"list\",\"marks\":\"ticks\",\"blocks\":[{\"kind\":\"text\",\"text\":\"One\"}]}. Points within a text are Markdown there.";
     pub(crate) const ROWS: &str = "The rows of a table are its blocks, and each is a container with one text for each column: {\"kind\":\"table\",\"blocks\":[{\"kind\":\"container\",\"blocks\":[{\"kind\":\"text\",\"text\":\"One\"}]}]}.";
+    pub(crate) const UNEVEN: &str = "The rows of a table have the same number of cells. An empty cell is {\"kind\":\"text\",\"text\":\"\"}.";
     pub(crate) const ENTRIES: &str = "It shows the entries of a collection by itself: give it a \"binding\", and \"blocks\" that repeat for each entry.";
 
     pub(crate) fn which(at: usize) -> String {

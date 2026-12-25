@@ -102,6 +102,7 @@
   "hands.copy_this": "Copy this {word}",
   "hands.duplicate": "Duplicate",
   "hands.edit_the_shared_part": "Edit the shared part",
+  "hands.empty_this_cell": "Empty this cell",
   "hands.it_is_at_the_end": "It cannot go further",
   "hands.more_to_do_with_these": "More to do with these blocks",
   "hands.more_to_do_with_this": "More to do with this block",

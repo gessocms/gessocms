@@ -29,7 +29,10 @@ type Insert = Extract<Op, { op: 'insert' }>;
  * section gets one around the block, unless it is `bare`: a new section changes the design.
  */
 export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false, bare = false): Insert | null {
-  const op = placeOp(root, selection, node, after, bare);
+  const near = placeOp(root, selection, node, after, bare);
+  // Between the cells of a table nothing new fits, so it comes after the table.
+  const table = near && pathTo(root, near.parent).slice(-2).find(({ kind }) => kind === 'table');
+  const op = table ? placeOp(root, table.id, node, true, bare) : near;
   const parent = op && findIn(root, op.parent);
   return parent ? { ...op, node: spaced(parent, op.index, op.node) } : op;
 }
@@ -116,8 +119,9 @@ function columnOf(section: Node): Node {
   return box;
 }
 
+/** A cell of a table does not go alone: its row would be shorter than the others. */
 export function removeOp(root: Node, id: NodeId): Op | null {
-  if (id === root.id) return null;
+  if (id === root.id || pathTo(root, id).at(-3)?.kind === 'table') return null;
   if (!findIn(root, id)) return null;
   return { op: 'remove', id };
 }

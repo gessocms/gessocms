@@ -7,8 +7,8 @@ import { messageOf } from '../api/message';
 import { blockName, blockOf } from '../blocks/registry';
 import { building, switchMode } from '../pages/mode';
 import { atDevice } from '../panels/design/breakpoints';
-import { calledIn, firstWords, mayRemove, mayRepeat, placeOf, type Place } from '../layers/acts';
-import { repeats } from '../layers/called';
+import { calledIn, firstWords, isCell, isRow, mayRemove, mayRepeat, placeOf, type Place } from '../layers/acts';
+import { wordOf } from '../layers/called';
 import { DEVICES } from '../state/device';
 import { can } from '../state/role';
 import { shownNode } from '../state/store';
@@ -144,9 +144,9 @@ export const ACTIONS: Action[] = [
   { id: 'cut', group: 'block', name: t('actions.list.cut'), keys: ['mod+x'], menu: true, when: (now) => writes() && many(now) > 0 && (now.build || mayRemove(now.one!, can('design'))), run: ({ tools }) => tools.copy(true) },
   { id: 'paste', group: 'block', name: t('actions.list.paste_the_copied_block'), keys: ['mod+v'], menu: true, when: ({ tools }) => writes() && !!tools.copied(),
     run: ({ host, tools, one }) => host.act?.({ what: 'paste', id: one?.node.id ?? null, html: tools.copied()! }) },
-  { id: 'again', group: 'block', name: ({ one }) => t('actions.list.add_another', { word: (one && repeats(one.parent)) || blockName(one?.node.kind ?? '').toLowerCase() }), menu: true,
+  { id: 'again', group: 'block', name: ({ one }) => t('actions.list.add_another', { word: (one && wordOf(one.parent)) || blockName(one?.node.kind ?? '').toLowerCase() }), menu: true,
     when: (now) => writes() && single(now) && mayRepeat(now.one!), run: ({ host, one }) => host.act?.({ what: 'again', id: one!.node.id }) },
-  { id: 'duplicate', group: 'block', name: t('actions.list.duplicate'), words: t('actions.list.copy_again'), keys: ['mod+d'], menu: true, build: true, when: (now) => many(now) > 0,
+  { id: 'duplicate', group: 'block', name: t('actions.list.duplicate'), words: t('actions.list.copy_again'), keys: ['mod+d'], menu: true, build: true, when: (now) => many(now) > 0 && !now.places.some(isCell),
     run: (now) => {
       const { patch, made } = copyOps(now.places, now.tools.twin);
       apply(now, patch, made[0], made.slice(1));
@@ -183,7 +183,7 @@ export const ACTIONS: Action[] = [
       now.tools.say(t('actions.list.what_was_in_the_container'));
     } },
   { id: 'part', group: 'arrange', name: t('actions.list.make_a_shared_part'), words: t('actions.list.component_reuse_save'), menu: true,
-    build: true, when: (now) => single(now) && ['section', 'container'].includes(now.one!.node.kind) && !!now.host.store.getState().page?.siteId, run: ({ host, tools, one }) => makePart(host, tools, one!.node) },
+    build: true, when: (now) => single(now) && ['section', 'container'].includes(now.one!.node.kind) && !isRow(now.one!) && !!now.host.store.getState().page?.siteId, run: ({ host, tools, one }) => makePart(host, tools, one!.node) },
 
   // --- what it is and how it looks
   ...TURNS.map(([to, name]): Action => ({

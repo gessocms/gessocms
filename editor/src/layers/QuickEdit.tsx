@@ -6,7 +6,7 @@ import type { Parts } from '../parts/parts';
 import { blockName, type BlockKind } from '../blocks/registry';
 import { Sign } from './Sign';
 import { AddSection } from '../sections/AddSection';
-import { mayRemove, placeOf, repeats } from './acts';
+import { emptyOps, isCell, mayRemove, placeOf, repeats, wordOf } from './acts';
 import { extraText, nodeLabel } from './label';
 import { can } from '../state/role';
 import { written } from './written';
@@ -21,7 +21,7 @@ interface Entry {
 }
 
 export function entries(node: Node): Entry[] {
-  const word = repeats(node);
+  const word = wordOf(node);
   const inside = node.children.flatMap((child) => {
     const lines = entries(child);
     if (!word || !lines.length || child.kind === 'collection-list' || child.kind === 'part') return lines;
@@ -51,13 +51,10 @@ export interface Part {
   list: Entry[];
 }
 
-function find(node: Node, is: (node: Node) => boolean): Node | undefined {
-  if (is(node)) return node;
-  for (const child of node.children) {
-    const found = find(child, is);
-    if (found) return found;
-  }
-}
+/** The boxes that say what their entries are called, without those in an entry of another. */
+const groups = (node: Node): Node[] => (repeats(node) ? [node] : node.children.flatMap(groups));
+/** The first row of a table says what stands in its columns. */
+const entriesIn = (box: Node) => box.children.length - Number(box.kind === 'table' && !!box.props.head && box.children.length > 1);
 
 /** How many entries, in the words of the sections that come with Gesso. Somebody may have chosen another word. */
 const COUNTS: Record<string, (count: number) => string> = {
@@ -77,6 +74,7 @@ const COUNTS: Record<string, (count: number) => string> = {
   year: (count) => t('layers.counts.year', { count }),
   detail: (count) => t('layers.counts.detail', { count }),
   feature: (count) => t('layers.counts.feature', { count }),
+  row: (count) => t('layers.counts.row', { count }),
   line: (count) => t('layers.counts.line', { count }),
   link: (count) => t('layers.counts.link', { count }),
   logo: (count) => t('layers.counts.logo', { count }),
@@ -103,11 +101,13 @@ export function partsOfPage(root: Node, parts?: Parts): Part[] {
     const nodes = lines(list);
     const heading = nodes.find((each) => each.kind === 'heading' && extraText(each));
     const other = nodes.find((each) => each !== heading && extraText(each));
-    const box = find(node, (each) => !!repeats(each));
+    const boxes = groups(node);
+    const box = boxes[0];
+    const count = boxes.reduce((sum, each) => sum + (repeats(each) === repeats(box!) ? entriesIn(each) : 0), 0);
     const set = box && !['container', 'columns'].includes(box.kind) ? box : undefined;
     const named = set ?? (other ? undefined : nodes[0]);
     const title = heading ? told(heading, '') : named ? blockName(named.kind) : other ? told(other, '') : blockName(node.kind);
-    const about = box ? counted(repeats(box), box.children.length) : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
+    const about = box ? counted(repeats(box), count) : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
     return { node, title, about: about === title ? blockName(node.kind) : about, list };
   });
 }
@@ -164,6 +164,10 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const order = (node: Node, word = '') => {
     const at = placeOf(root, node.id);
     if (!at || !writer) return null;
+    // A cell stays in its row. What moves and goes is the row, below it.
+    if (isCell(at)) return mayRemove(at, can('design')) && emptyOps(at).length > 0 && (
+      <div class="quick-order"><button type="button" class="is-away" onClick={() => h.act?.({ what: 'remove', id: node.id })}>{t('canvas.hands.empty_this_cell')}</button></div>
+    );
     const last = at.parent.children.length - 1;
     return (
       <div class="quick-order">

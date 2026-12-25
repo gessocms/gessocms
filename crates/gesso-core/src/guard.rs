@@ -36,6 +36,8 @@ pub enum What {
     Look,
     Added,
     Removed,
+    /// A row of a table got more or fewer cells than the others have.
+    Cells,
     /// A page that comes with blocks of its own.
     Page,
 }
@@ -94,6 +96,7 @@ impl NeedsDesign {
             What::Look => format!("change how this looks: {name}"),
             What::Added => format!("add this here: {name}"),
             What::Removed => format!("take this away: {name}"),
+            What::Cells => format!("make the rows of a table uneven: {name}"),
             What::Page => format!("add a page with a layout of its own: {name}"),
         };
         format!("Only people who may change the design can {what}.")
@@ -339,6 +342,27 @@ fn mentions(node: &Node, ids: &HashSet<String>) -> bool {
     ids.contains(&node.id) || node.children.iter().any(|child| mentions(child, ids))
 }
 
+/// The table in `after` whose rows had equally many cells and have not any
+/// more: what was under one heading would stand under another one.
+#[must_use]
+pub fn uneven<'a>(before: &Node, after: &'a Node) -> Option<&'a Node> {
+    let here = after.kind == "table"
+        && !is_even(after)
+        && changes::find(before, &after.id).is_some_and(is_even);
+    match here {
+        true => Some(after),
+        false => after.children.iter().find_map(|node| uneven(before, node)),
+    }
+}
+
+/// Whether every row of a table has the same number of cells.
+#[must_use]
+pub fn is_even(table: &Node) -> bool {
+    let mut cells = table.children.iter().map(|row| row.children.len());
+    let first = cells.next();
+    cells.all(|count| Some(count) == first)
+}
+
 struct Check<'a> {
     /// The page as it is stored.
     before: &'a Past,
@@ -547,6 +571,9 @@ pub fn needs_design_in_steps(
     steps: &[Op],
     known: &Past,
 ) -> Option<NeedsDesign> {
+    if let Some(table) = uneven(before, after) {
+        return Some(NeedsDesign::new(What::Cells, table));
+    }
     let whole = needs_design(before, after, known)?;
     if steps.len() < 2 || steps.len() * changes::count_nodes(before) > MAX_LOOKED_AT {
         return Some(whole);
@@ -849,6 +876,44 @@ mod tests {
                 assert_eq!(is_free, may, "{id}");
             }
         }
+    }
+
+    #[test]
+    fn the_rows_of_a_table_stay_equally_long() {
+        let row = |id: &str, texts: [&str; 2]| {
+            let cell = |n: usize| json!({"id": format!("{id}{n}"), "kind": "text", "props": {"text": texts[n]}});
+            json!({"id": id, "kind": "container", "children": [cell(0), cell(1)]})
+        };
+        let before = node(json!({"id": "p", "kind": "page", "children": [
+            {"id": "t", "kind": "table", "props": {"repeats": "line"}, "children": [
+                row("a", ["Wine", "Glass"]), row("b", ["Riesling", "6.50"]), row("c", ["Douro red", "7.00"]),
+            ]},
+        ]}));
+        let judge = |ops: Value| {
+            let (after, steps) = then(&before, ops);
+            let why = needs_design_in_steps(&before, &after, &steps, &Past::default());
+            why.map(|why| (why.what, why.name()))
+        };
+        let new = |parent: &str, id: &str| json!({"op": "insert", "parent": parent, "index": 2, "node": {"id": id, "kind": "text", "props": {"text": "9.00"}}});
+        for ops in [
+            json!([{"op": "remove", "id": "b0"}]),
+            json!([new("b", "n")]),
+            json!([{"op": "move", "id": "b0", "parent": "c", "index": 0}]),
+        ] {
+            assert_eq!(judge(ops), Some((What::Cells, "Table “Wine”".into())));
+        }
+        for ops in [
+            json!([{"op": "set", "id": "b0", "prop": "text", "value": ""}]),
+            json!([{"op": "remove", "id": "b"}]),
+            json!([new("a", "x"), new("b", "y"), new("c", "z")]),
+            json!([{"op": "remove", "id": "a1"}, {"op": "remove", "id": "b1"}, {"op": "remove", "id": "c1"}]),
+        ] {
+            assert_eq!(judge(ops), None);
+        }
+        // One that was uneven before can still be written in.
+        let (odd, _) = then(&before, json!([{"op": "remove", "id": "b0"}]));
+        let (after, _) = then(&odd, json!([{"op": "remove", "id": "c0"}]));
+        assert_eq!(uneven(&odd, &after), None);
     }
 
     #[test]

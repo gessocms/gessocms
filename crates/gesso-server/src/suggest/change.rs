@@ -250,6 +250,12 @@ pub(crate) async fn edit(
     planner.rev = ask.rev;
     planner.all(conn, ask.edits).await?;
     let mut plan = planner.plan;
+    if let Some(address) = plan.works.iter().find_map(Work::uneven) {
+        let what = say::edit::uneven(&address);
+        return Err(refuse(Code::ValueRefused, what)
+            .next(say::edit::EVEN)
+            .into());
+    }
     // Nobody could decide about a new suggestion that says what is there.
     if ask.change.is_none() && plan.alts.is_empty() && !plan.works.iter().any(Work::changes) {
         return Err(refuse(Code::ValueRefused, say::edit::SAME).into());

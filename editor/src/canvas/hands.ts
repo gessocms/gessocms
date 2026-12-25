@@ -4,7 +4,7 @@
  * canvas as `assets/hands.js`. It lies over the page and never changes how the page looks.
  */
 import { blockOf } from '../blocks/registry';
-import { calledIn, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats, shiftOp, type Place } from '../layers/acts';
+import { calledIn, emptyOps, entryOf, firstWords, isCell, mayRemove, mayRepeat, placeOf, repeats, shiftOp, wholeOf, wordOf, type Place } from '../layers/acts';
 import { clipOf, MARK } from '../layers/clip';
 import { extraText } from '../layers/label';
 import type { Node } from '../state/types';
@@ -110,6 +110,8 @@ export function gapAt(boxes: Rect[], x: number, y: number): { index: number; lin
 /** Whether a block may stand in a box. A list in a list is not published. */
 function fits(box: Node, around: Node[], node: Node): boolean {
   if (box.kind !== 'page' && !blockOf(box.kind)?.box) return false;
+  // A table and its rows take nothing from elsewhere.
+  if (box.kind === 'table' || around.at(-1)?.kind === 'table') return false;
   return node.kind !== 'collection-list' || ![...around, box].some((each) => each.kind === 'collection-list');
 }
 
@@ -233,6 +235,8 @@ export function hands(stage: Stage): Hands {
     asked = { tree, id, design, wide, item: from?.item, folded, several: also.length };
     const up = shiftOp(tree!, id, 'up');
     const down = shiftOp(tree!, id, 'down');
+    const cell = isCell(at);
+    const row = cell ? wholeOf(tree!, at) : undefined;
     const again = mayRepeat(at);
     const away = mayRemove(at, design);
     const build = design && !direct;
@@ -246,14 +250,14 @@ export function hands(stage: Stage): Hands {
       const r = other && rectOf(other.id);
       return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
     });
-    const entry = repeats(at.parent);
+    const entry = wordOf(at.parent);
     const word = entry || blockLabel(at.node);
     // In Edit nobody knows of boxes: a price has tools of its own, and every text in it leads to them.
     const whole = direct && !!entry;
-    const around = direct ? entryOf(tree!, at.parent.id) : undefined;
+    const around = row ?? (direct ? entryOf(tree!, at.parent.id) : undefined);
     // Words that stand in the block itself. Those of an entry are changed there.
     const writes = ai && !from && !at.node.binding && (kind === 'heading' || kind === 'text') && !!at.node.props.text;
-    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, writes, kind === 'image' && !!at.node.props.src, from, build, wide < 640 * zoom(), also.length]);
+    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, writes, cell && emptyOps(at).length, kind === 'image' && !!at.node.props.src, from, build, wide < 640 * zoom(), also.length]);
     if (key === drawn) return;
     drawn = key;
     const focused = bar.contains(root.activeElement) && root.activeElement!.className;
@@ -284,11 +288,11 @@ export function hands(stage: Stage): Hands {
     }
     const room = build && wide >= 640 * zoom();
     bar.replaceChildren(
-      ...(around ? [button('whole', t('canvas.hands.whole', { word: repeats(around.parent) }), 'whole', () => (stage.pick(around.node.id), keys.focus()), t('canvas.hands.whole', { word: repeats(around.parent) }))] : []),
+      ...(around ? [button('whole', t('canvas.hands.whole', { word: wordOf(around.parent) }), 'whole', () => (stage.pick(around.node.id), keys.focus()), t('canvas.hands.whole', { word: wordOf(around.parent) }))] : []),
       ...(whole ? [name] : []),
       ...(from ? [button('open', t('canvas.hands.this_comes_from_each', { one: from.one.toLowerCase() }), 'open', () => send({ what: 'post', item: from.item }), t('canvas.hands.open_this', { one: from.one.toLowerCase() }))] : []),
       ...(kind === 'part' ? [button('open', t('canvas.hands.edit_the_shared_part'), 'open', () => send({ what: 'part', id }), t('canvas.hands.edit_the_shared_part'))] : []),
-      ...(up || down || design ? [grip] : []),
+      ...(!cell && (up || down || design) ? [grip] : []),
       ...(kind === 'image'
         ? [button('picture', t('canvas.hands.change_picture'), 'picture', () => send({ what: 'picture', id }), at.node.props.src ? t('canvas.hands.change') : t('canvas.hands.choose'))]
         : []),
@@ -297,14 +301,15 @@ export function hands(stage: Stage): Hands {
       ...(down ? [button('down', beside ? t('canvas.hands.move_right') : t('canvas.hands.move_down'), beside ? 'right' : 'down', () => send({ what: 'down', id }))] : []),
       ...(whole
         ? [button('again', t('canvas.hands.add_another', { word }), 'add', () => send({ what: 'again', id })), button('copy', t('canvas.hands.copy_this', { word }), 'copy', () => send({ what: 'copy', id }))]
+        : cell ? [button('again', t('canvas.hands.add_another', { word: wordOf(row!.parent) }), 'add', () => send({ what: 'again', id }))]
         : [button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })), ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'copy', () => send({ what: 'again', id }))] : [])]),
       ...(room && /^(heading|text|button|link)$/.test(kind) && !at.node.binding ? [menu('turn', t('canvas.hands.turn_it_into'), 'turn', 'turn')] : []),
       ...(room && (/^(heading|text)$/.test(kind) || blockOf(kind)?.box) ? [menu('align', t('canvas.hands.where_the_text_stands'), 'align', 'align')] : []),
-      ...(build && !again ? [button('twice', t('canvas.hands.duplicate'), 'twice', () => send({ what: 'key', keys: 'mod+d' }))] : []),
-      button('remove', whole ? t('canvas.hands.remove_this', { word }) : t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse())),
+      ...(build && !again && !cell ? [button('twice', t('canvas.hands.duplicate'), 'twice', () => send({ what: 'key', keys: 'mod+d' }))] : []),
+      ...(cell && !emptyOps(at).length ? [] : [button('remove', cell ? t('canvas.hands.empty_this_cell') : whole ? t('canvas.hands.remove_this', { word }) : t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse()))]),
       ...(build ? [menu('tools', t('canvas.hands.more_to_do_with_this'), 'tools')] : []),
     );
-    if (!away) bar.querySelector('.remove')!.setAttribute('aria-disabled', 'true');
+    if (!away) bar.querySelector('.remove')?.setAttribute('aria-disabled', 'true');
     if (focused) (bar.querySelector<HTMLElement>('.' + focused) ?? bar.querySelector<HTMLElement>('button:not([tabindex])'))?.focus();
   }
 
@@ -627,7 +632,8 @@ export function hands(stage: Stage): Hands {
     const { node } = at;
     if (e.altKey && (key === 'arrowup' || key === 'arrowdown')) {
       const dir = key === 'arrowup' ? 'up' : 'down';
-      return done(() => (shiftOp(tree, node.id, dir) ? ((moved = node.id), send({ what: dir, id: node.id })) : say(t('canvas.hands.it_is_at_the_end'))));
+      const { id } = wholeOf(tree, at).node;
+      return done(() => (shiftOp(tree, id, dir) ? ((moved = node.id), send({ what: dir, id })) : say(t('canvas.hands.it_is_at_the_end'))));
     }
     if (e.altKey || e.shiftKey) return;
     const now = order.indexOf(node);
@@ -781,7 +787,7 @@ export function hands(stage: Stage): Hands {
       const found = tree && editable ? repeating(tree) : [];
       if (JSON.stringify(found.map(({ box, outer }) => [box.id, repeats(box), outer])) !== JSON.stringify(boxes.map(({ box, outer }) => [box.id, repeats(box), outer]))) {
         boxes = found.map(({ box, outer }) => {
-          const label = t('canvas.hands.add_another', { word: repeats(box) });
+          const label = t('canvas.hands.add_another', { word: wordOf(box) });
           const b = make('button', 'another', { type: 'button' });
           b.append(icon('add'), label);
           b.addEventListener('click', () => {

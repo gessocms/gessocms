@@ -11,6 +11,7 @@ use super::value::{self, refuse, Around};
 use gesso_core::blocks::{self, PropType, Seed};
 use gesso_core::changes::{apply_mut, Node, Op, MAX_OPS};
 use gesso_core::content::new_id;
+use gesso_core::guard;
 use gesso_core::sections::{self, Said, SectionError, Texts};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -262,6 +263,11 @@ fn block<'a>(
                 Place::Table | Place::Row => child,
             };
             node.children.push(child);
+        }
+        if kind == "table" && !guard::is_even(&node) {
+            return Err(refuse(Code::ValueRefused, say::UNEVEN)
+                .next(say::ROWS)
+                .into());
         }
         Ok(node)
     })
