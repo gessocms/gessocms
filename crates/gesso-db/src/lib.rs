@@ -262,9 +262,27 @@ pub async fn begin_immediate(pool: &SqlitePool) -> Result<Tx, DbError> {
 /// Open the database, creating the file if it is missing, and run migrations.
 ///
 /// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`. The server goes
-/// through [`open`] instead, which also takes plain paths.
+/// through [`open`] instead, which also takes plain paths. This is for tests and
+/// tools. They make thousands of new databases, so the migrations run once and
+/// each new one begins as a copy of the result.
 pub async fn connect(url: &str) -> Result<SqlitePool, DbError> {
-    let pool = open::open(&open::Database::Url(url.to_owned()), true).await?;
+    static NEW: tokio::sync::OnceCell<Vec<u8>> = tokio::sync::OnceCell::const_new();
+    let made = async || {
+        let pool = open::open(&open::Database::Url("sqlite::memory:".into()), true).await?;
+        open::migrate(&pool).await?;
+        let bytes = pool.acquire().await?.serialize(None).await?;
+        Ok::<_, DbError>(bytes.as_ref().to_vec())
+    };
+    let db = open::Database::Url(url.to_owned());
+    let new = NEW.get_or_try_init(made).await?;
+    if let Some(file) = db.file().filter(|file| !file.exists()) {
+        std::fs::write(file, new).map_err(sqlx::Error::from)?;
+    }
+    let pool = open::open(&db, true).await?;
+    if db.in_memory() {
+        let copy = sqlx::sqlite::SqliteOwnedBuf::try_from(new.as_slice())?;
+        pool.acquire().await?.deserialize(None, copy, false).await?;
+    }
     open::migrate(&pool).await?;
     Ok(pool)
 }
