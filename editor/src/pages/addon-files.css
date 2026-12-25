@@ -8,9 +8,10 @@
 .addon-intro { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-3); }
 .addon-intro > p { flex: 1 1 320px; max-width: 65ch; color: var(--muted); }
 .addon-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-caption); }
+.addon-facts a { color: inherit; }
 .addon-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .addon-look { display: grid; gap: var(--space-2); min-width: 0; }
-.addon-look iframe { width: 100%; height: min(46vh, 360px); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.addon-look iframe { width: 100%; height: min(40vh, 280px); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
 .addon-look > p { color: var(--muted); }
 .addon-program, .addon-entries { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .addon-program fieldset { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }

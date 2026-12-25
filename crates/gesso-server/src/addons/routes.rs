@@ -678,7 +678,7 @@ async fn shown(
         slug: String::new(),
         title: block.spec.name.clone(),
         tree: json!({ "id": "root", "kind": "root", "children": [
-            { "id": "section", "kind": "section", "children": [
+            { "id": "section", "kind": "section", "props": { "padding": 24 }, "children": [
                 { "id": "block", "kind": KIND, "children": [] },
             ] },
         ] }),

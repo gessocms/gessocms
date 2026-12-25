@@ -33,6 +33,7 @@
   "AddonFiles.is_there": "“{name}” is installed.",
   "AddonFiles.is_there_with_blocks": "“{name}” is installed. You find its blocks when you add something to a page.",
   "AddonFiles.it_may": "It may",
+  "AddonFiles.its_settings": "How it works here",
   "AddonFiles.last_problem": "Last time it did not work: {problem}",
   "AddonFiles.last_run": "It last worked by itself on {when}.",
   "AddonFiles.license": "License: {license}",

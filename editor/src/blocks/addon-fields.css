@@ -5,3 +5,4 @@
 .addon-list details[open] { padding: 0 10px 10px; }
 .addon-list details[open] > summary { padding-inline: 0; }
 .addon-list > .d-link { justify-self: start; min-height: 32px; }
+.shell .addon-list .d-row { grid-template-columns: minmax(0,1fr); gap: 4px; }

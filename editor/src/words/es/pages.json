@@ -125,6 +125,10 @@
     "“{name}” is installed. You find its blocks when you add something to a page.",
     "“{name}” está instalado. Sus bloques aparecen cuando añades algo a una página."
   ],
+  "AddonFiles.its_settings": [
+    "How it works here",
+    "Cómo funciona aquí"
+  ],
   "AddonFiles.it_may": [
     "It may",
     "Puede"

@@ -338,18 +338,14 @@ async fn a_file_with_a_program_that_cannot_run_is_refused() {
 }
 
 /// The example in `examples/addons/entry-notes` as `build.sh` there makes it,
-/// which needs a target that not every computer has: `GESSO_EXAMPLE_PROGRAM` is
-/// the path of its `program.wasm`.
+/// which needs a target that not every computer has.
 #[tokio::test]
 #[ignore = "needs the example built for wasm32-unknown-unknown"]
 async fn the_example_in_rust_does_what_it_says() {
-    let wasm = std::fs::read(std::env::var("GESSO_EXAMPLE_PROGRAM").unwrap()).unwrap();
-    let wasm = base64::engine::general_purpose::STANDARD.encode(wasm);
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
     let (id, item) = menu(&owner).await;
     let file = example("entry-notes", |all| {
-        all["program"]["wasm"] = json!(wasm);
         all["id"] = json!("helper");
         all["program"]["settings"][0]["start"] = json!(10);
         all["program"]["settings"][0]["min"] = json!(1);

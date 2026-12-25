@@ -103,9 +103,10 @@ pub(super) fn pack(folder: &Path) -> Result<Vec<u8>, String> {
         block.extend(found);
     }
     if let Some(program) = addon.get_mut("program").and_then(Value::as_object_mut) {
-        if let Some(wasm) = maybe(&folder.join("program.wasm"))? {
-            program.insert("wasm".into(), STANDARD.encode(wasm).into());
-        }
+        let at = folder.join("program.wasm");
+        let wasm = maybe(&at)?;
+        let wasm = wasm.ok_or_else(|| format!("Build the program first: no {}", at.display()))?;
+        program.insert("wasm".into(), STANDARD.encode(wasm).into());
     }
     let mut file = serde_json::to_vec_pretty(&addon).map_err(|e| e.to_string())?;
     file.push(b'\n');

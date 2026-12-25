@@ -173,8 +173,11 @@ function Program({ siteId, of, mayChange, canRun, changed }: { siteId: string; o
             <span>{USES[use].name}{use === 'schedule' && every && `, ${EVERY[every]}`}<small>{USES[use].about}</small></span>
           </label>
         ))}
-        {settings.map((one) => <SettingField key={one.id} class="addon-field" setting={one} value={draft.settings[one.id]} onChange={(value) => set({ ...draft, settings: { ...draft.settings, [one.id]: value } })} />)}
       </fieldset>
+      {settings.length > 0 && <fieldset disabled={!mayChange || !canRun || busy}>
+        <legend>{t('pages.AddonFiles.its_settings')}</legend>
+        {settings.map((one) => <SettingField key={one.id} class="addon-field" setting={one} value={draft.settings[one.id]} onChange={(value) => set({ ...draft, settings: { ...draft.settings, [one.id]: value } })} />)}
+      </fieldset>}
       {state.isOn && !!state.lastRun && <p>{t('pages.AddonFiles.last_run', { when: readable(state.lastRun) })}</p>}
       {errors.rest()}
       {mayChange && <div class="addon-actions">

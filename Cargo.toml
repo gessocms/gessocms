@@ -105,6 +105,15 @@ strip = true
 
 # What runs the programs of add-ons is there for few sites, so it is built small.
 [profile.release.package]
+# What runs once at the start, or waits for the disk, is built small. So the
+# program stays below 40 MB with everything that draws and answers built fast.
+gesso-db.opt-level = "s"
+clap_builder.opt-level = "z"
+toml.opt-level = "z"
+toml_parser.opt-level = "z"
+saphyr-parser.opt-level = "z"
+tracing-subscriber.opt-level = "z"
+zip.opt-level = "s"
 wasmi.opt-level = "z"
 wasmi_ir.opt-level = "z"
 wasmi_core.opt-level = "z"
