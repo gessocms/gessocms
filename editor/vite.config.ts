@@ -39,6 +39,7 @@ const ENTRIES = {
   analytics: 'src/pages/Analytics.tsx',
   services: 'src/pages/Services.tsx',
   metrics: 'src/metrics.ts',
+  search: 'src/search.ts',
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   look: 'src/look/Look.tsx',

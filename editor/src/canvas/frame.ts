@@ -39,7 +39,7 @@ const CHROME = [
   '[data-ghost]:empty::before,[data-ghost][contenteditable]:has(>br:only-child)::before{content:attr(data-ghost);opacity:.6}',
   // The other items of a list, which follow the one that is being edited.
   '[data-twin]{outline:1px dashed #d6361499;outline-offset:2px}',
-  '.gesso-rich :is(input,video,audio),.site-form *{pointer-events:none}',
+  '.gesso-rich :is(input,video,audio),.gesso-audio audio,.site-form *,.gesso-search *{pointer-events:none}',
   '[data-card]{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;font:400 14px/20px system-ui,sans-serif;text-align:center;color:#4a4a52;background:#ededf0}',
   '[data-card] b{color:#18181b;font-size:16px}',
   '#ui{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483647}',

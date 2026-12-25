@@ -249,7 +249,7 @@ export function bootCanvas(
   /** Made to stay away from visitors until somebody has written in it: `waits` in gesso-server's render. */
   function waits({ kind, props, binding, content, children }: CanvasNode): boolean {
     const has =
-      kind === 'image' ? str(props.src)
+      /^(image|audio)$/.test(kind) ? str(props.src)
       // The mark of another site is there to lead to it.
       : kind === 'icon' ? (sites.includes(str(props.icon)) ? str(props.href) : str(props.icon))
       : (kind === 'button' && str(props.label)) || str(props.text) || content;
@@ -259,7 +259,7 @@ export function bootCanvas(
   /** Nothing in it for visitors yet: it waits itself, or holds what waits and nothing else to see. */
   function vacant(node: CanvasNode): boolean {
     const bare = (n: CanvasNode): boolean =>
-      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
+      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|code|audio|breadcrumbs|contents|search|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
     const any = (n: CanvasNode): boolean => waits(n) || n.children.some(any);
     return any(node) && bare(node);
   }
@@ -336,17 +336,19 @@ export function bootCanvas(
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs }, children: children! };
     }
-    if (/^(icon|video|form|logo|menu)$/.test(kind)) {
+    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));
       v.style = styleOf(node);
       if (!own) {
         // It was chosen, and its HTML is on the way or the file is gone.
         const set = kind === 'logo' || str(props.icon ?? props.src ?? props.form);
-        return missing(v, set ? names[kind]
-          : kind === 'icon' ? t('canvas.runtime.choose_an_icon')
-          : kind === 'video' ? t('canvas.runtime.choose_a_video')
-          : kind === 'form' ? t('canvas.runtime.choose_a_form')
-          : t('canvas.runtime.the_menu_has_no_links'));
+        const asks: Record<string, string> = {
+          icon: t('canvas.runtime.choose_an_icon'),
+          video: t('canvas.runtime.choose_a_video'),
+          form: t('canvas.runtime.choose_a_form'),
+          menu: t('canvas.runtime.the_menu_has_no_links'),
+        };
+        return missing(v, (!set && asks[kind]) || names[kind]);
       }
       // Without its buttons a click picks the block instead of playing it.
       delete own.attrs.controls;
@@ -456,6 +458,7 @@ export function bootCanvas(
       v.text = '';
       return v;
     }
+    if (/^(list|quote|table|tabs)$/.test(kind)) return shaped(v, node);
     const classes = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look);
     if (classes) v.attrs.class = classes.trim();
     // The title of an item can lead to its page.
@@ -473,6 +476,55 @@ export function bootCanvas(
       v.children = [run, ...v.children];
       v.text = '';
     }
+    return v;
+  }
+
+  /** A list, a quote, a table or tabs, whose children get a tag from it: `give_places` in gesso-server's render. */
+  function shaped(v: View, { id, kind, props, children }: CanvasNode): View {
+    const of = (nodes: CanvasNode[], child: View) => nodes.find((n) => n.id === child.key);
+    // Words become the part themselves, anything else stands inside it.
+    const part = (tag: string, child: View, own: boolean, attrs = {}) =>
+      own ? { ...child, tag, attrs: { ...child.attrs, ...attrs } } : el('in-' + child.key, tag, { attrs, children: [child] });
+    const words = (child: View) => child.kind === 'text';
+    let name = kind;
+    if (kind === 'list') {
+      const { marks } = props;
+      v.tag = marks === 'numbers' ? 'ol' : 'ul';
+      name += marks === 'ticks' ? ' gesso-ticks' : marks === 'none' ? ' gesso-bare' : '';
+      v.children = v.children.map((c) => part('li', c, words(c)));
+    } else if (kind === 'quote') {
+      v.tag = 'figure';
+      v.children = v.children.map((c, i, all) => (!i ? part('blockquote', c, words(c)) : i < all.length - 1 ? c : part('figcaption', c, words(c))));
+    } else if (kind === 'table') {
+      name = 'sheet';
+      const rows = v.children.map((c, y) => {
+        const from = of(children, c);
+        const own = /^(container|columns|gallery|spacer|button-group|social-links)$/.test(c.kind);
+        const row = part('tr', c, own);
+        row.columns = true;
+        row.children = row.children.map((cell, x) => {
+          const top = !y && props.head === true;
+          const head = top || (!x && props.side === true);
+          return part(head ? 'th' : 'td', cell, words(cell) && !of(own ? from!.children : children, cell)?.binding, head ? { scope: top ? 'col' : 'row' } : {});
+        });
+        return row;
+      });
+      const table = el(id + '-table', 'table', { children: [el(id + '-rows', 'tbody', { children: rows })] });
+      if (v.text) table.children.unshift(el(id + '-title', 'caption', { text: v.text }));
+      v.children = [table];
+      v.text = '';
+    } else {
+      const folds = v.children.filter((c) => c.kind === 'accordion');
+      const open = (test: (n: CanvasNode) => boolean) => folds.find((c) => test(of(children, c)!));
+      const first = (selId && !preview && open((n) => within(n, selId!))) || open((n) => n.props.open === true) || folds[0];
+      for (const fold of folds) {
+        delete fold.attrs.open;
+        if (fold === first) fold.attrs.open = '';
+        if (preview) fold.attrs.name = id;
+      }
+    }
+    v.attrs.class = 'gesso-' + name;
+    if (!v.children.length) v.hollow = t('canvas.runtime.empty') + names[kind];
     return v;
   }
 

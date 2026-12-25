@@ -10,3 +10,4 @@
 .own-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .own-file { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .own-check { display: flex; gap: 8px; align-items: center; min-height: 32px; margin-bottom: 8px; }
+.own-code { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre; overflow-x: auto; }

@@ -68,7 +68,7 @@ function loadOwnFields(): Promise<typeof import('../../blocks/OwnFields')> {
   return import.meta.env.DEV ? import('../../blocks/OwnFields') : import(/* @vite-ignore */ url);
 }
 
-const hasOwn = (node: Node): node is Exclude<OwnNode, { kind: 'embed' }> => /^(icon|video|accordion|form|logo|menu)$/.test(node.kind);
+const hasOwn = (node: Node): node is Exclude<OwnNode, { kind: 'embed' }> => /^(icon|video|accordion|form|logo|menu|list|table|code|audio|breadcrumbs|contents|search)$/.test(node.kind);
 
 function Own({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
   const { screen, failed } = useScreen(loadOwnFields);
@@ -76,7 +76,7 @@ function Own({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
   return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_settings_of_2') : t('panels.design.ContentFields.loading_the_settings_of_this_2')}</p>;
 }
 
-type EntriesNode = Extract<Node, { kind: 'section' | 'container' | 'columns' | 'button-group' | 'gallery' | 'social-links' }>;
+type EntriesNode = Extract<Node, { kind: 'section' | 'container' | 'columns' | 'button-group' | 'gallery' | 'social-links' | 'list' | 'table' | 'tabs' }>;
 const hasEntries = (node: Node): node is EntriesNode => !!blockOf(node.kind)?.props.repeats;
 
 /** A box whose entries have a name gets a button for one more of them. */
@@ -96,7 +96,7 @@ function Entries({ node, canEdit }: { node: EntriesNode; canEdit: boolean }) {
 }
 
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
-  if (hasEntries(node)) return <Entries node={node} canEdit={canEdit} />;
+  if (hasEntries(node)) return <>{hasOwn(node) && <Own node={node} canEdit={canEdit} />}<Entries node={node} canEdit={canEdit} /></>;
   if (hasOwn(node)) return <Own node={node} canEdit={canEdit} />;
   if (node.kind === 'embed') return <><Own node={node} canEdit={canEdit} /><BlockFields node={node} canEdit={canEdit} /></>;
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;

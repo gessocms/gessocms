@@ -121,7 +121,7 @@ export type Node =
   | NodeBase<'image', { src?: string; alt?: string; decorative?: boolean; optional?: boolean }>
   | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string; optional?: boolean }>
   | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string; optional?: boolean }>
-  | NodeBase<'embed', { href?: string; text?: string }>
+  | NodeBase<'embed', { href?: string; text?: string; ask?: boolean }>
   | NodeBase<'video', { src?: string; poster?: string; text?: string }>
   | NodeBase<'icon', { icon: string; text?: string; href?: string; optional?: boolean }>
   | NodeBase<'divider', {}>
@@ -133,6 +133,16 @@ export type Node =
   | NodeBase<'button-group', { anchor?: string; repeats?: string }>
   | NodeBase<'gallery', { anchor?: string; repeats?: string }>
   | NodeBase<'social-links', { anchor?: string; repeats?: string }>
+  | NodeBase<'list', { marks?: 'points' | 'numbers' | 'ticks' | 'none'; anchor?: string; repeats?: string }>
+  | NodeBase<'quote', { anchor?: string }>
+  | NodeBase<'table', { text?: string; head?: boolean; side?: boolean; anchor?: string; repeats?: string }>
+  | NodeBase<'tabs', { anchor?: string; repeats?: string }>
+  | NodeBase<'code', { text?: string }>
+  | NodeBase<'audio', { src?: string; text?: string }>
+  | NodeBase<'spacer', {}>
+  | NodeBase<'breadcrumbs', {}>
+  | NodeBase<'contents', { depth?: number }>
+  | NodeBase<'search', {}>
   | NodeBase<'collection-list', {}>
   | NodeBase<'part', { part: string; own?: OwnWords }>;
 

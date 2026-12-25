@@ -7,13 +7,14 @@ import { embedOf } from '../canvas/embed';
 import { hrefError } from '../panels/design/content';
 import { host } from '../panels/design/host';
 import { can } from '../state/role';
+import { newNodeId } from '../layers/basics';
 import type { Node, Op } from '../state/types';
 import { LoadError, useLoaded, useScreen } from '../ui/loaded';
 import './blocks.css';
 import { t } from '../words';
 
 /** The blocks with settings of their own. The others share the fields of ContentFields. */
-export type OwnNode = Extract<Node, { kind: 'icon' | 'video' | 'accordion' | 'form' | 'logo' | 'menu' | 'embed' }>;
+export type OwnNode = Extract<Node, { kind: 'icon' | 'video' | 'accordion' | 'form' | 'logo' | 'menu' | 'embed' | 'list' | 'table' | 'code' | 'audio' | 'breadcrumbs' | 'contents' | 'search' }>;
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
 type FormRow = { id: string; title: string; active: boolean };
@@ -28,7 +29,7 @@ function set(id: string, prop: Extract<Op, { op: 'set' }>['prop'], value: unknow
   host().store.apply([value === undefined || value === '' ? { op: 'unset', id, prop } : ({ op: 'set', id, prop, value } as Op)]);
 }
 
-function Words({ node, label, note, area }: { node: OwnNode & { props: { text?: string } }; label: string; note?: string; area?: boolean }) {
+function Words({ node, label, note, area, rows = 2 }: { node: OwnNode & { props: { text?: string } }; label: string; note?: string; area?: boolean; rows?: number }) {
   const id = useId();
   const shared = {
     class: 'g-input',
@@ -42,7 +43,7 @@ function Words({ node, label, note, area }: { node: OwnNode & { props: { text?: 
     <>
       <label class="d-row">
         <span>{label}</span>
-        {area ? <textarea rows={2} {...shared} /> : <input maxLength={300} {...shared} />}
+        {area ? <textarea rows={rows} {...shared} class={rows > 2 ? 'g-input own-code' : 'g-input'} spellcheck={rows > 2 ? false : undefined} /> : <input maxLength={300} {...shared} />}
       </label>
       {note && <p class="d-note" id={id}>{note}</p>}
     </>
@@ -72,7 +73,7 @@ function Address({ node }: { node: Extract<OwnNode, { kind: 'icon' }> }) {
 }
 
 /** A file of the library, and the way to another one or to none. */
-function File({ node, prop, label, kind, children }: { node: OwnNode; prop: 'src' | 'poster'; label: string; kind: 'image' | 'video'; children?: ComponentChildren }) {
+function File({ node, prop, label, kind, children }: { node: OwnNode; prop: 'src' | 'poster'; label: string; kind: 'image' | 'video' | 'audio'; children?: ComponentChildren }) {
   const src = (node.props as { src?: string; poster?: string })[prop];
   const [Library, open] = useState<Picker | null>(null);
   const [failed, fail] = useState(false);
@@ -97,7 +98,7 @@ function File({ node, prop, label, kind, children }: { node: OwnNode; prop: 'src
   );
 }
 
-function Check({ node, prop, label }: { node: OwnNode; prop: 'open' | 'stacked'; label: string }) {
+function Check({ node, prop, label }: { node: OwnNode; prop: 'open' | 'stacked' | 'head' | 'side' | 'ask'; label: string }) {
   return (
     <label class="own-check">
       <input type="checkbox" checked={(node.props as Record<string, unknown>)[prop] === true} onChange={(e) => set(node.id, prop, e.currentTarget.checked || undefined)} />
@@ -134,6 +135,36 @@ export function mapOf(words: string): string {
   return `https://maps.google.com/maps?${new URLSearchParams({ q: place.trim(), output: 'embed' })}`;
 }
 
+/** One of a few things. The first stands for nothing chosen. */
+function Choose({ node, prop, label, options }: { node: OwnNode; prop: 'marks' | 'depth'; label: string; options: [value: string | number, label: string][] }) {
+  const value = (node.props as Record<string, unknown>)[prop] ?? options[0][0];
+  return (
+    <label class="d-row">
+      <span>{label}</span>
+      <select class="g-select" data-doc-input value={String(value)} onChange={(e) => set(node.id, prop, options.find(([each]) => String(each) === e.currentTarget.value)?.[0])}>
+        {options.map(([each, name]) => <option key={each} value={String(each)}>{name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Every row gets or loses its last cell, as one step to undo. */
+function Columns({ node }: { node: Extract<OwnNode, { kind: 'table' }> }) {
+  const rows = node.children.filter((row) => row.kind === 'container');
+  const most = Math.max(0, ...rows.map((row) => row.children.length));
+  const add = () => rows.map((row): Op => ({ op: 'insert', parent: row.id, index: row.children.length, node: { id: newNodeId(), kind: 'text', props: { text: '' }, children: [] } }));
+  const remove = () => rows.filter((row) => row.children.length === most).map((row): Op => ({ op: 'remove', id: row.children[most - 1].id }));
+  return (
+    <div class="d-row">
+      <span>{t('blocks.OwnFields.columns')}</span>
+      <span class="own-file">
+        <button type="button" class="d-link" onClick={() => host().store.apply(add())}>{t('blocks.OwnFields.add_a_column')}</button>
+        {most > 1 && <button type="button" class="d-link" onClick={() => host().store.apply(remove())}>{t('blocks.OwnFields.remove_the_last_column')}</button>}
+      </span>
+    </div>
+  );
+}
+
 function Place({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
   const place = placeOf(node.props.href ?? '');
   const [typed, type] = useState(place ?? '');
@@ -158,6 +189,16 @@ function Place({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
         {wrong ? t('blocks.OwnFields.write_only_the_street_and') : t('blocks.OwnFields.street_and_town_as_you')}
       </p>
     </details>
+  );
+}
+
+/** What another site shows can wait until a visitor wants it. */
+function Ask({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
+  return (
+    <>
+      <Check node={node} prop="ask" label={t('blocks.OwnFields.load_it_only_after_a')} />
+      <p class="d-note">{t('blocks.OwnFields.until_then_the_other_site')}</p>
+    </>
   );
 }
 
@@ -190,7 +231,7 @@ function Form({ node }: { node: Extract<OwnNode, { kind: 'form' }> }) {
 
 /** What somebody can say about such a block. Loaded on demand as `assets/ownFields.js`. */
 export function OwnFields({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
-  if (node.kind === 'embed') return <fieldset class="own-fields" disabled={!canEdit}><Place key={node.id} node={node} /></fieldset>;
+  if (node.kind === 'embed') return <fieldset class="own-fields" disabled={!canEdit}><Place key={node.id} node={node} />{can('design') && node.props.href && <Ask node={node} />}</fieldset>;
   return (
     <details class="d-sec" open>
       <summary>{t('blocks.OwnFields.content')}</summary>
@@ -210,6 +251,36 @@ export function OwnFields({ node, canEdit }: { node: OwnNode; canEdit: boolean }
           </>
         )}
         {node.kind === 'form' && <Form node={node} />}
+        {node.kind === 'list' && (can('design')
+          ? <Choose node={node} prop="marks" label={t('blocks.OwnFields.in_front_of_each_line')} options={[['points', t('blocks.OwnFields.points')], ['numbers', t('blocks.OwnFields.numbers')], ['ticks', t('blocks.OwnFields.ticks')], ['none', t('blocks.OwnFields.nothing')]]} />
+          : <p class="d-note">{t('blocks.OwnFields.select_a_line_on_the')}</p>)}
+        {node.kind === 'table' && (
+          <>
+            <Words node={node} label={t('blocks.OwnFields.title_of_the_table')} />
+            {can('design') && (
+              <>
+                <Check node={node} prop="head" label={t('blocks.OwnFields.first_row_is_a_heading')} />
+                <Check node={node} prop="side" label={t('blocks.OwnFields.first_column_is_a_heading')} />
+                <Columns node={node} />
+              </>
+            )}
+          </>
+        )}
+        {node.kind === 'code' && <Words node={node} label={t('blocks.OwnFields.lines')} area rows={8} />}
+        {node.kind === 'audio' && (
+          <>
+            <File node={node} prop="src" label={t('blocks.OwnFields.recording')} kind="audio" />
+            <Words node={node} label={t('blocks.OwnFields.title')} note={t('blocks.OwnFields.visitors_read_it_above_the')} />
+          </>
+        )}
+        {node.kind === 'breadcrumbs' && <p class="d-note">{t('blocks.OwnFields.visitors_see_the_pages_above')}</p>}
+        {node.kind === 'contents' && (
+          <>
+            {can('design') && <Choose node={node} prop="depth" label={t('blocks.OwnFields.down_to_heading')} options={[[3, t('blocks.OwnFields.level_3')], [2, t('blocks.OwnFields.level_2')], [4, t('blocks.OwnFields.level_4')]]} />}
+            <p class="d-note">{t('blocks.OwnFields.it_lists_the_headings_of')}</p>
+          </>
+        )}
+        {node.kind === 'search' && <p class="d-note">{t('blocks.OwnFields.visitors_find_the_pages_that')}</p>}
         {node.kind === 'logo' && (
           <File node={node} prop="src" label={t('blocks.OwnFields.picture')} kind="image">
             <p class="d-note">{t('blocks.OwnFields.without_a_picture_visitors_read')}</p>

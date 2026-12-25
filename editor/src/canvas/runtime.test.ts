@@ -640,3 +640,36 @@ describe('a picture that is not chosen yet', () => {
     expect(said('gesso:act')).toEqual([]);
   });
 });
+
+describe('blocks that give their children a place', () => {
+  const line = (id: string, more: object = {}) => ({ ...node(id, 'text', { text: id }), ...more });
+  const shown = (block: unknown, selection: string | null = null, more: object = {}) => {
+    draw(selection, { tree: node('page', 'section', {}, [block]), ...more });
+    const plain = document.querySelector('#page section')!.innerHTML;
+    return plain.replace(/ (style|data-node-id|data-text|data-bound)="[^"]*"/g, '');
+  };
+
+  it('draws them as the page is published', () => {
+    const button = node('b', 'button', { label: 'Go' });
+    expect(shown(node('l', 'list', { marks: 'ticks' }, [line('One'), button]))).toBe(
+      '<ul class="gesso-list gesso-ticks"><li>One</li><li><button type="button">Go</button></li></ul>',
+    );
+    expect(shown(node('q', 'quote', {}, [line('Good'), line('Ann')]))).toBe('<figure class="gesso-quote"><blockquote>Good</blockquote><figcaption>Ann</figcaption></figure>');
+    const rows = [node('x', 'container', {}, [line('What'), line('Price')]), node('y', 'container', {}, [line('Cut'), line('12', { binding: { collection: 'c', field: 'f' } })])];
+    expect(shown(node('t', 'table', { text: 'Prices', head: true, side: true }, rows))).toBe(
+      '<div class="gesso-sheet"><table><caption>Prices</caption><tbody><tr><th scope="col">What</th><th scope="col">Price</th></tr><tr><th scope="row">Cut</th><td><p>{f}</p></td></tr></tbody></table></div>',
+    );
+  });
+
+  it('shows the tab somebody works on, else the one that is open from the start', () => {
+    const tab = (id: string, open = false) => node(id, 'accordion', { text: id, open }, [line('in-' + id)]);
+    const tabs = node('t', 'tabs', {}, [tab('a'), tab('b'), tab('c', true)]);
+    const open = () => [...document.querySelectorAll('.gesso-tabs > [open]')].map((el) => el.getAttribute('data-node-id') ?? el.querySelector('summary')!.textContent);
+    shown(tabs);
+    expect(open()).toEqual(['c']);
+    shown(tabs, 'in-b');
+    expect(open()).toEqual(['b']);
+    shown({ ...tabs, children: tabs.children.slice(0, 2) });
+    expect(open()).toEqual(['a']);
+  });
+});

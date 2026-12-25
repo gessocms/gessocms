@@ -42,6 +42,13 @@ describe('what is asked about bindings', () => {
   });
 });
 
+it('asks with the headings while something lists them', () => {
+  const words = [node('h', 'heading', undefined, [], { text: 'Hours', level: 2 }), node('r', 'text', undefined, [], { text: '<h2>In it</h2>', rich: true }), node('p', 'text', undefined, [], { text: 'x' })];
+  expect(boundTree(node('page', 'page', undefined, words))).toBeNull();
+  const tree = boundTree(node('page', 'page', undefined, [...words, node('c', 'contents')]))!;
+  expect(tree.children.map(({ id, props }) => [id, props.text])).toEqual([['h', 'Hours'], ['r', '<h2>In it</h2>'], ['c', undefined]]);
+});
+
 describe('where a block can show a field', () => {
   it('is in a list with a collection, or on an item template', () => {
     const root = page();

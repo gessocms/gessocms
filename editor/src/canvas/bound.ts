@@ -71,10 +71,14 @@ export function canPlug(page: Pick<Page, 'root' | 'kind'>, node: Node): boolean 
   return !!node.binding || page.kind === 'item_template' || listsAround(page.root, node.id).some((list) => list.binding);
 }
 
+const holds = (node: Node, kind: string): boolean => node.kind === kind || node.children.some((child) => holds(child, kind));
+
 type Slim = { id: string; kind: string; props: Record<string, unknown>; binding?: Binding; children: Slim[] };
 
 /** The blocks of a page that the server has a say in, and what decides how they look, so that typing asks for nothing new. */
 export function boundTree(root: Node): Slim | null {
+  // A table of contents shows the headings, so it alone asks again when one changes.
+  const listed = holds(root, 'contents');
   const slim = (node: Node, whole: boolean): Slim | null => {
     const { id, kind, binding } = node;
     const children = node.children.flatMap((child) => slim(child, !!binding) ?? []);
@@ -82,6 +86,7 @@ export function boundTree(root: Node): Slim | null {
     if (kind === 'part') return { id, kind, props: node.props, children };
     const own = node.props as Record<string, unknown>;
     if (blockOf(kind)?.drawn) return { id, kind, props: own, children: [] };
+    if (listed && !binding && (kind === 'heading' || own.rich)) return { id, kind, props: own, children };
     if (!binding && !children.length && !whole) return null;
     const props: Record<string, unknown> = {};
     if (binding) for (const key of ['format', 'rich', 'href', 'src', 'alt']) if (key in own) props[key] = own[key];

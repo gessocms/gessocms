@@ -767,6 +767,7 @@ fn write_node(
                 write_inner_text(out, node, first_image, headings);
                 out.push_str("</caption>");
             }
+            out.push_str("<tbody>");
         }
         Some(href) if node.text.as_deref().is_some_and(|t| !t.is_empty()) => {
             out.push_str("<a style=\"color:inherit;text-decoration:inherit\"");
@@ -803,7 +804,7 @@ fn write_node(
         }
     }
     if node.kind == RenderNodeKind::Table {
-        out.push_str("</table>");
+        out.push_str("</tbody></table>");
     }
     if let Some(links) = page
         .paging

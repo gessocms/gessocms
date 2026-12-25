@@ -104,7 +104,7 @@ fn a_list_a_quote_and_a_table_give_their_children_a_place() {
         ] }]),
     );
     assert!(
-        table.contains("<div class=\"gesso-sheet\" role=\"region\" aria-label=\"Prices\" tabindex=\"0\"><table><caption>Prices</caption><tr><th scope=\"col\">What</th><th scope=\"col\">Price</th></tr><tr><th scope=\"row\">Cut</th><td><button type=\"button\">Book</button></td></tr></table></div>"),
+        table.contains("<div class=\"gesso-sheet\" role=\"region\" aria-label=\"Prices\" tabindex=\"0\"><table><caption>Prices</caption><tbody><tr><th scope=\"col\">What</th><th scope=\"col\">Price</th></tr><tr><th scope=\"row\">Cut</th><td><button type=\"button\">Book</button></td></tr></tbody></table></div>"),
         "{table}"
     );
 }

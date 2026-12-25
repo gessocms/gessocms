@@ -29,6 +29,10 @@
       "means": "Make one more look for buttons."
     },
     {
+      "label": "Add a column",
+      "means": "Give every row of a table one more cell."
+    },
+    {
       "label": "Add a question",
       "means": "Puts one more thing to answer into a form."
     },
@@ -137,6 +141,10 @@
       "means": "Holds blocks together, beside or below one another."
     },
     {
+      "label": "Breadcrumbs",
+      "means": "The way from the home page to this one, as links."
+    },
+    {
       "label": "Bring this look back",
       "means": "Use an earlier menu, header, footer and colors again."
     },
@@ -219,6 +227,10 @@
     {
       "label": "Close",
       "means": "Close this window."
+    },
+    {
+      "label": "Code",
+      "means": "A block with lines of a program, exactly as they are written."
     },
     {
       "label": "Colors and fonts",
@@ -347,6 +359,10 @@
     {
       "label": "Edit",
       "means": "Change what is there: texts, links and pictures."
+    },
+    {
+      "label": "Empty space",
+      "means": "A block that leaves room between two others."
     },
     {
       "label": "Every day as a number",
@@ -761,6 +777,10 @@
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
+      "label": "Recording",
+      "means": "A sound file of the library that visitors play."
+    },
+    {
       "label": "Redo",
       "means": "Do the edit again that was taken back."
     },
@@ -775,6 +795,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove the last column",
+      "means": "Take the last cell out of every row of a table."
     },
     {
       "label": "Remove the logo",
@@ -819,6 +843,10 @@
     {
       "label": "Scheduling",
       "means": "The day is being stored."
+    },
+    {
+      "label": "Search box",
+      "means": "A field where visitors find pages of the site."
     },
     {
       "label": "Section",
@@ -919,6 +947,18 @@
     {
       "label": "Stop counting and delete the numbers",
       "means": "Ends the counting and removes what was counted."
+    },
+    {
+      "label": "Table",
+      "means": "A block with rows and columns."
+    },
+    {
+      "label": "Table of contents",
+      "means": "The headings of a page as links to them."
+    },
+    {
+      "label": "Tabs",
+      "means": "A block with several texts in one place, of which one is read at a time."
     },
     {
       "label": "Take all off the schedule",
