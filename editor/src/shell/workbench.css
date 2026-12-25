@@ -20,8 +20,8 @@ div.shell {
   order: 3; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 14px; border: 1px solid var(--line); border-radius: var(--radius-control);
   background: var(--surface); color: var(--ink); font-size: var(--text-body); font-weight: var(--medium); cursor: pointer;
 }
-/* With nothing to publish the room of Publish stays free, so nothing before it moves. */
-.shell .topbar > .view-page:not(:has(~ .publish)) { margin-left: 100px; }
+/* With nothing to publish it takes the room of Publish as well, so nothing beside it moves. */
+.shell .topbar > .view-page:not(:has(~ .publish)) { justify-content: center; padding-inline: 64px 66px; }
 .shell .actions-soon { order: 3; width: 370px; }
 .shell .topbar > .publish:not(:disabled):hover { background: var(--ink-hover); }
 .shell .topbar > .publish-err { position: fixed; top: 68px; right: 14px; z-index: 9; background: var(--bad-wash); padding: 10px; border-radius: var(--radius-control); white-space: normal; }

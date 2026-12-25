@@ -105,7 +105,8 @@ export function letAnAppWork(browser: Browser, bin: string, look: (page: Page, n
 
       // Keeping it loads the picture once. The color is online; the texts are not, and the menu leaves out
       // a page that nobody can open yet.
-      await editor.getByRole('button', { name: 'Keep all' }).click();
+      // Not the button beside it, which says how many go online.
+      await editor.getByRole('button', { name: /^Keep all(?!, \d)/ }).click();
       await editor.locator('.review-over').filter({ hasText: 'This was kept.' }).waitFor();
       await look(editor, 'kept');
       await until(async () => (await styled(base)).includes('#0c6b4d'));
@@ -155,7 +156,7 @@ export function keepTheRules(browser: Browser, bin: string, look: (page: Page, n
       await edda.locator('.review ins').first().waitFor();
       const before = await edda.getByText('This site asks for approvals.').count();
       await look(edda, 'rules-review');
-      await button(edda, 'Keep all').click();
+      await edda.getByRole('button', { name: /^Keep all(?!, \d)/ }).click();
       // Only the menu is in it, so nothing is said about the design. The page is named too.
       await edda.locator('.review-over').filter({ hasText: /The menu waits for an approval, and visitors see it after that\. “Prices” is in the draft now/ }).waitFor();
       await look(edda, 'rules-kept');

@@ -16,4 +16,8 @@
 .change-rows img { max-width: 100%; max-height: 160px; border-radius: 4px; }
 @media (max-width: 560px) {
   .beside-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  /* The button stands beside the title, so the texts have the whole width. */
+  .change-rows > li:has(> .g-button) { position: relative; }
+  .change-rows > li > .g-button { position: absolute; top: 0; right: -14px; min-height: 40px; margin: 0; }
+  .change-rows > li:has(> .g-button) > div > div:first-child > h3 { display: flex; align-items: center; min-height: 40px; margin: 0 96px 0 0; }
 }

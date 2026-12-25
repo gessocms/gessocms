@@ -147,9 +147,11 @@ export function reviewASuggestion(browser: Browser, bin: string, look: (page: Pa
       await editor.getByRole('button', { name: 'Send', exact: true }).click();
       await editor.getByText('No links to other shops, please.').waitFor();
 
-      await bad.getByRole('button', { name: /^Discard: / }).click();
+      // The whole page: each change in it has a button of its own below.
+      await bad.getByRole('button', { name: /^Discard: / }).first().click();
       await card(1).getByText('Not kept').waitFor();
-      await editor.getByRole('button', { name: 'Keep and publish' }).click();
+      // The page with the clash stays open, so there is one to publish.
+      await editor.getByRole('button', { name: /^Keep and publish$|go online$/ }).click();
       await card(0).getByText('Online', { exact: true }).waitFor();
       const said = await editor.locator('.review-over').innerText();
       await look(editor, 'kept');
