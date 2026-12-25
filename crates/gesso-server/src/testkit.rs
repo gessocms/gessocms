@@ -111,6 +111,18 @@ impl App {
             .connect(&url)
             .await
             .unwrap();
+        // A connection reads the schema once. When it opens is chance, so all
+        // of them do it before anything is counted.
+        let mut all = Vec::new();
+        for _ in 0..5 {
+            let mut conn = pool.acquire().await.unwrap();
+            sqlx::query("SELECT 1 FROM sites")
+                .fetch_all(&mut *conn)
+                .await
+                .unwrap();
+            all.push(conn);
+        }
+        drop(all);
         (Self::over(pool, |_| {}).await, steps)
     }
 
