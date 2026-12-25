@@ -20,7 +20,7 @@ Every path below exists in `crates/gesso-server`. The public REST API also descr
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
-**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `design`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings` or `bypassApproval`. [Roles & review](@/governance.md#roles-and-permissions) lists which role holds which. An editor holds `design`, `manageSchema` and `manageAppearance` only when an owner [allows it](@/governance.md#may-change-the-design). A missing permission is **403** `forbidden`. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
+**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `design`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings`, `messages` or `bypassApproval`. [Roles & review](@/governance.md#roles-and-permissions) lists which role holds which. An editor holds `design`, `manageSchema` and `manageAppearance` only when an owner [allows it](@/governance.md#may-change-the-design). A missing permission is **403** `forbidden`. For somebody whose [role](@/governance.md#roles-of-your-own) counts in a part of the site, everything outside is **403** `outside`, and lists leave it out. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
 
 **Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
@@ -184,11 +184,16 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "createdAt", "twoFactor", "passkeys", "sso", "byGroup", "hasAddress", "ties", "reset" }] }`. `design`: whether this person may change the design. `reset` is an open reset link, `{ "by", "removesTwoFactor", "expiresAt" }`, or `null`. `by` is `null` for one made on the server. `byGroup`: the role came from a group at the identity provider. `hasAddress`: an email address is known, here or at a provider. `ties`: other members with an ID or address of this one, see `/api/auth/sso`. |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
 | `DELETE` | `/api/auth/users/{id}/reset` | owner | — | `{ "ok": true }`. Ends the open reset link. 404 when there is none. |
-| `PATCH` | `/api/auth/users/{id}` | owner | `{ "role", "design"? }` | `{ "ok": true }`. `design` counts for editors. Without it, nothing changes there. |
+| `PATCH` | `/api/auth/users/{id}` | `manageTeam` | `{ "role", "design"?, "roleId"?, "places"? }` | `{ "ok": true }`. `design` counts for editors. Without it, nothing changes there. A role of the site is `"role": "custom"` with its `roleId`, and with `places` when it leaves them to the person. **403** when it is more than you have. |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
 | `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"?, "design"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. `design`: an editor may [change the design](@/governance.md#may-change-the-design), `false` when it is left out. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
+| `GET` | `/api/auth/roles` | `manageTeam` | — | `{ "roles", "builtIn", "permissions" }`. A role: `{ "id", "name", "holds", "reach", "places", "people", "mayGive" }`. `reach`: `everywhere`, `places` (those of the role) or `person` (chosen for each). A place: `{ "kind": "folder", "at" }`, `{ "kind": "page", "id" }`, `{ "kind": "collection", "id" }` or `{ "kind": "item", "collection", "id" }`. `mayGive`: you hold all of it yourself. |
+| `POST` | `/api/auth/roles` | owner | `{ "name", "holds", "reach", "places"? }` | The role. At most 50 roles with 200 places each. |
+| `PUT` | `/api/auth/roles/{id}` | owner | The same | The role. Counts at once for everybody who has it. |
+| `DELETE` | `/api/auth/roles/{id}` | owner | — | **422** while somebody has it or a group gives it. |
+| `POST` | `/api/auth/roles/places` | `manageTeam` | `{ "places" }` | `{ "names" }` of these places, in the same order. |
 
 `endConnections` also ends the AI apps and keys of the account, which otherwise go on working. When two-step sign-in is turned on without it, they count as confirmed with the second step.
 
@@ -687,7 +692,8 @@ A `change_keep` entry without `detail` stands for all draft saves of one sitting
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"? }`. |
+| `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"?, "team"? }`. `team`: the shared key counts for you, `{ "provider", "model", "asked", "each" }`. |
+| `GET`/`PUT`/`DELETE` | `/ai/team` | Owner. The [key of the team](@/ai.md#one-key-for-the-team). PUT `{ "provider", "key"?, "model", "base_url"?, "on", "roles", "each", "all" }`; without `key` the stored one stays. Answers `{ "team", "roles", "used" }`, never with the key. `POST /ai/team/test` tries one. |
 | `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
 | `POST` | `/sites/{site}/ai/ask` | What the editor asks. `do` is `edit`, `text`, `picture`, `summary`, `page` or `entry`. The answer is one line of JSON for each thing that happens: `text` while the model writes, `again` when it is asked a second time, and at the end `done` or `error`, with the tokens that were `used`. An `error` has `code` and `message`. `unfit` also has `detail`: what was wrong with the answer, in English. |
 

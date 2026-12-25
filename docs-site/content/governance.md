@@ -21,8 +21,9 @@ A role is a set of named permissions. The server checks the permission on every 
 | Change the design: styles and structure of a page, colors, fonts, header, footer, new shared parts, layouts, content types and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
+| Read, download and delete form messages | yes | | | | |
 | Manage the team | yes | | | | |
-| Manage settings: mail, webhooks, plugins, deploys, backups, form responses, audit log | yes | | | | |
+| Manage settings: mail, webhooks, plugins, deploys, backups, audit log | yes | | | | |
 | Publish without a required approval | yes | | | | |
 
 ### May change the design
@@ -45,6 +46,32 @@ Everything else on a page asks for **May change the design**: styles, the level 
 Before this version, a Contributor and an editor without the setting could change styles through the API. The server refuses that now.
 
 **Contributor** suits a writer or a client who prepares changes that somebody else puts live. **Reviewer** suits a person who reads, comments and approves but should not change the content. Owner, Editor and Viewer can do what they could before these roles existed, with two exceptions: deleting a page for good is now owner-only, and so are the mail, Turnstile and origin settings of a form.
+
+### Roles of your own
+
+Owners can make roles beside these five, under **Settings → People → Roles of your own**: for example a branch manager who writes and publishes, but only for one branch. A role has a name, the permissions that you choose, and a place where it counts:
+
+| Where it counts | |
+| --- | --- |
+| On the whole site | Every page and every item. |
+| In a part that you choose for each person | One role for all branch managers. You choose the branch when you invite somebody, and can change it beside their name. |
+| In the same part for everybody with this role | A team that shares some pages and content types. |
+
+A part of the site is any mix of:
+
+- a page with every page below it, by its address. New pages below it belong to it, and a page that moves away does not any more
+- a single page
+- a whole content type, also with items that are written later
+- a single item
+
+What somebody can do with a role for a part of the site:
+
+- **Their part** works as usual, as far as the permissions go: drafts, comments, reviews, history, the calendar, search, preview links and suggestions.
+- **Everything else** they see as visitors do. Lists, search, notifications and activity leave out drafts from elsewhere. The media library, the menu, the design, the names of content types and templates can be read, because a page needs them.
+- **What is about the whole site** is not for them: statistics, the export, the import, the menu, the home page, forms and their messages, and connections with [AI apps](@/ai-apps.md). A role with one of the permissions for content types, the look of the site, messages, people or settings can only count on the whole site.
+- When a draft of theirs needs something that is not published and not theirs, Gesso says so, and somebody else has to publish that first.
+
+Nobody can give more than they have. Somebody who may manage people, but is no owner, can give roles whose permissions they hold themselves, and cannot change, remove or reset anybody who may do more. Only owners make and change roles. There is always at least one owner. A role that somebody has, or that a group of your [identity provider](@/auth.md#roles-by-group) gives, cannot be deleted. Changing a role counts from the next click of the people who have it, and the audit log keeps who changed what.
 
 ## Require approval before publishing
 

@@ -59,6 +59,12 @@ There is no release yet. This is what the first one will contain.
   an answer does not fit.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
+- Roles of your own: an owner chooses the permissions, and whether a role counts
+  on the whole site or for some pages, content types and items only. The manager
+  of a branch then writes and publishes that branch and nothing else. Groups of
+  the identity provider can give these roles too.
+- An owner can share one AI key with chosen roles, with a monthly limit for each
+  person and for all. A key of somebody's own comes first.
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. They read the site, suggest changes that a person
   keeps or discards, and publish what was kept when they are allowed to.

@@ -159,7 +159,7 @@ Without one of these, somebody who comes from the provider stays out. Gesso reme
 
 ### Roles by group
 
-Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Settings → People**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
+Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts: Owner, Editor, then a role of [your own](@/governance.md#roles-of-your-own), Contributor, Reviewer, Viewer. Of several roles of your own, the first on the list. For a role that asks where somebody works, choose that for the group. Somebody in the groups of two branches works on both. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Settings → People**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
 
 New people without a listed group stay out, unless you also choose a role for them. When you change which group gives which role, people whose role came from a group sign in again.
 
@@ -201,6 +201,8 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 | **Contributor** | Edit drafts, upload media, comment, and send changes for review. Cannot publish or delete. |
 | **Reviewer** | Comment and decide reviews. Cannot edit. |
 | **Viewer** | Read the editor, comments, the media library and **Home**. Can mark their own notifications read. |
+
+Owners can also make [roles of their own](@/governance.md#roles-of-your-own), for the whole site or a part of it.
 
 [Roles & review](@/governance.md) has the full permission table. The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. A request without the needed permission returns **403**.
 
