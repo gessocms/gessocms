@@ -181,3 +181,14 @@ async fn one_call_shows_several_pictures() {
     let refused = desk.refused("read_content", json!({ "at": many })).await;
     assert!(refused.contains("at most 12"), "{refused}");
 }
+
+/// What apps send counts against the limit of the server like every upload.
+#[tokio::test]
+async fn a_file_that_does_not_fit_on_the_server_stays_outside() {
+    let app = App::with(|config| config.host.storage_limit_mib = Some(0)).await;
+    let desk = Desk::on(app, "product-launch").await;
+    let (_, _, path) = expect_file(&desk, "shop.png").await;
+    let full = desk.app.send(put(&path, png(9))).await.expect(507);
+    assert_eq!(full.json()["error"], "no_room");
+    assert_eq!(count(&desk.app).await, 0);
+}
