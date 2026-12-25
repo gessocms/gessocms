@@ -308,24 +308,30 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
   const [taken, took] = useState<{ docs: Doc[]; whole: boolean; publish: boolean }>();
   const decides = !!set && set.state === 'open' && set.can.decide;
   const ahead = useForecast(siteId, set, decides && set.can.publish && can('publish'));
+  /** Where the keyboard goes on, once what somebody decided is on screen. */
+  const next = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (!busy) next.current?.();
+    next.current = undefined;
+  }, [busy]);
   const back = { label: t('pages.settingsTabs.overview'), href: tabUrl('Overview'), onClick: follow };
   if (!set) {
     return <Screen title={t('suggest.title')} back={back}>{error ? <LoadError retry={reload}>{error}</LoadError> : <Skeleton rows label={t('suggest.loading')} />}</Screen>;
   }
 
-  /** Where the keyboard goes on when the button is gone with what it decided about. */
-  const goOn = (from: HTMLElement | null, card: number, button: number) => requestAnimationFrame(() => {
+  /** The button is often gone with what it decided about. */
+  const goOn = (from: HTMLElement | null, card: number, button: number) => {
     if (document.activeElement && document.activeElement !== document.body) return;
     // It was only out of use as long as the server was asked.
     if (from?.isConnected && from !== document.body) return from.focus({ preventScroll: true });
     const cards = [...document.querySelectorAll<HTMLElement>('.review-doc')];
     const here = button < 0 ? undefined : cards[card];
-    const next = here?.querySelectorAll<HTMLElement>('.change-rows .g-button')[button]
+    const to = here?.querySelectorAll<HTMLElement>('.change-rows .g-button')[button]
       ?? here ?? cards.find((one, at) => at >= card && one.dataset.open) ?? cards.find((one) => one.dataset.open);
     // Some browsers give a pressed button no focus: then nothing moves.
-    if (!next || !from || from === document.body) return document.getElementById('screen')?.focus({ preventScroll: true });
-    next.focus();
-  });
+    if (!to || !from || from === document.body) return document.getElementById('screen')?.focus({ preventScroll: true });
+    to.focus();
+  };
   const run = async (name: string, work: () => Promise<void>) => {
     if (busy) return;
     const from = document.activeElement as HTMLElement | null;
@@ -346,8 +352,8 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
         await readSuggestion(siteId, id, now()).then(take, () => {});
       }
     } finally {
+      next.current = () => goOn(from, card, button);
       wait('');
-      goOn(from, card, button);
     }
   };
   /** A text of a person stays, unless somebody chose the other one for this very page. */
