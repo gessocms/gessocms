@@ -2,7 +2,7 @@
 use super::*;
 use crate::auth::places::Place;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
-use gesso_db::passwords;
+use gesso_db::passwords::{self, Key};
 use gesso_db::sessions::Asked;
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
@@ -419,10 +419,11 @@ pub(super) async fn recover(
         // Used by another request in the meantime.
         return Err(ApiError::unauthorized().into());
     };
-    let detail = match (done.by_reset, done.two_factor_removed) {
-        (false, _) => None,
-        (true, false) => Some("one-time key"),
-        (true, true) => Some("one-time key, two-step sign-in removed"),
+    let detail = match (done.by, done.two_factor_removed) {
+        (Key::Own, _) => None,
+        (Key::Mail, _) => Some("link from a mail"),
+        (Key::Reset, false) => Some("one-time key"),
+        (Key::Reset, true) => Some("one-time key, two-step sign-in removed"),
     };
     audit_event(
         &state,
@@ -432,6 +433,7 @@ pub(super) async fn recover(
         detail,
     )
     .await;
+    super::forgot::tell(&state, &done.user_id, ip).await;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(json!({ "recoveryKey": key, "signInAs": done.sign_in_as })),

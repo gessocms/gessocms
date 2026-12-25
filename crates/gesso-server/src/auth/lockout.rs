@@ -42,6 +42,14 @@ impl Policy {
         decay_ms: 10 * 60_000,
     };
 
+    /// Every request counts, since none can be wrong. It spares the mail server.
+    pub const FORGOT: Policy = Policy {
+        free_attempts: 5,
+        base_ms: 10_000,
+        max_ms: 15 * 60_000,
+        decay_ms: 60 * 60_000,
+    };
+
     /// Lock duration after `failures` consecutive failures.
     pub fn backoff_ms(&self, failures: u32) -> u64 {
         if failures <= self.free_attempts {

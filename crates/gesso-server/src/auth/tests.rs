@@ -22,6 +22,7 @@ mod browser;
 mod connections;
 mod crowd;
 mod ends;
+mod forgot;
 mod idp;
 mod removed;
 mod sessions;

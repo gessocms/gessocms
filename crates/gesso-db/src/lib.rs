@@ -41,6 +41,7 @@ pub mod passwords;
 pub mod pending;
 pub mod published;
 pub mod redirects;
+pub mod reset_mails;
 pub mod revisions;
 pub mod rights;
 pub mod schedules;

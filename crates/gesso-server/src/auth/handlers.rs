@@ -4,11 +4,13 @@
 //! be enumerated. Every sign-in failure returns the same 401.
 
 mod devices;
+mod forgot;
 mod password;
 mod session_rules;
 mod sso;
 mod two_factor;
 
+pub(crate) use forgot::reset_letter;
 pub(crate) use password::{hash_for_link, opens_link};
 
 use super::arrival::{self, Cookies, Method};
@@ -52,6 +54,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/setup/finish", post(setup_finish))
         .route("/password/login", post(password::login))
         .route("/password/recover", post(password::recover))
+        .route("/password/forgot", post(forgot::ask))
         .route("/login/begin", post(login_begin))
         .route("/login/finish", post(login_finish))
         .route("/invite/accept", post(password::invite_accept))
@@ -104,6 +107,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/users/{id}/reset",
             post(password::issue_reset).delete(password::end_reset),
         )
+        .route("/password/by-mail", get(forgot::allowed).put(forgot::allow))
         .route("/users/{id}/logout", post(session_rules::end_for_member))
         .route(
             "/sso",
@@ -512,6 +516,9 @@ async fn status(
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": null,
     });
+    if user.is_none() && gesso_db::reset_mails::possible(&state.pool).await? {
+        body["resetByMail"] = true.into();
+    }
     // The shape of the brush beside the form. Not the name: a site can be unpublished.
     if let Some(name) = gesso_db::sites::first_name(&state.pool).await? {
         body["brush"] = gesso_core::brush::code(&name).into();

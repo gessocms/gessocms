@@ -705,6 +705,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "tells the one it is about, after a sign-in",
     ),
     (
+        "auth/handlers/forgot.rs",
+        "tell",
+        "tells the one it is about, after a new password",
+    ),
+    (
         "auth/handlers/password.rs",
         "issue_reset",
         "notes what was asked about already",
@@ -749,6 +754,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "which mail they get themselves",
     ),
     ("mail.rs", "still", "the server's own work"),
+    ("mail.rs", "with_reset_link", "the server's own work"),
     ("mail.rs", "write", "the server's own work"),
     (
         "publish/archive.rs",

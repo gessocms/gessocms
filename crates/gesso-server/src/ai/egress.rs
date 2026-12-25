@@ -471,8 +471,13 @@ pub fn is_lan(ip: IpAddr) -> bool {
     }
 }
 
+/// On this machine or in a private network.
+pub fn is_near(ip: IpAddr) -> bool {
+    is_loopback(ip) || is_lan(ip)
+}
+
 pub fn custom_ip_allowed(ip: IpAddr, allow_local: bool) -> bool {
-    if is_loopback(ip) || is_lan(ip) {
+    if is_near(ip) {
         return allow_local;
     }
     !is_blocked_ip(ip)

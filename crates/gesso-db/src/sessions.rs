@@ -275,6 +275,10 @@ pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM password_resets WHERE expires_at <= ?", now)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM reset_mails WHERE expires_at <= ?")
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query!(
         "DELETE FROM invites WHERE expires_at <= ? OR used_at IS NOT NULL",
         now

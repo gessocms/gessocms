@@ -37,7 +37,7 @@ pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session, demo_ticket};
 pub use handlers::{callback_router, router};
-pub(crate) use handlers::{hash_for_link, opens_link};
+pub(crate) use handlers::{hash_for_link, opens_link, reset_letter};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
 
@@ -101,6 +101,10 @@ pub struct Auth {
     hashing: Arc<Places>,
     /// People who come back from the identity provider at once.
     answers: Arc<Places>,
+    /// Links to a new password one address asks for, right or wrong.
+    pub(crate) forgot_lock: Lockout<Caller>,
+    /// How many of these are looked at behind the answer.
+    forgotten: Arc<tokio::sync::Semaphore>,
     pub(crate) setup: setup::SetupGate,
     /// Set while the last use of a session is being written down.
     pub(crate) touching: Arc<std::sync::atomic::AtomicBool>,
@@ -118,6 +122,8 @@ impl Auth {
             // Tests run without optimisation, many at a time.
             hashing: Places::new(3, 1, Duration::from_secs(if cfg!(test) { 60 } else { 5 })),
             answers: Places::new(12, 4, Duration::from_secs(10)),
+            forgot_lock: Lockout::new(Policy::FORGOT),
+            forgotten: Arc::new(tokio::sync::Semaphore::new(16)),
             setup: setup::SetupGate::new(config),
             touching: Default::default(),
         }

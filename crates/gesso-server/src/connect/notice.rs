@@ -19,7 +19,7 @@ pub(super) async fn connected(state: &AppState, made: &Made) {
 async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
     let site: Option<String> = sqlx::query_scalar(
         "SELECT c.site_id FROM ai_connections c
-         JOIN site_mail m ON m.site_id = c.site_id AND m.enabled = 1 WHERE c.id = ?",
+         JOIN sites_with_mail m ON m.site_id = c.site_id WHERE c.id = ?",
     )
     .bind(&made.id)
     .fetch_optional(&state.pool)

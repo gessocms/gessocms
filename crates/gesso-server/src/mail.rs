@@ -4,6 +4,7 @@
 use crate::ai::egress::{Feature, ResolverFor};
 use crate::alarm::Alarm;
 use crate::auth::AuthUser;
+use crate::config::Config;
 use crate::forms::mail::{MailError, Mailer};
 use crate::forms::settings::{Secrets, Settings, SettingsPatch};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -51,17 +52,95 @@ pub(crate) fn preference_routes() -> Router<AppState> {
     )
 }
 
-async fn load(
-    conn: &mut SqliteConnection,
-    site: &str,
-) -> Result<Option<(bool, Settings)>, DbError> {
-    let row: Option<(bool, String)> =
-        sqlx::query_as("SELECT enabled, settings FROM site_mail WHERE site_id = ?")
+/// What a site has chosen about its mail.
+#[derive(Default)]
+struct Setup {
+    /// It has a mail server of its own and uses it.
+    own: bool,
+    /// It uses the one of this server, if there is one.
+    from_server: bool,
+    settings: Settings,
+}
+
+/// Where the mail of a site goes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Own,
+    Server,
+    Off,
+}
+
+impl Setup {
+    fn way(&self, state: &AppState) -> Way {
+        match () {
+            () if self.own => Way::Own,
+            () if self.from_server && state.config.host.mail().is_some() => Way::Server,
+            () => Way::Off,
+        }
+    }
+}
+
+async fn load(conn: &mut SqliteConnection, site: &str) -> Result<Setup, DbError> {
+    let row: Option<(bool, bool, String)> =
+        sqlx::query_as("SELECT enabled, from_server, settings FROM site_mail WHERE site_id = ?")
             .bind(site)
             .fetch_optional(conn)
             .await?;
-    row.map(|(enabled, settings)| Ok((enabled, serde_json::from_str(&settings)?)))
-        .transpose()
+    Ok(match row {
+        Some((own, from_server, settings)) => Setup {
+            own,
+            from_server,
+            settings: serde_json::from_str(&settings)?,
+        },
+        // The same as in the view `sites_with_mail`.
+        None => Setup {
+            from_server: true,
+            ..Setup::default()
+        },
+    })
+}
+
+/// Tell the database whether this server has mail settings, for the view
+/// `sites_with_mail`.
+pub(crate) async fn note_server(config: &Config, pool: &SqlitePool) -> Result<(), DbError> {
+    const KEY: &str = "server_mail";
+    let has = config.host.mail().is_some();
+    if gesso_db::meta::get(pool, KEY).await?.is_some() != has {
+        let mut turn = gesso_db::turn(pool).await?;
+        gesso_db::meta::set(&mut *turn, KEY, has.then_some("1")).await?;
+    }
+    Ok(())
+}
+
+/// The site whose mail server is used for what concerns an account.
+pub(crate) async fn site_for_accounts(
+    conn: &mut SqliteConnection,
+) -> Result<Option<String>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT site_id FROM sites_with_mail ORDER BY site_id LIMIT 1")
+            .fetch_optional(conn)
+            .await?,
+    )
+}
+
+/// Mail somebody about their own account, if this server can send mail.
+pub(crate) async fn to_account(
+    conn: &mut SqliteConnection,
+    member: &str,
+    subject: &str,
+    body: &str,
+) -> Result<(), DbError> {
+    let Some(site) = site_for_accounts(conn).await? else {
+        return Ok(());
+    };
+    let mail = Mail {
+        site: &site,
+        to: member,
+        about: About::Account,
+        subject,
+        body,
+    };
+    queue_in(conn, mail).await
 }
 
 async fn require_site(conn: &mut SqliteConnection, site: &str) -> Res<()> {
@@ -80,8 +159,10 @@ struct Failure {
     created_at: i64,
 }
 
-async fn view(conn: &mut SqliteConnection, site: &str) -> Res<Json<Value>> {
-    let (enabled, settings) = load(conn, site).await?.unwrap_or_default();
+async fn view(state: &AppState, conn: &mut SqliteConnection, site: &str) -> Res<Json<Value>> {
+    let setup = load(conn, site).await?;
+    let way = setup.way(state);
+    let settings = &setup.settings;
     let waiting: i64 = sqlx::query_scalar(
         // Not those that wait for a guest to write something.
         "SELECT count(*) FROM mail_outbox
@@ -100,7 +181,10 @@ async fn view(conn: &mut SqliteConnection, site: &str) -> Res<Json<Value>> {
     .await
     .map_err(DbError::from)?;
     Ok(Json(json!({
-        "enabled": enabled,
+        "enabled": way == Way::Own,
+        "fromServer": way == Way::Server,
+        // Not its password, nor where it is: whoever runs the server sets that.
+        "server": state.config.host.mail().map(|mail| json!({ "from": mail.from })),
         "from": settings.notify_from,
         "resendConfigured": !settings.resend_api_key.is_empty(),
         "smtpHost": settings.smtp_host,
@@ -120,13 +204,16 @@ async fn read(
     user.require(Permission::ManageSettings)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     require_site(&mut conn, &site).await?;
-    view(&mut conn, &site).await
+    view(&state, &mut conn, &site).await
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Change {
+    /// Send with the mail server given here.
     enabled: Option<bool>,
+    /// Send with the one of this server instead.
+    from_server: Option<bool>,
     from: Option<String>,
     resend_api_key: Option<String>,
     smtp_host: Option<String>,
@@ -157,7 +244,8 @@ async fn save(
     user.require(Permission::ManageSettings)?;
     let mut tx = Asked::By(&user.0).begin(&state.pool).await?;
     require_site(&mut tx, &site).await?;
-    let (was_enabled, current) = load(&mut tx, &site).await?.unwrap_or_default();
+    let before = load(&mut tx, &site).await?;
+    let (was, current) = (before.way(&state), &before.settings);
     let next = current.merge(
         SettingsPatch {
             notify_from: change.from,
@@ -172,38 +260,58 @@ async fn save(
         },
         &Secrets::site(state.secret.as_ref(), &site),
     )?;
-    let enabled = change.enabled.unwrap_or(was_enabled);
-    if enabled && !next.has_mail_server() {
+    let own = change.enabled.unwrap_or(before.own);
+    if own && !next.has_mail_server() {
         return Err(Fail::field(
             "smtpHost",
             "Enter a mail server or a Resend key.",
         ));
     }
-    if enabled && next.notify_from.is_empty() {
+    if own && next.notify_from.is_empty() {
         return Err(Fail::field("from", "Enter the address mail is sent from."));
     }
+    let after = Setup {
+        own,
+        // Whoever only says that mail is off means all of it.
+        from_server: match (change.from_server, change.enabled) {
+            (Some(yes), _) => yes && !own,
+            (None, Some(_)) => false,
+            (None, None) => before.from_server,
+        },
+        settings: next,
+    };
     sqlx::query(
-        "INSERT INTO site_mail (site_id, enabled, settings, updated_at) VALUES (?, ?, ?, ?)
+        "INSERT INTO site_mail (site_id, enabled, from_server, settings, updated_at)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(site_id) DO UPDATE SET enabled = excluded.enabled,
-            settings = excluded.settings, updated_at = excluded.updated_at",
+            from_server = excluded.from_server, settings = excluded.settings,
+            updated_at = excluded.updated_at",
     )
     .bind(&site)
-    .bind(enabled)
-    .bind(serde_json::to_string(&next).map_err(DbError::from)?)
+    .bind(after.own)
+    .bind(after.from_server)
+    .bind(serde_json::to_string(&after.settings).map_err(DbError::from)?)
     .bind(gesso_db::now_ms())
     .execute(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    if !enabled {
+    let way = after.way(&state);
+    if way == Way::Off {
         sqlx::query("DELETE FROM mail_outbox WHERE site_id = ? AND status = 'pending'")
             .bind(&site)
             .execute(&mut *tx)
             .await
             .map_err(DbError::from)?;
     }
-    let mut changed = current.changed(&next).replace("notifyFrom", "from");
-    if enabled != was_enabled {
-        let state = if enabled { "enabled" } else { "disabled" };
+    let mut changed = current
+        .changed(&after.settings)
+        .replace("notifyFrom", "from");
+    if way != was {
+        let state = match way {
+            Way::Own => "enabled",
+            Way::Server => "enabled with the mail server of this server",
+            Way::Off => "disabled",
+        };
         changed = match changed.as_str() {
             "" => state.to_owned(),
             names => format!("{state}, {names}"),
@@ -220,7 +328,7 @@ async fn save(
         )
         .await?;
     }
-    let saved = view(&mut tx, &site).await?;
+    let saved = view(&state, &mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(saved)
 }
@@ -234,8 +342,13 @@ async fn test(
     user.require(Permission::ManageSettings)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     require_site(&mut conn, &site).await?;
-    let settings = load(&mut conn, &site).await?.unwrap_or_default().1;
+    let setup = load(&mut conn, &site).await?;
     drop(conn);
+    // Its own server can be tried before it is switched on.
+    let way = match setup.way(&state) {
+        Way::Server => Way::Server,
+        _ => Way::Own,
+    };
     let Some(address) = gesso_db::account::email(&state.pool, &user.0.user_id).await? else {
         return Err(ApiError::unprocessable("Your account has no email address.").into());
     };
@@ -244,8 +357,7 @@ async fn test(
         deliver(
             &state,
             &ResolverFor::person(Feature::Mail, &user.0.user_id),
-            &site,
-            &settings,
+            (&site, way, &setup.settings),
             &address,
             "Test mail from GessoCMS",
             "Mail from this site works.\n",
@@ -262,13 +374,17 @@ async fn test(
 async fn deliver(
     state: &AppState,
     names: &ResolverFor,
-    site: &str,
-    settings: &Settings,
+    (site, way, settings): (&str, Way, &Settings),
     to: &str,
     subject: &str,
     text: &str,
 ) -> Result<(), MailError> {
-    match Mailer::open(settings, &Secrets::site(state.secret.as_ref(), site))? {
+    let mailer = match way {
+        Way::Own => Mailer::open(settings, &Secrets::site(state.secret.as_ref(), site))?,
+        Way::Server => state.config.host.mail().map(Mailer::server),
+        Way::Off => None,
+    };
+    match mailer {
         Some(mailer) => mailer.send(names, to, subject, text).await,
         None => Err(MailError::Config),
     }
@@ -352,6 +468,8 @@ pub(crate) struct Queued {
     /// It is about guests, see [`news`], and covers what they wrote up to this
     /// message.
     after_message: Option<i64>,
+    /// It holds a link to a new password.
+    reset: bool,
 }
 
 async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
@@ -366,7 +484,7 @@ async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
     Ok(sqlx::query_as(
         "UPDATE mail_outbox SET attempts = attempts + 1, next_attempt_at = ?
          WHERE id = ? AND status = 'pending' AND next_attempt_at <= ?
-         RETURNING id, site_id, recipient, subject, body, attempts, member_id, after_message",
+         RETURNING id, site_id, recipient, subject, body, attempts, member_id, after_message, reset",
     )
     .bind(now + LEASE_MS)
     .bind(id)
@@ -380,6 +498,7 @@ pub(crate) async fn next(state: &AppState, now: i64) -> Result<Option<Queued>, D
     while let Some(mut mail) = claim(&state.pool, now).await? {
         let goes = match mail.after_message {
             Some(_) => write(state, &mut mail).await?,
+            None if mail.reset => with_reset_link(state, &mut mail).await?,
             None => still(state, &mut mail).await?,
         };
         if goes {
@@ -483,6 +602,28 @@ async fn write(state: &AppState, mail: &mut Queued) -> Result<bool, DbError> {
     Ok(true)
 }
 
+/// Write a mail with a link to a new password. The link is made now, so that it
+/// is nowhere but in the mail, and counts from here.
+async fn with_reset_link(state: &AppState, mail: &mut Queued) -> Result<bool, DbError> {
+    let member = mail.member_id.clone().unwrap_or_default();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let letter = crate::auth::reset_letter(&mut tx, state, &member).await?;
+    let Some(letter) = letter else {
+        remove(&mut tx, mail.id).await?;
+        tx.commit().await?;
+        return Ok(false);
+    };
+    mail.recipient = letter.address;
+    mail.body = letter.body;
+    sqlx::query("UPDATE mail_outbox SET recipient = ? WHERE id = ?")
+        .bind(&mail.recipient)
+        .bind(mail.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 async fn remove(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
     sqlx::query("DELETE FROM mail_outbox WHERE id = ?")
         .bind(id)
@@ -526,25 +667,21 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
     let names = ResolverFor::feature(Feature::Mail);
     while let Some(mail) = next(state, now).await? {
         let mut conn = state.pool.acquire().await?;
-        let settings = load(&mut conn, &mail.site_id).await?;
+        let setup = load(&mut conn, &mail.site_id).await?;
         drop(conn);
-        let sent = match settings {
-            Some((true, settings)) => tokio::time::timeout(
-                SEND_TIMEOUT,
-                deliver(
-                    state,
-                    &names,
-                    &mail.site_id,
-                    &settings,
-                    &mail.recipient,
-                    &mail.subject,
-                    &mail.body,
-                ),
-            )
-            .await
-            .unwrap_or(Err(MailError::Network)),
-            _ => Err(MailError::Config),
-        };
+        let sent = tokio::time::timeout(
+            SEND_TIMEOUT,
+            deliver(
+                state,
+                &names,
+                (&mail.site_id, setup.way(state), &setup.settings),
+                &mail.recipient,
+                &mail.subject,
+                &mail.body,
+            ),
+        )
+        .await
+        .unwrap_or(Err(MailError::Network));
         settle(&state.pool, &mail, sent, now).await?;
     }
     Ok(())
@@ -642,11 +779,10 @@ async fn preferences(
         schedules: true,
         forms: false,
     });
-    let mail: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM site_mail WHERE enabled = 1)")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(DbError::from)?;
+    let mail: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sites_with_mail)")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
     drop(conn);
     let email = gesso_db::account::email(&state.pool, &user.0.user_id).await?;
     Ok(Json(json!({

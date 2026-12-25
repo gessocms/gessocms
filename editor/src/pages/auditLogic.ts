@@ -65,6 +65,8 @@ const NAMES: Record<string, string> = {
   password_recovered: t('pages.auditLogic.password_reset'),
   reset_link_created: t('pages.auditLogic.reset_link_created'),
   reset_link_ended: t('pages.auditLogic.reset_link_ended'),
+  reset_mail_asked: t('pages.auditLogic.link_to_a_new_password'),
+  reset_by_mail: t('pages.auditLogic.new_passwords_by_mail_switched'),
   two_factor_on: t('pages.auditLogic.two_step_sign_in_turned'),
   two_factor_off: t('pages.auditLogic.two_step_sign_in_turned_2'),
   two_factor_codes: t('pages.auditLogic.new_recovery_codes'),

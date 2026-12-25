@@ -35,6 +35,7 @@ mod forms;
 mod governance_tests;
 pub mod graphql;
 mod home;
+mod host;
 pub mod http;
 pub mod import;
 mod mail;
@@ -111,6 +112,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     config.secret = Some(keys.current);
     appearance::make_parts(&pool).await?;
     startup::remember_origin(&config, &pool).await;
+    mail::note_server(&config, &pool).await?;
     let state = AppState::new(&config, pool);
     publish::start(&state).await;
     startup::greet_first_owner(&config, &state).await;

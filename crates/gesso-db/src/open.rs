@@ -224,6 +224,7 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
     for (table, delete) in [
         ("sessions", "DELETE FROM sessions"),
         ("password_resets", "DELETE FROM password_resets"),
+        ("reset_mails", "DELETE FROM reset_mails"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
         ("sso_attempts", "DELETE FROM sso_attempts"),

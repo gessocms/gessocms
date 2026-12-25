@@ -13,6 +13,10 @@ use std::str::FromStr;
 pub struct Secret(Option<String>);
 
 impl Secret {
+    pub const fn none() -> Self {
+        Self(None)
+    }
+
     pub fn new(value: impl Into<String>) -> Self {
         let value = value.into();
         Self((!value.is_empty()).then_some(value))
@@ -209,6 +213,9 @@ pub struct Config {
 
     #[command(flatten)]
     pub site_limits: crate::http::SiteLimits,
+
+    #[command(flatten)]
+    pub host: crate::host::HostConfig,
 
     /// Test-only stand-in for the font services. Loopback `http://host:port`;
     /// `https://fonts.example/x` is then fetched from `<this>/fonts.example/x`.
@@ -437,7 +444,7 @@ impl Config {
                 );
             }
         }
-        None
+        self.host.problem()
     }
 
     /// Create the data directory (private to this user) and its folders if
@@ -510,6 +517,10 @@ pub(crate) fn test_config() -> Config {
         media_memory_mib: Some(512),
         public_api: Default::default(),
         site_limits: Default::default(),
+        host: crate::host::HostConfig {
+            backups_keep: crate::host::BACKUPS_KEPT,
+            ..Default::default()
+        },
         webfont_test_base_url: None,
         command: None,
         healthcheck: false,
