@@ -497,7 +497,7 @@ fn look(design: &Design) -> String {
         }
     }
     for (kind, family) in [
-        ("look of a heading or a text", Looks::Text),
+        ("look of a heading, a text or a link", Looks::Text),
         ("look of a button", Looks::Button),
         ("classes of any block", Looks::Block),
     ] {

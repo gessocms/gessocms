@@ -359,6 +359,7 @@ pub(crate) mod whole {
     }
     pub(crate) const DESCRIPTION: &str = "A description has up to 160 characters.";
     pub(crate) const SLUG: &str = "A slug is made of lower-case letters, digits and hyphens, with / between the parts of a path.";
+    pub(crate) const NAMES: &str = "get_site with part design lists the names there are.";
     pub(crate) const FREE_SLUG: &str = "Choose another one, or leave it out.";
     pub(crate) const NO_NOTE: &str =
         "Say in \"note\" in one sentence what this does, for the person who decides.";
@@ -880,7 +881,7 @@ pub(crate) mod told {
              state, as in mobile:flex-direction, dark:color or mobile:dark:hover:color. States: {states}. In dark \
              mode and in a state only these change: {may}. enter: stands alone, as in enter:opacity. It is where a \
              block comes from when it scrolls into view, and takes {enter}.\n\
-             \"look\" takes the name of one style of the site for a heading, a text or a button, and \"classes\" of \
+             \"look\" takes the name of one style of the site for a heading, a text, a link or a button, and \"classes\" of \
              any block the names of block styles with a space between two.\n\
              Prefer the names of the site, such as var(--site-space-m), to values of your own: they follow its \
              design and dark mode, and a plain color does not."

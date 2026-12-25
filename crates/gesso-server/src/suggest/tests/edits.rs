@@ -187,7 +187,8 @@ async fn a_refusal_says_what_would_be_right() {
         (
             json!({ "at": price, "do": "set", "name": "href", "value": "/" }),
             Code::UnknownField,
-            "It has text",
+            // Since blocks have styles of the site, "look" stands before it.
+            "It has look, text",
         ),
         (
             json!({ "at": price, "do": "set", "name": "style.colour", "value": "red" }),

@@ -189,8 +189,8 @@ pub(super) mod site {
         "Styles, as style.<name>, only for people who may change the design:";
     pub(crate) const DESIGN_HEAD: &str = "Names and values that every page uses. Suggest others with \"design\" of edit_site. A style of a block refers to one, as in var(--site-accent) or var(--site-space-m).";
     pub(crate) const NO_VALUE: &str = "(none)";
-    pub(crate) const TEXT_STYLES: &str = "Styles of headings and texts, as \"look\":";
-    pub(crate) const BUTTON_STYLES: &str = "Styles of buttons and links, as \"look\":";
+    pub(crate) const TEXT_STYLES: &str = "Styles of headings, texts and links, as \"look\":";
+    pub(crate) const BUTTON_STYLES: &str = "Styles of buttons, as \"look\":";
     pub(crate) const BLOCK_STYLES: &str =
         "Styles of any block, as \"classes\", with a space between two:";
 

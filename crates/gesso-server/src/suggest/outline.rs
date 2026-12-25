@@ -399,7 +399,7 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
     // What the words are, or where they come from.
     let field = shown.and_then(|binding| binding.field.as_deref());
     let field = field.or_else(|| bound("label"));
-    let is_picture = matches!(node.kind.as_str(), "image" | "video" | "logo");
+    let is_picture = matches!(node.kind.as_str(), "image" | "video" | "audio" | "logo");
     if let (Some(binding), Some(field)) = (shown, field) {
         line = format!("{line} = {}.{field}", binding.collection);
     } else if is_picture {
@@ -424,7 +424,12 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
                 1 => line = format!("{line} | {}", row(&words)),
                 _ => body = words.lines().map(str::to_owned).collect(),
             }
-        } else if !words.is_empty() || !matches!(node.kind.as_str(), "icon" | "video" | "embed") {
+        } else if !words.is_empty()
+            || !matches!(
+                node.kind.as_str(),
+                "icon" | "video" | "audio" | "table" | "embed"
+            )
+        {
             line = format!("{line} {}", quoted(&words));
         }
     }
@@ -529,7 +534,11 @@ fn design_props(node: &Node) -> String {
     };
     let props = node.props.iter().filter(|(name, _)| shown(name));
     let props: Vec<String> = props
-        .map(|(name, value)| format!("{name}={value}"))
+        .filter_map(|(name, value)| match name.as_str() {
+            // The rest of it stands in the line already.
+            parts::SHARED => value.get("looks").map(|looks| format!("looks={looks}")),
+            name => Some(format!("{name}={value}")),
+        })
         .collect();
     props.join(" ")
 }

@@ -227,7 +227,14 @@ pub(crate) async fn set(
             vec![set(name, id.into())]
         }
         _ => {
-            let value = loosely(value);
+            let value = match prop.kind {
+                // Kept as text that looks like a number.
+                PropType::Look | PropType::Classes => {
+                    let said = string(name, value)?.split_whitespace();
+                    said.collect::<Vec<_>>().join(" ").into()
+                }
+                _ => loosely(value),
+            };
             if !prop.accepts(&value) {
                 return Err(wrong(name, &value, what_fits(prop, &value)).into());
             }
@@ -509,9 +516,8 @@ fn style(around: &Around, node: &Node, key: &str, value: &Value) -> Result<Op, R
     let agent = |key: &String| style_prop(Key::split(key).prop).is_some_and(|prop| prop.agent);
     let Some(key) = known.filter(agent) else {
         // The property is right, and what stands before it is not.
-        let split = Key::split(key);
-        let prop = split.prop.rsplit(':').next().unwrap_or_default();
-        if split.prop != key && style_prop(prop).is_some_and(|prop| prop.agent) {
+        let prop = key.rsplit(':').next().unwrap_or_default();
+        if prop != key && style_prop(prop).is_some_and(|prop| prop.agent) {
             return Err(refuse(Code::UnknownField, say::no_style(key)).allowed(moments(prop)));
         }
         let all = style_props().filter(|(_, prop)| prop.agent);

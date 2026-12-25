@@ -2,6 +2,7 @@
 //! recorded here.
 
 mod answers;
+mod blocks;
 mod decisions;
 mod edits;
 pub(crate) mod files;

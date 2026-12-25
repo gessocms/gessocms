@@ -442,7 +442,16 @@ fn refused(error: DbError, work: &Work, count: usize) -> Problem {
             at(None, refusal)
         }
         DbError::Validation(why) => at(None, refuse(Code::ValueRefused, why.to_string())),
-        DbError::Refused { message, .. } => at(None, refuse(Code::ValueRefused, message)),
+        DbError::Refused { field, message } => {
+            let refusal = refuse(Code::ValueRefused, message);
+            at(
+                None,
+                match field {
+                    "look" | "classes" | "style" => refusal.next(whole::NAMES),
+                    _ => refusal,
+                },
+            )
+        }
         DbError::Address(way) => at(
             None,
             refuse(Code::ValueRefused, way.message()).next(whole::FREE_SLUG),
