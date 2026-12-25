@@ -50,6 +50,8 @@ There is no release yet. This is what the first one will contain.
 - What an app suggests waits on **Home**. One screen shows who asked, each page
   before and after, and every new address outside your site. You keep or discard
   it page by page. Looking at it asks no other computer for anything.
+  The menu and the design are online as soon as you keep them, or wait for an
+  approval where your site asks for one. What you kept can be taken back.
 - The draft of a colleague is approved in a bar below its text, which stays open
   for corrections. **Approve and publish** is one step.
 - Links to a draft for people without an account, who can comment if you want.
