@@ -343,7 +343,9 @@ pub(crate) fn node(
     let mut out = RenderNode::new(id, kind);
     out.style = style(n);
     out.look = attr_str(n, "look").map(str::to_owned);
-    let classes = obj(n, "props").into_iter().flat_map(gesso_core::blocks::classes);
+    let classes = obj(n, "props")
+        .into_iter()
+        .flat_map(gesso_core::blocks::classes);
     out.classes = classes.map(str::to_owned).collect();
     out.rich = is_rich(n);
     let text = text_of(n);

@@ -108,5 +108,48 @@
     ["color", "blur(4px)", false],
     ["box-shadow", "0 1px 2px rgb(0 0 0 / 12%), inset 0 0 0 1px var(--site-line)", true],
     ["filter", "url(#x)", false]
-  ]
+  ],
+  "dark": {
+    "names": {
+      "colors": [
+        {"id": "ink", "css": "var(--site-ink)", "value": "#18181b", "dark": "#eaeaea", "changed": false, "builtIn": true},
+        {"id": "paper", "css": "var(--site-paper)", "value": "#ffffff", "dark": "#141417", "changed": false, "builtIn": true},
+        {"id": "surface", "css": "var(--site-surface)", "value": "#f3f3f4", "dark": "#1f1f22", "changed": false, "builtIn": true},
+        {"id": "line", "css": "var(--site-line)", "value": "#dadadb", "dark": "#363639", "changed": false, "builtIn": true},
+        {"id": "muted", "css": "var(--site-muted)", "value": "#6c6c6f", "dark": "#99999a", "changed": false, "builtIn": true},
+        {"id": "accent", "css": "var(--site-accent)", "value": "#18181b", "dark": "#eaeaea", "changed": false, "builtIn": true},
+        {"id": "on-accent", "css": "var(--site-on-accent)", "value": "#ffffff", "dark": "#141417", "changed": false, "builtIn": true},
+        {"id": "link", "css": "var(--site-link)", "value": "#18181b", "dark": "#eaeaea", "changed": false, "builtIn": true},
+        {"id": "sand", "css": "var(--site-c-sand)", "value": "#7a4a10", "changed": false, "builtIn": false},
+        {"id": "sea", "css": "var(--site-c-sea)", "value": "#aaddee", "dark": "#113344", "changed": false, "builtIn": false}
+      ],
+      "text": [{"id": "loud", "name": "Loud", "style": {"color": "#7a0000", "hover:color": "#550000"}}],
+      "buttons": [],
+      "classes": [{"id": "card", "name": "Card", "style": {"background-color": "var(--site-surface)", "color": "#222222"}}, {"id": "poster", "name": "Poster", "style": {"background-image": "linear-gradient(90deg, #ffffff, #eeeeee)"}}],
+      "own": {"dark": "device", "colors": [{"id": "sand", "name": "Sand", "value": "#7a4a10"}, {"id": "sea", "name": "Sea", "value": "#aaddee", "dark": "#113344"}], "text": [{"id": "loud", "name": "Loud", "style": {"color": "#7a0000", "hover:color": "#550000"}}], "classes": [{"id": "card", "name": "Card", "style": {"background-color": "var(--site-surface)", "color": "#222222"}}, {"id": "poster", "name": "Poster", "style": {"background-image": "linear-gradient(90deg, #ffffff, #eeeeee)"}}]}
+    },
+    "tree": {"id": "page", "kind": "container", "props": {}, "style": {}, "children": [
+      {"id": "fixed", "kind": "text", "props": {"text": "a"}, "style": {"color": "#333333", "mobile:color": "#111111"}, "children": []},
+      {"id": "named", "kind": "text", "props": {"text": "a"}, "style": {"color": "var(--site-c-sand)"}, "children": []},
+      {"id": "both", "kind": "text", "props": {"text": "a"}, "style": {"color": "var(--site-c-sea)"}, "children": []},
+      {"id": "chosen", "kind": "text", "props": {"text": "a"}, "style": {"color": "#333333", "dark:color": "#ffcc00", "hover:color": "#222222"}, "children": []},
+      {"id": "worn", "kind": "text", "props": {"text": "a", "look": "loud"}, "style": {}, "children": []},
+      {"id": "card", "kind": "section", "props": {"classes": "card"}, "style": {}, "children": [{"id": "in-card", "kind": "text", "props": {"text": "a"}, "style": {}, "children": []}]},
+      {"id": "poster", "kind": "section", "props": {"classes": "card poster"}, "style": {}, "children": [{"id": "in-poster", "kind": "text", "props": {"text": "a"}, "style": {"color": "#333333"}, "children": []}]},
+      {"id": "band", "kind": "section", "props": {}, "style": {"background-color": "#222222"}, "children": [{"id": "in-band", "kind": "text", "props": {"text": "a"}, "style": {"color": "#ffffff"}, "children": []}]},
+      {"id": "sea", "kind": "section", "props": {}, "style": {"background-color": "var(--site-c-sea)"}, "children": []},
+      {"id": "own-dark", "kind": "section", "props": {}, "style": {"background-color": "#ffffff", "dark:background-color": "#000000"}, "children": []},
+      {"id": "hero", "kind": "section", "props": {}, "style": {"color": "#ffffff"}, "children": [{"id": "photo", "kind": "image", "props": {"src": "/media/a.png"}, "style": {"position": "absolute"}, "children": []}]}
+    ]},
+    "needs": {
+      "band": {"color": "var(--site-ink)", "color-scheme": "light"},
+      "card": {"dark:color": "#8a8a8a"},
+      "chosen": {"dark:hover:color": "#8a8a8a"},
+      "fixed": {"dark:color": "#8b8b8b", "mobile:dark:color": "#8b8b8b"},
+      "hero": {"color-scheme": "light"},
+      "named": {"dark:color": "#a2845e"},
+      "poster": {"color-scheme": "light"},
+      "worn": {"dark:color": "#b47a7a", "dark:hover:color": "#a88383"}
+    }
+  }
 }

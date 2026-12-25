@@ -290,4 +290,58 @@ mod tests {
         adapt(&mut hero, &SiteTheme::default(), &design);
         assert_eq!(hero.style.props["color-scheme"], "light");
     }
+
+    /// The canvas checks the same file, so it shows the dark page that visitors get.
+    #[test]
+    fn the_canvas_and_the_page_need_the_same() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/canvas_cases.json")).unwrap();
+        let dark = &cases["dark"];
+        let design: Design = serde_json::from_value(dark["names"]["own"].clone()).unwrap();
+        fn build(node: &serde_json::Value) -> RenderNode {
+            let kind = serde_json::from_value(node["kind"].clone()).unwrap();
+            let mut made = RenderNode::new(node["id"].as_str().unwrap(), kind);
+            made.look = node["props"]["look"].as_str().map(str::to_owned);
+            let worn = node["props"]["classes"].as_str().unwrap_or_default();
+            made.classes = worn.split_whitespace().map(str::to_owned).collect();
+            for (key, css) in node["style"].as_object().unwrap() {
+                made.style.set(key, css.as_str().unwrap().into());
+            }
+            made.children = node["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(build)
+                .collect();
+            made
+        }
+        fn added(
+            was: &RenderNode,
+            now: &RenderNode,
+            out: &mut serde_json::Map<String, serde_json::Value>,
+        ) {
+            let mut more: BTreeMap<_, _> = now.style.entries().collect();
+            for (key, _) in was.style.entries() {
+                more.remove(&key);
+            }
+            if !more.is_empty() {
+                out.insert(now.id.clone(), json!(more));
+            }
+            for (was, now) in was.children.iter().zip(&now.children) {
+                added(was, now, out);
+            }
+        }
+        let was = build(&dark["tree"]);
+        let mut now = was.clone();
+        adapt(&mut now, &SiteTheme::default(), &design);
+        let mut needs = serde_json::Map::new();
+        added(&was, &now, &mut needs);
+        assert_eq!(json!(needs), dark["needs"]);
+        let theme = SiteTheme::default();
+        for (id, css) in theme::dark_colors(&theme, &design) {
+            let named = dark["names"]["colors"].as_array().unwrap();
+            let named = named.iter().find(|one| one["id"] == id).unwrap();
+            assert_eq!(named["dark"], css, "{id}");
+        }
+    }
 }

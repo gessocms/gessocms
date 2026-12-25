@@ -94,9 +94,9 @@ impl Reader<'_> {
         let look = (blocks::block(&node.kind).and_then(|block| block.looks))
             .zip(node.props.get("look").and_then(Value::as_str))
             .and_then(|(family, id)| self.design.look(family, id));
-        let worn = blocks::classes(&node.props);
+        let worn: Vec<&str> = blocks::classes(&node.props).collect();
         let classes = self.design.looks(Looks::Block).iter().rev();
-        let classes: Vec<_> = classes.filter(|one| worn.contains(&one.id)).collect();
+        let classes: Vec<_> = classes.filter(|one| worn.contains(&&*one.id)).collect();
         // What the block says itself wins over the styles it wears.
         let style = |key: &str| {
             let own = node.style.get(key).and_then(Value::as_str);

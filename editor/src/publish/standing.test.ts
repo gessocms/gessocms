@@ -49,6 +49,12 @@ it('tells a moment on the clock of the site, and names it where the two differ',
   expect(plannedText('soon')).toBe('soon');
 });
 
+it('keeps the clock that visitors read while nobody chose a zone', () => {
+  knowZone(null);
+  expect(siteZone()).toBe('UTC');
+  expect(plannedText(at, true)).toMatch(/ UTC$/);
+});
+
 it('calls a zone by its place', () => {
   expect(zonePlace('America/Argentina/Buenos_Aires')).toBe('Buenos Aires time');
   expect(zonePlace('UTC')).toBe('UTC');

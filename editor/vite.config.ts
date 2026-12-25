@@ -109,7 +109,6 @@ const ENTRIES = {
   zoneOffer: 'src/publish/ZoneOffer.tsx',
   lookHistory: 'src/pages/LookHistory.tsx',
   designMore: 'src/panels/design/More.tsx',
-  blockStyles: 'src/panels/design/BlockStyles.tsx',
   night: 'src/canvas/night.ts',
 } satisfies Record<string, string>;
 

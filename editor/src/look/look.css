@@ -62,3 +62,20 @@ button.look-style-name { display: grid; grid-template-columns: 104px minmax(0, 1
   .look .d-row { grid-template-columns: minmax(0, 1fr); gap: 2px; margin-bottom: var(--space-2); }
   .look .d :is(input:not([type=color]), select) { min-height: 40px; font-size: 1rem; }
 }
+.look-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.look-pen, .look-grows { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.look-pen:hover, .look-grows:hover { background: var(--wash); color: var(--ink); }
+.look-grows[aria-pressed=true] { background: var(--accent-wash); color: var(--accent); }
+.look-size { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.look-size .g-input { min-width: 0; flex: 1; }
+.look-dark { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; color: var(--muted); font-size: var(--text-ui); }
+.look-names .look-dark input[type=color] { width: 36px; height: 28px; }
+.look-made { grid-column: 3 / -1; min-width: 0; padding: 0; }
+.look-further { margin-bottom: var(--space-4); }
+.look-further > summary { padding: var(--space-2) 0; color: var(--muted); cursor: pointer; }
+.look-card.look-card { width: 40px; height: 24px; border: 0; border-radius: 4px; background-color: var(--surface); }
+.look-measure.is-lines { display: block; padding-top: 6px; }
+.look-measure.is-lines i { display: block; width: 36px; height: 3px; }
+.look-used { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-ui); }
+.look-used ul { margin: 4px 0 0; padding-left: 20px; }
+@media (max-width: 640px) { .look-pen, .look-grows { width: 36px; height: 36px; } }

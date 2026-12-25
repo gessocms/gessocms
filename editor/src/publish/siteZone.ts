@@ -7,8 +7,8 @@ import { t } from '../words';
 let chosen: string | null | undefined;
 let asked: Promise<void> | undefined;
 
-/** The zone somebody chose, or the one of this device while nobody has. */
-export const siteZone = (): string => chosen ?? HERE;
+/** The zone somebody chose. Until then visitors read UTC. That of this device is only for as long as nobody asked. */
+export const siteZone = (): string => (chosen === null ? 'UTC' : (chosen ?? HERE));
 
 /** What the server says about a site that was read anyway. */
 export function knowZone(zone: string | null | undefined): void {

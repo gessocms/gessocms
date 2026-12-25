@@ -5,6 +5,14 @@
       "means": "A day in the calendar with how much goes live on it."
     },
     {
+      "label": "2",
+      "means": "A block takes two columns or rows of the grid."
+    },
+    {
+      "label": "3",
+      "means": "A block takes three columns or rows of the grid."
+    },
+    {
       "label": "A file",
       "means": "Make the link lead to a file of the media library, chosen next."
     },
@@ -17,16 +25,16 @@
       "means": "The title above what belongs to the person who is signed in."
     },
     {
+      "label": "across",
+      "means": "A gradient runs from corner to corner."
+    },
+    {
       "label": "Add",
       "means": "Put one more here."
     },
     {
       "label": "Add a block",
       "means": "Put a block on the page."
-    },
-    {
-      "label": "Add a button style",
-      "means": "Make one more look for buttons."
     },
     {
       "label": "Add a question",
@@ -37,12 +45,12 @@
       "means": "Opens the ready-made sections"
     },
     {
-      "label": "Add a text style",
-      "means": "Make one more look for texts."
-    },
-    {
       "label": "Add another",
       "means": "One more like the ones that are there."
+    },
+    {
+      "label": "Add another shadow",
+      "means": "Put one more shadow over the others."
     },
     {
       "label": "Add it",
@@ -93,8 +101,20 @@
       "means": "Every draft of this person instead of the latest ones."
     },
     {
+      "label": "all of them",
+      "means": "A block takes every column of the grid."
+    },
+    {
+      "label": "All settings",
+      "means": "Open every setting of a block or a style, beyond the common five."
+    },
+    {
       "label": "Also publish",
       "means": "Other drafts that go live together with this one."
+    },
+    {
+      "label": "Always",
+      "means": "The values being set show in light and in dark mode."
     },
     {
       "label": "Another address",
@@ -109,8 +129,20 @@
       "means": "Agree to a change, which is made at once."
     },
     {
+      "label": "around it, outside",
+      "means": "A line around a block that takes no room."
+    },
+    {
+      "label": "as many as fit",
+      "means": "A grid with as many columns as there is room for."
+    },
+    {
       "label": "Ask for changes",
       "means": "Send a draft back to its author with a note."
+    },
+    {
+      "label": "at once",
+      "means": "A change takes no time."
     },
     {
       "label": "Back",
@@ -129,8 +161,16 @@
       "means": "Kept by itself before something large was changed."
     },
     {
+      "label": "Block styles",
+      "means": "The part of the look with styles that every kind of block can have."
+    },
+    {
       "label": "Booking calendar",
       "means": "Where visitors choose a time."
+    },
+    {
+      "label": "bottom",
+      "means": "The lower side of a block or a picture."
     },
     {
       "label": "Box",
@@ -161,6 +201,10 @@
       "means": "A ready-made section: one sentence and one button"
     },
     {
+      "label": "calmly",
+      "means": "A change takes about a third of a second."
+    },
+    {
       "label": "Cancel",
       "means": "Close this and change nothing."
     },
@@ -171,6 +215,10 @@
     {
       "label": "Change the picture",
       "means": "Put another picture in the place of this one."
+    },
+    {
+      "label": "Change the picture behind it",
+      "means": "Choose another picture that fills a box."
     },
     {
       "label": "Change them everywhere",
@@ -229,6 +277,14 @@
       "means": "Boxes next to each other."
     },
     {
+      "label": "comes from the left",
+      "means": "A block comes from the left when it comes into view."
+    },
+    {
+      "label": "comes from the right",
+      "means": "A block comes from the right when it comes into view."
+    },
+    {
       "label": "Comments",
       "means": "What people on the team said about it."
     },
@@ -279,6 +335,14 @@
     {
       "label": "Create and download",
       "means": "Makes a copy of the whole site and saves it on this computer."
+    },
+    {
+      "label": "Dark",
+      "means": "Show the page of the preview the way it is in dark mode."
+    },
+    {
+      "label": "Dark mode",
+      "means": "Whether visitors see the site in dark colors."
     },
     {
       "label": "Decline",
@@ -333,6 +397,10 @@
       "means": "Leave out this line about what is still open, in this browser."
     },
     {
+      "label": "downwards",
+      "means": "A gradient runs from the top to the bottom."
+    },
+    {
       "label": "Duplicate",
       "means": "Make another one like it."
     },
@@ -349,8 +417,20 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
+      "label": "equal ones",
+      "means": "A grid with this many equal columns."
+    },
+    {
       "label": "Every day as a number",
       "means": "Opens the table with the counts of each day."
+    },
+    {
+      "label": "fades in",
+      "means": "A block appears slowly when it comes into view."
+    },
+    {
+      "label": "fixed to the window",
+      "means": "A block stays at one place of the window."
     },
     {
       "label": "Fold-out text",
@@ -369,6 +449,10 @@
       "means": "The heading over the forms of the site."
     },
     {
+      "label": "from the middle",
+      "means": "A gradient runs from the middle to the edges."
+    },
+    {
       "label": "Gallery",
       "means": "Several pictures in a grid."
     },
@@ -383,6 +467,18 @@
     {
       "label": "Google and sharing",
       "means": "How a page looks in search results and when its link is shared."
+    },
+    {
+      "label": "grows a little",
+      "means": "A block grows to its size when it comes into view."
+    },
+    {
+      "label": "Grows from phones to computers",
+      "means": "The same, said when somebody points at the button."
+    },
+    {
+      "label": "grows with the window",
+      "means": "Have a text size grow between phones and computers, or stay the same."
     },
     {
       "label": "Header with the key",
@@ -433,8 +529,16 @@
       "means": "The site icon, a font from elsewhere and code for every page."
     },
     {
+      "label": "In dark mode",
+      "means": "The values being set show only in dark mode."
+    },
+    {
       "label": "In Google",
       "means": "How the page looks as a search result."
+    },
+    {
+      "label": "in the flow of the page",
+      "means": "A block stands where it comes in the page."
     },
     {
       "label": "In your site",
@@ -481,6 +585,18 @@
       "means": "Drop what was typed here and show what is stored."
     },
     {
+      "label": "left",
+      "means": "The left side of a block or a picture."
+    },
+    {
+      "label": "Light",
+      "means": "Show the page of the preview the way it is in light mode."
+    },
+    {
+      "label": "Light and dark",
+      "means": "Buttons on a page with which visitors choose light or dark colors."
+    },
+    {
       "label": "line through",
       "means": "A line through the words."
     },
@@ -509,8 +625,20 @@
       "means": "Show what is in the trash of this list."
     },
     {
+      "label": "Make a block style from this block",
+      "means": "Move what a block says into a block style that others can have too."
+    },
+    {
       "label": "Make a shared part",
       "means": "Turn this section into one that can stand on several pages."
+    },
+    {
+      "label": "Make it",
+      "means": "Make the block style with the name that was written."
+    },
+    {
+      "label": "Make one",
+      "means": "Set a shadow or a gradient of its own."
     },
     {
       "label": "Map",
@@ -539,6 +667,10 @@
     {
       "label": "Messages",
       "means": "What visitors sent through the forms."
+    },
+    {
+      "label": "middle",
+      "means": "The middle of a block or a picture."
     },
     {
       "label": "More content",
@@ -573,6 +705,10 @@
       "means": "One place further to the top."
     },
     {
+      "label": "moved from its place",
+      "means": "A block keeps its place and is drawn beside it."
+    },
+    {
       "label": "Name on the button",
       "means": "What the sign-in button of the identity provider says."
     },
@@ -603,6 +739,10 @@
     {
       "label": "No, they are exact times",
       "means": "Imported dates are moments, so visitors may read another day in the time zone of the site."
+    },
+    {
+      "label": "None",
+      "means": "Nothing is chosen, such as no style or no shadow."
     },
     {
       "label": "Not yet",
@@ -655,6 +795,10 @@
     {
       "label": "Opening with picture",
       "means": "A ready-made section: title next to a picture"
+    },
+    {
+      "label": "over its box",
+      "means": "A block lies over the box it is in."
     },
     {
       "label": "Page",
@@ -725,8 +869,16 @@
       "means": "Visitors see it."
     },
     {
+      "label": "Put a picture behind it",
+      "means": "Choose a picture that fills a box behind its content."
+    },
+    {
       "label": "Put back",
       "means": "Give something that every site has its first value again."
+    },
+    {
+      "label": "Put in dark mode back",
+      "means": "Give a color the dark value that Gesso works out for it."
     },
     {
       "label": "Put it in the menu",
@@ -757,6 +909,10 @@
       "means": "A ready-made section: questions with answers"
     },
     {
+      "label": "quickly",
+      "means": "A change takes a moment."
+    },
+    {
       "label": "Read and change them",
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
@@ -777,6 +933,10 @@
       "means": "Take it out of here. The thing itself stays."
     },
     {
+      "label": "Remove shadow",
+      "means": "Take one of several shadows away."
+    },
+    {
       "label": "Remove the logo",
       "means": "Show the site name as text in the header again."
     },
@@ -795,6 +955,14 @@
     {
       "label": "Replace",
       "means": "Put something else in its place."
+    },
+    {
+      "label": "right",
+      "means": "The right side of a block or a picture."
+    },
+    {
+      "label": "rises",
+      "means": "A block comes from below when it comes into view."
     },
     {
       "label": "Save",
@@ -889,6 +1057,10 @@
       "means": "Read the password while typing it."
     },
     {
+      "label": "Show where",
+      "means": "List the pages that use a style."
+    },
+    {
       "label": "Sign in",
       "means": "Say who you are, to work on this site."
     },
@@ -901,6 +1073,10 @@
       "means": "Text sizes, spaces and corners, by name."
     },
     {
+      "label": "slowly",
+      "means": "A change takes more than half a second."
+    },
+    {
       "label": "Social links",
       "means": "Icons that lead to pages on other sites."
     },
@@ -909,8 +1085,16 @@
       "means": "The tab with how fast the pages open."
     },
     {
+      "label": "Square",
+      "means": "A picture as wide as it is high."
+    },
+    {
       "label": "Statistics",
       "means": "How often visitors look at the site, and what was published."
+    },
+    {
+      "label": "stays while scrolling",
+      "means": "A block stays in the window while its box is passed."
     },
     {
       "label": "Still open on your site",
@@ -933,6 +1117,14 @@
       "means": "It does not go live by itself any more."
     },
     {
+      "label": "Take off",
+      "means": "Remove a block style from a block."
+    },
+    {
+      "label": "Take the picture away",
+      "means": "Remove the picture that fills a box."
+    },
+    {
       "label": "Team",
       "means": "A ready-made section with the people of a team."
     },
@@ -953,6 +1145,10 @@
       "means": "What the example says is true here too. Stop asking."
     },
     {
+      "label": "That of the page",
+      "means": "The font that the page has."
+    },
+    {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
     },
@@ -965,8 +1161,16 @@
       "means": "The title above the colors that the others follow."
     },
     {
+      "label": "to the right",
+      "means": "A gradient runs from left to right."
+    },
+    {
       "label": "Tools",
       "means": "The add-ons that give the site something it could not do before."
+    },
+    {
+      "label": "top",
+      "means": "The upper side of a block or a picture."
     },
     {
       "label": "Trash",
@@ -1007,6 +1211,10 @@
     {
       "label": "Use the suggestion",
       "means": "Put the suggested text in place of yours."
+    },
+    {
+      "label": "Use the value it has otherwise",
+      "means": "Take a value of the block away, so that of its style shows."
     },
     {
       "label": "Use what the part says",
@@ -1262,10 +1470,8 @@
     "Back to sign in",
     "Back to the list",
     "Back to the usual columns",
-    "Background",
     "Backups",
     "Bearer token",
-    "Border",
     "Bucket",
     "Cancel replacement",
     "Can’t scan it?",
@@ -1381,7 +1587,6 @@
     "Edit webhook",
     "Editor",
     "Edits on another aren’t saved",
-    "Effects",
     "Email",
     "Email notifications",
     "Empty",
@@ -1430,7 +1635,6 @@
     "Imported, except for",
     "Improvement checklist",
     "In places",
-    "Inherit",
     "Inspector",
     "Install",
     "Installed",
@@ -1446,7 +1650,6 @@
     "Keep mine",
     "Keep the time",
     "Label",
-    "Layout",
     "Leave all out",
     "Leave it on the site",
     "Leave the order by hand",
@@ -1511,7 +1714,6 @@
     "Older decisions",
     "Older entries",
     "Older invitations",
-    "one line",
     "One moment",
     "Open",
     "Open the review",
@@ -1635,7 +1837,6 @@
     "Social networks and original address",
     "Some values would be lost",
     "Sort by",
-    "Spacing",
     "Start from the look of the home page",
     "Start the import",
     "Start with this layout",
@@ -1665,7 +1866,6 @@
     "Turn on",
     "Two-step sign-in",
     "Type an address",
-    "Typography",
     "Undo changes",
     "Uninstall",
     "Unique title",

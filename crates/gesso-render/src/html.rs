@@ -1363,6 +1363,11 @@ mod tests {
             let got = crate::parse_embed(&raw).map(|e| e.provider.as_str());
             assert_eq!(got, provider.as_str(), "{raw:?}");
         }
+        for row in cases["functions"].as_array().unwrap() {
+            let [prop, css] = [0, 1].map(|i| row[i].as_str().unwrap());
+            let kept = gesso_core::css::sanitize_css(prop, css).is_some();
+            assert_eq!(kept, row[2], "{prop}: {css}");
+        }
         for (raw, html) in rows("rich") {
             assert_eq!(
                 crate::sanitize_rich_text(&raw),
