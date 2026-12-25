@@ -21,6 +21,7 @@ const ENTRIES = {
   comments: 'src/pages/Comments.tsx',
   bell: 'src/pages/Bell.tsx',
   requests: 'src/pages/Requests.tsx',
+  review: 'src/suggest/Review.tsx',
   approval: 'src/pages/ApprovalDialog.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   collections: 'src/collections/Collections.tsx',

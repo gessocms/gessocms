@@ -63,6 +63,9 @@ function setPreview(next: typeof preview) {
   }
 }
 
+/** A picture that comes from another site, in the tree or in a formatted text. */
+const ELSEWHERE = /("(src|poster)":"|<img[^>]*?src=\\")(https?:)?\/\//i;
+
 type Menu = typeof import('../panels/design/BindMenu').BindMenu;
 
 function loadMenu(): Promise<{ BindMenu: Menu }> {
@@ -95,11 +98,14 @@ export function Canvas() {
   const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
+  /** The app whose draft is shown without the pictures it takes from other sites. */
+  const [unread, setUnread] = useState('');
   /** Whether the sheet shows a page yet. */
   const [drawn, setDrawn] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const openRef = useRef(() => {});
   /** How much smaller than life the page is shown. */
   const scaleRef = useRef(1);
   const postScale = () => iframeRef.current?.contentWindow?.postMessage({ type: 'gesso:scale', scale: scaleRef.current }, '*');
@@ -272,6 +278,19 @@ export function Canvas() {
       store.set({ bound: null, trial, parts: undefined });
     };
 
+    /** Drafts that nobody has read ask no other computer for anything, until somebody wants their pictures. */
+    let closed = false;
+    const reopen = (shut: boolean) => {
+      if (shut === closed) return;
+      closed = shut;
+      ready = false;
+      openFrame(iframe, shut);
+    };
+    openRef.current = () => {
+      setUnread('');
+      reopen(false);
+    };
+
     let lastPage = '';
     let lastTrial: Trial | undefined;
     let lastParts: unknown;
@@ -279,7 +298,12 @@ export function Canvas() {
     const send = () => {
       if (!ready) return;
       const { page, selection, bound, trial, parts = none } = store.getState();
-      if (page?.siteId && page.id !== lastPage) return opened(page.id);
+      if (page?.siteId && page.id !== lastPage) {
+        const by = page.standing?.unreadBy;
+        setUnread(by && ELSEWHERE.test(JSON.stringify(page.root)) ? by : '');
+        reopen(!!by);
+        return opened(page.id);
+      }
       const tree = preview?.root ?? page?.root ?? null;
       const marks = preview?.marks ?? [];
       const node = page && selection ? findNode(page.root, selection) : undefined;
@@ -527,6 +551,12 @@ export function Canvas() {
             allow=""
           />
         </div>
+        {unread && (
+          <p class="canvas-note" role="status">
+            {t('canvas.Canvas.unread', { app: unread })}
+            <button type="button" class="g-btn g-btn--quiet" onClick={() => openRef.current()}>{t('canvas.Canvas.load_pictures')}</button>
+          </p>
+        )}
         {menu && <menu.View {...menu.props} />}
         {asked}
         {Deeds && <Deeds />}

@@ -60,7 +60,7 @@ export function WaitingList({ desk: { waiting, more, seen, messages: { unread } 
           };
           return (
             <li key={row.kind + row.id}>
-              {row.kind === 'unread' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
+              {row.kind === 'unread' || row.kind === 'suggestion' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
               <div>
                 <a href={placeOf(row)} onClick={open}>{row.title}</a>
                 <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time></p>

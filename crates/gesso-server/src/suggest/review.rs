@@ -437,6 +437,14 @@ async fn page(
     let (before, after) = sides.ok_or_else(ApiError::not_found)?;
     let names = Names::load(&mut conn, &set.site_id).await?;
     let fields = json!(fields_of(&names, &after));
+    let items = before.iter().chain([&after]);
+    let items: Vec<_> = items
+        .filter_map(|doc| match doc {
+            Doc::Item { item, .. } => Some(&**item),
+            Doc::Page(_) => None,
+        })
+        .collect();
+    let (refs, media) = crate::content::named_by(&mut conn, &set.site_id, &items).await?;
     let revision = revisions::current_in(&mut conn, &target).await?;
     let side = |doc: &Doc| match doc {
         Doc::Page(page) => json!(crate::import::to_editor(page)),
@@ -446,6 +454,8 @@ async fn page(
         "before": before.as_ref().map(side),
         "after": side(&after),
         "fields": fields,
+        "refs": refs,
+        "media": media,
         "revision": revision,
     })))
 }

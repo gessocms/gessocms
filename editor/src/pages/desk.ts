@@ -12,9 +12,9 @@ const CHANGED = 'gesso:desk';
 export const deskChanged = () => void dispatchEvent(new Event(CHANGED));
 
 export interface Waiting {
-  /** `review`, `changes`, `request`, `unread`, or the kind of a notification. */
+  /** `review`, `changes`, `request`, `suggestion`, `unread`, or the kind of a notification. */
   kind: string;
-  /** Of the page or the item, of the request, or of the notification. */
+  /** Of the page or the item, of the request or the suggestion, or of the notification. */
   id: string;
   pageId: string | null;
   itemId: string | null;
@@ -26,7 +26,7 @@ export interface Waiting {
   at: number;
   /** Written through a preview link, under a name nobody has checked. */
   guest: boolean;
-  /** How many comments of guests are new on this draft. The row is about the last one. */
+  /** How many comments of guests are new on this draft, where the row is about the last one, or how much an app suggests. */
   count: number;
 }
 
@@ -136,25 +136,27 @@ type Event = Pick<Waiting, 'kind' | 'by'> & Partial<Pick<Waiting, 'guest' | 'cou
 export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, string, string] {
   if (EVENTS[kind]) return [EVENTS[kind], '', ''];
   const who = by || t('pages.waiting.somebody');
+  if (kind === 'suggestion') return ['', who, ' ' + t('pages.waiting.suggestion', { count })];
   if (count > 1) return [t('pages.waiting.guests', { count }), who, ''];
   return ['', who, `${guest ? t('pages.Threads.guest') : ''} ${DID[kind] ?? t('pages.waiting.changed')}`];
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
-export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'unread'].includes(kind);
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'suggestion', 'unread'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
 export const isSaid = (kind: string): boolean => !kind.startsWith('schedule_') && kind !== 'app_connected' && kind !== 'key_made';
 
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
-  kind === 'review' || kind === 'request' ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
+  kind === 'review' || kind === 'request' || kind === 'suggestion' ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
 
-type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>;
+type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'> & Partial<Pick<Waiting, 'id'>>;
 
 /** Where it is settled. */
-export function placeOf({ kind, pageId, itemId, threadId, reviewId }: Place): string {
+export function placeOf({ kind, id = '', pageId, itemId, threadId, reviewId }: Place): string {
   if (kind === 'app_connected' || kind === 'key_made') return '?tab=AI%20apps';
+  if (kind === 'suggestion') return '?change=' + encodeURIComponent(id);
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);
   const target = itemId ? '?item=' + encodeURIComponent(itemId) : pageId ? '?page=' + encodeURIComponent(pageId) : '';
   if (!target) return '?tab=Overview';

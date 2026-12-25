@@ -19,10 +19,12 @@ type Props = {
   around?: Record<string, unknown>;
   /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. Its shared parts are in place already. */
   marks?: string[];
+  /** For what nobody has read yet: it asks no other computer for anything. */
+  closed?: boolean;
 };
 
 /** A read-only page or item template, drawn as it would publish. */
-export function PagePreview({ pageId, root, title, inert, part, item, marks, around: given }: Props) {
+export function PagePreview({ pageId, root, title, inert, part, item, marks, around: given, closed }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const latest = useRef(given);
   latest.current = given;
@@ -42,12 +44,12 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
       frame.contentWindow?.postMessage({ type: 'gesso:tree', tree, bound: values, preview: true, marks, dyed: !!marks }, '*');
     };
     addEventListener('message', onMessage);
-    openFrame(frame);
+    openFrame(frame, closed);
     return () => {
       abort.abort();
       removeEventListener('message', onMessage);
     };
-  }, [pageId, root, item]);
+  }, [pageId, root, item, closed]);
   // Before the frame is ready nobody listens, and it starts with the latest.
   useEffect(() => {
     if (given) ref.current?.contentWindow?.postMessage({ type: 'gesso:site', site: given }, '*');

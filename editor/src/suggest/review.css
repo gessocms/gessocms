@@ -1,0 +1,77 @@
+.review > .screen-body { display: grid; gap: var(--space-6); }
+.review > .screen-body > * { min-width: 0; margin: 0; }
+.dashboard main .review .screen-about { max-width: none; margin: 0; }
+.review-by { display: flex; align-items: center; gap: var(--space-3); }
+.review-by strong { color: var(--ink); font-weight: var(--medium); }
+.dashboard main .review p { margin: 0; font-size: var(--text-body); }
+.dashboard main .review-over { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--wash); }
+.review [role=status]:empty { display: none; }
+.dashboard main .review-inside { display: flex; align-items: center; gap: var(--space-2); color: var(--good); }
+.dashboard main .review-expires { color: var(--muted); }
+
+/* Where it leads: the whole address, never a shortened one. */
+.review-outside { padding: 14px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-panel); background: var(--warn-wash); }
+.workspace .review-outside h2 { margin: 0; color: var(--warn); font-size: var(--text-body); font-weight: var(--heading); }
+.review-outside ul, .sides-missing ul { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.review-outside li, .sides-missing li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px var(--space-4); }
+.review-outside li > div { flex: 1 1 260px; min-width: 0; }
+.review-outside small { display: block; color: var(--muted); font-size: var(--text-caption); }
+.review code { color: var(--ink); font-family: ui-monospace, monospace; font-size: var(--text-ui); overflow-wrap: anywhere; }
+.sides-missing code { flex: 1 1 260px; min-width: 0; }
+.review-outside img { max-width: 160px; max-height: 120px; border-radius: 4px; }
+
+.review-doc { display: grid; gap: var(--space-4); padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.review-doc > * { min-width: 0; }
+.review-doc > .g-button { justify-self: start; }
+.review-doc > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.review-doc > header > div:first-child { flex: 1 1 200px; min-width: 0; }
+.workspace .review-doc h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.review-doc h2 a { color: inherit; text-decoration: none; }
+.review-doc h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dashboard main .review-doc > header p { color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }
+.review-does { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.review-rows { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.workspace .review-rows h3, .workspace .review-since h4 { margin: 0 0 6px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--medium); overflow-wrap: anywhere; }
+.review-rows h3 span { margin-right: 2px; padding: 1px 6px; border-radius: 4px; color: var(--ink); background: var(--wash); }
+.review-rows h3 span[data-kind=added] { color: var(--good); background: var(--good-wash); }
+.review-rows h3 span[data-kind=removed] { color: var(--bad); background: var(--bad-wash); }
+.beside-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.beside-row > div { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
+.beside-row small { color: var(--muted); font-size: var(--text-caption); }
+.dashboard main .review :is(.beside-row, .review-new) p, .dashboard main .review p.review-new { max-height: 320px; overflow: auto; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.review del { padding: 0 2px; border-radius: 3px; color: var(--bad); background: var(--bad-wash); text-decoration-thickness: 1px; }
+.review ins { padding: 0 2px; border-radius: 3px; color: var(--good); background: var(--good-wash); text-decoration: none; }
+.review-rows img { max-width: 100%; max-height: 160px; border-radius: 4px; }
+.review-since { display: grid; gap: var(--space-3); padding: 14px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); background: var(--warn-wash); }
+.dashboard main .review-since > p { color: var(--warn); }
+.dashboard main .review-trash { color: var(--bad); }
+.review-look { margin-left: -14px; }
+
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); }
+.sides.is-phone { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 390px)); }
+.sides figure { min-width: 0; margin: 0; }
+.sides figcaption { margin-bottom: 6px; color: var(--muted); font-size: var(--text-ui); }
+.side-page { height: clamp(300px, 60vh, 560px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
+.side-page > div { transform-origin: 0 0; }
+.side-page iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+.review-replies { display: grid; gap: var(--space-3); justify-items: start; }
+.review-replies ul { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.review-replies small { color: var(--muted); font-size: var(--text-caption); }
+.review-replies p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-replies form { display: grid; gap: 6px; width: min(100%, 560px); }
+.review-replies label { font-size: var(--text-ui); font-weight: var(--medium); }
+.review-replies textarea { min-height: 84px; resize: vertical; }
+
+@media (max-width: 900px) {
+  /* The decision stays in reach of the thumb, above the bar of the menu. */
+  .review > .screen-head > .screen-actions { position: fixed; z-index: 6; right: 0; bottom: var(--foot); left: 0; flex-wrap: nowrap; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+  .review > .screen-head > .screen-actions .g-button { flex: 1 1 auto; min-height: 44px; padding-inline: 10px; }
+  .review > .screen-body { padding-bottom: 72px; }
+}
+@media (max-width: 560px) {
+  .beside-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .review-doc { padding: 16px; }
+  .review-does { width: 100%; }
+  .review-does .g-button { flex: 1 1 auto; min-height: 44px; }
+}

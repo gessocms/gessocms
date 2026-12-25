@@ -19,7 +19,7 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use items::{CreateItem, PatchItem};
+pub(crate) use items::{named_by, CreateItem, PatchItem};
 
 use crate::http::wire::Res;
 use gesso_core::content::{Target, TargetKind};

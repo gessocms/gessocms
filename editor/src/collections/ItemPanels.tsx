@@ -248,7 +248,7 @@ function Preview({ item, site, close }: PanelProps) {
           {error ? <Problem>{t('collections.ItemPanels.couldnt_open_the_preview', { error })}</Problem>
             : !ready ? <p role="status">{t('collections.ItemPanels.drawing_the_preview')}</p>
             : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}>
-              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} title={title} />
+              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} closed={!!item.standing?.unreadBy} title={title} />
                 : <iframe sandbox="" src={`/api/editor/items/${encodeURIComponent(item.id)}/preview`} title={title} />}
             </div>}
         </>

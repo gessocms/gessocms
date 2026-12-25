@@ -98,6 +98,23 @@ fn ids_of<'a>(links: impl Iterator<Item = value::Link<'a>>) -> Vec<String> {
     ids.into_iter().map(str::to_owned).collect()
 }
 
+/// Names for what these versions of one item point at.
+pub(crate) async fn named_by(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    versions: &[&Item],
+) -> Result<(Vec<Choice>, Vec<handlers::Item>), DbError> {
+    let Some(first) = versions.first() else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let fields = collections::list_fields_on(conn, &first.collection_id).await?;
+    let data = || versions.iter().map(|item| &item.data);
+    let ids = ids_of(data().flat_map(|data| value::references(&fields, data)));
+    let files = ids_of(data().flat_map(|data| value::files(&fields, data)));
+    let refs = listing::choices_in(conn, site_id, &ids).await?;
+    Ok((refs, handlers::named_in(conn, &files).await?))
+}
+
 pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<ItemOut, DbError> {
     let item = items::get_any_in(conn, id)
         .await?
