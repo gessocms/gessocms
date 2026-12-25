@@ -9,30 +9,12 @@ import { LoadError, Problem } from '../ui/loaded';
 import { Screen } from '../ui/Screen';
 import { readable, shortDay } from '../ui/time';
 import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { Copyable } from './Copyable';
 import { LevelChoice } from './LevelChoice';
 import { command, joined, most, preselected, twins, type Connection, type Limits, type Offered, type Overview, type Reach } from './logic';
 import { APPS, keys, LEVELS, limits as limitWords, NEVER_SEES, REACH, screen, TUNNELS } from './words';
 import './connect.css';
 import { t } from '../words';
-
-/** A text to take somewhere else, with its button. */
-function Copyable({ label, value, copied, prose }: { label: string; value: string; copied?: () => void; prose?: boolean }) {
-  const [said, say] = useState('');
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      say(screen.copied);
-      copied?.();
-    } catch {
-      say(screen.copyByHand);
-    }
-  }
-  return <div class={prose ? 'connect-copy connect-prose' : 'connect-copy'}>
-    <Input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} onCopy={copied} />
-    <Button aria-label={`${screen.copy}: ${label}`} onClick={() => void copy()}>{screen.copy}</Button>
-    <span role="status">{said}</span>
-  </div>;
-}
 
 /** Asks once when the screen opens, and again only when somebody presses the button. */
 function Reachable() {

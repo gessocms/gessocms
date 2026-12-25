@@ -105,7 +105,7 @@ export const SETTINGS: Part[] = [
   { label: tabLabel('Team'), screens: ['Team', 'Preview links'].map((id) => tab(id)) },
   { label: t('pages.menu.ai'), screens: ['AI apps', 'AI settings'].map((id) => tab(id)) },
   { label: tabLabel('Marketplace'), screens: [tab('Marketplace')] },
-  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'Mail'].map((id) => tab(id)) },
+  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'API keys', 'Mail'].map((id) => tab(id)) },
   ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
   { label: tabLabel('Activity'), screens: ['Activity', 'Audit log'].map((id) => tab(id)) },
 ];
@@ -153,6 +153,6 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (partOf(screen) && has('settings')) return 'settings';
   if (screen === 'Collections') return has('More') ? 'More' : '';
   // Everybody has a key and apps of their own, and the way there from their account.
-  if (screen === 'AI apps' || screen === 'AI settings') return 'Account';
+  if (['AI apps', 'AI settings', 'API keys'].includes(screen)) return 'Account';
   return screen;
 }

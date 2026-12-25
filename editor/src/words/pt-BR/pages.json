@@ -383,6 +383,10 @@
     "Sign-ins, changes to people and settings, publishing, deletions and exports. Entries cannot be changed here. The export has the entries that you see.",
     "Entradas na conta, alterações em pessoas e configurações, publicações, exclusões e exportações. Os registros não podem ser alterados aqui. A exportação traz os que você vê."
   ],
+  "Audit.through": [
+    "through {via}",
+    "com {via}"
+  ],
   "Audit.until": [
     "Until",
     "Até"
@@ -4421,6 +4425,14 @@
     "all: {what}",
     "tudo: {what}"
   ],
+  "auditLogic.api_key_deleted": [
+    "API key deleted",
+    "Chave de API excluída"
+  ],
+  "auditLogic.api_key_made": [
+    "API key made",
+    "Chave de API criada"
+  ],
   "auditLogic.approval_rule_changed": [
     "Approval rule changed",
     "Regra de aprovação alterada"
@@ -6906,6 +6918,10 @@
   "settingsTabs.analytics": [
     "Statistics",
     "Estatísticas"
+  ],
+  "settingsTabs.api_keys": [
+    "API keys",
+    "Chaves de API"
   ],
   "settingsTabs.audit_log": [
     "Audit log",

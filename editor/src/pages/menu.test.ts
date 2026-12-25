@@ -93,7 +93,7 @@ describe('where an address belongs', () => {
 
   it('leads those without settings to their own AI apps and AI key from their account', () => {
     const few = entries(sorted, (permission) => ROLES.contributor.includes(permission), true);
-    for (const tab of ['AI%20apps', 'AI%20settings']) expect(entryOf('?tab=' + tab, few, sorted)).toBe('Account');
+    for (const tab of ['AI%20apps', 'AI%20settings', 'API%20keys']) expect(entryOf('?tab=' + tab, few, sorted)).toBe('Account');
   });
 
   it('marks nothing while the kind of a post is not known', () => {

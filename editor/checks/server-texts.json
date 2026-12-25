@@ -4,8 +4,10 @@
     "gesso-render/src/pager.rs",
     "gesso-render/src/phrases.rs",
     "gesso-server/src/ai/prompt.rs",
+    "gesso-server/src/cli",
     "gesso-server/src/config.rs",
     "gesso-server/src/connect/get_site.rs",
+    "gesso-server/src/manage",
     "gesso-server/src/share/words.rs",
     "gesso-server/src/forms/mail.rs",
     "gesso-render/src/format.rs",
@@ -23,6 +25,7 @@
     "gesso-server/src/suggest/refusal.rs"
   ],
   "not": [
+    "A new API key for your site: {name}",
     "The request is not valid JSON.",
     "Send one JSON-RPC 2.0 request with a method and an id.",
     "This version of the protocol has one message in each request. Send them one by one.",

@@ -20,6 +20,8 @@ it('names guests as guests, apart from the words around the name', () => {
 it('tells about apps and keys, and leads to them', () => {
   expect(says({ kind: 'app_connected', by: null })).toBe('New app connected to your account');
   expect(says({ kind: 'key_made', by: null })).toBe('New key for an AI app or script on your account');
+  expect(says({ kind: 'api_key_made', by: null })).toBe('New API key on your account');
+  expect(placeOf({ ...about, pageId: null, kind: 'api_key_made' })).toBe('?tab=API%20keys');
   for (const kind of ['app_connected', 'key_made']) expect(placeOf({ ...about, pageId: null, kind })).toBe('?tab=AI%20apps');
 });
 

@@ -365,6 +365,14 @@
       "means": "A ready-made section: offers side by side in a table."
     },
     {
+      "label": "API key",
+      "means": "What another program shows to the site so that it may read or write."
+    },
+    {
+      "label": "API keys",
+      "means": "The list of these keys, in Settings."
+    },
+    {
       "label": "Connections",
       "means": "Other services that hear from the site or read from it."
     },
