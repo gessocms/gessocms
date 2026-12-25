@@ -275,6 +275,46 @@ the browser, and took 8.9 ms (8.6-8.9) while the canvas got the whole page.
 `crates/gesso-server/src/cost_tests.rs` counts the steps of SQLite for these
 requests on a small and a large site, so growth fails a test on any machine.
 
+### The content API
+
+`node bench/api.mjs --binary old=… --binary new=…`: medians of 3 runs of 3 seconds
+in turns, lowest and highest in brackets, on the same laptop on 25 Dec 2026 while
+other work ran on it. The load comes from the same laptop. "Before" worked out every
+answer anew, and looked at every post for each list that is sorted or filtered by
+a field. "After" gives an answer again until something is stored. "Lists" are 10
+full posts, sorted by title.
+
+| | 1,000 posts, before | after | 10,000 posts, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| lists in a second, at most | 1,268 (1,200-1,301) | 46,457 (41,889-51,397) | 160 (158-172) | 44,896 (33,639-50,402) |
+| 1,000 lists in a second: refused | 0 | 0 | 59% | 0 |
+| the same: p50 | 1.9 ms | 0.8 ms | 3,121 ms | 0.8 ms |
+| the same: p95 | 3.8 ms (2.9-10) | 1.4 ms | 5,741 ms | 1.4 ms (1.4-13) |
+| the same: p99 | 10 ms (3-31) | 1.5 ms | 5,917 ms | 1.6 ms (1.5-65) |
+| processor time for 1,000 lists | 1,200 ms | 60 ms | 2,937 ms, most of them refused | 83 ms |
+| single posts in a second, at most | 8,057 (7,688-8,837) | 48,392 (41,681-51,721) | 8,572 (7,318-9,376) | 15,922 (15,617-18,226) |
+| lists nobody asked for before, at most | 1,088 (1,079-1,117) | 1,929 (1,567-2,336) | 119 (98-128) | 344 (325-388) |
+
+The last row is what an answer costs that is not there yet. It is hardly cheaper
+than before: up to four of them are worked out side by side now, and it was two.
+It still grows with the posts of a collection. All 10,000 single posts do not fit
+in the 8 MiB that are kept, so most of those are read each time. Feeds are files
+and did not change (about 6,700 in a second).
+
+With 10 page views stored in a second (`--writes 10`) nothing is right for longer
+than a tenth of a second. 1,000 lists of 10,000 posts in a second are then answered
+with a p95 of 12 ms (5-13) and 547 ms of processor time for 1,000 (320-557), and
+before, 54% were refused.
+
+The memory of the server right after its start is the same (about 210 MB with
+10,000 posts, 100 MB with 1,000), and what is kept adds up to 8 MiB to it.
+
+While 64 connections ask for the same list of 10,000 posts as fast as they can and
+somebody saves about 20 times a second, 35,121 to 37,121 lists a second are
+answered, and 147 to 157 before. Meanwhile a page takes a visitor 1.0 to 1.1 ms in
+the median (0.6 to 0.7 before), a save 2.5 to 2.7 ms (1.5 to 1.8) and a sign-in
+14 to 17 ms (13 to 14). The limits of requests for each address were off here.
+
 ### Notes on the first table
 
 The two rows of processor time and the wakeups "after" are from one run of ten
@@ -287,7 +327,7 @@ JPEG. Four cut-outs of 4 megapixels and 11 MB each, uploaded at once, add 390 to
 they add 260 MB instead of 413 MB, as fewer are decoded side by side.
 
 These did not change beyond the noise: a request of a visitor (0.2 ms), the list
-of the API with 1,000 posts (2 ms), sign-in (15 ms, and 19 MiB that a strong
+of the API with 1,000 posts (2 ms then), sign-in (15 ms, and 19 MiB that a strong
 password hash takes on purpose), publishing a post (2.5 to 2.8 s in a site of
 1,000 posts, most of it the file system of macOS), an import of 1,000 posts
 (4 s, peak 102 MB) and publishing that whole site (4 s, peak 66 MB). At rest,
