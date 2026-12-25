@@ -148,7 +148,8 @@ declare -A ON_DEMAND=(
   # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
   # Links for calls and mail follow what they say (0.9 KB).
   # What it shares with a page also makes one from a saved template (0.1 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65536}"
+  # The tools of the text that have no room go behind the three dots (0.1 KB).
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65664}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -207,10 +208,12 @@ declare -A ON_DEMAND=(
   # Says states, dark mode, block styles and each look of a shared part, opens the tabs that hold a change, and shows both sides in dark mode too (1.7 KB).
   # Values of the whole site and styles have their names in the language of the editor (0.4 KB).
   # Decides about single changes, says before a page is kept whether it can go online, takes one page back, and keeps the changes readable once they are decided; the header and a page do not both offer to take the same thing back (4.6 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-45824}"
+  # Says that visitors still see a change that was taken back in the draft only (0.1 KB).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-45952}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
-  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
+  # Begins the week as people do where the reader is (0.2 KB).
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9728}"
   # The panel that publishes a page, a design or an item: what else goes online, what is
   # wrong with the button that solves it, drafts that go too, the menu, a day in the time
   # zone of the site, the review and its history. Loaded only when there is something to decide.
@@ -270,7 +273,8 @@ declare -A ON_DEMAND=(
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-30720}"
+  # Tells files that the export spoiled from those that the old site can still give (0.1 KB).
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-30976}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-13568}"
@@ -316,7 +320,8 @@ declare -A ON_DEMAND=(
   # A new page can start from a saved template (0.1 KB).
   # Opens the review of what an app suggests (0.1 KB) and offers to draft a post with AI (0.3 KB).
   # Tells decisions about suggestions from edits (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-28672}"
+  # Asks for the language of a new site when the editor is not in English (0.4 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-29184}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -328,7 +333,8 @@ declare -A ON_DEMAND=(
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
   # Leads to host.js (0.1 KB).
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14208}"
+  # Shares the list of languages with the first site (0.1 KB).
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14336}"
   # One's own number, hours, address and mail, for a site that is online.
   ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-7936}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
@@ -453,8 +459,10 @@ declare -A ON_DEMAND=(
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-125824}"
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118784}"
+  # Measures how many tools have room, and lists the others behind the three dots (0.4 KB).
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-126336}"
+  # The row of tools is the same one, so it grew with it (0.3 KB).
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-119168}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
@@ -477,12 +485,14 @@ declare -A ON_DEMAND=(
   # drafted by the AI (0.3 KB).
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19328}"
   # Renaming a page, a new address, and the choice of the home page.
-  ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9984}"
+  # Shares how a page is made with the first site, which sends its language (0.1 KB).
+  ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-10112}"
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-6912}"
   # Everything that a suggestion of the built-in AI changes, each with what is there now, and the marks for
   # the page. Loads with the first suggestion. Shares all but 0.4 KB with the review and the history.
-  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-27008}"
+  # Knows with the review whether taking back reaches visitors (0.1 KB).
+  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-27136}"
   # What a page's draft changes, block by block, for the people who review it.
   # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
   # Names what several kinds of blocks and block styles are called (0.1 KB).
