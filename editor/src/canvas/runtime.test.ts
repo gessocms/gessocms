@@ -479,6 +479,34 @@ describe('styles of the site and shared parts', () => {
     expect(css.cssRules).toHaveLength(0);
   });
 
+  it('wears block styles after the style of its text, whatever the block is', () => {
+    const fold = node('f', 'accordion', { text: 'x', classes: 'card' });
+    show(node('a', 'text', { text: 'x', look: 'lead', classes: 'card wide' }), node('s', 'section', { classes: 'card' }), node('d', 'divider', { classes: 'thin' }), fold);
+    expect(at('a').className).toBe('t-lead c-card c-wide');
+    expect(at('s').className).toBe('c-card');
+    expect(at('d').className).toBe('c-thin gesso-line');
+    expect(at('f').className).toBe('gesso-fold c-card');
+  });
+
+  it('shows dark mode only while it is asked for, and the look of a state on the chosen block', () => {
+    const style = { color: '#444444', 'dark:color': '#eeeeee', 'mobile:dark:color': '#ffffff', 'active:opacity': '0.5', 'parent-hover:opacity': '0.8', 'enter:opacity': '0' };
+    show({ ...node('a', 'button', { label: 'x' }), style }, node('b', 'text', { text: 'x' }));
+    expect(at('a').style.color).toBe('rgb(68, 68, 68)');
+    const rules = () => [...document.adoptedStyleSheets.at(-1)!.cssRules].map((rule) => rule.cssText.replace(/\s+/g, ' '));
+    // Nothing moves while somebody works on the page.
+    expect(rules()).toHaveLength(2);
+    expect(rules()[0]).toMatch(/^:hover ?> ?\[data-state/);
+    tell({ type: 'gesso:shown', dark: true, night: { b: { 'dark:color': '#8b8b8b' } } });
+    expect(document.documentElement.dataset.mode).toBe('dark');
+    expect([at('a').style.color, at('b').style.color]).toEqual(['rgb(238, 238, 238)', 'rgb(139, 139, 139)']);
+    tell({ type: 'gesso:sel', id: 'a', picks: said('gesso:select').length + before.picks });
+    tell({ type: 'gesso:shown', state: 'active' });
+    expect(document.documentElement.dataset.mode).toBe('light');
+    expect([at('a').style.color, at('a').style.opacity, at('b').style.color]).toEqual(['rgb(68, 68, 68)', '0.5', '']);
+    tell({ type: 'gesso:shown' });
+    expect(at('a').style.opacity).toBe('');
+  });
+
   it('draws the blocks of a part, and a click on them picks the part', () => {
     const part = node('p', 'part', { part: 'call' }, [node('p.s', 'section', {}, [node('p.t', 'heading', { text: 'Call us', level: 2 })])]);
     show(node('h', 'heading', { text: 'Hi' }), part);

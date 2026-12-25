@@ -1166,7 +1166,7 @@ export function bootCanvas(
     else if (type === 'gesso:sel') {
       const moved = select(chosen(d, d.id));
       setPlug((d as { plug?: unknown }).plug);
-      if (reveal || folds || (selId && veiled.has(selId))) render();
+      if (reveal || folds || forced || (selId && veiled.has(selId))) render();
       else twins(), paint();
       if (moved) bringIn();
     } else if (type === 'gesso:write' && typeof d.id === 'string') {

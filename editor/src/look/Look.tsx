@@ -18,6 +18,7 @@ import { loadMore } from '../panels/design/loadMore';
 import { StyleEditor } from './StyleEditor';
 import './look.css';
 import { Problem, useLoaded } from '../ui/loaded';
+import { announce } from '../ui/notice';
 import { t } from '../words';
 
 type View = 'colours' | 'sizes' | 'text' | 'buttons' | 'blocks' | 'more';
@@ -303,10 +304,8 @@ function NameList(shared: Shared & {
   const { own, names, weak, change, group, title, add, start = '', only } = shared;
   const [adding, setAdding] = useState(false);
   const [editors, setEditors] = useState<Editors>();
+  const [opened, open] = useState('');
   const drawn = group === 'shadow' || group === 'gradient';
-  useEffect(() => {
-    if (drawn) loadMore().then(setEditors, () => {});
-  }, []);
   const all = names[group];
   const shown = all.filter(({ id, builtIn }) => (only === 'own' ? !builtIn : only === 'worked' ? builtIn && !PICKED.includes(id) : true));
   const put = (one: Named, part: Partial<OwnName>) => change(withPart(own, group, one, part));
@@ -323,12 +322,16 @@ function NameList(shared: Shared & {
               ? <input type="color" aria-label={t('look.Look.swatch', { name: one.name })} value={/^#[\da-f]{6}$/i.test(one.value) ? one.value : '#000000'} onInput={(e) => put(one, { value: e.currentTarget.value })} />
               : <Measure group={group} value={one.value} names={names} />}
             <NameOf one={one} rename={(name) => put(one, { name })} />
-            {drawn ? (Editor ? <div class="look-made d"><Editor label={t('look.Look.value', { name: one.name })} colors={names.colors} value={one.value} onChange={(value) => put(one, { value: value === 'none' || !value ? start : value })} /></div> : <span />)
+            {drawn ? <Button aria-expanded={opened === one.id} aria-label={t('look.Look.change', { name: one.name })} onClick={() => {
+                open(opened === one.id ? '' : one.id);
+                loadMore().then(setEditors, (cause) => announce(messageOf(cause)));
+              }}>{t('look.Look.change_2')}</Button>
               : group === 'type' ? <Size one={one} change={(value) => put(one, { value })} />
               : <Input aria-label={t('look.Look.value', { name: one.name })} value={one.value} maxLength={group === 'font' ? 200 : 64} spellcheck={false}
                   onInput={(e) => put(one, { value: e.currentTarget.value.trim() })} />}
             {!one.builtIn ? <Button variant="ghost" aria-label={t('look.Look.remove', { name: one.name })} onClick={() => drop(one)}>{t('look.Look.remove_2')}</Button>
               : one.changed && <Button variant="ghost" aria-label={t('look.Look.put_back', { name: one.name })} title={startOf(group, one.id)} onClick={() => drop(one)}>{t('look.Look.put_back_2')}</Button>}
+            {Editor && opened === one.id && <div class="look-made d"><Editor label={one.name} colors={names.colors} value={one.value} onChange={(value) => put(one, { value: value === 'none' || !value ? start : value })} /></div>}
             {group === 'colors' && <DarkSwatch {...shared} one={one} />}
             {group === 'colors' && <Warning weak={weak.filter((w) => w.group === 'colors' && w.id === one.id)} />}
           </li>
@@ -443,7 +446,7 @@ function StyleList({ own, names, weak, change, family, vars, font, uses, siteId 
           return (
             <li key={one.id} class={isOpen ? 'is-open' : undefined}>
               <button type="button" class="look-style-name" aria-expanded={isOpen} onClick={() => open(isOpen ? '' : one.id)}>
-                <span>{one.name}{blocks && uses && <small> {count ?? 0}×</small>}</span>
+                <span>{one.name}{!!count && blocks && <small> {count}×</small>}</span>
                 <span class="look-specimen" aria-hidden="true" style={{ ...vars, fontFamily: font, background: 'var(--site-paper)', color: 'var(--site-ink)' }}>
                   <span style={blocks ? { display: 'block', ...plain } : plain}>{text ? t('look.Look.the_quick_brown_fox') : blocks ? t('look.Look.a_block') : t('look.Look.read_more')}</span>
                 </span>

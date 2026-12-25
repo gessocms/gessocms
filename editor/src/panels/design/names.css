@@ -19,11 +19,12 @@ button.d-names:hover { background: var(--wash); color: var(--ink); }
 .d-states button { flex: auto; white-space: nowrap; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: var(--text-caption); cursor: pointer; }
 .d-states button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-control); }
 .d-weak { margin: 0 0 8px; padding: 8px; border-radius: 6px; background: var(--warn-wash); color: var(--warn); font-size: var(--text-caption); }
-.d-states select { flex: 0 1 76px; width: 76px; min-height: 28px; padding: 2px 16px 2px 6px; border: 0; background-color: transparent; font-size: var(--text-caption); }
-.d-all { display: flex; justify-content: space-between; align-items: baseline; width: 100%; min-height: 36px; margin: 4px 0; padding: 6px 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
-.d-all::before { content: '▸'; margin-right: 6px; color: var(--muted); font-size: 9px; }
-.d-all[aria-expanded=true]::before { content: '▾'; }
+.d-states.d-states select { flex: 0 1 84px; width: 84px; min-width: 64px; min-height: 28px; padding: 2px 18px 2px 6px; box-shadow: none; border: 0; background-color: transparent; font-size: var(--text-caption); }
+.d-all { display: flex; align-items: baseline; width: 100%; min-height: 36px; margin: 4px 0; padding: 6px 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.d-all::before { content: ''; align-self: center; margin-right: 8px; border: 4px solid transparent; border-left: 6px solid var(--muted); border-right: 0; }
+.d-all[aria-expanded=true]::before { rotate: 90deg; }
 .d-all small { margin-left: auto; color: var(--muted); font-weight: 400; }
+.d-more .d-row > span:first-child, .look-made .d-row > span:first-child { white-space: normal; line-height: 1.3; }
 .d-part { margin: 4px 0 8px; padding: 6px 0 2px 8px; border-left: 2px solid var(--line); }
 .d-number { display: flex; gap: 6px; align-items: center; }
 .d-number i { flex: 0 0 20px; color: var(--muted); font-style: normal; }

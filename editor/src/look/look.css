@@ -70,7 +70,7 @@ button.look-style-name { display: grid; grid-template-columns: 104px minmax(0, 1
 .look-size .g-input { min-width: 0; flex: 1; }
 .look-dark { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; color: var(--muted); font-size: var(--text-ui); }
 .look-names .look-dark input[type=color] { width: 36px; height: 28px; }
-.look-made { grid-column: 3 / -1; min-width: 0; padding: 0; }
+.look-made { grid-column: 2 / -1; min-width: 0; padding: 0; }
 .look-further { margin-bottom: var(--space-4); }
 .look-further > summary { padding: var(--space-2) 0; color: var(--muted); cursor: pointer; }
 .look-card.look-card { width: 40px; height: 24px; border: 0; border-radius: 4px; background-color: var(--surface); }

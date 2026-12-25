@@ -46,7 +46,7 @@ export function ShadowField({ colors = [], names = [], text, ...field }: Field &
   const all = own ? split(value, ',').flatMap((one) => parseShadow(one) ?? []) : [];
   const write = (next: Shadow[]) => onChange(next.map((one) => (text ? [one.x, one.y, one.blur, one.color].filter(Boolean).join(' ') : serializeShadow(one))).join(', ') || 'none');
   const put = (at: number, part: Partial<Shadow>) => write(all.map((one, i) => (i === at ? { ...one, ...part } : one)));
-  return <>
+  return <div>
     {choice}
     {own && all.map((one, i) => {
       const nr = all.length > 1 ? ` ${i + 1}` : '';
@@ -64,7 +64,7 @@ export function ShadowField({ colors = [], names = [], text, ...field }: Field &
       );
     })}
     {own && all.length > 0 && all.length < 4 && <button type="button" class="d-link" onClick={() => write([...all, { ...all[all.length - 1]! }])}>{t('panels.design.effects.add_another_shadow')}</button>}
-  </>;
+  </div>;
 }
 
 const WAYS = [
@@ -85,14 +85,14 @@ export function GradientField({ colors = [], names = [], ...field }: Field & { n
     // A colour may have its place behind it: only the colour is another one.
     field.onChange(`${next.way === 'circle' ? 'radial' : 'linear'}-gradient(${[next.way, next.first, ...rest.slice(0, -1), next.last].join(', ')})`);
   };
-  return <>
+  return <div>
     {choice}
     {own && kind && /deg$|^circle$/.test(way) && last && <div class="d-part" role="group" aria-label={field.label}>
       <SelectField label={t('panels.design.effects.runs')} options={WAYS} empty={way} value={way} onChange={(v) => v && write({ way: v })} />
       <ColorField label={t('panels.design.effects.first_color')} names={colors} value={first} onChange={(v) => v && write({ first: v })} />
       <ColorField label={t('panels.design.effects.last_color')} names={colors} value={last} onChange={(v) => v && write({ last: v })} />
     </div>}
-  </>;
+  </div>;
 }
 
 /** What a function is called, in which unit it is written and the number at which it changes nothing. */
@@ -136,10 +136,10 @@ export function PartsField({ parts, value, from, onChange }: Omit<Field, 'label'
   const numbers = readParts(value, parts);
   const usual = readParts(from ?? '', parts) ?? {};
   if (!numbers) return null;
-  return <>{parts.map(([fn, label, unit, none]) => (
+  return <div>{parts.map(([fn, label, unit, none]) => (
     <NumberField key={fn} label={label} unit={unit === 'deg' ? '°' : unit} value={numbers[fn] ?? ''} from={usual[fn] ?? String(none)}
       onChange={(v) => onChange(writeParts({ ...usual, ...numbers, [fn]: v }, parts))} />
-  ))}</>;
+  ))}</div>;
 }
 
 const LINES = ['solid', 'dashed', 'dotted', 'double'].map((value) => ({ value, label: value }));

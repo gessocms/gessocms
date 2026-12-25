@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { names, styles, variables } from './merge';
-import { cssOf, idFor, withOne, type Own } from './names';
+import { firstName, names, styles, variables } from './merge';
+import { cssOf, GROUPS, idFor, withOne, type Own } from './names';
 
 const theme = { font: 'system', ink: '#1a1916', paper: '#f6f3ee', accent: '#ffe600', spacing: 0 };
 
@@ -23,6 +23,15 @@ describe('the names of a look', () => {
     expect(idFor('Été 2', ['ete-2'])).toBe('ete-2-2');
     expect(idFor('24', [])).toBe('own');
     expect(cssOf('type', 'lead', true)).toBe('var(--site-text-lead)');
+  });
+
+  it('knows every kind of name, and takes another name for one that every site has', () => {
+    const own: Own = { shadow: [{ id: 'm', name: 'Lifted' }], colors: [{ id: 'ink', name: 'Night', dark: '#ffffff' }] };
+    expect(names(own, 'shadow', theme).find(({ id }) => id === 'm')).toMatchObject({ name: 'Lifted', css: 'var(--site-shadow-m)', builtIn: true, changed: true });
+    expect(names(own, 'shadow', theme).find(({ id }) => id === 'm')!.value).toContain('rgb(0 0 0 / 12%)');
+    expect(names(own, 'colors', theme)[0]).toMatchObject({ name: 'Night', value: '#1a1916', dark: '#ffffff' });
+    expect(firstName('shadow', 'm')).toBe('Shadow');
+    for (const group of GROUPS) expect(names({}, group, theme).every(({ css }) => css.startsWith('var(--site-')), group).toBe(true);
   });
 
   it('stores only what differs from every site', () => {

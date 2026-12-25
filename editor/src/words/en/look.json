@@ -23,6 +23,8 @@
   "Look.buttons": "Button styles",
   "Look.buttons_and_links": "Buttons and links",
   "Look.cancel": "Cancel",
+  "Look.change": "Change {name}",
+  "Look.change_2": "Change",
   "Look.choose_a_style_for_a": "Choose a style for a text in Build. Change it here, and every text with it follows.",
   "Look.choose_a_style_for_a_2": "Choose a style for a button in Build. Change it here, and every button with it follows.",
   "Look.colours_and_font": "Basics",

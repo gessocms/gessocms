@@ -185,11 +185,14 @@ export function More({ surface, node, usual, styles, write, shown = [], canEdit 
       ])}
       {section(t('panels.design.DesignPanel.background'), [
         ['background-color', t('panels.design.DesignPanel.fill')],
-        !!now('background-image') && ['background-size', t('panels.design.More.background_size'), plain('cover', 'contain', 'auto')],
-        !!now('background-image') && ['background-position', t('panels.design.More.background_place'), SPOTS],
-        !!now('background-image') && ['background-repeat', t('panels.design.More.background_repeats'), plain('no-repeat', 'repeat', 'repeat-x', 'repeat-y')],
       ], [
         { props: ['background-image'], field: cell(t('panels.design.More.gradient'), 'background-image', <GradientField label={t('panels.design.More.gradient')} names={names.gradient} colors={names.colors} value={value('background-image')} from={from('background-image')} onChange={change('background-image')} />) },
+        { props: ['background-size', 'background-position', 'background-repeat'], field: !/^(|none)$/.test(now('background-image')) && <>
+          {control(here, 'background-size', t('panels.design.More.background_size'), plain('cover', 'contain', 'auto'))}
+          {control(here, 'background-position', t('panels.design.More.background_place'), SPOTS)}
+          {control(here, 'background-repeat', t('panels.design.More.background_repeats'), plain('no-repeat', 'repeat', 'repeat-x', 'repeat-y'))}
+          <p class="d-note">{t('panels.design.More.look_whether_the_text_on')}</p>
+        </> },
         { props: ['background-image'], field: node && usual && blockOf(node.kind)?.box && node.kind !== 'collection-list' && <PictureBehind node={node} /> },
       ])}
       {section(t('panels.design.DesignPanel.border'), [
@@ -280,8 +283,8 @@ function OwnStyle({ node }: { node: Node }) {
           onKeyDown={(e) => { if (e.key === 'Enter') void make(); if (e.key === 'Escape') setName(undefined); }} />
       </label>
       {problem && <p class="d-hint" role="alert">{problem}</p>}
-      <button type="button" class="g-btn" disabled={!name.trim() || busy} onClick={() => void make()}>{t('panels.design.More.make_it')}</button>{' '}
-      <button type="button" class="g-btn g-btn--quiet" onClick={() => setName(undefined)}>{t('panels.design.More.cancel')}</button>
+      <button type="button" class="g-button" disabled={!name.trim() || busy} onClick={() => void make()}>{t('panels.design.More.make_it')}</button>{' '}
+      <button type="button" class="g-button g-button--ghost" onClick={() => setName(undefined)}>{t('panels.design.More.cancel')}</button>
     </div>
   );
 }
@@ -303,8 +306,9 @@ function PictureBehind({ node }: { node: Node }) {
     store.apply([{ op: 'insert', parent: node.id, index: 0, node: made }, ...cssOf({ position: node.style?.position ?? 'relative', isolation: 'isolate', color: node.style?.color ?? '#ffffff' })]);
   };
   return <>
-    <button type="button" class="g-btn" onClick={() => void loadMediaPicker().then((m) => open(() => m.MediaPicker), (cause) => announce(messageOf(cause)))}>{picture ? t('panels.design.More.change_the_picture_behind_it') : t('panels.design.More.put_a_picture_behind_it')}</button>
+    <button type="button" class="g-button" onClick={() => void loadMediaPicker().then((m) => open(() => m.MediaPicker), (cause) => announce(messageOf(cause)))}>{picture ? t('panels.design.More.change_the_picture_behind_it') : t('panels.design.More.put_a_picture_behind_it')}</button>
     {picture && <>
+      <p class="d-note">{t('panels.design.More.look_whether_the_text_on')}</p>
       <NumberField label={t('panels.design.effects.brightness')} unit="%" step={5} value={String(darker)} onChange={(v) => {
         const number = Math.min(Math.max(Math.round(Number(v)), 5), 200);
         store.apply([number === 100 || !v ? { op: 'unset_style', id: picture.id, prop: 'filter' } : { op: 'set_style', id: picture.id, prop: 'filter', value: `brightness(${number}%)` }]);
