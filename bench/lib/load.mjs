@@ -3,6 +3,8 @@
 //   node load.mjs '{"host":"web","port":80,"name":"localhost","paths":["/"],
 //                   "seconds":10,"connections":32,"rate":200}'
 //
+// "ask" adds lines to each request, by path: {"/": "If-None-Match: \"a\""}.
+//
 // With a rate, requests start when they are due, whether or not earlier ones are
 // done, and the time counts from when they were due. A system that stalls cannot
 // hide it that way. Without a rate, each connection asks again as soon as it has
@@ -39,7 +41,8 @@ class Connection {
 
   send(path, due) {
     this.busy = { due };
-    this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n\r\n`);
+    const more = this.options.ask?.[path];
+    this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n${more ? `${more}\r\n` : ""}\r\n`);
   }
 
   read(chunk) {
@@ -155,10 +158,11 @@ export async function load(options) {
     sent,
     perSecond: Math.round(inTime / seconds),
     p50: round(percentile(times, 50)),
+    p95: round(percentile(times, 95)),
     p99: round(percentile(times, 99)),
     max: round(times.at(-1) ?? null),
     bytesPerAnswer: Math.round(bytes / Math.max(1, times.length)),
-    failed: unanswered + Object.entries(statuses).reduce((sum, [status, n]) => sum + (status === "200" ? 0 : n), 0),
+    failed: unanswered + Object.entries(statuses).reduce((sum, [status, n]) => sum + (["200", "304"].includes(status) ? 0 : n), 0),
     statuses,
     // Above 0.8 the generator is the limit, and the system could do more.
     generatorBusy: Number(busy.toFixed(2)),

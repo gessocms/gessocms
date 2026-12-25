@@ -7,12 +7,12 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-export function asProgram(binary, port) {
-  const data = mkdtempSync(`${process.env.BENCH_TMP ?? tmpdir()}/gesso-bench-`);
+/** `more` are further arguments of the program. */
+export function asProgram(binary, port, { data = mkdtempSync(`${process.env.BENCH_TMP ?? tmpdir()}/gesso-bench-`), more = [] } = {}) {
   const url = `http://localhost:${port}`;
   let child;
   const start = () => {
-    child = spawn(binary, ["--addr", `127.0.0.1:${port}`, "--data-dir", data, "--origin", url], {
+    child = spawn(binary, ["--addr", `127.0.0.1:${port}`, "--data-dir", data, "--origin", url, ...more], {
       stdio: "ignore",
       env: {
         ...process.env,

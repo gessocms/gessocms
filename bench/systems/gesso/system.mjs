@@ -46,6 +46,7 @@ export default {
     }
     const pages = await api(`/sites/${site.id}/pages`).then((p) => p.pages ?? p);
     await api(`/pages/${home.id}/publish`, { with: pages.map((p) => p.id).filter((p) => p !== home.id) });
+    return { api, site: site.id };
   },
 
   async retitle({ post, title }) {
