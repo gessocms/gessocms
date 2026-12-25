@@ -96,7 +96,7 @@ export function savedNote(browser: Browser, bin: string): Promise<string[]> {
 }
 
 /** Texts that do not fit where they stand. Runs inside the page, so it can use nothing from this module. */
-function cutOff(): string[] {
+export function cutOff(): string[] {
   const found: string[] = [];
   const tell = (el: Element, text: string) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : ''} "${text.trim().replace(/\s+/g, ' ').slice(0, 60)}"`;
   const ruler = document.createElement('canvas').getContext('2d')!;

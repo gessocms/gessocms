@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { endInPanel, moveInCalendar, pointAsGuest, releaseTogether, suggestText } from '../support/releases.ts';
+import { endInPanel, moveInCalendar, pointAsGuest, readTogether, releaseTogether, suggestText } from '../support/releases.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -42,4 +42,9 @@ test('a reviewer suggests another text, and hears at once that it was kept', { t
 test('a guest points at a place of a preview, and the team finds the block', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await pointAsGuest(live(), BIN)).toEqual({ quoted: true, block: 1 });
+});
+
+test('a release, the calendar and end dates are readable and named at 390, 768 and 1440 px, in every language', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await readTogether(live(), BIN)).toEqual([]);
 });

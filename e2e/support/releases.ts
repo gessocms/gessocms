@@ -1,5 +1,7 @@
 // What a team prepares together: a release that is reviewed, published and put back as one, the calendar, and texts that people suggest.
 import type { Browser, Page } from 'playwright-core';
+import { inspect } from './axe.ts';
+import { cutOff } from './languages.ts';
 import { call, withSite, type Site } from './parity.ts';
 import { button, join } from './screens.ts';
 
@@ -229,5 +231,48 @@ export function pointAsGuest(browser: Browser, bin: string, look: (page: Page, n
     } finally {
       await context.close();
     }
+  });
+}
+
+/** What is not readable, not named or cut off on a release, the calendar and the panel, in every language and width. */
+export function readTogether(browser: Browser, bin: string): Promise<string[]> {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { site: id, write } = await drafts(site);
+    const { id: online } = await write(editor, 'Winter hours');
+    await call(editor, 'POST', `/api/editor/items/${online}/publish`, {});
+    const soon = new Date(Date.now() + 3_600_000).toISOString().slice(0, 19) + 'Z';
+    await call(editor, 'POST', `/api/editor/items/${online}/end`, { endAt: soon, known: null });
+    const waits = await write(editor, 'Summer hours');
+    const release = await call<{ id: string }>(editor, 'POST', `/api/editor/sites/${id}/releases`, { name: 'Summer' });
+    const { entries } = await call<{ entries: { id: string; seen: string }[] }>(editor, 'POST', `/api/editor/releases/${release.id}/entries`, { drafts: [waits.id] });
+    const seen = entries.map((one) => ({ id: one.id, seen: one.seen }));
+    await call(editor, 'POST', `/api/editor/releases/${release.id}/review`, { action: 'submit', note: 'Please', seen, due_on: '2099-05-04' });
+
+    const open: Record<string, [string, () => Promise<unknown>]> = {
+      release: [`?release=${release.id}`, async () => {}],
+      calendar: ['?tab=Calendar', () => editor.locator('.publishing-day li button').first().click()],
+      panel: [`?item=${online}&review=1`, async () => {
+        await editor.locator('.publish-panel .panel-more, .publish-panel .panel-older').last().locator('summary').click();
+        await editor.locator('.later form').first().waitFor();
+      }],
+    };
+    const found = new Set<string>();
+    editor.on('pageerror', (error) => found.add(error.message));
+    for (const language of ['en', 'pt-BR', 'es']) {
+      await editor.context().addCookies([{ name: 'gesso_language', value: language, domain: 'localhost', path: '/editor' }]);
+      for (const [name, [at, then]] of Object.entries(open))
+        for (const width of [390, 768, 1440]) {
+          await editor.setViewportSize({ width, height: 900 });
+          await editor.goto(`${base}/editor/${at}`);
+          await editor.locator('h1, .publish-panel h2').first().waitFor();
+          await then();
+          await editor.evaluate(() => document.fonts.ready.then(() => {}));
+          const problems = [...(language === 'en' ? await inspect(editor, { headings: name !== 'panel' }) : []), ...(await editor.evaluate(cutOff))];
+          // A cell of the month shows the start of a title. The day below has all of it.
+          for (const problem of problems.filter((one) => !one.startsWith('small.'))) found.add(`${language}, ${name}, ${width} px: ${problem}`);
+        }
+    }
+    return [...found];
   });
 }
