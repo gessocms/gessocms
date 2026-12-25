@@ -664,6 +664,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     .await
     .map_err(broken)?;
     findings.extend(found);
+    findings.extend(of_addons(state, &draft.doc).await?);
     let near = draft.site.near.as_ref();
     let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
@@ -1386,6 +1387,20 @@ fn nothing_live<'a>(names: impl Iterator<Item = &'a str>) -> Finding {
 }
 
 /// What publishing would refuse, in the words it would use.
+/// What programs of add-ons say about an entry. They cannot stop anybody.
+async fn of_addons(state: &AppState, doc: &Doc) -> Res<Vec<Finding>> {
+    let Doc::Item { site_id, item } = doc else {
+        return Ok(Vec::new());
+    };
+    let said = crate::addons::hooks::check_entry(state, site_id, item).await?;
+    let one = |said: crate::addons::hooks::Said| {
+        let message = format!("{}: {}", said.by, said.message);
+        Finding::new(Level::Warn, "addon", "From an add-on", message)
+            .fields(said.field.into_iter().collect())
+    };
+    Ok(said.into_iter().map(one).collect())
+}
+
 async fn refusals(state: &AppState, doc: &Doc) -> Res<Vec<Finding>> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let Err(err) = published::check_ready(&mut conn, doc).await else {

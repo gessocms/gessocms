@@ -554,6 +554,9 @@ fn texts_of_blocks(node: &Node, out: &mut Texts) {
                     words(key, value.as_str().unwrap_or_default());
                 }
             }
+            Value::Object(_) if key == gesso_core::addons::FIELDS => {
+                gesso_core::addons::each(value, &mut words);
+            }
             _ => {}
         }
     }

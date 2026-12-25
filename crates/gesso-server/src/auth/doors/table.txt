@@ -82,6 +82,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         --         --         --         --         DELETE /api/editor/collections/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}
 --         --         --         ++         ++         ++         --         --         --         --         PATCH /api/editor/collections/{id}
+--         --         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/collections/{id}/addon-files/{addon}/{format}
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/collections/{id}/addon-files/{addon}/{format}
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/collections/{id}/address
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/collections/{id}/duplicate
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/collections/{id}/fields
@@ -251,6 +253,19 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{id}/sections
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{id}/sections/{name}/preview
 --         --         --         --         ++         ++         --         --         --         --         PATCH /api/editor/sites/{site_id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/addon-blocks
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/addon-file
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/addon-file/load
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/addon-file/{file}/{block}
+--         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site_id}/addon-files
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/addons
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/addons
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/sites/{site_id}/addons/{id}
+--         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/addons/{id}/file
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/addons/{id}/newest
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/addons/{id}/preview/{block}
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/addons/{id}/program
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/addons/{id}/version
 --         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site_id}/ai/ask  asks
 --         --         ++         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/ai/drafts/{change}
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/analytics

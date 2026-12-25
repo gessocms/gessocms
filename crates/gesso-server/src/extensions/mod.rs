@@ -8,3 +8,8 @@ mod routes;
 mod tests;
 
 pub use routes::{router, runtime_for_site};
+
+/// Whether one of the built-in ones has this id.
+pub(crate) fn is_built_in(id: &str) -> bool {
+    gesso_render::manifest(id).is_some()
+}

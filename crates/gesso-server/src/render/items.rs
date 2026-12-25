@@ -1,6 +1,8 @@
 //! Collections and their published items for the shared renderer.
 
+use super::attr;
 use super::{attr_str, is_rich, list_binding, push_new, walk, MediaSource};
+use gesso_core::addons;
 use gesso_core::content::address::url_path;
 use gesso_core::content::binding::Source;
 use gesso_core::content::value::{item_title, utc_from_ms};
@@ -336,9 +338,21 @@ pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
     let (mut hrefs, mut texts) = (Vec::new(), Vec::new());
     walk(tree, 0, &mut |n| {
         hrefs.extend(attr_str(n, "href").map(str::to_owned));
+        in_addon(n, "href", &mut |href| hrefs.push(href.to_owned()));
         texts.extend(super::text_of(n).filter(|_| is_rich(n)).map(str::to_owned));
     });
     (hrefs, texts)
+}
+
+/// The links or pictures in a block of an add-on.
+fn in_addon<'a>(n: &'a Value, wanted: &str, visit: &mut dyn FnMut(&'a str)) {
+    if let Some(fields) = attr(n, addons::FIELDS) {
+        addons::each(fields, &mut |key, value| {
+            if key == wanted && !value.is_empty() {
+                visit(value);
+            }
+        });
+    }
 }
 
 /// What the links and buttons of `tree` lead to, each with what visitors read
@@ -540,6 +554,17 @@ pub(crate) fn searches(tree: &Value) -> bool {
     super::any(tree, &|n| super::kind_of(n) == RenderNodeKind::Search)
 }
 
+/// The names of the add-on blocks in `tree`.
+pub(crate) fn addon_blocks(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        if super::kind_of(n) == RenderNodeKind::Addon {
+            attr_str(n, addons::BLOCK)
+                .into_iter()
+                .for_each(|name| push_new(out, name));
+        }
+    });
+}
+
 /// The address of every library file `tree` shows or links to, those in rich
 /// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
@@ -557,6 +582,12 @@ pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
         for src in shows.iter().filter_map(|key| attr_str(n, key)) {
             push_new(out, src);
         }
+        in_addon(n, "src", &mut |src| push_new(out, src));
+        in_addon(n, "href", &mut |href| {
+            if let Some((src, _)) = gesso_render::linked_file(href) {
+                push_new(out, src);
+            }
+        });
         if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
             for file in gesso_render::rich_text_media(html) {
                 push_new(out, &file.src);

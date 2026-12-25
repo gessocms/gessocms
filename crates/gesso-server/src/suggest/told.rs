@@ -36,7 +36,10 @@ pub(crate) fn texts_of(section: &Section) -> String {
 pub(crate) fn blocks() -> &'static str {
     static BLOCKS: LazyLock<String> = LazyLock::new(|| {
         let mut out = String::new();
-        for (kind, block) in blocks::all().filter(|(_, block)| block.agent) {
+        // Those of add-ons are different on every site: see [`super::addon`].
+        let own = |(kind, _): &(&str, _)| *kind != gesso_core::addons::KIND;
+        let all = blocks::all().filter(|(_, block)| block.agent).filter(own);
+        for (kind, block) in all {
             // Every block takes block styles, so [`moments`] says it once.
             let names = names_of(kind).into_iter();
             let names = names.filter(|name| *name != "classes").map(|name| {
@@ -170,7 +173,8 @@ mod tests {
             let line = blocks()
                 .lines()
                 .any(|line| line.starts_with(&format!("{kind}: ")));
-            assert_eq!(line, block.agent, "{kind}");
+            let told = block.agent && kind != gesso_core::addons::KIND;
+            assert_eq!(line, told, "{kind}");
         }
         for id in sections::all().keys() {
             assert!(

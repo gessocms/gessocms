@@ -228,7 +228,12 @@ async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
                 tokio::time::sleep(pause).await;
                 pause = (pause * 2).min(Duration::from_millis(500));
             }
-            other => return other,
+            Ok(report) => {
+                let (site, news) = (&report.site_id, &report.news);
+                crate::addons::hooks::tell(&state.pool, &state.switch, site, news).await;
+                return Ok(report);
+            }
+            Err(error) => return Err(error),
         }
     }
 }

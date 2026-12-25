@@ -935,7 +935,9 @@ fn check_prop_value(kind: &str, prop: &str, value: &Value) -> Result<(), ChangeE
 }
 
 fn check_value_depth(v: &Value, depth: usize, caps: Caps) -> Result<(), ChangeError> {
-    let max = if caps == Caps::Page { 4 } else { 20 };
+    // The words in an entry of a block of an add-on are the deepest, where a page
+    // says them differently in a shared part.
+    let max = if caps == Caps::Page { 7 } else { 20 };
     if depth > max {
         return Err(ChangeError::ValueTooLarge);
     }

@@ -554,3 +554,77 @@ async fn the_content_api_knows_the_languages() {
     assert_eq!(pages["totalCount"], 2, "{found}");
     assert_eq!(pages["items"][1]["translations"][0]["language"], "pt-BR");
 }
+
+/// A page, what it is in another language, and a shared part in both go online
+/// with one release, and one step takes all of it back.
+#[tokio::test]
+async fn one_release_brings_both_languages_with_their_shared_part() {
+    let paper = Paper::new().await;
+    paper.speak(json!(["pt-BR"])).await;
+    let owner = &paper.owner;
+    let part = json!({ "name": "Call", "node": { "id": "01J0000000000000000000000C", "kind": "section",
+        "children": [text("01J0000000000000000000000W", "Call us")] } });
+    let part = owner.post("/sites/s/parts", part).await.expect(201).json();
+    let part = part["id"].as_str().unwrap().to_owned();
+    let put = json!({ "patch": [{ "op": "insert", "parent": paper.about, "index": 0,
+        "node": { "id": "01J00000000000000000000VSE", "kind": "part", "props": { "part": part } } }],
+        "keep": true });
+    let to = format!("/sites/s/pages/{}/changes", paper.about);
+    owner.post(&to, put).await.expect(201);
+    let mut drafts = vec![paper.about.clone(), part.clone()];
+    for (of, key, words) in [
+        (&paper.about, "01J0000000000000000000000T.text", "Quem somos"),
+        (&part, "01J0000000000000000000000W.text", "Ligue"),
+    ] {
+        let path = format!("/pages/{of}/languages/pt-BR");
+        let texts = json!({ "texts": { "$title": { "text": "Sobre" }, key: { "text": words } } });
+        let texts = match of == &part {
+            true => json!({ "texts": { key: texts["texts"][key] } }),
+            false => texts,
+        };
+        let made = owner.post(&path, texts).await.expect(201).json();
+        drafts.push(made["own"]["id"].as_str().unwrap().to_owned());
+    }
+    let release = owner.post("/sites/s/releases", json!({ "name": "Both" }));
+    let release = release.await.expect(201).json();
+    let of = format!("/releases/{}", release["id"].as_str().unwrap());
+    let entries = json!({ "drafts": drafts });
+    owner
+        .post(&format!("{of}/entries"), entries)
+        .await
+        .expect(200);
+    assert!(!paper.there("pt-br/sobre/index.html"));
+
+    let run = |what: &'static str| {
+        let of = &of;
+        let paper = &paper;
+        async move {
+            let view = paper.owner.get(of).await.expect(200).json();
+            let seen: Value = (view["entries"].as_array().unwrap().iter())
+                .map(|entry| json!({ "id": entry["id"], "seen": entry["seen"] }))
+                .collect();
+            let body = match what {
+                "publish" => json!({ "seen": seen }),
+                _ => json!({}),
+            };
+            let before = paper.app.state.rebuild.asked();
+            let done = paper.owner.post(&format!("{of}/{what}"), body).await;
+            done.expect(200);
+            paper.app.rebuilt(before).await;
+        }
+    };
+    run("publish").await;
+    let (english, portuguese) = (
+        paper.read("about/index.html"),
+        paper.read("pt-br/sobre/index.html"),
+    );
+    assert!(english.contains("Call us") && !english.contains("Ligue"));
+    assert!(portuguese.contains("Quem somos") && portuguese.contains("Ligue"));
+    assert!(!portuguese.contains("Call us"), "{portuguese}");
+    paper.app.same_as_a_full_build().await;
+
+    run("put-back").await;
+    assert!(!paper.there("pt-br/sobre/index.html"));
+    assert!(!paper.read("about/index.html").contains("Call us"));
+    paper.app.same_as_a_full_build().await;
+}

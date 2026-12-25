@@ -370,5 +370,8 @@ pub async fn runtime_for_site(
         .map(|r| (r.extension_id, Value::Object(r.config)))
         .collect();
     let pairs: Vec<(&str, &Value)> = owned.iter().map(|(id, cfg)| (id.as_str(), cfg)).collect();
-    Ok(gesso_render::ExtensionRuntime::load(pairs))
+    let mut runtime = gesso_render::ExtensionRuntime::load(pairs);
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    runtime.blocks = gesso_db::addons::blocks_in(&mut conn, site_id).await?;
+    Ok(runtime)
 }

@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod addons;
 pub mod blocks;
 pub mod brush;
 pub mod changes;

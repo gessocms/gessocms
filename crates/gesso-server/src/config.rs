@@ -208,6 +208,17 @@ pub struct Config {
     #[arg(long, env = "GESSO_DEMO")]
     pub demo: bool,
 
+    /// Hosts that add-ons may be loaded from when an owner asks for one, separated
+    /// by commas, or `none`. Any public host when unset. Nothing is ever loaded
+    /// without somebody asking, and the SHA-256 of the file has to fit.
+    #[arg(long, env = "GESSO_ADDON_HOSTS", default_value = "")]
+    pub addon_hosts: crate::addons::Hosts,
+
+    /// Never run the program of an add-on, whatever the owner of a site allows.
+    /// Blocks of add-ons have no program and stay.
+    #[arg(long, env = "GESSO_NO_ADDON_PROGRAMS", global = true)]
+    pub no_addon_programs: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -281,6 +292,9 @@ pub enum Command {
     Media(crate::cli::MediaArgs),
     /// Write the collections of a site as types of TypeScript.
     Types(crate::cli::TypesArgs),
+    /// Check the folder or file of an add-on, make one file of it, and print
+    /// its SHA-256.
+    Addon(crate::addons::PackArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.
@@ -534,6 +548,8 @@ pub(crate) fn test_config() -> Config {
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
         media_memory_mib: Some(512),
+        addon_hosts: Default::default(),
+        no_addon_programs: false,
         public_api: Default::default(),
         site_limits: Default::default(),
         host: crate::host::HostConfig {

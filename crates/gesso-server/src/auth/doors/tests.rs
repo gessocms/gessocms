@@ -348,6 +348,9 @@ fn json_names() -> Vec<&'static str> {
 async fn no_answer_shows_what_is_outside() {
     // With nothing there, or only in ways that this test does not go.
     const NOT_HERE: &[&str] = &[
+        // Without an add-on.
+        "/api/editor/collections/{id}/addon-files/{addon}/{format}",
+        "/api/editor/sites/{site_id}/addons/{id}/preview/{block}",
         "/api/editor/pages/{id}/schedule",
         "/api/editor/items/{id}/schedule",
         "/api/editor/pages/{id}/live",

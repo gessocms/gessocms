@@ -140,6 +140,8 @@ pub struct PublishReport {
     pub changed: bool,
     /// Files of the site, relative to `out`, sorted.
     pub files: Vec<String>,
+    /// How the programs did that change pages.
+    pub(crate) news: Vec<crate::addons::hooks::News>,
 }
 
 /// Inputs to [`publish_site`].
@@ -181,6 +183,9 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
         },
     )
     .await?;
+    let switch = crate::host::switch::Switch::new(config);
+    switch.load(&pool).await?;
+    crate::addons::hooks::tell(&pool, &switch, &report.site_id, &report.news).await;
     if report.pages == 0 {
         eprintln!("warning: the site has no published pages");
     }

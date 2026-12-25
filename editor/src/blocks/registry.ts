@@ -24,7 +24,10 @@ export type PropType =
   | 'own'
   | 'variant'
   | 'variants'
-  | 'shared';
+  | 'shared'
+  | 'addon'
+  | 'fields'
+  | 'options';
 
 export interface Prop {
   type: PropType;

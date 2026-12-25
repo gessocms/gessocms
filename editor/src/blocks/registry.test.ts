@@ -46,6 +46,7 @@ const props: { [K in BlockKind]: Same<Exclude<keyof PropsOf<K>, 'classes'>, keyo
   search: true,
   'collection-list': true,
   part: true,
+  addon: true,
 };
 
 describe('the registry of blocks', () => {

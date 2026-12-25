@@ -50,7 +50,13 @@ fn sample(name: &str, prop: &Prop, file: &str) -> Option<(Value, String)> {
         PropType::Look => look(json!("main")),
         PropType::Classes => look(json!("card wide")),
         // They need something of the site, and have tests of their own.
-        PropType::Form | PropType::Part | PropType::Own | PropType::Variant => return None,
+        PropType::Form
+        | PropType::Part
+        | PropType::Own
+        | PropType::Variant
+        | PropType::Addon
+        | PropType::Fields
+        | PropType::Options => return None,
         other => panic!("{name} is {other:?}"),
     })
 }
@@ -888,4 +894,47 @@ async fn a_suggestion_of_too_many_steps_says_where_the_rest_goes() {
     }
     assert!(said.contains("One change holds up to 256 steps"), "{said}");
     assert!(!said.contains("patch") && !said.contains("ops"), "{said}");
+}
+
+#[tokio::test]
+async fn a_block_of_an_add_on_is_written_with_its_own_fields_and_checked_by_them() {
+    let bench = Bench::with("product-launch").await;
+    let file = crate::addons::tests::example("opening-hours", |_| {});
+    let block = json!({ "kind": "addon", "block": "opening-hours/week", "fields": {
+        "title": { "text": "When we are here" },
+        "days": { "list": [{ "day": { "text": "Sunday" }, "hours": { "text": "by phone" } }] },
+        "more": { "href": "/" },
+    } });
+    let insert = |block: &Value| json!([{ "at": "/", "do": "insert", "blocks": [block] }]);
+    // Not before the add-on is there.
+    assert!(bench.edit(insert(&block)).await.is_err());
+    let mut tx = gesso_db::begin_immediate(&bench.app.pool).await.unwrap();
+    gesso_db::addons::install_in(&mut tx, &bench.site, &file, None, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let done = bench.edit(insert(&block)).await.unwrap();
+    let text = done.text("http://x");
+    assert!(text.contains("opening-hours/week"), "{text}");
+    let page = with_change(&bench, "/", &done.set.id).await;
+    let mut found = None;
+    fn look(node: &Node, found: &mut Option<Value>) {
+        if node.kind == "addon" {
+            *found = node.props.get("fields").cloned();
+        }
+        node.children.iter().for_each(|child| look(child, found));
+    }
+    look(&page, &mut found);
+    assert_eq!(found.unwrap(), block["fields"]);
+    // A field that the block does not have, and a value of another type.
+    for fields in [
+        json!({ "price": { "text": "5" } }),
+        json!({ "title": { "number": 5 } }),
+        json!({ "more": { "href": "javascript:alert(1)" } }),
+    ] {
+        let mut wrong = block.clone();
+        wrong["fields"] = fields.clone();
+        let refused = bench.edit(insert(&wrong)).await.unwrap_err();
+        assert_eq!(refused.code, Code::ValueRefused, "{fields}");
+    }
 }

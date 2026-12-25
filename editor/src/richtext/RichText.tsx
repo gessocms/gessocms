@@ -3,7 +3,7 @@ import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { messageOf } from '../api/message';
 import { Button } from '../ui/controls';
-import { isDark } from '../ui/theme';
+import { isDark } from '../ui/themeChoice';
 import type { MediaKind } from '../media/formats';
 import { blocksFor } from './blocks';
 import { addFiles } from './clipboard';

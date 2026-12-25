@@ -5,6 +5,7 @@
 #![cfg_attr(not(test), forbid(unsafe_code))]
 #![cfg_attr(test, deny(unsafe_code))]
 
+mod addons;
 pub mod ai;
 mod alarm;
 pub mod api_rest;
@@ -75,6 +76,9 @@ pub use http::{app, AppState};
 
 /// Run the subcommand, or serve when there is none.
 pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    if config.no_addon_programs || config.demo {
+        addons::program::forbid();
+    }
     match config.command.take() {
         Some(config::Command::Publish(args)) => publish::run_cli(&config, args).await,
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
@@ -87,6 +91,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Schema(args)) => cli::schema(args).await,
         Some(config::Command::Media(args)) => cli::media(args).await,
         Some(config::Command::Types(args)) => cli::types(args).await,
+        Some(config::Command::Addon(args)) => addons::run_cli(&args),
         None => serve(config).await,
     }
 }
@@ -203,6 +208,7 @@ async fn background(state: AppState) {
         work_inside(state.clone()),
         mail::run(state.clone()),
         host::chores::run(state.clone()),
+        addons::hooks::run(state.clone()),
         deploy::run(state)
     );
 }

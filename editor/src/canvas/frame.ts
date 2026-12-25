@@ -86,7 +86,7 @@ export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embe
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Canvas</title><style>' +
+  '<title>Canvas</title><style>' +
   FRAME_STYLE +
   '</style></head><body><div id="page"></div><div id="ui"><div id="hover" hidden><span id="tip"></span></div>' +
   '<div id="sel" hidden><div id="sel-bar"><span id="sel-label" role="status"></span><button id="plug" type="button" title="' + t('canvas.frame.choose_what_this_block_shows') + '" hidden>' +

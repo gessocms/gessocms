@@ -269,7 +269,7 @@ export function bootCanvas(
   /** Nothing in it for visitors yet: it waits itself, or holds what waits and nothing else to see. */
   function vacant(node: CanvasNode): boolean {
     const bare = (n: CanvasNode): boolean =>
-      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
+      waits(n) || (!/^(heading|text|image|button|link|embed|collection-list|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages|addon)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
     const any = (n: CanvasNode): boolean => waits(n) || n.children.some(any);
     return any(node) && bare(node);
   }
@@ -277,8 +277,9 @@ export function bootCanvas(
   /** The words of a block without their formatting. */
   function plain({ props, content }: CanvasNode): string {
     const holder = document.createElement('template');
-    holder.innerHTML = str(props.label) || str(props.text) || content;
-    return (props.rich === true ? (holder.content.textContent ?? '') : str(props.label) || str(props.text) || content).replace(/\s+/g, ' ').trim();
+    const said = str(props.label) || str(props.text) || content;
+    holder.innerHTML = said;
+    return (props.rich === true ? holder.content.textContent! : said).replace(/\s+/g, ' ').trim();
   }
 
   /** A list without items reads as published. Its blocks come back when it, or one of them, is selected. */
@@ -345,7 +346,7 @@ export function bootCanvas(
       v.tag = 'img';
       v.attrs.src = src;
       v.attrs.alt = str(shown ? image?.alt : props.alt);
-      for (const side of ['width', 'height']) if (num(image?.[side])) v.attrs[side] = str(image?.[side] + '');
+      for (const side of ['width', 'height']) if (num(image?.[side])) v.attrs[side] = image![side] + '';
       return v;
     }
     if (kind === 'embed') {
@@ -355,7 +356,7 @@ export function bootCanvas(
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
     }
-    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages)$/.test(kind)) {
+    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages|addon)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));
       v.style = styleOf(node);
       if (!own) {

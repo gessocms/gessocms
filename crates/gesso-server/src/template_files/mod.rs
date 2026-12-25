@@ -172,6 +172,8 @@ enum Left {
     Link,
     Form,
     Part,
+    /// A block of an add-on that the site does not have.
+    Addon,
     /// A text or button style.
     Style,
     Logo,

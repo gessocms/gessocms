@@ -53,6 +53,7 @@ links = [
   { title = "SEO, media & forms", path = "/seo/" },
   { title = "AI", path = "/ai/" },
   { title = "AI apps", path = "/ai-apps/" },
+  { title = "Add-ons from others", path = "/addons/" },
   { title = "Integrations", path = "/integrations/" },
   { title = "Publish", path = "/publish/" },
 ]

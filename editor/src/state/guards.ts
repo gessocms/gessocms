@@ -78,6 +78,8 @@ const VALID: Partial<Record<Prop['type'], (v: unknown, prop: Prop) => boolean>> 
   own: isOwn,
   variants: Array.isArray,
   shared: isRecord,
+  fields: isRecord,
+  options: isRecord,
 };
 /** What the page around a shared part has, and any block in one. The server checks what is in them. */
 const VARIANTS = { variants: { type: 'variants' } } as const;

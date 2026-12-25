@@ -18,7 +18,7 @@ Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [do
 
 ## Goal
 
-A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet.
+A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and the programs of add-ons run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet.
 
 ## Why
 
@@ -32,7 +32,8 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Home and one menu.** What waits for you, your drafts and what goes live next, and the entries your role can use. Page library, activity, publishing calendar, starter templates (`local-business`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. Two-step sign-in with an authenticator app, which owners can require per role. First-run setup needs the token from the terminal unless your browser is on the same computer.
 - **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
-- **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no store and no third-party plugin code.
+- **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary.
+- **Add-ons from others.** Blocks from a checked template, and small WebAssembly programs that do only what an owner allows, without files or network. One file, no store. A [guide](docs-site/content/addons.md) and two examples show how to make one.
 - **Publish static HTML.** Publish a snapshot in the editor (with checks for links, pictures and search, an optional review, a schedule and a way back), and Gesso updates only the pages that changed. Deploy to Cloudflare Pages, Netlify or S3/R2, download a zip, or run `gesso publish --out dist`. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out. With a key, programs also write and publish: over `/api/v1/manage`, from the command line, or with the TypeScript client in `packages/client`.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
@@ -41,7 +42,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
-Later: WASM plugins in a sandbox, and multi-site for franchises and agencies.
+Later: multi-site for franchises and agencies.
 
 ## Stack
 
@@ -50,7 +51,7 @@ Later: WASM plugins in a sandbox, and multi-site for franchises and agencies.
 | Server | Rust, [axum](https://github.com/tokio-rs/axum), tokio |
 | Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries |
 | Editor | [Preact](https://preactjs.com) + TypeScript + Vite, embedded in the binary |
-| Extensions | Nine first-party exporters in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). WASM plugins via [wasmtime](https://wasmtime.dev) later. |
+| Extensions | Nine first-party exporters in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). Add-ons from others run in [wasmi](https://github.com/wasmi-labs/wasmi). |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
 
 ## Install

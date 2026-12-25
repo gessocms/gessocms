@@ -63,7 +63,8 @@ function valueWeight(v: unknown): number {
 }
 
 function checkValue(v: unknown, depth = 0) {
-  if (depth > 4 || valueWeight(v) > MAX_VALUE_WEIGHT) throw new Error('value too large');
+  // The words in an entry of a block of an add-on are the deepest, where a page says them differently in a shared part.
+  if (depth > 7 || valueWeight(v) > MAX_VALUE_WEIGHT) throw new Error('value too large');
   if (typeof v === 'string' && v.length > MAX_STRING_LEN) throw new Error('string too long');
   if (Array.isArray(v)) {
     for (const x of v) checkValue(x, depth + 1);

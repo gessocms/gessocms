@@ -177,6 +177,17 @@ const OPEN: &[(&str, &str)] = &[
     ("GET PUT", "/api/editor/sites/{site_id}/design"),
     ("POST", "/api/editor/sites/{site_id}/design/preview"),
     ("GET", "/api/editor/sites/{site_id}/design/uses"),
+    ("GET", "/api/editor/sites/{site_id}/addons"),
+    ("GET", "/api/editor/sites/{site_id}/addon-blocks"),
+    ("GET", "/api/editor/sites/{site_id}/addon-files"),
+    (
+        "GET POST",
+        "/api/editor/collections/{id}/addon-files/{addon}/{format}",
+    ),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/addons/{id}/preview/{block}",
+    ),
     ("GET", "/api/editor/sites/{site_id}/extensions"),
     ("GET", "/api/editor/sites/{site_id}/find"),
     ("GET POST", "/api/editor/sites/{site_id}/forms"),
@@ -378,6 +389,47 @@ const SHUT: &[(&str, &str, &str)] = &[
     (
         "GET",
         "/api/editor/forms/{form_id}/submissions.csv",
+        words::OWNER,
+    ),
+    ("POST", "/api/editor/sites/{site_id}/addons", words::OWNER),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/addon-file/load",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/addon-file",
+        words::OWNER,
+    ),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/addon-file/{file}/{block}",
+        words::OWNER,
+    ),
+    (
+        "DELETE",
+        "/api/editor/sites/{site_id}/addons/{id}",
+        words::OWNER,
+    ),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/addons/{id}/file",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/addons/{id}/newest",
+        words::OWNER,
+    ),
+    (
+        "PUT",
+        "/api/editor/sites/{site_id}/addons/{id}/program",
+        words::OWNER,
+    ),
+    (
+        "PUT",
+        "/api/editor/sites/{site_id}/addons/{id}/version",
         words::OWNER,
     ),
     (
@@ -735,6 +787,8 @@ pub(super) mod tests {
         const RESTS: &[&str] = &[
             "deploy/mod.rs",
             "host/chores.rs",
+            "addons/hooks.rs",
+            "deploy/mod.rs",
             "mail.rs",
             "webhooks/deliver.rs",
         ];

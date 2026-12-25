@@ -145,7 +145,8 @@ pub async fn publish_site(
         near: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
-    super::blocking(move || {
+    let changers = site.changers.clone();
+    let report = super::blocking(move || {
         let _lock = lock;
         let resolvers = site.resolvers();
         let hashes = Hashes::of_site(&site);
@@ -166,10 +167,12 @@ pub async fn publish_site(
         Ok(PublishReport {
             site_id,
             out: root,
+            news: changers.news(),
             ..report
         })
     })
-    .await
+    .await?;
+    Ok(report)
 }
 
 /// Hash every row, and read what a page uses unless the last publish already
@@ -579,6 +582,7 @@ fn report(pages: usize, rendered: usize, changed: bool, files: Vec<String>) -> P
         rendered,
         changed,
         files,
+        news: Vec::new(),
     }
 }
 

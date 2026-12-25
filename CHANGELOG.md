@@ -86,6 +86,9 @@ There is no release yet. This is what the first one will contain.
   over text of others that is not published yet gets `409` with `look_first`,
   and one that publishes made-up details of a starter without naming them can
   get `409` with `example`. Read the draft again and send what you saw.
+- Add-ons that other people made: blocks from a checked template, and small
+  programs that do only what an owner allows. An owner installs them from a
+  file. `gesso addon` makes such a file, and there is a guide with two examples.
 
 **Going online**
 

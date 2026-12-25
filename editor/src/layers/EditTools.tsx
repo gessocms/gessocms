@@ -3,7 +3,8 @@ import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import { useNames } from '../look/site';
 import type { GessoHost } from '../state';
-import { choiceOf, CHOICES } from '../blocks/menu';
+import { addonChoice, loadAddonBlocks } from '../blocks/addons';
+import { choiceOf, CHOICES, type Choice } from '../blocks/menu';
 import { partNode } from '../parts/ops';
 import { loadParts, type SharedPart } from '../parts/parts';
 import { AddSection } from '../sections/AddSection';
@@ -25,6 +26,7 @@ export function EditTools() {
   const [kind, setKind] = useState('');
   const build = useBuildMode() && can('design');
   const [parts, setParts] = useState<SharedPart[]>([]);
+  const [others, bring] = useState<Choice[]>([]);
   const [asking, ask] = useState(false);
   const site = page?.siteId;
   useEffect(() => {
@@ -33,6 +35,7 @@ export function EditTools() {
     setParts([]);
     // Without them the blocks can still be added.
     loadParts(site, [], c.signal).then((all) => c.signal.aborted || setParts(all), () => {});
+    loadAddonBlocks(site).then((all) => c.signal.aborted || bring(all.map(addonChoice)), () => {});
     return () => c.abort();
   }, [writer, site, build]);
   const names = useNames(build ? site : undefined);
@@ -51,7 +54,7 @@ export function EditTools() {
   const canRemove = writer && selection !== null && selection !== page.root.id;
   const node = canRemove ? h.findNode(page.root, selection) : undefined;
   // A part cannot stand in itself. The server refuses a longer way round.
-  const others = parts.filter(({ id }) => id !== page.id);
+  const elsewhere = parts.filter(({ id }) => id !== page.id);
   const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;
   return (
     <div class="layers-tools">
@@ -66,7 +69,7 @@ export function EditTools() {
             setKind('');
             const { page: now, selection: at } = h.store.getState();
             const root = now?.root ?? page.root;
-            const choice = choiceOf(v);
+            const choice = choiceOf(v) ?? others.find(({ id }) => id === v);
             const node = v.startsWith('part:') ? partNode(v.slice(5)) : choice ? makeBlock(choice.kind, undefined, choice.start) : null;
             const op = node && insertOp(root, at, node);
             if (!op) return;
@@ -76,9 +79,10 @@ export function EditTools() {
         >
           <option value="">{t('layers.EditTools.block')}</option>
           {CHOICES.filter(({ kind }) => (kind !== 'modes' || names?.own.dark === 'choice') && (kind !== 'languages' || page.lang)).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          {others.length > 0 && (
+          {others.length > 0 && <optgroup label={t('layers.EditTools.from_add_ons')}>{others.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</optgroup>}
+          {elsewhere.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
-              {others.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
+              {elsewhere.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
             </optgroup>
           )}
         </select>

@@ -328,6 +328,8 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--backup-max-age-hours` | `GESSO_BACKUP_MAX_AGE_HOURS` | unset | `/healthz/details` reports a problem when the last backup is older. |
 | `--source-url` | `GESSO_SOURCE_URL` | the Gesso repository | Where people get the source of the Gesso that runs here. **Account** links to it. Set it when you run a changed version: the AGPL asks you to offer its source. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
+| `--addon-hosts` | `GESSO_ADDON_HOSTS` | any public host | Hosts that [add-ons](@/addons.md) may be loaded from, separated by commas, or `none`. |
+| `--no-addon-programs` | `GESSO_NO_ADDON_PROGRAMS` | off | Never run the program of an add-on, whatever an owner allows. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |
 | `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN. Plain HTTP only on loopback. HTTP requests cannot set it. |
 | `--public-rate-limit-burst` | `GESSO_PUBLIC_RATE_LIMIT_BURST` | `60` | Public REST + GraphQL bucket, separate from the editor. |

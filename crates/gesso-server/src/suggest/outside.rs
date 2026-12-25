@@ -137,6 +137,16 @@ pub(crate) fn of_node(node: &Node, own: Option<&str>) -> BTreeSet<Outside> {
             if says(key, value, own, out) {
                 continue;
             }
+            // What somebody wrote into a block of an add-on.
+            if key == gesso_core::addons::FIELDS {
+                gesso_core::addons::each(value, &mut |key, text| {
+                    let value = Value::from(text);
+                    if !says(key, &value, own, out) {
+                        in_value(&value, by_name(key).unwrap_or(What::Link), own, out);
+                    }
+                });
+                continue;
+            }
             // What the page says differently in a shared part, block by block.
             if key == "own" {
                 let blocks = value.as_object().into_iter().flat_map(Map::values);

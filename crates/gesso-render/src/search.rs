@@ -38,6 +38,12 @@ fn collect(node: &RenderNode, out: &mut String) {
         }
         out.push(' ');
     }
+    if let Some(crate::Special::Addon(given)) = &node.special {
+        given.words(&mut |text| {
+            out.push_str(text);
+            out.push(' ');
+        });
+    }
     for child in &node.children {
         collect(child, out);
     }

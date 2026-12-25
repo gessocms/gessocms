@@ -35,6 +35,10 @@
     "Couldn’t load page content. Try Build or reload.",
     "No se pudo cargar el contenido de la página. Prueba en Construir o recarga."
   ],
+  "EditTools.from_add_ons": [
+    "From add-ons",
+    "De complementos"
+  ],
   "EditTools.gesso_not_booted": [
     "gesso not booted",
     "gesso no se ha iniciado"

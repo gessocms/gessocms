@@ -1,0 +1,24 @@
+[package]
+name = "entry-notes"
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+# On its own, as in a folder outside of Gesso.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gesso-addon = { path = "../../../../crates/gesso-addon" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

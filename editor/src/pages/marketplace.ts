@@ -2,11 +2,12 @@ import { t } from '../words';
 
 export type Category = 'seo' | 'content' | 'publishing' | 'analytics' | 'security';
 export type Permission = 'render:html' | 'seo:meta' | 'forms:hook' | 'analytics:read';
-export type MarketTab = 'discover' | 'installed' | 'integrations';
+export type MarketTab = 'discover' | 'installed' | 'others' | 'integrations';
 
 export const TABS: { id: MarketTab; label: string }[] = [
   { id: 'discover', label: t('pages.marketplace.discover') },
   { id: 'installed', label: t('pages.marketplace.installed') },
+  { id: 'others', label: t('pages.marketplace.others') },
 ];
 
 export const PERMISSIONS: { id: Permission; label: string }[] = [

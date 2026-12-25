@@ -8,6 +8,7 @@ use super::stock::{Desk, Library, Stock};
 use super::texts::Texts;
 use super::voices::{In, Resolvers, Voices};
 use super::{origin, parallel, redirects, PublishError};
+use crate::addons::hooks::{About, Changers};
 use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
@@ -15,6 +16,7 @@ use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::glance::{self, Stretch, Version};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
+use gesso_render::addon::Blocks;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
@@ -45,6 +47,9 @@ pub(super) struct Uses {
     /// Visitors can search there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Blocks of add-ons, by their names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<String>,
 }
 
 impl Uses {
@@ -59,16 +64,21 @@ impl Uses {
         render::image_srcs(&tree, &mut uses.images);
         render::forms(&tree, &mut uses.forms);
         uses.search = render::searches(&tree);
+        render::addon_blocks(&tree, &mut uses.addons);
         Ok(uses)
     }
 
-    /// What `media` has for them, to notice when it changes.
-    fn found(&self, media: &MediaFiles) -> Vec<String> {
+    /// What `media` and the add-ons have for them, to notice when it changes.
+    fn found(&self, media: &MediaFiles, blocks: &Blocks) -> Vec<String> {
         let images = self.images.iter();
         let images = images.flat_map(|src| [src.clone(), media.describe(src)]);
         let forms = self.forms.iter();
         images
             .chain(forms.filter_map(|id| media.form(id)))
+            .chain(self.addons.iter().map(|name| {
+                let key = blocks.get(name).map_or("", |block| &block.key);
+                format!("{name} {key}")
+            }))
             .collect()
     }
 }
@@ -156,6 +166,8 @@ pub(super) struct Site {
     pub voices: Voices,
     opts: RenderOptions,
     extensions: ExtensionRuntime,
+    /// Programs of add-ons that change pages. Nearly no site has any.
+    pub changers: Arc<Changers>,
     appearance: crate::appearance::Appearance,
     globals: (Vec<Value>, Vec<Value>),
     pub media: MediaFiles,
@@ -266,6 +278,7 @@ impl Site {
         let spoken = spoken.flat_map(|voice| voice.globals.0.iter().chain(&voice.globals.1));
         for tree in globals.0.iter().chain(&globals.1).chain(spoken) {
             render::image_srcs(tree, &mut shared_uses.images);
+            render::addon_blocks(tree, &mut shared_uses.addons);
             render::forms(tree, &mut shared_uses.forms);
             render::listed_collections(tree, &mut shared_uses.collections);
             shared_uses.search |= render::searches(tree);
@@ -459,10 +472,11 @@ impl Site {
         let hidden = appearance.leads_to().filter(|path| offline.contains(*path));
         let menu_drafts = hidden.map(str::to_owned).collect();
         let extensions = crate::extensions::runtime_for_site(pool, &site_id).await?;
+        let changers = Arc::new(Changers::load(pool, &site_id).await?);
         let made: Vec<(String, String, gesso_db::published::PublishedPage)> = templates
             .iter()
             .map(|(id, row)| {
-                let mut parts = row.uses.found(&media);
+                let mut parts = row.uses.found(&media, &extensions.blocks);
                 parts.push(row.hash.clone());
                 let key = hash(parts.iter().map(String::as_bytes));
                 Ok((id.clone(), key, row.row.parse()?))
@@ -513,6 +527,7 @@ impl Site {
                 RenderOptions::default()
             },
             extensions,
+            changers,
             appearance,
             globals,
             media,
@@ -731,8 +746,11 @@ impl Site {
             format!("{:?}", self.opts).into_bytes(),
             format!("{:?}", self.extensions).into_bytes(),
         ];
-        let found = globals.found(&self.media).into_iter();
+        let found = globals
+            .found(&self.media, &self.extensions.blocks)
+            .into_iter();
         parts.extend(found.map(String::into_bytes));
+        parts.extend(self.changers.key().map(String::into_bytes));
         self.shared = hash(parts.iter().map(Vec::as_slice));
         for voice in &mut self.voices.all {
             let forms: BTreeMap<_, _> = voice.forms.iter().collect();
@@ -870,7 +888,7 @@ impl Site {
         let shared = self.shared_at(&row.row.slug).to_owned();
         let mut parts = vec![shared, row.hash.clone()];
         parts.extend(self.same_key(&row.row.id, &row.row.slug));
-        parts.extend(row.uses.found(&self.media));
+        parts.extend(row.uses.found(&self.media, &self.extensions.blocks));
         parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
         hash(parts.iter().map(String::as_bytes))
     }
@@ -982,7 +1000,13 @@ impl Site {
 
     pub(super) fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
         let site = self.voices.render(&page.slug, &self.render);
-        Ok(render_page_with(site, page, &self.opts, &self.extensions)?.html)
+        let html = render_page_with(site, page, &self.opts, &self.extensions)?.html;
+        let about = About {
+            path: &page.slug,
+            title: &page.title,
+            lang: &site.lang,
+        };
+        Ok(self.changers.change(html, about))
     }
 
     /// Files besides pages and media: 404, the page around forms, sitemap,
@@ -1000,6 +1024,8 @@ impl Site {
             .all
             .iter()
             .map(|voice| (&*voice.folder, &voice.render));
+        let mut none = ExtensionRuntime::empty();
+        none.blocks = self.extensions.blocks.clone();
         for (folder, render) in std::iter::once(("", &self.render)).chain(others) {
             let resolver = resolvers.at(folder);
             for feed in self.feeds(folder, render, resolver) {
@@ -1007,7 +1033,6 @@ impl Site {
             }
             let missing = self.dress(not_found(render), folder, resolver)?;
             let site = not_found_site(render);
-            let none = ExtensionRuntime::empty();
             let missing = render_page_with(&site, &missing, &self.opts, &none)?;
             let name = match folder {
                 "" => "404.html".to_owned(),
@@ -1015,7 +1040,7 @@ impl Site {
             };
             files.push((name, missing.html));
             let form = self.dress(own_page(), folder, resolver)?;
-            let form = Frame::of(&self.id, render, &form)?;
+            let form = Frame::of(&self.id, render, &form, &none)?;
             files.push((
                 form_page(folder),
                 serde_json::to_string(&form).map_err(DbError::from)?,

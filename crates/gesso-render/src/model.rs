@@ -621,6 +621,8 @@ pub enum RenderNodeKind {
     Modes,
     /// The other languages of the site.
     Languages,
+    /// Drawn by the add-on that brings it.
+    Addon,
     /// Where the server puts HTML into a page that is already written. See
     /// [`crate::own_page`].
     Slot,

@@ -230,7 +230,8 @@ impl Doc {
         self.check_in(conn).await?;
         match (self, before) {
             (Self::Page(page), Self::Page(before)) => {
-                crate::parts::check_in(conn, page, Some(before)).await
+                crate::parts::check_in(conn, page, Some(before)).await?;
+                crate::addons::check_in(conn, page, Some(before)).await
             }
             _ => Ok(()),
         }

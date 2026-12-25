@@ -24,13 +24,17 @@ function PageActions() {
   return View ? <View /> : <i class="actions-soon" />;
 }
 
+const step = (name: string, keys: string, can: boolean, go: () => void, line: string) => (
+  <button type="button" class="icon-btn" aria-label={name} title={name} aria-keyshortcuts={keys} disabled={!can} onClick={go}>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d={line} /></svg>
+  </button>
+);
+
 export function TopBar({ pageName }: { pageName: string }) {
   useDoc((s) => s.page);
   /** The page that led to this shared part. */
   const from = new URLSearchParams(location.search).get('from');
   const back = from ? t('shell.TopBar.back_to_the_page') : t('shell.TopBar.dashboard');
-  const canUndo = store.canUndo();
-  const canRedo = store.canRedo();
   return (
     <header class="topbar">
       <button class="home-link" aria-label={back} title={back} onClick={async () => {
@@ -47,34 +51,8 @@ export function TopBar({ pageName }: { pageName: string }) {
       {/* assets/saves.js draws the save status and who else is here. */}
       <span id="saves" class="saves" />
       <div class="history" role="group" aria-label={t('shell.TopBar.history')}>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label={t('shell.TopBar.undo')}
-          title={t('shell.TopBar.undo')}
-          aria-keyshortcuts={t('shell.TopBar.controlz_metaz')}
-          disabled={!canUndo}
-          onClick={() => store.undo()}
-        >
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-            <path d="M4 7H12.5A2.5 2.5 0 0 1 15 9.5V11" />
-            <path d="M6.5 4.5 4 7l2.5 2.5" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label={t('shell.TopBar.redo')}
-          title={t('shell.TopBar.redo')}
-          aria-keyshortcuts={t('shell.TopBar.controlshiftz_controly_metashiftz')}
-          disabled={!canRedo}
-          onClick={() => store.redo()}
-        >
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-            <path d="M12 7H3.5A2.5 2.5 0 0 0 1 9.5V11" />
-            <path d="M9.5 4.5 12 7 9.5 9.5" />
-          </svg>
-        </button>
+        {step(t('shell.TopBar.undo'), t('shell.TopBar.controlz_metaz'), store.canUndo(), () => store.undo(), 'M4 7H12.5A2.5 2.5 0 0 1 15 9.5V11M6.5 4.5 4 7l2.5 2.5')}
+        {step(t('shell.TopBar.redo'), t('shell.TopBar.controlshiftz_controly_metashiftz'), store.canRedo(), () => store.redo(), 'M12 7H3.5A2.5 2.5 0 0 0 1 9.5V11M9.5 4.5 12 7 9.5 9.5')}
       </div>
       <PageActions />
     </header>

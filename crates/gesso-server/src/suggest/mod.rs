@@ -13,6 +13,7 @@
     )
 )]
 
+pub(crate) mod addon;
 pub(crate) mod address;
 pub(crate) mod build;
 pub(crate) mod change;

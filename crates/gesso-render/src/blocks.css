@@ -94,3 +94,5 @@
 :where(.gesso-modes button[aria-pressed=true]){background:var(--site-line)}
 :where(.gesso-modes button:focus-visible){outline:2px solid;outline-offset:1px}
 :where(.gesso-modes svg){width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* gesso-addon */
+.gesso-addon{contain:layout paint;isolation:isolate;overflow-clip-margin:12px}

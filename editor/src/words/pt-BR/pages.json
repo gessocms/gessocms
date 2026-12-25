@@ -1,4 +1,322 @@
 {
+  "AddonFiles.about": [
+    "Add-ons that other people made. Their blocks go into your pages like any other. A few also have a program, which does nothing until you allow it.",
+    "Extensões que outras pessoas fizeram. Os blocos delas entram nas suas páginas como qualquer outro. Algumas também têm um programa, que não faz nada até você permitir."
+  ],
+  "AddonFiles.add_from_a_file": [
+    "Add from a file",
+    "Adicionar de um arquivo"
+  ],
+  "AddonFiles.address": [
+    "Address of the file",
+    "Endereço do arquivo"
+  ],
+  "AddonFiles.asks_for": [
+    "Its program asks to",
+    "O programa pede para"
+  ],
+  "AddonFiles.block_to_look_at": [
+    "Block to look at",
+    "Bloco para ver"
+  ],
+  "AddonFiles.brings": [
+    "Blocks: {names}",
+    "Blocos: {names}"
+  ],
+  "AddonFiles.by": [
+    "by {author}",
+    "por {author}"
+  ],
+  "AddonFiles.came_from": [
+    "Loaded from",
+    "Carregado de"
+  ],
+  "AddonFiles.choose_a_file": [
+    "Choose a file",
+    "Escolher um arquivo"
+  ],
+  "AddonFiles.choose_another": [
+    "Choose another file",
+    "Escolher outro arquivo"
+  ],
+  "AddonFiles.content_type": [
+    "Type of content",
+    "Tipo de conteúdo"
+  ],
+  "AddonFiles.couldnt_load_types": [
+    "Couldn't load the types of content.",
+    "Não foi possível carregar os tipos de conteúdo."
+  ],
+  "AddonFiles.couldnt_read": [
+    "Couldn't read this file.",
+    "Não foi possível ler este arquivo."
+  ],
+  "AddonFiles.does_nothing": [
+    "It does nothing until you tick something here. It cannot reach the internet, files or accounts.",
+    "Não faz nada até você marcar algo aqui. Não alcança a internet, arquivos nem contas."
+  ],
+  "AddonFiles.does_only_this": [
+    "It does only what is ticked here. It cannot reach the internet, files or accounts.",
+    "Faz só o que está marcado aqui. Não alcança a internet, arquivos nem contas."
+  ],
+  "AddonFiles.entries_and_files": [
+    "Entries and files",
+    "Entradas e arquivos"
+  ],
+  "AddonFiles.entries_wait": [
+    {
+      "one": "{count} new entry waits for a decision.",
+      "other": "{count} new entries wait for a decision."
+    },
+    {
+      "one": "{count} entrada nova espera uma decisão.",
+      "other": "{count} entradas novas esperam uma decisão."
+    }
+  ],
+  "AddonFiles.every_day": [
+    "every day",
+    "todo dia"
+  ],
+  "AddonFiles.every_hour": [
+    "every hour",
+    "toda hora"
+  ],
+  "AddonFiles.every_week": [
+    "every week",
+    "toda semana"
+  ],
+  "AddonFiles.example_of": [
+    "Example of {name}",
+    "Exemplo de {name}"
+  ],
+  "AddonFiles.file_with_entries": [
+    "File with entries",
+    "Arquivo com entradas"
+  ],
+  "AddonFiles.from_an_address": [
+    "Load it from an address",
+    "Carregar de um endereço"
+  ],
+  "AddonFiles.hide_the_example": [
+    "Hide the example",
+    "Ocultar o exemplo"
+  ],
+  "AddonFiles.install": [
+    "Install",
+    "Instalar"
+  ],
+  "AddonFiles.installing": [
+    "Installing…",
+    "Instalando…"
+  ],
+  "AddonFiles.is_gone": [
+    "“{name}” is removed.",
+    "“{name}” foi removida."
+  ],
+  "AddonFiles.is_the_newest": [
+    "Version {version} is the newest.",
+    "A versão {version} é a mais nova."
+  ],
+  "AddonFiles.is_there": [
+    "“{name}” is installed.",
+    "“{name}” está instalada."
+  ],
+  "AddonFiles.is_there_with_blocks": [
+    "“{name}” is installed. You find its blocks when you add something to a page.",
+    "“{name}” está instalada. Os blocos dela aparecem quando você adiciona algo a uma página."
+  ],
+  "AddonFiles.its_settings": [
+    "How it works here",
+    "Como funciona aqui"
+  ],
+  "AddonFiles.it_may": [
+    "It may",
+    "Pode"
+  ],
+  "AddonFiles.last_problem": [
+    "Last time it did not work: {problem}",
+    "Da última vez não funcionou: {problem}"
+  ],
+  "AddonFiles.last_run": [
+    "It last worked by itself on {when}.",
+    "Trabalhou por conta própria pela última vez em {when}."
+  ],
+  "AddonFiles.license": [
+    "License: {license}",
+    "Licença: {license}"
+  ],
+  "AddonFiles.load_and_check": [
+    "Load and check",
+    "Carregar e verificar"
+  ],
+  "AddonFiles.look_for_an_update": [
+    "Look for an update",
+    "Procurar atualização"
+  ],
+  "AddonFiles.look_through_them": [
+    "Look through them",
+    "Ver uma por uma"
+  ],
+  "AddonFiles.no_programs_here": [
+    "Whoever runs this server does not let add-ons run programs.",
+    "Quem cuida deste servidor não deixa extensões rodarem programas."
+  ],
+  "AddonFiles.none_yet": [
+    "No add-ons from others yet",
+    "Nenhuma extensão de terceiros ainda"
+  ],
+  "AddonFiles.none_yet_about": [
+    "If somebody gave you an add-on as a file, add it here.",
+    "Se alguém deu a você uma extensão em um arquivo, adicione-a aqui."
+  ],
+  "AddonFiles.not_newer": [
+    "You already have version {version}, which is as new or newer.",
+    "Você já tem a versão {version}, que é tão nova quanto esta ou mais."
+  ],
+  "AddonFiles.nothing_yet": [
+    "It does nothing of this until you allow it after installing.",
+    "Não faz nada disso até você permitir, depois de instalar."
+  ],
+  "AddonFiles.now_has": [
+    "“{name}” now has version {version}.",
+    "“{name}” agora tem a versão {version}."
+  ],
+  "AddonFiles.only_what_you_allowed": [
+    "It does only what you have allowed so far. Anything new stays off until you allow it.",
+    "Faz só o que você já permitiu. O que for novo fica desligado até você permitir."
+  ],
+  "AddonFiles.other_author": [
+    "The one you have is by {before}, and this file says {author}. Anybody can write a name into a file, so make sure where it comes from.",
+    "A que você tem é de {before}, e este arquivo diz {author}. Qualquer pessoa pode escrever um nome em um arquivo, então confira de onde ele vem."
+  ],
+  "AddonFiles.program": [
+    "Its program",
+    "O programa"
+  ],
+  "AddonFiles.read_a": [
+    "Read a file: {name}",
+    "Ler um arquivo: {name}"
+  ],
+  "AddonFiles.reading": [
+    "Checking…",
+    "Verificando…"
+  ],
+  "AddonFiles.really_remove": [
+    "Remove “{name}” from this site?",
+    "Remover “{name}” deste site?"
+  ],
+  "AddonFiles.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "AddonFiles.save": [
+    "Save",
+    "Salvar"
+  ],
+  "AddonFiles.save_as": [
+    "Save as {name}",
+    "Salvar como {name}"
+  ],
+  "AddonFiles.save_its_file": [
+    "Save its file",
+    "Salvar o arquivo dela"
+  ],
+  "AddonFiles.see_an_example": [
+    "See an example",
+    "Ver um exemplo"
+  ],
+  "AddonFiles.sha": [
+    "SHA-256",
+    "SHA-256"
+  ],
+  "AddonFiles.sha_help": [
+    "The author gives it with the file: 64 letters and digits. A file with another one is not used.",
+    "O autor o dá junto com o arquivo: 64 letras e números. Um arquivo com outro não é usado."
+  ],
+  "AddonFiles.stop_it": [
+    "Stop it",
+    "Parar"
+  ],
+  "AddonFiles.takes_the_place": [
+    "It takes the place of version {version}. You can go back later.",
+    "Fica no lugar da versão {version}. Você pode voltar depois."
+  ],
+  "AddonFiles.the_file": [
+    "File of an add-on",
+    "Arquivo de uma extensão"
+  ],
+  "AddonFiles.use_check": [
+    "Check entries",
+    "Verificar entradas"
+  ],
+  "AddonFiles.use_check_about": [
+    "It reads an entry before it is published and can point out problems. It cannot stop anybody.",
+    "Lê uma entrada antes de ser publicada e pode apontar problemas. Não impede ninguém."
+  ],
+  "AddonFiles.use_export": [
+    "Write entries to a file",
+    "Gravar entradas em um arquivo"
+  ],
+  "AddonFiles.use_export_about": [
+    "It reads all entries of one type of content, drafts too, when somebody asks for the file.",
+    "Lê todas as entradas de um tipo de conteúdo, também os rascunhos, quando alguém pede o arquivo."
+  ],
+  "AddonFiles.use_import": [
+    "Read entries from a file",
+    "Ler entradas de um arquivo"
+  ],
+  "AddonFiles.use_import_about": [
+    "What it finds waits as a suggestion until somebody accepts it.",
+    "O que ele encontra espera como sugestão até alguém aceitar."
+  ],
+  "AddonFiles.use_pages": [
+    "Change pages for visitors",
+    "Mudar páginas para os visitantes"
+  ],
+  "AddonFiles.use_pages_about": [
+    "It can change words, pictures and plain formatting on every published page. Scripts, forms and frames stay as they are.",
+    "Pode mudar palavras, imagens e formatação simples em todas as páginas publicadas. Scripts, formulários e molduras ficam como estão."
+  ],
+  "AddonFiles.use_schedule": [
+    "Work by itself",
+    "Trabalhar por conta própria"
+  ],
+  "AddonFiles.use_schedule_about": [
+    "It reads what is published and can suggest changes and new entries. Somebody has to accept them.",
+    "Lê o que está publicado e pode sugerir alterações e novas entradas. Alguém precisa aceitá-las."
+  ],
+  "AddonFiles.use_this_version": [
+    "Use this version",
+    "Usar esta versão"
+  ],
+  "AddonFiles.use_version": [
+    "Use version {version} again",
+    "Usar a versão {version} de novo"
+  ],
+  "AddonFiles.version": [
+    "Version {version}",
+    "Versão {version}"
+  ],
+  "AddonFiles.version_of": [
+    "Version {version}, here since {when}",
+    "Versão {version}, aqui desde {when}"
+  ],
+  "AddonFiles.version_there": [
+    "Version {version} is there",
+    "A versão {version} está disponível"
+  ],
+  "AddonFiles.versions_and_source": [
+    "History and source",
+    "Histórico e origem"
+  ],
+  "AddonFiles.website": [
+    "Website",
+    "Site do autor"
+  ],
+  "AddonFiles.what_adding_does": [
+    "Choose the file of an add-on. You see what it brings and what it asks for before anything is on your site.",
+    "Escolha o arquivo de uma extensão. Você vê o que ela traz e o que ela pede antes de qualquer coisa entrar no seu site."
+  ],
   "Address.ask_an_owner_to_add": [
     "Ask an owner to add it in Settings.",
     "Peça a um proprietário para adicioná-lo em Configurações."
@@ -4039,6 +4357,10 @@
     "Forms",
     "Formulários"
   ],
+  "TemplateFiles.left_addon": [
+    "Blocks of add-ons. Install the add-on on the other site to see them",
+    "Blocos de extensões. Instale a extensão no outro site para vê-los"
+  ],
   "TemplateFiles.left_embed": [
     "Embedded content from a service that is not supported",
     "Conteúdo incorporado de um serviço que não é compatível"
@@ -5456,6 +5778,34 @@
   "auditLogic.edit_undone": [
     "Edit undone",
     "Edição desfeita"
+  ],
+  "auditLogic.ev_addon_install": [
+    "Add-on from others installed",
+    "Extensão de terceiros instalada"
+  ],
+  "auditLogic.ev_addon_load": [
+    "File of an add-on loaded",
+    "Arquivo de uma extensão carregado"
+  ],
+  "auditLogic.ev_addon_newest": [
+    "Looked for an update of an add-on",
+    "Atualização de uma extensão procurada"
+  ],
+  "auditLogic.ev_addon_program": [
+    "What an add-on may do changed",
+    "O que uma extensão pode fazer mudou"
+  ],
+  "auditLogic.ev_addon_remove": [
+    "Add-on from others removed",
+    "Extensão de terceiros removida"
+  ],
+  "auditLogic.ev_addon_update": [
+    "Add-on from others updated",
+    "Extensão de terceiros atualizada"
+  ],
+  "auditLogic.ev_addon_version": [
+    "Add-on set back to an earlier version",
+    "Extensão voltou a uma versão anterior"
   ],
   "auditLogic.ev_ai_key_delete": [
     "AI key deleted",
@@ -7438,6 +7788,10 @@
   "marketplace.installed": [
     "Installed",
     "Instalados"
+  ],
+  "marketplace.others": [
+    "From others",
+    "De terceiros"
   ],
   "memberSessionsWords.also_turns_off_two_step": [
     ", also turns off two-step sign-in",

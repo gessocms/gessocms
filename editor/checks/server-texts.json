@@ -22,7 +22,12 @@
     "gesso-server/src/suggest/outline.rs",
     "gesso-server/src/suggest/own.rs",
     "gesso-server/src/suggest/read.rs",
-    "gesso-server/src/suggest/refusal.rs"
+    "gesso-server/src/suggest/refusal.rs",
+    "gesso-render/src/addon/expr.rs",
+    "gesso-render/src/addon/template.rs",
+    "gesso-render/src/addon/styles.rs",
+    "gesso-server/src/addons/pack.rs",
+    "gesso-server/src/suggest/addon.rs"
   ],
   "not": [
     "{t}.deleted_at IS NULL AND {which}",
@@ -323,7 +328,9 @@
     "Leave out boxes that hold only one box.",
     "One box holds up to 512 blocks.",
     "Put the rest into another box.",
-    "Choose at least one change of one page."
+    "Choose at least one change of one page.",
+    "{1} entries for {slug}",
+    "{1} by {addon}"
   ],
   "more": [
     "Google and sharing",

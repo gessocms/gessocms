@@ -703,6 +703,7 @@ mod tests {
         for action in ["https://*/f", "https://a.test;x/f", "https://a.test,b/f"] {
             let rt = ExtensionRuntime {
                 enabled: BTreeMap::from([("contact-form".into(), json!({ "action": action }))]),
+                ..ExtensionRuntime::empty()
             };
             assert_eq!(policy_of(&plain(), &rt).served(), CLOSED, "{action}");
         }

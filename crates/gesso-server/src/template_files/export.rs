@@ -221,6 +221,7 @@ pub(super) async fn export(state: &AppState, site: &str, wanted: Wanted) -> Res<
         id: site.to_owned(),
         design: file.design.clone(),
         shapes: Vec::new(),
+        addons: Default::default(),
     };
     build(opened, &nowhere, &file.design, &mut again)?;
     Ok(Exported { file, notes, zip })
@@ -458,6 +459,19 @@ impl Writer {
                 Some(format!("part:{name}").into())
             }
             PropType::Own => Some(self.own(value)),
+            PropType::Fields => {
+                let mut value = value.clone();
+                gesso_core::addons::rewrite(&mut value, &mut |key, text| {
+                    let of = match key {
+                        "src" => PropType::Picture,
+                        "href" => PropType::Url,
+                        _ => return Some(text.to_owned()),
+                    };
+                    let new = self.prop(of, &text.into(), false)?;
+                    new.as_str().map(str::to_owned)
+                });
+                Some(value)
+            }
             _ => Some(value.clone()),
         }
     }

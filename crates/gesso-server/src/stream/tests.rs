@@ -170,3 +170,31 @@ async fn nobody_keeps_the_server_from_stopping() {
     let mut late = listen(&ana, &page, "b").await;
     while next(&mut late).await.is_some() {}
 }
+
+/// Somebody without an account is not among the people at a draft, and what
+/// they say about it is there at once.
+#[tokio::test]
+async fn an_open_draft_hears_what_a_guest_says() {
+    let app = App::new().await;
+    let ana = app.person("Ana", "owner").await;
+    let page = app.page("one").await;
+    let wish = json!({ "days": 7, "comments": true });
+    let link = ana.post(&format!("/pages/{page}/preview-links"), wish);
+    let link = link.await.expect(201).json();
+    let link = link["url"].as_str().unwrap();
+    let link = link.strip_prefix("http://localhost:4848").unwrap();
+    let mut anas = listen(&ana, &page, "a").await;
+    let first = draft(&mut anas).await;
+    let said = json!({ "path": "one", "name": "Gus", "body": "Lovely" });
+    let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1));
+    let request = axum::http::Request::post(format!("{}/_comments", link.trim_end_matches('/')))
+        .header("host", "localhost:4848")
+        .header("origin", "http://localhost:4848")
+        .header("content-type", "application/json")
+        .extension(axum::extract::ConnectInfo(peer));
+    let request = request.body(said.to_string().into()).unwrap();
+    app.send(request).await.expect(200);
+    let next = draft(&mut anas).await;
+    assert_ne!(next["talk"], first["talk"]);
+    assert_eq!(next["people"], json!([]));
+}

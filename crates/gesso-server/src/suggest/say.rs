@@ -222,6 +222,8 @@ pub(crate) mod value {
         "It has to be the name of one style: get_site with part design lists them.";
     pub(crate) const CLASSES: &str = "It has to be names of block styles with a space between two: get_site with part design lists them.";
     pub(crate) const OWN: &str = "\"own\" is what this page says differently in the shared part, by the refs that read_content shows for the part: {\"0aww\":{\"text\":\"…\",\"href\":\"…\"}}. A block takes text, href, src and alt, and \"hidden\":true.";
+    pub(crate) const ADDON_FIELDS: &str = "\"fields\" is what the block says, by the names that get_site with part blocks lists: {\"title\":{\"text\":\"…\"},\"photo\":{\"src\":\"media/…\"},\"rows\":{\"list\":[{\"day\":{\"text\":\"…\"}}]}}. What you leave out stays.";
+    pub(crate) const ADDON_BLOCK: &str = "It has to be the name of a block that an add-on of this site brings: get_site with part blocks lists them.";
     pub(crate) fn own_block(part: &str, block: &str) -> String {
         format!("{part} has no \"{}\".", clip(block, 80))
     }

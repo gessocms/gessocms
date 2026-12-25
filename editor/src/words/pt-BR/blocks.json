@@ -1,4 +1,52 @@
 {
+  "AddonFields.add_to": [
+    "Add to {name}",
+    "Adicionar a {name}"
+  ],
+  "AddonFields.comes_from": [
+    "From the add-on {name}",
+    "Da extensão {name}"
+  ],
+  "AddonFields.couldnt_load": [
+    "Couldn't load what this block takes.",
+    "Não foi possível carregar o que este bloco aceita."
+  ],
+  "AddonFields.entry": [
+    "Entry {number}",
+    "Entrada {number}"
+  ],
+  "AddonFields.loading": [
+    "Loading what this block takes",
+    "Carregando o que este bloco aceita"
+  ],
+  "AddonFields.look": [
+    "Look",
+    "Aparência"
+  ],
+  "AddonFields.move_down": [
+    "Down",
+    "Descer"
+  ],
+  "AddonFields.move_down_named": [
+    "Move {name} down",
+    "Mover {name} para baixo"
+  ],
+  "AddonFields.move_up": [
+    "Up",
+    "Subir"
+  ],
+  "AddonFields.move_up_named": [
+    "Move {name} up",
+    "Mover {name} para cima"
+  ],
+  "AddonFields.not_installed": [
+    "The add-on “{name}” is not on this site, so visitors do not see this block. What is written in it stays.",
+    "A extensão “{name}” não está neste site, então os visitantes não veem este bloco. O que está escrito nele fica."
+  ],
+  "AddonFields.what_it_shows": [
+    "What it shows",
+    "O que mostra"
+  ],
   "IconPicker.choose_an_icon": [
     "Choose an icon",
     "Escolher um ícone"

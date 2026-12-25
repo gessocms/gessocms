@@ -711,6 +711,13 @@ fn asks(text: &str) -> bool {
 
 /// Writes that do not ask who somebody is, and why.
 const UNASKED: &[(&str, &str, &str)] = &[
+    (
+        "addons/hooks.rs",
+        "once",
+        "`person` asks for whoever turned the program on",
+    ),
+    ("addons/hooks.rs", "run_due", "puts down when it runs next"),
+    ("addons/hooks.rs", "went", "notes how a program went"),
     ("api_rest/fixture.rs", "seed_blog", "what the tests read"),
     ("appearance.rs", "make_parts", "the start of the server"),
     (
@@ -849,6 +856,15 @@ fn a_write_in_somebodys_name_asks_for_them() {
 
 /// What only owners may do and does not ask again itself, and why.
 const OWNERS_ONLY: &[(&str, &str, &str)] = &[
+    ("addons/routes.rs", "install", "`Edit::begin` asks"),
+    ("addons/routes.rs", "load", "`note` asks"),
+    (
+        "addons/routes.rs",
+        "look",
+        "keeps a file for whoever sent it",
+    ),
+    ("addons/routes.rs", "newest", "`note` asks"),
+    ("addons/routes.rs", "preview_waiting", READS),
     ("appearance.rs", "save_analytics", "`commit` asks"),
     ("audit.rs", "export", READS),
     ("audit.rs", "kept", READS),

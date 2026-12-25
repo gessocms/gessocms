@@ -7,7 +7,8 @@ import { Badge, Card, Empty, Field, Skeleton, TabList } from './kit';
 import { LoadError } from './loaded';
 import { Menu } from './Menu';
 import { announce, Notices } from './notice';
-import { applyTheme, savedTheme, saveTheme, type Theme } from './theme';
+import { applyTheme, savedTheme, type Theme } from './theme';
+import { saveTheme } from './themeChoice';
 
 const COLORS = ['ink', 'muted', 'bg', 'surface', 'wash', 'wash-strong', 'line', 'line-strong', 'signal', 'accent', 'accent-wash', 'good', 'good-wash', 'warn', 'warn-wash', 'bad', 'bad-wash', 'plan', 'plan-wash'];
 

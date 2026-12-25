@@ -12,6 +12,7 @@
 //! translated from, and [`follow`] can bring over a new arrangement without
 //! touching the words.
 
+use crate::addons;
 use crate::blocks::{self, PropType};
 use crate::changes::Node;
 use crate::content::{validate_slug, Field, FieldType, ValidationError, ITEM_KIND};
@@ -457,7 +458,23 @@ fn collect(node: &Node, out: &mut Vec<Unit>) {
             }
         }
     }
+    if let Some(fields) = brought(node) {
+        addons::each_text(fields, &mut |place, text| {
+            let key = format!("{}.{FIELDS}{place}", node.id);
+            out.extend(unit(key, text, false, &node.kind));
+        });
+    }
     node.children.iter().for_each(|child| collect(child, out));
+}
+
+/// In a key, before the place in the block of an add-on.
+const FIELDS: &str = "fields.";
+
+/// What somebody wrote into the block of an add-on.
+fn brought(node: &Node) -> Option<&Value> {
+    (node.kind == addons::KIND)
+        .then(|| node.props.get(addons::FIELDS))
+        .flatten()
 }
 
 fn is_words(name: &str, prop: &blocks::Prop) -> bool {
@@ -537,6 +554,10 @@ pub fn set_field(data: &mut Map<String, Value>, key: &str, text: &str) -> bool {
 pub fn text_in<'a>(tree: &'a Node, key: &str) -> Option<&'a str> {
     let (id, name) = key.split_once('.')?;
     let node = find(tree, id)?;
+    if let Some(place) = name.strip_prefix(FIELDS) {
+        let text = brought(node).and_then(|fields| addons::text_at(fields, place));
+        return Some(text.unwrap_or_default());
+    }
     let own = name
         .strip_prefix("own.")
         .and_then(|own| own.rsplit_once('.'));
@@ -581,6 +602,17 @@ pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
     let Some(node) = find_mut(tree, id) else {
         return false;
     };
+    if let Some(place) = name.strip_prefix(FIELDS) {
+        if node.kind != addons::KIND {
+            return false;
+        }
+        let empty = || Value::Object(Map::new());
+        let fields = node
+            .props
+            .entry(addons::FIELDS.into())
+            .or_insert_with(empty);
+        return addons::put_text(fields, place, text);
+    }
     match name
         .strip_prefix("own.")
         .and_then(|rest| rest.rsplit_once('.'))
@@ -703,13 +735,24 @@ fn follow_in(
         children: Vec::with_capacity(node.children.len()),
         ..node.clone()
     };
-    let own = said.get(&*node.id).filter(|own| own.kind == node.kind);
+    let own = said.get(&*node.id).filter(|own| {
+        // Another block of an add-on has other fields.
+        own.kind == node.kind && own.props.get(addons::BLOCK) == node.props.get(addons::BLOCK)
+    });
     if let (Some(own), Some(block)) = (own, blocks::block(&node.kind)) {
         for (name, prop) in blocks::props(block) {
             if !prop.content {
                 continue;
             }
             match own.props.get(name) {
+                Some(value) if prop.kind == PropType::Fields => {
+                    let there = node.props.get(name).unwrap_or(&Value::Null);
+                    let both = match there.is_object() {
+                        true => addons::follow(there, value),
+                        false => value.clone(),
+                    };
+                    out.props.insert(name.clone(), both)
+                }
                 Some(value) => out.props.insert(name.clone(), value.clone()),
                 None => out.props.remove(name),
             };
@@ -866,19 +909,39 @@ mod tests {
                     json!({ "part": "p", "own": { "gggg": { "text": "Call us" } } }),
                     vec![],
                 ),
+                node(
+                    "hhhh",
+                    "addon",
+                    json!({ "block": "shop/hours", "fields": {
+                        "days": { "list": [{ "day": { "text": "Monday" }, "to": { "href": "/a" } }] },
+                    } }),
+                    vec![],
+                ),
             ],
         );
         let keys: Vec<String> = units(&tree).into_iter().map(|unit| unit.key).collect();
         assert_eq!(
             keys,
-            ["aaaa.text", "cccc.label", "dddd.alt", "ffff.own.gggg.text"]
+            [
+                "aaaa.text",
+                "cccc.label",
+                "dddd.alt",
+                "ffff.own.gggg.text",
+                "hhhh.fields.days.0.day.text"
+            ]
         );
         let mut said = tree.clone();
         for key in &keys {
             assert!(set_text(&mut said, key, "Olá"), "{key}");
         }
         assert!(units(&said).iter().all(|unit| unit.text == "Olá"));
-        for wrong in ["zzzz.text", "cccc.href", "aaaa", "aaaa.own.zzzz.text"] {
+        for wrong in [
+            "zzzz.text",
+            "cccc.href",
+            "aaaa",
+            "aaaa.own.zzzz.text",
+            "aaaa.fields.a.text",
+        ] {
             assert!(!set_text(&mut said, wrong, "x"), "{wrong}");
         }
     }

@@ -117,6 +117,7 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | `gesso schema <pull\|push>` | Keeps the content types of a site in a file. See [Command line](@/command-line.md). |
 | `gesso media upload <file>` | Sends a file to the media library. See [Command line](@/command-line.md). |
 | `gesso types [--out <file>]` | Writes TypeScript types of your content types. See [Command line](@/command-line.md#types). |
+| `gesso addon <folder or file>` | Checks an add-on, makes one file of it and prints its SHA-256. See [Add-ons](@/addons.md#make-blocks). |
 | `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Lost access](@/auth.md#lost-access). |
 
 Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).

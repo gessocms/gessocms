@@ -2,13 +2,26 @@
 
 use super::catalog::manifest;
 use super::config::merge_config;
+use crate::addon::Blocks;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Installed, enabled extensions for one site. Unknown ids are ignored.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct ExtensionRuntime {
     pub(crate) enabled: BTreeMap<String, Value>,
+    /// Those of the add-ons of this site.
+    pub blocks: Blocks,
+}
+
+/// The key of every page is made from this. A block counts for the pages that
+/// show it, so it is not here.
+impl std::fmt::Debug for ExtensionRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExtensionRuntime")
+            .field("enabled", &self.enabled)
+            .finish()
+    }
 }
 
 impl ExtensionRuntime {
@@ -34,12 +47,15 @@ impl ExtensionRuntime {
                 .unwrap_or_else(|_| m.default_config.clone());
             enabled.insert(id.to_owned(), merged);
         }
-        Self { enabled }
+        Self {
+            enabled,
+            blocks: Blocks::default(),
+        }
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.enabled.is_empty()
+        self.enabled.is_empty() && self.blocks.is_empty()
     }
 
     #[must_use]

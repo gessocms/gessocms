@@ -61,6 +61,10 @@
       "means": "Put one more shadow over the others."
     },
     {
+      "label": "Add from a file",
+      "means": "Choose the file of an add-on that somebody else made."
+    },
+    {
       "label": "Add drafts",
       "means": "Opens the list of drafts that can go into a release."
     },
@@ -75,6 +79,10 @@
     {
       "label": "Add something here",
       "means": "Put one more thing into this section, from the list."
+    },
+    {
+      "label": "Add to",
+      "means": "One more entry for the list with this name in a block of an add-on."
     },
     {
       "label": "Add to the site",
@@ -211,6 +219,10 @@
     {
       "label": "Before and after",
       "means": "A ready-made section: two pictures of the same thing."
+    },
+    {
+      "label": "Block from an add-on",
+      "means": "What a block is called whose add-on brings its own name and fields."
     },
     {
       "label": "Block styles",
@@ -529,6 +541,10 @@
       "means": "Leave out this line about what is still open, in this browser."
     },
     {
+      "label": "Down",
+      "means": "Move an entry of a list in a block one place down."
+    },
+    {
       "label": "Draft a page with AI",
       "means": "Heading of the window where the AI drafts a page."
     },
@@ -621,6 +637,14 @@
       "means": "The heading over the forms of the site."
     },
     {
+      "label": "From add-ons",
+      "means": "The blocks in the list of blocks that add-ons of others bring."
+    },
+    {
+      "label": "From others",
+      "means": "The add-ons that other people made, on the screen of add-ons."
+    },
+    {
       "label": "from the middle",
       "means": "A gradient runs from the middle to the edges."
     },
@@ -673,6 +697,10 @@
       "means": "Close what somebody else changed."
     },
     {
+      "label": "Hide the example",
+      "means": "Close the page that shows a block of an add-on."
+    },
+    {
       "label": "Hide the page",
       "means": "Takes the drawn page off the review again."
     },
@@ -689,12 +717,20 @@
       "means": "What was changed, by whom and when."
     },
     {
+      "label": "History and source",
+      "means": "The versions of an add-on that were there before, and where its file came from."
+    },
+    {
       "label": "Home",
       "means": "The first screen: what waits, what is drafted and what goes live next."
     },
     {
       "label": "How it works",
       "means": "A ready-made section: the way from the first question to the end in numbered steps."
+    },
+    {
+      "label": "How it works here",
+      "means": "What an owner sets for the program of an add-on"
     },
     {
       "label": "How visits are counted",
@@ -723,6 +759,18 @@
     {
       "label": "In your site",
       "means": "Texts of the site that have what was searched for."
+    },
+    {
+      "label": "Installing",
+      "means": "The add-on is being put on the site."
+    },
+    {
+      "label": "It may",
+      "means": "What the program of an add-on is allowed to do."
+    },
+    {
+      "label": "Its program asks to",
+      "means": "What the program of an add-on wants to be allowed."
     },
     {
       "label": "Keep all",
@@ -841,6 +889,14 @@
       "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
+      "label": "Load and check",
+      "means": "Get the file of an add-on from an address and compare its SHA-256. Nothing is installed."
+    },
+    {
+      "label": "Load it from an address",
+      "means": "Get the file of an add-on from the web instead of this computer."
+    },
+    {
       "label": "Load picture",
       "means": "Lets the server fetch one picture from another site, to look at it."
     },
@@ -867,6 +923,10 @@
     {
       "label": "Look at this first",
       "means": "What has to be put right before a suggestion can be kept or published."
+    },
+    {
+      "label": "Look for an update",
+      "means": "Ask the author of an add-on whether there is a newer version."
     },
     {
       "label": "Look in the trash",
@@ -1313,6 +1373,10 @@
       "means": "A ready-made section: questions with answers"
     },
     {
+      "label": "Read a file:",
+      "means": "Choose a file whose entries the program of an add-on reads."
+    },
+    {
       "label": "questions this month",
       "means": "The title above who has asked the AI with the key of the team, and how often."
     },
@@ -1461,6 +1525,10 @@
       "means": "A band across the page that holds other blocks."
     },
     {
+      "label": "See an example",
+      "means": "Show a page with a block of the add-on."
+    },
+    {
       "label": "See it",
       "means": "Show what somebody else changed."
     },
@@ -1495,6 +1563,10 @@
     {
       "label": "Several places",
       "means": "A ready-made section: each branch with its address and hours."
+    },
+    {
+      "label": "SHA-256",
+      "means": "The fingerprint of a file, by which the right one is known."
     },
     {
       "label": "Shared part",
@@ -1611,6 +1683,10 @@
     {
       "label": "Stop counting and delete the numbers",
       "means": "Ends the counting and removes what was counted."
+    },
+    {
+      "label": "Stop it",
+      "means": "The program of an add-on does nothing any more. Its blocks stay."
     },
     {
       "label": "Suggest",
@@ -1765,6 +1841,10 @@
       "means": "Visitors do not see it any more. The draft stays."
     },
     {
+      "label": "Up",
+      "means": "Move an entry of a list in a block one place up."
+    },
+    {
       "label": "Updating your site",
       "means": "The time zone is being stored."
     },
@@ -1809,12 +1889,24 @@
       "means": "Take a value of the block away, so that of its style shows."
     },
     {
+      "label": "Use this version",
+      "means": "Put the version in the chosen file in the place of the one that is there."
+    },
+    {
+      "label": "Use version again",
+      "means": "Go back to a version of an add-on that was there before."
+    },
+    {
       "label": "Use what the part says",
       "means": "Take back what this page says itself."
     },
     {
       "label": "Uses the AI key from your settings",
       "means": "Hint on what asks the AI: whose key pays for it."
+    },
+    {
+      "label": "Version is there",
+      "means": "The author of an add-on has a newer version."
     },
     {
       "label": "Video",
