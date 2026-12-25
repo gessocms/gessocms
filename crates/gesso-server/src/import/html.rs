@@ -390,6 +390,9 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
         };
         let mut nodes = if tag == "pre" {
             code_block(el, ctx).into_iter().collect()
+        } else if let Some(number) = counted(el) {
+            let number = [Child::Text(number.to_owned())];
+            ctx.inside(&number, at, role, depth)
         } else {
             ctx.inside(&el.children, at, role, depth)
         };
@@ -401,7 +404,11 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
                 "heading" => tag,
                 _ => published_as(&node, ctx),
             };
+            // All of its words may stand in another element with a look.
+            let words = std::mem::take(&mut node.style);
             node.style = ctx.style(at, target);
+            let words = words.into_iter().filter(|(key, _)| is_of_words(key));
+            node.style.extend(words);
             return Some(node);
         }
         if nodes.is_empty() && !at.is_some_and(|at| is_drawn(at, looks)) {
@@ -419,7 +426,12 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
             Child::Element(e) => is_icon(e) || is_inline(c, Role::Heading(0), ctx),
             Child::Text(_) => true,
         };
-        if el.children.iter().all(is_plain) {
+        let within = match words.is_empty() {
+            true => Vec::new(),
+            false => wrapped(el),
+        };
+        let inner = within.last().copied().unwrap_or(el);
+        if inner.children.iter().all(is_plain) {
             if words.is_empty() && tag == "button" && at.is_some() {
                 // Without its script it does nothing, and says nothing either.
                 let name = spoken.unwrap_or_else(|| "button".into());
@@ -430,7 +442,15 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
             let icon = elements(el)
                 .find_map(icon_name)
                 .filter(|_| words.is_empty());
-            let style = ctx.style(at, "a");
+            let mut style = ctx.style(at, "a");
+            let before = ctx.from;
+            ctx.from = at.or(before);
+            for at in within.into_iter().filter_map(|e| looks.place(e)) {
+                let words = ctx.style(Some(at), "div");
+                style.extend(words.into_iter().filter(|(key, _)| is_of_words(key)));
+                ctx.from = Some(at);
+            }
+            ctx.from = before;
             if let Some(icon) = icon {
                 let node = node("icon", as_icon(style, el, at, ctx), Vec::new());
                 let text = spoken.unwrap_or_default();
@@ -459,7 +479,10 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
     );
     if matches!(kind.as_str(), "button" | "link") {
         let href = imported_href(el.attrs.get("href"), ctx);
-        ctx.say(&out, json!({ "href": href }));
+        // A button only holds words. An empty label says that the blocks inside
+        // are what there is to read; its address would stand before them.
+        out.kind = "link".into();
+        ctx.say(&out, json!({ "href": href, "label": "" }));
     }
     out.children = match fold(el, ctx, depth) {
         Some((words, answer)) => {
@@ -474,6 +497,33 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
         return Some(out);
     }
     Some(settled(out, el, at, ctx))
+}
+
+/// The elements around the words of `el`, from the outside in: some builders put
+/// the words of a button into blocks of their own.
+fn wrapped(el: &Element) -> Vec<&Element> {
+    let mut out = Vec::new();
+    let mut inner = el;
+    loop {
+        let is_blank = |c: &&Child| matches!(c, Child::Text(t) if t.trim().is_empty());
+        let mut parts = inner.children.iter().filter(|c| !is_blank(c));
+        match (parts.next(), parts.next()) {
+            (Some(Child::Element(only)), None) if !is_icon(only) => {
+                out.push(only);
+                inner = only;
+            }
+            _ => return out,
+        }
+    }
+}
+
+/// Whether a style is about letters, and not about the box they stand in.
+fn is_of_words(key: &str) -> bool {
+    let name = key.rsplit(':').next().unwrap_or(key);
+    name == "color"
+        || ["font", "letter", "line", "text-"]
+            .iter()
+            .any(|p| name.starts_with(p))
 }
 
 /// Finishes a box: its picture behind everything, its name for links, and
@@ -1014,7 +1064,9 @@ fn map_flow(children: &[Child], role: Role, ctx: &mut MapCtx<'_>, depth: usize) 
             continue;
         }
         let Child::Element(el) = child else { continue };
-        if role == Role::Folded && el.tag == "summary" {
+        // Its rules are in what every block looks like.
+        let is_read = el.tag == "style" && ctx.looks.styled;
+        if is_read || (role == Role::Folded && el.tag == "summary") {
             continue;
         }
         let is_lost =
@@ -1125,19 +1177,30 @@ fn flush_run(
         line.space = line.space || blank(first);
     }
     let ends_spaced = matches!(run.last(), Some(Child::Text(last)) if last.ends_with(|c: char| c.is_ascii_whitespace()));
-    // A link with a color of its own page: see below.
     let looks = ctx.looks;
-    let is_drawn_link = |e: &Element| {
-        let color = |at| looks.get(at, 0, "color") != "#0000ee";
-        e.tag == "a" && looks.place(e).is_some_and(color)
-    };
+    let is_link = |e: &Element| e.tag == "a";
     let has_link = run.iter().any(|c| match c {
-        Child::Element(e) => is_drawn_link(e) || holds(e, &is_drawn_link),
+        Child::Element(e) => is_link(e) || holds(e, &is_link),
         Child::Text(_) => false,
     });
+    // Words that all stand in one element look like it.
+    let mut said = run
+        .iter()
+        .filter(|c| !matches!(c, Child::Text(t) if t.trim().is_empty()));
+    let alone = match (said.next(), said.next()) {
+        (Some(Child::Element(e)), None) if matches!(e.tag.as_str(), "span" | "small" | "time") => {
+            looks.place(e)
+        }
+        _ => None,
+    };
     let mut html = InlineHtml::default();
     for child in run {
-        html.push(child, ctx);
+        match child {
+            Child::Element(e) if alone.is_some() => {
+                e.children.iter().for_each(|c| html.push(c, ctx));
+            }
+            child => html.push(child, ctx),
+        }
     }
     let Some((mut text, rich)) = html.finish() else {
         line.space = line.space || ends_spaced;
@@ -1148,8 +1211,8 @@ fn flush_run(
         _ => ("text", None),
     };
     // In a paragraph of rich text a link has the color of the words around it.
-    // Without one it would be blue.
-    if has_link && level.is_none() {
+    // Without one it would have the browser's blue.
+    if has_link && level.is_none() && looks.styled {
         text = format!("<p>{text}</p>");
     }
     let mut node = text_node(kind, text);
@@ -1165,7 +1228,11 @@ fn flush_run(
     }
     if level.is_none() {
         let target = published_as(&node, ctx);
-        node.style = ctx.style(None, target);
+        node.style = ctx.style(alone, target);
+        node.style.retain(|key, _| !key.ends_with("display"));
+    } else if alone.is_some() {
+        node.style = ctx.style(alone, "span");
+        node.style.retain(|key, _| !key.ends_with("display"));
     }
     line.add(node, None);
     line.space = ends_spaced;
@@ -1214,10 +1281,16 @@ fn kind_of(el: &Element, ctx: &MapCtx<'_>) -> Option<String> {
     let looks = ctx.looks;
     let pressable = |at| {
         looks.is_pressable(at)
-            && el.children.iter().all(|c| match c {
-                Child::Element(e) => is_icon(e) || INLINE.contains(&e.tag.as_str()),
-                Child::Text(_) => true,
-            })
+            && !text_of(el).is_empty()
+            && wrapped(el)
+                .last()
+                .unwrap_or(&el)
+                .children
+                .iter()
+                .all(|c| match c {
+                    Child::Element(e) => is_icon(e) || INLINE.contains(&e.tag.as_str()),
+                    Child::Text(_) => true,
+                })
     };
     match looks.place(el) {
         Some(at) if el.tag == "a" && pressable(at) => Some("button".into()),
@@ -1273,12 +1346,18 @@ impl InlineHtml {
                     let above = |at| looks.parent(at).map_or("", |p| looks.get(p, 0, name));
                     at.is_some_and(|at| looks.get(at, 0, name) == is && above(at) != is)
                 };
+                // Marked for its color only.
+                let plain = |at| match tag {
+                    "b" | "strong" => looks.get(at, 0, "font-weight") == "400",
+                    _ => looks.get(at, 0, "font-style") == "normal",
+                };
                 let is_strong = ["600", "700", "800", "900"]
                     .iter()
                     .any(|w| differs("font-weight", w));
                 let keep = match tag {
                     "span" | "small" | "data" | "time" if is_strong => "strong",
                     "span" | "small" if differs("font-style", "italic") => "em",
+                    "b" | "strong" | "i" | "em" | "cite" if at.is_some_and(plain) => "",
                     "b" | "strong" => "strong",
                     "i" | "em" | "cite" | "dfn" | "var" => "em",
                     "u" | "ins" => "u",
@@ -1290,7 +1369,19 @@ impl InlineHtml {
                     _ => "",
                 };
                 if keep.is_empty() {
-                    if !matches!(tag, "span" | "small" | "time" | "abbr" | "data") {
+                    if !matches!(
+                        tag,
+                        "span"
+                            | "small"
+                            | "time"
+                            | "abbr"
+                            | "data"
+                            | "b"
+                            | "strong"
+                            | "i"
+                            | "em"
+                            | "cite"
+                    ) {
                         ctx.warnings.push(Warning::element(ctx.html_path, tag));
                     }
                 } else {
@@ -2179,10 +2270,17 @@ mod tests {
 
     fn map(body: &str) -> (MappedPage, Vec<Warning>) {
         let mut w = Warnings::default();
+        let html = format!("<html><body>{body}</body></html>");
+        let mut rules = RuleIndex::default();
+        let mut budget = 10_000;
+        for sheet in inline_stylesheets_from(&parse_document(&html)) {
+            let sheet = css::parse_sheet(&sheet, "index.html", &mut w, &mut budget);
+            rules.extend_from(&sheet, &mut 10_000);
+        }
         let page = map_page(
             "index.html",
-            &format!("<html><body>{body}</body></html>"),
-            &RuleIndex::default(),
+            &html,
+            &rules,
             &BTreeMap::from([("a.png".to_owned(), "/media/a.png".to_owned())]),
             &BTreeMap::new(),
             &mut w,
@@ -2195,7 +2293,7 @@ mod tests {
     fn outline(body: &str) -> Vec<String> {
         fn walk(n: &Node, extras: &BTreeMap<String, Map<String, Value>>, out: &mut Vec<String>) {
             let rich = extras.get(&n.id).and_then(|e| e.get("rich")).is_some();
-            if n.text.is_some() || n.kind == "image" {
+            if n.text.as_ref().is_some_and(|t| !t.is_empty()) || n.kind == "image" {
                 out.push(format!(
                     "{}{}:{}",
                     n.kind,
@@ -2337,6 +2435,134 @@ mod tests {
             outline("<p>&lt;script&gt; &mdash; R&amp;D</p>"),
             ["text:<script> — R&D"]
         );
+    }
+
+    #[test]
+    fn the_look_of_every_width_comes_from_the_rules_that_win() {
+        let css = "<style>:root{--c:#112233} .a{color:red;font-size:20px} p.a{color:var(--c)} \
+                   @media(max-width:768px){.a{font-size:18px}} \
+                   @media(max-width:500px){.a{font-size:1rem}} .a:hover{opacity:.5}</style>";
+        let (page, _) = map(&format!("{css}<p class=a>x</p>"));
+        let style = &find_node(&page.tree, "text").unwrap().style;
+        let said: Vec<String> = style
+            .iter()
+            .map(|(k, v)| format!("{k}:{}", v.as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "color:#112233",
+                "font-size:20px",
+                "hover:opacity:0.5",
+                "mobile:font-size:1rem",
+                "tablet:font-size:18px",
+            ]
+        );
+    }
+
+    #[test]
+    fn links_drawn_as_buttons_and_words_in_blocks_stay_whole() {
+        let css = "<style>.b{display:inline-block;padding:8px 20px;background:#111}</style>";
+        assert_eq!(
+            outline(&format!(
+                r##"{css}<a class=b href="#x"><p style="color:#fff">Ask</p></a>
+                    <a href="#y"><p>Work</p></a>"##
+            )),
+            ["button:Ask", "link:Work"]
+        );
+        // More than words: nothing is said in place of what is inside.
+        let html = published(r#"<a href="/x"><h3>Bread</h3><p>Fresh</p></a>"#);
+        assert_eq!(html, r#"<a href="/x"><h3>Bread</h3><p>Fresh</p></a>"#);
+    }
+
+    #[test]
+    fn what_a_script_would_open_becomes_a_fold_and_the_rest_is_named() {
+        let css = "<style>.shut{display:none}</style>";
+        let (page, warnings) = map(&format!(
+            "{css}<div><button>Do you take cards? +</button><div class=shut><p>Yes.</p></div></div>\
+             <details open><summary>Dogs?</summary><p>Yes, too.</p></details>\
+             <div class=shut>Our newsletter</div><b data-target=120>0</b>"
+        ));
+        let told = published(&format!("{css}<b data-target=120>0</b>"));
+        assert!(told.contains("120"), "{told}");
+        let fold = find_node(&page.tree, "accordion").unwrap();
+        assert_eq!(fold.text.as_deref(), Some("Do you take cards?"));
+        assert_eq!(fold.children[0].text.as_deref(), Some("Yes."));
+        let named: Vec<&str> = warnings.iter().map(|w| w.detail.as_str()).collect();
+        assert_eq!(named, ["Our newsletter"]);
+    }
+
+    #[test]
+    fn tables_lists_icons_and_forms_have_a_block() {
+        assert_eq!(
+            outline(
+                "<table><thead><tr><th>Dish</th><th>Price</th></tr></thead>\
+                 <tr><td colspan=2>Soup</td></tr></table>\
+                 <ol><li>One</li><li>Two</li></ol><hr>\
+                 <svg class='lucide lucide-map-pin'><path d='M1 1'/></svg><i class='fa-solid fa-phone'></i>\
+                 <iframe src='https://www.youtube.com/embed/dQw4w9WgXcQ'></iframe>"
+            ),
+            [
+                "text~:<table><thead><tr><th>Dish</th><th>Price</th></tr></thead>\
+                 <tbody><tr><td colspan=\"2\">Soup</td></tr></tbody></table>",
+                "text~:<ol><li>One</li><li>Two</li></ol>",
+            ]
+        );
+        let (page, warnings) = map(
+            "<hr><svg class='lucide lucide-map-pin'><path d='M1 1'/></svg>\
+             <i class='fa-solid fa-phone'></i><svg><path d='M1 1'/></svg>\
+             <iframe src='https://www.youtube.com/embed/dQw4w9WgXcQ'></iframe>",
+        );
+        let kinds: Vec<&str> = page.tree.children.iter().map(|c| c.kind.as_str()).collect();
+        assert_eq!(kinds, ["divider", "icon", "icon", "embed"]);
+        let icons: Vec<_> = page.extras.values().filter_map(|e| e.get("icon")).collect();
+        assert!(icons.contains(&&json!("map-pin")) && icons.contains(&&json!("phone")));
+        let named: Vec<&str> = warnings.iter().map(|w| w.detail.as_str()).collect();
+        assert_eq!(named, ["icon"]);
+        let (page, warnings) = map(
+            "<form><p>Write to us.</p><label>Name <input name=n></label><button>Send</button></form>",
+        );
+        let form = find_node(&page.tree, "form").unwrap();
+        assert!(form.children.is_empty());
+        assert_eq!(
+            find_node(&page.tree, "text").unwrap().text.as_deref(),
+            Some("Write to us.")
+        );
+        assert!(warnings.iter().any(|w| w.detail == "form"));
+    }
+
+    #[test]
+    fn pictures_behind_a_box_become_a_block_below_its_words() {
+        let css = "<style>.h{background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),\
+                   url(https://cdn.example/a.jpg) center/cover}</style>";
+        let (page, _) = map(&format!("{css}<section class=h><h1>Hi</h1></section>"));
+        let section = find_node(&page.tree, "section").unwrap();
+        let section = match find_node(section, "image") {
+            Some(_) if section.children[0].kind == "section" => &section.children[0],
+            _ => section,
+        };
+        let kinds: Vec<&str> = section.children.iter().map(|c| c.kind.as_str()).collect();
+        assert_eq!(kinds, ["image", "container", "heading"]);
+        assert_eq!(section.style["position"], "relative");
+        let picture = &section.children[0];
+        assert_eq!(page.extras[&picture.id]["src"], "https://cdn.example/a.jpg");
+        assert_eq!(page.extras[&picture.id]["decorative"], true);
+        assert!(section.children[1].style.contains_key("background-image"));
+    }
+
+    #[test]
+    fn a_page_that_a_script_writes_is_known_as_blank() {
+        assert!(
+            map("<div id=root></div><script src=app.js></script>")
+                .0
+                .is_blank
+        );
+        assert!(
+            !map("<div id=root>Hi</div><script src=app.js></script>")
+                .0
+                .is_blank
+        );
+        assert!(!map("<div></div>").0.is_blank);
     }
 
     #[test]

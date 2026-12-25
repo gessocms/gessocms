@@ -432,7 +432,7 @@ pub fn expand(name: &str, value: &str, set: &mut dyn FnMut(&str, &str)) -> bool 
                     || size.contains('(')
                     || font_size(size, 16.0).is_some()
             };
-            let Some(at) = words.iter().position(|w| is_size(&w)) else {
+            let Some(at) = words.iter().position(is_size) else {
                 return true;
             };
             set("font-style", "normal");
@@ -623,7 +623,7 @@ fn background(value: &str, wide: bool, set: &mut dyn FnMut(&str, &str)) {
             } else if lower == "text" || lower.ends_with("-box") {
                 clip = Some(lower);
             } else if matches!(lower.as_str(), "fixed" | "scroll" | "local" | "none") {
-            } else if lower == "currentcolor" || Color::read(word, None).is_some() {
+            } else if Color::read(word, Some(Color([0.0, 0.0, 0.0, 1.0]))).is_some() {
                 color = Some(word.to_owned());
             } else if is_size {
                 size.push(word);
@@ -655,6 +655,11 @@ pub fn settled(name: &str, value: &str) -> Option<String> {
     let is_color = name == "color" || name.ends_with("-color") || name == "text-fill";
     let out = match name {
         _ if is_color && lower == "currentcolor" => lower,
+        // Mixed with the color of the words, which is known at the end.
+        _ if is_color && lower.contains("currentcolor") => {
+            Color::read(value, Some(Color([0.0, 0.0, 0.0, 1.0])))?;
+            lower
+        }
         _ if is_color => Color::read(value, None)?.write(),
         "font-family" | "background-image" | "box-shadow" => value.to_owned(),
         "font-weight" => match lower.as_str() {
@@ -721,6 +726,17 @@ pub fn finish(
     current: Option<Color>,
 ) -> Vec<(&'static str, Option<String>)> {
     let mut out = Vec::new();
+    for name in [
+        "background-color",
+        "border-top-color",
+        "border-right-color",
+        "border-bottom-color",
+        "border-left-color",
+    ] {
+        if let Some(mixed) = get(name).filter(|v| v.contains('(') && v.contains("currentcolor")) {
+            out.push((name, Color::read(&mixed, current).map(Color::write)));
+        }
+    }
     let image = get("background-image").filter(|v| &**v != "none");
     let image = image.map(|v| recolored(&v, current));
     if get("background-clip").as_deref() == Some("text") {

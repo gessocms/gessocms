@@ -470,15 +470,16 @@ impl<'a> Looks<'a> {
             let above = from.map(|f| &self.all[f].passed[w]);
             let mut wanted: BTreeMap<&'static str, String> = BTreeMap::new();
             for (name, inherited, initial) in SINGLE {
-                if INNER.contains(name)
-                    || (*name == "display" && blocky && {
-                        let display = self.get(source, w, "display");
-                        at.is_none() || matches!(display, "inline" | "inline-block" | "block")
-                    })
-                {
-                    if *name != "display" || !shown.get("display").is_some_and(|d| d == "none") {
-                        continue;
-                    }
+                // Inside of a box that lines its children up, a block may only
+                // have to come back where it was hidden above.
+                let settled_above = *name == "display" && blocky && {
+                    let display = self.get(source, w, "display");
+                    let is_plain = matches!(display, "inline" | "inline-block" | "block");
+                    let is_hidden = shown.get("display").is_some_and(|d| d == "none");
+                    (at.is_none() || is_plain) && !is_hidden
+                };
+                if INNER.contains(name) || settled_above {
+                    continue;
                 }
                 let have: &str = match (at, inherited) {
                     (Some(at), _) => self.get(at, w, name),

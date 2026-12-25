@@ -114,10 +114,12 @@ fn links_and_files_follow_their_page() {
     );
     let text = &home.iter().find(|n| n.1.contains("team")).unwrap().1;
     let new = p.text(text, &|key| Change::To(format!("/media/{}", key.len())));
+    // In a paragraph of its own, so that the links do not turn the browser's blue
+    // on a page that has a design.
     assert_eq!(
         new,
-        "See <a href=\"/docs/about-us-2/#team\">the team</a>, the <a href=\"/media/30\">menu</a> \
-         or <a href=\"/docs/\">all pages</a>."
+        "<p>See <a href=\"/docs/about-us-2/#team\">the team</a>, the <a href=\"/media/30\">menu</a> \
+         or <a href=\"/docs/\">all pages</a>.</p>"
     );
     let shop = b.media.iter().find(|m| m.file_name == "Shop.png").unwrap();
     assert_eq!(shop.alt, "The shop");

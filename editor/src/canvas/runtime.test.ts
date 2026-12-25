@@ -104,6 +104,17 @@ describe('a whole entry', () => {
   });
 });
 
+describe('a link around other blocks', () => {
+  it('shows its address only until it says that they are its words', () => {
+    const page = (props: Record<string, unknown>) => {
+      draw(null, { tree: node('page', 'page', {}, [node('card', 'link', { href: '/bread', ...props }, [node('name', 'heading', { text: 'Bread' })])]) });
+      return at('card').textContent;
+    };
+    expect(page({})).toBe('/breadBread');
+    expect(page({ label: '' })).toBe('Bread');
+  });
+});
+
 describe('an entry that waits for its words', () => {
   const card = (id: string, name: string, price: string) => node(id, 'container', {}, [
     node(id + '-name', 'heading', { text: name, optional: true }), node(id + '-price', 'text', { text: price, optional: true })]);

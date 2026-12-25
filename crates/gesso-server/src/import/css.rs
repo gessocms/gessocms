@@ -592,7 +592,7 @@ fn feature(raw: &str, window: usize) -> bool {
     let words = raw.replace("<=", " ≤ ").replace(">=", " ≥ ");
     let words = words.replace('<', " < ").replace('>', " > ");
     let words: Vec<&str> = words.split_ascii_whitespace().collect();
-    if words.len() < 3 || words.len() % 2 == 0 {
+    if words.len() < 3 || words.len().is_multiple_of(2) {
         return matches!(raw, "hover" | "color");
     }
     words.windows(3).step_by(2).all(|part| {
