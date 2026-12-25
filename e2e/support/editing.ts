@@ -187,7 +187,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await description.fill('Written by the owner');
     const themes = await editor.context().newPage();
     await themes.goto(`${base}/editor/?tab=Themes`);
-    const ink = themes.getByRole('textbox', { name: 'Text color, hex value' });
+    const ink = themes.getByRole('textbox', { name: 'Text, hex value' });
     await ink.fill('#123456');
     const guest = { token, name: 'Edu Editor', email: 'edu@gesso.test', password: 'e2e-other-password' };
     await call(other, 'POST', '/api/auth/invite/accept', guest);

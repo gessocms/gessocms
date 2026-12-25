@@ -544,6 +544,8 @@ async fn a_look_wears_names_of_the_site() {
     assert_eq!(uses["classes"], json!({ "card": 1 }));
     assert_eq!(uses["names"]["--site-c-sand"], 1);
     assert_eq!(uses["looks"]["soft"], 1);
+    // A block of the draft that is online as well counts once.
+    assert_eq!(uses["blocks"], json!({ "card": 1, "soft": 1 }));
     for group in ["colors", "classes", "buttons"] {
         let mut less = own.clone();
         less[group] = json!([]);

@@ -92,7 +92,11 @@ export function StyleEditor({ family, look, names, dark, change }: {
           </select>
         </div>
         <SelectField label={t('look.StyleEditor.on')} empty={WIDTHS[0]![1]} options={WIDTHS.slice(1).map(([value, label]) => ({ value, label }))} value={at} onChange={(value) => setAt(value as At)} />
-        {dark && <label class="d-check"><input type="checkbox" checked={night} onChange={(e) => setNight(e.currentTarget.checked)} />{t('look.StyleEditor.only_in_dark_mode')}</label>}
+        {dark && (
+          <div class="d-states" role="group" aria-label={t('panels.design.DesignPanel.light_or_dark')}>
+            {[false, true].map((value) => <button type="button" key={String(value)} aria-pressed={night === value} onClick={() => setNight(value)}>{value ? t('panels.design.DesignPanel.dark_mode') : t('panels.design.DesignPanel.light_mode')}</button>)}
+          </div>
+        )}
       </div>
       {moment && <p class="look-hint">{moment === 'hover' ? t('look.StyleEditor.what_changes_while_a_visitor') : moment === 'focus' ? t('look.StyleEditor.what_changes_when_a_visitor') : t('panels.design.DesignPanel.what_changes_only_then_the')}{family === 'text' && t('look.StyleEditor.only_links_and_buttons_change')}</p>}
       {!blocks && (

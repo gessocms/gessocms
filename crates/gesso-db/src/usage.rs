@@ -392,6 +392,8 @@ pub struct DesignUses {
     /// Text and button styles.
     pub looks: BTreeMap<String, usize>,
     pub classes: BTreeMap<String, usize>,
+    /// How many blocks have each style, on all of them together.
+    pub blocks: BTreeMap<String, usize>,
 }
 
 /// One pass over the pages, however many names there are.
@@ -422,9 +424,15 @@ pub async fn design_uses(conn: &mut SqliteConnection, site: &str) -> Result<Desi
     while let Some((a, b, c, d)) = rows.try_next().await? {
         // What is in the draft is mostly online too, and counts once.
         seen.clear();
-        for body in [a, b, c, d].into_iter().flatten() {
+        for (at, body) in [a, b, c, d].into_iter().enumerate() {
+            let Some(body) = body else { continue };
+            // The draft and the published page have mostly the same blocks.
+            let draft = at < 2;
             walk(&serde_json::from_str(&body)?, &mut |key, text| {
                 let mut add = |kind: Kind, id: &str| {
+                    if draft && kind != Kind::Name {
+                        *uses.blocks.entry(id.to_owned()).or_default() += 1;
+                    }
                     let all = match kind {
                         Kind::Name => &mut uses.names,
                         Kind::Look => &mut uses.looks,

@@ -178,9 +178,9 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
 }) {
   const weakOf = (id: string) => shared.weak.filter((one) => one.group === 'colors' && one.id === id);
   const picked = [
-    ['ink', t('look.Look.text'), t('look.Look.text_color')],
-    ['paper', t('look.Look.background'), t('look.Look.paper_color')],
-    ['accent', t('look.Look.accent'), t('look.Look.buttons_and_links')],
+    ['ink', t('look.Look.text')],
+    ['paper', t('look.Look.background')],
+    ['accent', t('look.Look.accent')],
   ] as const;
   return <>
     <label class="look-font">
@@ -193,14 +193,14 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
     </label>
     <h2>{t('look.Look.three_colours_to_choose')}</h2>
     <ul class="look-names">
-      {picked.map(([key, name, label]) => {
+      {picked.map(([key, name]) => {
         const one = shared.names.colors.find(({ id }) => id === key)!;
         const shown = one.changed ? one.name : name;
         return (
           <li key={key}>
             <input type="color" aria-label={t('look.Look.swatch', { name: shown })} value={/^#[\da-f]{6}$/i.test(theme[key] ?? '') ? theme[key] : theme.ink} onInput={(e) => setTheme({ [key]: e.currentTarget.value })} />
             <NameOf one={{ ...one, name: shown }} rename={(name) => shared.change(withPart(shared.own, 'colors', one, { name }))} />
-            <Input aria-label={t('look.Look.hex_value', { label })} value={theme[key] ?? ''} maxLength={7} placeholder={key === 'accent' ? t('look.Look.same_as_text') : ''}
+            <Input aria-label={t('look.Look.hex_value', { name: shown })} value={theme[key] ?? ''} maxLength={7} placeholder={key === 'accent' ? t('look.Look.same_as_text') : ''}
               onInput={(e) => setTheme({ [key]: e.currentTarget.value.trim() || (key === 'accent' ? undefined : '') })}
               {...errors.at(`theme.${key}`)} />
             <DarkSwatch {...shared} one={{ ...one, name: shown }} />
@@ -399,11 +399,11 @@ function NewName({ label, make, close }: { label: string; make: (name: string) =
   );
 }
 
-/** How many pages use each style, as `GET /sites/{id}/design/uses` answers. */
-type Uses = { names: Record<string, number>; looks: Record<string, number>; classes: Record<string, number> };
+/** How many pages use each style, and how many blocks on them, as `GET /sites/{id}/design/uses` answers. */
+type Uses = Record<'names' | 'looks' | 'classes' | 'blocks', Record<string, number>>;
 
 /** Where a style is worn, for who wants to know before it changes. */
-function UsedOn({ siteId, family, id, count }: { siteId: string; family: Family; id: string; count: number }) {
+function UsedOn({ siteId, family, id, count, blocks }: { siteId: string; family: Family; id: string; count: number; blocks: number }) {
   const [places, setPlaces] = useState<{ kind: string; id: string; name: string }[]>();
   const [failed, setFailed] = useState(false);
   if (!count) return <p class="look-hint">{t('look.Look.not_used_yet')}</p>;
@@ -413,7 +413,8 @@ function UsedOn({ siteId, family, id, count }: { siteId: string; family: Family;
   };
   return (
     <div class="look-used">
-      <span>{count === 1 ? t('look.Look.used_in_one_place') : t('look.Look.used_in_places', { count })}</span>{' '}
+      <span>{/* Without a block in a draft, visitors still see it on the published page. */}
+        {blocks ? t('look.Look.blocks_on_pages', { blocks: t('look.Look.blocks', { count: blocks }), pages: t('look.Look.pages', { count }) }) : t('look.Look.only_on_published', { pages: t('look.Look.pages', { count }) })}</span>{' '}
       {!places && <Button variant="ghost" onClick={show}>{t('look.Look.show_where')}</Button>}
       {failed && <Problem>{t('look.Look.could_not_load_where_it')}</Problem>}
       {places && <ul>{places.map((place) => <li key={place.kind + place.id}>{place.name}</li>)}</ul>}
@@ -444,11 +445,12 @@ function StyleList({ own, names, weak, change, family, vars, font, uses, siteId 
           const put = (part: Partial<typeof one>) => change(withOne(own, family, one.id, { id: one.id, name: stored(family, one.id, one.name), style: one.style, ...part }));
           // A sample stays in its place.
           const plain = Object.fromEntries(Object.entries(one.style).filter(([key]) => !key.includes(':') && !/^(position|top|right|bottom|left|margin.*|width|height|min-.*|max-.*|transform|transition)$/.test(key)));
+          const worn = uses?.blocks[one.id] ?? 0;
           const count = uses && (blocks ? uses.classes : uses.looks)[one.id];
           return (
             <li key={one.id} class={isOpen ? 'is-open' : undefined}>
               <button type="button" class="look-style-name" aria-expanded={isOpen} onClick={() => open(isOpen ? '' : one.id)}>
-                <span>{one.name}{!!count && blocks && <small> {count}×</small>}</span>
+                <span>{one.name}{!!worn && blocks && <small> {worn}×</small>}</span>
                 <span class="look-specimen" aria-hidden="true" style={{ ...vars, fontFamily: font, background: 'var(--site-paper)', color: 'var(--site-ink)' }}>
                   <span style={blocks ? { display: 'block', ...plain } : plain}>{text ? t('look.Look.the_quick_brown_fox') : blocks ? t('look.Look.a_block') : t('look.Look.read_more')}</span>
                 </span>
@@ -458,7 +460,7 @@ function StyleList({ own, names, weak, change, family, vars, font, uses, siteId 
                 <label class="look-rename"><span>{t('look.Look.name')}</span>
                   <Input value={one.name} maxLength={40} onChange={(e) => { const name = e.currentTarget.value.trim(); if (name) put({ name }); else e.currentTarget.value = one.name; }} />
                 </label>
-                {uses && <UsedOn siteId={siteId} family={family} id={one.id} count={count ?? 0} />}
+                {uses && <UsedOn siteId={siteId} family={family} id={one.id} count={count ?? 0} blocks={worn} />}
                 <StyleEditor family={family} look={one} names={names} dark={!!own.dark} change={(style) => put({ style })} />
                 {(one.changed || !one.builtIn) && (
                   <Button variant="ghost" onClick={() => change(withOne(own, family, one.id, null))}>{one.builtIn ? t('look.Look.put_back_2') : t('look.Look.remove_this_style')}</Button>

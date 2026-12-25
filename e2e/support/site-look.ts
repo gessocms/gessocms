@@ -39,8 +39,8 @@ export function followTheme(browser: Browser, bin: string): Promise<{ before: st
     const before = await publish();
     await editor.goto(`${base}/editor/?tab=Themes`);
     await editor.getByRole('combobox', { name: 'Font', exact: true }).selectOption({ label: 'Geometric sans' });
-    await editor.getByLabel('Text color, hex value').fill('#e8f0f2');
-    await editor.getByLabel('Paper color, hex value').fill('#10222b');
+    await editor.getByLabel('Text, hex value').fill('#e8f0f2');
+    await editor.getByLabel('Background, hex value').fill('#10222b');
     await editor.getByRole('button', { name: 'Publish changes' }).click();
     await saved(editor);
     await editor.getByRole('button', { name: `Use these colors and fonts on ${pages.length} pages` }).click();

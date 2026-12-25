@@ -8,20 +8,18 @@
 .d-empty { margin: 32px 16px; color: var(--muted); }
 .d-kind {
   margin: 4px 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--text-ui);
+  font-weight: var(--medium);
+  color: var(--ink);
 }
 .d-sec { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .d-sec > summary {
   list-style: none;
   cursor: pointer;
   padding: 12px 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--text-ui);
+  font-weight: var(--medium);
+  color: var(--ink);
   user-select: none;
 }
 .d-sec > summary::-webkit-details-marker { display: none; }
