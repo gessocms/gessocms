@@ -35,7 +35,7 @@ pub enum Takes {
     OneOf(Vec<String>),
 }
 
-/// Kinds of value. The editor checks the same ones in `editor/src/state/values.ts`.
+/// Kinds of value. The editor checks the same ones in `editor/src/panels/design/controls.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -144,6 +144,12 @@ impl State {
             return self.only.iter().any(|one| one == prop);
         }
         self.also.iter().any(|one| one == prop) || style_prop(prop).is_some_and(|p| p.states)
+    }
+
+    /// The properties it takes when it does not take every one with `states`.
+    #[must_use]
+    pub fn only(&self) -> &[String] {
+        &self.only
     }
 
     /// Whether it says where a block comes from, not how it looks.

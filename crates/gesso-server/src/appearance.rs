@@ -841,6 +841,10 @@ pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
 }
 
 impl Appearance {
+    pub(crate) fn into_design(self) -> Design {
+        self.design
+    }
+
     /// The words of the menu, the header and the footer, for a search.
     pub(crate) fn texts(&self) -> Vec<gesso_db::search::Entry> {
         let entry = |id: String, text: &str, href: &str| gesso_db::search::Entry {

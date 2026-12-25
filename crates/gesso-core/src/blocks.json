@@ -11,7 +11,7 @@
       "level": { "type": "level", "name": "Level", "agent": true, "required": true, "default": 1 },
       "rich": { "type": "flag", "name": "Formatting", "content": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" },
+      "look": { "type": "look", "name": "Text style", "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Heading", "level": 2 } }
@@ -27,7 +27,7 @@
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "rich": { "type": "flag", "name": "Formatting", "content": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" },
+      "look": { "type": "look", "name": "Text style", "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Paragraph" } },
@@ -54,7 +54,7 @@
       "label": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Button style" },
+      "look": { "type": "look", "name": "Button style", "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": {
@@ -99,7 +99,7 @@
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "default": "" },
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
       "format": { "type": "format", "name": "Written as" },
-      "look": { "type": "look", "name": "Text style" },
+      "look": { "type": "look", "name": "Text style", "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Link", "href": "/" } }
@@ -204,7 +204,7 @@
     "props": {
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "open": { "type": "flag", "name": "Open from the start", "agent": true },
-      "look": { "type": "look", "name": "Text style" },
+      "look": { "type": "look", "name": "Text style", "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
     "start": { "props": { "text": "Question" }, "children": [{ "kind": "text", "props": { "text": "Answer" } }] }
@@ -246,7 +246,7 @@
     "states": true,
     "props": {
       "src": { "type": "picture", "name": "Picture", "content": true, "agent": true },
-      "look": { "type": "look", "name": "Text style" }
+      "look": { "type": "look", "name": "Text style", "agent": true }
     },
     "start": { "style": { "font-size": "var(--site-text-lead)", "font-weight": "700" } }
   },

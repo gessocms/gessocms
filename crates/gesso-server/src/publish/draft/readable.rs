@@ -223,6 +223,13 @@ mod tests {
             vec![
                 look("Go", "button", "main"),
                 look("Said quietly", "text", "note"),
+                block("Worn", "text", json!({ "classes": "faint" }), json!({})),
+                block(
+                    "The later style wins",
+                    "text",
+                    json!({ "classes": "firm faint" }),
+                    json!({}),
+                ),
                 block(
                     "Sand",
                     "text",
@@ -251,9 +258,11 @@ mod tests {
         let own = json!({
             "colors": [{ "id": "sand", "name": "Sand", "value": "#eeddcc" },
                        { "id": "on-accent", "name": "On accent", "value": "#222222" }],
+            "classes": [{ "id": "faint", "name": "Faint", "style": { "color": "#eeeeee" } },
+                        { "id": "firm", "name": "Firm", "style": { "color": "#111111" } }],
             "text": [{ "id": "note", "name": "Note", "style": { "color": "var(--site-c-sand)" } }],
         });
-        assert_eq!(found(own), ["Go", "Said quietly", "Sand"]);
+        assert_eq!(found(own), ["Go", "Said quietly", "Worn", "Sand"]);
     }
 
     #[test]
