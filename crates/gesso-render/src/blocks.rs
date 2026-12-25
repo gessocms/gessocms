@@ -251,16 +251,8 @@ pub fn draw_block(
     ext: &ExtensionRuntime,
 ) -> String {
     let mut out = String::new();
-    let look = crate::html::look(node, &site.shell.design);
-    let look = look.map(|(family, look)| crate::css::look_class(family, &look.id));
-    write(
-        &mut out,
-        site,
-        Some(slug),
-        node,
-        look.as_deref().unwrap_or(""),
-        ext,
-    );
+    let look = crate::html::worn_classes(node, &site.shell.design);
+    write(&mut out, site, Some(slug), node, &look, ext);
     out
 }
 

@@ -693,7 +693,9 @@ mod tests {
         next.colors[0].name = "Beach".into();
         assert_eq!(next.check(&previous), Ok(()));
         assert!(next.check(&Design::default()).is_err());
-        next.colors[0].later.insert("print".into(), json!("#000000"));
+        next.colors[0]
+            .later
+            .insert("print".into(), json!("#000000"));
         assert!(next.check(&previous).unwrap_err().contains("does not know"));
     }
 }

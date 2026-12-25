@@ -22,6 +22,7 @@
   "bottom": {"agent": true, "px": true, "value": "length"},
   "box-shadow": {"agent": true, "theme": "shadow", "states": true, "value": "shadow"},
   "color": {"agent": true, "theme": "color", "states": true, "value": "color"},
+  "color-scheme": {"value": ["light", "dark", "light dark"]},
   "column-gap": {"agent": true, "px": true, "theme": "space", "value": "length"},
   "cursor": {"value": ["auto", "default", "pointer", "text", "move", "not-allowed", "grab"]},
   "display": {"agent": true, "value": ["block", "flex", "grid", "inline", "inline-block", "inline-flex", "contents", "none"]},

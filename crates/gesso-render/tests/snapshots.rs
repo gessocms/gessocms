@@ -2,7 +2,7 @@
 
 use gesso_render::{
     render_page, render_sitemap, Collection, CollectionItem, FieldValue, ImageAsset, RenderNode,
-    RenderNodeKind, RenderOptions, RenderPage, RenderSite, Seo, Style,
+    RenderNodeKind, RenderOptions, RenderPage, RenderSite, Seo,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -59,11 +59,6 @@ fn snapshot_home_heading() {
 
 #[test]
 fn snapshot_styled_section() {
-    let mut tablet = Style::default();
-    tablet.props.insert("padding".into(), "16px".into());
-    let mut mobile = Style::default();
-    mobile.props.insert("padding".into(), "8px".into());
-
     let mut section = RenderNode::new("s", RenderNodeKind::Section)
         .with_style_prop("display", "flex")
         .with_style_prop("flex-direction", "column")
@@ -89,8 +84,8 @@ fn snapshot_styled_section() {
                 .with_style_prop("color", "#fff")
                 .with_style_prop("padding", "12px 20px"),
         );
-    section.style.tablet = Some(Box::new(tablet));
-    section.style.mobile = Some(Box::new(mobile));
+    section.style.set("tablet:padding", "16px".into());
+    section.style.set("mobile:padding", "8px".into());
 
     let page = RenderPage::new("p1", "about", "About", section);
     let mut site = RenderSite::single(page);

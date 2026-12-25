@@ -6,6 +6,7 @@
 //! is the target of the address, so following any link in it, also one to a
 //! section of the same page, closes it again.
 
+use crate::dark::Mode;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime};
 use crate::model::{ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage, RenderSite};
@@ -143,13 +144,18 @@ pub(crate) fn stylesheet(
     let fallback = SiteTheme::default();
     let theme = shell.theme.as_ref().unwrap_or(&fallback);
     let mut out = String::new();
-    let fill = shell.fill && shell.theme.is_some();
+    // The canvas has every name, and turns dark when it is asked to.
+    let dark = match css {
+        Some(_) => Mode::of(shell),
+        None => Mode::of(shell).map(|_| Mode::Preview),
+    };
+    let fill = (shell.fill || dark.is_some()) && shell.theme.is_some();
     let uses = css.is_none_or(|css| css.iter().any(|css| css.contains(theme::TOKEN)));
     if fill || header || footer || uses {
-        out.push_str(&theme::tokens(theme, &shell.design, css));
+        out.push_str(&theme::tokens(theme, &shell.design, css, dark));
     }
     if fill {
-        out.push_str(&theme::fill(theme));
+        out.push_str(&theme::fill(theme, dark));
     }
     if !header && !footer {
         return out;
@@ -175,7 +181,7 @@ pub(crate) fn has(node: &RenderNode, kind: RenderNodeKind) -> bool {
 }
 
 /// `/about/#team` and `/about` are both the page `about`.
-fn is_page(href: &str, slug: &str) -> bool {
+pub(crate) fn is_page(href: &str, slug: &str) -> bool {
     href.strip_prefix('/')
         .is_some_and(|path| path.trim_end_matches('/') == slug.trim_matches('/'))
 }

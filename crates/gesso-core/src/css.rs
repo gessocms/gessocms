@@ -432,12 +432,18 @@ fn one_of(v: &str, opts: &[&str]) -> bool {
 
 fn is_gradient(v: &str) -> bool {
     let l = v.to_ascii_lowercase();
-    ["linear-", "radial-", "conic-", "repeating-linear-", "repeating-radial-"]
-        .iter()
-        .any(|kind| {
-            l.strip_prefix(kind)
-                .is_some_and(|rest| rest.starts_with("gradient("))
-        })
+    [
+        "linear-",
+        "radial-",
+        "conic-",
+        "repeating-linear-",
+        "repeating-radial-",
+    ]
+    .iter()
+    .any(|kind| {
+        l.strip_prefix(kind)
+            .is_some_and(|rest| rest.starts_with("gradient("))
+    })
 }
 
 fn is_color(v: &str) -> bool {
@@ -790,7 +796,11 @@ mod tests {
 
     #[test]
     fn a_key_for_a_later_version_is_kept_but_has_no_meaning_yet() {
-        for key in ["checked:color", "tablet:dark:checked:color", "disabled:opacity"] {
+        for key in [
+            "checked:color",
+            "tablet:dark:checked:color",
+            "disabled:opacity",
+        ] {
             assert!(is_reserved_key(key), "{key}");
             assert!(normalize_style_key(key).is_none(), "{key}");
             assert!(may_store(key, "#fff"), "{key}");

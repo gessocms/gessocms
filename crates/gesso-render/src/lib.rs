@@ -36,6 +36,7 @@ mod analytics;
 mod blocks;
 mod csp;
 mod css;
+mod dark;
 mod data;
 mod embed;
 mod error;
@@ -105,7 +106,7 @@ pub use shell::{
 };
 pub use sitemap::render_sitemap;
 pub use theme::{
-    contrast_between, theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast,
+    contrast_between, dark_colors, theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast,
 };
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,

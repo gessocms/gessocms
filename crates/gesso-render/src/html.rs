@@ -2,6 +2,7 @@
 
 use crate::blocks::{self, Special};
 use crate::css::{look_class, CssIntern};
+use crate::dark::Mode;
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
@@ -82,7 +83,14 @@ pub fn render_page_with(
 ) -> Result<RenderedPage, RenderError> {
     validate_base_url(&site.base_url)?;
     let tree = &*crate::resolve::resolved(site, &page.tree);
-    let mut intern = CssIntern::default();
+    let dark = Mode::of(&site.shell);
+    let dark_tree = dark.zip(site.shell.theme.as_ref()).map(|(_, theme)| {
+        let mut tree = tree.clone();
+        crate::dark::adapt(&mut tree, theme, &site.shell.design);
+        tree
+    });
+    let tree = dark_tree.as_ref().unwrap_or(tree);
+    let mut intern = CssIntern::new(dark);
     intern_tree(tree, &site.shell.design, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
     let own = ext::own_content(tree);
@@ -148,10 +156,40 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
     Some(home)
 }
 
-/// The style of the site that a node wears.
-pub(crate) fn look<'a>(node: &RenderNode, design: &'a Design) -> Option<(Looks, &'a Look)> {
+/// The styles of the site that a node wears, each over the one before it, with
+/// their class.
+pub(crate) fn worn<'a>(
+    node: &RenderNode,
+    design: &'a Design,
+) -> impl Iterator<Item = (Looks, &'a Look)> {
+    let look = look(node, design);
+    let classes: Vec<_> = block_styles(node, design)
+        .map(|(_, look)| (Looks::Block, look))
+        .collect();
+    look.into_iter().chain(classes)
+}
+
+/// The text or button style that a node wears.
+fn look<'a>(node: &RenderNode, design: &'a Design) -> Option<(Looks, &'a Look)> {
     let family = node.looks()?;
     Some((family, design.look(family, node.look.as_deref()?)?))
+}
+
+/// The block styles that a node wears, with their place in the list.
+fn block_styles<'a, 'n>(
+    node: &'n RenderNode,
+    design: &'a Design,
+) -> impl Iterator<Item = (usize, &'a Look)> + use<'a, 'n> {
+    let all = design.looks(Looks::Block).iter().enumerate();
+    all.filter(|(_, look)| node.classes.contains(&look.id))
+}
+
+/// The classes of what a node wears.
+pub(crate) fn worn_classes(node: &RenderNode, design: &Design) -> String {
+    let classes: Vec<String> = worn(node, design)
+        .map(|(family, look)| look_class(family, &look.id))
+        .collect();
+    classes.join(" ")
 }
 
 fn intern_tree(
@@ -164,7 +202,10 @@ fn intern_tree(
         return Err(RenderError::MaxDepth);
     }
     if let Some((family, look)) = look(node, design) {
-        intern.add_look(family, look);
+        intern.add_look(family, 0, look);
+    }
+    for (order, look) in block_styles(node, design) {
+        intern.add_look(Looks::Block, order, look);
     }
     intern.add_style(&node.style);
     for child in &node.children {
@@ -399,8 +440,18 @@ fn write_head(
         escape_attr_into(href, out);
         out.push_str("\">");
     }
-    if let Some(theme) = site.shell.theme.as_ref().filter(|_| site.shell.fill) {
-        write_meta(out, indent, "name", "theme-color", &theme::paper(theme));
+    let dark = Mode::of(&site.shell);
+    let filled = |_: &&theme::SiteTheme| site.shell.fill || dark.is_some();
+    if let Some(theme) = site.shell.theme.as_ref().filter(filled) {
+        let paper = theme::paper(theme);
+        if dark.is_some() {
+            let night = theme::dark_paper(theme, &site.shell.design);
+            for (mode, paper) in [("light", paper), ("dark", night)] {
+                let _ = write!(out, "{indent}<meta name=\"theme-color\" content=\"{paper}\" media=\"(prefers-color-scheme:{mode})\">");
+            }
+        } else {
+            write_meta(out, indent, "name", "theme-color", &paper);
+        }
     }
     write_webfont(out, site, indent, uses_webfont(site, tree));
     if !site.base_url.is_empty() {
@@ -492,31 +543,43 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
         let name = list.split(',').next().unwrap_or_default().trim();
         name.trim_matches(['"', '\'']).to_ascii_lowercase()
     }
-    fn own(style: &crate::Style, family: &str) -> Option<bool> {
+    let design = &site.shell.design;
+    let set_in = |css: &str, family: &str| {
+        let id = css.strip_prefix("var(--site-font-");
+        let named = id.and_then(|id| {
+            let names = design.all_names(gesso_core::design::Group::Font);
+            let id = id.strip_suffix(')')?;
+            names.into_iter().find(|n| n.id == id)?.value.as_deref()
+        });
+        let css = named.unwrap_or(css);
+        css.split(',').any(|name| first(name) == family)
+    };
+    let own = |style: &crate::Style, family: &str| {
         style.props.iter().find_map(|(prop, value)| {
             let prop = gesso_core::css::normalize_prop(prop)?;
-            (prop == "font-family").then(|| value.split(',').any(|name| first(name) == family))
+            (prop == "font-family").then(|| set_in(value, family))
         })
-    }
-    let design = &site.shell.design;
+    };
     let worn = |node: &RenderNode, family: &str| {
-        let (_, look) = look(node, design)?;
-        own(&crate::Style::of(&look.style), family)
+        let looks: Vec<_> = worn(node, design).collect();
+        let mut looks = looks.into_iter().rev();
+        looks.find_map(|(_, look)| own(&crate::Style::of(&look.style), family))
+    };
+    let sometimes = |style: &crate::Style, family: &str| {
+        let mut when = style.when.iter();
+        when.any(|(key, css)| key.ends_with(":font-family") && set_in(css, family))
+    };
+    let font = |node: &RenderNode, family: &str, inherited: bool| {
+        let own = own(&node.style, family).or_else(|| worn(node, family));
+        own.unwrap_or(inherited) || sometimes(&node.style, family)
     };
     fn walk(
         node: &RenderNode,
         inherited: bool,
         family: &str,
-        worn: &dyn Fn(&RenderNode, &str) -> Option<bool>,
+        font: &dyn Fn(&RenderNode, &str, bool) -> bool,
     ) -> bool {
-        let narrow = [&node.style.tablet, &node.style.mobile];
-        let here = own(&node.style, family)
-            .or_else(|| worn(node, family))
-            .unwrap_or(inherited)
-            || narrow
-                .into_iter()
-                .flatten()
-                .any(|s| own(s, family) == Some(true));
+        let here = font(node, family, inherited);
         let words = matches!(
             node.kind,
             RenderNodeKind::Heading
@@ -531,10 +594,10 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::Logo
                 | RenderNodeKind::Menu
         );
-        (here && words) || node.children.iter().any(|c| walk(c, here, family, worn))
+        (here && words) || node.children.iter().any(|c| walk(c, here, family, font))
     }
     let family = site.webfont_family.as_deref().map(first);
-    family.is_none_or(|family| walk(tree, false, &family, &worn))
+    family.is_none_or(|family| walk(tree, false, &family, &font))
 }
 
 /// The site's webfont: files it hosts itself, or a font service's stylesheet.
@@ -616,12 +679,14 @@ fn write_node(
     match node.kind {
         RenderNodeKind::Image => {
             indent(out, opts, depth);
-            write_image(out, node, intern, first_image);
+            let worn = worn_classes(node, &site.shell.design);
+            write_image(out, node, intern, &worn, first_image);
             return Ok(());
         }
         RenderNodeKind::Embed => {
             indent(out, opts, depth);
-            write_embed(out, intern, node);
+            let worn = worn_classes(node, &site.shell.design);
+            write_embed(out, intern, node, &worn);
             return Ok(());
         }
         RenderNodeKind::SiteHeader => {
@@ -641,10 +706,9 @@ fn write_node(
         | RenderNodeKind::Logo
         | RenderNodeKind::Menu => {
             indent(out, opts, depth);
-            let look = look(node, &site.shell.design);
-            let look = look.map(|(family, look)| look_class(family, &look.id));
+            let worn = worn_classes(node, &site.shell.design);
             let own = intern.class_attr(&node.style);
-            let classes = [look.as_deref().unwrap_or(""), &own].join(" ");
+            let classes = [&*worn, &own].join(" ");
             blocks::write(out, site, slug, node, classes.trim(), ext);
             return Ok(());
         }
@@ -703,14 +767,19 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     let styled = rich_html(node).is_some_and(richtext::has_blocks);
-    let look = look(node, &site.shell.design).map(|(family, look)| look_class(family, &look.id));
+    let design = &site.shell.design;
+    let look = look(node, design).map(|(family, look)| look_class(family, &look.id));
     let look = look.as_deref().unwrap_or("");
+    let classes = block_styles(node, design).map(|(_, look)| look_class(Looks::Block, &look.id));
+    let classes = classes.collect::<Vec<_>>().join(" ");
+    let both = [look, &classes].map(str::to_owned).join(" ");
+    let both = both.trim();
     let folds = node.kind == RenderNodeKind::Accordion;
     match (folds, styled) {
         // The style of its words belongs to the line that opens it.
-        (true, _) => write_class(out, intern, node, "", "gesso-fold"),
-        (_, true) => write_class(out, intern, node, look, richtext::CLASS),
-        _ => write_class(out, intern, node, look, ""),
+        (true, _) => write_class(out, intern, node, &classes, "gesso-fold"),
+        (_, true) => write_class(out, intern, node, both, richtext::CLASS),
+        _ => write_class(out, intern, node, both, ""),
     }
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
@@ -719,6 +788,9 @@ fn write_node(
     }
     if let Some(href) = href.as_deref() {
         write_href(out, site, ext, href);
+        if slug.is_some_and(|slug| shell::is_page(href, slug)) && shows_current(node, design) {
+            out.push_str(" aria-current=\"page\"");
+        }
     }
     if tag == "button" {
         out.push_str(" type=\"button\"");
@@ -791,6 +863,16 @@ fn write_node(
     Ok(())
 }
 
+/// Whether a link looks different on the page it leads to. Only then does it
+/// say so, as the menu always does.
+fn shows_current(node: &RenderNode, design: &Design) -> bool {
+    let of = |key: &String| {
+        let state = gesso_core::css::Key::split(key).when();
+        state.is_some_and(|state| state.id == "current")
+    };
+    node.style.when.keys().any(of) || worn(node, design).any(|(_, look)| look.style.keys().any(of))
+}
+
 pub(crate) fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRuntime, href: &str) {
     out.push_str(" href=\"");
     escape_attr_into(href, out);
@@ -805,7 +887,13 @@ pub(crate) fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRun
     }
 }
 
-fn write_image(out: &mut String, node: &RenderNode, intern: &CssIntern, first_image: &mut bool) {
+fn write_image(
+    out: &mut String,
+    node: &RenderNode,
+    intern: &CssIntern,
+    worn: &str,
+    first_image: &mut bool,
+) {
     let Some(img) = &node.image else {
         return;
     };
@@ -815,8 +903,9 @@ fn write_image(out: &mut String, node: &RenderNode, intern: &CssIntern, first_im
     let sizes = sizes_attr(node, img);
     let mut alt = String::with_capacity(img.alt.len());
     escape_attr_into(&img.alt, &mut alt);
+    let class = [worn, &intern.class_attr(&node.style)].join(" ");
     let view = ImageView {
-        class: &intern.class_attr(&node.style),
+        class: class.trim(),
         sizes: &sizes,
         width: img.width,
         height: img.height,
@@ -894,14 +983,15 @@ pub(crate) fn write_picture(
     }
 }
 
-fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
+fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode, worn: &str) {
     let Some(raw) = node.href.as_deref() else {
         return;
     };
     let Some(embed) = crate::parse_embed(raw) else {
         return;
     };
-    let classes = intern.class_attr(&node.style);
+    let classes = [worn, &intern.class_attr(&node.style)].join(" ");
+    let classes = classes.trim();
     write_frame(out, &embed, &classes, node.text.as_deref());
 }
 
@@ -1575,9 +1665,7 @@ mod tests {
         };
         const FONT: &str = "\"Playfair Display\", serif";
         let mut narrow = section("Georgia");
-        let mut phone = crate::Style::default();
-        phone.props.insert("font-family".into(), FONT.into());
-        narrow.style.mobile = Some(Box::new(phone));
+        narrow.style.set("mobile:font-family", FONT.into());
         for (tree, used) in [
             (root(FONT).with_child(words()), true),
             (root(FONT).with_child(section("Georgia")), false),

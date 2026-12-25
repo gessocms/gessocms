@@ -1,11 +1,13 @@
 //! Colours of the site theme, as custom properties that blocks can use:
 //! `var(--site-accent)` follows the theme wherever it stands on a page.
 
+use crate::dark::{Mode, SUPPORTED};
 use gesso_core::blocks::Looks;
 use gesso_core::css::sanitize_css;
 use gesso_core::design::{variables, Design, Group, Look};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 /// What is chosen in Colours and fonts. Everything else is worked out from these.
@@ -56,7 +58,7 @@ const READABLE: f64 = 4.5;
 /// and the footer line up and are never wider than 1120px.
 const GUTTER: &str = "max(24px,calc(50% - 560px))";
 
-type Rgb = [u8; 3];
+pub(crate) type Rgb = [u8; 3];
 
 fn parse(hex: &str) -> Option<Rgb> {
     let hex = hex.strip_prefix('#').filter(|h| h.len() == 6)?;
@@ -64,8 +66,13 @@ fn parse(hex: &str) -> Option<Rgb> {
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
-/// Like [`parse`], and `#rgb`.
-fn read(color: &str) -> Option<Rgb> {
+/// Like [`parse`], and `#rgb`, `black` and `white`.
+pub(crate) fn read(color: &str) -> Option<Rgb> {
+    match color {
+        "black" => return Some([0; 3]),
+        "white" => return Some([255; 3]),
+        _ => {}
+    }
     let short = color
         .strip_prefix('#')
         .filter(|h| h.len() == 3 && h.is_ascii());
@@ -78,7 +85,7 @@ fn read(color: &str) -> Option<Rgb> {
     }
 }
 
-fn hex([r, g, b]: Rgb) -> String {
+pub(crate) fn hex([r, g, b]: Rgb) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
@@ -109,7 +116,7 @@ fn mix(top: Rgb, under: Rgb, percent: u32) -> Rgb {
 
 /// `color` moved towards `ink` until it can be read on both backgrounds, or
 /// `ink` itself when nothing before it can.
-fn readable(color: Rgb, ink: Rgb, on: [Rgb; 2]) -> Rgb {
+pub(crate) fn readable(color: Rgb, ink: Rgb, on: [Rgb; 2]) -> Rgb {
     (0..=100)
         .step_by(4)
         .map(|percent| mix(ink, color, percent))
@@ -169,6 +176,70 @@ impl Palette {
     }
 }
 
+fn is_dark(theme: &SiteTheme) -> bool {
+    let p = Palette::of(theme);
+    luminance(p.paper) < luminance(p.ink)
+}
+
+/// The value of a colour in dark mode that the site chose.
+fn own_dark<'a>(design: &'a Design, id: &str) -> Option<&'a str> {
+    let named = design.names(Group::Color).iter().find(|n| n.id == id)?;
+    sanitize_css(Group::Color.property(), named.dark.as_deref()?)
+}
+
+/// The theme of dark mode: what the site chose, and else its own colours the
+/// other way round. A theme that is dark already stays as it is.
+fn dark_theme(theme: &SiteTheme, design: &Design) -> SiteTheme {
+    /// Darker than this, a window is easy on the eyes and shadows still show.
+    const NIGHT: f64 = 0.008;
+    let light = Palette::of(theme);
+    let own = |id| own_dark(design, id).and_then(read);
+    let (ink, paper) = if is_dark(theme) {
+        (light.ink, light.paper)
+    } else {
+        let steps = (0..=20).map(|step| 100 - step * 5);
+        let mut paper = steps.map(|percent| mix(light.ink, [0; 3], percent));
+        let paper = paper.find(|c| luminance(*c) <= NIGHT).unwrap_or([0; 3]);
+        (mix(light.paper, paper, 91), paper)
+    };
+    let (ink, paper) = (own("ink").unwrap_or(ink), own("paper").unwrap_or(paper));
+    let accent = own("accent").or_else(|| {
+        let chosen = theme.accent.as_deref().and_then(parse)?;
+        let steps = (0..=100).step_by(4);
+        let mut lighter = steps.map(|percent| mix(ink, chosen, percent));
+        lighter.find(|c| contrast(*c, paper) >= READABLE_LARGE)
+    });
+    SiteTheme {
+        ink: hex(ink),
+        paper: hex(paper),
+        accent: accent.map(hex),
+    }
+}
+
+/// Whether dark mode shows anything else than light mode.
+pub(crate) fn has_dark(theme: &SiteTheme, design: &Design) -> bool {
+    dark_theme(theme, design) != *theme
+        || design.names(Group::Color).iter().any(|n| n.dark.is_some())
+}
+
+/// The built-in colours of a site in dark mode, by id.
+#[must_use]
+pub fn dark_colors(theme: &SiteTheme, design: &Design) -> Vec<(&'static str, String)> {
+    let all = Palette::of(&dark_theme(theme, design)).all().into_iter();
+    all.map(|(id, color)| {
+        let own = own_dark(design, id).map(str::to_owned);
+        (id, own.unwrap_or_else(|| hex(color)))
+    })
+    .collect()
+}
+
+/// The colour of text in dark mode, and the backgrounds it stands on.
+pub(crate) fn dark_ground(theme: &SiteTheme, design: &Design) -> (Rgb, [Rgb; 2]) {
+    let p = Palette::of(&dark_theme(theme, design));
+    let surface = own_dark(design, "surface").and_then(read);
+    (p.ink, [p.paper, surface.unwrap_or(p.surface)])
+}
+
 /// The value of a name, checked again before it is written.
 fn value<'a>(design: &'a Design, group: Group, id: &str) -> Option<&'a str> {
     let names = design.names(group).iter();
@@ -194,35 +265,66 @@ pub fn contrast_between(a: &str, b: &str) -> Option<f64> {
 }
 
 /// `:root{…}` with the colours, and those of the other names that `css` uses.
-/// All of them without `css`.
-pub(crate) fn tokens(theme: &SiteTheme, design: &Design, css: Option<&[&str]>) -> String {
+/// All of them without `css`. For dark mode another rule follows.
+pub(crate) fn tokens(
+    theme: &SiteTheme,
+    design: &Design,
+    css: Option<&[&str]>,
+    dark: Option<Mode>,
+) -> String {
     let mut out = String::from(":root{");
-    for (name, color) in theme_colors(theme, design) {
-        out.push_str("--site-");
-        out.push_str(name);
-        out.push(':');
-        out.push_str(&color);
-        out.push(';');
+    let colors = theme_colors(theme, design);
+    for (name, color) in &colors {
+        let _ = write!(out, "--site-{name}:{color};");
     }
     out.push_str("--site-gutter:");
     out.push_str(GUTTER);
-    let used: Option<BTreeSet<&str>> =
+    let mut used: Option<BTreeSet<&str>> =
         css.map(|css| css.iter().flat_map(|c| variables(c)).collect());
+    // A gradient or a shadow can refer to a colour.
+    if let Some(used) = &mut used {
+        let mixed = [Group::Gradient, Group::Shadow].into_iter();
+        let names = mixed.flat_map(|group| design.names(group).iter().map(move |n| (group, n)));
+        let shown: Vec<_> = names
+            .filter(|(group, n)| used.contains(&*group.variable(&n.id)))
+            .flat_map(|(_, n)| variables(n.value.as_deref().unwrap_or_default()))
+            .collect();
+        used.extend(shown);
+    }
+    let is_used = |variable: &str| used.as_ref().is_none_or(|used| used.contains(variable));
     for group in Group::ALL {
         for named in design.all_names(group) {
             let variable = group.variable(&named.id);
-            let is_used = used.as_ref().is_none_or(|used| used.contains(&*variable));
             let own = group != Group::Color || variable.starts_with("--site-c-");
-            let Some(value) = value(design, group, &named.id).filter(|_| own && is_used) else {
+            if !own || !is_used(&variable) {
                 continue;
-            };
-            out.push(';');
-            out.push_str(&variable);
-            out.push(':');
-            out.push_str(value);
+            }
+            if let Some(value) = value(design, group, &named.id) {
+                let _ = write!(out, ";{variable}:{value}");
+            }
         }
     }
     out.push('}');
+    let Some(mode) = dark else {
+        return out;
+    };
+    let _ = write!(out, "{SUPPORTED}{{{}:root{{", mode.scheme());
+    let dark = dark_colors(theme, design);
+    for ((name, light), (_, dark)) in colors.iter().zip(&dark) {
+        let _ = write!(out, "--site-{name}:light-dark({light},{dark});");
+    }
+    for named in design.names(Group::Color) {
+        let variable = Group::Color.variable(&named.id);
+        let light = value(design, Group::Color, &named.id);
+        let dark = own_dark(design, &named.id);
+        if let Some((light, dark)) = light.zip(dark) {
+            if variable.starts_with("--site-c-") && is_used(&variable) {
+                let _ = write!(out, "{variable}:light-dark({light},{dark});");
+            }
+        }
+    }
+    out.pop();
+    out.push_str("}}");
     out
 }
 
@@ -325,7 +427,11 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
             });
         }
     }
-    for (family, group) in [(Looks::Text, "text"), (Looks::Button, "buttons")] {
+    for (family, group) in [
+        (Looks::Text, "text"),
+        (Looks::Button, "buttons"),
+        (Looks::Block, "classes"),
+    ] {
         for look in design.looks(family) {
             let needed = if is_large(look, design) {
                 READABLE_LARGE
@@ -363,15 +469,22 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
 
 /// Paint the whole window in the paper colour, also below a short page, and
 /// links that have no colour of their own in the one of the theme.
-pub(crate) fn fill(theme: &SiteTheme) -> String {
-    let p = Palette::of(theme);
-    let scheme = if luminance(p.paper) < luminance(p.ink) {
+pub(crate) fn fill(theme: &SiteTheme, dark: Option<Mode>) -> String {
+    let scheme = if dark.is_none() && is_dark(theme) {
         ";color-scheme:dark"
     } else {
         ""
     };
-    let paper = hex(p.paper);
+    let paper = match dark {
+        Some(_) => "var(--site-paper)".to_owned(),
+        None => paper(theme),
+    };
     format!("html{{background:{paper}{scheme}}}:where(a){{color:var(--site-link)}}")
+}
+
+/// The paper colour in dark mode.
+pub(crate) fn dark_paper(theme: &SiteTheme, design: &Design) -> String {
+    dark_theme(theme, design).paper
 }
 
 /// The paper colour, for the bar around the page on phones.
@@ -424,13 +537,14 @@ mod tests {
                 "a{padding:var(--site-space-l) var(--site-space-m)}",
                 "b{gap:var(--site-space-xs)}",
             ]),
+            None,
         );
         assert!(css.contains("--site-muted:#555555;"), "{css}");
         assert!(
             css.ends_with(";--site-space-m:16px;--site-space-l:28px}"),
             "{css}"
         );
-        let all = tokens(&theme, &own, None);
+        let all = tokens(&theme, &own, None, None);
         assert!(all.contains(";--site-c-sand:#eeddcc") && all.contains("--site-radius-full:999px"));
         assert!(!all.contains("332211") && !all.contains("red"));
     }
@@ -520,6 +634,7 @@ mod tests {
             &theme("#1a1916", "#f6f3ee", Some("#9a3412")),
             &Design::default(),
             Some(&[]),
+            None,
         );
         assert!(
             css.starts_with(":root{--site-ink:#1a1916;--site-paper:#f6f3ee;"),
@@ -540,11 +655,11 @@ mod tests {
     #[test]
     fn the_window_and_plain_links_follow_the_theme() {
         assert_eq!(
-            fill(&theme("#1a1916", "#f6f3ee", None)),
+            fill(&theme("#1a1916", "#f6f3ee", None), None),
             "html{background:#f6f3ee}:where(a){color:var(--site-link)}"
         );
         assert_eq!(
-            fill(&theme("#ffffff", "#101010", None)),
+            fill(&theme("#ffffff", "#101010", None), None),
             "html{background:#101010;color-scheme:dark}:where(a){color:var(--site-link)}"
         );
     }
