@@ -1,15 +1,19 @@
 import { messageOf as whyNot } from '../../api/message';
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { inSettings, NoAnswer, talk, usedText, type Use } from '../../assist/talk';
 import { Trouble } from '../../assist/Trouble';
 import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
-import type { GessoHost, Node, Patch } from '../../state';
+import { useNames } from '../../look/site';
+import type { GessoHost, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
+import { Rows, rowsOfPage } from '../../suggest/Rows';
 import { Button, Dialog } from '../../ui/controls';
 import { useFieldErrors } from '../../ui/fieldErrors';
 import { differs, useUnsaved } from '../../ui/unsaved';
+import { diffTrees } from '../../versions/compareTrees';
+import { dyeTree } from '../../versions/dye';
 import {
   CUSTOM_MODEL,
   isPreset,
@@ -93,19 +97,6 @@ function isPatch(v: unknown): v is Patch {
     if (op.op === 'insert') return isRecord(op.node);
     return typeof op.id === 'string';
   });
-}
-
-function marksFor(patch: Patch): string[] {
-  const ids: string[] = [];
-  const walk = (n: Node) => {
-    ids.push(n.id);
-    for (const c of n.children) walk(c);
-  };
-  for (const op of patch) {
-    if (op.op === 'insert') walk(op.node);
-    else ids.push(op.id);
-  }
-  return ids;
 }
 
 function payloadOf(provider: string, model: string, secret: string, baseUrl: string): Record<string, string> {
@@ -231,15 +222,23 @@ export function AiPanel({ settingsOnly = false } = {}) {
   }, [pageId]);
   useEffect(() => setClash(undefined), [proposal]);
 
+  const outcome = useMemo(
+    () => (proposal && pageRoot && proposal.pageId === pageId ? previewOutcome(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch)) : undefined),
+    [proposal, pageRoot, pageId],
+  );
+  /** Every change, whether or not the model says so. */
+  const rows = useMemo(() => (outcome?.ok ? rowsOfPage(pageRoot!, outcome.root) : []), [outcome]);
+  const names = useNames(rows.some(({ css }) => css) ? siteId : undefined);
   useEffect(() => {
-    if (!proposal || !pageRoot || proposal.pageId !== pageId) return;
-    const outcome = previewOutcome(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch));
+    if (!outcome) return;
     setConflict(!outcome.ok);
     if (!outcome.ok) return;
-    host().setPreview(outcome.root, marksFor(proposal.patch));
+    const dyed = dyeTree(pageRoot!, outcome.root);
+    const edited = diffTrees(pageRoot!, outcome.root).filter(({ kind }) => kind === 'edited').map(({ after }) => after!.id);
+    host().setPreview(dyed.root, [...new Set([...dyed.marks, ...edited])]);
     // Runs when the proposal is settled, whatever order that and a page update arrive in.
     return () => host().clearPreview();
-  }, [proposal, pageRoot, pageId]);
+  }, [outcome]);
 
   const saveKey = async (e: Event) => {
     e.preventDefault();
@@ -383,6 +382,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
       host().clearPreview();
       setProposal(null);
       setConflict(false);
+      // The buttons go with it. Whoever asked goes on where they ask.
+      requestAnimationFrame(() => field.current?.focus());
       return true;
     } catch (err) {
       const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
@@ -571,6 +572,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
               })}
             </div>
           ) : conflict && <p class="ai-note" role="status">{t('panels.suggestion.stale')}</p>}
+          {rows.length > 0 && !clash && <>
+            <p class="ai-count">{t('suggest.changes', { count: new Set(rows.map(({ key }) => key)).size })}</p>
+            <Rows rows={rows} names={names} />
+          </>}
           <div class="ai-actions">
             <button type="button" disabled={busy} onClick={() => void finish('keep', clash?.revision)}>{clash ? t('panels.suggestion.useAnyway') : t('panels.suggestion.keep')}</button>
             <button type="button" disabled={busy} onClick={() => void finish('undo')}>{clash ? t('panels.suggestion.keepMine') : t('panels.suggestion.discard')}</button>

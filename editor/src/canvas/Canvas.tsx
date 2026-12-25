@@ -395,7 +395,8 @@ export function Canvas() {
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), ai: globalThis.__gesso?.ai === true, opens: opens(), plug, heard, echo, picks });
+        // A suggestion is drawn like a version in the history: its words are marked, so nobody writes in them.
+        post({ type: 'gesso:tree', ...news, selection, marks, preview: !!preview, dyed: !!preview, editable: canEdit() && !preview, design: can('design'), ai: globalThis.__gesso?.ai === true, opens: opens(), plug, heard, echo, picks });
         if (page) startWriting(page);
         if (tree) setDrawn(true);
         // Plugin output, such as a table of contents, is built from the saved page.

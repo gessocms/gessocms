@@ -3,7 +3,9 @@
 .ai-clash dt { font-weight: var(--medium); }
 .ai-clash dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .ai-clash small { display: block; color: var(--muted); }
-.ai-proposal .ai-actions { flex-wrap: wrap; }
+.ai-proposal .ai-actions { position: sticky; bottom: 0; flex-wrap: wrap; padding-block: 8px; background: var(--surface); }
+.ai-proposal .ai-count { color: var(--muted); font-size: var(--text-caption); }
+.ai-proposal .beside-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .ai-first { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-block-start: 16px; }
 .ai-wishes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .ai-wishes span { flex-basis: 100%; color: var(--muted); font-size: var(--text-caption); }

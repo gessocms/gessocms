@@ -32,7 +32,7 @@ const CHROME = [
   // Words that came and went, in the history of a page.
   'ins[data-dye]{color:#0c5c40;background:#d9f4e7;text-decoration:underline;text-decoration-thickness:1px}',
   'del[data-dye]{color:#8f2116;background:#ffe5e1;text-decoration:line-through}',
-  '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
+  '[data-proposed]{outline:2px dashed #7a5af8;outline-offset:3px}',
   '[data-draft]::before{content:attr(data-draft);position:absolute;transform:translateY(-100%);white-space:nowrap;padding:2px 8px;border-radius:4px;font:400 12px/18px system-ui,sans-serif;letter-spacing:0;text-align:left;color:#5d5b54;background:#f4f3ee}',
   // Shown only where the published page has nothing, or a box without height.
   '[data-empty]{display:grid;place-items:center;min-height:48px;background:#f4f3ee;outline:1px dashed #918f86;outline-offset:-1px}',

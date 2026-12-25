@@ -217,7 +217,7 @@ function entriesOf(root: Node, out = new Map<string, string>(), around = ''): Ma
   const first = (node: Node) => everyNode(node).find((one) => wording(one));
   for (const child of root.children) {
     if (around) out.set(child.id, around);
-    const name = repeats(root) && child !== head ? first(child) : undefined;
+    const name = (table || repeats(root)) && child !== head ? first(child) : undefined;
     if (!name) {
       entriesOf(child, out, child === head ? '' : around);
       continue;
