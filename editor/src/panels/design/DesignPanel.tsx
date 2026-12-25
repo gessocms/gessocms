@@ -164,7 +164,7 @@ export function DesignPanel() {
   const length = (label: string, prop: StyleName, units?: readonly Unit[]) =>
     cell(label, [prop], <LengthField label={label} units={units} fallback={units && ''} names={sizes[prop]} from={from[prop]} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
   const select = (label: string, prop: StyleName, options: Options) =>
-    cell(label, [prop], <SelectField label={label} options={options} empty={from[prop] ? `— (${from[prop]})` : undefined} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
+    cell(label, [prop], <SelectField label={label} options={options} empty={from[prop] ? `— (${options.find((one) => one.value === from[prop])?.label ?? from[prop]})` : undefined} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
   const color = (label: string, prop: StyleName) =>
     cell(label, [prop], <ColorField label={label} names={colors} from={from[prop]} value={readProp(p, prop)} onChange={(v) => {
       if (!v.trim() || parseColor(v)) set(prop, v);
@@ -257,7 +257,7 @@ export function DesignPanel() {
           {colorInState(t('panels.design.DesignPanel.text_color'), 'color')}
           {colorInState(t('panels.design.DesignPanel.fill'), 'background-color')}
           {colorInState(t('panels.design.DesignPanel.border_color'), 'border-color')}
-          {inState('text-decoration', (value, change) => <SelectField label={t('panels.design.DesignPanel.line')} options={LINES} empty={usual['text-decoration'] ? `— (${usual['text-decoration']})` : undefined} value={value} onChange={change} />)}
+          {inState('text-decoration', (value, change) => <SelectField label={t('panels.design.DesignPanel.line')} options={LINES} empty={usual['text-decoration'] ? `— (${LINES.find((one) => one.value === usual['text-decoration'])?.label ?? usual['text-decoration']})` : undefined} value={value} onChange={change} />)}
           {inState('opacity', (value, change) => <OpacityField value={value} from={usual.opacity} onChange={change} />)}
         </section>
       ) : <>

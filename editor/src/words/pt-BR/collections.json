@@ -1637,7 +1637,7 @@
   ],
   "Palette.search_or_type_what_you": [
     "Search, or type what you want to do",
-    "Pesquise ou digite o que você quer fazer"
+    "Pesquise ou diga o que fazer"
   ],
   "Palette.searching": [
     "Searching…",
@@ -1760,8 +1760,14 @@
     "Do que é feito cada item ({singular_name}). A tela de escrita mostra os campos nesta ordem."
   ],
   "Schema.what_hold_here_is": [
-    "What {items} hold{value} here is",
-    "O que {items} guardam{value} aqui é"
+    {
+      "one": "What {items} holds here is",
+      "other": "What {items} hold here is"
+    },
+    {
+      "one": "O que {items} guarda aqui é",
+      "other": "O que {items} guardam aqui é"
+    }
   ],
   "Schema.what_kind_of_field": [
     "What kind of field?",
@@ -2623,6 +2629,10 @@
     "Changing",
     "Alterando"
   ],
+  "table.contains": [
+    "contains",
+    "contém"
+  ],
   "table.created": [
     "Created",
     "Criação"
@@ -2654,6 +2664,14 @@
   "table.edited": [
     "Edited",
     "Edição"
+  ],
+  "table.includes": [
+    "includes",
+    "inclui"
+  ],
+  "table.is": [
+    "is",
+    "é"
   ],
   "table.is_after": [
     "is after",

@@ -160,6 +160,20 @@
     "Dates with a place, a description and a link to tickets.",
     "The people behind the site, to show in a list on any page.",
     "Questions and answers, in the order you choose.",
-    "Custom (OpenAI-compatible)"
+    "Custom (OpenAI-compatible)",
+    "the field \"{title}\" of \"{owner}\"",
+    "the shared part \"{title}\" in the trash",
+    "the shared part \"{title}\"",
+    "the template \"{title}\"",
+    "the item \"{title}\" in the trash",
+    "the page \"{title}\" in the trash",
+    "the page \"{title}\"",
+    "the site header",
+    "the site footer",
+    "the saved component \"{title}\"",
+    "the site icon",
+    "the site settings",
+    "a change that waits for review: {title}",
+    "the captions of \"{title}\""
   ]
 }

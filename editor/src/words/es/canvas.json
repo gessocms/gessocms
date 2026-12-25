@@ -301,6 +301,10 @@
     "Whole {word}",
     "Entero: {word}"
   ],
+  "kinds.page": [
+    "page",
+    "página"
+  ],
   "names.address": [
     "address",
     "dirección"

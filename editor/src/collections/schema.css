@@ -9,6 +9,7 @@
 .field-open > span { flex: 1; min-width: 0; }
 .field-open strong { display: block; font-size: var(--text-body); overflow-wrap: anywhere; }
 .field-open small { display: block; overflow: hidden; color: var(--muted); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) { .field-open small { white-space: normal; } }
 .field-open code { overflow: hidden; max-width: 30%; color: var(--muted); font: var(--text-caption) var(--mono); text-overflow: ellipsis; }
 
 .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -47,6 +48,10 @@
 .collections .template-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .sorts { display: grid; gap: var(--space-2); justify-items: start; }
 .sorts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--space-2); width: 100%; }
+@media (max-width: 480px) {
+  .sorts > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .sorts > div > :nth-child(2) { grid-area: 2 / 1; }
+}
 .collection-save { position: sticky; z-index: 3; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--line); background: var(--paper); }
 .collections .collection-save > p { flex: 1; }
 .collections .danger-zone p { margin-bottom: var(--space-3); }

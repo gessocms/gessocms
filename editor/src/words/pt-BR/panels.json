@@ -1371,6 +1371,10 @@
     "A to Z",
     "A a Z"
   ],
+  "design.lists.contains": [
+    "contains",
+    "contém"
+  ],
   "design.lists.date_published": [
     "Date published",
     "Data da publicação"
@@ -1383,9 +1387,17 @@
     "First to last",
     "Do primeiro ao último"
   ],
+  "design.lists.has": [
+    "has",
+    "tem"
+  ],
   "design.lists.highest_first": [
     "Highest first",
     "Maiores primeiro"
+  ],
+  "design.lists.is": [
+    "is",
+    "é"
   ],
   "design.lists.is_after": [
     "is after",

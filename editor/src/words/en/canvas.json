@@ -76,6 +76,7 @@
   "hands.tools_for": "Tools for: {kind}",
   "hands.which_of": "{name}. {place} of {count}",
   "hands.whole": "Whole {word}",
+  "kinds.page": "page",
   "names.address": "address",
   "names.date_changed": "date changed",
   "names.date_published": "date published",

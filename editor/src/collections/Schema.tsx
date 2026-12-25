@@ -191,7 +191,7 @@ function DeleteField({ collection, field, close, done }: { collection: Collectio
     <Dialog title={t('collections.Schema.delete', { name: field.name })} onDismiss={() => busy || close()}>
       {used === undefined && !unknown ? <p role="status">{t('collections.Schema.checking_what_it_holds')}</p>
         : used === 0 ? <p>{t('collections.Schema.no_item_has_a_value')}</p>
-        : <p>{unknown ? t('collections.Schema.all_its_values_are') : t('collections.Schema.what_hold_here_is', { items, value: used === 1 ? 's' : '' })} {t('collections.Schema.deleted_for_good_in_drafts')}</p>}
+        : <p>{unknown ? t('collections.Schema.all_its_values_are') : t('collections.Schema.what_hold_here_is', { items, count: used ?? 2 })} {t('collections.Schema.deleted_for_good_in_drafts')}</p>}
       {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.Schema.keep_it')}</Button>

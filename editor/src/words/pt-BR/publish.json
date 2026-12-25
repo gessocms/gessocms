@@ -677,7 +677,7 @@
   ],
   "when.zone": [
     "Day and time, {place}",
-    "Dia e horário, {place}"
+    "Dia e horário ({place})"
   ],
   "zones.busy": [
     "Updating your site…",
@@ -715,7 +715,7 @@
   ],
   "zones.place": [
     "{city} time",
-    "Horário de {city}"
+    "horário de {city}"
   ],
   "zones.title": [
     "Time zone",

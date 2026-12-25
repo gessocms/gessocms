@@ -11,7 +11,12 @@ const LINES = [
   { value: 'underline', label: t('look.StyleEditor.is_underline') },
   { value: 'line-through', label: t('look.StyleEditor.line_through') },
 ];
-const BORDERS = ['none', 'solid', 'dashed', 'dotted'].map((value) => ({ value, label: value }));
+const BORDERS = [
+  { value: 'none', label: t('panels.design.DesignPanel.is_none') },
+  { value: 'solid', label: t('panels.design.DesignPanel.is_solid') },
+  { value: 'dashed', label: t('panels.design.DesignPanel.is_dashed') },
+  { value: 'dotted', label: t('panels.design.DesignPanel.is_dotted') },
+];
 const WIDTHS: [At, string][] = [['', t('look.StyleEditor.every_screen')], ['tablet:', t('look.StyleEditor.tablets_and_phones')], ['mobile:', t('look.StyleEditor.phones')]];
 const STATES: [State, string][] = [['', t('look.StyleEditor.normal')], ['hover:', t('look.StyleEditor.pointed_at')], ['focus:', t('look.StyleEditor.keyboard_focus')]];
 
@@ -38,7 +43,7 @@ export function StyleEditor({ family, look, names, change }: {
     <LengthField label={label} names={group && names[group]} from={from[prop]} value={own(prop)} units={units} fallback={units && ''} onChange={set(prop)} />
   );
   const select = (label: string, prop: string, options: typeof LINES) => (
-    <SelectField label={label} options={options} empty={from[prop] ? `— (${from[prop]})` : undefined} value={own(prop)} onChange={set(prop)} />
+    <SelectField label={label} options={options} empty={from[prop] ? `— (${options.find((one) => one.value === from[prop])?.label ?? from[prop]})` : undefined} value={own(prop)} onChange={set(prop)} />
   );
   const button = family === 'buttons';
   return (

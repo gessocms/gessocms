@@ -40,7 +40,7 @@ function reads(text) {
   if (/^[\d.]+(px|fr|em|rem|%)(\s|$)|^(Mod|Ctrl|Shift|Alt)-|\b\d*fr\b|, (serif|sans-serif|monospace)$/.test(bare)) return false; // Measures, fonts and keys.
   if (/^(https?:|\/|\.\/|#|data:|\.[a-z]|--|@|\[|<)/.test(bare) || /[{};=]|=>|::|^var\(|^calc\(|px\b.*[;)]|\b(rgba?|minmax|repeat|translate)\(/.test(bare)) return false;
   if (/^[A-Z][a-z]+(?:[A-Z][a-z]*)+$/.test(bare)) return false; // ArrowDown
-  if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare)) return true;
+  if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare) || /^\([\p{Ll} ]+\)$/u.test(bare)) return true; // “(draft)” after a title
   return /\p{L}[\p{L}’']*[,.:;!?]?\s+([·&–—]\s+)?[\p{L}\d“"(‘’{]/u.test(bare);
 }
 

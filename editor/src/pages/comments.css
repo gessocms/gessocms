@@ -144,7 +144,7 @@
   font: inherit;
 }
 .comments-status button[aria-pressed=true] { background: var(--surface); border-color: var(--line); }
-.comments-filters select { border-color: var(--line); max-width: 145px; }
+.comments-filters select { border-color: var(--line); max-width: 190px; min-width: 0; text-overflow: ellipsis; }
 .comments-scroll { overflow: auto; overscroll-behavior: contain; }
 .comments-empty,
 .comments-error { margin: 0; padding: 20px 16px; color: var(--muted); }

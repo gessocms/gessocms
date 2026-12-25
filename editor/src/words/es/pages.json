@@ -3281,13 +3281,17 @@
     "New comment",
     "Comentario nuevo"
   ],
-  "Threads.no_comments_on_this": [
-    "No {status} comments on this {value}.",
-    "Ningún comentario ({status}) aquí: {value}."
-  ],
   "Threads.no_longer_on_this": [
     "{part} no longer on this {noun}",
     "{part} que ya no existe ({noun})"
+  ],
+  "Threads.no_open_comments_on_this": [
+    "No open comments on this {value}.",
+    "Ningún comentario abierto aquí: {value}."
+  ],
+  "Threads.no_resolved_comments_on_this": [
+    "No resolved comments on this {value}.",
+    "Ningún comentario resuelto aquí: {value}."
   ],
   "Threads.open": [
     "Open",
@@ -4465,7 +4469,7 @@
   ],
   "calendar.hint": [
     "What goes online by itself, and what waits for a review. Days and times are in {place}.",
-    "Lo que se publica por sí solo y lo que espera una revisión. Los días y las horas son de {place}."
+    "Lo que se publica por sí solo y lo que espera una revisión. Días y horas: {place}."
   ],
   "calendar.loading": [
     "Loading…",
@@ -5965,6 +5969,10 @@
     "{value} from a group. Without groups they can’t sign in with the provider until you give them a role under Members.",
     "{value} que viene de un grupo. Sin grupos, no se podrá iniciar sesión con el proveedor hasta que asignes un rol en Miembros."
   ],
+  "signInRulesWords.group": [
+    "Group",
+    "Grupo"
+  ],
   "signInRulesWords.has_no_password_or_passkey": [
     "has no password or passkey",
     "no tiene contraseña ni clave de acceso"
@@ -6116,6 +6124,10 @@
   "signInRulesWords.required_from_now_on": [
     "Required from now on.",
     "Exigido de ahora en adelante."
+  ],
+  "signInRulesWords.role": [
+    "Role",
+    "Rol"
   ],
   "signInRulesWords.role_of_new_people": [
     "Role of new people",

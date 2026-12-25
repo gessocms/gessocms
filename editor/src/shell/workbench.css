@@ -104,7 +104,7 @@ div.shell {
   .shell .editor-switch { height: 60px; padding: 8px 12px 8px 116px; justify-content: end; gap: 8px; }
   .shell .topbar > .history { position: fixed; z-index: 6; left: 12px; bottom: 8px; gap: 8px; }
   .shell .history .icon-btn { width: 44px; height: 44px; }
-  .shell .editor-switch > button { min-width: 0; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell .editor-switch > button { min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shell .save-panel { top: 76px; }
 }
 @media (min-width: 761px) { .shell .editor-switch > :is(.switch-more, .switch-done) { display: none; } }

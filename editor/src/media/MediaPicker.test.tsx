@@ -43,3 +43,18 @@ it('says when that file is gone', async () => {
   await settle();
   expect(box.querySelector('[role=alert]')?.textContent).toBe('This file is not in the library any more.');
 });
+
+it('stays open when only the file chooser of the device is closed', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(answer({ items: [], next: null, limits }))));
+  const onClose = vi.fn();
+  vi.stubGlobal('__gesso', { permissions: ['edit'] });
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); };
+  await act(() => render(<MediaPicker onClose={onClose} />, box));
+  await settle();
+  const cancel = (from: Element) => act(() => { from.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })); });
+  await cancel(box.querySelector('input[type=file]')!);
+  expect(onClose).not.toHaveBeenCalled();
+  await cancel(box.querySelector('dialog')!);
+  expect(onClose).toHaveBeenCalled();
+});

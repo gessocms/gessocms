@@ -439,7 +439,10 @@
   "Schema.was_deleted": "{name} was deleted.",
   "Schema.was_saved": "{name} was saved.",
   "Schema.what_every_is_made_of": "What every {singular_name} is made of. The writing screen shows the fields in this order.",
-  "Schema.what_hold_here_is": "What {items} hold{value} here is",
+  "Schema.what_hold_here_is": {
+    "one": "What {items} holds here is",
+    "other": "What {items} hold here is"
+  },
   "Schema.what_kind_of_field": "What kind of field?",
   "SearchPanel.empty_is_used": "Empty: {name} is used.",
   "SearchPanel.empty_is_used_or_the": "Empty: {name} is used. Or the full address of another picture.",
@@ -655,6 +658,7 @@
   "table.change_a_field": "Change a field",
   "table.changed": "changed",
   "table.changing": "Changing",
+  "table.contains": "contains",
   "table.created": "Created",
   "table.created_by": "Created by",
   "table.delete_forever": "Delete forever",
@@ -663,6 +667,8 @@
   "table.deleting": "Deleting",
   "table.does_not_include": "does not include",
   "table.edited": "Edited",
+  "table.includes": "includes",
+  "table.is": "is",
   "table.is_after": "is after",
   "table.is_at_least": "is at least",
   "table.is_at_most": "is at most",

@@ -162,9 +162,9 @@ export function filterFields(collection: Collection): FilterField[] {
 export function opName(op: Op, kind: FilterKind): string {
   const time = kind === 'date' || kind === 'datetime' || kind === 'moment';
   switch (op) {
-    case 'eq': return kind === 'multiref' ? 'includes' : 'is';
+    case 'eq': return kind === 'multiref' ? t('collections.table.includes') : t('collections.table.is');
     case 'ne': return kind === 'multiref' ? t('collections.table.does_not_include') : t('collections.table.is_not');
-    case 'contains': return 'contains';
+    case 'contains': return t('collections.table.contains');
     case 'gt': return time ? t('collections.table.is_after') : t('collections.table.is_more_than');
     case 'gte': return time ? t('collections.table.is_on_or_after') : t('collections.table.is_at_least');
     case 'lt': return time ? t('collections.table.is_before') : t('collections.table.is_less_than');

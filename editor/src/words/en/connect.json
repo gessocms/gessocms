@@ -78,6 +78,7 @@
   "words.it_never_sees_messages_from": "It never sees messages from visitors, passwords or the people in your team.",
   "words.it_works_with_your_account": "It works with your account, {person}, and never gets more rights than you have.",
   "words.ive_saved_it": "I’ve saved it",
+  "words.key": "Key",
   "words.key_ended": "Key, ended {day}",
   "words.key_ends": "Key, ends {day}",
   "words.largest_request_in_kb": "Largest request, in KB",

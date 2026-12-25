@@ -589,7 +589,7 @@ async fn remove(
         if !used.is_empty() && !force {
             let mut message = format!("This file is still used in {}.", used.summary());
             if !used.live_sites().is_empty() {
-                message.push_str(" Visitors will no longer see it there.");
+                message = format!("{message} Visitors will no longer see it there.");
             }
             return Ok(Fail::in_use(message, &used).into_response());
         }

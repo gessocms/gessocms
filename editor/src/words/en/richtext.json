@@ -199,6 +199,7 @@
   "languages.ruby": "Ruby",
   "languages.rust": "Rust",
   "languages.swift": "Swift",
+  "links.a_draft": "{title} (draft)",
   "links.untitled": "Untitled",
   "paste.figure_a": "figure a",
   "schema.file": "File",

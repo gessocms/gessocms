@@ -3281,13 +3281,17 @@
     "New comment",
     "Novo comentário"
   ],
-  "Threads.no_comments_on_this": [
-    "No {status} comments on this {value}.",
-    "Nenhum comentário ({status}) aqui: {value}."
-  ],
   "Threads.no_longer_on_this": [
     "{part} no longer on this {noun}",
     "{part} que não existe mais ({noun})"
+  ],
+  "Threads.no_open_comments_on_this": [
+    "No open comments on this {value}.",
+    "Nenhum comentário aberto aqui: {value}."
+  ],
+  "Threads.no_resolved_comments_on_this": [
+    "No resolved comments on this {value}.",
+    "Nenhum comentário resolvido aqui: {value}."
   ],
   "Threads.open": [
     "Open",
@@ -4465,7 +4469,7 @@
   ],
   "calendar.hint": [
     "What goes online by itself, and what waits for a review. Days and times are in {place}.",
-    "O que entra no ar por conta própria e o que espera uma revisão. Dias e horários em {place}."
+    "O que entra no ar por conta própria e o que espera uma revisão. Dias e horários: {place}."
   ],
   "calendar.loading": [
     "Loading…",
@@ -5125,7 +5129,7 @@
   ],
   "look.familyLater": [
     "Filled in when you publish",
-    "Preenchido quando você publicar"
+    "Preenchido ao publicar"
   ],
   "look.fields": [
     "Check the names, colors and links. A link starts with / or https://.",
@@ -5965,6 +5969,10 @@
     "{value} from a group. Without groups they can’t sign in with the provider until you give them a role under Members.",
     "{value} vinda de um grupo. Sem grupos, não será possível entrar com o provedor até você dar uma função em Membros."
   ],
+  "signInRulesWords.group": [
+    "Group",
+    "Grupo"
+  ],
   "signInRulesWords.has_no_password_or_passkey": [
     "has no password or passkey",
     "não tem senha nem chave de acesso"
@@ -6116,6 +6124,10 @@
   "signInRulesWords.required_from_now_on": [
     "Required from now on.",
     "Exigido a partir de agora."
+  ],
+  "signInRulesWords.role": [
+    "Role",
+    "Função"
   ],
   "signInRulesWords.role_of_new_people": [
     "Role of new people",

@@ -331,7 +331,12 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         dismiss();
       }}
       onKeyDown={(event) => inline || event.stopPropagation()}
-      onCancel={(e) => { e.preventDefault(); dismiss(); }}
+      onCancel={(e) => {
+        // A file chooser that is closed without a file says so too.
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        dismiss();
+      }}
       onDragOver={(event) => {
         if (!canUpload || source || !event.dataTransfer?.types.includes('Files')) return;
         event.preventDefault();

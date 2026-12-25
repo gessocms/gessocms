@@ -63,6 +63,10 @@
     "Undo",
     "Deshacer"
   ],
+  "tabDefinitions.ai": [
+    "AI",
+    "IA"
+  ],
   "tabDefinitions.design": [
     "Design",
     "Diseño"

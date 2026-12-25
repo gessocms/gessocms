@@ -337,7 +337,7 @@
   ],
   "Panels.type_an_address_or_search": [
     "Type an address, or search this site",
-    "Escribe una dirección o busca en este sitio"
+    "Dirección o búsqueda en este sitio"
   ],
   "Panels.use_a_web_address_an": [
     "Use a web address, an email address, or a path such as /about.",
@@ -798,6 +798,10 @@
   "languages.swift": [
     "Swift",
     "Swift"
+  ],
+  "links.a_draft": [
+    "{title} (draft)",
+    "{title} (borrador)"
   ],
   "links.untitled": [
     "Untitled",

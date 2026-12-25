@@ -315,6 +315,10 @@
     "I’ve saved it",
     "Já guardei"
   ],
+  "words.key": [
+    "Key",
+    "Chave"
+  ],
   "words.key_ended": [
     "Key, ended {day}",
     "Chave, terminou em {day}"

@@ -41,6 +41,12 @@ describe('the texts of the editor', () => {
     expect(found, FIX).toEqual([]);
   });
 
+  it('are in the catalogue also where the name beside them does not say that it is a text', () => {
+    // connect/words.ts, pages/signInRulesWords.ts …: a word such as `key: 'Key'`.
+    const found = files.filter(({ file }) => /ords\.ts$/.test(file)).flatMap(({ file, code }) => [...code.matchAll(/^\s+\w+: '[A-Z]\p{Ll}+',?$/gmu)].map(([line]) => `${file}: ${line.trim()}`));
+    expect(found, "Write t('…') there, and put the text into src/words/en.").toEqual([]);
+  });
+
   it('are used, and have a place for what is filled in', () => {
     const used = new Set();
     const wrong = [];

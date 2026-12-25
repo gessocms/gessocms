@@ -45,7 +45,12 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
     };
   }, []);
   return <dialog ref={dialogRef} class={`g-dialog ${className}`} aria-label={title}
-    onCancel={event => { event.preventDefault(); onDismiss(); }}
+    onCancel={event => {
+      // A file chooser inside that is closed without a file says so too.
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      onDismiss();
+    }}
     onClose={() => {
       // Pressed twice, Escape closes the dialog without asking. Only the caller may close it.
       if (!dialogRef.current?.isConnected) return;
