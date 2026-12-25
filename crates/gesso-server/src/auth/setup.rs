@@ -16,6 +16,8 @@ use std::net::SocketAddr;
 
 pub(crate) struct SetupGate {
     token_hash: [u8; 32],
+    /// The one somebody got who deleted everything.
+    handed: Option<[u8; 32]>,
     /// The token of this run, for the terminal. `None` when the operator
     /// chose it with `GESSO_SETUP_TOKEN`.
     generated: Option<Secret>,
@@ -25,9 +27,12 @@ pub(crate) struct SetupGate {
 
 impl SetupGate {
     pub(super) fn new(config: &Config) -> Self {
+        let handed = config.handed.setup_token.as_ref();
+        let handed = handed.and_then(Secret::expose).map(session::hash_token);
         if let Some(raw) = config.setup_token.as_ref().and_then(Secret::expose) {
             return Self {
                 token_hash: session::hash_token(raw),
+                handed,
                 generated: None,
                 open_locally: false,
             };
@@ -35,6 +40,7 @@ impl SetupGate {
         let token = session::new_token().expect("setup token");
         Self {
             token_hash: session::hash_token(&token),
+            handed,
             generated: Some(Secret::new(&token)),
             open_locally: config.addr.ip().is_loopback() && origin_is_localhost(&config.origin),
         }
@@ -45,7 +51,9 @@ impl SetupGate {
     }
 
     pub(super) fn accepts(&self, raw: &str) -> bool {
-        super::ct_eq(&session::hash_token(raw), &self.token_hash)
+        let given = session::hash_token(raw);
+        let handed = self.handed.is_some_and(|h| super::ct_eq(&given, &h));
+        super::ct_eq(&given, &self.token_hash) | handed
     }
 
     /// The generated token, and whether a browser on this computer needs it.

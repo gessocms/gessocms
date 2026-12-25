@@ -4,7 +4,7 @@ mod fields;
 pub(crate) mod mail;
 pub(crate) mod messages;
 pub(crate) mod page;
-mod protect;
+pub(crate) mod protect;
 pub(crate) mod settings;
 pub(crate) mod turnstile;
 
@@ -640,6 +640,7 @@ pub(crate) async fn run_retention(state: AppState) {
 
 async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
     loop {
+        state.switch.writable().await;
         let answers = sweep(state, gesso_db::now_ms()).await;
         let answers = answers.unwrap_or_else(|error| {
             tracing::error!(%error, "deleting expired form responses failed");
@@ -671,6 +672,7 @@ async fn sweep(state: &AppState, now: i64) -> Result<bool, DbError> {
     for (form, days) in forms {
         let cutoff = now - days.saturating_mul(DAY_MS);
         loop {
+            state.switch.writable().await;
             let mut tx = begin_erase(state, Asked::Here).await?;
             let gone = sqlx::query(
                 "DELETE FROM form_submissions WHERE id IN (

@@ -316,6 +316,7 @@ async fn cancel(
 pub(crate) async fn run(state: AppState) {
     let alarm = Alarm::new(&state.pool, &["schedules"]);
     loop {
+        state.switch.writable().await;
         let fired = fire_due(&state, gesso_db::now_ms()).await;
         match fired.and(schedules::next_due(&state.pool).await) {
             Ok(due) => alarm.wait(due).await,

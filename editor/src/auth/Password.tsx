@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { disablePassword, endSession, Explained, passwordStatus, recoverAccount, setPassword } from './api';
+import { askForReset, disablePassword, endSession, Explained, passwordStatus, recoverAccount, setPassword } from './api';
 import { EndConnections } from '../connect/EndConnections';
 import { ending, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -10,8 +10,42 @@ import { PasswordField } from './PasswordField';
 import { passwordProblem } from './passwordRule';
 import { t } from '../words';
 
-/** Password settings, or a new password for someone who cannot sign in. */
+type Recover = Extract<AccessProps, { mode: 'recover' }>;
+
+/** A link by mail first, where the server can send one. A recovery key is the other way. */
 export function Password(props: AccessProps) {
+  const [byKey, useKey] = useState(false);
+  if (props.mode === 'recover' && !props.resetKey && props.byMail !== undefined && !byKey) return <ByMail {...props} other={() => useKey(true)} />;
+  return <NewPassword {...props} />;
+}
+
+function ByMail({ byMail, instead, back, other }: Recover & { other: () => void }) {
+  const [email, setEmail] = useState(byMail ?? '');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <form class="credentials" onSubmit={(e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    askForReset(email.trim()).then(() => setSent(true), (cause) => setError(cause instanceof Explained ? cause.message : t('auth.Password.the_mail_could_not_be')))
+      .finally(() => setBusy(false));
+  }}>
+    <h1>{sent ? t('auth.Password.look_into_your_mail') : t('auth.Password.reset_your_password')}</h1>
+    {sent ? <p role="status">{t('auth.Password.if_has_an_account_here', { email: email.trim() })}</p> : <>
+      <p>{t('auth.Password.we_send_you_a_link')}</p>
+      {instead}
+      <label>{t('auth.Password.email')}<input type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onInput={(e) => setEmail(e.currentTarget.value)} /></label>
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" disabled={busy || !email.trim()}>{busy ? t('auth.Password.please_wait') : t('auth.Password.send_me_a_link')}</button>
+      <button type="button" class="secondary" disabled={busy} onClick={other}>{t('auth.Password.use_a_recovery_key')}</button>
+    </>}
+    <button type="button" class="secondary" disabled={busy} onClick={() => back()}>{t('auth.Password.back_to_sign_in')}</button>
+  </form>;
+}
+
+/** Password settings, or a new password for someone who cannot sign in. */
+function NewPassword(props: AccessProps) {
   const settings = props.mode === 'settings';
   const resetKey = props.mode === 'recover' ? props.resetKey : '';
   const [enabled, setEnabled] = useState<boolean>();

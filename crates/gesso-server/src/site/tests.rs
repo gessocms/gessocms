@@ -371,7 +371,7 @@ async fn one_switch_measures_the_served_site() {
     assert_eq!(env.send(view).await.status, StatusCode::NO_CONTENT);
 
     // A static host has nothing that could count, so its copy has no script.
-    let copy = archive::snapshot(&env.state.public_dir, "https://cms.example")
+    let copy = archive::snapshot(&env.state.public_dir, "https://cms.example", false)
         .await
         .unwrap();
     let names: Vec<&str> = copy.files.iter().map(|f| f.rel.as_str()).collect();
@@ -393,6 +393,30 @@ async fn one_switch_measures_the_served_site() {
             assert!(text.contains("script-src 'none'"));
         }
     }
+    drop(copy);
+
+    // Another host can send the views here, when it is asked to.
+    let copy = archive::snapshot(&env.state.public_dir, "https://cms.example", true)
+        .await
+        .unwrap();
+    let text = |rel: &str| {
+        let file = copy.files.iter().find(|f| f.rel == rel).unwrap();
+        fs::read_to_string(&file.path).unwrap()
+    };
+    let to = format!("https://cms.example/metrics/{}", env.site);
+    let headers = text("_headers");
+    assert!(
+        headers.contains(&format!("connect-src 'self' {to};")),
+        "{headers}"
+    );
+    assert!(headers.contains("script-src 'self'"));
+    let home = text("index.html");
+    let (path, _) = home.split_once("data-site").unwrap();
+    let (_, path) = path.rsplit_once("src=\"/").unwrap();
+    let (path, version) = path.split_once('?').unwrap();
+    assert_eq!(version.trim_end_matches("\" ").len(), 8);
+    assert!(text(path).contains("`https://cms.example/metrics/"));
+
     // The copy is linked to the live files, which must stay as they were.
     assert!(env.get("/").await.text().contains("<script"));
 

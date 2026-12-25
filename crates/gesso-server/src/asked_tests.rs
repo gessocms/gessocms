@@ -655,8 +655,17 @@ fn no_request_writes_on_the_word_of_the_server() {
     found.retain(|(_, code)| code.contains("Asked::Here"));
     let found: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
     // The demo lets its visitors in before anybody has a session. Responses to
-    // a form expire on their own.
-    assert_eq!(found, ["auth/guest.rs", "auth/reset.rs", "forms/mod.rs"]);
+    // a form expire on their own. A site that moves here is not in place yet,
+    // and nobody owns this server.
+    assert_eq!(
+        found,
+        [
+            "auth/guest.rs",
+            "auth/reset.rs",
+            "forms/mod.rs",
+            "host/moving.rs"
+        ]
+    );
 }
 
 /// Functions with their names, cut where the next one begins.
@@ -705,10 +714,16 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "tells the one it is about, after a sign-in",
     ),
     (
+        "auth/handlers/forgot.rs",
+        "tell",
+        "tells the one it is about, after a new password",
+    ),
+    (
         "auth/handlers/password.rs",
         "issue_reset",
         "notes what was asked about already",
     ),
+    ("auth/handlers/support.rs", "tell", "the server's own work"),
     (
         "collaboration.rs",
         "read_one",
@@ -741,8 +756,6 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes a download that begins right away",
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
-    ("import/jobs/mod.rs", "read", "the server's own work"),
-    ("import/jobs/mod.rs", "tidy", "the server's own work"),
     (
         "import/jobs/mod.rs",
         "wait_for_turn",
@@ -754,6 +767,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "which mail they get themselves",
     ),
     ("mail.rs", "still", "the server's own work"),
+    ("mail.rs", "with_reset_link", "the server's own work"),
     ("mail.rs", "write", "the server's own work"),
     (
         "publish/archive.rs",
@@ -766,6 +780,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "waits for its turn and writes nothing",
     ),
     ("publish/schedule.rs", "report", "the server's own work"),
+    ("secretbox.rs", "count", "takes back what it wrote"),
     (
         "secretbox.rs",
         "migrate",
@@ -820,10 +835,12 @@ fn a_write_in_somebodys_name_asks_for_them() {
 const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("appearance.rs", "save_analytics", "`commit` asks"),
     ("audit.rs", "export", READS),
+    ("audit.rs", "kept", READS),
     ("audit.rs", "list", READS),
-    ("backup/routes.rs", "create", "`record` asks"),
+    ("backup/routes.rs", "create_with_key", "`record` asks"),
     ("backup/routes.rs", "download", "`record` asks"),
     ("backup/routes.rs", "list", READS),
+    ("backup/routes.rs", "make", "`record` asks"),
     ("backup/routes.rs", "require_owner", "the question itself"),
     (
         "backup/routes.rs",
@@ -839,6 +856,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("forms/mod.rs", "remove_submission", "`erase` asks"),
     ("forms/mod.rs", "remove_submissions", "`erase` asks"),
     ("forms/mod.rs", "submissions", READS),
+    ("host/switch.rs", "show", READS),
     ("mail.rs", "read", READS),
     ("mail.rs", "test", "writes to the address of whoever asks"),
     ("webhooks/routes.rs", "deliveries", READS),

@@ -78,6 +78,7 @@ async fn convert(state: &AppState, id: &str) -> Result<bool, Error> {
             ..file.clone()
         };
         store::write_atomic(&media.dir, &name, bytes).await?;
+        media.space.add(bytes.len() as u64).await;
     }
     Ok(!files.is_empty())
 }

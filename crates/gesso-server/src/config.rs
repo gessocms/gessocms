@@ -13,6 +13,10 @@ use std::str::FromStr;
 pub struct Secret(Option<String>);
 
 impl Secret {
+    pub const fn none() -> Self {
+        Self(None)
+    }
+
     pub fn new(value: impl Into<String>) -> Self {
         let value = value.into();
         Self((!value.is_empty()).then_some(value))
@@ -210,6 +214,9 @@ pub struct Config {
     #[command(flatten)]
     pub site_limits: crate::http::SiteLimits,
 
+    #[command(flatten)]
+    pub host: crate::host::HostConfig,
+
     /// Test-only stand-in for the font services. Loopback `http://host:port`;
     /// `https://fonts.example/x` is then fetched from `<this>/fonts.example/x`.
     #[arg(long, env = "GESSO_WEBFONT_TEST_BASE_URL", hide = true)]
@@ -227,6 +234,10 @@ pub struct Config {
     /// Allow AI apps to describe themselves on loopback. Test-only.
     #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
     pub connect_test_allow_loopback: bool,
+
+    /// From the start before this one, in this process.
+    #[arg(skip)]
+    pub handed: crate::host::leave::Handed,
 
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -253,6 +264,12 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Delete everything: the site, its files, accounts, key and backups. The
+    /// next start is like the first one. Gesso must not be running.
+    Erase(crate::backup::EraseArgs),
+    /// Close the site to changes or to visitors, or open it again. Works while
+    /// Gesso is running, and no owner can turn it back in the editor.
+    Switch(crate::host::switch::SwitchArgs),
     /// Connect a desktop AI app on this computer to the running Gesso, over
     /// standard input and output.
     Mcp(crate::connect::McpArgs),
@@ -437,7 +454,7 @@ impl Config {
                 );
             }
         }
-        None
+        self.host.problem()
     }
 
     /// Create the data directory (private to this user) and its folders if
@@ -489,6 +506,7 @@ pub(crate) fn test_config() -> Config {
         .join("../../target/test-public")
         .join(gesso_core::content::new_id());
     Config {
+        handed: Default::default(),
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
         public_dir: Some(public),
@@ -510,6 +528,10 @@ pub(crate) fn test_config() -> Config {
         media_memory_mib: Some(512),
         public_api: Default::default(),
         site_limits: Default::default(),
+        host: crate::host::HostConfig {
+            backups_keep: crate::host::BACKUPS_KEPT,
+            ..Default::default()
+        },
         webfont_test_base_url: None,
         command: None,
         healthcheck: false,

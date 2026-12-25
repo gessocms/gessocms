@@ -256,7 +256,7 @@ async fn interrupted(
     let dest = cfg.data_dir.canonicalize().unwrap();
     let incoming = crate::backup::child_temp(&dest, INCOMING).unwrap();
     fs::create_dir(&incoming).unwrap();
-    crate::backup::unpack(archive, &incoming).unwrap();
+    crate::backup::unpack(archive, &incoming, Room::on(&incoming, None)).unwrap();
     fs::remove_file(incoming.join(MANIFEST_NAME)).unwrap();
     let mut cleanup = Cleanup(Vec::new());
     let journal = plan(
@@ -524,7 +524,10 @@ async fn the_encryption_key_travels_only_when_it_was_asked_for() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
     seed(&data).await;
-    let cfg = cfg_for(&data);
+    let mut cfg = cfg_for(&data);
+    // Without GESSO_SECRET. With it a key is made for the copy, see
+    // `auth::tests::moving`.
+    cfg.secret = None;
     let key = "k".repeat(64);
     let (plain, full) = (tmp.path().join("a.tar.gz"), tmp.path().join("b.tar.gz"));
     assert!(write_backup(&cfg, &full, true).await.is_err());
@@ -560,4 +563,44 @@ async fn the_encryption_key_travels_only_when_it_was_asked_for() {
         fs::read_to_string(done.previous[0].join(KEY_FILE)).unwrap(),
         "x".repeat(64)
     );
+}
+
+#[tokio::test]
+async fn a_way_back_that_is_cut_short_is_finished_at_the_next_start() {
+    for steps in 0.. {
+        let tmp = tempfile::tempdir().unwrap();
+        let (cfg, archive) = edited_site(tmp.path()).await;
+        let live = cfg.data_dir.join(DB_NAME);
+        let [wal, shm, _] = datadir::database_files(&live);
+        let staged = arrive(&cfg, &archive).await.unwrap();
+        fs::write(staged.key(), "k".repeat(64)).unwrap();
+        let installed = install(&cfg, staged).await.unwrap();
+        assert_eq!(marker(&cfg.data_dir).await.as_deref(), Some("keep-me"));
+        // A log that was moved aside with its database comes back with it.
+        for (_, log) in &installed.journal.items[0].along {
+            fs::write(installed.dest.join(log), b"").unwrap();
+        }
+
+        let mut cleanup = Cleanup(Vec::new());
+        let back = installed.way_back(&mut cleanup).unwrap();
+        std::mem::forget(cleanup);
+        let dest = installed.dest;
+        write_journal(&dest, &back).unwrap();
+        let mut left = steps;
+        let result = carry_out(&dest, &back, &mut Vec::new(), &mut || {
+            if left == 0 {
+                return Err(io::Error::other("power cut"));
+            }
+            left -= 1;
+            Ok(())
+        });
+        finish_interrupted(&dest).unwrap();
+        assert!(wal.exists() && shm.exists(), "step {steps}");
+        assert!(!dest.join(KEY_FILE).exists(), "step {steps}");
+        assert_unchanged(&dest).await;
+        if result.is_ok() {
+            assert!(steps > 6, "{steps}");
+            break;
+        }
+    }
 }

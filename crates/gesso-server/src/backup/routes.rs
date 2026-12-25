@@ -4,16 +4,17 @@
 
 use super::{
     archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, RemoveOnDrop, MAX_STORED_BACKUPS,
+    BackupError, RemoveOnDrop,
 };
 use crate::auth::AuthUser;
+use crate::auth::Proof;
 use crate::config::Config;
-use crate::http::wire::Res;
-use crate::http::{ApiError, AppState};
+use crate::http::wire::{Res, Wire};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::header::{self, HeaderValue};
+use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -34,6 +35,7 @@ pub fn router() -> Router<AppState> {
     let cap = MAX_VERIFY_BYTES.saturating_add(VERIFY_OVERHEAD);
     Router::new()
         .route("/backups", get(list).post(create))
+        .route("/backups/with-key", post(create_with_key))
         .route("/backups/{id}", get(download))
         .route(
             "/backups/verify",
@@ -67,6 +69,8 @@ struct BackupOut {
     filename: String,
     created_at: i64,
     bytes: u64,
+    /// Whoever has it can read the saved passwords.
+    with_key: bool,
 }
 
 #[derive(Serialize)]
@@ -79,6 +83,8 @@ struct RestoreOut {
 
 #[derive(Serialize)]
 struct ListBody {
+    /// How many stay here.
+    keep: u32,
     backups: Vec<BackupOut>,
     restore: RestoreOut,
 }
@@ -144,6 +150,7 @@ fn to_out(row: super::StoredBackup) -> BackupOut {
         filename: row.filename,
         created_at: row.created_at,
         bytes: row.bytes,
+        with_key: row.with_key,
     }
 }
 
@@ -203,6 +210,7 @@ async fn list(
     let backups = join(tokio::task::spawn_blocking(move || list_stored(&stored)).await)?;
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
     Ok(Json(ListBody {
+        keep: state.config.host.backups_keep,
         backups: backups.into_iter().map(to_out).collect(),
         restore: restore_help(&state.config, newest.as_deref()),
     }))
@@ -212,7 +220,31 @@ async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Res<(StatusCode, Json<BackupOut>)> {
-    require_owner(&user)?;
+    make(&state, &user, false).await
+}
+
+/// A backup that opens the saved passwords wherever it goes, for moving to
+/// another server. So whoever asks proves again that it is them.
+async fn create_with_key(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(proof): Wire<Proof>,
+) -> Result<(StatusCode, Json<BackupOut>), Response> {
+    require_owner(&user).map_err(IntoResponse::into_response)?;
+    crate::auth::prove(&state, &user.0.user_id, ip, &headers, proof).await?;
+    make(&state, &user, true)
+        .await
+        .map_err(IntoResponse::into_response)
+}
+
+async fn make(
+    state: &AppState,
+    user: &AuthUser,
+    with_key: bool,
+) -> Res<(StatusCode, Json<BackupOut>)> {
+    require_owner(user)?;
     let slot = state
         .backup_slots
         .clone()
@@ -225,37 +257,44 @@ async fn create(
     let produced = join(
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            snapshot(&handle, &config)
+            snapshot(&handle, &config, with_key)
         })
         .await,
     )?;
-    record(&state, "backup.create", &user, &produced.id).await?;
+    record(state, "backup.create", user, &produced.id).await?;
     Ok((StatusCode::CREATED, Json(produced)))
 }
 
-fn snapshot(handle: &tokio::runtime::Handle, config: &Config) -> Result<BackupOut, BackupError> {
+fn snapshot(
+    handle: &tokio::runtime::Handle,
+    config: &Config,
+    with_key: bool,
+) -> Result<BackupOut, BackupError> {
     let dir = backups_dir(config);
     std::fs::create_dir_all(&dir)?;
     super::restrict_dir(&dir)?;
-    let id = unique_id(&dir);
+    let id = unique_id(&dir, with_key);
     let path = dir.join(format!("{id}.tar.gz"));
-    handle.block_on(super::backup(config, &path))?;
-    prune_stored(&dir, MAX_STORED_BACKUPS)?;
+    handle.block_on(super::write_backup(config, &path, with_key))?;
+    prune_stored(&dir, config.host.backups_keep as usize)?;
     let meta = std::fs::metadata(&path)?;
-    let created_at = id
-        .strip_prefix("gesso-")
-        .and_then(|s| s.parse().ok())
-        .unwrap_or_else(gesso_db::now_ms);
+    let name = format!("{id}{}", super::ARCHIVE_SUFFIX);
+    let created_at = super::parse_archive_name(&name).map_or_else(gesso_db::now_ms, |(_, at)| at);
     Ok(BackupOut {
         filename: format!("{id}.tar.gz"),
         id,
         created_at,
         bytes: meta.len(),
+        with_key,
     })
 }
 
-fn unique_id(dir: &FsPath) -> String {
+fn unique_id(dir: &FsPath, with_key: bool) -> String {
     let mut now = gesso_db::now_ms();
+    let new_archive_id = |now| {
+        let end = if with_key { super::WITH_KEY } else { "" };
+        format!("{}{end}", new_archive_id(now))
+    };
     for _ in 0..8 {
         let id = new_archive_id(now);
         if !dir.join(format!("{id}.tar.gz")).exists() {

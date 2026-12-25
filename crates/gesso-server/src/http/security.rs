@@ -172,16 +172,18 @@ pub async fn csrf(req: Request, next: Next) -> Response {
                 .is_some_and(|id| !id.is_empty() && !id.contains('/'));
         // Hosted forms validate Origin/Referer against configured site origins
         // in the handler, including published domains that are not this Host.
-        if !hosted_form && !origin_allowed(req.headers()) {
+        // So do page views, see `metrics::is_own_page`.
+        let view = req.method() == Method::POST
+            && path
+                .strip_prefix("/metrics/")
+                .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        if !hosted_form && !view && !origin_allowed(req.headers()) {
             return ApiError::forbidden("cross-site request blocked").into_response();
         }
         // Hosted forms and metrics accept anonymous submissions without any session authority.
         // Keep the origin check above and require tokens on all editor endpoints.
         let public_submission = hosted_form
-            || (req.method() == Method::POST
-                && path
-                    .strip_prefix("/metrics/")
-                    .is_some_and(|id| !id.is_empty() && !id.contains('/')))
+            || view
             // The address itself is the secret, and no session is read.
             || (req.method() == Method::POST && crate::share::is_path(&path));
         if !public_submission && !csrf_ok(req.headers()) {

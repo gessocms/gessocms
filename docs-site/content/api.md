@@ -680,6 +680,7 @@ Owner-only.
 | --- | --- | --- |
 | `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`, `steps` (`false` leaves out `change_record` and `change_undo`, the suggested changes and undone edits of page drafts). `{ "entries": [{ "id", "at", "since", "edits", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
 | `GET` | `/audit.csv` | Same filters. CSV of up to 50,000 rows. |
+| `GET`/`PUT` | `/audit/keep` | `{ "days" }`, 30 to 3650, or `null` for forever. |
 
 A `change_keep` entry without `detail` stands for all draft saves of one sitting: `edits` counts them, `at` is the last one and `since` the first (`null` for a single save). It gets a new `id` when it grows. For every other event `edits` is 1.
 
@@ -745,11 +746,21 @@ Owner-only. Credentials are [encrypted](@/security.md#secrets-at-rest). Remote U
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }`. A running target has `progress: { "done", "total" }`. `outdated` is true when the live site changed since the last deploy. |
+| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","workers","netlify","s3","webhook"] }`. A running target has `progress: { "done", "total" }`. `outdated` is true when the live site changed since the last deploy. |
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 
-Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`; `url` is returned shortened, and sending that text back keeps the address.
+Cloudflare: `accountId`, `project`. Workers: `accountId`, `script`, optional `bucket` with `accessKey` and `secretKey`. Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`; `url` is returned shortened, and sending that text back keeps the address.
+
+### Running a server
+
+Owner-only. `proof` is `{ "currentPassword" }` or `{ "assertion" }` of a passkey.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`PUT` | `/switch` | `{ "readOnly", "offline", "message" }`. `host` has what was switched on the server. While it is read-only, writes get 503 `read_only`, except those that take access away and the visits of support; while it is offline, the site answers 503. |
+| `POST` | `/backups/with-key` | The proof as body. A backup that has the key to its saved passwords in it. |
+| `POST` | `/erase` | `{ "name", "proof" }`, with the name of the site. **202** `{ "setupToken" }`, and the server starts again, empty. |
 
 ### Import
 
@@ -832,6 +843,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
+| `GET` | `/healthz/details` | JSON for a monitor. Same access as `/metrics`. See [Operations](@/operations.md#health-checks). |
 | `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer with no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
 | `GET` | `/` | Published `index.html` from `--public-dir` (default `{data_dir}/public`). 307 to `/editor/` until a site is published. |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |

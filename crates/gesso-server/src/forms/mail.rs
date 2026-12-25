@@ -4,6 +4,8 @@ use super::fields::Field;
 use super::settings::{Secrets, Settings};
 use crate::ai::egress::{self, is_blocked_ip, EgressError, LiveDial, Policy, Resolve, ResolverFor};
 use crate::ai::names;
+use crate::config::Secret;
+use crate::host::{ServerMail, Way};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -64,10 +66,45 @@ enum Transport {
         port: u16,
         username: String,
         password: Zeroizing<String>,
+        reach: Reach,
     },
 }
 
+/// Which mail servers may be asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Somebody chose it in the editor.
+    Public,
+    /// Whoever runs this server chose it, so it may stand in the same network.
+    /// Only there it may be spoken to without encryption.
+    Near { plain: bool },
+}
+
 impl Mailer {
+    /// The mail of the whole server.
+    pub fn server(mail: ServerMail<'_>) -> Self {
+        let open = |secret: &Secret| Zeroizing::new(secret.expose().unwrap_or_default().to_owned());
+        Self {
+            from: mail.from.to_owned(),
+            transport: match mail.way {
+                Way::Resend { key } => Transport::Resend { key: open(key) },
+                Way::Smtp {
+                    host,
+                    port,
+                    username,
+                    password,
+                    plain,
+                } => Transport::Smtp {
+                    host: host.to_owned(),
+                    port,
+                    username: username.to_owned(),
+                    password: open(password),
+                    reach: Reach::Near { plain },
+                },
+            },
+        }
+    }
+
     /// `None` when no mail server is set up.
     pub fn open(settings: &Settings, secrets: &Secrets<'_>) -> Result<Option<Self>, MailError> {
         if !settings.has_mail_server() {
@@ -90,6 +127,7 @@ impl Mailer {
                 port: settings.smtp_port.unwrap_or(587),
                 username: settings.smtp_username.trim().to_owned(),
                 password: open("smtpPassword", &settings.smtp_password)?,
+                reach: Reach::Public,
             }
         };
         let from = settings.notify_from.trim();
@@ -123,6 +161,7 @@ impl Mailer {
                 port,
                 username,
                 password,
+                reach,
             } => {
                 let login = (username.as_str(), password.as_str());
                 let mail = Envelope {
@@ -130,7 +169,7 @@ impl Mailer {
                     to,
                     message: &rfc822(&self.from, to, subject, text),
                 };
-                send_smtp(names, host, *port, login, &mail).await
+                send_smtp(names, (host, *port, *reach), login, &mail).await
             }
         }
     }
@@ -188,8 +227,7 @@ async fn send_resend(
 
 async fn send_smtp(
     names: &ResolverFor,
-    host: &str,
-    port: u16,
+    (host, port, reach): (&str, u16, Reach),
     login: (&str, &str),
     mail: &Envelope<'_>,
 ) -> Result<(), MailError> {
@@ -200,8 +238,12 @@ async fn send_smtp(
         .lookup(host, port)
         .await?
         .into_iter()
-        .find(|ip| !is_blocked_ip(*ip))
+        .find(|ip| !is_blocked_ip(*ip) || (reach != Reach::Public && egress::is_near(*ip)))
         .ok_or(MailError::Blocked)?;
+    let plain = reach == Reach::Near { plain: true };
+    if plain && !egress::is_near(addr) {
+        return Err(MailError::Config);
+    }
     let stream = tokio::time::timeout(
         SMTP_TIMEOUT,
         crate::outbound::connect(SocketAddr::new(addr, port)),
@@ -210,7 +252,9 @@ async fn send_smtp(
     .map_err(|_| MailError::Network)?
     .map_err(egress::broken)?;
     let _ = stream.set_nodelay(true);
-    if port == 465 {
+    if plain {
+        smtp_session(stream, host, login, mail, true).await
+    } else if port == 465 {
         let tls = wrap_tls(host, stream).await?;
         smtp_session(tls, host, login, mail, true).await
     } else {

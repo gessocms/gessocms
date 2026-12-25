@@ -6,6 +6,7 @@
 
 use super::session;
 use super::still_in::StillIn;
+use super::visitor::Asks;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, Method};
@@ -158,7 +159,12 @@ async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> R
     if !permits(user.role, need) {
         return ApiError::not_allowed().into_response();
     }
-    StillIn::watch(&state, user, req).answer(next).await
+    let asks = Asks::of(&state, &user, &req);
+    if asks.is_shut() {
+        return ApiError::not_allowed().into_response();
+    }
+    let answer = StillIn::watch(&state, user, req).answer(next).await;
+    asks.write_down(&state, answer).await
 }
 
 /// Editor API: reads for any role, writes for roles that edit.
@@ -179,7 +185,12 @@ pub(super) async fn enrolling(State(state): State<AppState>, req: Request, next:
     if from_another_account(&req, &user) && !req.uri().path().ends_with("/logout") {
         return ApiError::other_account().into_response();
     }
-    StillIn::watch(&state, user, req).answer(next).await
+    let asks = Asks::of(&state, &user, &req);
+    if asks.is_shut() {
+        return ApiError::not_allowed().into_response();
+    }
+    let answer = StillIn::watch(&state, user, req).answer(next).await;
+    asks.write_down(&state, answer).await
 }
 
 pub async fn owner(State(state): State<AppState>, req: Request, next: Next) -> Response {

@@ -24,6 +24,7 @@ function isAccount(data: unknown): data is AccountInfo {
     typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
     (data.email === null || data.email === undefined || typeof data.email === 'string') &&
     (data.sso === undefined || (isRecord(data.sso) && typeof data.sso.label === 'string' && typeof data.sso.connected === 'boolean')) &&
+    (data.about === undefined || (isRecord(data.about) && [data.about.version, data.about.license, data.about.source].every(v => typeof v === 'string'))) &&
     (data.passwordEnabled === undefined || typeof data.passwordEnabled === 'boolean') &&
     [data.connections, data.stoppedConnections].every(n => n === undefined || typeof n === 'number') &&
     data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
@@ -145,6 +146,8 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               </select>
               <small id="account-language">{t('auth.Account.on_this_browser_not_yet', { UNREAD })}</small>
             </label>
+            {user.about && <p><small>{t('auth.Account.gesso_free_software_under_the', { version: user.about.version, license: user.about.license })}{' '}
+              <a href={user.about.source} target="_blank" rel="noopener">{t('auth.Account.source_code')}</a></small></p>}
           </>}
       </> : !error && <Skeleton label={t('auth.Account.loading_account')} lines={5} />}
       {error && <Problem retry={user ? undefined : () => void run(refresh, t('auth.Account.couldnt_load_your_account_reload'))}>{error}</Problem>}

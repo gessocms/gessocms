@@ -19,7 +19,7 @@ pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
 pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
-pub(crate) use rate_limit::ClientIp;
+pub(crate) use rate_limit::{ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, PERMISSIONS};
 pub(crate) use security::{headers as security_headers, origin_allowed};
@@ -42,8 +42,9 @@ const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const AI_PROMPT_TIMEOUT: Duration = Duration::from_secs(75);
 /// A large video on a slow line. An upload that goes silent ends much sooner.
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
-/// VACUUM INTO plus packing media can outlast the default editor timeout.
-pub(crate) const BACKUP_TIMEOUT: Duration = Duration::from_secs(120);
+/// VACUUM INTO plus packing media can outlast the default editor timeout, by
+/// far on a site with many videos.
+pub(crate) const BACKUP_TIMEOUT: Duration = UPLOAD_TIMEOUT;
 
 /// Process-wide state. Feature modules add fields here as they land.
 #[derive(Clone)]
@@ -78,6 +79,10 @@ pub struct AppState {
     pub backup_slots: Arc<Semaphore>,
     /// Process config used by online backup (data dir, SQLite URL, media).
     pub config: Arc<Config>,
+    /// Stops the server for work that needs it out of the way.
+    pub(crate) leaving: Arc<crate::host::leave::Leaving>,
+    /// Whether anything may be changed, and whether visitors get the site.
+    pub(crate) switch: Arc<crate::host::switch::Switch>,
     /// Wakes the webhook worker. The worker stops when the last live `AppState`
     /// is dropped.
     pub(crate) webhook_wake: Arc<crate::webhooks::Lifeline>,
@@ -140,6 +145,8 @@ impl AppState {
             heavy: Arc::default(),
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
+            leaving: Arc::default(),
+            switch: Arc::new(crate::host::switch::Switch::new(config)),
             webhook_wake: Arc::default(),
             secret: config.secret.clone(),
             ai_test: config
@@ -196,6 +203,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let quick = Router::new()
         .route("/", get(crate::site::root))
         .route("/healthz", get(healthz))
+        .route("/healthz/details", get(prom::details))
         .route("/metrics", get(crate::http::prom::metrics))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
@@ -245,12 +253,17 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             ),
         )
         .merge(crate::connect::upload_router())
+        .nest("/api/auth", crate::auth::moving_router())
         .layer(request_timeout(UPLOAD_TIMEOUT));
     quick
         .merge(callback)
         .merge(prompts)
         .merge(uploads)
         .merge(backups)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::host::switch::guard,
+        ))
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -287,6 +300,8 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::mail::router())
         .merge(crate::policy::routes())
         .merge(crate::audit::router())
+        .merge(crate::host::switch::router())
+        .merge(crate::host::erase::router())
 }
 
 /// Routes for people who may take part without editing. The guard only asks for
@@ -800,7 +815,8 @@ mod tests {
                 }
             }
         }
-        for path in ["/api/x", "/", "/metrics/x"] {
+        // Not `/metrics/x`: the site can be on another host and report from there.
+        for path in ["/api/x", "/"] {
             let req = Request::post(path).header("sec-fetch-site", "cross-site");
             let res = send(app.clone(), req.body(Body::empty()).unwrap()).await;
             assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path}");

@@ -13,7 +13,7 @@ On first run, Gesso prints its address and a setup token in the terminal. A brow
 
 Enter a display name, email, and a password of at least 15 characters. That owner can invite teammates. Teammates who open an invite link choose their own name, email, and password.
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once, and two for one address or browser. There is no reset by email. See [Lost access](#lost-access) for the ways back in.
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once, and two for one address or browser. See [Lost access](#lost-access) for the ways back in.
 
 ## Sign in
 
@@ -58,11 +58,13 @@ Anyone with the recovery key can reset the password. Treat it like a password. I
 
 | You lost | Way back |
 | --- | --- |
-| Your password | **Use a recovery key** on the sign-in page. |
+| Your password | **Forgot your password?** on the sign-in page, where the site can send mail. **Use a recovery key** always works. |
 | Your password and the recovery key | Ask an owner for a reset link. |
 | Your phone | A recovery code in place of the app code. |
 | Your phone and the recovery codes | Ask an owner for a reset link that also turns off two-step sign-in. |
 | Every owner is locked out | `gesso reset-owner` on the server. |
+
+**By mail.** Once the site [can send mail](@/governance.md#email), the sign-in page offers **Forgot your password?**. The link in the mail works once, for one hour. The answer on the page is the same for every address, so it tells nobody who has an account here, and it takes the same time. One account gets at most one such mail a minute, and five an hour. The new password signs out every browser, a second mail says that it was changed, and two-step sign-in stays on. Where people have to sign in with an identity provider, the mail says that instead of sending a link. An account that has a passkey and no password gets no link either: the mail says to use the passkey, or to ask an owner for a link. Whoever can read somebody's mail can choose their password this way, so use two-step sign-in for owners, or switch it off under **Settings → People → Sessions and identity provider → Forgotten passwords**. Recovery keys and `gesso reset-owner` do not depend on it.
 
 **Reset links.** An owner opens **Settings → People**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one, and a link stops working when the member changes the password in the meantime. While it is open, **People** shows it beside the member, with who made it, and every owner can end it with **End link**. It also ends [with the access of the owner who made it](#what-ends).
 
@@ -211,6 +213,18 @@ Owners open **Settings → People**, pick a role, and choose **Create invite lin
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 
 Owners can list unused invites and revoke them from **Settings → People** (`DELETE /api/auth/invites/{id}`). Changing a role is `PATCH /api/auth/users/{id}` with `{ "role": "editor" }`. Removing a user is `DELETE /api/auth/users/{id}`.
+
+## Access for support
+
+Somebody who helps you does not need an account. Under **Settings → People → Access for support**, an owner enters the name of the person, what they come for, whether they may only look or also change and publish pages, and a time between one hour and seven days. Gesso shows a link once. It works one time, and only until the time is over.
+
+- The person is not a member. They have no password and no passkey, cannot make one, and cannot connect an app.
+- They never see settings, people, backups, saved passwords or the audit log. What needs an owner, you do yourself.
+- Every page and list they look at and everything they change is in the audit log with their name. **What they did** shows it beside the visit.
+- **End now** signs them out at once. So does the end of the time, and the removal of the owner who made the link. Their preview links end then too, and what they had planned does not go live.
+- All of this works while [nobody can change anything](@/publish.md#close-the-site-for-a-while). Then the person can only look.
+
+All owners get a mail when somebody is let in, if the site sends mail.
 
 ## Lockout
 

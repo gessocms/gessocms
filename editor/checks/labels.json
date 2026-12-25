@@ -1779,6 +1779,146 @@
     {
       "label": "YouTube or Vimeo",
       "means": "A film that plays from there."
+    },
+    {
+      "label": "End the visit",
+      "means": "Somebody from support is signed out, and their access ends."
+    },
+    {
+      "label": "Move a site here",
+      "means": "Title of the first screen where a backup from another server is chosen."
+    },
+    {
+      "label": "Choose a backup",
+      "means": "Pick the file with a site from another server."
+    },
+    {
+      "label": "Start a new site",
+      "means": "Back from moving to creating the first owner."
+    },
+    {
+      "label": "Move here?",
+      "means": "Title above what is in the backup from another server."
+    },
+    {
+      "label": "Move this site here?",
+      "means": "The same title, when the site has no name."
+    },
+    {
+      "label": "Moving in. This can take some minutes",
+      "means": "The server puts the site from another server in place."
+    },
+    {
+      "label": "Move it here",
+      "means": "Put the site from another server in place of the empty one."
+    },
+    {
+      "label": "Choose another backup",
+      "means": "Drop the uploaded one and pick another file."
+    },
+    {
+      "label": "Help with",
+      "means": "Title of the page behind a link for support."
+    },
+    {
+      "label": "Access for support",
+      "means": "Somebody who helps is let in for a limited time."
+    },
+    {
+      "label": "Come in",
+      "means": "Use the link for support."
+    },
+    {
+      "label": "Forgot your password?",
+      "means": "Ask for a link to a new password by mail, or use a recovery key."
+    },
+    {
+      "label": "Move a site here from another server",
+      "means": "On the first screen: bring a whole site instead of starting a new one."
+    },
+    {
+      "label": "Look into your mail",
+      "means": "Title after a link to a new password was asked for."
+    },
+    {
+      "label": "Send me a link",
+      "means": "Ask for a link to a new password by mail."
+    },
+    {
+      "label": "Name of the Worker",
+      "means": "How the Worker is called at Cloudflare."
+    },
+    {
+      "label": "R2 bucket for large files",
+      "means": "Where files go that are too large for a Worker."
+    },
+    {
+      "label": "Access key for R2",
+      "means": "Half of the credentials for the bucket."
+    },
+    {
+      "label": "Secret key for R2",
+      "means": "The other half of the credentials for the bucket."
+    },
+    {
+      "label": "Close the site for a while",
+      "means": "Stop changes, or show visitors a notice, until an owner opens it again."
+    },
+    {
+      "label": "Let somebody in",
+      "means": "Open the form that makes a link for support."
+    },
+    {
+      "label": "Make a link",
+      "means": "Make the link for support, which is shown once."
+    },
+    {
+      "label": "What they did",
+      "means": "List what somebody from support looked at and changed."
+    },
+    {
+      "label": "End access for",
+      "means": "The same as “End now”, with the name for screen readers."
+    },
+    {
+      "label": "End now",
+      "means": "Somebody from support is signed out at once, or their link stops working."
+    },
+    {
+      "label": "Delete older entries?",
+      "means": "Question before the activity log forgets what is older."
+    },
+    {
+      "label": "Delete older entries",
+      "means": "The activity log forgets what is older than the chosen time."
+    },
+    {
+      "label": "Everything is being deleted",
+      "means": "Title after an owner deleted the site with all people and backups."
+    },
+    {
+      "label": "Open the first screen",
+      "means": "Go to the screen of an empty server."
+    },
+    {
+      "label": "Move to another server",
+      "means": "Title above the backup with the key in it."
+    },
+    {
+      "label": "Make a backup for another server",
+      "means": "Make a backup with the key to the saved passwords in it."
+    },
+    {
+      "label": "Delete everything",
+      "means": "Delete the site, all people and every backup on this server."
+    },
+    {
+      "label": "Make the backup",
+      "means": "The same, after the owner has shown who they are."
+    },
+    {
+      "label": "Forgotten passwords",
+      "means": "Whether people can ask for a link to a new password by mail."
     }
   ],
   "retired": [

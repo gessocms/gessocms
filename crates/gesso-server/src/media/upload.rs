@@ -226,6 +226,9 @@ async fn admit(state: &AppState, headers: &HeaderMap) -> Res<OwnedSemaphorePermi
     if over(media.limits.largest()) {
         return Err(media.limits.refuse(MediaError::TooLarge));
     }
+    // Nobody waits for a long upload that is refused in the end.
+    let coming = declared.unwrap_or_default().saturating_sub(BODY_OVERHEAD) as u64;
+    media.space.check(coming.max(1)).await?;
     let slots = if over(media.limits.of(Group::Image)) {
         &media.large_uploads
     } else {
@@ -421,6 +424,18 @@ impl Stored {
         self.facts.kind
     }
 
+    /// Of all files that are written for it.
+    fn size(&self) -> u64 {
+        match &self.content {
+            Content::Image(image) => {
+                let sizes = image.variants.iter().map(|v| v.2.len());
+                let webp = image.webp.iter().map(|w| w.1.len());
+                (image.original.len() + sizes.chain(webp).sum::<usize>()) as u64
+            }
+            Content::File(_) => self.bytes.unsigned_abs(),
+        }
+    }
+
     fn widths(&self) -> Vec<u32> {
         match &self.content {
             Content::Image(image) => image.variants.iter().map(|v| v.0).collect(),
@@ -534,6 +549,7 @@ async fn write_files(
     hash: &str,
     stored: &Stored,
 ) -> Result<Vec<Variant>, MediaError> {
+    media.space.take(stored.size()).await?;
     let kind = stored.kind();
     let name = |width, kind| FileName {
         hash: hash.to_owned(),
@@ -635,6 +651,7 @@ pub(super) async fn commit_upload(
             };
             if !has_row {
                 store::remove_all(&media.dir, &up.hash, stored.kind(), &stored.widths()).await;
+                media.space.forget().await;
             }
             Err(e)
         }
@@ -883,6 +900,7 @@ pub(crate) async fn rollback_ingested(state: &AppState, pending: Vec<Ingested<'_
             Ok(Some(_)) => {}
             Ok(None) => {
                 store::remove_all(&state.media.dir, &id, commit.kind, &commit.widths).await;
+                state.media.space.forget().await;
             }
             Err(e) => tracing::error!(error = %e, id, "import media cleanup lookup failed"),
         }

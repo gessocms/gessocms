@@ -36,6 +36,7 @@ pub struct Link {
     pub creator: String,
     pub role: Role,
     pub created_at: i64,
+    /// Not later than the end of the visit, when a visitor made it.
     pub expires_at: i64,
 }
 
@@ -103,7 +104,8 @@ macro_rules! links {
         concat!(
             "SELECT l.id, l.site_id, l.target_kind, l.target_id, l.password_hash, l.comments,
                     l.note, l.created_by, coalesce(u.display_name, u.name) AS creator, u.role,
-                    l.created_at, l.expires_at
+                    l.created_at, min(l.expires_at, coalesce(u.visits_until, l.expires_at))
+                        AS expires_at
              FROM preview_links l JOIN users u ON u.id = l.created_by ",
             $rest
         )

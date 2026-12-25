@@ -35,6 +35,7 @@ mod forms;
 mod governance_tests;
 pub mod graphql;
 mod home;
+mod host;
 pub mod http;
 pub mod import;
 mod mail;
@@ -75,6 +76,8 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
+        Some(config::Command::Erase(args)) => backup::erase::run_cli(&config, &args),
+        Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args),
         Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
         None => serve(config).await,
     }
@@ -103,22 +106,73 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     // Taking the port before the database is upgraded means that a wrong
     // --addr changes nothing. Connections wait until `http::serve`.
     let listener = http::listen(config.addr).await?;
+    let mut installed = None;
+    loop {
+        let state = start(&mut config, installed).await?;
+        let Some(next) = serve_once(&config, state, &listener).await? else {
+            return Ok(());
+        };
+        (config.handed, installed) = host::leave::carry_out(&config, next).await;
+        config
+            .ensure_data_dirs()
+            .map_err(|e| startup::Problem::new(startup::plain(&e)))?;
+    }
+}
+
+/// Get everything ready that answers need. If that fails with a site that was
+/// just put in place, the server goes back to what it had before.
+async fn start(
+    config: &mut Config,
+    installed: Option<backup::restore::Installed>,
+) -> Result<AppState, Box<dyn std::error::Error>> {
+    let Some(installed) = installed else {
+        return make_ready(config.clone()).await;
+    };
+    let error = match make_ready(config.clone()).await {
+        Ok(state) => return Ok(state),
+        Err(error) => startup::one_line(&*error),
+    };
+    config.handed = host::leave::take_back(config, installed, &error).await?;
+    config.ensure_data_dirs()?;
+    make_ready(config.clone()).await
+}
+
+async fn make_ready(mut config: Config) -> Result<AppState, Box<dyn std::error::Error>> {
     publish::managed::check_folder(&config)?;
     let keys = secretbox::load(&config)?;
     let pool = startup::open_database(&config).await?;
-    if secretbox::migrate(&pool, &keys).await?.plain > 0 {
-        startup::warn_about_copies(&config);
+    let made = async {
+        if secretbox::migrate(&pool, &keys).await?.plain > 0 {
+            startup::warn_about_copies(&config);
+        }
+        config.secret = Some(keys.current);
+        appearance::make_parts(&pool).await?;
+        startup::remember_origin(&config, &pool).await;
+        mail::note_server(&config, &pool).await?;
+        let state = AppState::new(&config, pool.clone());
+        state.switch.load(&state.pool).await?;
+        Ok(state)
+    };
+    let made = made.await;
+    if made.is_err() {
+        pool.close().await;
     }
-    config.secret = Some(keys.current);
-    appearance::make_parts(&pool).await?;
-    startup::remember_origin(&config, &pool).await;
-    let state = AppState::new(&config, pool);
+    made
+}
+
+/// From the first answer to the last. What to do before the next time, if
+/// there is one.
+async fn serve_once(
+    config: &Config,
+    state: AppState,
+    listener: &tokio::net::TcpListener,
+) -> Result<Option<host::leave::Next>, Box<dyn std::error::Error>> {
     publish::start(&state).await;
-    startup::greet_first_owner(&config, &state).await;
+    startup::greet_first_owner(config, &state).await;
     let (up, is_up) = tokio::sync::oneshot::channel();
     let router = http::app_with_state(state.clone());
     let result = tokio::select! {
-        result = http::serve(listener, router, up) => result,
+        result = http::serve(listener, router, &state.leaving, up) => result,
         () = async {
             // Work that could take the server down must not keep it from
             // answering at all.
@@ -127,7 +181,12 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
         } => unreachable!("background work must run until shutdown"),
     };
     import::jobs::pause(&state).await;
-    result
+    result?;
+    let next = state.leaving.take();
+    if next.is_some() {
+        state.pool.close().await;
+    }
+    Ok(next)
 }
 
 /// Work that runs beside the server until it stops.
@@ -135,6 +194,7 @@ async fn background(state: AppState) {
     tokio::join!(
         work_inside(state.clone()),
         mail::run(state.clone()),
+        host::chores::run(state.clone()),
         deploy::run(state)
     );
 }

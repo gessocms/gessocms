@@ -1,5 +1,8 @@
 export interface MailView {
   enabled: boolean;
+  /** Whether the mail of the whole server is used, and from which address it comes. */
+  fromServer: boolean;
+  server: { from: string } | null;
   from: string;
   resendConfigured: boolean;
   smtpHost: string;
@@ -13,7 +16,7 @@ export interface MailView {
 export interface MailDraft {
   enabled: boolean;
   from: string;
-  method: 'smtp' | 'resend';
+  method: 'server' | 'smtp' | 'resend';
   resendApiKey: string;
   smtpHost: string;
   smtpPort: string;
@@ -22,9 +25,9 @@ export interface MailDraft {
 }
 
 export const mailDraft = (view: MailView): MailDraft => ({
-  enabled: view.enabled,
+  enabled: view.enabled || view.fromServer,
   from: view.from,
-  method: view.resendConfigured && !view.smtpHost ? 'resend' : 'smtp',
+  method: view.fromServer || (view.server && !view.enabled && !view.smtpHost && !view.resendConfigured) ? 'server' : view.resendConfigured && !view.smtpHost ? 'resend' : 'smtp',
   resendApiKey: '',
   smtpHost: view.smtpHost,
   smtpPort: view.smtpPort === null ? '' : String(view.smtpPort),
@@ -50,7 +53,9 @@ export function keepsPassword(
 
 /** Body for `PUT /mail`. Secrets are sent only when typed; the method not chosen is cleared. */
 export function mailPayload(draft: MailDraft): Record<string, unknown> {
-  const body: Record<string, unknown> = { enabled: draft.enabled, from: draft.from.trim() };
+  // What was entered for the site stays, for when it is wanted again.
+  if (draft.method === 'server') return { enabled: false, fromServer: draft.enabled };
+  const body: Record<string, unknown> = { enabled: draft.enabled, from: draft.from.trim(), fromServer: false };
   if (draft.method === 'resend') {
     if (draft.resendApiKey) body.resendApiKey = draft.resendApiKey;
     return { ...body, smtpHost: '', smtpUsername: '', clearSmtpPassword: true };

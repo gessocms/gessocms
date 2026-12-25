@@ -12,6 +12,7 @@ import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type
 import { EditorAddress } from './EditorAddress';
 import { LoadError, Problem, useScreen } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
+import { HostPart } from './hostParts';
 import { t } from '../words';
 
 const LANGUAGES = [
@@ -269,6 +270,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
     </section>
     <Policy siteId={site.id} />
     {owner && (Deploy ? <Deploy site={site} saved={saved} /> : failed ? <LoadError retry={() => again((n) => n + 1)}>{t('pages.Site.couldnt_load_the_deploy_settings')}</LoadError> : <Skeleton label={t('pages.Site.loading_deploy_settings')} />)}
+    {owner && <HostPart part="SiteSwitch" />}
     <p class="settings-note">{t('pages.Site.site_id')} <code>{site.id}</code></p>
   </div>;
 }

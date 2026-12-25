@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 /// A folder for each job, below the data folder.
-const FOLDER: &str = "imports";
+pub(crate) const FOLDER: &str = "imports";
 /// The uploaded file, or the feed as it was fetched.
 const SOURCE: &str = "source";
 const NO_SOURCE: &str = "The file is not on the server any more. Uploads are not part of a backup. Delete this import and choose the file again.";
@@ -181,11 +181,16 @@ fn reason(err: DbError) -> Result<String, Stop> {
     })
 }
 
-/// A job has time: when the database is busy it asks again.
+/// A job has time: when the database is busy it asks again, and while nobody
+/// can change anything it waits. Everything a job writes begins here.
 async fn wait_for_turn(state: &AppState) -> Result<gesso_db::Tx, DbError> {
     loop {
+        state.switch.writable().await;
         match gesso_db::begin_immediate(&state.pool).await {
             Err(DbError::Busy) => tracing::warn!("an import waits for the database"),
+            // Switched on while this waited for its turn. The switch is stored
+            // in a transaction too, so nothing is written after that one.
+            Ok(_) if state.switch.now().read_only() => {}
             other => return other,
         }
     }
@@ -220,9 +225,6 @@ async fn remove_folder(state: &AppState, job: &str) {
 
 /// Work on imports for as long as the server runs.
 pub(crate) async fn run(state: AppState) {
-    if let Err(e) = tidy(&state).await {
-        tracing::error!(error = ?e, "old imports could not be removed");
-    }
     tokio::join!(
         work(&state, &[State::Reading]),
         work(&state, &[State::Running, State::Undoing]),
@@ -244,6 +246,7 @@ pub(crate) async fn pause(state: &AppState) {
 async fn work(state: &AppState, states: &[State]) {
     let alarm = Alarm::new(&state.pool, &["import_jobs"]);
     loop {
+        state.switch.writable().await;
         match step(state, states).await {
             Ok(true) => {}
             Ok(false) => alarm.wait(None).await,
@@ -328,10 +331,11 @@ async fn let_go(state: &AppState) {
     };
     let disk = async {
         loop {
-            tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+            state.switch.writable().await;
             if let Err(e) = tidy(state).await {
                 tracing::error!(error = ?e, "old imports could not be removed");
             }
+            tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
         }
     };
     tokio::join!(memory, disk);
@@ -346,7 +350,7 @@ async fn tidy(state: &AppState) -> Result<(), DbError> {
     }
     let stale = imports::stale(&state.pool, before).await?;
     if !stale.is_empty() {
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = wait_for_turn(state).await?;
         for id in &stale {
             imports::delete_in(&mut tx, id).await?;
         }
@@ -377,6 +381,7 @@ async fn tidy(state: &AppState) -> Result<(), DbError> {
 async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
     let path = folder(state, &job.id).join(SOURCE);
     if job.is_feed && !path.exists() {
+        state.switch.writable().await;
         feed::fetch(state, job).await?;
     }
     let bundle = bundle(state, job).await?;
@@ -393,7 +398,7 @@ async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
         menu: look.has_no_frame(),
         ..Choices::default()
     };
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = wait_for_turn(state).await?;
     if !imports::go(&mut tx, &job.id, &[State::Reading], State::Review, None).await? {
         return Err(Stop::Cancelled);
     }
@@ -495,8 +500,10 @@ impl Rights {
 /// What whoever works on this may do now. Asked in the transaction it is for.
 async fn rights(conn: &mut sqlx::SqliteConnection, job: &Job) -> Result<Rights, Stop> {
     let user = match &job.user_id {
-        Some(id) => gesso_db::users::get(&mut *conn, id).await?,
-        None => None,
+        Some(id) if !gesso_db::support::is_over(&mut *conn, id, gesso_db::now_ms()).await? => {
+            gesso_db::users::get(&mut *conn, id).await?
+        }
+        _ => None,
     };
     let access = user
         .map(|u| u.access())

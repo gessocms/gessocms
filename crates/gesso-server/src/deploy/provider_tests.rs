@@ -12,11 +12,14 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-struct Sent {
-    method: String,
-    path: String,
-    headers: HashMap<String, String>,
-    body: Vec<u8>,
+/// Status, headers and body.
+pub(super) type Answer = (u16, Vec<(String, String)>, Vec<u8>);
+
+pub(super) struct Sent {
+    pub method: String,
+    pub path: String,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
 }
 
 impl Sent {
@@ -35,17 +38,17 @@ impl Sent {
         }
     }
 
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap()
     }
 }
 
 /// A provider: answers one request, given everything it remembers.
-trait Provider {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>);
+pub(super) trait Provider {
+    fn answer(&mut self, sent: &Sent) -> Answer;
 }
 
-struct Fake<P>(Mutex<P>);
+pub(super) struct Fake<P>(pub Mutex<P>);
 
 impl<P: Provider + Send> Dial for Fake<P> {
     async fn exchange(&self, _: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
@@ -61,8 +64,14 @@ impl<P: Provider + Send> Dial for Fake<P> {
     }
 }
 
-fn client<P: Provider>(provider: P) -> Client<MapResolver, Fake<P>> {
-    let map = ["api.cloudflare.com", "api.netlify.com", "s3.example"]
+pub(super) fn client<P: Provider>(provider: P) -> Client<MapResolver, Fake<P>> {
+    let hosts = [
+        "api.cloudflare.com",
+        "api.netlify.com",
+        "s3.example",
+        "acc.r2.cloudflarestorage.com",
+    ];
+    let map = hosts
         .map(|host| (host.to_owned(), vec!["1.1.1.1".parse().unwrap()]))
         .into();
     Client::with(
@@ -79,7 +88,7 @@ async fn waiting_for_a_lookup_is_not_an_attempt() {
     use super::http::HostPolicy;
     struct Fine;
     impl Provider for Fine {
-        fn answer(&mut self, _: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        fn answer(&mut self, _: &Sent) -> Answer {
             ok(json!({}))
         }
     }
@@ -100,14 +109,14 @@ async fn waiting_for_a_lookup_is_not_an_attempt() {
     assert_eq!(reply.status, 200);
 }
 
-fn ok(body: Value) -> (u16, Vec<(String, String)>, Vec<u8>) {
+pub(super) fn ok(body: Value) -> Answer {
     (200, vec![], body.to_string().into_bytes())
 }
 
-struct Site(tempfile::TempDir);
+pub(super) struct Site(pub tempfile::TempDir);
 
 impl Site {
-    fn new(files: &[(&str, &str)]) -> Self {
+    pub fn new(files: &[(&str, &str)]) -> Self {
         let site = Self(tempfile::tempdir().unwrap());
         std::fs::create_dir(site.0.path().join("public")).unwrap();
         for (rel, body) in files {
@@ -116,24 +125,24 @@ impl Site {
         site
     }
 
-    fn write(&self, rel: &str, body: &str) {
+    pub fn write(&self, rel: &str, body: &str) {
         let path = self.0.path().join("public").join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
     }
 
-    fn remove(&self, rel: &str) {
+    pub fn remove(&self, rel: &str) {
         std::fs::remove_file(self.0.path().join("public").join(rel)).unwrap();
     }
 
-    async fn snapshot(&self) -> Snapshot {
-        archive::snapshot(&self.0.path().join("public"), "https://cms.example")
+    pub async fn snapshot(&self) -> Snapshot {
+        archive::snapshot(&self.0.path().join("public"), "https://cms.example", false)
             .await
             .unwrap()
     }
 }
 
-const PAGES: &[(&str, &str)] = &[
+pub(super) const PAGES: &[(&str, &str)] = &[
     (".gesso-publish.json", "{}"),
     ("index.html", "home"),
     ("about/index.html", "about"),
@@ -156,7 +165,7 @@ struct Cloudflare {
 }
 
 impl Provider for Cloudflare {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         let result = |v: Value| ok(json!({"success": true, "result": v}));
         let token = |n: usize, limit: Option<u64>| {
             let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -355,7 +364,7 @@ struct Netlify {
 }
 
 impl Provider for Netlify {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         assert_eq!(sent.headers["authorization"], "Bearer nf-token");
         if self.refuse {
             return (401, vec![], br#"{"message":"Access Denied"}"#.to_vec());
@@ -460,7 +469,7 @@ struct Bucket {
 }
 
 impl Provider for Bucket {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         assert!(sent.headers["authorization"].starts_with("AWS4-HMAC-SHA256 Credential=AKIA/"));
         if sent.method == "GET" {
             return (200, vec![], self.list(&sent.path));
@@ -608,6 +617,117 @@ async fn files_under_the_prefix_that_we_do_not_know_are_removed() {
         .insert("site/ancient.html".into(), "x".into());
     let log = to.deploy(&site).await;
     assert_eq!(log.last().unwrap(), "DELETE site/ancient.html");
+}
+
+/// A bucket that puts a large file together, and whose answer gets lost.
+#[derive(Default)]
+struct Forgetful {
+    /// Key and size.
+    film: Option<(String, u64)>,
+    waiting: u64,
+    begun: bool,
+    /// The connection breaks instead of a server error.
+    breaks: bool,
+    /// Nothing was put together: somebody ended the upload.
+    gone: bool,
+    finished: usize,
+    begins: usize,
+}
+
+impl Provider for Forgetful {
+    fn answer(&mut self, sent: &Sent) -> Answer {
+        let xml = |status, body: String| (status, vec![], body.into_bytes());
+        match (sent.method.as_str(), sent.path.contains("uploads")) {
+            ("GET", _) => {
+                let listed = self.film.as_ref().map(|(key, size)| {
+                    format!("<Contents><Key>{key}</Key><ETag>\"whole-3\"</ETag><Size>{size}</Size></Contents>")
+                });
+                let listed = listed.unwrap_or_default();
+                xml(
+                    200,
+                    format!("<ListBucketResult>{listed}</ListBucketResult>"),
+                )
+            }
+            ("POST", true) => {
+                (self.begun, self.waiting) = (true, 0);
+                self.begins += 1;
+                xml(200, "<R><UploadId>one</UploadId></R>".into())
+            }
+            ("PUT", _) => {
+                if sent.path.contains("partNumber") {
+                    self.waiting += sent.body.len() as u64;
+                }
+                (200, vec![("ETag".into(), "\"part\"".into())], vec![])
+            }
+            ("POST", false) => {
+                self.finished += 1;
+                if !self.begun {
+                    let why = "The specified multipart upload does not exist";
+                    let code = "<Code>NoSuchUpload</Code>";
+                    return xml(
+                        404,
+                        format!("<Error>{code}<Message>{why}</Message></Error>"),
+                    );
+                }
+                self.begun = false;
+                if !self.gone {
+                    self.film = Some(("media/film.mp4".into(), self.waiting));
+                }
+                let lost = if self.breaks { 0 } else { 500 };
+                (lost, vec![], vec![])
+            }
+            _ => (204, vec![], vec![]),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_large_file_is_there_although_the_answer_that_says_so_was_lost() {
+    let site = Site::new(PAGES);
+    site.write("media/film.mp4", "");
+    let film = site.0.path().join("public/media/film.mp4");
+    let film = std::fs::File::options().write(true).open(film).unwrap();
+    film.set_len(20 << 20).unwrap();
+    let target = s3::Target {
+        endpoint: "https://s3.example".into(),
+        bucket: "bucket".into(),
+        region: "auto".into(),
+        prefix: String::new(),
+        access_key: "AKIA".into(),
+        secret_key: "secretsecret".into(),
+    };
+    let site = site.snapshot().await;
+    let deploy = async |bucket: Forgetful| {
+        let (client, pool) = (client(bucket), crate::http::test_pool().await);
+        let progress = Progress::default();
+        let mut all = Vec::new();
+        for _ in 0..2 {
+            let done = s3::deploy(&client, &target, &pool, &site, &progress).await;
+            all.push(done.map_err(|e| e.to_string()));
+        }
+        let bucket = client.dial.0.into_inner().unwrap();
+        (all, bucket)
+    };
+    for breaks in [false, true] {
+        let bucket = Forgetful {
+            breaks,
+            ..Forgetful::default()
+        };
+        let (done, bucket) = deploy(bucket).await;
+        assert_eq!(done, [Ok(()), Ok(())]);
+        assert_eq!((bucket.finished, bucket.begins), (2, 1), "sent once");
+    }
+    // Something else of the same name is not the film.
+    for film in [None, Some(("media/film.mp4".to_owned(), 5))] {
+        let bucket = Forgetful {
+            film,
+            gone: true,
+            ..Forgetful::default()
+        };
+        let (done, _) = deploy(bucket).await;
+        let why = done[0].as_ref().unwrap_err();
+        assert!(why.contains("does not exist"), "{why}");
+    }
 }
 
 // --- size ----------------------------------------------------------------

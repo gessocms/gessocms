@@ -65,6 +65,8 @@ const NAMES: Record<string, string> = {
   password_recovered: t('pages.auditLogic.password_reset'),
   reset_link_created: t('pages.auditLogic.reset_link_created'),
   reset_link_ended: t('pages.auditLogic.reset_link_ended'),
+  reset_mail_asked: t('pages.auditLogic.link_to_a_new_password'),
+  reset_by_mail: t('pages.auditLogic.new_passwords_by_mail_switched'),
   two_factor_on: t('pages.auditLogic.two_step_sign_in_turned'),
   two_factor_off: t('pages.auditLogic.two_step_sign_in_turned_2'),
   two_factor_codes: t('pages.auditLogic.new_recovery_codes'),
@@ -111,6 +113,13 @@ const NAMES: Record<string, string> = {
   'page.home': t('pages.auditLogic.home_page_changed'),
   'page.put_back': t('pages.auditLogic.page_put_back_to_the'),
   'site.metrics': t('pages.auditLogic.page_view_counting_changed'),
+  'support.open': t('pages.auditLogic.door_opened_for_support'),
+  'support.enter': t('pages.auditLogic.support_came_in'),
+  'support.look': t('pages.auditLogic.support_looked_at'),
+  'support.end': t('pages.auditLogic.support_visit_ended'),
+  'site.moved': t('pages.auditLogic.site_moved_here'),
+  'site.switch': t('pages.auditLogic.site_switched'),
+  'audit.keep': t('pages.auditLogic.time_the_log_is_kept'),
   'site.policy': t('pages.auditLogic.approval_rule_changed'),
   'site.facts': t('pages.auditLogic.details_put_in'),
   'site.facts.undo': t('pages.auditLogic.details_taken_out'),
@@ -312,6 +321,12 @@ const WORDS: Record<string, string> = {
   smtpUsername: t('pages.auditLogic.w_mail_account'),
   smtpPassword: t('pages.auditLogic.w_mail_password'),
   retentionDays: t('pages.auditLogic.w_days_that_messages_are_kept'),
+  // Where somebody from support looked.
+  metrics: t('pages.auditLogic.w_statistics'),
+  collections: t('pages.auditLogic.w_content_types'),
+  media: t('pages.auditLogic.w_media'),
+  pages: t('pages.auditLogic.w_pages'),
+  forms: t('pages.auditLogic.w_forms'),
 };
 const COUNTED: Record<string, (count: number) => string> = {
   block: (count) => t('pages.auditLogic.n_block', { count }),
@@ -380,6 +395,7 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   const text = detail?.trim() ?? '';
   // What strangers try is not somebody at work.
   if (edits > 1 && since && event.endsWith('_failed')) return t('pages.auditLogic.times_since', { text: upper(pieces(text)), edits, since: readable(since) });
+  if (edits > 1 && since && event === 'support.look') return `${text && upper(pieces(text)) + ', '}${t('pages.auditLogic.times', { edits, since: readable(since) })}`;
   if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: readable(since) });
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);

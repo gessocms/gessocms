@@ -336,7 +336,7 @@ pub(crate) fn wanting(topic: Topic) -> String {
     format!(
         "users u LEFT JOIN notification_preferences p ON p.user_id = u.id
          WHERE u.id IN (SELECT value FROM json_each(?1)) AND u.email IS NOT NULL AND {} = 1
-           AND EXISTS (SELECT 1 FROM site_mail WHERE site_id = ?2 AND enabled = 1)",
+           AND EXISTS (SELECT 1 FROM sites_with_mail WHERE site_id = ?2)",
         topic.wanted()
     )
 }
@@ -357,12 +357,11 @@ pub(crate) async fn form_mail(
     site: &str,
     person: &str,
 ) -> Result<FormMail, DbError> {
-    let sends: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM site_mail WHERE site_id = ? AND enabled = 1)",
-    )
-    .bind(site)
-    .fetch_one(&mut *conn)
-    .await?;
+    let sends: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sites_with_mail WHERE site_id = ?)")
+            .bind(site)
+            .fetch_one(&mut *conn)
+            .await?;
     if !sends {
         return Ok(FormMail::None);
     }

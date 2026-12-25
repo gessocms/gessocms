@@ -405,6 +405,17 @@ pub(super) fn catch_up(state: &AppState) {
     });
 }
 
+/// When the published site was last brought up to date by this process, and
+/// why that did not work the last time.
+pub(crate) fn last_build(state: &AppState) -> (Option<i64>, Option<String>) {
+    let queue = state.rebuild.queue();
+    let last = queue.last.as_ref();
+    (
+        last.map(|o| o.finished_at),
+        last.and_then(|o| o.error.clone()),
+    )
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {

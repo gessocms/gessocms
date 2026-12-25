@@ -355,6 +355,16 @@ struct Page {
     next: Option<String>,
     /// The most bytes a new file of each kind can have.
     limits: MaxBytes,
+    /// Only where there is a limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    space: Option<Space>,
+}
+
+/// Bytes of all pictures and files, and how many they may have.
+#[derive(Serialize)]
+struct Space {
+    used: u64,
+    limit: u64,
 }
 
 #[derive(Serialize)]
@@ -412,7 +422,15 @@ async fn list(
         _ => None,
     };
     let limits = &state.media.limits;
+    let space = match state.media.space.limit() {
+        Some(limit) => Some(Space {
+            used: state.media.space.used().await,
+            limit,
+        }),
+        None => None,
+    };
     Ok(Json(Page {
+        space,
         items: rows.iter().map(Item::from).collect(),
         next,
         limits: MaxBytes {
@@ -555,6 +573,7 @@ pub(crate) async fn remove_files(state: &AppState, row: &Row) {
             .filter_map(|v| u32::try_from(v.width).ok())
             .collect();
         store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+        state.media.space.forget().await;
     }
 }
 

@@ -1,0 +1,323 @@
+//! What a monitor wants to know: `GET /healthz/details` for one look at
+//! everything, and the same numbers as gauges in `/metrics`. Both ask for the
+//! same key. `/healthz` stays what it is, open and cheap, for whoever only
+//! wants to know whether to send requests here.
+
+use super::HostConfig;
+use crate::http::AppState;
+use gesso_db::{now_ms, DbError};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::path::Path;
+
+/// `meta` key: when the last backup was made, in the editor or by the command.
+pub(crate) const LAST_BACKUP: &str = "last_backup";
+/// Less free space than this is a problem.
+const LEAST_FREE: u64 = 256 << 20;
+/// Mail that waits this long does not go out.
+const MAIL_LATE_MS: i64 = 6 * 3_600_000;
+const HOUR_MS: i64 = 3_600_000;
+/// A mail that could not be sent is a problem of this server for so long. One
+/// wrong address is none for the whole month its row is kept.
+const MAIL_FAILED_MS: i64 = 24 * HOUR_MS;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Health {
+    pub ok: bool,
+    /// What is wrong, one word for each: the names of the parts below.
+    pub problems: Vec<&'static str>,
+    version: &'static str,
+    started_at: i64,
+    pub database: Database,
+    /// `None` where the system does not say.
+    pub disk: Option<Disk>,
+    pub storage: Storage,
+    pub publish: Publish,
+    pub deploy: Vec<Deploy>,
+    pub backup: Backup,
+    pub mail: Mail,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    switch: Option<Value>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Database {
+    ok: bool,
+    pub bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Disk {
+    ok: bool,
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+}
+
+/// Pictures and files.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Storage {
+    ok: bool,
+    pub used_bytes: u64,
+    pub limit_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Publish {
+    pub ok: bool,
+    pub last_at: Option<i64>,
+    error: Option<String>,
+}
+
+/// One of the hosts that get a copy of the site.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Deploy {
+    pub kind: String,
+    pub ok: bool,
+    pub last_at: Option<i64>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Backup {
+    ok: bool,
+    pub last_at: Option<i64>,
+    max_age_hours: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Mail {
+    ok: bool,
+    pub waiting: i64,
+    /// Given up in the last [`MAIL_FAILED_MS`].
+    pub failed: i64,
+    oldest_waiting_at: Option<i64>,
+}
+
+pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
+    let now = now_ms();
+    let config = &state.config;
+    // Reads and is answered, or this whole answer is an error.
+    let (last_backup, waiting, failed, oldest): (Option<String>, i64, i64, Option<i64>) =
+        sqlx::query_as(
+            "SELECT (SELECT value FROM meta WHERE key = ?),
+                 count(*) FILTER (WHERE status = 'pending' AND after_message IS NULL),
+                 -- When it failed for good is when it would have gone next.
+                 count(*) FILTER (WHERE status = 'failed' AND next_attempt_at > ?),
+                 min(created_at) FILTER (WHERE status = 'pending' AND after_message IS NULL)
+             FROM mail_outbox",
+        )
+        .bind(LAST_BACKUP)
+        .bind(now - MAIL_FAILED_MS)
+        .fetch_one(&state.pool)
+        .await?;
+    let deploy: Vec<Deploy> = sqlx::query_as(
+        "SELECT kind, last_status IS NOT 'failed' AS ok, last_deployed_at AS last_at,
+             last_error AS error
+         FROM deploy_targets ORDER BY kind",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let file = config.database().file();
+    let (folder, backups) = (config.data_dir.clone(), crate::backup::backups_dir(config));
+    let on_disk = tokio::task::spawn_blocking(move || {
+        let bytes = file.and_then(|file| {
+            let sizes = crate::datadir::database_files(&file)
+                .map(|f| std::fs::metadata(f).map_or(0, |meta| meta.len()));
+            (sizes[2] > 0).then(|| sizes.iter().sum::<u64>())
+        });
+        let kept = crate::backup::list_stored(&backups).unwrap_or_default();
+        (bytes, disk(&folder), kept.first().map(|b| b.created_at))
+    });
+    let (bytes, space, kept) = on_disk.await.unwrap_or_default();
+
+    let used = state.media.space.used().await;
+    let limit = state.media.space.limit();
+    let (last_at, error) = crate::publish::last_build(state);
+    let backup_at = last_backup.and_then(|at| at.parse().ok()).max(kept);
+    let mut health = Health {
+        ok: true,
+        problems: Vec::new(),
+        version: gesso_core::VERSION,
+        started_at: state.started_at * 1000,
+        database: Database { ok: true, bytes },
+        disk: space.map(|(free, total)| Disk {
+            // Changing the database or packing a backup needs its size again.
+            ok: free >= LEAST_FREE.max(bytes.unwrap_or(0).saturating_mul(2)),
+            free_bytes: free,
+            total_bytes: total,
+        }),
+        storage: Storage {
+            // Nearly full: somebody is refused soon.
+            ok: limit.is_none_or(|limit| used < limit - limit / 20),
+            used_bytes: used,
+            limit_bytes: limit,
+        },
+        publish: Publish {
+            ok: error.is_none(),
+            last_at,
+            error,
+        },
+        deploy,
+        backup: judge_backup(&config.host, backup_at, state.started_at * 1000, now),
+        mail: Mail {
+            ok: failed == 0 && oldest.is_none_or(|at| now - at < MAIL_LATE_MS),
+            waiting,
+            failed,
+            oldest_waiting_at: oldest,
+        },
+        switch: state.switch.now().told(),
+    };
+    let parts = [
+        ("disk", health.disk.as_ref().is_none_or(|d| d.ok)),
+        ("storage", health.storage.ok),
+        ("publish", health.publish.ok),
+        ("deploy", health.deploy.iter().all(|d| d.ok)),
+        ("backup", health.backup.ok),
+        ("mail", health.mail.ok),
+    ];
+    health.problems = parts.iter().filter(|p| !p.1).map(|p| p.0).collect();
+    health.ok = health.problems.is_empty();
+    Ok(health)
+}
+
+/// A server without any backup has as long as one may be old, from its start.
+fn judge_backup(host: &HostConfig, last: Option<i64>, started: i64, now: i64) -> Backup {
+    let most = host.backup_max_age_hours;
+    let since = last.unwrap_or(started);
+    Backup {
+        ok: most.is_none_or(|hours| now - since <= i64::from(hours) * HOUR_MS),
+        last_at: last,
+        max_age_hours: most,
+    }
+}
+
+/// Free and total bytes of the disk that holds `folder`, for this user.
+#[cfg(unix)]
+pub(crate) fn disk(folder: &Path) -> Option<(u64, u64)> {
+    let stat = rustix::fs::statvfs(folder).ok()?;
+    let unit = stat.f_frsize;
+    Some((
+        stat.f_bavail.saturating_mul(unit),
+        stat.f_blocks.saturating_mul(unit),
+    ))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn disk(_folder: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+/// The same for `/metrics`. Times are in seconds, as is usual there.
+pub(crate) fn gauges(health: &Health) -> String {
+    let mut out = String::new();
+    let mut gauge = |name: &str, help: &str, values: &[(String, String)]| {
+        if values.is_empty() {
+            return;
+        }
+        out.push_str(&format!("# HELP {name} {help}\n# TYPE {name} gauge\n"));
+        for (labels, value) in values {
+            out.push_str(&format!("{name}{labels} {value}\n"));
+        }
+    };
+    let one = |value: Option<String>| -> Vec<(String, String)> {
+        value.map(|v| (String::new(), v)).into_iter().collect()
+    };
+    let seconds = |ms: Option<i64>| one(ms.map(|ms| (ms / 1000).to_string()));
+    let parts = ["disk", "storage", "publish", "deploy", "backup", "mail"];
+    let well = parts.map(|part| {
+        let ok = u8::from(!health.problems.contains(&part));
+        (format!("{{part=\"{part}\"}}"), ok.to_string())
+    });
+    gauge("gesso_ok", "1 while this part has no problem.", &well);
+    gauge(
+        "gesso_database_bytes",
+        "Size of the database files.",
+        &one(health.database.bytes.map(|b| b.to_string())),
+    );
+    let disk = health.disk.as_ref();
+    gauge(
+        "gesso_disk_free_bytes",
+        "Free space of the disk with the data folder.",
+        &one(disk.map(|d| d.free_bytes.to_string())),
+    );
+    gauge(
+        "gesso_storage_bytes",
+        "Size of the pictures and files.",
+        &one(Some(health.storage.used_bytes.to_string())),
+    );
+    gauge(
+        "gesso_storage_limit_bytes",
+        "How large they may get.",
+        &one(health.storage.limit_bytes.map(|b| b.to_string())),
+    );
+    gauge(
+        "gesso_last_publish_timestamp_seconds",
+        "When the published site was last brought up to date, since the start.",
+        &seconds(health.publish.last_at),
+    );
+    gauge(
+        "gesso_last_backup_timestamp_seconds",
+        "When the last backup was made.",
+        &seconds(health.backup.last_at),
+    );
+    let hosts: Vec<_> = health
+        .deploy
+        .iter()
+        .filter_map(|d| {
+            Some((
+                format!("{{host=\"{}\"}}", d.kind),
+                (d.last_at? / 1000).to_string(),
+            ))
+        })
+        .collect();
+    gauge(
+        "gesso_last_deploy_timestamp_seconds",
+        "When this host last got a copy of the site.",
+        &hosts,
+    );
+    gauge(
+        "gesso_mail_waiting",
+        "Mails that are still to be sent.",
+        &one(Some(health.mail.waiting.to_string())),
+    );
+    gauge(
+        "gesso_mail_failed",
+        "Mails of the last day that could not be sent.",
+        &one(Some(health.mail.failed.to_string())),
+    );
+    out
+}
+
+/// For somebody who may not see more: that something is wrong.
+pub(crate) fn unknown(error: &DbError) -> Value {
+    tracing::error!(%error, "the check of this server failed");
+    json!({ "ok": false, "problems": ["database"], "database": { "ok": false } })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backup_is_missed_only_when_somebody_said_how_old_it_may_be() {
+        let now = 100 * HOUR_MS;
+        let with = |hours, last| {
+            let host = HostConfig {
+                backup_max_age_hours: hours,
+                ..HostConfig::default()
+            };
+            judge_backup(&host, last, 98 * HOUR_MS, now).ok
+        };
+        assert!(with(None, None) && with(None, Some(1)));
+        assert!(with(Some(24), Some(90 * HOUR_MS)) && !with(Some(24), Some(70 * HOUR_MS)));
+        assert!(with(Some(24), None), "it started two hours ago");
+        assert!(!with(Some(1), None));
+    }
+}

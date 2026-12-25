@@ -52,6 +52,21 @@ describe('boot', () => {
     expect(shown).not.toEqual([app]);
   });
 
+  it('opens a link for support on the sign-in page, whoever is signed in', async () => {
+    vi.stubGlobal('location', { search: '?support', hash: '#token' });
+    const { app, shown, load } = await run(() => json({ setupRequired: false, user }));
+    vi.unstubAllGlobals();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(shown).not.toEqual([app]);
+  });
+
+  it.each([{ visit: { until: 1, look: true } }, { switch: { readOnly: true, offline: false, message: '' } }])('says what is different for now: %j', async (more) => {
+    showArrivals.mockClear();
+    await run(() => json({ setupRequired: false, user, ...more }));
+    await vi.waitFor(() => expect(showArrivals).toHaveBeenCalledTimes(1));
+    showArrivals.mockClear();
+  });
+
   it('asks about a new browser beside the editor, never over the page of a reset link', async () => {
     const seen = () => json({ setupRequired: false, user, newBrowser: true });
     vi.stubGlobal('location', { search: '?reset', hash: '#key' });

@@ -1,0 +1,9 @@
+.support-door { display: grid; gap: var(--space-4); margin-top: var(--space-6); }
+.dashboard .support-door p { margin: 0; }
+.support-door .visit { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.support-door .visit small { display: block; color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
+.visit-log { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-body); overflow-wrap: anywhere; }
+.visit-log time { color: var(--muted); font-size: var(--text-caption); }
+.keep-log { display: flex; align-items: center; gap: var(--space-3); }
+.owner-proof { grid-template-columns: 1fr; padding-top: 0; border-top: 0; }
+.g-dialog .settings-secret { margin-block: var(--space-4); }

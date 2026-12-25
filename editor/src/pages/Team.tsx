@@ -11,6 +11,7 @@ import { readable, shortDay } from '../ui/time';
 import { LoadError, Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
+import { HostPart } from './hostParts';
 import { t } from '../words';
 
 interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
@@ -194,6 +195,7 @@ export function Team() {
         setInvites(invites.concat(batch.invites));
         setMore(batch.more);
       }, '', false)}>{t('pages.Team.older_invitations')}</Button>}
+      {!!me && <HostPart part="SupportDoor" />}
     </div>
   </div></Screen>;
 }

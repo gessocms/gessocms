@@ -301,6 +301,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST", "/api/auth/login/finish", words::DOOR),
     ("POST", "/api/auth/password", words::DOOR),
     ("POST", "/api/auth/password/begin", words::DOOR),
+    ("POST", "/api/auth/password/forgot", words::DOOR),
     ("POST", "/api/auth/password/login", words::DOOR),
     ("POST", "/api/auth/password/recover", words::DOOR),
     ("POST", "/api/auth/setup", words::DOOR),
@@ -316,6 +317,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST", "/api/auth/two-factor/enable", words::DOOR),
     ("GET POST", "/api/auth/invites", words::OWNER),
     ("DELETE", "/api/auth/invites/{id}", words::OWNER),
+    ("GET PUT", "/api/auth/password/by-mail", words::OWNER),
     ("GET PUT", "/api/auth/sessions/policy", words::OWNER),
     ("GET PUT DELETE", "/api/auth/sso", words::OWNER),
     ("DELETE", "/api/auth/sso/removed/{id}", words::OWNER),
@@ -327,6 +329,16 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST DELETE", "/api/auth/users/{id}/reset", words::OWNER),
     ("GET", "/api/editor/audit", words::OWNER),
     ("GET", "/api/editor/audit.csv", words::OWNER),
+    ("GET PUT", "/api/editor/audit/keep", words::OWNER),
+    ("GET PUT", "/api/editor/switch", words::OWNER),
+    ("POST", "/api/editor/erase", words::OWNER),
+    ("POST", "/api/editor/backups/with-key", words::OWNER),
+    ("GET POST", "/api/auth/support", words::OWNER),
+    ("DELETE", "/api/auth/support/{id}", words::OWNER),
+    ("POST", "/api/auth/support/look", words::DOOR),
+    ("POST", "/api/auth/support/enter", words::DOOR),
+    ("POST", "/api/auth/move", words::DOOR),
+    ("POST", "/api/auth/move/finish", words::DOOR),
     ("GET POST", "/api/editor/backups", words::OWNER),
     ("POST", "/api/editor/backups/verify", words::OWNER),
     ("GET", "/api/editor/backups/{id}", words::OWNER),
@@ -417,6 +429,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ),
     ("POST", "/api/editor/webhooks/{id}/test", words::OWNER),
     ("GET", "/metrics", words::OWNER),
+    ("GET", "/healthz/details", words::OWNER),
     (
         "GET",
         "/.well-known/oauth-authorization-server",
@@ -679,7 +692,12 @@ mod tests {
     #[test]
     fn every_worker_has_a_decision() {
         const RUNS: &[&str] = &["forms/mod.rs", "import/jobs/mod.rs", "publish/schedule.rs"];
-        const RESTS: &[&str] = &["deploy/mod.rs", "mail.rs", "webhooks/deliver.rs"];
+        const RESTS: &[&str] = &[
+            "deploy/mod.rs",
+            "host/chores.rs",
+            "mail.rs",
+            "webhooks/deliver.rs",
+        ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut folders = vec![src.clone()];
         let mut found = BTreeSet::new();

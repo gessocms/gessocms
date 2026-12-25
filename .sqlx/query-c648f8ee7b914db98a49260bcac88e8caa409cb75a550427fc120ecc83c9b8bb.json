@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!\", u.name AS \"name!\", u.role AS \"role!\",\n                  u.may_design AS \"design!: bool\",\n                  s.strong AS \"strong!: bool\",\n                  COALESCE(s.seen_at, s.created_at) AS \"seen!: i64\",\n                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS \"idle?: String\",\n                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS \"policy?: String\"\n           FROM sessions s JOIN users u ON u.id = s.user_id\n           WHERE s.token_hash = ? AND s.expires_at > ?",
+  "query": "SELECT u.id AS \"id!\", u.name AS \"name!\", u.role AS \"role!\",\n                  u.may_design AS \"design!: bool\",\n                  u.visits_until AS \"visits_until?: i64\",\n                  s.strong AS \"strong!: bool\",\n                  COALESCE(s.seen_at, s.created_at) AS \"seen!: i64\",\n                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS \"idle?: String\",\n                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS \"policy?: String\"\n           FROM sessions s JOIN users u ON u.id = s.user_id\n           WHERE s.token_hash = ? AND s.expires_at > ?\n             AND (u.visits_until IS NULL OR u.visits_until > ?)",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "strong!: bool",
+        "name": "visits_until?: i64",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "visits_until"
+          }
+        }
+      },
+      {
+        "name": "strong!: bool",
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,13 +71,13 @@
       },
       {
         "name": "seen!: i64",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "idle?: String",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -77,7 +88,7 @@
       },
       {
         "name": "policy?: String",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -88,18 +99,19 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       true,
       false,
       false,
       false,
+      true,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "b8c7ef23bf5f7159698ea51cd9291eef0626afa3d2a29d59f40feb5e42a29ba9"
+  "hash": "c648f8ee7b914db98a49260bcac88e8caa409cb75a550427fc120ecc83c9b8bb"
 }

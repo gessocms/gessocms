@@ -7,6 +7,7 @@
 //! `--include-key`. Unpacking verifies checksums and refuses path traversal and
 //! symlinks. Installing an archive is in [`restore`].
 
+pub(crate) mod erase;
 #[cfg(test)]
 mod http_tests;
 pub(crate) mod restore;
@@ -14,12 +15,13 @@ mod routes;
 #[cfg(test)]
 mod tests;
 
+pub use erase::EraseArgs;
 pub use restore::RestoreArgs;
 pub use routes::router;
 
 use crate::config::Config;
 use crate::datadir::{create_private_file, restrict_dir, restrict_file};
-use crate::secretbox::KEY_FILE;
+use crate::secretbox::{self, KEY_FILE};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -32,8 +34,8 @@ const MANIFEST_VERSION: u32 = 1;
 const BACKUPS_SUBDIR: &str = "backups";
 const ARCHIVE_SUFFIX: &str = ".tar.gz";
 const ARCHIVE_PREFIX: &str = "gesso-";
-/// Newest editor-created archives kept on disk.
-pub const MAX_STORED_BACKUPS: usize = 20;
+/// At the end of the name of an archive that opens the saved passwords.
+const WITH_KEY: &str = "-key";
 
 /// Flags for `gesso backup`.
 #[derive(Debug, Clone, clap::Args)]
@@ -102,6 +104,8 @@ pub struct StoredBackup {
     pub filename: String,
     pub created_at: i64,
     pub bytes: u64,
+    /// Whoever has it can read the saved passwords.
+    pub with_key: bool,
 }
 
 /// Result of verifying an archive without installing it.
@@ -143,20 +147,17 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
     let _staging = RemoveOnDrop(staging_db.clone());
     let _archive = RemoveOnDrop(archive_tmp.clone());
-    let key = config.data_dir.join(KEY_FILE);
-    if include_key && !key.is_file() {
-        return Err(BackupError::Message(format!(
-            "there is no {} to include. The key is GESSO_SECRET when that is set",
-            key.display()
-        )));
-    }
-    let key = include_key.then_some(key);
     // Copy the database as it is. Migrating here would let the backup command
     // of a new version upgrade the data it is meant to protect.
     let pool = gesso_db::open::open(&database, false).await?;
     let copied = gesso_db::open::copy_into(&pool, &staging_db).await;
     pool.close().await;
     copied?;
+    let own_key = RemoveOnDrop(sibling_temp(out, "key")?);
+    let key = match include_key {
+        true => Some(key_for(config, &staging_db, &own_key.0).await?),
+        false => None,
+    };
 
     let out = out.to_path_buf();
     let media_dir = config.media_dir();
@@ -164,7 +165,56 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
         pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out, key.as_deref())
     })
     .await
-    .map_err(|_| BackupError::Message("backup worker failed".into()))?
+    .map_err(|_| BackupError::Message("backup worker failed".into()))??;
+    note_backup(&database).await;
+    Ok(())
+}
+
+/// The key that opens the saved passwords in `copy`: the one of this server, or
+/// where that is `GESSO_SECRET`, which stays here, a new one in `fresh`.
+async fn key_for(config: &Config, copy: &Path, fresh: &Path) -> Result<PathBuf, BackupError> {
+    let file = config.data_dir.join(KEY_FILE);
+    let secret = config.secret.as_ref().and_then(|s| s.expose());
+    let Some(secret) = secret else {
+        return match file.is_file() {
+            true => Ok(file),
+            false => Err(BackupError::Message(format!(
+                "there is no {} to include. The key is GESSO_SECRET when that is set",
+                file.display()
+            ))),
+        };
+    };
+    if secretbox::is_key(&file, secret) {
+        return Ok(file);
+    }
+    let database = gesso_db::Database::File(copy.to_path_buf());
+    let pool = gesso_db::open::open(&database, false).await?;
+    let schema = gesso_db::open::schema(&pool).await?;
+    if schema.pending > 0 || schema.unknown.is_some() {
+        return Err(BackupError::Message(
+            "start this version of Gesso once, then make the backup with the key".into(),
+        ));
+    }
+    secretbox::hand_over(&pool, secret, fresh).await?;
+    pool.close().await;
+    Ok(fresh.to_path_buf())
+}
+
+/// Write down that there is a new backup, for whoever watches over that. It is
+/// done already, so this can only be missing from the note.
+async fn note_backup(database: &gesso_db::Database) {
+    let done = async {
+        let pool = gesso_db::open::open(database, false).await?;
+        let now = gesso_db::now_ms().to_string();
+        let mut turn = gesso_db::turn(&pool).await?;
+        gesso_db::meta::set(&mut *turn, crate::host::health::LAST_BACKUP, Some(&now)).await?;
+        drop(turn);
+        pool.close().await;
+        Ok::<_, gesso_db::DbError>(())
+    };
+    if let Err(error) = done.await {
+        tracing::warn!(%error, "could not write down when this backup was made");
+    }
 }
 
 fn pack_snapshot(
@@ -242,7 +292,8 @@ pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     let staging = child_temp(parent, "verify")?;
     fs::create_dir(&staging)?;
     restrict_dir(&staging)?;
-    let result = unpack(archive, &staging).and_then(|()| report_staging(&staging));
+    let room = Room::on(&staging, None);
+    let result = unpack(archive, &staging, room).and_then(|()| report_staging(&staging));
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -279,6 +330,7 @@ pub fn list_stored(dir: &Path) -> Result<Vec<StoredBackup>, BackupError> {
             _ => continue,
         };
         out.push(StoredBackup {
+            with_key: id.ends_with(WITH_KEY),
             id,
             filename: name.to_owned(),
             created_at,
@@ -304,6 +356,7 @@ pub fn new_archive_id(now: i64) -> String {
 fn parse_archive_name(name: &str) -> Option<(String, i64)> {
     let stem = name.strip_suffix(ARCHIVE_SUFFIX)?;
     let rest = stem.strip_prefix(ARCHIVE_PREFIX)?;
+    let rest = rest.strip_suffix(WITH_KEY).unwrap_or(rest);
     if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -323,9 +376,55 @@ pub fn prune_stored(dir: &Path, keep: usize) -> Result<(), BackupError> {
     Ok(())
 }
 
-/// Unpack `archive` into the empty folder `staging` and check every file
-/// against the manifest.
-fn unpack(archive: &Path, staging: &Path) -> Result<(), BackupError> {
+/// How much an archive may take up when it is unpacked. It says so itself, one
+/// file after the other, so a small one that grows is stopped before it does.
+struct Room {
+    /// For pictures and files.
+    media: u64,
+    all: u64,
+}
+
+impl Room {
+    /// A list of a million files.
+    const LIST: u64 = 64 << 20;
+    const KEY: u64 = 4 << 10;
+
+    /// What is free on the disk with `folder`, less some for everybody else on
+    /// it. `media` is a limit of its own.
+    fn on(folder: &Path, media: Option<u64>) -> Self {
+        let free = crate::host::health::disk(folder).map_or(u64::MAX, |(free, _)| free);
+        Self {
+            media: media.unwrap_or(u64::MAX),
+            all: free - (free / 8).min(256 << 20),
+        }
+    }
+
+    fn take(&mut self, name: &Path, size: u64) -> Result<(), BackupError> {
+        let refuse = |text: &str| Err(BackupError::Message(text.into()));
+        let too_large = (name == Path::new(MANIFEST_NAME) && size > Self::LIST)
+            || (name == Path::new(crate::secretbox::KEY_FILE) && size > Self::KEY);
+        if too_large {
+            return refuse("the list of files or the key in this backup is far too large");
+        }
+        if name.starts_with(MEDIA_PREFIX) {
+            let Some(left) = self.media.checked_sub(size) else {
+                return refuse(
+                    "its pictures and files are more than the storage limit of this server",
+                );
+            };
+            self.media = left;
+        }
+        let Some(left) = self.all.checked_sub(size) else {
+            return refuse("not enough disk space to unpack the backup. Nothing was changed");
+        };
+        self.all = left;
+        Ok(())
+    }
+}
+
+/// Unpack `archive` into the empty folder `staging`, as far as there is `room`,
+/// and check every file against the manifest.
+fn unpack(archive: &Path, staging: &Path, mut room: Room) -> Result<(), BackupError> {
     let file = File::open(archive)?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(dec);
@@ -347,6 +446,8 @@ fn unpack(archive: &Path, staging: &Path) -> Result<(), BackupError> {
         }
         let rel = entry.path().map_err(tar_err)?;
         let name = archive_path_ok(&rel)?;
+        // The reader gives no more of an entry than this.
+        room.take(Path::new(&name), entry.size())?;
         let dest = staging.join(&name);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;

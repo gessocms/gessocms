@@ -4,3 +4,10 @@
 .arrivals button:hover { background: var(--wash); }
 .arrivals button.danger { color: var(--bad); }
 .arrivals button:disabled { opacity: .55; cursor: default; }
+.for-now { position: fixed; z-index: 89; inset: auto auto var(--space-4) 50%; transform: translateX(-50%); width: max-content; max-width: min(720px, calc(100vw - 2 * var(--space-4))); box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); font-size: var(--text-body); line-height: 1.5; }
+.for-now div { flex: 1; min-width: 0; }
+.for-now p { margin: 0; overflow-wrap: anywhere; }
+.for-now button { flex: none; min-height: 36px; padding: 6px 12px; font: inherit; font-weight: var(--medium); color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
+.for-now button:hover { background: var(--wash); }
+/* Above the bar at the bottom of a phone. */
+@media (max-width: 760px) { .for-now { bottom: calc(68px + env(safe-area-inset-bottom)); flex-wrap: wrap; width: auto; left: var(--space-4); right: var(--space-4); transform: none; } .for-now div { flex-basis: 100%; } }

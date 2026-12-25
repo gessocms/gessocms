@@ -14,9 +14,10 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - SEO drafts, social cards, canonicals, redirects, checks before publishing.
 - Editorial review, required approval per site, scheduled publish, contextual comments and mentions, one list of what waits, notifications in the workspace and by email.
 - Audit log with filters and CSV export, durable signed webhooks with retries and redelivery, as JSON or as messages for Slack and Discord.
+- For whoever runs a server: moving a site to another server and back, a new password by mail, mail settings for the whole server, details for monitors, a storage limit, closing a site for a while, timed access for support, deleting everything.
 - Preview links to a draft or the whole draft site: with an end date, an optional password and comments by guests.
 - Hosted forms; opt-in page views and Core Web Vitals.
-- AI tab (bring-your-own-key), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
+- AI tab (bring-your-own-key), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Cloudflare Workers with R2, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
 - Docs site at docs.gessocms.com (`docs-site/`, Zola).
 
 ## Week 0: setup (done)

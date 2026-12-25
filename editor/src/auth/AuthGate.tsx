@@ -32,6 +32,14 @@ function takeReset(): string {
   return key;
 }
 
+/** A link for somebody from support, in the same way. */
+function takeSupport(): string {
+  if (!location.search.startsWith('?support')) return '';
+  const token = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  return token;
+}
+
 /** Whether the workspace has something to show. */
 const workspaceOpen = () => !!document.querySelector('.dashboard h1, .shell iframe');
 
@@ -41,6 +49,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [passkey, setPasskey] = useState(false);
   const [resetKey, setResetKey] = useState(takeReset);
   const [recover, setRecover] = useState(!!resetKey);
+  const [support] = useState(takeSupport);
+  const [moving, setMoving] = useState<boolean>();
+  const [arrive, setArrive] = useState<typeof import('./Arrive')>();
   const [code, setCode] = useState<string>();
   const [invite] = useState(takeInvite);
   /** `undefined` until the server has said who invites. */
@@ -79,7 +90,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   // animation, on top of the workspace, which is loading already.
   const page = useRef<ComponentChildren>(null);
   const [leaving, setLeaving] = useState<'' | 'fading' | 'gone'>('');
-  const entered = !!status?.user && !recoveryKey && !resetKey;
+  const entered = !!status?.user && !recoveryKey && !resetKey && !support;
   const top = useRef<number | null>(null);
   if (entered) top.current ??= -scrollY;
   useLayoutEffect(() => {
@@ -119,6 +130,16 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       () => setError(t('auth.AuthGate.couldnt_load_recovery_reload_and')),
     );
   }, [recover]);
+  // Bringing a site from another server, and coming to help: once in the life of a site.
+  const move = !!status?.setupRequired && !recoveryKey && (moving ?? !!status.moveProblem);
+  useEffect(() => {
+    if (!support && !move) return;
+    const url = './arrive.js';
+    void (import.meta.env.DEV ? import('./Arrive') : import(/* @vite-ignore */ url)).then(
+      (m) => setArrive(m),
+      () => setError(t('auth.AuthGate.this_part_of_gesso_couldnt')),
+    );
+  }, [move]);
   const mustEnrol = !!status?.twoFactorSetup && !recoveryKey && !recover;
   // A field that goes away with its screen does not say so.
   useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, mustEnrol, entered]);
@@ -149,6 +170,11 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   if (!status || (invite && invitation === undefined && !unread && !error)) return show(error
     ? <section><p role="alert">{error}</p><button onClick={refresh}>{t('auth.AuthGate.try_again')}</button></section>
     : <p role="status">{t('auth.AuthGate.opening_gesso')}</p>);
+
+  if (support || move) return show(!arrive
+    ? <section>{error ? <p role="alert">{error}</p> : <p role="status">{t('auth.AuthGate.loading')}</p>}</section>
+    : support ? <arrive.Enter token={support} />
+    : <arrive.Move needsToken={!!status.setupTokenRequired} problem={status.moveProblem} back={() => { setMoving(false); setError(''); }} />);
 
   const own = asked();
   const setup = status.setupRequired;
@@ -239,7 +265,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>{t('auth.AuthGate.use_email_and_password')}</button>
           </>
         ) : RecoverForm ? (
-          <RecoverForm mode="recover" resetKey={resetKey} instead={sso} refused={refused} back={(as) => {
+          <RecoverForm mode="recover" resetKey={resetKey} instead={sso} byMail={status.resetByMail ? email : undefined} refused={refused} back={(as) => {
             setRecover(false);
             setResetKey('');
             setError('');
@@ -374,9 +400,10 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             <button type="button" class="secondary" disabled={busy}
               onClick={() => { errors.clear(); setPasskey(true); }}>{t('auth.AuthGate.sign_in_with_a_passkey')}</button>
             <button type="button" class="secondary" disabled={busy}
-              onClick={() => { errors.clear(); setRecover(true); }}>{t('auth.AuthGate.use_a_recovery_key')}</button>
+              onClick={() => { errors.clear(); setRecover(true); }}>{status.resetByMail ? t('auth.AuthGate.forgot_your_password') : t('auth.AuthGate.use_a_recovery_key')}</button>
           </>
         )}
+        {setup && <button type="button" class="secondary" disabled={busy} onClick={() => { errors.clear(); setMoving(true); }}>{t('auth.AuthGate.move_a_site_here_from')}</button>}
         {error && <p role="alert">{error}</p>}
         {errors.rest()}
         {own && code === undefined && <button type="button" class="secondary" lang={own.tag} disabled={busy}

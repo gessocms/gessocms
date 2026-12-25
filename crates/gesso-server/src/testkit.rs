@@ -397,6 +397,13 @@ impl Person {
         reply(&self.router, request).await
     }
 
+    /// What is at an address outside of any API.
+    pub async fn whole(&self, uri: &str) -> Reply {
+        let nothing = Body::empty();
+        self.send_body(Method::GET, uri, "text/plain", nothing)
+            .await
+    }
+
     /// Any body, to the whole address `uri`.
     pub async fn send_body(&self, method: Method, uri: &str, kind: &str, body: Body) -> Reply {
         let request = Request::builder()
@@ -506,4 +513,62 @@ fn all_files(dir: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
         }
     }
     found
+}
+
+/// A mail server on this machine that takes everything, and what it got.
+pub async fn letter_box() -> (u16, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tell, told) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let tell = tell.clone();
+            tokio::spawn(async move {
+                let mut io = BufReader::new(stream);
+                let mut answer = "220 hi";
+                let mut letter = None::<String>;
+                loop {
+                    if !answer.is_empty() {
+                        let line = format!("{answer}\r\n");
+                        io.get_mut().write_all(line.as_bytes()).await.unwrap();
+                    }
+                    let mut line = String::new();
+                    if io.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    answer = match (&mut letter, line.trim_end()) {
+                        (Some(_), ".") => {
+                            let _ = tell.send(letter.take().unwrap_or_default());
+                            "250 queued"
+                        }
+                        (Some(text), more) => {
+                            text.push_str(more);
+                            text.push('\n');
+                            ""
+                        }
+                        (None, "DATA") => {
+                            letter = Some(String::new());
+                            "354 go"
+                        }
+                        _ => "250 ok",
+                    };
+                }
+            });
+        }
+    });
+    (port, told)
+}
+
+/// Settings of a server that sends its mail to such a letter box.
+pub fn mail_to(port: u16) -> crate::host::HostConfig {
+    crate::host::HostConfig {
+        mail_from: Some("post@host.test".into()),
+        smtp_host: Some("127.0.0.1".into()),
+        smtp_port: port,
+        smtp_plain: true,
+        ..Default::default()
+    }
 }

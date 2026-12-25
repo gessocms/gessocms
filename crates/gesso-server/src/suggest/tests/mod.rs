@@ -70,6 +70,7 @@ pub(crate) fn as_user(id: &str, name: &str, role: Role, design: bool) -> AuthUse
         design,
         strong: true,
         needs_two_factor: false,
+        visits_until: None,
     })
 }
 

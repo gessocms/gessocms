@@ -163,6 +163,9 @@ pub async fn create_reset(
     expires: i64,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
+    if crate::support::is_visitor(&mut *tx, user).await? {
+        return Err(DbError::NotFound);
+    }
     let maker = match asked {
         Asked::By(owner) => Some(owner.user_id.as_str()),
         Asked::Here => None,
@@ -254,12 +257,24 @@ pub(crate) async fn end_resets_by(conn: &mut SqliteConnection, maker: &str) -> R
 pub async fn key_works(pool: &SqlitePool, key: &[u8], now: i64) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM passwords WHERE recovery_hash = ?1)
-             OR EXISTS (SELECT 1 FROM password_resets WHERE token_hash = ?1 AND expires_at > ?2)",
+             OR EXISTS (SELECT 1 FROM password_resets WHERE token_hash = ?1 AND expires_at > ?2)
+             OR EXISTS (SELECT 1 FROM reset_mails WHERE token_hash = ?1 AND expires_at > ?2)",
     )
     .bind(key)
     .bind(now)
     .fetch_one(pool)
     .await?)
+}
+
+/// What opened the way to a new password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// The account's own recovery key.
+    Own,
+    /// A one-time key somebody made.
+    Reset,
+    /// A link that was sent to the address of the account.
+    Mail,
 }
 
 /// What a recovery did.
@@ -268,13 +283,12 @@ pub struct Recovered {
     pub user_id: String,
     /// The email address or name that goes with the new password.
     pub sign_in_as: String,
-    /// The key was a one-time key and not the account's own recovery key.
-    pub by_reset: bool,
+    pub by: Key,
     pub two_factor_removed: bool,
 }
 
 /// Set a new password with the account's recovery key or a one-time key, and
-/// sign out every session. Both keys stop working; `next` is the new recovery
+/// sign out every session. All these keys stop working; `next` is the new recovery
 /// key. An account that only had passkeys gets its first password.
 pub async fn recover(
     pool: &SqlitePool,
@@ -290,8 +304,8 @@ pub async fn recover(
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let (user_id, by_reset, remove) = match own {
-        Some(user) => (user, false, false),
+    let (user_id, by, remove) = match own {
+        Some(user) => (user, Key::Own, false),
         None => {
             let reset = sqlx::query!(
                 r#"SELECT user_id AS "user_id!", remove_two_factor AS "remove!: bool"
@@ -302,8 +316,11 @@ pub async fn recover(
             .fetch_optional(&mut *tx)
             .await?;
             match reset {
-                Some(r) => (r.user_id, true, r.remove),
-                None => return Ok(None),
+                Some(r) => (r.user_id, Key::Reset, r.remove),
+                None => match crate::reset_mails::opens(&mut tx, key, now).await? {
+                    Some(user) => (user, Key::Mail, false),
+                    None => return Ok(None),
+                },
             }
         }
     };
@@ -340,7 +357,7 @@ pub async fn recover(
     Ok(Some(Recovered {
         user_id,
         sign_in_as,
-        by_reset,
+        by,
         two_factor_removed,
     }))
 }
@@ -394,7 +411,7 @@ mod tests {
         assert!(!enabled(&pool, "u1").await.unwrap());
         let done = try_key(2, 99).await.unwrap();
         assert_eq!(done.sign_in_as, "Ann");
-        assert!(done.by_reset && !done.two_factor_removed);
+        assert!(done.by == Key::Reset && !done.two_factor_removed);
         assert!(try_key(2, 99).await.is_none(), "used");
         assert!(enabled(&pool, "u1").await.unwrap());
         assert!(sessions::lookup(&pool, &[9; 32], 50)
@@ -405,7 +422,7 @@ mod tests {
         create_reset(&pool, Asked::Here, "u1", &[3; 32], false, 10, 1000)
             .await
             .unwrap();
-        assert!(!try_key(7, 200).await.unwrap().by_reset);
+        assert_eq!(try_key(7, 200).await.unwrap().by, Key::Own);
         assert!(try_key(3, 200).await.is_none());
     }
 

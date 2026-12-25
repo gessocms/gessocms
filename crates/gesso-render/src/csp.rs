@@ -21,6 +21,8 @@ enum Reports<'a> {
     Nowhere,
     /// Scheme and host, or just a host, in front of `/metrics/<site>`.
     To(&'a str),
+    /// The same, from a host that serves only this site.
+    Away(&'a str),
 }
 
 /// What the content of one page loads from other hosts.
@@ -167,6 +169,11 @@ impl SitePolicy {
         self.header(Reports::Nowhere)
     }
 
+    /// Policy for a static host whose pages report to Gesso at `origin`.
+    pub fn counted_at(&self, origin: &str) -> String {
+        self.header(Reports::Away(origin))
+    }
+
     /// Policy for a draft shown to its editors: what the page loads, but
     /// nothing in it runs or sends anything.
     pub fn preview(&self) -> String {
@@ -194,7 +201,7 @@ impl SitePolicy {
     fn header(&self, reports: Reports) -> String {
         let site = match reports {
             Reports::Nowhere => None,
-            Reports::To(_) => self.metrics.as_deref(),
+            Reports::To(_) | Reports::Away(_) => self.metrics.as_deref(),
         };
         let mut out = String::from("default-src 'self'");
         let own_script = (site.is_some() || self.search || self.modes).then_some("'self'");
@@ -204,8 +211,13 @@ impl SitePolicy {
         directive(&mut out, "font-src", Some("'self'"), &self.font);
         // Someone else's script runs on this origin, which may also be the
         // editor's. Without 'self' it cannot call Gesso's own endpoints.
+        let away = match reports {
+            Reports::Away(origin) => site.map(|site| format!("{origin}/metrics/{site}")),
+            _ => None,
+        };
         if self.script.is_empty() {
-            directive(&mut out, "connect-src", Some("'self'"), &self.connect);
+            let own = away.map_or("'self'".to_owned(), |away| format!("'self' {away}"));
+            directive(&mut out, "connect-src", Some(&own), &self.connect);
         } else {
             let own = match reports {
                 Reports::To(origin) if !origin.is_empty() => {
@@ -215,7 +227,11 @@ impl SitePolicy {
                     (!own.is_empty()).then(|| own.join(" "))
                 }
                 // On a host that serves nothing but this site.
-                _ => self.search.then(|| "'self'".to_owned()),
+                _ => {
+                    let index = self.search.then(|| "'self'".to_owned());
+                    let own: Vec<String> = away.into_iter().chain(index).collect();
+                    (!own.is_empty()).then(|| own.join(" "))
+                }
             };
             directive(&mut out, "connect-src", own.as_deref(), &self.connect);
         }

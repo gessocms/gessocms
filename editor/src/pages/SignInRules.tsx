@@ -12,6 +12,7 @@ import { shortDay } from '../ui/time';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { duration, LIMITS, SETUP } from './signInRulesWords';
 import './signInRules.css';
+import { t } from '../words';
 
 interface Group { group: string; role: string }
 export interface Rules {
@@ -359,7 +360,33 @@ function ConnectMine({ label }: { label: string }) {
   </form>;
 }
 
+/** Whether somebody without their password may ask for a mail. */
+function ResetByMail() {
+  const [state, setState] = useState<{ allowed: boolean; works: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (allowed?: boolean) => {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await send('/password/by-mail', allowed === undefined ? 'GET' : 'PUT', SSO.failed, allowed === undefined ? undefined : { allowed });
+      setState({ allowed: data.allowed === true, works: data.works === true });
+    } catch (e) {
+      setError(messageFrom(e, SSO.failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => void run(), []);
+  return <fieldset class="access-policy">
+    <legend>{t('pages.SignInRules.forgotten_passwords')}</legend>
+    <label class="check"><input type="checkbox" checked={!!state?.allowed} disabled={busy || !state} onChange={(e) => void run(e.currentTarget.checked)} /> {t('pages.SignInRules.people_can_ask_for_a')}</label>
+    <p>{state?.allowed && !state.works && t('pages.SignInRules.it_starts_to_work_once_2')} {t('pages.SignInRules.two_step_sign_in_stays')}</p>
+    {error && <Problem>{error}</Problem>}
+  </fieldset>;
+}
+
 /** How people sign in: how long it lasts, and with whom. */
 export function SignInRules({ me }: { me: string }) {
-  return <><Limits /><IdentityProvider me={me} /></>;
+  return <><Limits /><ResetByMail /><IdentityProvider me={me} /></>;
 }

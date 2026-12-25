@@ -463,6 +463,10 @@
     "Size",
     "Tamaño"
   ],
+  "Backups.this_server_keeps_the_newest": [
+    "This server keeps the newest {keep}.",
+    "Este servidor guarda las {keep} más recientes."
+  ],
   "Backups.use_the_same_as_this": [
     "Use the same {code} as this process ({dataDir}). Gesso does not restore from the browser.",
     "Usa el mismo {code} que este proceso ({dataDir}). Gesso no restaura desde el navegador."
@@ -470,6 +474,10 @@
   "Backups.verify_an_archive": [
     "Verify an archive",
     "Verificar un archivo"
+  ],
+  "Backups.with_the_key": [
+    "with the key",
+    "con la clave"
   ],
   "Backups.working": [
     "Working…",
@@ -699,6 +707,10 @@
     "Access key",
     "Clave de acceso del bucket"
   ],
+  "Deploy.access_key_for_r2": [
+    "Access key for R2",
+    "Clave de acceso de R2"
+  ],
   "Deploy.account_id": [
     "Account ID",
     "ID de la cuenta"
@@ -734,6 +746,10 @@
   "Deploy.cloudflare_pages": [
     "Cloudflare Pages",
     "Cloudflare Pages"
+  ],
+  "Deploy.cloudflare_workers": [
+    "Cloudflare Workers",
+    "Cloudflare Workers"
   ],
   "Deploy.copies_the_site_to_a": [
     "Copies the site to a storage bucket at Amazon, Cloudflare or another provider.",
@@ -787,6 +803,10 @@
     "Files sent to {name}",
     "Archivos enviados a {name}"
   ],
+  "Deploy.films_and_files_over_25": [
+    "Films and files over 25 MB do not fit into a Worker. They go here, and visitors find them at the same addresses.",
+    "Las películas y los archivos de más de 25 MB no caben en un Worker. Van aquí, y los visitantes los encuentran en las mismas direcciones."
+  ],
   "Deploy.folder_in_the_bucket": [
     "Folder in the bucket",
     "Carpeta en el bucket"
@@ -811,9 +831,21 @@
     "Loading deploy settings…",
     "Cargando los ajustes de despliegue…"
   ],
+  "Deploy.made_with_the_first_deploy": [
+    "Made with the first deploy. Give it an address in Cloudflare afterwards, under Domains & Routes.",
+    "Se crea con el primer despliegue. Después dale una dirección en Cloudflare, en Domains & Routes."
+  ],
+  "Deploy.name_of_the_worker": [
+    "Name of the Worker",
+    "Nombre del Worker"
+  ],
   "Deploy.needs_the_permission_cloudflare_pages": [
     "Needs the permission “Cloudflare Pages: Edit”.",
     "Necesita el permiso “Cloudflare Pages: Edit”."
+  ],
+  "Deploy.needs_the_permission_workers_scripts": [
+    "Needs the permission Workers Scripts: Edit.",
+    "Necesita el permiso Workers Scripts: Edit."
   ],
   "Deploy.netlify": [
     "Netlify",
@@ -843,6 +875,10 @@
     "Project name",
     "Nombre del proyecto"
   ],
+  "Deploy.r2_bucket_for_large_files": [
+    "R2 bucket for large files",
+    "Bucket de R2 para archivos grandes"
+  ],
   "Deploy.ready_never_deployed": [
     "Ready, never deployed",
     "Listo, nunca desplegado"
@@ -871,6 +907,10 @@
     "Secret key",
     "Clave secreta"
   ],
+  "Deploy.secret_key_for_r2": [
+    "Secret key for R2",
+    "Clave secreta de R2"
+  ],
   "Deploy.sends_the_site_to_a": [
     "Sends the site to a Pages project you created.",
     "Envía el sitio a un proyecto de Pages que hayas creado."
@@ -878,6 +918,10 @@
   "Deploy.sends_the_site_to_a_2": [
     "Sends the site to a Netlify project.",
     "Envía el sitio a un proyecto de Netlify."
+  ],
+  "Deploy.sends_the_site_to_a_3": [
+    "Sends the site to a Worker, with its forms and views coming back here.",
+    "Envía el sitio a un Worker. Los formularios y las visitas vuelven aquí."
   ],
   "Deploy.set_up": [
     "Set up",
@@ -1271,6 +1315,270 @@
     "The list of pages could not be opened. Try again.",
     "No se pudo abrir la lista de páginas. Inténtalo de nuevo."
   ],
+  "Host.access_ended": [
+    "Access ended.",
+    "Acceso terminado."
+  ],
+  "Host.access_for_support": [
+    "Access for support",
+    "Acceso para soporte"
+  ],
+  "Host.came_in_until": [
+    "Came in {openedAt}, until {until}",
+    "Entró el {openedAt}, hasta el {until}"
+  ],
+  "Host.can_change_pages_and_the": [
+    "Can change pages and the design",
+    "Puede cambiar páginas y el diseño"
+  ],
+  "Host.can_only_look": [
+    "Can only look",
+    "Solo puede mirar"
+  ],
+  "Host.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Host.change_and_publish_pages_and": [
+    "change and publish pages, and change the design",
+    "cambiar y publicar páginas, y cambiar el diseño"
+  ],
+  "Host.close_the_site_for_a": [
+    "Close the site for a while",
+    "Cerrar el sitio por un tiempo"
+  ],
+  "Host.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "Host.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "Host.copy_setup_token": [
+    "Copy setup token",
+    "Copiar token de configuración"
+  ],
+  "Host.delete_everything": [
+    "Delete everything",
+    "Eliminar todo"
+  ],
+  "Host.delete_older_entries": [
+    "Delete older entries?",
+    "¿Eliminar los registros más antiguos?"
+  ],
+  "Host.delete_older_entries_2": [
+    "Delete older entries",
+    "Eliminar los registros más antiguos"
+  ],
+  "Host.deletes_the_site_its_pictures": [
+    "Deletes the site, its pictures, all people and every backup on this server. Copies at other hosts and backups you downloaded stay where they are.",
+    "Elimina el sitio, sus imágenes, todas las personas y todas las copias de seguridad de este servidor. Las copias en otros alojamientos y las que descargaste se quedan donde están."
+  ],
+  "Host.done": [
+    "Done",
+    "Listo"
+  ],
+  "Host.end_access_for": [
+    "End access for {name}",
+    "Terminar el acceso de {name}"
+  ],
+  "Host.end_now": [
+    "End now",
+    "Terminar ahora"
+  ],
+  "Host.ended": [
+    "Ended {endedAt}",
+    "Terminado el {endedAt}"
+  ],
+  "Host.entries_older_than_are_deleted": [
+    "Entries older than {asked} are deleted now and from then on. They cannot be brought back, except from a backup.",
+    "Los registros de más de {asked} se eliminan ahora y en adelante. No se pueden recuperar, salvo desde una copia de seguridad."
+  ],
+  "Host.everything_is_being_deleted": [
+    "Everything is being deleted",
+    "Se está eliminando todo"
+  ],
+  "Host.for": [
+    "For",
+    "Durante"
+  ],
+  "Host.for_moving_to_another_server": [
+    "For moving to another server, or while something is repaired. Owners can always open it again here.",
+    "Para mudarse a otro servidor, o mientras se repara algo. Los propietarios siempre pueden abrirlo de nuevo aquí."
+  ],
+  "Host.forever": [
+    "forever",
+    "para siempre"
+  ],
+  "Host.forms_on_the_site_take": [
+    "Forms on the site take no messages in that time either.",
+    "En ese tiempo, los formularios del sitio tampoco aceptan mensajes."
+  ],
+  "Host.keep_entries": [
+    "Keep entries",
+    "Guardar registros"
+  ],
+  "Host.let_somebody_in": [
+    "Let somebody in",
+    "Dejar entrar a alguien"
+  ],
+  "Host.let_somebody_who_helps_you": [
+    "Let somebody who helps you in for a limited time. They never get to settings, people, backups or saved passwords, and everything they look at or do is written down.",
+    "Deja entrar por un tiempo limitado a alguien que te ayuda. Nunca llega a ajustes, personas, copias de seguridad ni contraseñas guardadas, y todo lo que mira o hace queda registrado."
+  ],
+  "Host.link_for_support": [
+    "Link for support",
+    "Enlace para soporte"
+  ],
+  "Host.link_not_used_yet_works": [
+    "Link not used yet, works until {until}",
+    "Enlace aún sin usar, funciona hasta el {until}"
+  ],
+  "Host.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Host.look_and_change_nothing": [
+    "look, and change nothing",
+    "mirar, sin cambiar nada"
+  ],
+  "Host.make_a_backup_for_another": [
+    "Make a backup for another server",
+    "Hacer una copia para otro servidor"
+  ],
+  "Host.make_a_backup_that_another": [
+    "Make a backup that another Gesso server can read whole, and choose it there on the first screen. It has the key to the saved passwords for mail, hosts and AI in it, so keep it like a password and delete it afterwards.",
+    "Haz una copia de seguridad que otro servidor de Gesso pueda leer entera y elígela allí en la primera pantalla. Contiene la clave de las contraseñas guardadas del correo, los alojamientos y la IA. Por eso, guárdala como una contraseña y elimínala después."
+  ],
+  "Host.make_a_link": [
+    "Make a link",
+    "Crear un enlace"
+  ],
+  "Host.make_the_backup": [
+    "Make the backup",
+    "Hacer la copia"
+  ],
+  "Host.move_to_another_server": [
+    "Move to another server",
+    "Mudarse a otro servidor"
+  ],
+  "Host.name_of_the_person": [
+    "Name of the person",
+    "Nombre de la persona"
+  ],
+  "Host.name_of_the_site": [
+    "Name of the site",
+    "Nombre del sitio"
+  ],
+  "Host.nobody_can_change_anything": [
+    "Nobody can change anything",
+    "Nadie puede cambiar nada"
+  ],
+  "Host.notice": [
+    "Notice",
+    "Aviso"
+  ],
+  "Host.open_the_first_screen": [
+    "Open the first screen",
+    "Abrir la primera pantalla"
+  ],
+  "Host.or_leave_it_empty_and": [
+    "Or leave it empty and use your passkey.",
+    "O déjala vacía y usa tu clave de acceso."
+  ],
+  "Host.pages_pictures_people_their_passwords": [
+    "Pages, pictures, people, their passwords and all settings move. Passkeys do not work at another address, and everybody signs in again.",
+    "Se mudan páginas, imágenes, personas, sus contraseñas y todos los ajustes. Las claves de acceso no funcionan en otra dirección, y todos inician sesión de nuevo."
+  ],
+  "Host.please_wait": [
+    "Please wait…",
+    "Espera…"
+  ],
+  "Host.save": [
+    "Save",
+    "Guardar"
+  ],
+  "Host.saved_it_applies_right_away": [
+    "Saved. It applies right away.",
+    "Guardado. Se aplica de inmediato."
+  ],
+  "Host.select_it_and_copy_it": [
+    "Select it and copy it.",
+    "Selecciónalo y cópialo."
+  ],
+  "Host.send_this_link_to_that": [
+    "Send this link to that person only. It works once, and is shown only now.",
+    "Envía este enlace solo a esa persona. Funciona una vez y solo se muestra ahora."
+  ],
+  "Host.setup_token": [
+    "Setup token",
+    "Token de configuración"
+  ],
+  "Host.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "Host.the_download_has_started_the": [
+    "The download has started. The file is in the list above too.",
+    "La descarga ha empezado. El archivo también está en la lista de arriba."
+  ],
+  "Host.the_passkey_request_was_canceled": [
+    "The passkey request was canceled or took too long.",
+    "La solicitud de la clave de acceso se canceló o tardó demasiado."
+  ],
+  "Host.the_rest_is_in_activity": [
+    "The rest is in Activity.",
+    "El resto está en Actividad."
+  ],
+  "Host.the_server_starts_again_empty": [
+    "The server starts again, empty. To set up a new site, or to move one here, it asks for this setup token. It is shown only now.",
+    "El servidor empieza de nuevo, vacío. Para configurar un sitio nuevo, o traer uno aquí, pide este token de configuración. Solo se muestra ahora."
+  ],
+  "Host.they_can": [
+    "They can",
+    "Esta persona puede"
+  ],
+  "Host.this_cannot_be_undone_download": [
+    "This cannot be undone. Download a backup first if you may need something again.",
+    "Esto no se puede deshacer. Descarga antes una copia de seguridad si quizá necesites algo de nuevo."
+  ],
+  "Host.this_part_couldnt_be_loaded": [
+    "This part couldn’t be loaded.",
+    "No se pudo cargar esta parte."
+  ],
+  "Host.type_it_as_it_is": [
+    "Type it as it is in the settings.",
+    "Escríbelo como está en los ajustes."
+  ],
+  "Host.visitors_read_it_and_so": [
+    "Visitors read it, and so does everybody in the editor. A copy of the site at another host stays online.",
+    "Lo leen los visitantes y también todos en el editor. Una copia del sitio en otro alojamiento sigue en línea."
+  ],
+  "Host.visitors_see_a_notice_instead": [
+    "Visitors see a notice instead of the site",
+    "Los visitantes ven un aviso en lugar del sitio"
+  ],
+  "Host.we_are_back_on_monday": [
+    "We are back on Monday.",
+    "Volvemos el lunes."
+  ],
+  "Host.what_they_come_for": [
+    "What they come for",
+    "Para qué viene"
+  ],
+  "Host.what_they_did": [
+    "What they did",
+    "Qué hizo"
+  ],
+  "Host.whoever_runs_this_server_has": [
+    "Whoever runs this server has closed it too. Only they can open that again.",
+    "Quien administra este servidor también lo cerró. Solo esa persona puede abrirlo de nuevo."
+  ],
+  "Host.your_password": [
+    "Your password",
+    "Tu contraseña"
+  ],
   "Library.all_activity": [
     "← All activity",
     "← Toda la actividad"
@@ -1583,6 +1891,10 @@
     "Loading mail settings…",
     "Cargando los ajustes de correo…"
   ],
+  "Mail.mail_comes_from": [
+    "Mail comes from {from}.",
+    "Los correos llegan desde {from}."
+  ],
   "Mail.mail_is": [
     "mail is",
     "correo"
@@ -1650,6 +1962,10 @@
   "Mail.subject": [
     "Subject",
     "Asunto"
+  ],
+  "Mail.the_mail_of_this_server": [
+    "The mail of this server",
+    "El correo de este servidor"
   ],
   "Mail.the_saved_password_belongs_to": [
     "The saved password belongs to the previous server and account. Enter it again.",
@@ -2568,6 +2884,22 @@
   "SharedParts.where_stands": [
     "Where “{name}” stands",
     "Dónde aparece “{name}”"
+  ],
+  "SignInRules.forgotten_passwords": [
+    "Forgotten passwords",
+    "Contraseñas olvidadas"
+  ],
+  "SignInRules.it_starts_to_work_once_2": [
+    "It starts to work once this site can send mail.",
+    "Empieza a funcionar cuando este sitio pueda enviar correos."
+  ],
+  "SignInRules.people_can_ask_for_a": [
+    "People can ask for a link to a new password by mail",
+    "Las personas pueden pedir por correo un enlace para una contraseña nueva"
+  ],
+  "SignInRules.two_step_sign_in_stays": [
+    "Two-step sign-in stays on for them. A recovery key always works.",
+    "La verificación en dos pasos sigue activa para ellas. Una clave de recuperación siempre funciona."
   ],
   "Site.address_of_the_editor": [
     "Address of the editor",
@@ -4497,6 +4829,10 @@
     "Own details taken out again",
     "Datos propios retirados"
   ],
+  "auditLogic.door_opened_for_support": [
+    "Access for support opened",
+    "Acceso para soporte abierto"
+  ],
   "auditLogic.draft_edit_received": [
     "Draft edit received",
     "Cambio del borrador recibido"
@@ -4953,6 +5289,10 @@
     "Limits for AI apps changed",
     "Límites de las aplicaciones de IA modificados"
   ],
+  "auditLogic.link_to_a_new_password": [
+    "Link to a new password asked for by mail",
+    "Enlace para una contraseña nueva pedido por correo"
+  ],
   "auditLogic.n_block": [
     {
       "one": "{count} block",
@@ -5076,6 +5416,10 @@
   "auditLogic.new_browser_answered_for": [
     "New browser answered for",
     "Navegador nuevo confirmado"
+  ],
+  "auditLogic.new_passwords_by_mail_switched": [
+    "Links to a new password by mail switched on or off",
+    "Enlaces por correo para una contraseña nueva activados o desactivados"
   ],
   "auditLogic.new_recovery_codes": [
     "New recovery codes",
@@ -5221,13 +5565,41 @@
     "Site address, language or time zone changed",
     "Dirección, idioma o zona horaria del sitio modificados"
   ],
+  "auditLogic.site_moved_here": [
+    "Site moved here from another server",
+    "Sitio traído desde otro servidor"
+  ],
   "auditLogic.site_renamed": [
     "Site renamed",
     "Sitio renombrado"
   ],
+  "auditLogic.site_switched": [
+    "Read-only or offline switched",
+    "Modo de solo lectura o fuera de línea cambiado"
+  ],
   "auditLogic.suggestion_by": [
     "suggestion by {app}",
     "sugerencia de {app}"
+  ],
+  "auditLogic.support_came_in": [
+    "Support came in",
+    "Entró soporte"
+  ],
+  "auditLogic.support_looked_at": [
+    "Support looked at",
+    "Soporte miró"
+  ],
+  "auditLogic.support_visit_ended": [
+    "Access for support ended",
+    "Acceso para soporte terminado"
+  ],
+  "auditLogic.time_the_log_is_kept": [
+    "How long activity is kept changed",
+    "Tiempo que se guarda la actividad cambiado"
+  ],
+  "auditLogic.times": [
+    "{edits} times since {since}",
+    "{edits} veces desde el {since}"
   ],
   "auditLogic.times_since": [
     "{text}, {edits} times since {since}",
@@ -5285,6 +5657,10 @@
     "command line",
     "línea de comandos"
   ],
+  "auditLogic.w_content_types": [
+    "content types",
+    "tipos de contenido"
+  ],
   "auditLogic.w_days_that_messages_are_kept": [
     "days that messages are kept",
     "días que se guardan los mensajes"
@@ -5312,6 +5688,10 @@
   "auditLogic.w_format": [
     "format",
     "formato"
+  ],
+  "auditLogic.w_forms": [
+    "forms",
+    "formularios"
   ],
   "auditLogic.w_header": [
     "header",
@@ -5365,6 +5745,10 @@
     "may change the design",
     "puede cambiar el diseño"
   ],
+  "auditLogic.w_media": [
+    "media",
+    "medios"
+  ],
   "auditLogic.w_menu": [
     "menu",
     "menú"
@@ -5404,6 +5788,10 @@
   "auditLogic.w_owner_can_now_sign_in_without_the_identi": [
     "owner can now sign in without the identity provider",
     "el propietario ya puede iniciar sesión sin el proveedor de identidad"
+  ],
+  "auditLogic.w_pages": [
+    "pages",
+    "páginas"
   ],
   "auditLogic.w_password_removed": [
     "password removed",
@@ -6196,6 +6584,10 @@
   "liveApi.cloudflare_pages": [
     "Cloudflare Pages",
     "Cloudflare Pages"
+  ],
+  "liveApi.cloudflare_workers": [
+    "Cloudflare Workers",
+    "Cloudflare Workers"
   ],
   "liveApi.connection_interrupted_try_again": [
     "Connection interrupted. Try again.",

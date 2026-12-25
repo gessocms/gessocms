@@ -1,5 +1,6 @@
 //! Opt-in, same-host field measurements. A view ID lives for one document only.
 use crate::auth::AuthUser;
+use crate::forms::protect;
 use crate::http::{wire::Res, ApiError, AppState, ClientIp, Turn};
 use crate::policy::Bypass;
 use axum::{
@@ -17,7 +18,9 @@ use serde_json::{json, Value};
 pub fn public_router() -> Router<AppState> {
     Router::new().route(
         "/metrics/{site}",
-        post(record).layer(DefaultBodyLimit::max(512)),
+        post(record)
+            .options(allow)
+            .layer(DefaultBodyLimit::max(512)),
     )
 }
 
@@ -97,14 +100,45 @@ fn today() -> i64 {
     gesso_db::now_ms() / 86_400_000
 }
 
+/// A page on another host asks before it sends a measurement. Whose pages are
+/// counted is decided when the measurement comes.
+async fn allow() -> impl axum::response::IntoResponse {
+    let headers = [
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        (header::ACCESS_CONTROL_ALLOW_METHODS, "POST"),
+        (header::ACCESS_CONTROL_ALLOW_HEADERS, "content-type"),
+        (header::ACCESS_CONTROL_MAX_AGE, "86400"),
+    ];
+    (StatusCode::NO_CONTENT, headers)
+}
+
+/// Pages this server sends, and pages at the address of the site.
+async fn is_own_page(state: &AppState, site: &str, headers: &HeaderMap) -> Res<bool> {
+    if crate::http::origin_allowed(headers) {
+        return Ok(true);
+    }
+    let Ok(origin) = protect::request_origin(headers) else {
+        return Ok(false);
+    };
+    let domain: Option<String> = sqlx::query_scalar("SELECT domain FROM sites WHERE id = ?")
+        .bind(site)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(DbError::from)?;
+    let domain = domain.unwrap_or_default();
+    Ok(protect::origin_allowed(
+        &origin,
+        &protect::domain_origins(&domain),
+    ))
+}
+
 async fn record(
     State(state): State<AppState>,
     Path(site): Path<String>,
     headers: HeaderMap,
     Json(sample): Json<Sample>,
 ) -> Res<StatusCode> {
-    // The global CSRF middleware checks the origin against Host when present.
-    if !headers.contains_key(header::ORIGIN) {
+    if !headers.contains_key(header::ORIGIN) || !is_own_page(&state, &site, &headers).await? {
         return Err(ApiError::forbidden("origin required").into());
     }
     let Sample {
@@ -376,6 +410,47 @@ mod tests {
             percentile(&pool, "s", today(), "lcp", None).await.unwrap(),
             (0, None)
         );
+    }
+
+    #[tokio::test]
+    async fn views_come_from_the_address_of_the_site_on_another_host_and_from_no_other() {
+        let pool = crate::http::test_pool().await;
+        for sql in [
+            "INSERT INTO sites(id,name,domain,created_at) VALUES('s','Site','studio.example',0)",
+            "INSERT INTO metric_sites VALUES('s')",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let app = crate::http::app(&crate::config::test_config(), pool.clone());
+        let ask = Request::options("/metrics/s")
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "https://studio.example")
+            .body(Body::empty())
+            .unwrap();
+        let may = app.clone().oneshot(ask).await.unwrap();
+        assert_eq!(may.status(), StatusCode::NO_CONTENT);
+        assert_eq!(may.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        assert_eq!(
+            may.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+            "content-type"
+        );
+        for (origin, status) in [
+            ("https://studio.example", StatusCode::NO_CONTENT),
+            ("http://localhost:4848", StatusCode::NO_CONTENT),
+            ("https://other.example", StatusCode::FORBIDDEN),
+            ("null", StatusCode::FORBIDDEN),
+        ] {
+            let body =
+                json!({"view":"12345678-1234-1234-1234-123456789012","metric":"view","value":1});
+            let sent = Request::post("/metrics/s")
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, origin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let status_of = app.clone().oneshot(sent).await.unwrap().status();
+            assert_eq!(status_of, status, "{origin}");
+        }
     }
 
     #[test]

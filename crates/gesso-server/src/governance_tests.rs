@@ -1445,6 +1445,78 @@ async fn outbox(app: &App) -> Vec<(String, String, String)> {
 }
 
 #[tokio::test]
+async fn a_site_uses_the_mail_of_the_server_until_it_has_its_own_or_wants_none() {
+    let (port, mut letters) = crate::testkit::letter_box().await;
+    let app = App::with(|config| config.host = crate::testkit::mail_to(port)).await;
+    let config = app.state.config.clone();
+    crate::mail::note_server(&config, &app.pool).await.unwrap();
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    sqlx::query("UPDATE users SET email = name || '@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let comments = format!("/pages/{}/comments", app.page("about").await);
+    let say = |text: &str| json!({ "body": text });
+    let ways = |view: &Value| {
+        let from = view["server"]["from"].as_str().map(str::to_owned);
+        (view["enabled"] == true, view["fromServer"] == true, from)
+    };
+    let server = || Some("post@host.test".to_owned());
+
+    let view = owner.get("/sites/s/mail").await.expect(200);
+    assert_eq!(ways(&view.json()), (false, true, server()));
+    assert!(
+        !view.text.contains("127.0.0.1"),
+        "where it is concerns nobody"
+    );
+    ann.post(&comments, say("One")).await.expect(200);
+    let later = gesso_db::now_ms() + 1;
+    crate::mail::send_due(&app.state, later).await.unwrap();
+    let letter = letters.try_recv().unwrap();
+    assert!(letter.contains("To: olga@studio.test") && letter.contains("ann commented"));
+    let tried = owner
+        .post("/sites/s/mail/test", Value::Null)
+        .await
+        .expect(200);
+    assert_eq!(tried.json()["sent"], true, "{}", tried.text);
+
+    // Off is off, also after the next start.
+    let off = json!({ "enabled": false, "fromServer": false });
+    let view = owner.put("/sites/s/mail", off).await.expect(200).json();
+    assert_eq!(ways(&view), (false, false, server()));
+    crate::mail::note_server(&config, &app.pool).await.unwrap();
+    ann.post(&comments, say("Two")).await.expect(200);
+    assert!(outbox(&app).await.is_empty());
+
+    let own = json!({ "enabled": true, "from": "own@studio.test", "smtpHost": "mail.studio.test" });
+    let view = owner.put("/sites/s/mail", own).await.expect(200).json();
+    assert_eq!(ways(&view), (true, false, server()));
+    let back = json!({ "enabled": false, "fromServer": true });
+    let view = owner.put("/sites/s/mail", back).await.expect(200).json();
+    assert_eq!(ways(&view), (false, true, server()));
+    let said: Vec<_> = app
+        .audit("site.mail")
+        .await
+        .into_iter()
+        .map(|a| a.2)
+        .collect();
+    assert_eq!(said.len(), 3);
+    assert_eq!(said[0].as_deref(), Some("disabled"));
+    assert_eq!(
+        said[2].as_deref(),
+        Some("enabled with the mail server of this server")
+    );
+
+    // A server that lost its settings sends nothing, and nothing waits for it.
+    let mut without = crate::config::test_config();
+    without.host = Default::default();
+    crate::mail::note_server(&without, &app.pool).await.unwrap();
+    ann.post(&comments, say("Three")).await.expect(200);
+    assert!(outbox(&app).await.is_empty());
+}
+
+#[tokio::test]
 async fn mail_follows_the_site_setting_and_each_persons_choice() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;

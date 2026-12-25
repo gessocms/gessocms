@@ -294,6 +294,8 @@ pub async fn is_no_use(pool: &SqlitePool, key: &[u8], now: i64) -> Result<bool, 
                  SELECT user_id FROM passwords WHERE recovery_hash = ?1
                  UNION ALL
                  SELECT user_id FROM password_resets WHERE token_hash = ?1 AND expires_at > ?2
+                 UNION ALL
+                 SELECT user_id FROM reset_mails WHERE token_hash = ?1 AND expires_at > ?2
              ) WHERE user_id NOT IN (SELECT user_id FROM sso_exempt))",
     )
     .bind(key)

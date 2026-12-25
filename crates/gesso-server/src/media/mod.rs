@@ -42,6 +42,7 @@ mod replace;
 pub(crate) mod serve;
 mod shrink;
 pub(crate) mod sniff;
+pub(crate) mod space;
 pub(crate) mod store;
 mod svg;
 pub(crate) mod upload;
@@ -360,6 +361,7 @@ pub struct Media {
     is_memory_chosen: bool,
     /// Per-hash locks around writing, cleaning up and deleting files.
     pub(crate) locks: HashLocks,
+    pub(crate) space: space::Space,
     /// Test hook: lets a test hold decode jobs open.
     #[cfg(test)]
     pub(crate) gate: Arc<memtest::Gate>,
@@ -394,6 +396,7 @@ impl Media {
             memory_total,
             is_memory_chosen: chosen.is_some(),
             locks: HashLocks::default(),
+            space: space::Space::new(config.media_dir(), config.host.storage_limit()),
             #[cfg(test)]
             gate: Arc::default(),
             spool_dir: config.uploads_dir(),
@@ -438,6 +441,8 @@ pub(crate) enum MediaError {
     TooManyPixels,
     /// Needs more memory than somebody chose to give to pictures.
     TooMuchMemory,
+    /// The library may not grow so far, see [`space::Space`].
+    NoRoom,
     /// Somebody else works with the same file.
     Busy,
     Internal,
@@ -458,6 +463,11 @@ impl From<MediaError> for ApiError {
             }
             MediaError::TooMuchMemory => ApiError::unprocessable(
                 "This picture takes more memory than the server has for pictures. Make it smaller.",
+            ),
+            MediaError::NoRoom => ApiError::no_room(
+                "There is no room for this file: the pictures and files here have reached the \
+                 limit of this server. Delete some that you do not need, or ask whoever runs the \
+                 server for more room.",
             ),
             MediaError::Busy => ApiError::busy(),
             MediaError::Internal => ApiError::internal(),

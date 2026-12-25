@@ -24,6 +24,10 @@ export interface Status {
   brush?: number;
   /** The identity provider, when there is one. */
   sso?: { label: string; required: boolean };
+  /** A forgotten password can be replaced by mail. */
+  resetByMail?: boolean;
+  /** Why a site that should move here did not. */
+  moveProblem?: string;
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -35,6 +39,8 @@ export function isStatus(v: unknown): v is Status {
   if ('twoFactorSetup' in v && !(isRecord(weak) && [weak.setUp, weak.signIn, weak.provider].every((way) => typeof way === 'boolean'))) return false;
   if ('brush' in v && typeof v.brush !== 'number') return false;
   if ('sso' in v && !(isRecord(v.sso) && typeof v.sso.label === 'string' && typeof v.sso.required === 'boolean')) return false;
+  if ('resetByMail' in v && typeof v.resetByMail !== 'boolean') return false;
+  if ('moveProblem' in v && typeof v.moveProblem !== 'string') return false;
   const u = v.user;
   return (
     u === null ||
@@ -72,6 +78,11 @@ export async function call<T>(path: string, body?: unknown, guard?: (v: unknown)
 }
 
 export const fetchStatus = (): Promise<Status> => call('/status', undefined, isStatus);
+
+/** Ask for a link to a new password. The answer never says whether there is such an account. */
+export async function askForReset(email: string): Promise<void> {
+  await call('/password/forgot', { email });
+}
 
 /** Ends the session of this browser, if there is one. */
 export async function endSession(): Promise<void> {

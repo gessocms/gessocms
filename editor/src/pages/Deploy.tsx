@@ -12,7 +12,7 @@ import { readable } from '../ui/time';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
-type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
+type Kind = 'cloudflare' | 'workers' | 'netlify' | 's3' | 'webhook';
 
 type Target = {
   kind: Kind;
@@ -38,6 +38,17 @@ const HOSTS: Host[] = [
       { name: 'accountId', label: t('pages.Deploy.account_id') },
       { name: 'project', label: t('pages.Deploy.project_name') },
       { name: 'token', label: t('pages.Deploy.api_token'), secret: true, hint: t('pages.Deploy.needs_the_permission_cloudflare_pages') },
+    ],
+  },
+  {
+    kind: 'workers', name: t('pages.Deploy.cloudflare_workers'), about: t('pages.Deploy.sends_the_site_to_a_3'),
+    fields: [
+      { name: 'accountId', label: t('pages.Deploy.account_id') },
+      { name: 'script', label: t('pages.Deploy.name_of_the_worker'), hint: t('pages.Deploy.made_with_the_first_deploy') },
+      { name: 'token', label: t('pages.Deploy.api_token'), secret: true, hint: t('pages.Deploy.needs_the_permission_workers_scripts') },
+      { name: 'bucket', label: t('pages.Deploy.r2_bucket_for_large_files'), optional: true, hint: t('pages.Deploy.films_and_files_over_25') },
+      { name: 'accessKey', label: t('pages.Deploy.access_key_for_r2'), secret: true, optional: true },
+      { name: 'secretKey', label: t('pages.Deploy.secret_key_for_r2'), secret: true, optional: true },
     ],
   },
   {

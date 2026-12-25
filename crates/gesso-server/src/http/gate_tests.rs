@@ -299,7 +299,11 @@ fn another_website_never_spends_what_its_visitor_needs() {
                         verdict,
                         Verdict::Foreign
                             | Verdict::Count(
-                                Budget::Site | Budget::Assets | Budget::Forms | Budget::Public
+                                Budget::Site
+                                    | Budget::Assets
+                                    | Budget::Forms
+                                    | Budget::Views
+                                    | Budget::Public
                             )
                     ) || path == "/healthz",
                     "{about}"

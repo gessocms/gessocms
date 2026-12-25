@@ -154,7 +154,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin p, .account p { color: var(--muted); margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
 :is(.signin, .account) .field-error { margin-top: var(--space-2); }
-.signin input, .account input, .account select {
+:is(.signin, .account) :is(input, select) {
   display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: var(--regular);
   font-size: var(--text-lead); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control);
 }
@@ -167,6 +167,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin [role=alert], .account [role=alert] { color: var(--bad); }
 .account-trigger, .account button:not(.g-button), .account .security-link { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
 .account a.security-link { color: inherit; text-decoration: none; }
+.account small a { color: inherit; }
 .account-trigger:hover, .account button:not(.g-button):hover, .account a.security-link:hover { background: var(--wash); }
 .account :is(section, form) > button:not([class]):hover { background: var(--ink-hover); }
 dialog.account { width: min(92vw, 400px); padding: 26px; }

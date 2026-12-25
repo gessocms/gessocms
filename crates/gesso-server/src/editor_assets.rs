@@ -246,8 +246,17 @@ pub(crate) fn metrics_script() -> Option<Vec<u8>> {
     let script = script("assets/metrics.js");
     // Rust tests run without an editor build.
     #[cfg(test)]
-    let script = script.or_else(|| Some(b"/* page views */".to_vec()));
+    let script = script.or_else(|| Some(b"fetch(`/metrics/`)".to_vec()));
     script
+}
+
+/// The script for a page on another host, which reports to Gesso at `origin`.
+pub(crate) fn counts_at(script: &str, origin: &str) -> Vec<u8> {
+    let here = "`/metrics/";
+    debug_assert_eq!(script.matches(here).count(), 1);
+    script
+        .replace(here, &format!("`{origin}/metrics/"))
+        .into_bytes()
 }
 
 /// What makes a search box find something.

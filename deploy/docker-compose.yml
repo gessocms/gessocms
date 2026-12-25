@@ -33,6 +33,11 @@ services:
       # Optional. Left empty, Gesso prints a setup token in its log on first start.
       GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN:-}"
       GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN:-}"
+      # Optional: mail for every site here. See the guide, "Mail of the server".
+      # GESSO_MAIL_FROM: cms@example.com
+      # GESSO_SMTP_HOST: mail.example.com
+      # GESSO_SMTP_USERNAME: cms@example.com
+      # GESSO_SMTP_PASSWORD: "${GESSO_SMTP_PASSWORD}"
     volumes:
       - gesso-data:/data
     restart: unless-stopped

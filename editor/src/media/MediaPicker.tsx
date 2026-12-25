@@ -74,6 +74,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const [revision, refresh] = useState(0);
   const [kind, setKind] = useState<MediaKind | undefined>(only);
   const [limits, setLimits] = useState<MediaLimits>();
+  const [space, setSpace] = useState<{ used: number; limit: number }>();
   const [Details, setDetails] = useState<typeof MediaDetails>();
   const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -155,6 +156,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       const page = await listMedia({ before, q: needle, kind: shown, mime: type, unused, signal: controller.signal });
       if (controller.signal.aborted) return;
       setLimits(page.limits);
+      setSpace(page.space);
       const recent = needle || type || unused ? [] : uploaded.current.filter((item) => !shown || item.kind === shown);
       setItems((old) => {
         const existing = before ? old : recent;
@@ -388,6 +390,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             {limits && (only
               ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
               : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) }))}
+            {space && <> {t('media.MediaPicker.of_used', { used: sizeOf(space.used), limit: sizeOf(space.limit) })}</>}
           </small>
         </div>
       )}

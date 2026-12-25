@@ -25,6 +25,7 @@ mod words;
 pub(crate) use rules::changing;
 
 use crate::config::Config;
+use crate::host::leave::Leaving;
 use crate::http::RateLimiter;
 use crate::startup::{self, Problem};
 use guests::Limits;
@@ -297,7 +298,13 @@ pub(crate) async fn serve(config: Config) -> Result<(), Box<dyn std::error::Erro
         words::PATH
     );
     let (up, _) = tokio::sync::oneshot::channel();
-    let result = crate::http::serve(listener, front::router(demo.clone()), up).await;
+    let result = crate::http::serve(
+        &listener,
+        front::router(demo.clone()),
+        &Leaving::default(),
+        up,
+    )
+    .await;
     if let Some(stage) = demo.shown() {
         stage.close().await;
     }

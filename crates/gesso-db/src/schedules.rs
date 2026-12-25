@@ -431,10 +431,14 @@ async fn run_one(
     let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
-    let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
-        .bind(&plan.actor)
-        .fetch_optional(&mut *tx)
-        .await?;
+    // The account of a visitor can still be there a moment after their time.
+    let role: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM users WHERE id = ? AND (visits_until IS NULL OR visits_until > ?)",
+    )
+    .bind(&plan.actor)
+    .bind(now)
+    .fetch_optional(&mut *tx)
+    .await?;
     let role = role.as_deref().and_then(Role::parse);
     let may = |permission| role.is_some_and(|role| role.can(permission));
     let (status, reason) =

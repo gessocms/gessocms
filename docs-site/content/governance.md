@@ -112,7 +112,9 @@ Each person chooses under **Account → Email notifications** what to receive: m
 
 Comments of guests with a [preview link](@/editor.md#share-a-draft) come at most once an hour for each site: the first at once, and those of the next hour together, with what you have read in the editor left out.
 
-Gesso connects only to public mail hosts. A server on a private, loopback or link-local address is refused.
+Whoever runs the server can set up mail for it once, with [`GESSO_MAIL_FROM`](@/deploy.md#mail-of-the-server). Then mail works without any settings here, and **The mail of this server** is what **Send with** says. Choose SMTP or Resend to use your own, or turn mail off for this site. What you enter for the site always comes first.
+
+The mail server of a site has to be a public host: a private, loopback or link-local address is refused. The one of the whole server may be on the same machine.
 
 ## Audit log
 
@@ -122,4 +124,6 @@ Suggested changes and undone edits of page drafts are left out at first; **Show 
 
 The editor saves a draft every few seconds. All saves by one person to one page in a sitting are one entry, with the number of saves and the time of the first and the last. A new entry starts after a pause of 30 minutes, from another address, and after anything else that happens to the page, such as a review or a publish.
 
-Entries keep the name of a person or page after it is deleted. Repeated failed sign-ins from one address are one entry too. Apart from entries that still count, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
+Entries keep the name of a person or page after it is deleted. Repeated failed sign-ins from one address are one entry too. Apart from entries that still count, Gesso never edits an entry.
+
+**Keep entries** below the list says how long. It is forever at first. With a time from 30 days to 10 years, Gesso deletes older entries once a day, and the change of that time is an entry itself. No route deletes single ones. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.

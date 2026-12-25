@@ -5,7 +5,7 @@ use crate::{begin_immediate, now_ms, DbError};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
-pub const KINDS: &[&str] = &["cloudflare", "netlify", "s3", "webhook"];
+pub const KINDS: &[&str] = &["cloudflare", "netlify", "s3", "webhook", "workers"];
 
 #[derive(Debug, Clone)]
 pub struct Target {

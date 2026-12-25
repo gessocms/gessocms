@@ -13,10 +13,10 @@ function signIn({ id, permissions, ai }: Record<string, unknown>): void {
   host.ai = ai === true;
 }
 
-/** A reset link is for the sign-in page, whoever is signed in here. */
-const resetting = () => !!globalThis.location?.search.startsWith('?reset');
+/** A link with a key after `#` is for the sign-in page, whoever is signed in here. */
+const resetting = () => /^\?(reset|support)/.test(globalThis.location?.search ?? '');
 
-/** A new browser, or somebody back from the identity provider: rare, so its code comes when it is needed. */
+/** A new browser, a visitor, a closed site, or somebody back from the identity provider: rare, so its code comes when it is needed. */
 function arrivals(status: Record<string, unknown>): void {
   const url = './arrivals.js';
   void (import.meta.env.DEV ? import('./auth/Arrivals') : import(/* @vite-ignore */ url))
@@ -32,7 +32,7 @@ export async function readRole(get: typeof fetch): Promise<boolean> {
   const user = isRecord(s) && isRecord(s.user) ? s.user : null;
   signIn(user ?? {});
   // Not over the page of a reset link, which can be for somebody else.
-  if (user && s && !resetting() && (s.newBrowser || globalThis.location?.search.includes('sso='))) arrivals(s);
+  if (user && s && !resetting() && (s.newBrowser || s.visit || s.switch || globalThis.location?.search.includes('sso='))) arrivals(s);
   return !!user;
 }
 
