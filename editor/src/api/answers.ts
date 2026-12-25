@@ -110,7 +110,7 @@ function part(value: string): string {
   return value;
 }
 
-const SENTENCES = new Set(['message', 'detail', 'why', 'reason', 'error', 'problem', 'hint']);
+const SENTENCES = new Set(['message', 'detail', 'why', 'reason', 'error', 'lastError', 'problem', 'hint']);
 /** Several sentences in a list. */
 const LISTED = new Set(['problems']);
 const NAMED = new Set(['title', 'name', 'label', 'description', 'summary', 'stop']);
