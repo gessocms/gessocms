@@ -393,7 +393,7 @@ async fn question(
             };
             let collections = told::collections(&names.schema);
             let look = match design {
-                true => look(appearance::load_in(&mut tx, site_id).await?.names()),
+                true => look(appearance::load_in(&mut tx, site_id).await?.design()),
                 false => String::new(),
             };
             let prompt = prompt.trim();
@@ -443,7 +443,7 @@ async fn question(
         }
         Ask::Page { prompt } => {
             let look = match design {
-                true => look(appearance::load_in(&mut tx, site_id).await?.names()),
+                true => look(appearance::load_in(&mut tx, site_id).await?.design()),
                 false => String::new(),
             };
             let schema = gesso_db::bindings::schema_in(&mut tx, site_id).await?;

@@ -48,47 +48,94 @@ tags "Tags", at /tags/...
 <<< ok
 Kinds of block, for create_content and insert of edit_content. Text is in "text", blocks inside a box in "blocks".
 
-accordion: A line that opens when visitors click it, for example a question with its answer. Takes open, text. Holds other blocks.
-button: A link that stands out, for the one thing visitors should do next. Takes href, label.
+accordion: A line that opens when visitors click it, for example a question with its answer. Takes look, open (true: open from the start), text. Holds other blocks.
+audio: Music, speech or a podcast from your library. Takes src (a media/ address), text.
+breadcrumbs: The way from the home page to this one, as links. The home page shows none.
+button: A link that stands out, for the one thing visitors should do next. Takes href, label, look.
 button-group: Two or more buttons in a row. Takes anchor. Holds other blocks.
+code: Lines of a program or a command, exactly as they are written. Takes text.
 collection-list: Shows posts by themselves, for example the newest three. Holds other blocks.
 columns: Boxes next to each other, and below each other on a phone. Takes anchor. Holds other blocks.
 container: Holds other blocks, side by side or below each other. Takes anchor, gap (pixels), padding (pixels). Holds other blocks.
+contents: The headings of the page as links to them. It follows the page by itself. Takes depth (number: down to which heading), here (true: only what stands in its section).
 divider: A thin line between two things.
 embed: Something from YouTube, Vimeo, Google Maps or Calendly. Takes href, text.
 form: One of your forms. What visitors send arrives in Messages. Takes form.
 gallery: Several pictures in a grid. Takes anchor. Holds other blocks.
-heading: A title for the page or for a part of it. Takes level (1 to 6), text.
+heading: A title for the page or for a part of it. Takes level (1 to 6), look, text.
 icon: A small drawing, such as a telephone or a clock. Takes href, icon (one of arrow-right, award, bike, bluesky, book-open, briefcase, cake, calendar, camera, car, check, clock, coffee, credit-card, download, dumbbell, euro, facebook, flower, gift, github, globe, graduation-cap, hammer, heart, house, info, instagram, key, leaf, lightbulb, linkedin, mail, map-pin, mastodon, message-circle, music, paintbrush, paw-print, phone, pinterest, rss, scissors, shield-check, shopping-bag, spotify, star, stethoscope, store, sun, telegram, threads, tiktok, truck, user, users, utensils, vimeo, whatsapp, wheat, wrench, x, youtube), text.
 image: A photo or drawing from your library. Takes alt, src (a media/ address).
-link: Words that lead to another page. Takes href, text.
-logo: The name of your site or a picture of it. It leads to the home page. Takes src (a media/ address).
-menu: The links of the site menu. Takes stacked.
+link: Words that lead to another page. Takes href, look, text.
+list: Short lines with a point, a number or a tick in front. Takes anchor, marks (points, numbers, ticks, none). Holds other blocks.
+logo: The name of your site or a picture of it. It leads to the home page. Takes look, src (a media/ address).
+menu: The links of the site menu. Takes stacked (true: below each other).
+modes: Buttons with which visitors choose light or dark colours.
+quote: What somebody said, with the name below it. Takes anchor. Holds other blocks.
+search: Visitors type a word and get the pages that have it.
 section: A part of the page, as wide as the window. Takes anchor, padding (pixels). Holds other blocks.
 social-links: Icons that lead to your pages on other sites. Takes anchor. Holds other blocks.
-text: One or more paragraphs. Takes text.
+spacer: More room between two things.
+table: Rows and columns, for example sizes with their prices. Takes anchor, head (true: first row is a heading), side (true: first column is a heading), text. Holds other blocks.
+tabs: Several texts in one place, of which visitors read one at a time. On a phone they fold out below each other. Takes anchor. Holds other blocks.
+text: One or more paragraphs. Takes look, text.
 video: A film from your library. Takes poster (a media/ address), src (a media/ address), text.
 
 Ready-made sections, as {"section":"…","texts":{…}}. They have the look of the site.
 
 action: One sentence and one button, on the accent color. Texts: button, link, text, title. Such as "Get in touch".
+action-picture: A picture over half of the window, and one next step beside it. Texts: button, link, picture, shows, text, title. Such as "Get in touch".
 address: Where you are, how to get there, and a map. Texts: address, map, title, way. Such as "Street and number, town".
+before-after: Two pictures of the same thing, before your work and after it. Texts: after, before, picture_1, picture_2, shows_1, shows_2, text, title. Such as "After".
+by-turns: Two parts with a large picture each, which change sides. Texts: picture_1, picture_2, shows_1, shows_2, text_1, text_2, title_1, title_2. Such as "Two or three sentences: what it is, and what people have fro".
+call: Your telephone number and mail address in very large type. Texts: mail, mail_link, phone, phone_link, text, title. Such as "Your mail address".
+compare: Your offers side by side in a table, line by line. Texts: rows (a list of {a, b, what}), title. Such as "Which one fits you".
 contact: How to reach you, next to a form that people can fill in. Texts: form, mail, mail_link, phone, phone_link, text, title. Such as "Your mail address".
+dates: What is coming up: the day in large figures, what it is, and where to sign up. Texts: dates (a list of {button, day, link, month, name, text}), title. Such as "What is coming up".
+details: Several answers in one place, of which visitors open the one they need. Texts: tabs (a list of {name, text}), title. Such as "Good to know".
+dishes: Dishes or drinks in the middle of the page, as on a printed card. Texts: dishes (a list of {name, price, text}), note, title. Such as "Say whom to ask about allergies.".
+downloads: Forms, plans and price lists that people can take with them. Texts: files (a list of {about, link, name}), title. Such as "To take with you".
+film: A film as wide as the page, with its title and a sentence beside it. Texts: film, text, title. Such as "Say what the film shows and how long it is.".
+front-page: The newest post in large type, and four older ones beside it. Texts: label, others, posts. Such as "New".
+history: What happened in which year, along a line. Texts: title, years (a list of {name, text, year}). Such as "Year by year".
 hours: The days of the week and when you are open. Texts: days (a list of {day, time}), note, title. Such as "Say when you are closed for a holiday.".
+included: The price on one side, everything that is in it on the other. Texts: button, inside (a list of {line}), inside_title, link, per, price, title. Such as "Order it".
+large-quote: What one person said, alone in the middle of the page. Texts: quote, who. Such as "Put in the best sentence a customer ever wrote to you.".
 latest: Your three newest posts. They change by themselves. Texts: posts, title. Such as "posts".
 logos: The marks of customers, partners or newspapers in one row. Texts: logos (a list of {picture, shows}), title. Such as "We work with".
+long-text: A long text with its headings beside it, for terms, guides and instructions. Texts: text, title. Such as "<h2>First part</h2><p>Write what belongs to it. Every headin".
+notice: One line across the page, for example that you are closed for a week. Texts: button, link, text. Such as "Read more".
+numbers: A few figures in very large type, with what they count. Texts: numbers (a list of {number, what}).
+offers: A picture, a name and a price for each thing, without a frame. Texts: button, link, offers (a list of {name, picture, price, shows}), title. Such as "See everything".
 opening: The first thing visitors see: what you do, for whom, and what to do next. Texts: button, lead, link, title. Such as "Get in touch".
+opening-centered: A large sentence in the middle, with three short facts below it. Texts: button, facts (a list of {fact}), lead, link, title. Such as "Get in touch".
+opening-collage: Three pictures of different heights below a sentence and a button. Texts: button, link, picture_1, picture_2, picture_3, shows_1, shows_2, shows_3, title. Such as "Get in touch".
+opening-form: What people get, next to a form they fill in at once. Texts: form, form_title, points (a list of {point}), title. Such as "Tell us what you need".
+opening-large: Words as large as the page allows, on the color of your text, with a line and a button at the foot. Texts: button, kicker, lead, link, title. Such as "Get in touch".
 opening-picture: The same, next to a large picture. Texts: button, lead, link, picture, second, second_link, shows, title. Such as "Get in touch".
+opening-visit: What you do on one side, and what people need to visit you on the other. Texts: address, address_title, button, hours, hours_title, lead, link, phone, phone_link, phone_title, title. Such as "Your street and town".
+opening-wide: A sentence, a short text beside it, and a picture as wide as the window. Texts: button, lead, link, picture, shows, title. Such as "Get in touch".
+person: A round portrait next to a few words in the first person. Texts: button, link, name, picture, role, shows, words. Such as "Read more about me".
 pictures: A large picture with small ones around it. Texts: large, large_shows, pictures (a list of {picture, shows}), title. Such as "A look inside".
+places: Each of your places with its address, its hours and the way there. Texts: places (a list of {address, hours, link, name, way}), title. Such as "Where to find us".
+posts-list: Your eight newest posts as lines: the day, then the title. Texts: posts, title. Such as "posts".
+price-list: Many things with their price, in two columns that are quick to read. Texts: note, prices (a list of {name, price}), title. Such as "Say what is included, and what costs extra.".
 prices: What it costs, as cards next to each other. Texts: note, prices (a list of {name, price, text}), title. Such as "Say what comes on top, for example delivery or tax.".
 questions: Questions that fold out to show the answer. Texts: questions (a list of {answer, question}), title. Such as "Questions we hear often".
+questions-open: Questions and answers that can all be read at once, in two columns. Texts: questions (a list of {answer, question}), title. Such as "Good questions".
 quotes: What people said about you, in their own words. Texts: quotes (a list of {quote, who}), title. Such as "What customers say".
 services: What you offer, one below the other, with a short text each. Texts: intro, services (a list of {name, text}), title. Such as "Say in one sentence what people come to you for.".
+steps: The way from the first question to the end, in numbered steps. Texts: steps (a list of {name, text}), title. Such as "How it works".
+story: One narrow column to read: a first sentence in large type, a few paragraphs and a name. Texts: first, name, text, title. Such as "Begin with the day it started, and why.".
 team: The people behind it, with a picture, a name and what they do. Texts: people (a list of {name, picture, role, shows}), title. Such as "Who you will meet".
 text-picture: A picture with a few paragraphs next to it, for example who you are. Texts: link, link_text, picture, shows, text, title. Such as "/about".
+tiles: Boxes of different sizes: one large sentence, three small ones and a picture. Texts: main, main_text, picture, shows, tiles (a list of {icon, name, text}). Such as "The one thing people should remember".
+values: Three or four promises with a drawing each, side by side between lines. Texts: title, values (a list of {icon, name, text}). Such as "What you can count on".
 
 Styles, as style.<name>, only for people who may change the design:
-align-items, background-color, border-color, border-radius, border-style, border-width, box-shadow, color, column-gap, display, flex-direction, flex-wrap, font-family, font-size, font-weight, gap, height, justify-content, letter-spacing, line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-height, max-width, min-height, min-width, opacity, padding, padding-bottom, padding-left, padding-right, padding-top, row-gap, text-align, width
+align-items, aspect-ratio, background-color, background-image, border-color, border-radius, border-style, border-width, bottom, box-shadow, color, column-gap, display, filter, flex-direction, flex-wrap, font-family, font-size, font-weight, gap, grid-template-columns, height, justify-content, left, letter-spacing, line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-height, max-width, min-height, min-width, object-fit, object-position, opacity, overflow, padding, padding-bottom, padding-left, padding-right, padding-top, position, right, row-gap, text-align, text-decoration, text-transform, text-wrap, top, transform, transition, width, z-index
+In front of the name of a style can stand, in this order and each with a colon behind it: tablet (screens of 768 pixels and less) or mobile (480 and less), then dark (only in dark mode), then one state, as in mobile:flex-direction, dark:color or mobile:dark:hover:color. States: open (accordion), parent-hover, hover (any block), visited, current, focus, active (button, icon, link, logo). In dark mode and in a state only these change: background-color, background-image, border-color, border-radius, box-shadow, color, filter, opacity, text-decoration, transform. enter: stands alone, as in enter:opacity. It is where a block comes from when it scrolls into view, and takes opacity, transform, filter.
+"look" takes the name of one style of the site for a heading, a text, a link or a button, and "classes" of any block the names of block styles with a space between two.
+Prefer the names of the site, such as var(--site-space-m), to values of your own: they follow its design and dark mode, and a plain color does not.
 
 >>> get_site {"part":"design"}
 <<< ok
@@ -120,12 +167,35 @@ radius.s "Slightly round" = "4px"
 radius.m "Round" = "8px"
 radius.l "Very round" = "16px"
 radius.full "Pill" = "999px"
+shadow.s "Slight shadow" = "0 1px 3px rgb(0 0 0 / 16%)"
+shadow.m "Shadow" = "0 2px 4px rgb(0 0 0 / 8%), 0 8px 20px rgb(0 0 0 / 12%)"
+shadow.l "Deep shadow" = "0 4px 8px rgb(0 0 0 / 8%), 0 20px 48px rgb(0 0 0 / 20%)"
+width.narrow "Narrow" = "480px"
+width.text "Column of text" = "68ch"
+width.wide "Wide" = "1120px"
+weight.normal "Normal" = "400"
+weight.medium "Medium" = "500"
+weight.strong "Strong" = "600"
+weight.bold "Bold" = "700"
+line.tight "Tight" = "1.15"
+line.normal "Normal" = "1.5"
+line.loose "Loose" = "1.75"
+dark "Dark mode for visitors" = "off"
+dark.ink "Text, in dark mode" = "#e8e6e3"
+dark.paper "Background, in dark mode" = "#161514"
+dark.surface "Second background, in dark mode" = "#211f1e"
+dark.line "Lines, in dark mode" = "#383635"
+dark.muted "Quiet text, in dark mode" = "#989794"
+dark.accent "Accent, in dark mode" = "#905378"
+dark.on-accent "Text on accent, in dark mode" = "#e8e6e3"
+dark.link "Links, in dark mode" = "#a97c96"
 header.button.label "Button in the header" = (none)
 header.button.to "Where the button leads" = (none)
+header.switch "Switch between light and dark" = (none)
 footer.text "Text of the footer" = "Repairs, habits and honest advice."
 
-Styles of headings and texts, as "look": title, heading, subheading, lead, body, small
-Styles of buttons and links, as "look": main, second, quiet
+Styles of headings, texts and links, as "look": title, heading, subheading, lead, body, small
+Styles of buttons, as "look": main, second, quiet
 
 >>> read_content {"at":"/"}
 <<< ok
@@ -374,7 +444,7 @@ text_not_found: Edit 1 of 1: "broken chairs" is not there. The closest text ther
 
 >>> edit_content {"edits":[{"at":"/#r3","do":"set","value":"Fine"},{"at":"/#r3","do":"set","name":"colour","value":"red"}],"note":"One of two is wrong"}
 <<< refused {"error":"unknown_field"}
-unknown_field: Edit 2 of 2: A heading has no "colour". It has level and text, and style.<name>. Nothing was changed.
+unknown_field: Edit 2 of 2: A heading has no "colour". It has level, look, text and classes, and style.<name>. Nothing was changed.
 
 >>> edit_content {"edits":[{"at":"/#r15","do":"set","name":"href","value":"not a link"}],"note":"A wrong link"}
 <<< refused {"error":"value_refused"}
@@ -382,7 +452,7 @@ value_refused: Edit 1 of 1: "href" cannot be "not a link". A link is a page such
 
 >>> edit_content {"edits":[{"at":"/#r3","do":"insert","place":"after","blocks":[{"kind":"carousel"}]}],"note":"A block that does not exist"}
 <<< refused {"error":"unknown_kind"}
-unknown_kind: Edit 1 of 1: Block 1: There is no kind of block "carousel". Kinds: accordion, button, button-group, collection-list, columns, container, divider, embed, form, gallery, heading, icon, image, link, logo, menu, section, social-links, text, video. get_site with part blocks lists all of them. Nothing was changed.
+unknown_kind: Edit 1 of 1: Block 1: There is no kind of block "carousel". Kinds: accordion, audio, breadcrumbs, button, button-group, code, collection-list, columns, container, contents, divider, embed, form, gallery, heading, icon, image, link, list, logo, menu, modes, quote, search, section, social-links, spacer, table, tabs, text, video. get_site with part blocks lists all of them. Nothing was changed.
 
 >>> edit_content {"edits":[],"note":"Nothing"}
 <<< refused {"error":"value_refused"}
@@ -483,7 +553,7 @@ description: "Three ways to help."
 
 >>> create_content {"kind":"page","title":"Points","blocks":[{"kind":"list","items":["One","Two"]}]}
 <<< refused {"error":"unknown_field"}
-unknown_field: Block 1: A list has no "items". It shows entries of a collection. A list of points is Markdown in a text: {"kind":"text","text":"- One\n- Two"}. Nothing was changed.
+unknown_field: Block 1: A list has no "items". The lines of a list are its blocks: {"kind":"list","marks":"ticks","blocks":[{"kind":"text","text":"One"}]}. Points within a text are Markdown there. Nothing was changed.
 
 >>> create_content {"kind":"posts","title":"A good glue","fields":{"summary":"Wood, paper and stone.","author":"authors/tomas-reyes","body":"## Which one\n\nIt depends on the *wood*."}}
 <<< ok {"change":"ch_4","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_4","state":"open"}

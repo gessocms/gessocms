@@ -213,12 +213,12 @@ async fn a_refusal_says_what_would_be_right() {
         (
             block(json!({ "kind": "pricing-table" })),
             Code::UnknownKind,
-            "Ready-made sections: prices.",
+            "Ready-made sections: compare, prices.",
         ),
         (
             block(json!({ "section": "price" })),
             Code::UnknownKind,
-            "Close to it: prices.",
+            "Close to it: prices, price-list.",
         ),
         (
             block(json!({ "section": "prices", "texts": { "x": "y" } })),

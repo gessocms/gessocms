@@ -725,7 +725,9 @@ async fn frame(
         spots.push(spot);
         spots.push(Spot::of(text::MENU, "href", &entry.href));
     }
-    for one in look.settings() {
+    // Whether there is a switch is no text of the site.
+    let settings = look.settings().into_iter();
+    for one in settings.filter(|one| one.name != appearance::SWITCH) {
         let at = one.name.split('.').next().unwrap_or_default();
         if let (Some(value), "header" | "footer") = (one.value, at) {
             let mut spot = Spot::of(&one.name, "", &value);

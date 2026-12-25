@@ -432,3 +432,98 @@ async fn the_trash_names_what_leads_to_the_page() {
     let told = bench.told(&done.set.id).await;
     assert!(told.contains("to fix: The menu"), "{told}");
 }
+
+#[tokio::test]
+async fn dark_mode_is_suggested_by_name_and_waits_for_a_person() {
+    let bench = Bench::with("product-launch").await;
+    assert_eq!(bench.design("dark").await.as_deref(), Some("off"));
+    // What nobody chose is worked out, and says so by being there.
+    assert!(bench.design("dark.paper").await.is_some());
+    let values = json!({
+        "dark": "choice",
+        "dark.accent": "#7fd1ae",
+        "header.switch": "yes",
+        "space.m": "18px",
+    });
+    let ask = Ask {
+        design: values.as_object(),
+        ..ASK
+    };
+    let id = bench.site(ask).await.unwrap().set.id;
+    assert_eq!(bench.design("dark").await.as_deref(), Some("off"));
+    let told = bench.told(&id).await;
+    assert!(
+        told.contains("dark.accent") && told.contains("#7fd1ae"),
+        "{told}"
+    );
+    bench.keep(&id, &BTreeMap::new()).await;
+    for (name, value) in values.as_object().unwrap() {
+        assert_eq!(
+            bench.design(name).await.as_deref(),
+            value.as_str(),
+            "{name}"
+        );
+    }
+    // The color in light mode is the one from before.
+    assert_ne!(
+        bench.design("color.accent").await.as_deref(),
+        Some("#7fd1ae")
+    );
+    let back = json!({ "dark.accent": null, "header.switch": null, "dark": "device" });
+    let ask = Ask {
+        design: back.as_object(),
+        ..ASK
+    };
+    let id = bench.site(ask).await.unwrap().set.id;
+    bench.keep(&id, &BTreeMap::new()).await;
+    assert_ne!(
+        bench.design("dark.accent").await.as_deref(),
+        Some("#7fd1ae")
+    );
+    assert_eq!(bench.design("header.switch").await, None);
+
+    for (name, value, says) in [
+        ("dark", json!("always"), "off, device"),
+        ("dark.accent", json!("url(x)"), "dark.accent"),
+        ("dark.nope", json!("#000000"), "dark.nope"),
+        ("header.switch", json!("maybe"), "yes"),
+    ] {
+        let ask = json!({ name: value });
+        let ask = Ask {
+            design: ask.as_object(),
+            ..ASK
+        };
+        let no = bench.site(ask).await.unwrap_err().text();
+        assert!(no.contains(says), "{name}: {no}");
+    }
+    // Hard to read in the dark alone is said, too.
+    let pale = json!({ "dark.ink": "#222222", "dark.paper": "#1a1a1a" });
+    let ask = Ask {
+        design: pale.as_object(),
+        ..ASK
+    };
+    let done = bench.site(ask).await.unwrap();
+    assert!(
+        done.text("LINK").contains("hard to read in dark mode"),
+        "{}",
+        done.text("LINK")
+    );
+}
+
+#[tokio::test]
+async fn whoever_may_not_change_the_design_gets_no_dark_mode_suggested() {
+    let mut bench = Bench::with("product-launch").await;
+    bench.user = bench.colleague("Cleo", Role::Editor).await;
+    let values = json!({ "dark": "device" });
+    let ask = Ask {
+        design: values.as_object(),
+        ..ASK
+    };
+    let no = bench.site(ask).await.unwrap_err();
+    assert_eq!(
+        no.code,
+        crate::suggest::refusal::Code::NeedsDesign,
+        "{}",
+        no.text()
+    );
+}

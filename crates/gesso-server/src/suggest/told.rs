@@ -46,6 +46,9 @@ pub(crate) fn blocks() -> &'static str {
                 match prop.kind {
                     PropType::Level => format!("{name} (1 to 6)"),
                     PropType::Length => format!("{name} (pixels)"),
+                    // Its name alone says little.
+                    PropType::Flag => format!("{name} (true: {})", prop.name.to_lowercase()),
+                    PropType::Number => format!("{name} (number: {})", prop.name.to_lowercase()),
                     PropType::Picture => format!("{name} (a media/ address)"),
                     PropType::Icon => {
                         let icons: Vec<&str> = icons::all().map(|(name, _)| name).collect();
@@ -185,6 +188,6 @@ mod tests {
         assert!(moments().contains("(any block)") && moments().contains("opacity"));
         // A model reads this with every question.
         let size = blocks().len() + sections().len() + styles().len() + moments().len();
-        assert!(size < 24_000, "{size}");
+        assert!(size < 15_000, "{size}");
     }
 }

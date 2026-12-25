@@ -39,7 +39,7 @@ mod named;
 mod overrides;
 
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
-pub(crate) use named::{Wrong, TO as BUTTON_TO};
+pub(crate) use named::{Wrong, SWITCH, TO as BUTTON_TO};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -477,11 +477,6 @@ impl Appearance {
 
     pub(crate) fn revision(&self) -> u32 {
         self.revision
-    }
-
-    /// The names that the site changed or added.
-    pub(crate) fn names(&self) -> &Design {
-        &self.design
     }
 
     /// Whether the pages stand alone: no menu, header or footer.

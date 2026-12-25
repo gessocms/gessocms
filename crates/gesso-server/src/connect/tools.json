@@ -162,7 +162,7 @@
             "items": {
               "type": "object"
             },
-            "description": "Pages only. Blocks in order: {\"kind\":\"heading\",\"level\":2,\"text\":\"…\"} or a ready-made section {\"section\":\"pricing-3\",\"texts\":{…}}."
+            "description": "Pages only. Blocks in order: {\"kind\":\"heading\",\"level\":2,\"text\":\"…\"} or a ready-made section {\"section\":\"prices\",\"texts\":{…}}."
           },
           "description": {
             "type": "string",
@@ -293,7 +293,7 @@
     {
       "name": "edit_site",
       "title": "Edit menu and design",
-      "description": "Suggest a change to the menu, the redirects or the design names (colours, type, spacing). Affects every page. Read the current values with get_site first.",
+      "description": "Suggest a change to the menu, the redirects or the names of the design (colors, dark mode, type, spacing). Affects every page. Read the current values with get_site first.",
       "inputSchema": {
         "type": "object",
         "properties": {

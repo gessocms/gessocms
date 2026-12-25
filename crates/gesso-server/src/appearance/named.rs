@@ -27,7 +27,7 @@ pub(crate) enum Wrong {
 const FONT: &str = "font";
 const LABEL: &str = "header.button.label";
 pub(crate) const TO: &str = "header.button.to";
-const SWITCH: &str = "header.switch";
+pub(crate) const SWITCH: &str = "header.switch";
 const FOOTER: &str = "footer.text";
 /// Whether visitors see the site in dark colors, and in front of the id of a
 /// color, what it is there.
