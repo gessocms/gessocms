@@ -1,0 +1,667 @@
+{
+  "id": "handbook",
+  "name": "Handbook",
+  "description": "Instructions people can search: articles with a list of their headings, commands, tables and answers.",
+  "look": {
+    "theme": { "font": "system", "ink": "#1c2130", "paper": "#ffffff", "accent": "#4a3fcf" },
+    "links": [
+      { "label": "First steps", "href": "/first-steps" },
+      { "label": "Settings", "href": "/settings" },
+      { "label": "When something is wrong", "href": "/help" }
+    ],
+    "header": { "line": true },
+    "footer": { "text": "Something is missing here? Tell us.", "menu": false }
+  },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "You need about ten minutes, and nobody has to help you.", "what": "claim" },
+    { "text": "Download the file for your computer and open it. There is nothing to choose.", "what": "claim" },
+    { "text": "Make an empty folder and tell it to begin there.", "what": "claim" },
+    { "text": "You see three new files. The one called notes is yours to write in.", "what": "claim" },
+    { "text": "Settings stand in one file. You can leave it out until you want something else.", "what": "claim" },
+    { "text": "Later lines win over earlier ones, and what you say on the command line wins over the file.", "what": "claim" },
+    { "text": "Write the name of the setting, an equals sign and the value.", "what": "claim" },
+    { "text": "What went wrong for others, and what helped.", "what": "claim" },
+    { "text": "Write to us with the last ten lines, and say what you expected.", "what": "claim" },
+    { "text": "example start my-folder", "what": "claim" },
+    { "text": "example check\nexample run --keep 3", "what": "claim" },
+    { "text": "language = en\nfolder = results\nkeep = 5", "what": "claim" },
+    { "text": "language", "what": "claim" },
+    { "text": "Which language messages are in", "what": "claim" },
+    { "text": "English", "what": "claim" },
+    { "text": "folder", "what": "claim" },
+    { "text": "Where results are written", "what": "claim" },
+    { "text": "The folder you are in", "what": "claim" },
+    { "text": "keep", "what": "claim" },
+    { "text": "How many old results stay", "what": "claim" },
+    { "text": "5", "what": "claim" },
+    { "text": "It says that a file is missing", "what": "claim" },
+    { "text": "Look at the path in the message. Most often there is a space in it that nobody meant.", "what": "claim" },
+    { "text": "It is slow", "what": "claim" },
+    { "text": "The first run reads everything. The second one only reads what has changed.", "what": "claim" },
+    { "text": "Something looks wrong and says nothing", "what": "claim" },
+    { "text": "Run it again with --explain, and read the last ten lines.", "what": "claim" }
+  ],
+  "fits": [
+    "How can we help?",
+    "First steps",
+    "Settings",
+    "When something is wrong",
+    "On this page",
+    "Install it",
+    "Begin",
+    "What you should see now",
+    "Where they are",
+    "All settings",
+    "Setting",
+    "What it does",
+    "Without it",
+    "Which one wins",
+    "Ask us",
+    "Type a word, or begin with one of these.",
+    "How to set up {site}, step by step.",
+    "Every setting of {site}, and what happens without it.",
+    "Answers for when {site} does not do what you expect.",
+    "Something is missing here? Tell us.",
+    "Install it, make a folder and see the first result.",
+    "What can be changed, and what happens when you do not.",
+    "What to try before you ask."
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "Find out how {site} works: first steps, settings and answers." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "ask",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "background-color": "var(--site-surface)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)",
+              "align-items": "center",
+              "text-align": "center"
+            },
+            "children": [
+              { "id": "title", "kind": "heading", "text": "How can we help?", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+              {
+                "id": "lead",
+                "kind": "text",
+                "text": "Type a word, or begin with one of these.",
+                "props": { "look": "lead" },
+                "style": { "margin": "0" }
+              },
+              { "id": "search", "kind": "search", "style": { "width": "100%", "max-width": "34rem" } }
+            ]
+          },
+          {
+            "id": "topics",
+            "kind": "section",
+            "props": { "repeats": "offer" },
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
+              "gap": "var(--site-space-l)",
+              "mobile:grid-template-columns": "minmax(0, 1fr)"
+            },
+            "children": [
+              {
+                "id": "topic-first",
+                "kind": "container",
+                "style": {
+                  "padding": "var(--site-space-l)",
+                  "border": "1px solid var(--site-line)",
+                  "border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)"
+                },
+                "children": [
+                  {
+                    "id": "topic-first-icon",
+                    "kind": "icon",
+                    "props": { "icon": "book-open" },
+                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                  },
+                  {
+                    "id": "topic-first-title",
+                    "kind": "link",
+                    "text": "First steps",
+                    "props": { "href": "/first-steps", "look": "subheading" },
+                    "style": { "color": "var(--site-link)" }
+                  },
+                  {
+                    "id": "topic-first-text",
+                    "kind": "text",
+                    "text": "Install it, make a folder and see the first result.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "color": "var(--site-muted)" }
+                  }
+                ]
+              },
+              {
+                "id": "topic-settings",
+                "kind": "container",
+                "style": {
+                  "padding": "var(--site-space-l)",
+                  "border": "1px solid var(--site-line)",
+                  "border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)"
+                },
+                "children": [
+                  {
+                    "id": "topic-settings-icon",
+                    "kind": "icon",
+                    "props": { "icon": "wrench" },
+                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                  },
+                  {
+                    "id": "topic-settings-title",
+                    "kind": "link",
+                    "text": "Settings",
+                    "props": { "href": "/settings", "look": "subheading" },
+                    "style": { "color": "var(--site-link)" }
+                  },
+                  {
+                    "id": "topic-settings-text",
+                    "kind": "text",
+                    "text": "What can be changed, and what happens when you do not.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "color": "var(--site-muted)" }
+                  }
+                ]
+              },
+              {
+                "id": "topic-help",
+                "kind": "container",
+                "style": {
+                  "padding": "var(--site-space-l)",
+                  "border": "1px solid var(--site-line)",
+                  "border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)"
+                },
+                "children": [
+                  {
+                    "id": "topic-help-icon",
+                    "kind": "icon",
+                    "props": { "icon": "lightbulb" },
+                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                  },
+                  {
+                    "id": "topic-help-title",
+                    "kind": "link",
+                    "text": "When something is wrong",
+                    "props": { "href": "/help", "look": "subheading" },
+                    "style": { "color": "var(--site-link)" }
+                  },
+                  {
+                    "id": "topic-help-text",
+                    "kind": "text",
+                    "text": "What to try before you ask.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "color": "var(--site-muted)" }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "first-steps",
+      "title": "First steps",
+      "seo": { "description": "How to set up {site}, step by step." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "page",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-section)",
+              "display": "grid",
+              "grid-template-columns": "11rem minmax(0, 1fr) 11rem",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "start",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "tablet:gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "side",
+                "kind": "container",
+                "style": { "position": "sticky", "top": "var(--site-space-xl)", "align-self": "start", "tablet:display": "none" },
+                "children": [{ "id": "side-menu", "kind": "menu", "props": { "stacked": true }, "style": { "font-size": "var(--site-text-small)" } }]
+              },
+              {
+                "id": "article",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "children": [
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
+                  { "id": "title", "kind": "heading", "text": "First steps", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "You need about ten minutes, and nobody has to help you.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0", "max-width": "38em" }
+                  },
+                  {
+                    "id": "install",
+                    "kind": "heading",
+                    "text": "Install it",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "install-text",
+                    "kind": "text",
+                    "text": "Download the file for your computer and open it. There is nothing to choose.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  {
+                    "id": "begin",
+                    "kind": "heading",
+                    "text": "Begin",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "begin-text",
+                    "kind": "text",
+                    "text": "Make an empty folder and tell it to begin there.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  { "id": "begin-code", "kind": "code", "text": "example start my-folder" },
+                  {
+                    "id": "see",
+                    "kind": "heading",
+                    "text": "What you should see now",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "see-text",
+                    "kind": "text",
+                    "text": "You see three new files. The one called notes is yours to write in.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  { "id": "see-code", "kind": "code", "text": "example check\nexample run --keep 3" },
+                  { "id": "to-settings", "kind": "link", "text": "Settings", "props": { "href": "/settings", "look": "body" } }
+                ]
+              },
+              {
+                "id": "toc",
+                "kind": "container",
+                "style": {
+                  "position": "sticky",
+                  "top": "var(--site-space-xl)",
+                  "tablet:position": "static",
+                  "tablet:order": "-1",
+                  "tablet:padding": "var(--site-space-m)",
+                  "tablet:background-color": "var(--site-surface)",
+                  "tablet:border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)",
+                  "align-self": "start"
+                },
+                "children": [
+                  {
+                    "id": "toc-title",
+                    "kind": "text",
+                    "text": "On this page",
+                    "props": { "look": "small" },
+                    "style": { "margin": "0", "font-weight": "600", "color": "var(--site-ink)" }
+                  },
+                  { "id": "toc-list", "kind": "contents", "props": { "depth": 3 }, "style": { "font-size": "var(--site-text-small)" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "settings",
+      "title": "Settings",
+      "seo": { "description": "Every setting of {site}, and what happens without it." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "page",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-section)",
+              "display": "grid",
+              "grid-template-columns": "11rem minmax(0, 1fr) 11rem",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "start",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "tablet:gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "side",
+                "kind": "container",
+                "style": { "position": "sticky", "top": "var(--site-space-xl)", "align-self": "start", "tablet:display": "none" },
+                "children": [{ "id": "side-menu", "kind": "menu", "props": { "stacked": true }, "style": { "font-size": "var(--site-text-small)" } }]
+              },
+              {
+                "id": "article",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "children": [
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
+                  { "id": "title", "kind": "heading", "text": "Settings", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "Settings stand in one file. You can leave it out until you want something else.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0", "max-width": "38em" }
+                  },
+                  {
+                    "id": "where",
+                    "kind": "heading",
+                    "text": "Where they are",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "where-text",
+                    "kind": "text",
+                    "text": "Write the name of the setting, an equals sign and the value.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  { "id": "where-code", "kind": "code", "text": "language = en\nfolder = results\nkeep = 5" },
+                  {
+                    "id": "all",
+                    "kind": "heading",
+                    "text": "All settings",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "keys",
+                    "kind": "table",
+                    "props": { "head": true, "side": true, "repeats": "line" },
+                    "children": [
+                      {
+                        "id": "keys-0",
+                        "kind": "container",
+                        "children": [
+                          { "id": "keys-0-0", "kind": "text", "text": "Setting", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          { "id": "keys-0-1", "kind": "text", "text": "What it does", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          { "id": "keys-0-2", "kind": "text", "text": "Without it", "props": { "look": "body" }, "style": { "margin": "0" } }
+                        ]
+                      },
+                      {
+                        "id": "keys-1",
+                        "kind": "container",
+                        "children": [
+                          { "id": "keys-1-0", "kind": "text", "text": "language", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          {
+                            "id": "keys-1-1",
+                            "kind": "text",
+                            "text": "Which language messages are in",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          },
+                          { "id": "keys-1-2", "kind": "text", "text": "English", "props": { "look": "body" }, "style": { "margin": "0" } }
+                        ]
+                      },
+                      {
+                        "id": "keys-2",
+                        "kind": "container",
+                        "children": [
+                          { "id": "keys-2-0", "kind": "text", "text": "folder", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          {
+                            "id": "keys-2-1",
+                            "kind": "text",
+                            "text": "Where results are written",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          },
+                          {
+                            "id": "keys-2-2",
+                            "kind": "text",
+                            "text": "The folder you are in",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "keys-3",
+                        "kind": "container",
+                        "children": [
+                          { "id": "keys-3-0", "kind": "text", "text": "keep", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          {
+                            "id": "keys-3-1",
+                            "kind": "text",
+                            "text": "How many old results stay",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          },
+                          { "id": "keys-3-2", "kind": "text", "text": "5", "props": { "look": "body" }, "style": { "margin": "0" } }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "wins",
+                    "kind": "heading",
+                    "text": "Which one wins",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "wins-text",
+                    "kind": "text",
+                    "text": "Later lines win over earlier ones, and what you say on the command line wins over the file.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  { "id": "to-help", "kind": "link", "text": "When something is wrong", "props": { "href": "/help", "look": "body" } }
+                ]
+              },
+              {
+                "id": "toc",
+                "kind": "container",
+                "style": {
+                  "position": "sticky",
+                  "top": "var(--site-space-xl)",
+                  "tablet:position": "static",
+                  "tablet:order": "-1",
+                  "tablet:padding": "var(--site-space-m)",
+                  "tablet:background-color": "var(--site-surface)",
+                  "tablet:border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)",
+                  "align-self": "start"
+                },
+                "children": [
+                  {
+                    "id": "toc-title",
+                    "kind": "text",
+                    "text": "On this page",
+                    "props": { "look": "small" },
+                    "style": { "margin": "0", "font-weight": "600", "color": "var(--site-ink)" }
+                  },
+                  { "id": "toc-list", "kind": "contents", "props": { "depth": 3 }, "style": { "font-size": "var(--site-text-small)" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "help",
+      "title": "When something is wrong",
+      "seo": { "description": "Answers for when {site} does not do what you expect." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "page",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-section)",
+              "display": "grid",
+              "grid-template-columns": "11rem minmax(0, 1fr) 11rem",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "start",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "tablet:gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "side",
+                "kind": "container",
+                "style": { "position": "sticky", "top": "var(--site-space-xl)", "align-self": "start", "tablet:display": "none" },
+                "children": [{ "id": "side-menu", "kind": "menu", "props": { "stacked": true }, "style": { "font-size": "var(--site-text-small)" } }]
+              },
+              {
+                "id": "article",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "children": [
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "When something is wrong",
+                    "props": { "level": 1, "look": "title" },
+                    "style": { "margin": "0" }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "What went wrong for others, and what helped.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0", "max-width": "38em" }
+                  },
+                  {
+                    "id": "fix-1",
+                    "kind": "heading",
+                    "text": "It says that a file is missing",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "fix-1-text",
+                    "kind": "text",
+                    "text": "Look at the path in the message. Most often there is a space in it that nobody meant.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  {
+                    "id": "fix-2",
+                    "kind": "heading",
+                    "text": "It is slow",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "fix-2-text",
+                    "kind": "text",
+                    "text": "The first run reads everything. The second one only reads what has changed.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  {
+                    "id": "fix-3",
+                    "kind": "heading",
+                    "text": "Something looks wrong and says nothing",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "fix-3-text",
+                    "kind": "text",
+                    "text": "Run it again with --explain, and read the last ten lines.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  {
+                    "id": "contact",
+                    "kind": "heading",
+                    "text": "Ask us",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "margin-top": "var(--site-space-l)" }
+                  },
+                  {
+                    "id": "contact-text",
+                    "kind": "text",
+                    "text": "Write to us with the last ten lines, and say what you expected.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "42em" }
+                  },
+                  {
+                    "id": "contact-mail",
+                    "kind": "link",
+                    "text": "hello@example.com",
+                    "props": { "href": "mailto:hello@example.com", "look": "body" }
+                  }
+                ]
+              },
+              {
+                "id": "toc",
+                "kind": "container",
+                "style": {
+                  "position": "sticky",
+                  "top": "var(--site-space-xl)",
+                  "tablet:position": "static",
+                  "tablet:order": "-1",
+                  "tablet:padding": "var(--site-space-m)",
+                  "tablet:background-color": "var(--site-surface)",
+                  "tablet:border-radius": "var(--site-radius-m)",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-s)",
+                  "align-self": "start"
+                },
+                "children": [
+                  {
+                    "id": "toc-title",
+                    "kind": "text",
+                    "text": "On this page",
+                    "props": { "look": "small" },
+                    "style": { "margin": "0", "font-weight": "600", "color": "var(--site-ink)" }
+                  },
+                  { "id": "toc-list", "kind": "contents", "props": { "depth": 3 }, "style": { "font-size": "var(--site-text-small)" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -4,9 +4,9 @@
 //! pages share (`look`), pages as node trees, and collections with the page
 //! that lays out an item and a few sample items. IDs in the files are local
 //! names. [`instantiate`] replaces them with ULIDs, `{site}` in texts with the
-//! name of the site, `{today-3}` in an item with the date three days ago, and
-//! `{item:people/ann}` with the ID of that item, which has to come earlier in
-//! the file. A picture is `picture:shop` for `templates/pictures/shop.jpg`, and
+//! name of the site, `{today-3}` in an item with the date three days ago
+//! (`{today+3}` is in three days), and `{item:people/ann}` with the ID of that
+//! item, which has to come earlier in the file. A picture is `picture:shop` for `templates/pictures/shop.jpg`, and
 //! goes into the library with the site; `form:contact` is one of its `forms`.
 //!
 //! A starter for many trades has `kinds`: the same pages with other words and
@@ -745,14 +745,17 @@ impl Fill<'_> {
     }
 }
 
-/// The moment `{today}` and `{today-3}` stand for.
+/// The moment `{today}`, `{today-3}` and `{today+3}` stand for.
 fn day(text: &str, now: i64) -> Option<i64> {
-    let ago = text.strip_prefix("{today")?.strip_suffix('}')?;
-    let days = match ago {
-        "" => 0,
-        ago => ago.strip_prefix('-')?.parse::<u16>().ok()?,
+    let away = text.strip_prefix("{today")?.strip_suffix('}')?;
+    let (sign, days) = match away.split_at_checked(1) {
+        None => (1, "0"),
+        Some(("-", days)) => (-1, days),
+        Some(("+", days)) => (1, days),
+        Some(_) => return None,
     };
-    Some(now - i64::from(days) * 86_400_000)
+    let days = days.parse::<u16>().ok()?;
+    Some(now + sign * i64::from(days) * 86_400_000)
 }
 
 fn materialize_item(
@@ -1012,6 +1015,9 @@ mod tests {
                 "blank",
                 "blog",
                 "changelog",
+                "club",
+                "event",
+                "handbook",
                 "journal",
                 "local-business",
                 "local-business-food",
@@ -1020,7 +1026,8 @@ mod tests {
                 "local-business-repairs",
                 "north-studio",
                 "portfolio",
-                "product-launch"
+                "product-launch",
+                "restaurant"
             ]
         );
         let site_id = new_id();
@@ -1247,6 +1254,7 @@ mod tests {
         let filled = |value: Value| fill.value(&value).unwrap();
         assert_eq!(filled("{today}".into()), "1970-01-04");
         assert_eq!(filled("{today-2}".into()), "1970-01-02");
+        assert_eq!(filled("{today+2}".into()), "1970-01-06");
         for other in ["{today-x}", "today", "{today-2} or so"] {
             assert_eq!(filled(other.into()), other);
         }

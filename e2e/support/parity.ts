@@ -8,7 +8,7 @@ import type { Browser, Page } from 'playwright-core';
 import { payload, pdf, send, wav, webm } from './samples.ts';
 
 /** Starters that come with the app, a page that uses every block inside a themed site, and one with every ready-made section. */
-export const SITES = ['blank', 'blog', 'changelog', 'journal', 'local-business', 'north-studio', 'portfolio', 'product-launch', 'every block', 'every section'] as const;
+export const SITES = ['blank', 'blog', 'changelog', 'club', 'event', 'handbook', 'journal', 'local-business', 'north-studio', 'portfolio', 'product-launch', 'restaurant', 'every block', 'every section'] as const;
 const WIDTHS = [390, 768, 1280];
 /** Widths at which nothing may scroll sideways either. */
 const EDGES = [320, 1440];

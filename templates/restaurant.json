@@ -1,0 +1,1039 @@
+{
+  "id": "restaurant",
+  "name": "Restaurant",
+  "description": "An evening place with its menu, a form to book a table, and where to find it.",
+  "trade": true,
+  "look": {
+    "theme": { "font": "georgia", "ink": "#3a0d12", "paper": "#fdf3e4", "accent": "#9b1c2c" },
+    "links": [{ "label": "Menu", "href": "/menu" }, { "label": "Book a table", "href": "/book" }],
+    "header": { "center": true },
+    "footer": { "text": "Dinner by the harbour.", "menu": true }
+  },
+  "samples": [
+    { "text": "0555 0100", "what": "phone" },
+    { "text": "7 Harbour Lane", "what": "address" },
+    { "text": "Wednesday to Sunday, 18:00 to 23:00", "what": "hours" },
+    { "text": "€10", "what": "price" },
+    { "text": "€11", "what": "price" },
+    { "text": "€12", "what": "price" },
+    { "text": "€19", "what": "price" },
+    { "text": "€26", "what": "price" },
+    { "text": "€28", "what": "price" },
+    { "text": "€8", "what": "price" },
+    { "text": "We cook over a wood fire, with fish from the morning market and vegetables from the valley.", "what": "claim" },
+    {
+      "text": "The card is short and changes with the week. Tell us when there is something you must not eat, and we cook around it.",
+      "what": "claim"
+    },
+    { "text": "We keep a table for fifteen minutes. Parties of more than eight: please call.", "what": "claim" }
+  ],
+  "fits": [
+    "Dinner",
+    "On the card",
+    "To begin",
+    "From the fire",
+    "To end",
+    "The whole menu",
+    "Book a table",
+    "When",
+    "Where",
+    "Telephone",
+    "What {site} serves, course by course.",
+    "Ask for a table at {site}."
+  ],
+  "pictures": [
+    { "name": "plate", "alt": "A grilled fish with lemon and herbs on a white plate, seen from above." },
+    { "name": "supper", "alt": "Two laid tables with candles below warm lamps, and the moon in the window." }
+  ],
+  "forms": [
+    {
+      "id": "table",
+      "title": "Book a table",
+      "fields": [
+        { "label": "Your name", "kind": "text", "required": true },
+        { "label": "Telephone", "kind": "text", "required": true },
+        { "label": "Day and time", "kind": "text", "required": true },
+        { "label": "How many are you?", "kind": "text", "required": true },
+        { "label": "Anything we should know?", "kind": "textarea", "required": false }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "{site} cooks over a wood fire, from fresh fish to slow lamb." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "hero",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xl) var(--site-gutter) 0",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)",
+              "align-items": "center",
+              "text-align": "center"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Supper by the fire",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0",
+                  "font-size": "clamp(3rem, 10vw, 8.5rem)",
+                  "line-height": "0.98",
+                  "font-weight": "400",
+                  "letter-spacing": "-0.04em",
+                  "max-width": "8em"
+                }
+              },
+              {
+                "id": "lead",
+                "kind": "text",
+                "text": "We cook over a wood fire, with fish from the morning market and vegetables from the valley.",
+                "props": { "look": "lead" },
+                "style": { "margin": "0", "max-width": "30em" }
+              },
+              {
+                "id": "to-book",
+                "kind": "button",
+                "props": { "label": "Book a table", "href": "/book", "look": "main" },
+                "style": { "align-self": "center" }
+              },
+              {
+                "id": "room",
+                "kind": "image",
+                "props": { "src": "picture:supper", "alt": "Two laid tables with candles below warm lamps, and the moon in the window." },
+                "style": {
+                  "width": "100%",
+                  "object-fit": "cover",
+                  "aspect-ratio": "16 / 9",
+                  "mobile:aspect-ratio": "4 / 5",
+                  "border-radius": "999px 999px 0 0",
+                  "margin": "var(--site-space-xl) 0 0"
+                }
+              }
+            ]
+          },
+          {
+            "id": "card",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "justify-content": "center"
+            },
+            "children": [
+              {
+                "id": "card-in",
+                "kind": "container",
+                "style": {
+                  "border": "1px solid var(--site-accent)",
+                  "padding": "var(--site-space-xxl)",
+                  "mobile:padding": "var(--site-space-xl) var(--site-space-m)",
+                  "width": "100%",
+                  "max-width": "48rem",
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-xl)"
+                },
+                "children": [
+                  {
+                    "id": "card-title",
+                    "kind": "heading",
+                    "text": "On the card",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "text-align": "center" }
+                  },
+                  {
+                    "id": "card-list",
+                    "kind": "container",
+                    "props": { "repeats": "dish" },
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "home-mussels",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "home-mussels-line",
+                            "kind": "container",
+                            "style": {
+                              "border-bottom": "2px dotted var(--site-muted)",
+                              "padding-bottom": "var(--site-space-xs)",
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "flex-end"
+                            },
+                            "children": [
+                              {
+                                "id": "home-mussels-name",
+                                "kind": "heading",
+                                "text": "Mussels in cider",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                              },
+                              {
+                                "id": "home-mussels-price",
+                                "kind": "text",
+                                "text": "€12",
+                                "props": { "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "home-mussels-text",
+                            "kind": "text",
+                            "text": "With leeks, parsley and bread to mop it up.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "home-bream",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "home-bream-line",
+                            "kind": "container",
+                            "style": {
+                              "border-bottom": "2px dotted var(--site-muted)",
+                              "padding-bottom": "var(--site-space-xs)",
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "flex-end"
+                            },
+                            "children": [
+                              {
+                                "id": "home-bream-name",
+                                "kind": "heading",
+                                "text": "Whole bream from the grill",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                              },
+                              {
+                                "id": "home-bream-price",
+                                "kind": "text",
+                                "text": "€26",
+                                "props": { "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "home-bream-text",
+                            "kind": "text",
+                            "text": "Lemon, bay leaves and new potatoes.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "home-dumplings",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "home-dumplings-line",
+                            "kind": "container",
+                            "style": {
+                              "border-bottom": "2px dotted var(--site-muted)",
+                              "padding-bottom": "var(--site-space-xs)",
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "flex-end"
+                            },
+                            "children": [
+                              {
+                                "id": "home-dumplings-name",
+                                "kind": "heading",
+                                "text": "Potato dumplings",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                              },
+                              {
+                                "id": "home-dumplings-price",
+                                "kind": "text",
+                                "text": "€19",
+                                "props": { "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "home-dumplings-text",
+                            "kind": "text",
+                            "text": "Brown butter, sage and hazelnuts. Without meat.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "home-tart",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "home-tart-line",
+                            "kind": "container",
+                            "style": {
+                              "border-bottom": "2px dotted var(--site-muted)",
+                              "padding-bottom": "var(--site-space-xs)",
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "flex-end"
+                            },
+                            "children": [
+                              {
+                                "id": "home-tart-name",
+                                "kind": "heading",
+                                "text": "Lemon tart",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                              },
+                              {
+                                "id": "home-tart-price",
+                                "kind": "text",
+                                "text": "€8",
+                                "props": { "look": "subheading" },
+                                "style": { "margin": "0", "font-weight": "400" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "home-tart-text",
+                            "kind": "text",
+                            "text": "With sour cream.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "to-menu",
+                    "kind": "link",
+                    "text": "The whole menu",
+                    "props": { "href": "/menu", "look": "body" },
+                    "style": { "align-self": "center" }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "dish",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "background-color": "var(--site-surface)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 7fr) minmax(0, 5fr)",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "center",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "tablet:gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "dish-picture",
+                "kind": "image",
+                "props": { "src": "picture:plate", "alt": "A grilled fish with lemon and herbs on a white plate, seen from above." },
+                "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-s)" }
+              },
+              {
+                "id": "dish-text",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)", "justify-content": "center" },
+                "children": [
+                  {
+                    "id": "dish-title",
+                    "kind": "heading",
+                    "text": "Short, and never the same",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0", "font-weight": "400" }
+                  },
+                  {
+                    "id": "dish-words",
+                    "kind": "text",
+                    "text": "The card is short and changes with the week. Tell us when there is something you must not eat, and we cook around it.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "28em" }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "visit",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "visit-title",
+                "kind": "heading",
+                "text": "Dinner",
+                "props": { "level": 2, "look": "heading" },
+                "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "text-align": "center" }
+              },
+              {
+                "id": "visit-facts",
+                "kind": "container",
+                "props": { "repeats": "detail" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-xl)",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)"
+                },
+                "children": [
+                  {
+                    "id": "visit-when",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "align-items": "center", "text-align": "center" },
+                    "children": [
+                      {
+                        "id": "visit-when-icon",
+                        "kind": "icon",
+                        "props": { "icon": "clock" },
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "visit-when-title",
+                        "kind": "heading",
+                        "text": "When",
+                        "props": { "level": 3, "look": "body" },
+                        "style": { "margin": "0", "font-weight": "700" }
+                      },
+                      {
+                        "id": "visit-hours",
+                        "kind": "text",
+                        "text": "Wednesday to Sunday, 18:00 to 23:00",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "visit-where",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "align-items": "center", "text-align": "center" },
+                    "children": [
+                      {
+                        "id": "visit-where-icon",
+                        "kind": "icon",
+                        "props": { "icon": "map-pin" },
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "visit-where-title",
+                        "kind": "heading",
+                        "text": "Where",
+                        "props": { "level": 3, "look": "body" },
+                        "style": { "margin": "0", "font-weight": "700" }
+                      },
+                      { "id": "visit-address", "kind": "text", "text": "7 Harbour Lane", "props": { "look": "body" }, "style": { "margin": "0" } }
+                    ]
+                  },
+                  {
+                    "id": "visit-phone",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "align-items": "center", "text-align": "center" },
+                    "children": [
+                      {
+                        "id": "visit-phone-icon",
+                        "kind": "icon",
+                        "props": { "icon": "phone" },
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "visit-phone-title",
+                        "kind": "heading",
+                        "text": "Telephone",
+                        "props": { "level": 3, "look": "body" },
+                        "style": { "margin": "0", "font-weight": "700" }
+                      },
+                      { "id": "visit-number", "kind": "link", "text": "0555 0100", "props": { "href": "tel:05550100", "look": "body" } }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "menu",
+      "title": "Menu",
+      "seo": { "description": "What {site} serves, course by course." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "menu",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xxl)"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Menu",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0",
+                  "font-size": "clamp(3rem, 10vw, 8.5rem)",
+                  "line-height": "0.98",
+                  "font-weight": "400",
+                  "letter-spacing": "-0.04em",
+                  "text-align": "center"
+                }
+              },
+              {
+                "id": "courses",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-xxl)",
+                  "width": "100%",
+                  "max-width": "44rem",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "first",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "first-title",
+                        "kind": "heading",
+                        "text": "To begin",
+                        "props": { "level": 2, "look": "heading" },
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "first-list",
+                        "kind": "container",
+                        "props": { "repeats": "dish" },
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                        "children": [
+                          {
+                            "id": "mussels",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "mussels-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "mussels-name",
+                                    "kind": "heading",
+                                    "text": "Mussels in cider",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "mussels-price",
+                                    "kind": "text",
+                                    "text": "€12",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "mussels-text",
+                                "kind": "text",
+                                "text": "With leeks, parsley and bread to mop it up.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "beets",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "beets-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "beets-name",
+                                    "kind": "heading",
+                                    "text": "Beetroot from the embers",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "beets-price",
+                                    "kind": "text",
+                                    "text": "€10",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "beets-text",
+                                "kind": "text",
+                                "text": "Goat’s cheese, walnuts and a little honey.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "soup",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "soup-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "soup-name",
+                                    "kind": "heading",
+                                    "text": "Fish soup",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "soup-price",
+                                    "kind": "text",
+                                    "text": "€11",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "soup-text",
+                                "kind": "text",
+                                "text": "Tomato, fennel and saffron, with toast.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "main",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "main-title",
+                        "kind": "heading",
+                        "text": "From the fire",
+                        "props": { "level": 2, "look": "heading" },
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "main-list",
+                        "kind": "container",
+                        "props": { "repeats": "dish" },
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                        "children": [
+                          {
+                            "id": "bream",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "bream-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "bream-name",
+                                    "kind": "heading",
+                                    "text": "Whole bream from the grill",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "bream-price",
+                                    "kind": "text",
+                                    "text": "€26",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "bream-text",
+                                "kind": "text",
+                                "text": "Lemon, bay leaves and new potatoes.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "lamb",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "lamb-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "lamb-name",
+                                    "kind": "heading",
+                                    "text": "Shoulder of lamb",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "lamb-price",
+                                    "kind": "text",
+                                    "text": "€28",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "lamb-text",
+                                "kind": "text",
+                                "text": "Eight hours in the oven, with white beans.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "dumplings",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "dumplings-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "dumplings-name",
+                                    "kind": "heading",
+                                    "text": "Potato dumplings",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "dumplings-price",
+                                    "kind": "text",
+                                    "text": "€19",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "dumplings-text",
+                                "kind": "text",
+                                "text": "Brown butter, sage and hazelnuts. Without meat.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "last",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "last-title",
+                        "kind": "heading",
+                        "text": "To end",
+                        "props": { "level": 2, "look": "heading" },
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                      },
+                      {
+                        "id": "last-list",
+                        "kind": "container",
+                        "props": { "repeats": "dish" },
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                        "children": [
+                          {
+                            "id": "tart",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "tart-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "tart-name",
+                                    "kind": "heading",
+                                    "text": "Lemon tart",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "tart-price",
+                                    "kind": "text",
+                                    "text": "€8",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "tart-text",
+                                "kind": "text",
+                                "text": "With sour cream.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "pears",
+                            "kind": "container",
+                            "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                            "children": [
+                              {
+                                "id": "pears-line",
+                                "kind": "container",
+                                "style": {
+                                  "border-bottom": "2px dotted var(--site-muted)",
+                                  "padding-bottom": "var(--site-space-xs)",
+                                  "display": "flex",
+                                  "gap": "var(--site-space-m)",
+                                  "align-items": "flex-end"
+                                },
+                                "children": [
+                                  {
+                                    "id": "pears-name",
+                                    "kind": "heading",
+                                    "text": "Pears in red wine",
+                                    "props": { "level": 3, "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
+                                  },
+                                  {
+                                    "id": "pears-price",
+                                    "kind": "text",
+                                    "text": "€8",
+                                    "props": { "look": "subheading" },
+                                    "style": { "margin": "0", "font-weight": "400" }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "pears-text",
+                                "kind": "text",
+                                "text": "With vanilla ice cream.",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "note",
+                "kind": "text",
+                "text": "Prices are in euros, with service. Ask us about allergies.",
+                "props": { "look": "small" },
+                "style": { "margin": "0", "text-align": "center" }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "book",
+      "title": "Book a table",
+      "seo": { "description": "Ask for a table at {site}." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "book",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "start",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "tablet:gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "book-words",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Book a table",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "clamp(2.75rem, 7vw, 5.5rem)",
+                      "line-height": "1",
+                      "font-weight": "400",
+                      "letter-spacing": "-0.03em"
+                    }
+                  },
+                  {
+                    "id": "book-text",
+                    "kind": "text",
+                    "text": "We keep a table for fifteen minutes. Parties of more than eight: please call.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0", "max-width": "26em" }
+                  },
+                  {
+                    "id": "book-hours",
+                    "kind": "table",
+                    "props": { "side": true, "repeats": "detail" },
+                    "children": [
+                      {
+                        "id": "book-when",
+                        "kind": "container",
+                        "children": [
+                          { "id": "book-when-what", "kind": "text", "text": "When", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          {
+                            "id": "book-when-text",
+                            "kind": "text",
+                            "text": "Wednesday to Sunday, 18:00 to 23:00",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "book-where",
+                        "kind": "container",
+                        "children": [
+                          { "id": "book-where-what", "kind": "text", "text": "Where", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          {
+                            "id": "book-where-text",
+                            "kind": "text",
+                            "text": "7 Harbour Lane",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "book-call",
+                        "kind": "container",
+                        "children": [
+                          { "id": "book-call-what", "kind": "text", "text": "Telephone", "props": { "look": "body" }, "style": { "margin": "0" } },
+                          { "id": "book-call-text", "kind": "link", "text": "0555 0100", "props": { "href": "tel:05550100", "look": "body" } }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "id": "book-form", "kind": "form", "props": { "form": "form:table" } }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
