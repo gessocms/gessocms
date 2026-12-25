@@ -1615,6 +1615,10 @@
     "Nothing found for “{q}”",
     "Nada encontrado para “{q}”"
   ],
+  "Palette.on_this_page": [
+    "On this page",
+    "En esta página"
+  ],
   "Palette.results": [
     "Results",
     "Resultados"

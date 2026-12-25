@@ -243,6 +243,14 @@
     "Links below each other",
     "Enlaces uno debajo de otro"
   ],
+  "describe.look_of_the_shared_part": [
+    "Look of the shared part",
+    "Apariencia de la parte compartida"
+  ],
+  "describe.looks_of_the_shared_part": [
+    "Looks of the shared part",
+    "Apariencias de la parte compartida"
+  ],
   "describe.moved": [
     "Moved",
     "Movido"
@@ -331,6 +339,10 @@
     "Video",
     "Video"
   ],
+  "describe.what_its_pages_may_change": [
+    "What its pages may change",
+    "Qué pueden cambiar sus páginas"
+  ],
   "describe.what_this_page_says_itself": [
     "What this page says itself",
     "Lo que dice esta página"
@@ -418,6 +430,10 @@
   "history.keepNow": [
     "Keep the draft as it is now",
     "Guardar el borrador como está ahora"
+  ],
+  "history.kinds.hourly": [
+    "While editing",
+    "Durante la edición"
   ],
   "history.kinds.named": [
     "Kept by hand",
@@ -526,6 +542,70 @@
   "history.now": [
     "Visitors see now",
     "Los visitantes ven ahora"
+  ],
+  "history.older": [
+    "Show older",
+    "Mostrar anteriores"
+  ],
+  "history.other": [
+    "Another version",
+    "Otra versión"
+  ],
+  "history.otherWhich": [
+    "The other version",
+    "La otra versión"
+  ],
+  "history.picks.added": [
+    "New since then. It goes away.",
+    "Nuevo desde entonces. Desaparece."
+  ],
+  "history.picks.blocks": [
+    {
+      "one": "Put {count} block back",
+      "other": "Put {count} blocks back"
+    },
+    {
+      "one": "Recuperar {count} bloque",
+      "other": "Recuperar {count} bloques"
+    }
+  ],
+  "history.picks.done": [
+    "What you chose is as it was",
+    "Lo que elegiste está como estaba"
+  ],
+  "history.picks.fields": [
+    {
+      "one": "Put {count} field back",
+      "other": "Put {count} fields back"
+    },
+    {
+      "one": "Recuperar {count} campo",
+      "other": "Recuperar {count} campos"
+    }
+  ],
+  "history.picks.fieldsDone": [
+    "What you chose is as it was. Visitors see it once you publish.",
+    "Lo que elegiste está como estaba. Los visitantes lo ven cuando publiques."
+  ],
+  "history.picks.hint": [
+    "This is what is different now. Whatever you leave out stays as it is.",
+    "Esto es lo que ahora es distinto. Lo que dejes fuera se queda como está."
+  ],
+  "history.picks.inside": [
+    "In: {section}",
+    "En: {section}"
+  ],
+  "history.picks.moved": [
+    "Moved since then. It goes back to its place.",
+    "Movido desde entonces. Vuelve a su lugar."
+  ],
+  "history.picks.removed": [
+    "Gone since then. It comes back.",
+    "Quitado desde entonces. Vuelve a aparecer."
+  ],
+  "history.picks.title": [
+    "Put back some of it",
+    "Recuperar solo una parte"
   ],
   "history.putBack": [
     "Put back online",

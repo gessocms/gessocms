@@ -1,4 +1,86 @@
 {
+  "Bench.and_more": [
+    {
+      "one": "and 1 more",
+      "other": "and {count} more"
+    },
+    {
+      "one": "y 1 más",
+      "other": "y {count} más"
+    }
+  ],
+  "Bench.commands": [
+    "Commands",
+    "Comandos"
+  ],
+  "Bench.drag_to_change_the_width": [
+    "Drag to change the width",
+    "Arrastra para cambiar el ancho"
+  ],
+  "Bench.fit": [
+    "Fit",
+    "Ajustar"
+  ],
+  "Bench.keys": [
+    "Keys",
+    "Teclas"
+  ],
+  "Bench.larger": [
+    "Larger",
+    "Más grande"
+  ],
+  "Bench.page": [
+    "Page",
+    "Página"
+  ],
+  "Bench.pixels": [
+    "{width} pixels, {device}",
+    "{width} píxeles, {device}"
+  ],
+  "Bench.rulers": [
+    "Rulers",
+    "Reglas"
+  ],
+  "Bench.search_and_commands": [
+    "Search and commands",
+    "Búsqueda y comandos"
+  ],
+  "Bench.show_it_in_its_real": [
+    "Show it in its real size",
+    "Mostrar en su tamaño real"
+  ],
+  "Bench.show_its_whole_width": [
+    "Show its whole width",
+    "Mostrar todo el ancho"
+  ],
+  "Bench.shown_at_show_it_in": [
+    "Shown at {percent}%. Show it in its real size",
+    "Se muestra al {percent} %. Mostrar en su tamaño real"
+  ],
+  "Bench.smaller": [
+    "Smaller",
+    "Más pequeño"
+  ],
+  "Bench.view_of_the_page": [
+    "View of the page",
+    "Cómo se ve la página"
+  ],
+  "Bench.where_the_block_is": [
+    "Where the block is",
+    "Dónde está el bloque"
+  ],
+  "Bench.width": [
+    "Width",
+    "Ancho"
+  ],
+  "Bench.width_of_the_page": [
+    "Width of the page",
+    "Ancho de la página"
+  ],
+  "Bench.width_of_the_page_in": [
+    "Width of the page in pixels",
+    "Ancho de la página en píxeles"
+  ],
   "Canvas.changes_apply_to_all_screens": [
     "Changes apply to all screens",
     "Los cambios valen para todas las pantallas"
@@ -169,6 +251,66 @@
     "Write one",
     "Escribe algo"
   ],
+  "craft.add_something_here": [
+    "Add something here",
+    "Añadir algo aquí"
+  ],
+  "craft.as_beside_it": [
+    "as beside it",
+    "como el de al lado"
+  ],
+  "craft.it_stays_as_it_was": [
+    "It stays as it was.",
+    "Se quedó como estaba."
+  ],
+  "craft.line_between_column_and": [
+    "Line between column {left} and {right}",
+    "Línea entre las columnas {left} y {right}"
+  ],
+  "craft.px": [
+    "{name}, {count} px",
+    "{name}, {count} px"
+  ],
+  "craft.px_2": [
+    "{round} px",
+    "{round} px"
+  ],
+  "craft.sizes_and_spaces_of_the": [
+    "Sizes and spaces of the block",
+    "Tamaños y espacios del bloque"
+  ],
+  "craft.space_below_it": [
+    "Space below it",
+    "Espacio debajo"
+  ],
+  "craft.space_between_its_blocks": [
+    "Space between its blocks",
+    "Espacio entre sus bloques"
+  ],
+  "craft.space_inside_above": [
+    "Space inside, above",
+    "Espacio interior, arriba"
+  ],
+  "craft.space_inside_below": [
+    "Space inside, below",
+    "Espacio interior, abajo"
+  ],
+  "craft.space_inside_on_the_left": [
+    "Space inside, on the left",
+    "Espacio interior, a la izquierda"
+  ],
+  "craft.space_inside_on_the_right": [
+    "Space inside, on the right",
+    "Espacio interior, a la derecha"
+  ],
+  "craft.to_of_12": [
+    "{left} to {right} of 12",
+    "{left} a {right} de 12"
+  ],
+  "craft.width": [
+    "Width",
+    "Ancho"
+  ],
   "embed.calendly_scheduler": [
     "Calendly scheduler",
     "Agenda de Calendly"
@@ -213,6 +355,16 @@
     "Choose",
     "Elegir"
   ],
+  "hands.chosen": [
+    {
+      "one": "1 block",
+      "other": "{count} blocks"
+    },
+    {
+      "one": "1 bloque",
+      "other": "{count} bloques"
+    }
+  ],
   "hands.controlenter_metaenter": [
     "Control+Enter Meta+Enter",
     "Control+Enter Meta+Enter"
@@ -225,6 +377,10 @@
     "Copy this {word}",
     "Copiar: {word}"
   ],
+  "hands.duplicate": [
+    "Duplicate",
+    "Duplicar"
+  ],
   "hands.edit_the_shared_part": [
     "Edit the shared part",
     "Editar la parte compartida"
@@ -232,6 +388,14 @@
   "hands.it_is_at_the_end": [
     "It cannot go further",
     "No puede ir más allá"
+  ],
+  "hands.more_to_do_with_these": [
+    "More to do with these blocks",
+    "Más opciones para estos bloques"
+  ],
+  "hands.more_to_do_with_this": [
+    "More to do with this block",
+    "Más opciones para este bloque"
   ],
   "hands.move_by_dragging": [
     "Drag to move",
@@ -292,6 +456,18 @@
   "hands.tools_for": [
     "Tools for: {kind}",
     "Herramientas para: {kind}"
+  ],
+  "hands.tools_for_the_chosen_blocks": [
+    "Tools for the chosen blocks",
+    "Herramientas para los bloques elegidos"
+  ],
+  "hands.turn_it_into": [
+    "Turn it into",
+    "Convertir en"
+  ],
+  "hands.where_the_text_stands": [
+    "Where the text stands",
+    "Dónde está el texto"
   ],
   "hands.which_of": [
     "{name}. {place} of {count}",
@@ -440,6 +616,10 @@
   "runtime.this_shared_part_has_nothing": [
     "This shared part has nothing to show",
     "Esta parte compartida no tiene nada que mostrar"
+  ],
+  "runtime.visitors_cannot_choose_between_light": [
+    "Visitors cannot choose between light and dark yet",
+    "Los visitantes todavía no pueden elegir entre claro y oscuro"
   ],
   "runtime.visitors_do_not_see_this": [
     "visitors do not see this part of the page",

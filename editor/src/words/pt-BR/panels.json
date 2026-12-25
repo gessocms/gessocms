@@ -587,6 +587,14 @@
     "YouTube, Vimeo, Maps, or Calendly URL",
     "URL do YouTube, Vimeo, Maps ou Calendly"
   ],
+  "design.DesignPanel.1_is_set": [
+    "1 is set",
+    "1 está definido"
+  ],
+  "design.DesignPanel.add_another": [
+    "Add another",
+    "Adicionar outro"
+  ],
   "design.DesignPanel.align": [
     "Align",
     "Alinhar"
@@ -595,13 +603,25 @@
     "Alignment",
     "Alinhamento"
   ],
+  "design.DesignPanel.all_settings": [
+    "All settings",
+    "Todas as configurações"
+  ],
   "design.DesignPanel.and": [
     " and ",
     " e "
   ],
+  "design.DesignPanel.are_set": [
+    "{count} are set",
+    "{count} estão definidos"
+  ],
   "design.DesignPanel.background": [
     "Background",
     "Fundo"
+  ],
+  "design.DesignPanel.block_style": [
+    "Block style",
+    "Estilo de bloco"
   ],
   "design.DesignPanel.blur": [
     "Blur",
@@ -642,6 +662,14 @@
   "design.DesignPanel.choose_an_element_on_the": [
     "Choose an element on the canvas or in Layers to adjust its layout, color and typography.",
     "Escolha um elemento na página ou em Camadas para ajustar o layout, as cores e a tipografia."
+  ],
+  "design.DesignPanel.could_not_load_them_reload": [
+    "Could not load them. Reload the page.",
+    "Não foi possível carregar. Recarregue a página."
+  ],
+  "design.DesignPanel.dark_mode": [
+    "In dark mode",
+    "No modo escuro"
   ],
   "design.DesignPanel.direction": [
     "Direction",
@@ -719,6 +747,14 @@
     "Layout",
     "Layout"
   ],
+  "design.DesignPanel.light_mode": [
+    "Always",
+    "Sempre"
+  ],
+  "design.DesignPanel.light_or_dark": [
+    "In which mode these values show",
+    "Em que modo estes valores aparecem"
+  ],
   "design.DesignPanel.line": [
     "Line",
     "Linha"
@@ -726,6 +762,10 @@
   "design.DesignPanel.line_height": [
     "Line height",
     "Altura da linha"
+  ],
+  "design.DesignPanel.loading": [
+    "Loading…",
+    "Carregando…"
   ],
   "design.DesignPanel.margin": [
     "Margin",
@@ -759,9 +799,21 @@
     "Opacity",
     "Opacidade"
   ],
+  "design.DesignPanel.other": [
+    "Other",
+    "Outro"
+  ],
+  "design.DesignPanel.other_moments": [
+    "Other moments",
+    "Outros momentos"
+  ],
   "design.DesignPanel.padding": [
     "Padding",
     "Espaço interno"
+  ],
+  "design.DesignPanel.picture_fills": [
+    "Fit",
+    "Encaixe"
   ],
   "design.DesignPanel.radius": [
     "Radius",
@@ -799,6 +851,10 @@
     "Shadow Y",
     "Sombra Y"
   ],
+  "design.DesignPanel.shape": [
+    "Shape",
+    "Forma"
+  ],
   "design.DesignPanel.size": [
     "Size",
     "Tamanho"
@@ -811,9 +867,17 @@
     "Spread",
     "Expansão"
   ],
+  "design.DesignPanel.square": [
+    "Square",
+    "Quadrado"
+  ],
   "design.DesignPanel.style": [
     "Style",
     "Estilo"
+  ],
+  "design.DesignPanel.take_off": [
+    "Take “{name}” off",
+    "Tirar “{name}”"
   ],
   "design.DesignPanel.text_color": [
     "Text color",
@@ -822,6 +886,16 @@
   "design.DesignPanel.text_style": [
     "Text style",
     "Estilo do texto"
+  ],
+  "design.DesignPanel.to_all": [
+    {
+      "one": "They go to 1 selected block.",
+      "other": "They go to all {count} selected blocks."
+    },
+    {
+      "one": "Vão para 1 bloco selecionado.",
+      "other": "Vão para todos os {count} blocos selecionados."
+    }
   ],
   "design.DesignPanel.tracking": [
     "Tracking",
@@ -835,9 +909,17 @@
     "Use the value from wider screens",
     "Usar o valor das telas maiores"
   ],
+  "design.DesignPanel.use_the_value_it_has": [
+    "Use the value it has otherwise",
+    "Usar o valor que teria sem isto"
+  ],
   "design.DesignPanel.weight": [
     "Weight",
     "Peso"
+  ],
+  "design.DesignPanel.what_changes_only_then_the": [
+    "What changes at that moment. The rest stays as it is.",
+    "O que muda nesse momento. O resto fica como está."
   ],
   "design.DesignPanel.what_changes_when_a_visitor": [
     "What changes when a visitor reaches it with the keyboard. The browser adds a ring around it.",
@@ -846,6 +928,10 @@
   "design.DesignPanel.what_changes_while_a_visitor": [
     "What changes while a visitor points at it.",
     "O que muda enquanto um visitante aponta para isto."
+  ],
+  "design.DesignPanel.what_is_different_in_dark": [
+    "What is different in dark mode. Colors of the site change by themselves.",
+    "O que é diferente no modo escuro. As cores do site mudam sozinhas."
   ],
   "design.DesignPanel.when_these_values_show": [
     "When these values show",
@@ -1055,6 +1141,318 @@
     "Yes",
     "Sim"
   ],
+  "design.More.align_lines": [
+    "Align lines",
+    "Alinhar as linhas"
+  ],
+  "design.More.align_sideways": [
+    "Align sideways",
+    "Alinhar para os lados"
+  ],
+  "design.More.around_it_outside": [
+    "around it, outside",
+    "em volta, por fora"
+  ],
+  "design.More.as_many_as_fit": [
+    "as many as fit",
+    "quantas couberem"
+  ],
+  "design.More.at_once": [
+    "at once",
+    "de uma vez"
+  ],
+  "design.More.background_place": [
+    "Placed",
+    "Colocado"
+  ],
+  "design.More.background_repeats": [
+    "Repeats",
+    "Repete"
+  ],
+  "design.More.background_size": [
+    "Covers",
+    "Ocupa"
+  ],
+  "design.More.bottom": [
+    "bottom",
+    "embaixo"
+  ],
+  "design.More.calmly": [
+    "calmly",
+    "com calma"
+  ],
+  "design.More.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "design.More.capitals": [
+    "Capitals",
+    "Maiúsculas"
+  ],
+  "design.More.change_the_picture_behind_it": [
+    "Change the picture behind it",
+    "Trocar a imagem de trás"
+  ],
+  "design.More.changes_happen": [
+    "Changes happen",
+    "As mudanças acontecem"
+  ],
+  "design.More.columns": [
+    "Columns",
+    "Colunas"
+  ],
+  "design.More.columns_it_takes": [
+    "Columns it takes",
+    "Colunas que ocupa"
+  ],
+  "design.More.comes_into_view": [
+    "Comes into view",
+    "Aparece na tela"
+  ],
+  "design.More.equal_columns": [
+    "{n} equal ones",
+    "{n} iguais"
+  ],
+  "design.More.every_block_can_wear_it": [
+    "Every block can have the block style “{name}” now.",
+    "Todo bloco pode ter o estilo de bloco “{name}” agora."
+  ],
+  "design.More.fades_in": [
+    "fades in",
+    "surge aos poucos"
+  ],
+  "design.More.figures": [
+    "Figures",
+    "Algarismos"
+  ],
+  "design.More.fill_order": [
+    "Fill order",
+    "Ordem de preenchimento"
+  ],
+  "design.More.filter": [
+    "Filter",
+    "Filtro"
+  ],
+  "design.More.fixed_to_the_window": [
+    "fixed to the window",
+    "fixo na janela"
+  ],
+  "design.More.from_the_bottom": [
+    "From the bottom",
+    "A partir de baixo"
+  ],
+  "design.More.from_the_left": [
+    "comes from the left",
+    "vem da esquerda"
+  ],
+  "design.More.from_the_left_side": [
+    "From the left",
+    "A partir da esquerda"
+  ],
+  "design.More.from_the_right": [
+    "comes from the right",
+    "vem da direita"
+  ],
+  "design.More.from_the_right_side": [
+    "From the right",
+    "A partir da direita"
+  ],
+  "design.More.from_the_top": [
+    "From the top",
+    "A partir de cima"
+  ],
+  "design.More.gradient": [
+    "Gradient",
+    "Degradê"
+  ],
+  "design.More.grows": [
+    "grows a little",
+    "cresce um pouco"
+  ],
+  "design.More.hyphens": [
+    "Hyphens",
+    "Hifenização"
+  ],
+  "design.More.in_a_way_of_its": [
+    "in a way of its own",
+    "de um jeito próprio"
+  ],
+  "design.More.in_the_flow": [
+    "in the flow of the page",
+    "na sequência da página"
+  ],
+  "design.More.layer": [
+    "Layer",
+    "Camada"
+  ],
+  "design.More.layers_inside": [
+    "Layers inside",
+    "Camadas dentro dele"
+  ],
+  "design.More.left": [
+    "left",
+    "esquerda"
+  ],
+  "design.More.line_breaks": [
+    "Line breaks",
+    "Quebras de linha"
+  ],
+  "design.More.line_on_one_side": [
+    "Line on one side",
+    "Linha de um lado"
+  ],
+  "design.More.look_whether_the_text_on": [
+    "Look whether the text on it can be read. Gesso cannot tell here.",
+    "Veja se dá para ler o texto sobre ela. Aqui o Gesso não consegue saber."
+  ],
+  "design.More.make_a_block_style_from": [
+    "Make a block style from this block",
+    "Criar um estilo de bloco a partir deste bloco"
+  ],
+  "design.More.make_it": [
+    "Make it",
+    "Criar"
+  ],
+  "design.More.may_shrink": [
+    "May shrink",
+    "Pode encolher"
+  ],
+  "design.More.middle": [
+    "middle",
+    "meio"
+  ],
+  "design.More.mixes_with_what_is_behind": [
+    "Mixes with what is behind",
+    "Mistura-se com o que está atrás"
+  ],
+  "design.More.moved_from_its_place": [
+    "moved from its place",
+    "deslocado do seu lugar"
+  ],
+  "design.More.movement": [
+    "Movement",
+    "Movimento"
+  ],
+  "design.More.name": [
+    "Name",
+    "Nome"
+  ],
+  "design.More.order": [
+    "Order",
+    "Ordem"
+  ],
+  "design.More.over_2": [
+    "2",
+    "2"
+  ],
+  "design.More.over_3": [
+    "3",
+    "3"
+  ],
+  "design.More.over_all_of_them": [
+    "all of them",
+    "todas"
+  ],
+  "design.More.over_its_box": [
+    "over its box",
+    "sobre a caixa dele"
+  ],
+  "design.More.part_that_stays_visible": [
+    "Part that stays visible",
+    "Parte que fica visível"
+  ],
+  "design.More.place_in_its_box": [
+    "Place in its box",
+    "Lugar na caixa dele"
+  ],
+  "design.More.pointer": [
+    "Pointer",
+    "Ponteiro"
+  ],
+  "design.More.position": [
+    "Position",
+    "Posição"
+  ],
+  "design.More.put_a_picture_behind_it": [
+    "Put a picture behind it",
+    "Colocar uma imagem atrás"
+  ],
+  "design.More.quickly": [
+    "quickly",
+    "rápido"
+  ],
+  "design.More.right": [
+    "right",
+    "direita"
+  ],
+  "design.More.rises": [
+    "rises",
+    "sobe"
+  ],
+  "design.More.rows": [
+    "Rows",
+    "Linhas"
+  ],
+  "design.More.rows_it_takes": [
+    "Rows it takes",
+    "Linhas que ocupa"
+  ],
+  "design.More.set": [
+    "set",
+    "definido"
+  ],
+  "design.More.slant": [
+    "Slant",
+    "Inclinação"
+  ],
+  "design.More.slowly": [
+    "slowly",
+    "devagar"
+  ],
+  "design.More.space_to_the_line": [
+    "Space to the line",
+    "Espaço até a linha"
+  ],
+  "design.More.space_to_the_outline": [
+    "Space to the outline",
+    "Espaço até o contorno"
+  ],
+  "design.More.stays_while_scrolling": [
+    "stays while scrolling",
+    "fica ao rolar a página"
+  ],
+  "design.More.such_as_card": [
+    "Such as Card",
+    "Por exemplo, Cartão"
+  ],
+  "design.More.take_the_picture_away": [
+    "Take the picture away",
+    "Tirar a imagem"
+  ],
+  "design.More.takes_free_space": [
+    "Takes free space",
+    "Ocupa o espaço livre"
+  ],
+  "design.More.text_shadow": [
+    "Text shadow",
+    "Sombra do texto"
+  ],
+  "design.More.top": [
+    "top",
+    "em cima"
+  ],
+  "design.More.turns_around": [
+    "Turns around",
+    "Gira em torno de"
+  ],
+  "design.More.what_does_not_fit": [
+    "What does not fit",
+    "O que não cabe"
+  ],
+  "design.More.without_movement": [
+    "without movement",
+    "sem movimento"
+  ],
   "design.Plug.as_stored": [
     "As stored",
     "Como está guardado"
@@ -1175,6 +1573,30 @@
     "Use http(s), mailto, tel, a site path, or #.",
     "Use http(s), mailto, tel, um caminho do site ou #."
   ],
+  "design.controls.already_visited": [
+    "Already visited",
+    "Já visitado"
+  ],
+  "design.controls.around": [
+    "around",
+    "em volta"
+  ],
+  "design.controls.between": [
+    "between",
+    "entre"
+  ],
+  "design.controls.end": [
+    "end",
+    "fim"
+  ],
+  "design.controls.evenly": [
+    "evenly",
+    "por igual"
+  ],
+  "design.controls.is_auto": [
+    "auto",
+    "automático"
+  ],
   "design.controls.is_baseline": [
     "baseline",
     "linha de base"
@@ -1182,6 +1604,10 @@
   "design.controls.is_block": [
     "block",
     "bloco"
+  ],
+  "design.controls.is_capitalize": [
+    "capitalize",
+    "Iniciais Maiúsculas"
   ],
   "design.controls.is_center": [
     "center",
@@ -1195,6 +1621,18 @@
     "column-reverse",
     "coluna invertida"
   ],
+  "design.controls.is_contain": [
+    "contain",
+    "mostrar inteira"
+  ],
+  "design.controls.is_cover": [
+    "cover",
+    "cobrir"
+  ],
+  "design.controls.is_dark": [
+    "dark",
+    "escuro"
+  ],
   "design.controls.is_dashed": [
     "dashed",
     "tracejada"
@@ -1203,6 +1641,14 @@
     "dotted",
     "pontilhada"
   ],
+  "design.controls.is_double": [
+    "double",
+    "dupla"
+  ],
+  "design.controls.is_fill": [
+    "fill",
+    "esticar"
+  ],
   "design.controls.is_flex": [
     "flex",
     "flex"
@@ -1210,6 +1656,10 @@
   "design.controls.is_grid": [
     "grid",
     "grade"
+  ],
+  "design.controls.is_hidden": [
+    "hidden",
+    "oculto"
   ],
   "design.controls.is_inline": [
     "inline",
@@ -1223,6 +1673,10 @@
     "inline-flex",
     "flex em linha"
   ],
+  "design.controls.is_italic": [
+    "italic",
+    "itálico"
+  ],
   "design.controls.is_justify": [
     "justify",
     "justificar"
@@ -1231,9 +1685,21 @@
     "left",
     "esquerda"
   ],
+  "design.controls.is_light": [
+    "light",
+    "claro"
+  ],
+  "design.controls.is_lowercase": [
+    "lowercase",
+    "minúsculas"
+  ],
   "design.controls.is_none": [
     "none",
     "nenhuma"
+  ],
+  "design.controls.is_normal": [
+    "normal",
+    "normal"
   ],
   "design.controls.is_right": [
     "right",
@@ -1258,6 +1724,166 @@
   "design.controls.is_underline": [
     "underline",
     "sublinhado"
+  ],
+  "design.controls.is_uppercase": [
+    "uppercase",
+    "maiúsculas"
+  ],
+  "design.controls.is_visible": [
+    "visible",
+    "visível"
+  ],
+  "design.controls.its_box_is_pointed_at": [
+    "Its box is pointed at",
+    "O ponteiro está sobre a caixa dele"
+  ],
+  "design.controls.keyboard_focus": [
+    "Keyboard focus",
+    "Foco do teclado"
+  ],
+  "design.controls.leads_to_this_page": [
+    "Leads to this page",
+    "Leva a esta página"
+  ],
+  "design.controls.line_through": [
+    "line through",
+    "riscado"
+  ],
+  "design.controls.mono": [
+    "Mono",
+    "Monoespaçada"
+  ],
+  "design.controls.one_line": [
+    "one line",
+    "uma linha"
+  ],
+  "design.controls.open": [
+    "Open",
+    "Aberto"
+  ],
+  "design.controls.pointed_at": [
+    "Pointed at",
+    "Sob o ponteiro"
+  ],
+  "design.controls.pressed": [
+    "Pressed",
+    "Pressionado"
+  ],
+  "design.controls.serif": [
+    "Serif",
+    "Com serifa"
+  ],
+  "design.controls.several_lines": [
+    "several lines",
+    "várias linhas"
+  ],
+  "design.controls.start": [
+    "start",
+    "início"
+  ],
+  "design.controls.system": [
+    "System",
+    "Do sistema"
+  ],
+  "design.controls.that_of_the_page": [
+    "That of the page",
+    "A da página"
+  ],
+  "design.effects.across": [
+    "across",
+    "para o lado"
+  ],
+  "design.effects.add_another_shadow": [
+    "Add another shadow",
+    "Adicionar outra sombra"
+  ],
+  "design.effects.black_and_white": [
+    "Black and white",
+    "Preto e branco"
+  ],
+  "design.effects.blur_what_is_behind": [
+    "Blur what is behind",
+    "Desfocar o que está atrás"
+  ],
+  "design.effects.brightness": [
+    "Brightness",
+    "Brilho"
+  ],
+  "design.effects.colourfulness": [
+    "Colorfulness",
+    "Saturação"
+  ],
+  "design.effects.contrast": [
+    "Contrast",
+    "Contraste"
+  ],
+  "design.effects.downwards": [
+    "downwards",
+    "para baixo"
+  ],
+  "design.effects.first_color": [
+    "First color",
+    "Primeira cor"
+  ],
+  "design.effects.from_the_middle": [
+    "from the middle",
+    "a partir do meio"
+  ],
+  "design.effects.last_color": [
+    "Last color",
+    "Última cor"
+  ],
+  "design.effects.line_color": [
+    "Line color",
+    "Cor da linha"
+  ],
+  "design.effects.line_style": [
+    "Line style",
+    "Estilo da linha"
+  ],
+  "design.effects.line_width": [
+    "Line width",
+    "Espessura da linha"
+  ],
+  "design.effects.make_one": [
+    "Make one",
+    "Criar uma"
+  ],
+  "design.effects.move_down": [
+    "Move down",
+    "Mover para baixo"
+  ],
+  "design.effects.move_sideways": [
+    "Move sideways",
+    "Mover para o lado"
+  ],
+  "design.effects.none": [
+    "None",
+    "Nenhum"
+  ],
+  "design.effects.remove_shadow": [
+    "Remove shadow {nr}",
+    "Remover a sombra {nr}"
+  ],
+  "design.effects.runs": [
+    "Runs",
+    "Direção"
+  ],
+  "design.effects.shadow_color": [
+    "Shadow color",
+    "Cor da sombra"
+  ],
+  "design.effects.size": [
+    "Scale",
+    "Escala"
+  ],
+  "design.effects.to_the_right": [
+    "to the right",
+    "para a direita"
+  ],
+  "design.effects.turn": [
+    "Turn",
+    "Girar"
   ],
   "design.fields.change_one_and_it_changes": [
     "Change one and it changes everywhere.",

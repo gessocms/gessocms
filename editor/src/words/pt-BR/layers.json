@@ -1,7 +1,23 @@
 {
+  "AddSheet.nothing_is_called_that": [
+    "Nothing is called that.",
+    "Nada tem esse nome."
+  ],
   "AddSheet.prices_questions_opening_hours_and": [
     "Prices, questions, opening hours and more, ready to fill in.",
     "Preços, perguntas, horários de funcionamento e mais, prontos para preencher."
+  ],
+  "AddSheet.search": [
+    "Search",
+    "Pesquisar"
+  ],
+  "AddSheet.search_what_to_add": [
+    "Search what to add",
+    "Pesquisar o que adicionar"
+  ],
+  "AddSheet.what_can_be_added": [
+    "What can be added",
+    "O que pode ser adicionado"
   ],
   "EditTools.add": [
     "Add",
@@ -191,6 +207,10 @@
     "For people who cannot see the picture, and for search engines.",
     "Para quem não vê a imagem e para os buscadores."
   ],
+  "act.it_goes_above": [
+    "It goes above “{words}”.",
+    "Vai para cima de “{words}”."
+  ],
   "act.it_goes_below": [
     "It goes below “{words}”.",
     "Vai para baixo de “{words}”."
@@ -198,6 +218,10 @@
   "act.it_goes_into": [
     "It goes into “{words}”.",
     "Vai para dentro de “{words}”."
+  ],
+  "act.it_takes_the_place_of": [
+    "It takes the place of the empty text.",
+    "Toma o lugar do texto vazio."
   ],
   "act.only_decoration": [
     "Only decoration",
@@ -222,6 +246,10 @@
   "act.stop": [
     "Stop",
     "Parar"
+  ],
+  "act.this_browser_does_not_let": [
+    "This browser does not let Gesso copy it.",
+    "Este navegador não deixa o Gesso copiar isso."
   ],
   "act.this_could_not_be_pasted": [
     "This could not be pasted here.",
@@ -267,6 +295,16 @@
       "other": "{count} aulas"
     }
   ],
+  "counts.date": [
+    {
+      "one": "{count} date",
+      "other": "{count} dates"
+    },
+    {
+      "one": "{count} data",
+      "other": "{count} datas"
+    }
+  ],
   "counts.day": [
     {
       "one": "{count} day",
@@ -287,6 +325,26 @@
       "other": "{count} detalhes"
     }
   ],
+  "counts.dish": [
+    {
+      "one": "{count} dish",
+      "other": "{count} dishes"
+    },
+    {
+      "one": "{count} prato",
+      "other": "{count} pratos"
+    }
+  ],
+  "counts.fact": [
+    {
+      "one": "{count} fact",
+      "other": "{count} facts"
+    },
+    {
+      "one": "{count} fato",
+      "other": "{count} fatos"
+    }
+  ],
   "counts.feature": [
     {
       "one": "{count} feature",
@@ -295,6 +353,16 @@
     {
       "one": "{count} recurso",
       "other": "{count} recursos"
+    }
+  ],
+  "counts.file": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} arquivo",
+      "other": "{count} arquivos"
     }
   ],
   "counts.line": [
@@ -325,6 +393,16 @@
     {
       "one": "{count} logotipo",
       "other": "{count} logotipos"
+    }
+  ],
+  "counts.number": [
+    {
+      "one": "{count} number",
+      "other": "{count} numbers"
+    },
+    {
+      "one": "{count} número",
+      "other": "{count} números"
     }
   ],
   "counts.occasion": [
@@ -367,6 +445,16 @@
       "other": "{count} imagens"
     }
   ],
+  "counts.place": [
+    {
+      "one": "{count} place",
+      "other": "{count} places"
+    },
+    {
+      "one": "{count} lugar",
+      "other": "{count} lugares"
+    }
+  ],
   "counts.plan": [
     {
       "one": "{count} plan",
@@ -375,6 +463,16 @@
     {
       "one": "{count} plano",
       "other": "{count} planos"
+    }
+  ],
+  "counts.point": [
+    {
+      "one": "{count} point",
+      "other": "{count} points"
+    },
+    {
+      "one": "{count} ponto",
+      "other": "{count} pontos"
     }
   ],
   "counts.price": [
@@ -395,6 +493,16 @@
     {
       "one": "{count} projeto",
       "other": "{count} projetos"
+    }
+  ],
+  "counts.promise": [
+    {
+      "one": "{count} promise",
+      "other": "{count} promises"
+    },
+    {
+      "one": "{count} promessa",
+      "other": "{count} promessas"
     }
   ],
   "counts.question": [
@@ -435,6 +543,36 @@
     {
       "one": "{count} passo",
       "other": "{count} passos"
+    }
+  ],
+  "counts.tab": [
+    {
+      "one": "{count} tab",
+      "other": "{count} tabs"
+    },
+    {
+      "one": "{count} aba",
+      "other": "{count} abas"
+    }
+  ],
+  "counts.tile": [
+    {
+      "one": "{count} tile",
+      "other": "{count} tiles"
+    },
+    {
+      "one": "{count} quadro",
+      "other": "{count} quadros"
+    }
+  ],
+  "counts.year": [
+    {
+      "one": "{count} year",
+      "other": "{count} years"
+    },
+    {
+      "one": "{count} ano",
+      "other": "{count} anos"
     }
   ],
   "move.block": [

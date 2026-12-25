@@ -1,4 +1,8 @@
 {
+  "Look.a_block": [
+    "A block with this style",
+    "Um bloco com este estilo"
+  ],
   "Look.aa": [
     "Aa",
     "Aa"
@@ -10,6 +14,10 @@
   "Look.add": [
     "Add",
     "Adicionar"
+  ],
+  "Look.add_a_block_style": [
+    "Add a block style",
+    "Adicionar um estilo de bloco"
   ],
   "Look.add_a_button_style": [
     "Add a button style",
@@ -23,6 +31,22 @@
     "Add a corner",
     "Adicionar um canto"
   ],
+  "Look.add_a_font": [
+    "Add a font",
+    "Adicionar uma fonte"
+  ],
+  "Look.add_a_gradient": [
+    "Add a gradient",
+    "Adicionar um degradê"
+  ],
+  "Look.add_a_line_height": [
+    "Add a line height",
+    "Adicionar uma altura da linha"
+  ],
+  "Look.add_a_shadow": [
+    "Add a shadow",
+    "Adicionar uma sombra"
+  ],
   "Look.add_a_space": [
     "Add a space",
     "Adicionar um espaço"
@@ -35,13 +59,29 @@
     "Add a text style",
     "Adicionar um estilo de texto"
   ],
+  "Look.add_a_weight": [
+    "Add a weight",
+    "Adicionar um peso"
+  ],
+  "Look.add_a_width": [
+    "Add a width",
+    "Adicionar uma largura"
+  ],
   "Look.add_the_other_colours_of": [
     "Add the other colors of your brand. Pages refer to them by name, so you change them here only.",
     "Adicione as outras cores da sua marca. As páginas as usam pelo nome, então você só as muda aqui."
   ],
+  "Look.at_another_moment_it_is": [
+    "While it is pressed, or as the link to this page, it is hard to read.",
+    "Enquanto é pressionado, ou como link para esta página, é difícil de ler."
+  ],
   "Look.background": [
     "Background",
     "Fundo"
+  ],
+  "Look.block_styles": [
+    "Block styles",
+    "Estilos de bloco"
   ],
   "Look.buttons": [
     "Button styles",
@@ -54,6 +94,14 @@
   "Look.cancel": [
     "Cancel",
     "Cancelar"
+  ],
+  "Look.change": [
+    "Change {name}",
+    "Mudar {name}"
+  ],
+  "Look.change_2": [
+    "Change",
+    "Mudar"
   ],
   "Look.choose_a_style_for_a": [
     "Choose a style for a text in Build. Change it here, and every text with it follows.",
@@ -71,9 +119,45 @@
     "Corners",
     "Cantos"
   ],
+  "Look.could_not_load_where_it": [
+    "Could not load where it is used.",
+    "Não foi possível carregar onde é usado."
+  ],
+  "Look.dark_mode": [
+    "Dark mode",
+    "Modo escuro"
+  ],
+  "Look.each_colour_above_now_has": [
+    "Each color above now has a second one for dark mode. Choose Dark above the page to see it.",
+    "Cada cor acima tem agora uma segunda para o modo escuro. Escolha Escuro acima da página para ver."
+  ],
+  "Look.every_block_can_wear_one": [
+    "Every kind of block can have a block style, and several at once. Choose one for a block in Build. Change it here, and every block with it follows.",
+    "Todo tipo de bloco pode ter um estilo de bloco, e vários ao mesmo tempo. Escolha um para um bloco em Montar. Mude o estilo aqui, e todos os blocos com ele acompanham."
+  ],
   "Look.font": [
     "Font",
     "Fonte"
+  ],
+  "Look.fonts": [
+    "Fonts",
+    "Fontes"
+  ],
+  "Look.gesso_works_out_the_dark": [
+    "Gesso works out the dark colors from yours, so text stays readable. You can choose each of them yourself.",
+    "O Gesso calcula as cores escuras a partir das suas, para que o texto continue legível. Você também pode escolher cada uma."
+  ],
+  "Look.gradients": [
+    "Gradients",
+    "Degradês"
+  ],
+  "Look.grows_from_phones_to_computers": [
+    "Grows from phones to computers",
+    "Cresce do celular ao computador"
+  ],
+  "Look.grows_with_the_window": [
+    "{name} grows with the window",
+    "{name} cresce com a janela"
   ],
   "Look.hard_to_read_on": [
     "Hard to read on “{behind}”.",
@@ -91,9 +175,25 @@
     "Icon and web font",
     "Ícone e fonte da web"
   ],
+  "Look.in_dark_mode": [
+    "In dark mode:",
+    "No modo escuro:"
+  ],
+  "Look.in_dark_mode_2": [
+    "In dark mode",
+    "No modo escuro"
+  ],
+  "Look.in_dark_mode_swatch": [
+    "{name} in dark mode, swatch",
+    "{name} no modo escuro, amostra"
+  ],
   "Look.its_contrast_is_most_people": [
     "Its contrast is {ratio}. Most people can read {needed} or more.",
     "O contraste é {ratio}. A maioria das pessoas consegue ler com {needed} ou mais."
+  ],
+  "Look.line_heights": [
+    "Line heights",
+    "Alturas da linha"
   ],
   "Look.name": [
     "Name",
@@ -102,6 +202,22 @@
   "Look.name_of": [
     "Name of {name}",
     "Nome de {name}"
+  ],
+  "Look.never": [
+    "Never",
+    "Nunca"
+  ],
+  "Look.not_used_yet": [
+    "Not used yet.",
+    "Ainda não é usado."
+  ],
+  "Look.on_computers": [
+    "{name}, on computers",
+    "{name}, em computadores"
+  ],
+  "Look.on_phones": [
+    "{name}, on phones",
+    "{name}, em celulares"
   ],
   "Look.one_change_here_reaches_every": [
     "One change here reaches every page that uses it. Visitors see it when you publish.",
@@ -123,6 +239,10 @@
     "Put back",
     "Voltar ao original"
   ],
+  "Look.put_back_in_dark_mode": [
+    "Put {name} in dark mode back",
+    "Restaurar {name} no modo escuro"
+  ],
   "Look.px": [
     "{spacing}px",
     "{spacing}px"
@@ -143,6 +263,14 @@
     "Remove this style",
     "Remover este estilo"
   ],
+  "Look.rename": [
+    "Rename {name}",
+    "Renomear {name}"
+  ],
+  "Look.rename_2": [
+    "Rename",
+    "Renomear"
+  ],
   "Look.reset_theme": [
     "Reset colors and fonts",
     "Redefinir cores e fontes"
@@ -150,6 +278,18 @@
   "Look.same_as_text": [
     "Same as text",
     "Igual ao texto"
+  ],
+  "Look.shadows": [
+    "Shadows",
+    "Sombras"
+  ],
+  "Look.show_the_switch_in_the": [
+    "Show the switch in the header, under Menu, or add the block “Light and dark” to a page. It needs a small script on your pages.",
+    "Mostre o seletor no cabeçalho, em Menu, ou adicione o bloco “Claro e escuro” a uma página. Ele precisa de um pequeno script nas suas páginas."
+  ],
+  "Look.show_where": [
+    "Show where",
+    "Mostrar onde"
   ],
   "Look.sizes_and_spaces": [
     "Sizes",
@@ -187,6 +327,10 @@
     "The quick brown fox",
     "Um pequeno jabuti xereta viu dez cegonhas"
   ],
+  "Look.the_same": [
+    "The same",
+    "A mesma"
+  ],
   "Look.these_follow_the_three_above": [
     "These follow the three above, so text stays readable on them. Give one a value of its own and it stays as it is.",
     "Estas acompanham as três acima, para que o texto continue legível sobre elas. Dê um valor próprio a uma delas e ela fica como está."
@@ -195,9 +339,33 @@
     "Three colors to choose",
     "Três cores para escolher"
   ],
+  "Look.used_in_one_place": [
+    "Used in 1 place",
+    "Usado em 1 lugar"
+  ],
+  "Look.used_in_places": [
+    "Used in {count} places",
+    "Usado em {count} lugares"
+  ],
   "Look.value": [
     "{name}, value",
     "{name}, valor"
+  ],
+  "Look.visitors_see_dark_colours": [
+    "Visitors see dark colors",
+    "Os visitantes veem cores escuras"
+  ],
+  "Look.weights": [
+    "Weights",
+    "Pesos"
+  ],
+  "Look.when_their_device_is_set": [
+    "When their device is set to dark",
+    "Quando o aparelho está no modo escuro"
+  ],
+  "Look.when_they_choose_it_or": [
+    "When their device is set to dark, or when they choose it",
+    "Quando o aparelho está no modo escuro, ou quando eles escolhem"
   ],
   "Look.while_pointed_at_it_is": [
     "While pointed at it is hard to read on “{behind}”.",
@@ -207,6 +375,14 @@
     "While pointed at it is hard to read on its background.",
     "Com o ponteiro em cima, é difícil de ler sobre o fundo."
   ],
+  "Look.widths": [
+    "Widths",
+    "Larguras"
+  ],
+  "Look.widths_shadows_and_the_like": [
+    "Widths, shadows, fonts, weights and line heights",
+    "Larguras, sombras, fontes, pesos e alturas da linha"
+  ],
   "Look.with_the_keyboard_focus_it": [
     "With the keyboard focus it is hard to read on “{behind}”.",
     "Com o foco do teclado, é difícil de ler sobre “{behind}”."
@@ -215,6 +391,10 @@
     "With the keyboard focus it is hard to read on its background.",
     "Com o foco do teclado, é difícil de ler sobre o fundo."
   ],
+  "Look.worked_out": [
+    "{value}, worked out",
+    "{value}, calculada"
+  ],
   "Look.worked_out_from_them": [
     "Worked out from them",
     "Calculadas a partir delas"
@@ -222,6 +402,10 @@
   "Look.your_colours": [
     "Your colors",
     "Suas cores"
+  ],
+  "Look.your_colours_are_dark_already": [
+    "Your colors are dark already, so every visitor sees them this way.",
+    "Suas cores já são escuras, então todos os visitantes as veem assim."
   ],
   "Look.your_web_font_replaces_this": [
     "Your web font replaces this one.",
@@ -234,6 +418,14 @@
   "LookPreview.could_not_load_this_page": [
     "Could not load this page. ",
     "Não foi possível carregar esta página. "
+  ],
+  "LookPreview.dark": [
+    "Dark",
+    "Escuro"
+  ],
+  "LookPreview.light": [
+    "Light",
+    "Claro"
   ],
   "LookPreview.loading_pages": [
     "Loading pages…",
@@ -327,6 +519,14 @@
     "line through",
     "riscado"
   ],
+  "StyleEditor.margin_above_and_below": [
+    "Margin above and below",
+    "Margem acima e abaixo"
+  ],
+  "StyleEditor.margin_on_the_sides": [
+    "Margin on the sides",
+    "Margem nos lados"
+  ],
   "StyleEditor.normal": [
     "Normal",
     "Normal"
@@ -334,6 +534,10 @@
   "StyleEditor.on": [
     "On",
     "Em"
+  ],
+  "StyleEditor.only_in_dark_mode": [
+    "Only in dark mode",
+    "Só no modo escuro"
   ],
   "StyleEditor.only_links_and_buttons_change": [
     " Only links and buttons change.",

@@ -1,0 +1,514 @@
+{
+  "Actions.close_the_keys": [
+    "Close the keys",
+    "Cerrar las teclas"
+  ],
+  "Actions.does_not_fit_here_select": [
+    "“{what}” does not fit here. Select a block that it fits.",
+    "“{what}” no encaja aquí. Selecciona un bloque en el que encaje."
+  ],
+  "Actions.in_build": [
+    "In Build",
+    "En Construir"
+  ],
+  "Actions.keys": [
+    "Keys",
+    "Teclas"
+  ],
+  "Actions.they_work_on_the_page": [
+    "They work on the page and in the panels beside it, while nobody types in a field.",
+    "Funcionan en la página y en los paneles de al lado, mientras nadie escribe en un campo."
+  ],
+  "Actions.those_with_a_dot_are": [
+    "Those with a dot are for Build.",
+    "Las que tienen un punto son para Construir."
+  ],
+  "Actions.turn_it_into": [
+    "Turn it into",
+    "Convertir en"
+  ],
+  "Actions.what_to_do_with_these": [
+    "What to do with these blocks",
+    "Qué hacer con estos bloques"
+  ],
+  "Actions.what_to_do_with_this": [
+    "What to do with this block",
+    "Qué hacer con este bloque"
+  ],
+  "Actions.where_the_text_stands": [
+    "Where the text stands",
+    "Dónde está el texto"
+  ],
+  "Actions.write_or_go_into_it": [
+    "Write, or go into it",
+    "Escribir, o entrar en él"
+  ],
+  "keys.alt": [
+    "Alt",
+    "Alt"
+  ],
+  "keys.backspace": [
+    "Backspace",
+    "Retroceso"
+  ],
+  "keys.ctrl": [
+    "Ctrl",
+    "Ctrl"
+  ],
+  "keys.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "keys.enter": [
+    "Enter",
+    "Intro"
+  ],
+  "keys.esc": [
+    "Esc",
+    "Esc"
+  ],
+  "keys.menu": [
+    "Menu",
+    "Menú"
+  ],
+  "keys.shift": [
+    "Shift",
+    "Mayús"
+  ],
+  "keys.tab": [
+    "Tab",
+    "Tab"
+  ],
+  "list.add": [
+    "Add",
+    "Añadir"
+  ],
+  "list.add_a_section": [
+    "Add a section",
+    "Añadir una sección"
+  ],
+  "list.add_another": [
+    "Add another {word}",
+    "Añadir más: {word}"
+  ],
+  "list.add_something_above": [
+    "Add something above",
+    "Añadir algo encima"
+  ],
+  "list.add_something_below": [
+    "Add something below",
+    "Añadir algo debajo"
+  ],
+  "list.after_later_right": [
+    "after later right",
+    "después siguiente derecha"
+  ],
+  "list.align_in_the_middle": [
+    "Align in the middle",
+    "Alinear en el centro"
+  ],
+  "list.align_left": [
+    "Align left",
+    "Alinear a la izquierda"
+  ],
+  "list.align_right": [
+    "Align right",
+    "Alinear a la derecha"
+  ],
+  "list.alt_text": [
+    "alt text",
+    "texto alternativo"
+  ],
+  "list.arrange": [
+    "Arrange",
+    "Organizar"
+  ],
+  "list.before_earlier_left": [
+    "before earlier left",
+    "antes anterior izquierda"
+  ],
+  "list.blocks": [
+    {
+      "one": "1 block",
+      "other": "{count} blocks"
+    },
+    {
+      "one": "1 bloque",
+      "other": "{count} bloques"
+    }
+  ],
+  "list.change_the_picture": [
+    "Change the picture",
+    "Cambiar la imagen"
+  ],
+  "list.change_where_it_leads": [
+    "Change where it leads",
+    "Cambiar a dónde lleva"
+  ],
+  "list.child_inner_down": [
+    "child inner down",
+    "hijo interior abajo"
+  ],
+  "list.chosen": [
+    {
+      "one": "1 block is selected",
+      "other": "{count} blocks are selected"
+    },
+    {
+      "one": "1 bloque está seleccionado",
+      "other": "{count} bloques están seleccionados"
+    }
+  ],
+  "list.component_reuse_save": [
+    "component reuse save",
+    "componente reutilizar guardar"
+  ],
+  "list.copy": [
+    "Copy",
+    "Copiar"
+  ],
+  "list.copy_again": [
+    "copy again",
+    "copiar otra vez"
+  ],
+  "list.copy_the_look": [
+    "Copy the look",
+    "Copiar la apariencia"
+  ],
+  "list.cut": [
+    "Cut",
+    "Cortar"
+  ],
+  "list.delete": [
+    "delete",
+    "eliminar borrar"
+  ],
+  "list.describe_the_picture": [
+    "Describe the picture",
+    "Describir la imagen"
+  ],
+  "list.duplicate": [
+    "Duplicate",
+    "Duplicar"
+  ],
+  "list.duplicated": [
+    "Duplicated: {what}",
+    "Duplicado: {what}"
+  ],
+  "list.edit_the_shared_part": [
+    "Edit the shared part",
+    "Editar la parte compartida"
+  ],
+  "list.everything_is_saved": [
+    "Everything is saved.",
+    "Todo está guardado."
+  ],
+  "list.focus_full_screen": [
+    "focus full screen",
+    "foco pantalla completa"
+  ],
+  "list.go_to_build": [
+    "Go to Build",
+    "Ir a Construir"
+  ],
+  "list.go_to_edit": [
+    "Go to Edit",
+    "Ir a Editar"
+  ],
+  "list.go_to_publish": [
+    "Go to Publish",
+    "Ir a Publicar"
+  ],
+  "list.go_to_the_tools_of": [
+    "Go to the tools of the block",
+    "Ir a las herramientas del bloque"
+  ],
+  "list.group_wrap_box": [
+    "group wrap box",
+    "agrupar envolver caja"
+  ],
+  "list.heading_1": [
+    "Heading 1",
+    "Título 1"
+  ],
+  "list.heading_2": [
+    "Heading 2",
+    "Título 2"
+  ],
+  "list.heading_3": [
+    "Heading 3",
+    "Título 3"
+  ],
+  "list.hide_or_show_the_panels": [
+    "Hide or show the panels",
+    "Ocultar o mostrar los paneles"
+  ],
+  "list.insert_new_block": [
+    "insert new block",
+    "insertar nuevo bloque"
+  ],
+  "list.it_has_the_copied_look": [
+    "It has the copied look now.",
+    "Ahora tiene la apariencia copiada."
+  ],
+  "list.it_is_a_now": [
+    "It is a {kind} now.",
+    "Ahora es: {kind}."
+  ],
+  "list.it_is_in_a_container": [
+    "It is in a container of its own now.",
+    "Ahora está en un contenedor propio."
+  ],
+  "list.it_looks_as_the_site": [
+    "It looks as the site says now.",
+    "Ahora se ve como dice el sitio."
+  ],
+  "list.it_looks_like_that_already": [
+    "It looks like that already.",
+    "Ya se ve así."
+  ],
+  "list.keyboard_shortcuts_help": [
+    "keyboard shortcuts help",
+    "atajos de teclado ayuda"
+  ],
+  "list.keys": [
+    "Keys",
+    "Teclas"
+  ],
+  "list.link_address_href": [
+    "link address href",
+    "enlace dirección href"
+  ],
+  "list.look": [
+    "Look",
+    "Apariencia"
+  ],
+  "list.make_a_shared_part": [
+    "Make a shared part",
+    "Crear una parte compartida"
+  ],
+  "list.measure_pixels": [
+    "measure pixels",
+    "medir píxeles"
+  ],
+  "list.mode_write_design": [
+    "mode write design",
+    "modo escribir diseño"
+  ],
+  "list.move_down": [
+    "Move down",
+    "Mover hacia abajo"
+  ],
+  "list.move_up": [
+    "Move up",
+    "Mover hacia arriba"
+  ],
+  "list.open_its_menu": [
+    "Open its menu",
+    "Abrir su menú"
+  ],
+  "list.page": [
+    "Page",
+    "Página"
+  ],
+  "list.parent_outer_up": [
+    "parent outer up",
+    "padre exterior arriba"
+  ],
+  "list.paste_the_copied_block": [
+    "Paste the copied block",
+    "Pegar el bloque copiado"
+  ],
+  "list.paste_the_look": [
+    "Paste the look",
+    "Pegar la apariencia"
+  ],
+  "list.place_of": [
+    "{what}: place {place} of {count}",
+    "{what}: lugar {place} de {count}"
+  ],
+  "list.preview_visitors": [
+    "preview visitors",
+    "vista previa visitantes"
+  ],
+  "list.put_a_container_around_it": [
+    "Put a container around it",
+    "Poner un contenedor alrededor"
+  ],
+  "list.ready_made_insert": [
+    "ready-made insert",
+    "ya hecho insertar"
+  ],
+  "list.redo": [
+    "Redo",
+    "Rehacer"
+  ],
+  "list.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "list.removed": [
+    "Removed: {what}",
+    "Quitado: {what}"
+  ],
+  "list.reset_style_clear": [
+    "reset style clear",
+    "restablecer estilo limpiar"
+  ],
+  "list.rulers": [
+    "Rulers",
+    "Reglas"
+  ],
+  "list.save_now": [
+    "Save now",
+    "Guardar ahora"
+  ],
+  "list.screen_width_preview": [
+    "screen width preview",
+    "pantalla ancho vista previa"
+  ],
+  "list.search_and_commands": [
+    "Search and commands",
+    "Búsqueda y comandos"
+  ],
+  "list.select": [
+    "Select",
+    "Seleccionar"
+  ],
+  "list.select_all_beside_it": [
+    "Select all beside it",
+    "Seleccionar todo lo que está al lado"
+  ],
+  "list.select_the_first_in_it": [
+    "Select the first in it",
+    "Seleccionar el primero dentro de él"
+  ],
+  "list.select_the_next_or_the": [
+    "Select the next or the one before",
+    "Seleccionar el siguiente o el anterior"
+  ],
+  "list.select_the_one_above_as": [
+    "Select the one above as well",
+    "Seleccionar también el de encima"
+  ],
+  "list.select_the_one_below_as": [
+    "Select the one below as well",
+    "Seleccionar también el de debajo"
+  ],
+  "list.select_what_is_around_it": [
+    "Select what is around it",
+    "Seleccionar lo que está alrededor"
+  ],
+  "list.several_multiple": [
+    "several multiple",
+    "varios múltiples"
+  ],
+  "list.several_multiple_extend": [
+    "several multiple extend",
+    "varios múltiples ampliar"
+  ],
+  "list.show_it_in_its_real": [
+    "Show it in its real size",
+    "Mostrar en su tamaño real"
+  ],
+  "list.show_it_on": [
+    "Show it on: {device}",
+    "Mostrar en: {device}"
+  ],
+  "list.show_its_whole_width": [
+    "Show its whole width",
+    "Mostrar todo el ancho"
+  ],
+  "list.show_the_page_larger": [
+    "Show the page larger",
+    "Mostrar la página más grande"
+  ],
+  "list.show_the_page_smaller": [
+    "Show the page smaller",
+    "Mostrar la página más pequeña"
+  ],
+  "list.style": [
+    "style",
+    "estilo"
+  ],
+  "list.take_its_own_look_away": [
+    "Take its own look away",
+    "Quitar su propia apariencia"
+  ],
+  "list.take_the_container_away": [
+    "Take the container away",
+    "Quitar el contenedor"
+  ],
+  "list.text": [
+    "{percent}%",
+    "{percent} %"
+  ],
+  "list.the_look_is_copied_choose": [
+    "The look is copied. Choose another block, here or on another page, and paste it there.",
+    "La apariencia está copiada. Elige otro bloque, aquí o en otra página, y pégala allí."
+  ],
+  "list.the_page_is_pixels_wide": [
+    "The page is {width} pixels wide.",
+    "La página tiene {width} píxeles de ancho."
+  ],
+  "list.the_whole_width_shows": [
+    "The whole width shows.",
+    "Se ve todo el ancho."
+  ],
+  "list.this_block": [
+    "This block",
+    "Este bloque"
+  ],
+  "list.this_browser_does_not_let": [
+    "This browser does not let Gesso keep it.",
+    "Este navegador no deja que Gesso lo guarde."
+  ],
+  "list.turn_into": [
+    "Turn into {kind}",
+    "Convertir en: {kind}"
+  ],
+  "list.type_change": [
+    "type change",
+    "tipo cambiar"
+  ],
+  "list.undo": [
+    "Undo",
+    "Deshacer"
+  ],
+  "list.ungroup_unwrap": [
+    "ungroup unwrap",
+    "desagrupar"
+  ],
+  "list.view": [
+    "View",
+    "Ver"
+  ],
+  "list.view_the_page": [
+    "View the page",
+    "Ver la página"
+  ],
+  "list.what_was_in_the_container": [
+    "What was in the container stays, without it.",
+    "Lo que estaba en el contenedor se queda, sin él."
+  ],
+  "list.write_in_it": [
+    "Write in it",
+    "Escribir en él"
+  ],
+  "list.zoom_100": [
+    "zoom 100%",
+    "zoom 100 %"
+  ],
+  "list.zoom_fit": [
+    "zoom fit",
+    "zoom ajustar"
+  ],
+  "list.zoom_in": [
+    "zoom in",
+    "acercar zoom"
+  ],
+  "list.zoom_out": [
+    "zoom out",
+    "alejar zoom"
+  ]
+}

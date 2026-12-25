@@ -523,9 +523,17 @@
     "Select a block on the canvas to see its comments.",
     "Selecciona un bloque en la página para ver sus comentarios."
   ],
+  "Dashboard.a_conference_festival_or_party": [
+    "A conference, festival or party: the days hour by hour, who speaks, tickets and practical answers.",
+    "Una conferencia, un festival o una fiesta: los días hora por hora, quién habla, entradas y respuestas prácticas."
+  ],
   "Dashboard.a_shop_a_cafe_or": [
     "A shop, a café or a salon that people visit: what you sell, prices, opening hours, and where you are.",
     "Una tienda, un café o un salón que la gente visita: qué vendes, precios, horarios y dónde estás."
+  ],
+  "Dashboard.an_evening_place_with_its": [
+    "An evening place with its menu, a form to book a table, and where to find it.",
+    "Un lugar para la noche, con su carta, un formulario para reservar mesa y dónde encontrarlo."
   ],
   "Dashboard.architecture_or_design_practice_selected": [
     "Architecture or design practice: selected work, the studio, and how to get in touch.",
@@ -546,6 +554,10 @@
   "Dashboard.choose_a_starting_point": [
     "What is your site for?",
     "¿Para qué es tu sitio?"
+  ],
+  "Dashboard.club_or_association": [
+    "Club or association",
+    "Club o asociación"
   ],
   "Dashboard.couldnt_open_the_dashboard": [
     "Home did not open.",
@@ -575,13 +587,25 @@
     "Essays and notes by one person, each on a quiet page of its own.",
     "Ensayos y notas de una persona, cada uno en una página tranquila para él solo."
   ],
+  "Dashboard.event": [
+    "Event",
+    "Evento"
+  ],
   "Dashboard.gesso": [
     "gesso",
     "gesso"
   ],
+  "Dashboard.handbook": [
+    "Handbook",
+    "Manual"
+  ],
   "Dashboard.import_your_content": [
     "import your content",
     "importa tu contenido"
+  ],
+  "Dashboard.instructions_people_can_search_articles": [
+    "Instructions people can search: articles with a list of their headings, commands, tables and answers.",
+    "Instrucciones en las que se puede buscar: artículos con una lista de sus títulos, comandos, tablas y respuestas."
   ],
   "Dashboard.journal": [
     "Journal",
@@ -663,6 +687,10 @@
     "Release notes and a short guide for software, on a dark page.",
     "Notas de versión y una guía breve para software, en una página oscura."
   ],
+  "Dashboard.restaurant": [
+    "Restaurant",
+    "Restaurante"
+  ],
   "Dashboard.selected_work_for_one_person": [
     "Selected work for one person or a small team, with pages about you and how to reach you.",
     "Trabajos seleccionados de una persona o un equipo pequeño, con páginas sobre ti y cómo contactarte."
@@ -678,6 +706,10 @@
   "Dashboard.title": [
     "Title",
     "Título"
+  ],
+  "Dashboard.what_you_do_together_what": [
+    "What you do together, what is coming up, how to become a member, and who is on the board.",
+    "Lo que hacen juntos, lo que viene, cómo hacerse miembro y quién está en la directiva."
   ],
   "Deploy.access_key": [
     "Access key",
@@ -2041,6 +2073,78 @@
     "Withdraw request",
     "Retirar la solicitud"
   ],
+  "SavedTemplates.a_copy_of_the_draft": [
+    "This keeps a copy of the page as you see it now. You find it under “New page”. Later changes to the page do not change the template.",
+    "Esto guarda una copia de la página como la ves ahora. La encuentras en “Página nueva”. Los cambios posteriores en la página no cambian la plantilla."
+  ],
+  "SavedTemplates.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "SavedTemplates.couldnt_load": [
+    "Couldn’t load your templates.",
+    "No se pudieron cargar tus plantillas."
+  ],
+  "SavedTemplates.couldnt_open": [
+    "This could not be opened. Reload to try again.",
+    "No se pudo abrir esto. Recarga para intentarlo de nuevo."
+  ],
+  "SavedTemplates.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "SavedTemplates.delete_template": [
+    "Delete this template?",
+    "¿Eliminar esta plantilla?"
+  ],
+  "SavedTemplates.is_a_template_now": [
+    "“{name}” is a template now. You find it under “New page”.",
+    "“{name}” es ahora una plantilla. La encuentras en “Página nueva”."
+  ],
+  "SavedTemplates.loading": [
+    "Loading your templates…",
+    "Cargando tus plantillas…"
+  ],
+  "SavedTemplates.make_a_file": [
+    "Make a template file",
+    "Crear un archivo de plantilla"
+  ],
+  "SavedTemplates.name": [
+    "Name of the template",
+    "Nombre de la plantilla"
+  ],
+  "SavedTemplates.pages_stay": [
+    "“{name}” is gone for good then. Pages that were made from it stay as they are.",
+    "“{name}” desaparece para siempre. Las páginas creadas a partir de ella se quedan como están."
+  ],
+  "SavedTemplates.save": [
+    "Save",
+    "Guardar"
+  ],
+  "SavedTemplates.save_as_template": [
+    "Save as template",
+    "Guardar como plantilla"
+  ],
+  "SavedTemplates.saved_on": [
+    "Saved {day}",
+    "Guardada el {day}"
+  ],
+  "SavedTemplates.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "SavedTemplates.templates": [
+    "Your templates",
+    "Tus plantillas"
+  ],
+  "SavedTemplates.use_a_file": [
+    "Use a template file",
+    "Usar un archivo de plantilla"
+  ],
+  "SavedTemplates.what_they_are": [
+    "Pages that new pages can start from. To add one, open the menu of a page under Pages and choose “Save as template”.",
+    "Páginas con las que pueden empezar páginas nuevas. Para añadir una, abre el menú de una página en Páginas y elige “Guardar como plantilla”."
+  ],
   "Seo.add_a_descriptive_h1_heading": [
     "Add a descriptive H1 heading to the page.",
     "Añade a la página un título H1 descriptivo."
@@ -2721,6 +2825,10 @@
     "Show the site name and menu on top of every page",
     "Mostrar el nombre del sitio y el menú al principio de todas las páginas"
   ],
+  "SiteHeader.switch_between_light_and_dark": [
+    "Switch between light and dark",
+    "Cambiar entre claro y oscuro"
+  ],
   "SiteHeader.use_the_site_header": [
     "Use the site header",
     "Usar el encabezado del sitio"
@@ -3004,6 +3112,252 @@
   "TeamAccess.viewers": [
     "Viewers",
     "Lectores"
+  ],
+  "TemplateFiles.about": [
+    "What it is for",
+    "Para qué sirve"
+  ],
+  "TemplateFiles.add_to_the_site": [
+    "Add to the site",
+    "Añadir al sitio"
+  ],
+  "TemplateFiles.added": [
+    {
+      "one": "One page is with your drafts now. Nobody else sees it until you publish it.",
+      "other": "{count} pages are with your drafts now. Nobody else sees them until you publish them."
+    },
+    {
+      "one": "Una página está ahora con tus borradores. Nadie más la ve hasta que la publiques.",
+      "other": "{count} páginas están ahora con tus borradores. Nadie más las ve hasta que las publiques."
+    }
+  ],
+  "TemplateFiles.added_nothing_to_open": [
+    "It is on your site now.",
+    "Ya está en tu sitio."
+  ],
+  "TemplateFiles.adding": [
+    "Adding…",
+    "Añadiendo…"
+  ],
+  "TemplateFiles.all_pages": [
+    "All pages",
+    "Todas las páginas"
+  ],
+  "TemplateFiles.and_more": [
+    "{names} and {count} more",
+    "{names} y {count} más"
+  ],
+  "TemplateFiles.author": [
+    "Who made it",
+    "Quién lo hizo"
+  ],
+  "TemplateFiles.back": [
+    "Back",
+    "Volver"
+  ],
+  "TemplateFiles.by": [
+    "by {author}",
+    "de {author}"
+  ],
+  "TemplateFiles.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "TemplateFiles.choose_a_file": [
+    "Choose a file",
+    "Elegir un archivo"
+  ],
+  "TemplateFiles.choose_another": [
+    "Choose another file",
+    "Elegir otro archivo"
+  ],
+  "TemplateFiles.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "TemplateFiles.content_types": [
+    "Content types",
+    "Tipos de contenido"
+  ],
+  "TemplateFiles.continue": [
+    "Continue",
+    "Continuar"
+  ],
+  "TemplateFiles.couldnt_load_the_pages": [
+    "Couldn’t load your pages.",
+    "No se pudieron cargar tus páginas."
+  ],
+  "TemplateFiles.download": [
+    "Download",
+    "Descargar"
+  ],
+  "TemplateFiles.entries": [
+    "Entries",
+    "Elementos"
+  ],
+  "TemplateFiles.forms": [
+    "Forms",
+    "Formularios"
+  ],
+  "TemplateFiles.left_embed": [
+    "Embedded content from a service that is not supported",
+    "Contenido incrustado de un servicio que no es compatible"
+  ],
+  "TemplateFiles.left_entries": [
+    "Entries beyond the newest 20",
+    "Elementos más allá de los 20 más nuevos"
+  ],
+  "TemplateFiles.left_extra": [
+    "Other files in the archive",
+    "Otros archivos del paquete"
+  ],
+  "TemplateFiles.left_file": [
+    "Videos, sounds and documents",
+    "Videos, sonidos y documentos"
+  ],
+  "TemplateFiles.left_font": [
+    "The font from a font service",
+    "La fuente de un servicio de fuentes"
+  ],
+  "TemplateFiles.left_form": [
+    "Forms that are missing",
+    "Formularios que faltan"
+  ],
+  "TemplateFiles.left_link": [
+    "Links that lead to a file or nowhere",
+    "Enlaces que llevan a un archivo o a ninguna parte"
+  ],
+  "TemplateFiles.left_logo": [
+    "Your logo",
+    "Tu logotipo"
+  ],
+  "TemplateFiles.left_out": [
+    "Not included",
+    "No incluido"
+  ],
+  "TemplateFiles.left_part": [
+    "Shared parts that are missing",
+    "Partes compartidas que faltan"
+  ],
+  "TemplateFiles.left_picture_elsewhere": [
+    "Pictures from other websites",
+    "Imágenes de otros sitios"
+  ],
+  "TemplateFiles.left_picture_large": [
+    "Pictures that are too large for the file",
+    "Imágenes demasiado grandes para el archivo"
+  ],
+  "TemplateFiles.left_picture_missing": [
+    "Pictures that are missing or cannot be used",
+    "Imágenes que faltan o no se pueden usar"
+  ],
+  "TemplateFiles.left_style": [
+    "Text and button styles that are missing",
+    "Estilos de texto y de botón que faltan"
+  ],
+  "TemplateFiles.licence": [
+    "Licence",
+    "Licencia"
+  ],
+  "TemplateFiles.licence_help": [
+    "For example CC BY 4.0. Without one, others may not know what they are allowed to do.",
+    "Por ejemplo, CC BY 4.0. Sin una, los demás quizá no sepan qué se les permite hacer."
+  ],
+  "TemplateFiles.licence_of": [
+    "Licence: {licence}",
+    "Licencia: {licence}"
+  ],
+  "TemplateFiles.links_lead_to": [
+    "Its links lead to {hosts}.",
+    "Sus enlaces llevan a {hosts}."
+  ],
+  "TemplateFiles.make_a_template_file": [
+    "Make a template file",
+    "Crear un archivo de plantilla"
+  ],
+  "TemplateFiles.name": [
+    "Name",
+    "Nombre"
+  ],
+  "TemplateFiles.one_moment": [
+    "One moment…",
+    "Un momento…"
+  ],
+  "TemplateFiles.only_these": [
+    "Only these",
+    "Solo estas"
+  ],
+  "TemplateFiles.page_to_look_at": [
+    "Page to look at",
+    "Página que mirar"
+  ],
+  "TemplateFiles.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "TemplateFiles.part_named": [
+    "Shared part: {name}",
+    "Parte compartida: {name}"
+  ],
+  "TemplateFiles.pictures": [
+    "Pictures",
+    "Imágenes"
+  ],
+  "TemplateFiles.reading": [
+    "Reading…",
+    "Leyendo…"
+  ],
+  "TemplateFiles.see_the_pages": [
+    "See the pages",
+    "Ver las páginas"
+  ],
+  "TemplateFiles.shared_parts": [
+    "Shared parts",
+    "Partes compartidas"
+  ],
+  "TemplateFiles.take_the_look": [
+    "Also use its colors and fonts",
+    "Usar también sus colores y fuentes"
+  ],
+  "TemplateFiles.template_file": [
+    "Template file",
+    "Archivo de plantilla"
+  ],
+  "TemplateFiles.the_look_changes_everything": [
+    "This changes your whole site right away, for visitors too.",
+    "Esto cambia todo tu sitio enseguida, también para los visitantes."
+  ],
+  "TemplateFiles.this_is_in_it": [
+    "This is in the file. It has about {size} MB.",
+    "Esto está en el archivo. Tiene unos {size} MB."
+  ],
+  "TemplateFiles.use_a_template_file": [
+    "Use a template file",
+    "Usar un archivo de plantilla"
+  ],
+  "TemplateFiles.what_making_does": [
+    "A template file takes pages to another Gesso site, with their pictures, forms and shared parts. Messages, people and settings stay here.",
+    "Un archivo de plantilla lleva páginas a otro sitio de Gesso, con sus imágenes, formularios y partes compartidas. Los mensajes, las personas y los ajustes se quedan aquí."
+  ],
+  "TemplateFiles.what_using_does": [
+    "Choose a file that ends in “.gesso.zip”. You see what is in it before anything is added. Its pages come as drafts, and your own pages stay as they are.",
+    "Elige un archivo que termine en “.gesso.zip”. Ves lo que contiene antes de añadir nada. Sus páginas llegan como borradores, y las tuyas se quedan como están."
+  ],
+  "TemplateFiles.which_pages": [
+    "Which pages",
+    "Qué páginas"
+  ],
+  "TemplateFiles.whoever_has_it": [
+    "Everybody who gets the file can read all of this. Make sure that you may pass on the pictures and texts.",
+    "Todos los que reciban el archivo pueden leer todo esto. Asegúrate de que puedes compartir las imágenes y los textos."
+  ],
+  "TemplateFiles.with_entries": [
+    "With up to 20 published entries of each content type",
+    "Con hasta 20 elementos publicados de cada tipo de contenido"
+  ],
+  "TemplateFiles.with_the_look": [
+    "With the colors and fonts of the site",
+    "Con los colores y las fuentes del sitio"
   ],
   "Templates.address_of_every": [
     "Address of every {one}",
@@ -6542,6 +6896,10 @@
   "start.waits": [
     "Waits for {list}",
     "Espera a {list}"
+  ],
+  "templatesApi.failed": [
+    "The file could not be read. Try again.",
+    "No se pudo leer el archivo. Inténtalo de nuevo."
   ],
   "waiting.all_read": [
     "Mark all as read",

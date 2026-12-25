@@ -27,6 +27,10 @@
     "A form that was deleted",
     "Un formulario que se eliminó"
   ],
+  "OwnFields.add_a_column": [
+    "Add a column",
+    "Añadir una columna"
+  ],
   "OwnFields.change": [
     "Change {name}",
     "Cambiar {name}"
@@ -51,6 +55,10 @@
     "Choose a form",
     "Elegir un formulario"
   ],
+  "OwnFields.columns": [
+    "Columns",
+    "Columnas"
+  ],
   "OwnFields.content": [
     "Content",
     "Contenido"
@@ -67,17 +75,57 @@
     "Couldn’t open the library. Try again.",
     "No se pudo abrir la biblioteca. Inténtalo de nuevo."
   ],
+  "OwnFields.down_to_heading": [
+    "Down to heading",
+    "Hasta el título"
+  ],
+  "OwnFields.first_column_is_a_heading": [
+    "First column is a heading",
+    "La primera columna es un encabezado"
+  ],
+  "OwnFields.first_row_is_a_heading": [
+    "First row is a heading",
+    "La primera fila es un encabezado"
+  ],
   "OwnFields.form": [
     "Form",
     "Formulario"
+  ],
+  "OwnFields.in_front_of_each_line": [
+    "In front of each line",
+    "Delante de cada línea"
+  ],
+  "OwnFields.it_lists_the_headings_of": [
+    "It lists the headings of this page and changes with them.",
+    "Muestra los títulos de esta página y cambia con ellos."
   ],
   "OwnFields.leads_to": [
     "Leads to",
     "Lleva a"
   ],
+  "OwnFields.level_2": [
+    "Level 2",
+    "Nivel 2"
+  ],
+  "OwnFields.level_3": [
+    "Level 3",
+    "Nivel 3"
+  ],
+  "OwnFields.level_4": [
+    "Level 4",
+    "Nivel 4"
+  ],
+  "OwnFields.lines": [
+    "Lines",
+    "Líneas"
+  ],
   "OwnFields.links_below_each_other": [
     "Links below each other",
     "Enlaces uno debajo de otro"
+  ],
+  "OwnFields.load_it_only_after_a": [
+    "Load it only after a click",
+    "Cargar solo después de un clic"
   ],
   "OwnFields.loading_the_icons": [
     "Loading the icons…",
@@ -99,6 +147,14 @@
     "Meaning",
     "Significado"
   ],
+  "OwnFields.nothing": [
+    "Nothing",
+    "Nada"
+  ],
+  "OwnFields.numbers": [
+    "Numbers",
+    "Números"
+  ],
   "OwnFields.open_from_the_start": [
     "Open from the start",
     "Abierto desde el principio"
@@ -119,6 +175,10 @@
     "Place",
     "Lugar"
   ],
+  "OwnFields.points": [
+    "Points",
+    "Puntos"
+  ],
   "OwnFields.read_out_to_people_who": [
     "Read out to people who cannot see the icon. Leave it empty when the words next to it say the same.",
     "Se lee en voz alta a quien no puede ver el icono. Déjalo vacío cuando las palabras de al lado digan lo mismo."
@@ -126,6 +186,10 @@
   "OwnFields.read_out_to_people_who_2": [
     "Read out to people who cannot see the video. You add subtitles to a video in the library.",
     "Se lee en voz alta a quien no puede ver el video. Los subtítulos se añaden al video en la biblioteca."
+  ],
+  "OwnFields.recording": [
+    "Recording",
+    "Grabación"
   ],
   "OwnFields.remove": [
     "Remove {name}",
@@ -135,6 +199,14 @@
     "Remove",
     "Quitar"
   ],
+  "OwnFields.remove_the_last_column": [
+    "Remove the last column",
+    "Quitar la última columna"
+  ],
+  "OwnFields.select_a_line_on_the": [
+    "Select a line on the page to change its words.",
+    "Selecciona una línea en la página para cambiar sus palabras."
+  ],
   "OwnFields.street_and_town_as_you": [
     "Street and town, as you would look for it. Google shows the map, and learns who looks at the page.",
     "Calle y ciudad, como las buscarías. Google muestra el mapa y se entera de quién mira la página."
@@ -143,9 +215,37 @@
     "This form is closed. Visitors read that it takes no messages now.",
     "Este formulario está cerrado. Los visitantes leen que ahora no recibe mensajes."
   ],
+  "OwnFields.ticks": [
+    "Ticks",
+    "Marcas de verificación"
+  ],
+  "OwnFields.title": [
+    "Title",
+    "Título"
+  ],
+  "OwnFields.title_of_the_table": [
+    "Title of the table",
+    "Título de la tabla"
+  ],
+  "OwnFields.until_then_the_other_site": [
+    "Until then the other site does not learn who looks at the page.",
+    "Hasta entonces, el otro sitio no se entera de quién mira la página."
+  ],
   "OwnFields.video": [
     "Video",
     "Video"
+  ],
+  "OwnFields.visitors_find_the_pages_that": [
+    "Visitors find the pages that are online. Here it finds nothing yet.",
+    "Los visitantes encuentran las páginas que están en línea. Aquí todavía no encuentra nada."
+  ],
+  "OwnFields.visitors_read_it_above_the": [
+    "Visitors read it above the recording.",
+    "Los visitantes lo leen encima de la grabación."
+  ],
+  "OwnFields.visitors_see_the_pages_above": [
+    "Visitors see the pages above this one. The home page shows nothing here.",
+    "Los visitantes ven las páginas que están por encima de esta. La página de inicio no muestra nada aquí."
   ],
   "OwnFields.what_it_shows": [
     "What it shows",

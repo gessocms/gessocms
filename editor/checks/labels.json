@@ -25,10 +25,6 @@
       "means": "The title above what belongs to the person who is signed in."
     },
     {
-      "label": "across",
-      "means": "A gradient runs from corner to corner."
-    },
-    {
       "label": "Add",
       "means": "Put one more here."
     },
@@ -197,10 +193,6 @@
       "means": "Where visitors choose a time."
     },
     {
-      "label": "bottom",
-      "means": "The lower side of a block or a picture."
-    },
-    {
       "label": "Box",
       "means": "Holds blocks together, beside or below one another."
     },
@@ -235,10 +227,6 @@
     {
       "label": "Call to action",
       "means": "A ready-made section: one sentence and one button"
-    },
-    {
-      "label": "calmly",
-      "means": "A change takes about a third of a second."
     },
     {
       "label": "Call to action with picture",
@@ -459,10 +447,6 @@
     {
       "label": "Don’t remind me",
       "means": "Leave out this line about what is still open, in this browser."
-    },
-    {
-      "label": "downwards",
-      "means": "A gradient runs from the top to the bottom."
     },
     {
       "label": "Duplicate",
@@ -689,10 +673,6 @@
       "means": "the line between two columns, to drag."
     },
     {
-      "label": "left",
-      "means": "The left side of a block or a picture."
-    },
-    {
       "label": "Light",
       "means": "Show the page of the preview the way it is in light mode."
     },
@@ -787,10 +767,6 @@
     {
       "label": "Messages",
       "means": "What visitors sent through the forms."
-    },
-    {
-      "label": "middle",
-      "means": "The middle of a block or a picture."
     },
     {
       "label": "More content",
@@ -1097,10 +1073,6 @@
       "means": "A ready-made section: questions with answers"
     },
     {
-      "label": "quickly",
-      "means": "A change takes a moment."
-    },
-    {
       "label": "All answers open",
       "means": "A ready-made section: questions and answers that can all be read at once."
     },
@@ -1171,14 +1143,6 @@
     {
       "label": "Rulers",
       "means": "pixels along the edges of the page while somebody builds."
-    },
-    {
-      "label": "right",
-      "means": "The right side of a block or a picture."
-    },
-    {
-      "label": "rises",
-      "means": "A block comes from below when it comes into view."
     },
     {
       "label": "Save",
@@ -1317,10 +1281,6 @@
       "means": "shows the page smaller, without changing it."
     },
     {
-      "label": "slowly",
-      "means": "A change takes more than half a second."
-    },
-    {
       "label": "Social links",
       "means": "Icons that lead to pages on other sites."
     },
@@ -1431,10 +1391,6 @@
     {
       "label": "Tools",
       "means": "The add-ons that give the site something it could not do before."
-    },
-    {
-      "label": "top",
-      "means": "The upper side of a block or a picture."
     },
     {
       "label": "Trash",
