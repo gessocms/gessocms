@@ -5577,6 +5577,10 @@
     "command line",
     "línea de comandos"
   ],
+  "auditLogic.w_content_types": [
+    "content types",
+    "tipos de contenido"
+  ],
   "auditLogic.w_days_that_messages_are_kept": [
     "days that messages are kept",
     "días que se guardan los mensajes"
@@ -5600,6 +5604,10 @@
   "auditLogic.w_format": [
     "format",
     "formato"
+  ],
+  "auditLogic.w_forms": [
+    "forms",
+    "formularios"
   ],
   "auditLogic.w_header": [
     "header",
@@ -5653,6 +5661,10 @@
     "may change the design",
     "puede cambiar el diseño"
   ],
+  "auditLogic.w_media": [
+    "media",
+    "medios"
+  ],
   "auditLogic.w_menu": [
     "menu",
     "menú"
@@ -5692,6 +5704,10 @@
   "auditLogic.w_owner_can_now_sign_in_without_the_identi": [
     "owner can now sign in without the identity provider",
     "el propietario ya puede iniciar sesión sin el proveedor de identidad"
+  ],
+  "auditLogic.w_pages": [
+    "pages",
+    "páginas"
   ],
   "auditLogic.w_password_removed": [
     "password removed",

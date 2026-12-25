@@ -68,6 +68,8 @@ describe('audit log', () => {
     expect(text('appearance.update', 'around, theme')).toBe('Shared parts on every page, colors and fonts');
     expect(text('login', null)).toBe('');
     expect(detailText({ event: 'support.look', detail: 'media', edits: 3, since: 1 })).toMatch(/^Media, 3 times since /);
+    expect(detailText({ event: 'support.look', detail: 'metrics' })).toBe('Statistics');
+    expect(detailText({ event: 'support.look', detail: 'collections' })).toBe('Content types');
     expect(detailText({ event: 'support.look', detail: null, edits: 3, since: 1 })).toMatch(/^3 times since /);
   });
 

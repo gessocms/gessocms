@@ -246,8 +246,8 @@ declare -A ON_DEMAND=(
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of
   # AI apps and preview links.
   # One whole sentence for each event, instead of a noun and a verb that fit together in English only (3 KB).
-  # Has the sentences for support, closing, moving and deleting a site, and how long entries are kept (0.6 KB).
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12800}"
+  # Has the sentences for support, closing, moving and deleting a site, how long entries are kept, and the places support looked at (0.6 KB).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12928}"
   # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-7296}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,

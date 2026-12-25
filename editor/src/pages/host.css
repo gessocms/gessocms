@@ -6,3 +6,4 @@
 .visit-log time { color: var(--muted); font-size: var(--text-caption); }
 .keep-log { display: flex; align-items: center; gap: var(--space-3); }
 .owner-proof { grid-template-columns: 1fr; padding-top: 0; border-top: 0; }
+.g-dialog .settings-secret { margin-block: var(--space-4); }

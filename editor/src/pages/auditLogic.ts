@@ -309,6 +309,12 @@ const WORDS: Record<string, string> = {
   smtpUsername: t('pages.auditLogic.w_mail_account'),
   smtpPassword: t('pages.auditLogic.w_mail_password'),
   retentionDays: t('pages.auditLogic.w_days_that_messages_are_kept'),
+  // Where somebody from support looked.
+  metrics: t('pages.auditLogic.w_statistics'),
+  collections: t('pages.auditLogic.w_content_types'),
+  media: t('pages.auditLogic.w_media'),
+  pages: t('pages.auditLogic.w_pages'),
+  forms: t('pages.auditLogic.w_forms'),
 };
 const COUNTED: Record<string, (count: number) => string> = {
   block: (count) => t('pages.auditLogic.n_block', { count }),
