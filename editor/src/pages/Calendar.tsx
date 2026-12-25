@@ -21,7 +21,19 @@ const monthLabel = text({ month: 'long', year: 'numeric' });
 const dayLabel = text({ dateStyle: 'full' });
 const timeLabel = text({ timeStyle: 'short' });
 const weekdayLabel = text({ weekday: 'short' });
-const weekdays = Array.from({ length: 7 }, (_, index) => weekdayLabel.format(Date.UTC(2024, 0, 7 + index)));
+/** The day a week begins with where the dates are from, 0 for Sunday. Firefox does not say: the largest countries that begin on Sunday. */
+export function weekStart(tag = monthLabel.resolvedOptions().locale): number {
+  try {
+    const locale = new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
+    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
+    if (info) return info.firstDay % 7;
+    return / (US|CA|MX|BR|CO|PE|VE|JP|KR|TW|HK|IN|ID|PH|TH|IL|SA|ZA) /.test(` ${locale.maximize().region} `) ? 0 : 1;
+  } catch {
+    return 1;
+  }
+}
+const FIRST = weekStart();
+const weekdays = Array.from({ length: 7 }, (_, index) => weekdayLabel.format(Date.UTC(2024, 0, 7 + FIRST + index)));
 const href = ({ kind, id }: Entry) => editorHref(id, kind);
 const DAY = 86_400_000;
 const nameOf = (day: number) => new Date(day).toISOString().slice(0, 10);
@@ -65,7 +77,7 @@ export function Calendar({ siteId }: { siteId: string }) {
   }
   const entries = byDay.get(selected) ?? [];
   const days = Math.round((end - first) / DAY);
-  const lead = new Date(first).getUTCDay();
+  const lead = (new Date(first).getUTCDay() - FIRST + 7) % 7;
   const trailing = (7 - (lead + days) % 7) % 7;
   return <Screen class="publishing-calendar" title={t('pages.calendar.title')} about={t('pages.calendar.hint', { place: zonePlace(zone) })}>
     <div class="publishing-calendar-layout">

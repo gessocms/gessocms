@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { dayIn, startIn } from './Calendar';
+import { expect, it, vi } from 'vitest';
+import { dayIn, startIn, weekStart } from './Calendar';
 
 it('puts a moment on the day of the site, not of this device', () => {
   const late = Date.parse('2027-03-31T23:30:00Z');
@@ -11,4 +11,16 @@ it('begins and ends a month on the clocks of the site, over a change of clocks',
   const [first, end] = [Date.UTC(2027, 2, 1), Date.UTC(2027, 3, 1)].map((day) => startIn('Europe/Berlin', day));
   expect(new Date(first!).toISOString()).toBe('2027-02-28T23:00:00.000Z');
   expect(new Date(end!).toISOString()).toBe('2027-03-31T22:00:00.000Z');
+});
+
+it('begins the week as people do where the dates are from', () => {
+  expect(['es-ES', 'de', 'en-GB', 'fr'].map(weekStart)).toEqual([1, 1, 1, 1]);
+  expect(['en-US', 'pt-BR', 'es-MX'].map(weekStart)).toEqual([0, 0, 0]);
+  expect(weekStart('not a language')).toBe(1);
+  // A browser that does not know it.
+  class Plain extends Intl.Locale {}
+  for (const name of ['getWeekInfo', 'weekInfo']) Object.defineProperty(Plain.prototype, name, { value: undefined });
+  vi.stubGlobal('Intl', { ...Intl, Locale: Plain });
+  expect(['es', 'pt', 'en-US', 'de'].map(weekStart)).toEqual([1, 0, 0, 1]);
+  vi.unstubAllGlobals();
 });

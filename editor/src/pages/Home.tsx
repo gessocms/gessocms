@@ -65,15 +65,18 @@ function Row({ work, note, state }: { work: Work; note: string; state: preact.Co
 }
 
 function Drafts({ siteId, first, collections }: { siteId: string; first: Work[]; collections: Collection[] }) {
-  const [rows, set] = useState(first);
+  const [all, set] = useState<Work[]>();
   const [failed, fail] = useState(false);
+  const rows = all ?? first;
   const more = () =>
     request<HomeData>(`/sites/${encodeURIComponent(siteId)}/home?all=true`).then(({ drafts }) => set(drafts), () => fail(true));
+  // Something was decided on this screen. Whoever had asked for all keeps them, as they are now.
+  useEffect(() => { if (all) void more(); }, [first]);
   return (
     <section aria-labelledby="home-drafts">
       <header>
         <h2 id="home-drafts">{t('pages.home.drafts')}</h2>
-        {rows === first && first.length === FEW && <Button variant="ghost" onClick={() => void more()}>{t('pages.home.all_drafts')}</Button>}
+        {!all && first.length === FEW && <Button variant="ghost" onClick={() => void more()}>{t('pages.home.all_drafts')}</Button>}
       </header>
       {failed && <LoadError retry={() => { fail(false); void more(); }}>{t('pages.home.failed')}</LoadError>}
       {rows.length ? (
@@ -153,9 +156,14 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   asked: string | null;
   newPage: () => void;
 }) {
-  const { desk, failed, reload } = state;
+  const { desk, failed } = state;
   const writer = can('edit');
   const data = useLoaded((signal) => request<HomeData>(`/sites/${encodeURIComponent(siteId)}/home`, { signal }), [siteId]);
+  /** What is online now is no draft any more. */
+  const reload = () => {
+    state.reload();
+    data.reload();
+  };
   const [site, know] = useState<Site>();
   const [Offer, offerZone] = useState<typeof import('../publish/ZoneOffer').ZoneOffer>();
   useEffect(() => {
