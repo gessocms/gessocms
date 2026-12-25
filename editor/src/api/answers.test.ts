@@ -16,6 +16,12 @@ describe('what the server says', () => {
     expect(inOwnWords('You changed “Home” in the meantime. Look at it again before it goes online.')).toBe('Você mudou “Home” enquanto isso. Olhe de novo antes de colocar no ar.');
   });
 
+  it('keeps a name with spaces whole in front of “is” and “are”', () => {
+    expect(inOwnWords('“Flowers from the shop” is hard to read against the color behind.')).toBe('“Flowers from the shop”: leitura difícil sobre a cor de trás.');
+    expect(inOwnWords('In dark mode, “Open now” and “Call us” are hard to read against the color behind.')).toBe('No modo escuro, “Open now” and “Call us”: leitura difícil sobre a cor de trás.');
+    expect(inOwnWords('“About us” is not published yet. Visitors do not see it here until you publish it too.')).toContain('“About us”');
+  });
+
   it('puts lists and numbers together again', () => {
     // What the catalogue says is English here, as in every test.
     expect(inOwnWords('Still from the example: the phone number, 3 prices and 1 picture.')).toBe('Ainda do exemplo: o telefone, 3 prices and 1 picture.');

@@ -12,6 +12,8 @@ interface Pattern {
 }
 
 const HOLE = /\{(\w+)\}/g;
+/** "is" or "are" behind names, which may have spaces. */
+const ONE_WORD = /^(are|is|verb)$/;
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 /** The texts with something filled in. The one that says most itself comes first, so a short one never takes the place of it. */
@@ -22,8 +24,8 @@ export function patterns(words: Record<string, string>): Pattern[] {
     if (!holes.length) continue;
     let from = 0;
     let source = '';
-    for (const { 0: whole, index } of holes) {
-      source += escaped(text.slice(from, index)) + '([^]*?)';
+    for (const { 0: whole, 1: name, index } of holes) {
+      source += escaped(text.slice(from, index)) + (ONE_WORD.test(name) ? '(\\S+)' : '([^]*?)');
       from = index + whole.length;
     }
     out.push({
