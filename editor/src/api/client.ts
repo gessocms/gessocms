@@ -1,5 +1,5 @@
 import { isNode, isRecord } from '../state';
-import { subtreeIds } from '../state/patch';
+import { subtreeIds } from '../state/find';
 import type { Page } from '../state/types';
 import { createMockClient } from './client.mock';
 import { t } from '../words';

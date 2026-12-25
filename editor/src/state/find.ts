@@ -21,3 +21,7 @@ export function findLinking(root: Node, paths: string[]): Node | undefined {
 }
 
 const bare = (path: string) => path.replace(/\/+$/, '');
+
+export function subtreeIds(node: Node): NodeId[] {
+  return [node.id, ...node.children.flatMap(subtreeIds)];
+}

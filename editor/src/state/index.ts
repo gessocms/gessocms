@@ -9,7 +9,6 @@ import type { Node, NodeId, Page } from './types';
 
 export * from './types';
 export { DEVICES, canvasWidth, type DeviceId } from './device';
-export { isStyleName } from '../canvas/css';
 export { hasValidProps, isCssValue, isNode, isRecord, MAX_STRING_LEN } from './guards';
 export { can, canEdit, type Permission } from './role';
 export { findNode } from './find';

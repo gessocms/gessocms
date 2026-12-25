@@ -1,5 +1,4 @@
 import { blockOf, type Prop } from '../blocks/registry';
-import { cssOk } from '../canvas/css';
 import type { Node } from './types';
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
@@ -24,9 +23,22 @@ function isOptStr(v: unknown): boolean {
   return v === undefined || typeof v === 'string';
 }
 
+type StyleCheck = (key: string, value: unknown) => boolean;
+
+/**
+ * Which styles there are, and what each takes, is a long list. It comes with patch.ts, before
+ * anything can be edited or pasted. The page that opens first comes from the server, which has
+ * that list too, and the canvas checks each style again before it draws it. So until then it is
+ * enough that a value has nothing in it that could end the style or load something.
+ */
+let styleCheck: StyleCheck = (_, v) => typeof v === 'string' && !!v.trim() && v.length <= 256 && /^[\w#.,%+\-*/()!\s'"]+$/.test(v) && !/\/\*|(url|image|set|fade|src|expression|element|attr|paint)\s*\(/i.test(v);
+export const checkStylesWith = (check: StyleCheck) => {
+  styleCheck = check;
+};
+
 /** Same token rules as `cssOk`; any allowlisted property name is used as the key. */
 export function isCssValue(v: unknown): v is string {
-  return cssOk('color', v);
+  return styleCheck('color', v);
 }
 
 function isLen(v: unknown): boolean {
@@ -74,7 +86,7 @@ const SHARED = { shared: { type: 'shared' } } as const;
 function styleOk(v: unknown): boolean {
   if (v === undefined) return true;
   if (!isRecord(v)) return false;
-  return Object.entries(v).every(([k, x]) => cssOk(k, x));
+  return Object.entries(v).every(([k, x]) => styleCheck(k, x));
 }
 
 /** Shape only. The server checks names, and which settings exist. */

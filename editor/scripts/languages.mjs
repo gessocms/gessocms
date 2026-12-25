@@ -37,7 +37,7 @@ function build(language) {
 
 /** Another language may not make the first load heavier than English is allowed to be. Files it does not have itself are the English ones. */
 function check() {
-  const limits = { first: Number(process.env.EDITOR_JS_BUDGET_BYTES ?? 15360), canvas: Number(process.env.EDITOR_CANVAS_LANGUAGE_BUDGET_BYTES ?? 17152) };
+  const limits = { first: Number(process.env.EDITOR_JS_BUDGET_BYTES ?? 15360), canvas: Number(process.env.EDITOR_CANVAS_LANGUAGE_BUDGET_BYTES ?? 18944) };
   let heavy = false;
   for (const language of OTHERS) {
     const file = (name) => [join(DIST, language, name), join(DIST, name)].find((path) => existsSync(path));

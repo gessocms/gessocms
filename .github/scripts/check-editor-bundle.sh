@@ -138,7 +138,8 @@ declare -A ON_DEMAND=(
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
   # The same links (0.9 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-49664}"
+  # The parts it shares with the other screens (0.1 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-50048}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
@@ -157,7 +158,8 @@ declare -A ON_DEMAND=(
   # Names every text and picture that is still from the example, page by page (0.2 KB), stores
   # each fact when its field is left, says what is still suggested (0.5 KB), and asks
   # before a tab closes over a field that is not stored yet (0.7 KB, shared).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17408}"
+  # The parts it shares with the other screens (0.1 KB).
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17792}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
   # An owner can say that a price which looks like the example is right.
   ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-9728}"
@@ -195,13 +197,16 @@ declare -A ON_DEMAND=(
   # shows the draft. Shares the fields of a style with design.js. Has names for all ten kinds of
   # value with their use, block styles, dark colours and sizes that grow with the screen (8 KB).
   # Its fields work out sums such as 24+8, and step with the arrows (0.7 KB, shared with design.js).
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-32000}"
+  # Keeps the English names stored while people read their own (0.3 KB). With the words and the
+  # grammar of styles that design.js brings (1.4 KB, shared).
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-34304}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
-  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-16128}"
+  # Names parts that stand in other parts (0.1 KB).
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-16512}"
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   # With the look the page wears, and what it leaves out (0.9 KB).
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-9984}"
@@ -237,7 +242,8 @@ declare -A ON_DEMAND=(
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-33536}"
+  # What screens share about saved templates and template files (0.2 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-34176}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-13824}"
   # Pages that others can start from: the list of them, and saving one.
@@ -289,10 +295,13 @@ declare -A ON_DEMAND=(
   # every moment and dark mode, each checked by the grammar of styles.json (3.3 KB). The other
   # settings are in designMore.js.
   # Works out sums in its fields, and gives a value to every selected block (0.5 KB).
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-14336}"
+  # Applies one change to every selected block, whatever each can take, and calls the values of CSS by
+  # their words in every language (1.2 KB). The grammar of styles (1.2 KB) is no part of the first load any more.
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-17280}"
   # All settings of a block or a style: gradients, shadows, filters, position, movement, a picture
   # behind it, and a block style made from a block. Loads when somebody opens them.
-  ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-20992}"
+  # Says which moments a kind of block has, with the words and the grammar design.js brings (3.2 KB, shared).
+  ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-24320}"
   # What the blocks of a page need in dark mode, as dark.rs works it out for visitors.
   ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-1792}"
   # Says at the field when an address cannot be embedded, and what each part of a
@@ -320,13 +329,15 @@ declare -A ON_DEMAND=(
   # Lists, quotes, tables, tabs and six more kinds, with what each starts with (1 KB).
   # Asks for the design of the site, to offer the switch between light and dark only where there is dark mode (0.3 KB).
   # Removes and moves several blocks, and searches what to add (0.2 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-12672}"
+  # Counts the lines, tabs and columns of ten more kinds, and the way into looks of a shared part (0.8 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-13696}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
   # Takes a restored version back on the server, with its title and settings, and says when that is refused (0.2 KB).
   # Changes where a telephone or mail link leads along with the number people read (1 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-20480}"
+  # Brings the grammar of styles, which every edit is checked against (1.1 KB). It left the first load.
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-22016}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -362,7 +373,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/bench.js"]="${BENCH_BUDGET_BYTES:-8448}"
   # Every action with its key, for the menu of a block, the search and the sheet of keys. Loads with the first of them.
   # 7 KB are its own, the rest is shared with act.js.
-  ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-27136}"
+  # It also says which moments a kind of block has, and shares the grammar of styles (3 KB), which is no part of the first load any more.
+  ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-30208}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9472}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
@@ -387,7 +399,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-6912}"
   # What a page's draft changes, block by block, for the people who review it.
   # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-13824}"
+  # Names what several kinds of blocks and block styles are called (0.1 KB).
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-14080}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-12032}"
   # Includes the code step, reset links, required two-step enrolment, and the
