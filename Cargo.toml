@@ -78,7 +78,8 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 saphyr-parser = "0.4"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tokio-util = { version = "0.7", default-features = false, features = ["io"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+# "deflate" alone also brings zopfli, a slow packer that nothing here asks for.
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 chacha20poly1305 = "0.11"
 # In the tree through rustls already. Checks the RSA signatures of passkeys.
 ring = "0.17"
