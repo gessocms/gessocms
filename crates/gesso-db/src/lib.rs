@@ -36,6 +36,9 @@ pub mod media;
 mod menus;
 pub mod meta;
 pub mod open;
+pub mod own_roles;
+#[cfg(test)]
+mod own_roles_tests;
 pub mod page_templates;
 pub mod pages;
 pub mod parts;
@@ -121,6 +124,13 @@ pub enum DbError {
     ForeignKey,
     #[error("cannot demote or remove the last owner")]
     LastOwner,
+    /// Nobody gives rights that they do not have, or takes them from somebody
+    /// who has more.
+    #[error("more rights than the person has who asks")]
+    MoreThanOwn,
+    /// It is outside the part of the site that this person works on.
+    #[error("outside the part of the site this person works on")]
+    Outside,
     /// See [`sso::ways_in`].
     #[error("cannot take the last owner away who can sign in without the identity provider")]
     LastWayIn,

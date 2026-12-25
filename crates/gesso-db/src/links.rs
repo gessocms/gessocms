@@ -4,10 +4,11 @@
 //! its maker may share at the moment somebody opens it, so whoever loses that
 //! right takes their links along.
 
+use crate::own_roles::{self, rights_columns, Rights, RightsRow};
 use crate::sessions::Asked;
 use crate::{audit, now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::Permission;
 use sqlx::SqliteConnection;
 use std::collections::HashMap;
 
@@ -34,7 +35,9 @@ pub struct Link {
     pub created_by: String,
     /// What others see its maker as.
     pub creator: String,
-    pub role: Role,
+    pub rights: Rights,
+    /// What it shows is in the part of the site that its maker works on.
+    pub in_reach: bool,
     pub created_at: i64,
     pub expires_at: i64,
 }
@@ -51,7 +54,7 @@ pub fn needs(target: Option<&Target>) -> Permission {
 impl Link {
     /// Whether its maker may still share what it shows.
     pub fn allowed(&self) -> bool {
-        self.role.can(needs(self.target.as_ref()))
+        self.in_reach && self.rights.can(needs(self.target.as_ref()))
     }
 
     pub fn works(&self, now: i64) -> bool {
@@ -70,7 +73,8 @@ struct Row {
     note: Option<String>,
     created_by: String,
     creator: String,
-    role: String,
+    #[sqlx(flatten)]
+    rights: RightsRow,
     created_at: i64,
     expires_at: i64,
 }
@@ -90,8 +94,8 @@ impl From<Row> for Link {
             note: row.note,
             created_by: row.created_by,
             creator: row.creator,
-            // A role this version does not know may do nothing.
-            role: Role::parse(&row.role).unwrap_or(Role::Viewer),
+            rights: row.rights.into(),
+            in_reach: false,
             created_at: row.created_at,
             expires_at: row.expires_at,
         }
@@ -102,12 +106,24 @@ macro_rules! links {
     ($rest:literal) => {
         concat!(
             "SELECT l.id, l.site_id, l.target_kind, l.target_id, l.password_hash, l.comments,
-                    l.note, l.created_by, coalesce(u.display_name, u.name) AS creator, u.role,
-                    l.created_at, l.expires_at
-             FROM preview_links l JOIN users u ON u.id = l.created_by ",
+                    l.note, l.created_by, coalesce(u.display_name, u.name) AS creator, ",
+            rights_columns!(),
+            ", l.created_at, l.expires_at
+             FROM preview_links l JOIN users u ON u.id = l.created_by
+                  JOIN person_rights r ON r.user_id = u.id ",
             $rest
         )
     };
+}
+
+async fn read_in(conn: &mut SqliteConnection, row: Row) -> Result<Link, DbError> {
+    let mut link = Link::from(row);
+    let reach = link.rights.reach();
+    link.in_reach = match &link.target {
+        Some(target) => own_roles::has_in(conn, &reach, target).await?,
+        None => !reach.is_limited(),
+    };
+    Ok(link)
 }
 
 /// The link with this secret, whether it still works or not.
@@ -117,17 +133,23 @@ pub async fn open_in(
 ) -> Result<Option<Link>, DbError> {
     let row: Option<Row> = sqlx::query_as(links!("WHERE l.token_hash = ?"))
         .bind(token_hash)
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
         .await?;
-    Ok(row.map(Link::from))
+    match row {
+        Some(row) => Ok(Some(read_in(conn, row).await?)),
+        None => Ok(None),
+    }
 }
 
 pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Link>, DbError> {
     let row: Option<Row> = sqlx::query_as(links!("WHERE l.id = ?"))
         .bind(id)
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
         .await?;
-    Ok(row.map(Link::from))
+    match row {
+        Some(row) => Ok(Some(read_in(conn, row).await?)),
+        None => Ok(None),
+    }
 }
 
 /// Every link of a site, the newest first. With `target` only those that show it.
@@ -144,9 +166,13 @@ pub async fn list_in(
     .bind(site_id)
     .bind(now_ms() - KEEP_MS)
     .bind(target.map(|t| &t.id))
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(rows.into_iter().map(Link::from).collect())
+    let mut links = Vec::with_capacity(rows.len());
+    for row in rows {
+        links.push(read_in(conn, row).await?);
+    }
+    Ok(links)
 }
 
 pub struct NewLink<'a> {

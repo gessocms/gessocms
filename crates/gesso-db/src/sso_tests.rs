@@ -13,11 +13,12 @@
 use super::sso::{self, By, ByGroup, Person, Purpose, Read, Saved, Session, Settings};
 use crate::account::{self, NewKey};
 use crate::connections::Apps;
+use crate::own_roles::Given;
 use crate::passwords::{self, NewSession};
 use crate::sessions::Asked;
 use crate::users::{self, Audit};
 use crate::DbError;
-use gesso_core::roles::Role;
+use gesso_core::roles::{Access, Role};
 use sqlx::SqlitePool;
 use std::collections::{HashSet, VecDeque};
 
@@ -115,6 +116,28 @@ async fn write(pool: &SqlitePool, state: &State) {
     tx.commit().await.unwrap();
 }
 
+/// What the groups of somebody say.
+#[derive(Clone, Copy, Debug)]
+enum Says {
+    Unused,
+    Nothing,
+    Role(Role),
+}
+
+impl From<Says> for ByGroup {
+    fn from(says: Says) -> Self {
+        match says {
+            Says::Unused => Self::Unused,
+            Says::Nothing => Self::Nothing,
+            Says::Role(role) => Self::Role(plain(role)),
+        }
+    }
+}
+
+fn plain(role: Role) -> Given {
+    Given::plain(Access::of(role, false))
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Save(&'static str, bool),
@@ -131,10 +154,10 @@ enum Step {
     Connect(&'static str),
     Disconnect(&'static str),
     /// Sign in with the provider, which says these groups.
-    Enter(&'static str, ByGroup),
+    Enter(&'static str, Says),
     ResetLink(&'static str),
     /// A reset link used with the provider, which says these groups.
-    ResetWithProvider(&'static str, ByGroup),
+    ResetWithProvider(&'static str, Says),
     /// `gesso reset-owner`, and the link it prints.
     ResetOwner(&'static str),
 }
@@ -159,21 +182,21 @@ fn steps() -> Vec<Step> {
             Step::DropPasskey(who),
             Step::Connect(who),
             Step::Disconnect(who),
-            Step::Enter(who, ByGroup::Unused),
-            Step::Enter(who, ByGroup::Nothing),
-            Step::Enter(who, ByGroup::Role(Role::Editor)),
-            Step::Enter(who, ByGroup::Role(Role::Owner)),
+            Step::Enter(who, Says::Unused),
+            Step::Enter(who, Says::Nothing),
+            Step::Enter(who, Says::Role(Role::Editor)),
+            Step::Enter(who, Says::Role(Role::Owner)),
             Step::ResetLink(who),
-            Step::ResetWithProvider(who, ByGroup::Unused),
-            Step::ResetWithProvider(who, ByGroup::Nothing),
-            Step::ResetWithProvider(who, ByGroup::Role(Role::Editor)),
+            Step::ResetWithProvider(who, Says::Unused),
+            Step::ResetWithProvider(who, Says::Nothing),
+            Step::ResetWithProvider(who, Says::Role(Role::Editor)),
             Step::ResetOwner(who),
         ]);
     }
     all
 }
 
-async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: ByGroup) -> bool {
+async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: Says) -> bool {
     let person = Person {
         issuer: ISSUER,
         subject: who,
@@ -181,7 +204,7 @@ async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: ByGro
         shown: None,
         addresses: &[],
         name: who,
-        by_group,
+        by_group: by_group.into(),
         newcomer: None,
         match_email: false,
         would_match: false,
@@ -247,7 +270,7 @@ async fn take(pool: &SqlitePool, step: Step) {
         }
         Step::StopRequiring => sso::stop_requiring(pool, by("x")).await.unwrap(),
         Step::Role(who, role) => {
-            refused(users::set_role(pool, Asked::Here, who, role, None, audit).await)
+            refused(users::set_role(pool, Asked::Here, who, plain(role), None, audit).await)
         }
         Step::RemoveUser(who) => refused(users::remove(pool, Asked::Here, who, audit).await),
         Step::SetPassword(who) => {
@@ -288,7 +311,7 @@ async fn take(pool: &SqlitePool, step: Step) {
                 user: who.into(),
                 session: hash(who),
             };
-            come_in(pool, who, purpose, ByGroup::Unused).await;
+            come_in(pool, who, purpose, Says::Unused).await;
         }
         Step::Disconnect(who) => {
             sso::disconnect(pool, by(who)).await.unwrap();
@@ -429,7 +452,7 @@ async fn no_few_steps_lock_every_owner_out() {
     for step in [
         Step::Save(ISSUER, false),
         Step::Connect("ann"),
-        Step::Enter("ann", ByGroup::Unused),
+        Step::Enter("ann", Says::Unused),
         Step::Require(1),
     ] {
         take(&pool, step).await;

@@ -379,6 +379,8 @@ pub struct Invitation {
     pub id: String,
     pub role: String,
     pub design: bool,
+    /// What the site calls the role, when it is one of its own.
+    pub role_name: Option<String>,
     pub created: i64,
     pub expires: i64,
     pub used: Option<i64>,
@@ -389,7 +391,8 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
     Ok(sqlx::query_as!(
         Invitation,
         r#"
-        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool", i.created_at AS "created!",
+        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool",
+               (SELECT name FROM roles r WHERE r.id = i.role_id) AS "role_name?: String", i.created_at AS "created!",
                i.expires_at AS "expires!", i.used_at AS "used?",
                coalesce(u.display_name,u.name) AS "sender?: String"
         FROM invites i LEFT JOIN users u ON u.id=i.created_by
@@ -409,6 +412,19 @@ pub async fn cancel_invite(
     by: Audit<'_>,
 ) -> Result<Option<String>, DbError> {
     let mut tx = asked.begin(pool).await?;
+    let given: Option<crate::users::GivenRow> = sqlx::query_as(
+        "SELECT role, may_design, role_id, places FROM invites
+         WHERE public_id = ? AND used_at IS NULL AND expires_at > ?",
+    )
+    .bind(id)
+    .bind(crate::now_ms())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(given) = given {
+        let given = crate::own_roles::Given::try_from(given)?;
+        let rights = given.rights_in(&mut tx).await?;
+        asked.may_give(&rights)?;
+    }
     let role: Option<String> = sqlx::query_scalar(
         "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>? RETURNING role",
     )

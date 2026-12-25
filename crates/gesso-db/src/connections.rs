@@ -5,11 +5,12 @@
 //! Nothing here runs on its own. A connection that ended counts as gone when
 //! it is read, and its row is removed when somebody makes a new one.
 
+use crate::own_roles::{self, rights_columns, Rights, RightsRow};
 use crate::sessions::Asked;
 use crate::users::parse_role;
 use crate::{audit, DbError};
 use gesso_core::content::new_id;
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::{Access, Permission, Role};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -40,12 +41,17 @@ macro_rules! works {
 }
 macro_rules! listed {
     () => {
-        "SELECT c.id, c.kind, c.name, c.client_id, c.host, c.level, c.user_id,
-                coalesce(u.display_name, u.name) AS person, u.role, c.created_at, c.last_used_at,
+        concat!(
+            "SELECT c.id, c.kind, c.name, c.client_id, c.host, c.level, c.user_id,
+                coalesce(u.display_name, u.name) AS person, ",
+            rights_columns!(),
+            ", c.created_at, c.last_used_at,
                 iif(c.kind = 'key', c.expires_at, NULL) AS ends_at, c.strong,
                 (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
          FROM ai_connections c JOIN users u ON u.id = c.user_id
+              JOIN person_rights r ON r.user_id = u.id
          WHERE (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?1 - ?2)"
+        )
     };
 }
 
@@ -86,13 +92,13 @@ impl Level {
         }
     }
 
-    /// The highest level up to this one that someone with this role may give.
-    pub fn within(self, role: Role) -> Level {
+    /// The highest level up to this one that someone with this access may give.
+    pub fn within(self, access: Access) -> Level {
         Level::ALL
             .into_iter()
             .rev()
             .filter(|level| *level <= self)
-            .find(|level| level.needs().is_none_or(|need| role.can(need)))
+            .find(|level| level.needs().is_none_or(|need| access.can(need)))
             .unwrap_or(Level::Look)
     }
 }
@@ -107,9 +113,7 @@ pub struct Connected {
     pub level: Level,
     pub user_id: String,
     pub user_name: String,
-    pub role: Role,
-    /// "May change the design", see [`gesso_core::roles::Access`].
-    pub design: bool,
+    pub rights: Rights,
     pub strong: bool,
     /// The person's role asks for a second step now, and had none then.
     pub needs_two_factor: bool,
@@ -124,8 +128,8 @@ struct ConnectedRow {
     level: String,
     user_id: String,
     user_name: String,
-    role: String,
-    design: bool,
+    #[sqlx(flatten)]
+    rights: RightsRow,
     strong: bool,
     policy: Option<String>,
     last_used_at: Option<i64>,
@@ -140,11 +144,13 @@ fn is_stopped(strong: bool, policy: Option<&str>, role: Role) -> bool {
 macro_rules! connected {
     ($rest:expr) => {
         concat!(
-            "SELECT c.id, c.site_id, c.name, c.level, u.id AS user_id, u.name AS user_name, u.role,
-                    u.may_design AS design, c.strong,
+            "SELECT c.id, c.site_id, c.name, c.level, u.id AS user_id, u.name AS user_name, ",
+            rights_columns!(),
+            ", c.strong,
                     (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy,
                     c.last_used_at
              FROM ai_connections c JOIN users u ON u.id = c.user_id
+                  JOIN person_rights r ON r.user_id = u.id
              WHERE ",
             $rest
         )
@@ -152,17 +158,16 @@ macro_rules! connected {
 }
 
 fn to_connected(r: ConnectedRow) -> Option<Connected> {
-    let role = parse_role(&r.role)?;
+    let rights = Rights::from(r.rights);
     Some(Connected {
         level: Level::parse(&r.level)?,
-        needs_two_factor: is_stopped(r.strong, r.policy.as_deref(), role),
+        needs_two_factor: is_stopped(r.strong, r.policy.as_deref(), rights.role),
         id: r.id,
         site_id: r.site_id,
         name: r.name,
         user_id: r.user_id,
         user_name: r.user_name,
-        role,
-        design: r.design,
+        rights,
         strong: r.strong,
         last_used_at: r.last_used_at,
     })
@@ -209,18 +214,16 @@ pub async fn unchanged_in(
     conn: &mut SqliteConnection,
     id: &str,
     user_id: &str,
-    (role, design): (Role, bool),
+    rights: &Rights,
 ) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM ai_connections c JOIN users u ON u.id = c.user_id
-         WHERE c.id = ? AND u.id = ? AND u.role = ? AND u.may_design = ?)",
+    let there: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ai_connections WHERE id = ? AND user_id = ?)",
     )
     .bind(id)
     .bind(user_id)
-    .bind(role.as_str())
-    .bind(design)
-    .fetch_one(conn)
-    .await?)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(there && own_roles::rights_in(conn, user_id).await?.as_ref() == Some(rights))
 }
 
 /// How much one connection may ask.
@@ -840,7 +843,8 @@ pub struct Listed {
     pub user_id: String,
     pub person: String,
     #[serde(skip)]
-    pub role: String,
+    #[sqlx(flatten)]
+    rights: RightsRow,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
     /// When a key ends. An app renews its tokens itself.
@@ -855,8 +859,12 @@ impl Listed {
     /// The role of the person asks for two-step sign-in now, and they
     /// connected this without.
     pub fn is_stopped(&self) -> bool {
-        parse_role(&self.role)
-            .is_some_and(|role| is_stopped(self.strong, self.policy.as_deref(), role))
+        is_stopped(self.strong, self.policy.as_deref(), self.rights().role)
+    }
+
+    /// What its person may do now.
+    pub fn rights(&self) -> Rights {
+        self.rights.clone().into()
     }
 }
 
@@ -1112,7 +1120,11 @@ mod tests {
             (Role::Viewer, Level::Look),
         ] {
             for level in Level::ALL {
-                assert_eq!(level.within(role), level.min(most), "{role:?} {level:?}");
+                assert_eq!(
+                    level.within(Access::of(role, false)),
+                    level.min(most),
+                    "{role:?} {level:?}"
+                );
             }
         }
     }

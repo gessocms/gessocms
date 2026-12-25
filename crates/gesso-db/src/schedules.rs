@@ -17,10 +17,10 @@ use crate::pending::{self, Who};
 use crate::published::{self, Approval};
 use crate::revisions;
 use crate::targets::{self, Doc};
-use crate::{approvals, audit, begin_immediate, items, DbError};
+use crate::{approvals, audit, begin_immediate, items, own_roles, DbError};
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{Target, ValidationError};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::Permission;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Acquire, SqliteConnection, SqliteExecutor, SqlitePool};
@@ -431,12 +431,16 @@ async fn run_one(
     let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
-    let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
-        .bind(&plan.actor)
-        .fetch_optional(&mut *tx)
-        .await?;
-    let role = role.as_deref().and_then(Role::parse);
-    let may = |permission| role.is_some_and(|role| role.can(permission));
+    let rights = match &plan.actor {
+        Some(actor) => own_roles::rights_in(&mut tx, actor).await?,
+        None => None,
+    };
+    // Also when what they planned is no longer in their part of the site.
+    let within = match &rights {
+        Some(rights) => own_roles::has_in(&mut tx, &rights.reach(), target).await?,
+        None => false,
+    };
+    let may = |permission| within && rights.as_ref().is_some_and(|is| is.can(permission));
     let (status, reason) =
         if !may(Permission::Publish) || (plan.bypass && !may(Permission::BypassApproval)) {
             (

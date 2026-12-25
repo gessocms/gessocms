@@ -17,6 +17,9 @@ pub enum Role {
     Reviewer,
     /// Read-only.
     Viewer,
+    /// A role of the site's own. By itself it may do nothing: what it holds is
+    /// in [`Access::own`], so code that asks only the role refuses.
+    Custom,
 }
 
 /// One thing a person may be allowed to do.
@@ -44,15 +47,17 @@ pub enum Permission {
     Purge,
     /// Invite people, change roles and remove access.
     ManageTeam,
-    /// Site settings, mail, webhooks, plugins, deploys, backups, form data and
-    /// the audit log.
+    /// Site settings, mail, webhooks, plugins, deploys and the audit log.
+    /// Backups hold everything, also keys and passwords: they are for owners.
     ManageSettings,
+    /// Read, download and delete what visitors sent with forms.
+    Messages,
     /// Skip a required approval. Every use is recorded.
     BypassApproval,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 12] = [
+    pub const ALL: [Permission; 13] = [
         Permission::Edit,
         Permission::Comment,
         Permission::Publish,
@@ -64,11 +69,101 @@ impl Permission {
         Permission::Purge,
         Permission::ManageTeam,
         Permission::ManageSettings,
+        Permission::Messages,
         Permission::BypassApproval,
     ];
+
+    /// The name stored in the database and used by the API.
+    pub fn as_str(self) -> &'static str {
+        use Permission::*;
+        match self {
+            Edit => "edit",
+            Comment => "comment",
+            Publish => "publish",
+            Approve => "approve",
+            ManageSchema => "manageSchema",
+            Design => "design",
+            ManageAppearance => "manageAppearance",
+            Delete => "delete",
+            Purge => "purge",
+            ManageTeam => "manageTeam",
+            ManageSettings => "manageSettings",
+            Messages => "messages",
+            BypassApproval => "bypassApproval",
+        }
+    }
+
+    /// What else somebody needs for this to be of any use.
+    pub fn needs(self) -> &'static [Permission] {
+        use Permission::*;
+        match self {
+            Publish | Delete | Design => &[Edit],
+            Purge => &[Edit, Delete],
+            ManageSchema | ManageAppearance => &[Edit, Design],
+            BypassApproval => &[Edit, Publish],
+            Edit | Comment | Approve | ManageTeam | ManageSettings | Messages => &[],
+        }
+    }
+
+    /// Belongs to the whole site, so nobody who is limited to a part can have
+    /// it.
+    pub fn is_for_the_whole_site(self) -> bool {
+        use Permission::*;
+        matches!(
+            self,
+            ManageSchema | ManageAppearance | ManageTeam | ManageSettings | Messages
+        )
+    }
+}
+
+/// A set of permissions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Permissions(u32);
+
+impl Permissions {
+    pub const NONE: Self = Self(0);
+
+    pub fn has(self, permission: Permission) -> bool {
+        self.0 & (1 << permission as u32) != 0
+    }
+
+    pub fn has_all(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub fn list(self) -> Vec<Permission> {
+        let all = Permission::ALL.into_iter();
+        all.filter(|permission| self.has(*permission)).collect()
+    }
+
+    /// The set with everything that its parts [need](Permission::needs).
+    #[must_use]
+    pub fn complete(self) -> Self {
+        let needed = self.list().into_iter().flat_map(Permission::needs);
+        needed.copied().chain(self.list()).collect()
+    }
+}
+
+impl FromIterator<Permission> for Permissions {
+    fn from_iter<T: IntoIterator<Item = Permission>>(all: T) -> Self {
+        Self(all.into_iter().fold(0, |set, one| set | 1 << one as u32))
+    }
+}
+
+impl Serialize for Permissions {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.list().serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for Permissions {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(Vec::<Permission>::deserialize(from)?.into_iter().collect())
+    }
 }
 
 impl Role {
+    /// The roles that every site has.
     pub const ALL: [Role; 5] = [
         Role::Owner,
         Role::Editor,
@@ -85,11 +180,13 @@ impl Role {
             Role::Contributor => "contributor",
             Role::Reviewer => "reviewer",
             Role::Viewer => "viewer",
+            Role::Custom => "custom",
         }
     }
 
     pub fn parse(name: &str) -> Option<Role> {
-        Role::ALL.into_iter().find(|role| role.as_str() == name)
+        let mut all = Role::ALL.into_iter().chain([Role::Custom]);
+        all.find(|role| role.as_str() == name)
     }
 
     pub fn can(self, permission: Permission) -> bool {
@@ -102,7 +199,7 @@ impl Role {
             ),
             Role::Contributor => matches!(permission, Edit | Comment),
             Role::Reviewer => matches!(permission, Comment | Approve),
-            Role::Viewer => false,
+            Role::Viewer | Role::Custom => false,
         }
     }
 
@@ -119,30 +216,34 @@ impl Role {
     pub fn can_edit(self) -> bool {
         self.can(Permission::Edit)
     }
-
-    /// Roles that hold `permission`, for queries that pick recipients.
-    pub fn with(permission: Permission) -> Vec<&'static str> {
-        Role::ALL
-            .into_iter()
-            .filter(|role| role.can(permission))
-            .map(Role::as_str)
-            .collect()
-    }
 }
 
-/// What one person may do: the role, and what was switched on for them.
+/// What one person may do: the role, and what was switched on for them. Where
+/// they may do it is their [`crate::reach::Reach`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Access {
     pub role: Role,
     /// "May change the design". Only editors need it: owners always may, and
     /// it does not lift the other roles.
     pub design: bool,
+    /// What a role of the site's own holds. Nothing for the others.
+    pub own: Permissions,
 }
 
 impl Access {
+    /// Somebody with one of the roles that every site has.
+    pub fn of(role: Role, design: bool) -> Self {
+        Self {
+            role,
+            design,
+            own: Permissions::NONE,
+        }
+    }
+
     pub fn can(self, permission: Permission) -> bool {
         use Permission::*;
         match (self.role, permission) {
+            (Role::Custom, permission) => self.own.has(permission),
             (Role::Editor, Design) => self.design,
             (Role::Editor, ManageSchema | ManageAppearance) if !self.design => false,
             (role, permission) => role.can(permission),
@@ -156,6 +257,14 @@ impl Access {
             .filter(|permission| self.can(*permission))
             .collect()
     }
+
+    /// Whether this person may give somebody the rights of `other`. Nobody
+    /// gives more than they have, and only an owner makes an owner.
+    pub fn may_give(self, other: Access) -> bool {
+        let all = |access: Access| access.permissions().into_iter().collect::<Permissions>();
+        let owner = other.role == Role::Owner && self.role != Role::Owner;
+        !owner && all(self).has_all(all(other))
+    }
 }
 
 #[cfg(test)]
@@ -165,7 +274,7 @@ mod tests {
     #[test]
     fn the_design_is_a_switch_for_editors_only() {
         use Permission::*;
-        let access = |role, design| Access { role, design }.permissions();
+        let access = |role, design| Access::of(role, design).permissions();
         assert_eq!(access(Role::Owner, false), Permission::ALL);
         let content = [Edit, Comment, Publish, Approve, Delete];
         assert_eq!(access(Role::Editor, false), content);
@@ -227,10 +336,51 @@ mod tests {
     }
 
     #[test]
-    fn recipients_for_a_permission() {
-        assert_eq!(
-            Role::with(Permission::Approve),
-            ["owner", "editor", "reviewer"]
-        );
+    fn a_role_of_ones_own_holds_what_it_names_and_nothing_by_itself() {
+        use Permission::*;
+        let own = |all: &[Permission]| Access {
+            role: Role::Custom,
+            design: true,
+            own: all.iter().copied().collect(),
+        };
+        assert_eq!(own(&[Edit, Messages]).permissions(), [Edit, Messages]);
+        assert_eq!(own(&[]).permissions(), []);
+        for permission in Permission::ALL {
+            assert!(!Role::Custom.can(permission));
+            assert!(own(&[permission]).can(permission));
+            let name = serde_json::to_value(permission).unwrap();
+            assert_eq!(name, permission.as_str());
+            // What a permission needs is complete by itself.
+            let needs: Permissions = permission.needs().iter().copied().collect();
+            assert_eq!(needs.complete(), needs, "{permission:?}");
+        }
+        assert_eq!(Role::parse("custom"), Some(Role::Custom));
+        assert!(!Role::ALL.contains(&Role::Custom));
+    }
+
+    #[test]
+    fn nobody_gives_more_than_they_have() {
+        use Permission::*;
+        let owner = Access::of(Role::Owner, false);
+        let people = Access {
+            role: Role::Custom,
+            design: false,
+            own: [Edit, Comment, ManageTeam].into_iter().collect(),
+        };
+        let everything = Access {
+            own: Permission::ALL.into_iter().collect(),
+            ..people
+        };
+        assert!(owner.may_give(owner) && owner.may_give(everything));
+        assert!(people.may_give(people));
+        assert!(people.may_give(Access::of(Role::Contributor, false)));
+        assert!(people.may_give(Access::of(Role::Viewer, true)));
+        for role in [Role::Owner, Role::Editor, Role::Reviewer] {
+            assert!(!people.may_give(Access::of(role, false)), "{role:?}");
+        }
+        assert!(!people.may_give(everything));
+        // Every permission together still makes no owner.
+        assert!(everything.may_give(Access::of(Role::Editor, true)));
+        assert!(!everything.may_give(owner));
     }
 }

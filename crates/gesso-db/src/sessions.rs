@@ -4,8 +4,10 @@
 
 use crate::connections::Apps;
 use crate::lifetimes::Lifetimes;
+use crate::own_roles::{self, OwnRole, Rights};
 use crate::users::parse_role;
 use crate::{audit, DbError};
+use gesso_core::reach::Reach;
 use gesso_core::roles::{Access, Role};
 use sqlx::SqlitePool;
 
@@ -29,6 +31,8 @@ pub struct SessionUser {
     pub role: Role,
     /// An editor who may change the design.
     pub design: bool,
+    /// The role, when it is one of the site's own.
+    pub own: Option<OwnRole>,
     /// Signed in with a passkey, with a password and a second step, or with a
     /// provider that confirmed one. Whatever this session makes is as strong.
     pub strong: bool,
@@ -38,11 +42,21 @@ pub struct SessionUser {
 }
 
 impl SessionUser {
-    pub fn access(&self) -> Access {
-        Access {
+    pub fn rights(&self) -> Rights {
+        Rights {
             role: self.role,
             design: self.design,
+            own: self.own.clone(),
         }
+    }
+
+    pub fn access(&self) -> Access {
+        self.rights().access()
+    }
+
+    /// Where on the site they work.
+    pub fn reach(&self) -> Reach {
+        self.rights().reach()
     }
 }
 
@@ -74,6 +88,16 @@ impl Asked<'_> {
         self.check(&mut **tx).await
     }
 
+    /// Refuses when somebody would give more than they have, or take it from
+    /// somebody who has more.
+    pub fn may_give(self, rights: &Rights) -> Result<(), DbError> {
+        let Self::By(me) = self else {
+            return Ok(());
+        };
+        let allowed = me.access().may_give(rights.access()) && me.reach().covers(&rights.reach());
+        allowed.then_some(()).ok_or(DbError::MoreThanOwn)
+    }
+
     /// The same question outside a transaction, for what comes before one.
     pub async fn check(self, db: impl sqlx::SqliteExecutor<'_>) -> Result<(), DbError> {
         let Self::By(then) = self else {
@@ -87,7 +111,7 @@ impl Asked<'_> {
         }
         let of = |user: &SessionUser| {
             let weak = user.needs_two_factor;
-            (user.user_id.clone(), user.access(), user.strong, weak)
+            (user.user_id.clone(), user.rights(), user.strong, weak)
         };
         if of(&now) == of(then) {
             Ok(())
@@ -134,11 +158,14 @@ pub async fn find(
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
                   u.may_design AS "design!: bool",
+                  r.role_id AS "role_id?: String", r.role_name AS "role_name?: String",
+                  r.holds AS "holds?: String", r.places AS "places?: String",
                   s.strong AS "strong!: bool",
                   COALESCE(s.seen_at, s.created_at) AS "seen!: i64",
                   (SELECT value FROM meta WHERE key = 'session_idle_ms') AS "idle?: String",
                   (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
+                JOIN person_rights r ON r.user_id = u.id
            WHERE s.token_hash = ? AND s.expires_at > ?"#,
         token_hash,
         now
@@ -157,6 +184,12 @@ pub async fn find(
             name: r.name,
             role,
             design: r.design,
+            own: own_roles::own_role(
+                r.role_id,
+                r.role_name,
+                r.holds.as_deref(),
+                r.places.as_deref(),
+            ),
             strong: r.strong,
             needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
         };
@@ -232,6 +265,9 @@ pub async fn end_for_member(
     ip: Option<&str>,
 ) -> Result<u64, DbError> {
     let mut tx = Asked::By(owner).begin(pool).await?;
+    if let Some(rights) = own_roles::rights_in(&mut tx, member).await? {
+        Asked::By(owner).may_give(&rights)?;
+    }
     let me = owner.user_id.as_str();
     let ended = revoke_all_in(&mut tx, member, Apps::EndBy(me, ip)).await?;
     let event = "session_ended_by_owner";

@@ -235,11 +235,13 @@ pub(crate) fn covers(policy: Option<&str>, role: Role) -> bool {
     policy.is_some_and(|p| p.split(',').any(|r| r == role_str(role)))
 }
 
-/// Roles that need two-step sign-in.
+/// Roles that need two-step sign-in. [`Role::Custom`] stands for all roles of
+/// the site's own.
 pub async fn required_roles(pool: &SqlitePool) -> Result<Vec<Role>, DbError> {
     let stored = crate::meta::get(pool, POLICY_KEY).await?;
     Ok(Role::ALL
         .into_iter()
+        .chain([Role::Custom])
         .filter(|r| covers(stored.as_deref(), *r))
         .collect())
 }
