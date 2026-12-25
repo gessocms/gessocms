@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { newNumber, putLogo, readableWords } from '../support/own-site.ts';
+import { newNumber, putLogo, readableWords, tidyFields } from '../support/own-site.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -26,4 +26,8 @@ test('a logo stands in the header in place of the name', { timeout: 120_000 }, a
 
 test('the tools on the canvas leave the words readable, and an empty picture is one click away', { timeout: 180_000 }, async ({ app }) => {
   expect(await readableWords(await browserOf(app), BIN)).toEqual({ over: [], enough: true, beside: true });
+});
+
+test('what has no page asks for no address, and a name stands clear above its field', { timeout: 120_000 }, async ({ app }) => {
+  expect(await tidyFields(await browserOf(app), BIN)).toEqual({ courses: [1, 1], tags: [0, 0], clear: true });
 });

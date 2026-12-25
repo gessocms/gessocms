@@ -174,8 +174,9 @@ export function hands(stage: Stage): Hands {
   function read(around: Rect): Rect[] {
     const far = 240 * zoom();
     const near = new DOMRect(around.left - far, around.top - far, around.right - around.left + 2 * far, around.bottom - around.top + 2 * far);
-    return order.flatMap(({ id, kind, children }) => {
-      const el = !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && stage.find(id);
+    const texts = order.map(({ id, kind, children }) => !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && stage.find(id));
+    // The menu above the first section is read as well.
+    return [...texts, ...stage.page.querySelectorAll<HTMLElement>('[data-region] a')].flatMap((el) => {
       // The answer to a question that is closed has a place, and is not there.
       if (!el || !meet(near, el.getBoundingClientRect()) || !el.checkVisibility()) return [];
       const { left, top, right, bottom } = stage.framed(el);
@@ -310,15 +311,15 @@ export function hands(stage: Stage): Hands {
         if (words && width > room && width - words <= room) bar.classList.add('narrow'), (width -= words);
         if (width <= room) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
       }
-      if (direct) {
+      if (direct || at.parent === tree) {
         // What is on the page stays readable, the block itself where it can.
         const [left, above, under] = [Math.max(r.left, 4 * z), r.top - height - 4 * z, r.bottom + 4 * z];
-        const whole = repeats(at.parent) || at.node.kind === 'image' ? [r.top + 4 * z, r.bottom - height - 4 * z] : [];
+        const whole = repeats(at.parent) || at.node.kind === 'image' || at.parent === tree ? [r.top + 4 * z, r.bottom - height - 4 * z] : [];
         // Between two lines of a card there is no room. Below the card there is, or below a list that is not long.
         const card = entryOf(tree!, at.node.id);
         const rims = card ? [rectOf(card.node.id), rectOf(card.parent.id)].filter((rim, i) => !!rim && (!i || rim.height < 240 * z)) : [];
         const tops = [y, above, under, ...whole, ...rims.flatMap((rim) => [rim!.bottom + 4 * z, rim!.top - height - 4 * z])];
-        const spots = tops.flatMap((top): Spot[] => [[x, top], [left, top]]);
+        const spots = tops.flatMap((top): Spot[] => (direct ? [[x, top], [left, top]] : [[x, top]]));
         [x, y] = clear([...spots, [end, Math.max(middle - height / 2, 4 * z)], [r.left - width - 6 * z, middle - height / 2]], width, height, read(r));
       }
     }

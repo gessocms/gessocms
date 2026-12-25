@@ -296,7 +296,7 @@ declare -A ON_DEMAND=(
   # Finds a free place for "Add another price" below the last one, and lets Tab leave the page (0.6 KB).
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
-  # Weighs the free places, so that no tool lies over a text, a price or another button (0.5 KB).
+  # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
   ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is

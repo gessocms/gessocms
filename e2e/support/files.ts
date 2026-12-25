@@ -52,7 +52,7 @@ export function useFiles(browser: Browser, bin: string): Promise<{
     await editor.goto(`${base}/editor/?page=${home.id}#design`);
     await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Button' });
     await editor.getByLabel('Button label').fill('See the menu');
-    await editor.getByRole('button', { name: 'Link to a file' }).click();
+    await editor.getByRole('combobox', { name: 'Leads to' }).selectOption({ label: 'A file' });
     const chooser = editor.getByRole('dialog', { name: 'Choose a file' });
     await chooser.getByRole('button', { name: 'Menu.pdf', exact: true }).click();
     await editor.getByText('Menu.pdf').waitFor();

@@ -1,6 +1,6 @@
 // What an owner does with a site that began as an example: another telephone number, a logo, and tools that leave the words readable.
 import type { Browser, Page } from 'playwright-core';
-import { all, blockAt, canvasOf, openEditor, saved, treeOf, wordsOf } from './hands.ts';
+import { all, blockAt, canvasOf, openEditor, saved, siteId, treeOf, wordsOf } from './hands.ts';
 import { call, withSite } from './parity.ts';
 import { button } from './screens.ts';
 
@@ -74,13 +74,15 @@ export function readableWords(browser: Browser, bin: string) {
     await editor.setViewportSize({ width: 1440, height: 900 });
     const over: string[] = [];
     let tried = 0;
-    for (const page of pages) {
-      await openEditor(editor, base, page.id, '#edit');
-      for (const { id, kind } of all(await treeOf(editor)).slice(1)) {
+    for (const page of pages) for (const mode of ['edit', 'design']) {
+      await openEditor(editor, base, page.id, `#${mode}`);
+      const root = await treeOf(editor);
+      // Where somebody builds, the name of a block takes its place too. There it is about whole sections.
+      for (const { id, kind } of mode === 'edit' ? all(root).slice(1) : root.children) {
         await select(editor, id);
         await editor.waitForTimeout(120);
         const found = await canvasOf(editor).locator('#hands').evaluate((host) => {
-          const words = [...document.querySelectorAll('#page [data-node-id]')].flatMap((el) => {
+          const words = [...document.querySelectorAll('#page :is([data-node-id], [data-region] a)')].flatMap((el) => {
             // The card that stands for a map has nothing to read under it.
             if (el.querySelector('[data-node-id]') || el.matches('.gesso-embed') || !el.checkVisibility() || !el.textContent) return [];
             const range = document.createRange();
@@ -117,6 +119,36 @@ export function readableWords(browser: Browser, bin: string) {
     await asked.waitFor();
     const [box, there] = [(await asked.boundingBox())!, (await blockAt(editor, picture.id).boundingBox())!];
     steps.beside = box.x >= there.x + there.width || box.x + box.width <= there.x;
+    return steps;
+  });
+}
+
+/** An item without a page has no address and nothing for search engines, and names stand clear above their fields. */
+export function tidyFields(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    const site = await siteId(editor);
+    const fields = async (route: string | null, slug: string) => {
+      const { id } = await call<{ id: string }>(editor, 'POST', `/api/editor/sites/${site}/collections`, { name: slug, slug, route });
+      const item = await call<{ id: string }>(editor, 'POST', `/api/editor/collections/${id}/items`, { data: {} });
+      await editor.goto(`${base}/editor/?item=${item.id}`);
+      const side = editor.locator('.item-side');
+      await side.waitFor();
+      if (shots) await editor.screenshot({ path: `${shots}/item-${slug}.png` });
+      return [await side.getByRole('textbox', { name: 'Address' }).count(), await side.getByText('Google and sharing').count()];
+    };
+    const steps: Record<string, unknown> = { courses: await fields('courses', 'courses'), tags: await fields(null, 'labels') };
+
+    await openEditor(editor, base, pages.find(({ slug }) => !slug)!.id, '#design');
+    await select(editor, (await treeOf(editor)).children[0].id);
+    await button(editor, 'Make a shared part').first().click();
+    const name = editor.getByRole('dialog', { name: 'Make a shared part' }).getByRole('textbox');
+    await name.waitFor();
+    if (shots) await editor.screenshot({ path: `${shots}/make-part.png` });
+    steps.clear = await name.evaluate((field) => {
+      const words = document.createRange();
+      words.selectNode(field.closest('label')!.firstChild!);
+      return field.getBoundingClientRect().top - words.getBoundingClientRect().bottom >= 6;
+    });
     return steps;
   });
 }
