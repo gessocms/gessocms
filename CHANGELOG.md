@@ -38,6 +38,11 @@ There is no release yet. This is what the first one will contain.
   and signing in with an identity provider (OpenID Connect).
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. For now they read an overview of the site.
+- What an app suggests waits on **Home**. One screen shows who asked, each page
+  before and after, and every new address outside your site. You keep or discard
+  it page by page. Looking at it asks no other computer for anything.
+- The draft of a colleague is approved in a bar below its text, which stays open
+  for corrections. **Approve and publish** is one step.
 - Links to a draft for people without an account, who can comment if you want.
 - `gesso backup` and `gesso restore`.
 - `gesso --demo`: a site anybody can try, which starts over every hour and
