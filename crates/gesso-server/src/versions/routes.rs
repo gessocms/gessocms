@@ -165,6 +165,9 @@ struct VersionOut {
 #[derive(Serialize)]
 struct VersionsBody {
     versions: Vec<VersionOut>,
+    /// Send it as `after` for the older ones.
+    #[serde(rename = "nextAfter")]
+    next_after: Option<String>,
 }
 
 fn change_out(c: Change) -> ChangeOut {
@@ -500,8 +503,14 @@ async fn list_versions(
     Query(q): Query<ListQuery>,
 ) -> Res<Json<VersionsBody>> {
     require_draft(&state.pool, &site_id, &target).await?;
-    let listed = versions::list(&state.pool, &site_id, &target, page_limit(q.limit)).await?;
+    if let Some(after) = &q.after {
+        check_id(after)?;
+    }
+    let (limit, after) = (page_limit(q.limit), q.after.as_deref());
+    let listed = versions::list_after(&state.pool, &site_id, &target, after, limit).await?;
+    let full = listed.len() as i64 >= limit;
     Ok(Json(VersionsBody {
+        next_after: listed.last().filter(|_| full).map(|v| v.id.clone()),
         versions: listed
             .into_iter()
             .map(|v| VersionOut {

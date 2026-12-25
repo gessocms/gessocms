@@ -180,6 +180,17 @@ pub async fn list(
     target: &Target,
     limit: i64,
 ) -> Result<Vec<VersionSummary>, DbError> {
+    list_after(pool, site_id, target, None, limit).await
+}
+
+/// The versions that are older than `after`, or the newest ones.
+pub async fn list_after(
+    pool: &SqlitePool,
+    site_id: &str,
+    target: &Target,
+    after: Option<&str>,
+    limit: i64,
+) -> Result<Vec<VersionSummary>, DbError> {
     let limit = clamp_limit(limit);
     let kind = target.kind.as_str();
     let rows = sqlx::query_as!(
@@ -190,13 +201,16 @@ pub async fn list(
                coalesce(u.display_name, u.name) AS "author_name?: String",
                v.created_at AS "created_at!"
         FROM versions v LEFT JOIN users u ON u.id = v.author_id
-        WHERE v.site_id = ? AND v.target_kind = ? AND v.target_id = ?
+        WHERE v.site_id = ?1 AND v.target_kind = ?2 AND v.target_id = ?3
+          AND (?4 IS NULL OR (v.created_at, v.id) <
+               (SELECT o.created_at, o.id FROM versions o WHERE o.id = ?4))
         ORDER BY v.created_at DESC, v.id DESC
-        LIMIT ?
+        LIMIT ?5
         "#,
         site_id,
         kind,
         target.id,
+        after,
         limit
     )
     .fetch_all(pool)

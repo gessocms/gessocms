@@ -169,3 +169,23 @@ async fn one_field_of_an_item_goes_back() {
     assert_eq!(done["data"]["title"], "Rye bread");
     assert_eq!(done["data"]["price"], "€3");
 }
+
+#[tokio::test]
+async fn a_long_history_comes_in_parts() {
+    let desk = desk().await;
+    for name in ["a", "b", "c", "d", "e"] {
+        desk.keep(name).await;
+    }
+    let (mut names, mut after) = (Vec::new(), String::new());
+    loop {
+        let path = format!("{}/versions?limit=2{after}", desk.base);
+        let part = desk.ana.get(&path).await.expect(200).json();
+        let of = |v: &Value| v["name"].as_str().unwrap().to_owned();
+        names.extend(part["versions"].as_array().unwrap().iter().map(of));
+        let Some(next) = part["nextAfter"].as_str() else {
+            break;
+        };
+        after = format!("&after={next}");
+    }
+    assert_eq!(names, ["e", "d", "c", "b", "a"]);
+}
