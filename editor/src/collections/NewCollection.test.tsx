@@ -28,7 +28,7 @@ it('makes the pages with a kit, and asks before a changed name is lost', async (
   expect(ask).toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
   await act(async () => { button('Create').click(); await new Promise((done) => setTimeout(done)); });
-  expect(sent).toEqual([{ name: 'Posts', singular_name: 'Story', kit: 'posts', related: false, pages: true }]);
+  expect(sent).toEqual([{ name: 'Posts', singular_name: 'Story', kit: 'posts', related: false, pages: true, language: 'en' }]);
   render(null, host);
   vi.unstubAllGlobals();
 });
