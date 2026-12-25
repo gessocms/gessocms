@@ -215,10 +215,10 @@ fn write_placeholder(dest: &Path) -> io::Result<()> {
     fs::write(
         dest.join("placeholder.css"),
         concat!(
-            "body{font:16px/1.5 system-ui,sans-serif;color:#0A0A0B;background:#fff;",
+            "body{font:16px/1.5 system-ui,sans-serif;color:#141513;background:#fff;",
             "display:grid;place-items:center;min-height:100vh;margin:0}",
             "b{font-size:48px;letter-spacing:-0.02em}",
-            "i{display:inline-block;width:12px;height:12px;background:#7C6CFF;margin-left:4px}\n",
+            "i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#ff4823;margin-left:4px}\n",
         ),
     )?;
     Ok(())

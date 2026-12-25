@@ -35,6 +35,8 @@ const TEXT = {
   'docs-site/static/favicon.svg': icon(),
   'docs-site/static/wordmark.svg': wordmark(),
 };
+/** Draw the dot in their own styles, and have to use its color. */
+const OWN = ['crates/gesso-server/build.rs', 'docs-site/static/style.css', 'editor/src/auth/brushShape.ts', 'editor/src/styles.css', 'website/src/style.css'];
 const page = (svg) => `<style>body{margin:0;background:none}svg{display:block;width:100vw;height:100vh}</style>${svg}`;
 /** What a browser draws: the page, its size, and where it lies. A list of sizes becomes one .ico. */
 const DRAWN = [
@@ -76,6 +78,11 @@ if (process.argv.includes('--check')) {
       const was = from[path];
       if (!existsSync(at(path)) || was?.page !== hash(html) || was.file !== hash(readFileSync(at(path)))) wrong.push(path);
     }
+  }
+  const other = OWN.filter((path) => !readFileSync(at(path), 'utf8').includes(SIGNAL));
+  if (other.length) {
+    console.error(`These draw a dot that is not ${SIGNAL}:\n  ${other.join('\n  ')}`);
+    process.exitCode = 1;
   }
   if (wrong.length) {
     console.error(`Not what assets/brand/mark.mjs makes:\n  ${wrong.join('\n  ')}\nRun node assets/brand/make.mjs`);
