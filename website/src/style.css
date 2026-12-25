@@ -124,7 +124,7 @@ th, td { padding: 14px 16px 14px 0; border-top: 1px solid var(--line); text-alig
 thead th { border-top: 0; font-size: 0.9375rem; color: var(--muted); }
 td { color: var(--muted); font-variant-numeric: tabular-nums; }
 tbody tr:first-child th { font-weight: 600; }
-th small { color: var(--muted); font-weight: 400; }
+th small { display: block; color: var(--muted); font-weight: 400; }
 sup { line-height: 0; }
 .dot { color: var(--signal); }
 .note { margin-top: 14px; font-size: 1rem; color: var(--muted); }
@@ -132,6 +132,7 @@ sup { line-height: 0; }
 .lead .note { margin: -8px 0 0; }
 .scroll + .note { margin-bottom: 44px; }
 .note + .scroll { margin-top: 28px; }
+figure + .rows { margin-top: clamp(28px, 4vw, 48px); }
 .ahead { margin-bottom: 24px; }
 #install .rows { margin-top: 40px; }
 
@@ -165,8 +166,10 @@ code { font: inherit; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print {
+  html { font-size: 88%; }
   :root, .dark { color-scheme: light; }
-  .brush, .button, .top .wide, .top .narrow { display: none; }
+  .brush, .buttons, .button, .top .wide, .top .narrow { display: none; }
+  .hero figure { margin-top: 24px; }
   main > section:not(.dark, .hero), .dark { padding-top: 32px; }
   #install, .dark { padding-bottom: 0; }
   .dark { margin: 0; background: none; }

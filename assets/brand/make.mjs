@@ -36,7 +36,7 @@ const TEXT = {
   'docs-site/static/wordmark.svg': wordmark(),
 };
 /** Draw the dot in their own styles, and have to use its color. */
-const OWN = ['crates/gesso-server/build.rs', 'docs-site/static/style.css', 'editor/src/auth/brushShape.ts', 'editor/src/styles.css', 'website/src/style.css'];
+const OWN = ['crates/gesso-server/build.rs', 'docs-site/static/style.css', 'editor/src/auth/brushShape.ts', 'editor/src/tokens.css', 'website/src/style.css'];
 const page = (svg) => `<style>body{margin:0;background:none}svg{display:block;width:100vw;height:100vh}</style>${svg}`;
 /** What a browser draws: the page, its size, and where it lies. A list of sizes becomes one .ico. */
 const DRAWN = [
