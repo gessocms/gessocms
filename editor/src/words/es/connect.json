@@ -308,8 +308,8 @@
     "Puede que haya caducado o que pertenezca a otro nombre. Pide a quien instaló este sitio que lo renueve."
   ],
   "words.it_never_sees_messages_from": [
-    "It never sees messages from visitors, passwords or the people in your team.",
-    "Nunca ve los mensajes de los visitantes, las contraseñas ni las personas de tu equipo."
+    "It never sees messages from visitors, passwords or the accounts of your team. It reads the name of whoever answers one of its suggestions.",
+    "Nunca ve los mensajes de los visitantes, las contraseñas ni las cuentas de tu equipo. Lee el nombre de quien responde a una de sus sugerencias."
   ],
   "words.it_works_with_your_account": [
     "It works with your account, {person}, and never gets more rights than you have.",

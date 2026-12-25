@@ -308,8 +308,8 @@
     "Talvez tenha vencido ou pertença a outro nome. Peça a quem instalou este site para renová-lo."
   ],
   "words.it_never_sees_messages_from": [
-    "It never sees messages from visitors, passwords or the people in your team.",
-    "Nunca vê mensagens dos visitantes, senhas ou as pessoas da sua equipe."
+    "It never sees messages from visitors, passwords or the accounts of your team. It reads the name of whoever answers one of its suggestions.",
+    "Nunca vê mensagens dos visitantes, senhas ou as contas da sua equipe. Lê o nome de quem responde a uma de suas sugestões."
   ],
   "words.it_works_with_your_account": [
     "It works with your account, {person}, and never gets more rights than you have.",

@@ -567,7 +567,7 @@
   ],
   "design.ContentFields.people_get_a_button": [
     "A button on the page says “Add another {word}”.",
-    "Un botón de la página dice “Añadir más: {word}”."
+    "Un botón de la página dice “Añadir {word}”."
   ],
   "design.ContentFields.price_person_line": [
     "price, person, line",

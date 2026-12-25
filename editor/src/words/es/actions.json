@@ -89,7 +89,7 @@
   ],
   "list.add_another": [
     "Add another {word}",
-    "Añadir más: {word}"
+    "Añadir {word}"
   ],
   "list.add_something_above": [
     "Add something above",

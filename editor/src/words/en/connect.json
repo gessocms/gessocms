@@ -76,7 +76,7 @@
   "words.it_can_also_suggest_changes": "It can also suggest changes. Nothing changes until a person keeps them. A text is then in the draft, and visitors read it once somebody publishes it. A menu, a design or a page for the trash changes your site as soon as somebody keeps it.",
   "words.it_can_read_your_site": "It can read your site, drafts too. It cannot change anything.",
   "words.it_may_have_ended_or": "It may have ended, or belong to another name. Ask the person who set up this site to renew it.",
-  "words.it_never_sees_messages_from": "It never sees messages from visitors, passwords or the people in your team.",
+  "words.it_never_sees_messages_from": "It never sees messages from visitors, passwords or the accounts of your team. It reads the name of whoever answers one of its suggestions.",
   "words.it_works_with_your_account": "It works with your account, {person}, and never gets more rights than you have.",
   "words.ive_saved_it": "I’ve saved it",
   "words.key": "Key",

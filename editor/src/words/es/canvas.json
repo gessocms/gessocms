@@ -341,7 +341,7 @@
   ],
   "hands.add_another": [
     "Add another {word}",
-    "Añadir más: {word}"
+    "Añadir {word}"
   ],
   "hands.add_something_below": [
     "Add something below",
