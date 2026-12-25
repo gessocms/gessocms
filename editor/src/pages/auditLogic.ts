@@ -78,6 +78,7 @@ const NAMES: Record<string, string> = {
   'change.picture': t('pages.auditLogic.change_picture'),
   'change.expire': t('pages.auditLogic.change_expired'),
   'redirect.create': t('pages.auditLogic.redirect_added'),
+  'redirect.delete': t('pages.auditLogic.redirect_removed'),
   back_to_live: t('pages.auditLogic.draft_set_back_to_what'),
   role_changed: t('pages.auditLogic.access_changed'),
   form_cap_reached: t('pages.auditLogic.form_is_full'),

@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { letAnAppWork } from '../support/app-path.ts';
+import { keepTheRules, letAnAppWork } from '../support/app-path.ts';
 import { engine } from '../support/engine.ts';
 import { openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
 
@@ -77,5 +77,18 @@ test('an app suggests through the server, a person keeps it, and only then the a
     shown: true,
     scripts: 0,
     away: [],
+  });
+});
+
+test('an app gets past no approval, and changes no design for somebody who may not', { timeout: 180_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await keepTheRules(browser, BIN)).toEqual({
+    design: 'needs_design',
+    before: 1,
+    publish: 'needs_person: /prices needs an approval before it goes online, and has none',
+    waits: true,
+    price: true,
   });
 });

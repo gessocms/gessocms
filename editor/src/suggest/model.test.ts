@@ -89,6 +89,7 @@ it('says where the menu and the look stand', () => {
   expect(whereItStands({ state: 'kept', docs: site('online') })).toContain('it is online');
   const draft = doc({ status: 'kept', standing: { ...live, pending: 'changes' } });
   expect(whereItStands({ state: 'kept', docs: [draft, ...site('online')] })).toContain('visitors see them once you publish');
+  expect(whereItStands({ state: 'kept', docs: [draft, ...site('waiting')] })).toContain('waits for an approval. The texts are in the draft');
   expect(whereItStands({ state: 'kept', docs: site('waiting') })).toContain('waits for an approval');
   expect(whereItStands({ state: 'kept', docs: site('changed') })).toContain('changed it again');
 });

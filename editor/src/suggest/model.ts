@@ -172,9 +172,9 @@ export const isOnline = ({ status, standing, stands }: Doc) => status === 'kept'
 export function whereItStands({ state, docs }: Pick<Suggestion, 'state' | 'docs'>): string {
   if (state === 'expired') return t('suggest.over.expired');
   if (state === 'discarded') return t('suggest.over.discarded');
-  if (docs.some(({ stands }) => stands === 'waiting')) return t('suggest.over.waiting');
-  if (docs.every(({ status, kind, stands }) => status !== 'kept' || (kind === 'site' && stands === 'changed'))) return t('suggest.over.changed');
   const online = docs.filter(({ status, standing }) => status === 'kept' && standing).every(isOnline);
+  if (docs.some(({ stands }) => stands === 'waiting')) return online ? t('suggest.over.waiting') : t('suggest.over.both_wait');
+  if (docs.every(({ status, kind, stands }) => status !== 'kept' || (kind === 'site' && stands === 'changed'))) return t('suggest.over.changed');
   if (!online && docs.some(({ stands }) => stands === 'online')) return t('suggest.over.mixed');
   return state === 'partly_kept' ? (online ? t('suggest.over.partly_online') : t('suggest.over.partly_kept'))
     : online || state === 'published' ? t('suggest.over.published') : t('suggest.over.kept');

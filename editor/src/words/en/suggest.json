@@ -51,6 +51,7 @@
     "one": "1 new address to look at",
     "other": "{count} new addresses to look at"
   },
+  "over.both_wait": "This was kept. The menu or the design waits for an approval. The texts are in the draft now, and visitors see them once you publish.",
   "over.changed": "This was kept, and somebody has changed it again since.",
   "over.discarded": "This was discarded or taken back.",
   "over.expired": "This has expired, because nobody kept it in time. Your site stays as it is.",

@@ -40,7 +40,7 @@ Everything an app suggests belongs to a change with one sentence about its purpo
 
 - **Pages and items** get suggestions. When you keep them they are in the draft, and you publish it as always. If you wrote in the same place in the meantime, you are asked which text stays.
 - **New pages and items** are real drafts, marked as made by the app and not read yet.
-- **Menu, design and redirects** have no draft, so visitors see them as soon as somebody keeps them. That person needs the right to change the menu, the design or to publish. If your site asks for an approval, keeping them sends a request for one.
+- **Menu, design and redirects** have no draft, so visitors see them as soon as somebody keeps them. That person needs the right to change the menu, the design or to publish. If your site asks for an approval, keeping a menu or a design sends a request for one, and a redirect needs an owner who gives a reason.
 - **Pictures** can come from the app itself or from an address on another site. Gesso does not ask that address when the change is suggested or read, only when somebody keeps it or asks to see the picture. Files of a change that nobody kept leave the library again.
 
 A change that nobody has decided about ends after 30 days. Drafts it made go to the trash then, unless somebody has written in them. A connection can have 20 changes open. Every change is in the activity list with the person and the app.
@@ -55,11 +55,11 @@ What an app suggests waits on **Home** and in the bell of everybody who can edit
 - every new address outside your site in full: links, embeds, pictures and redirects. That is how a page takes words of its readers elsewhere, so read these first;
 - each page with the words before and after. **Show it on the page** draws both next to each other, for a desktop or a phone.
 
-**Keep** puts the change of a page into its draft, **Discard** drops it, and **Keep all** and **Discard all** do so for every page. With the right to publish you also get **Keep and publish**. It publishes the pages that are public already and that bring no question. The others stay drafts, and each says why. A site that asks for approval still asks. **Take it back** ends what you kept, as long as nobody wrote on top.
+**Keep** puts the change of a page into its draft, **Discard** drops it, and **Keep all** and **Discard all** do so for every page. With the right to publish you also get **Keep and publish**. It publishes the pages that are public already and that bring no question. The others stay drafts, and each says why. A site that asks for approval still asks. The menu, the design and redirects are online as soon as you keep them, and the screen says so there. **Take it back** ends what you kept, also in the menu, the design and the redirects, as long as nobody changed the same thing since. A new page and loaded files stay, for you to delete.
 
 When somebody changed the same text after the app had read it, that place shows both texts. **Keep all** leaves the text of your colleague alone. You can use the text of the app there, one page at a time.
 
-**Reply** leaves a note that the app reads the next time it asks. A suggestion that nobody keeps expires after 30 days. A new page that the app made then goes to the trash, unless somebody has edited it.
+**Reply** leaves a note that the app reads the next time it asks. The end of the screen says when the suggestion expires.
 
 Opening a suggestion asks no other computer for anything. A picture from another site is shown as a box with its address, because an address can carry words of a private draft with it. **Load picture** gets it through your server. The same holds for the editor and the preview of a draft that an app wrote and nobody has read.
 

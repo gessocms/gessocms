@@ -1052,6 +1052,7 @@
   "auditLogic.preview_link_withdrawn": "Preview link withdrawn",
   "auditLogic.recovery_failed": "Recovery failed",
   "auditLogic.redirect_added": "Redirect added",
+  "auditLogic.redirect_removed": "Redirect removed",
   "auditLogic.removed_person_let_in_again": "Removed person let in again",
   "auditLogic.reset_link_created": "Reset link created",
   "auditLogic.reset_link_ended": "Reset link ended",

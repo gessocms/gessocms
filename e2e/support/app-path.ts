@@ -3,6 +3,7 @@
 import type { Browser, Page } from 'playwright-core';
 import { ask } from './connect.ts';
 import { call, withSite } from './parity.ts';
+import { button, join } from './screens.ts';
 import { elsewhere, watched } from './suggestion.ts';
 
 /** One tool of the site. What it says, and whether it refused. */
@@ -129,4 +130,55 @@ export function letAnAppWork(browser: Browser, bin: string, look: (page: Page, n
       await other.stop();
     }
   }, ['--import-test-allow-loopback']);
+}
+
+/** Where changes need an approval, and for somebody without the design. Neither gets past its rule by way of an app. */
+export function keepTheRules(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<void> = async () => {}) {
+  return withSite(browser, bin, 'local-business', async (site) => {
+    const { base, editor: owner, pages } = site;
+    for (const page of pages) await call(owner, 'POST', `/api/editor/pages/${page.id}/publish`);
+    await until(async () => (await live(base, '/prices/')).includes('€14'));
+    const { sites } = await call<{ sites: { id: string }[] }>(owner, 'GET', '/api/editor/sites');
+    await call(owner, 'PUT', `/api/editor/sites/${sites[0].id}/policy`, { requireApproval: true });
+    const edda = await join(browser, site, 'editor', 'Edda Editor');
+    try {
+      await button(edda, 'I’ve saved my key').click();
+      const { key } = await call<{ key: string }>(edda, 'POST', '/api/editor/connect/keys', { name: 'Claude', level: 'publish', days: 30 });
+      const tool = (name: string, args?: Record<string, unknown>) => done(base, key, name, args);
+      const design = await use(base, key, 'edit_site', { note: 'Another color', design: { 'color.accent': '#0c6b4d' } });
+      const prices = await tool('read_content', { at: '/prices' });
+      const note = 'Spring: new prices and another word in the menu';
+      const change = /ch_\w+/.exec(await tool('edit_content', { note, rev: { '/prices': 1 }, edits: [{ at: `/prices#${refOf(prices, '€14')}`, do: 'set', value: '€16' }] }))![0];
+      await tool('edit_site', { note, change, menu: [{ label: 'What it costs', to: '/prices' }, { label: 'Contact', to: '/contact' }] });
+
+      await edda.goto(`${base}/editor/?change=${change}`);
+      await edda.locator('.review ins').first().waitFor();
+      const before = await edda.getByText('This site asks for approvals.').count();
+      await look(edda, 'rules-review');
+      await button(edda, 'Keep all').click();
+      await edda.locator('.review-over').filter({ hasText: 'waits for an approval. The texts are in the draft' }).waitFor();
+      await look(edda, 'rules-kept');
+      const publish = await use(base, key, 'publish_change', { change });
+      const waits = await live(base, '/prices/') + await live(base, '/');
+
+      await owner.setViewportSize({ width: 1440, height: 1000 });
+      await owner.goto(`${base}/editor/`);
+      const row = owner.getByRole('listitem').filter({ hasText: 'Edda Editor asks if this may be done' });
+      await row.getByText('Suggested by Claude').waitFor();
+      await look(owner, 'rules-owner');
+      await button(row, 'Review').or(row.getByRole('link', { name: /^Review/ })).click();
+      const request = owner.getByRole('dialog', { name: 'Change the menu' });
+      await look(owner, 'rules-request');
+      await button(request, 'Approve and apply').click();
+      await until(async () => (await live(base, '/')).includes('What it costs'));
+      await edda.reload();
+      await edda.locator('.review-over').filter({ hasText: 'The menu and the design are online.' }).waitFor();
+      return {
+        design: design.text.split(':')[0], before, publish: publish.text.split('.')[0],
+        waits: waits.includes('€14') && !waits.includes('What it costs'), price: (await live(base, '/prices/')).includes('€14'),
+      };
+    } finally {
+      await edda.context().close();
+    }
+  });
 }
