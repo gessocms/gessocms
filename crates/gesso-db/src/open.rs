@@ -60,6 +60,12 @@ impl Database {
 /// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
 /// A crash can lose the last transaction; `FULL` would fsync every commit.
 pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
+    open_for(db, create, 5).await
+}
+
+/// [`open`] with room for so many who read or write at once. Connections are
+/// opened when they are needed.
+pub async fn open_for(db: &Database, create: bool, most: u32) -> Result<SqlitePool, DbError> {
     let options = db
         .options()?
         .create_if_missing(create)
@@ -68,7 +74,7 @@ pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
         .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(Duration::from_secs(5));
     // One connection for in-memory DBs so every query sees the same catalog.
-    let max_connections = if db.in_memory() { 1 } else { 5 };
+    let max_connections = if db.in_memory() { 1 } else { most.max(2) };
     let board = crate::wake::board_of(options.get_filename());
     let mut pool = crate::wake::listen(SqlitePoolOptions::new(), board);
     if db.in_memory() {

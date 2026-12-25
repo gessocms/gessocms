@@ -184,11 +184,12 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 | `--site-rate-limit-burst` / `--site-rate-limit-refill` | 4000 / 1000 | Published pages, media and hosted forms, per IP. Over it, visitors get a short HTML page with `Retry-After`. |
 | Compression | at publish | Brotli and gzip copies of HTML, CSS, SVG, XML, JSON and scripts, chosen by `Accept-Encoding`. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
-| `--public-concurrency` | 2 | Requests to REST and GraphQL that are answered at the same time. The editor keeps the rest of the 5 connections. A free place goes to the address that has the fewest, and one place is kept for questions that an index answers, so a slow filter of one visitor does not hold up the others. |
+| `--public-cache-mib` | 8 | Answers of REST and GraphQL that are still right. Each one is worked out once and given again until something is stored in the database, whoever stores it, so nobody gets an older one. The limit counts what the system gives out for an answer, so a little less than that is text. The memory is freed when nobody asks for 5 minutes. 0 works out every answer anew. |
+| `--public-concurrency` | half of the processor cores, 2 to 4 | Answers of REST and GraphQL that are worked out at the same time. Each of them can keep one core busy, and one costs a little more while others are worked out beside it. Many addresses that ask for one filter after another take all but one of these: up to three cores with four, and one core with 2. More than 16 count as 16, so the editor always keeps three connections to the database. A free place goes to the address that has the fewest, and one place is kept for questions that an index answers, so a slow filter of one visitor does not hold up the others. |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
 | `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 14 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 184 MiB, a 24 MP one of 10 MB 378 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 118 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
-| SQLite | WAL, 5 connections | Fine for a single editor team. No other database is supported. |
+| SQLite | WAL, `--public-concurrency` and 3 more connections | Fine for a single editor team. No other database is supported. |
 
 ### Small servers
 

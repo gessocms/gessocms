@@ -1,6 +1,6 @@
 //! Content codings: what a client accepts, and compressing public API replies.
 
-use axum::body::{to_bytes, Body};
+use axum::body::{to_bytes, Body, Bytes};
 use axum::extract::Request;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
@@ -85,6 +85,23 @@ pub(crate) fn none_match(headers: &HeaderMap, etag: &str) -> bool {
 const MIN_BYTES: usize = 1024;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 
+/// Whether so many bytes are worth compressing, and not too many for it.
+pub(crate) fn worth_it(bytes: u64) -> bool {
+    (MIN_BYTES as u64..=MAX_BYTES as u64).contains(&bytes)
+}
+
+/// `plain` compressed, where it holds up nobody else.
+pub(crate) async fn pack(plain: Bytes, coding: Coding) -> Option<Bytes> {
+    let packed = tokio::task::spawn_blocking(move || compress(&plain, coding, 5)).await;
+    Some(exactly(packed.ok()?.ok()?))
+}
+
+/// `bytes` without the room that they had to grow. `Bytes` would hold on to it
+/// for as long as they are kept, and nobody would count it.
+pub(crate) fn exactly(bytes: Vec<u8>) -> Bytes {
+    bytes.into_boxed_slice().into()
+}
+
 /// Compress JSON from the anonymous content API. Only that API: a compressed
 /// reply that mixes a secret with request input leaks the secret's length.
 pub(crate) async fn compress_public_api(req: Request, next: Next) -> Response {
@@ -104,20 +121,13 @@ pub(crate) async fn compress_public_api(req: Request, next: Next) -> Response {
         .headers
         .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     let size = axum::body::HttpBody::size_hint(&body).exact();
-    let Some(coding) = coding.filter(|_| {
-        json && size.is_some_and(|n| (MIN_BYTES as u64..=MAX_BYTES as u64).contains(&n))
-    }) else {
+    let Some(coding) = coding.filter(|_| json && size.is_some_and(worth_it)) else {
         return Response::from_parts(parts, body);
     };
     let Ok(plain) = to_bytes(body, MAX_BYTES).await else {
         return super::ApiError::internal().into_response();
     };
-    let packed = tokio::task::spawn_blocking({
-        let plain = plain.clone();
-        move || compress(&plain, coding, 5)
-    })
-    .await;
-    let Ok(Ok(packed)) = packed else {
+    let Some(packed) = pack(plain.clone(), coding).await else {
         return Response::from_parts(parts, Body::from(plain));
     };
     let h = &mut parts.headers;

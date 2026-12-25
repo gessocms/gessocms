@@ -8,16 +8,16 @@
 use super::{cached, query_pairs};
 use crate::http::ApiError;
 use axum::body::Bytes;
-use axum::http::{HeaderMap, Uri};
+use axum::http::Uri;
 use axum::response::Response;
 
 const DOCUMENT: &str = include_str!("openapi.json");
 
-pub(super) async fn describe(headers: HeaderMap, uri: Uri) -> Result<Response, ApiError> {
+pub(super) async fn describe(uri: Uri) -> Result<Response, ApiError> {
     if !query_pairs(&uri)?.is_empty() {
         return Err(ApiError::bad_request("unknown parameter"));
     }
-    Ok(cached(&headers, Bytes::from_static(DOCUMENT.as_bytes())))
+    Ok(cached(Bytes::from_static(DOCUMENT.as_bytes())))
 }
 
 #[cfg(test)]

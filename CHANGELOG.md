@@ -99,7 +99,10 @@ There is no release yet. This is what the first one will contain.
   tried yet: see [deploy/README.md](deploy/README.md).
 - Small servers with large sites: with 10,000 posts, Home, the bell, a preview
   and the check before publishing read what they show, not every post. One
-  visitor with slow questions to the API does not hold up the others.
+  visitor with slow questions to the API does not hold up the others. An answer
+  of the API is worked out once and given again until something changes. While a
+  field with thousands of values is deleted, others can go on saving, and the
+  audit log says how far it got.
 
 - A logo in the header, in place of the site name.
 - The editor in Portuguese (Brazil) and Spanish, chosen under **Account** for

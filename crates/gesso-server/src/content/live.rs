@@ -4,12 +4,12 @@
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
-use crate::http::AppState;
+use crate::http::{ApiError, AppState};
 use crate::policy::Bypass;
 use crate::publish::{Cleared, Shown as Told};
 use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::changes::{ChangeSource, Patch};
-use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
+use gesso_core::content::{Collection, Field, Item, ItemStatus, OnSite, Shape, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
@@ -349,16 +349,37 @@ impl Shown {
         about: &Collection,
         action: &str,
     ) -> Res<bool> {
-        let now = Self::of(conn, &about.id).await?;
-        if now.face == self.face {
-            return Ok(false);
+        let changed = self.differs(conn, about).await?;
+        if changed {
+            let mut noted = false;
+            self.admit(conn, by, about, action, &mut noted).await?;
         }
-        if self.on_site != OnSite::NoItems {
-            let (user, bypass) = by;
-            let (site, id) = (&about.site_id, &about.id);
-            bypass.live(conn, user, site, id, action).await?;
+        Ok(changed)
+    }
+
+    /// Whether visitors have something else of the collection now.
+    pub(crate) async fn differs(
+        &self,
+        conn: &mut SqliteConnection,
+        about: &Collection,
+    ) -> Result<bool, DbError> {
+        Ok(Self::of(conn, &about.id).await?.face != self.face)
+    }
+
+    /// Whether they may get it. See [`Bypass::live_piece`] for `noted`.
+    pub(crate) async fn admit(
+        &self,
+        conn: &mut SqliteConnection,
+        (user, bypass): (&AuthUser, &Bypass),
+        about: &Collection,
+        action: &str,
+        noted: &mut bool,
+    ) -> Result<(), ApiError> {
+        if self.on_site == OnSite::NoItems {
+            return Ok(());
         }
-        Ok(true)
+        let (site, id) = (&about.site_id, &about.id);
+        bypass.live_piece(conn, user, site, id, action, noted).await
     }
 }
 
@@ -388,19 +409,49 @@ pub(crate) async fn delete_field(
     actor: Actor<'_>,
     id: &str,
 ) -> Result<(), DbError> {
+    end_field(conn, actor, id, None).await
+}
+
+/// Delete a field with the values that are left. `begun` is the row of the log
+/// from [`field_part`], if values were taken out before.
+pub(crate) async fn end_field(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    id: &str,
+    begun: Option<i64>,
+) -> Result<(), DbError> {
     let field = collections::get_field_in(conn, id)
         .await?
         .ok_or(DbError::NotFound)?;
     collections::delete_field_in(conn, id).await?;
-    audit::record(
-        &mut *conn,
-        "field.delete",
-        Some(actor.user),
-        Some(&field.collection_id),
-        actor.ip,
-        Some(&field.key),
-    )
-    .await
+    let event = "field.delete";
+    note_field(conn, actor, &field, begun, event, &field.key).await?;
+    Ok(())
+}
+
+/// Say in the log that a field is being deleted, and that `items` have no value
+/// for it any more.
+pub(crate) async fn field_part(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    field: &Field,
+    begun: Option<i64>,
+    items: usize,
+) -> Result<i64, DbError> {
+    let detail = format!("{}, {}", field.key, audit::counted(items, "item"));
+    note_field(conn, actor, field, begun, "field.deleting", &detail).await
+}
+
+async fn note_field(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    field: &Field,
+    row: Option<i64>,
+    event: &str,
+    detail: &str,
+) -> Result<i64, DbError> {
+    let (user, about) = (Some(actor.user), Some(field.collection_id.as_str()));
+    audit::record_piece(conn, row, event, user, about, actor.ip, detail).await
 }
 
 /// The parts of an item that a review compares.

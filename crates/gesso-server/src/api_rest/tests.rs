@@ -497,12 +497,36 @@ async fn read_only_with_cors_and_cache_headers() {
     assert_eq!(miss.headers[header::CACHE_CONTROL], "no-store");
 }
 
+/// Whatever the setting says, three connections are left for everybody else.
+#[tokio::test]
+async fn the_editor_keeps_three_connections() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config();
+    (cfg.data_dir, cfg.database_url) = (dir.path().into(), None);
+    for places in [
+        None,
+        Some(0),
+        Some(5),
+        Some(16),
+        Some(17),
+        Some(64),
+        Some(9999),
+    ] {
+        cfg.public_api.public_concurrency = places;
+        let pool = crate::startup::open_database(&cfg).await.unwrap();
+        let state = crate::http::AppState::new(&cfg, pool.clone());
+        let connections = pool.options().get_max_connections() as usize;
+        assert_eq!(connections - state.public.places.free(), 3, "{places:?}");
+        pool.close().await;
+    }
+}
+
 #[tokio::test]
 async fn public_reads_cannot_take_every_db_connection() {
     let pool = crate::http::test_pool().await;
     fixture::seed(&pool).await;
     let mut cfg = test_config();
-    cfg.public_api.public_concurrency = 1;
+    cfg.public_api.public_concurrency = Some(1);
     let mut state = crate::http::AppState::new(&cfg, pool);
     state.public.place_wait = std::time::Duration::from_millis(50);
     let app = crate::http::app_for_test(state.clone());
@@ -579,7 +603,7 @@ async fn slots_are_returned_under_concurrent_load() {
     let pool = crate::http::test_pool().await;
     fixture::seed(&pool).await;
     let mut cfg = test_config();
-    cfg.public_api.public_concurrency = 2;
+    cfg.public_api.public_concurrency = Some(2);
     cfg.public_api.public_rate_limit_burst = 1000;
     let state = crate::http::AppState::new(&cfg, pool);
     let app = crate::http::app_for_test(state.clone());
@@ -752,12 +776,11 @@ fn page_json_timing() {
         published_at: 1,
     };
     let pages: Vec<PublishedPage> = (0..200).map(|_| page.clone()).collect();
-    let headers = axum::http::HeaderMap::new();
     let start = std::time::Instant::now();
     for p in pages {
         let mut body = serde_json::Map::new();
         body.insert("data".into(), super::page_json(p, ""));
-        let _ = super::cached_json(&headers, &Value::Object(body));
+        let _ = super::cached_json(&Value::Object(body));
     }
     println!("page_json + cached_json x200: {:?}", start.elapsed());
 }

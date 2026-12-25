@@ -1,6 +1,7 @@
 //! Append-only audit log: security events and every change to site content,
-//! settings and people. Rows outlive what they describe. Only the row of a
-//! sitting of draft edits still grows, see [`record_edit`].
+//! settings and people. Rows outlive what they describe. Only two kinds still
+//! change: the row of a sitting of draft edits, see [`record_edit`], and that of
+//! work which is stored in pieces, see [`record_piece`].
 
 use crate::targets::item_title;
 use crate::{now_ms, DbError};
@@ -74,6 +75,38 @@ where
     .execute(exec)
     .await?;
     Ok(())
+}
+
+/// Record work that is stored in several pieces, with each of them, so that the
+/// log says how far it got wherever it stops. All of it is one row: `row` is
+/// what this returned for the piece before. It moves to the end of the log.
+pub async fn record_piece(
+    conn: &mut SqliteConnection,
+    row: Option<i64>,
+    event: &str,
+    actor: Option<&str>,
+    subject: Option<&str>,
+    ip: Option<&str>,
+    detail: &str,
+) -> Result<i64, DbError> {
+    let moved: Option<i64> = sqlx::query_scalar(
+        "UPDATE audit_log
+         SET id = (SELECT max(id) + 1 FROM audit_log), since = COALESCE(since, at), at = ?1,
+             event = ?2, detail = ?3
+         WHERE id = ?4 RETURNING id",
+    )
+    .bind(now_ms())
+    .bind(event)
+    .bind(detail)
+    .bind(row)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = moved {
+        return Ok(row);
+    }
+    record(&mut *conn, event, actor, subject, ip, Some(detail)).await?;
+    let row = sqlx::query_scalar("SELECT last_insert_rowid()");
+    Ok(row.fetch_one(conn).await?)
 }
 
 /// Record that somebody edited a draft. The editor saves every few seconds, so

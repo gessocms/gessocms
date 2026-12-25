@@ -184,7 +184,7 @@ pub async fn open_database(config: &Config) -> Result<SqlitePool, Problem> {
             data_dir_problem(folder, &e)
         })?;
     }
-    let pool = gesso_db::open::open(&db, true)
+    let pool = gesso_db::open::open_for(&db, true, config.public_api.connections())
         .await
         .map_err(|e| database_problem(config, &e))?;
     upgrade(config, &pool).await?;
