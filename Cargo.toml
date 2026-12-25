@@ -107,7 +107,13 @@ strip = true
 [profile.release.package]
 # What runs once at the start, or waits for the disk, is built small. So the
 # program stays below 40 MB with everything that draws and answers built fast.
+gesso-core.opt-level = "s"
 gesso-db.opt-level = "s"
+sqlx-core.opt-level = "s"
+rustls.opt-level = "s"
+h2.opt-level = "s"
+pulldown-cmark.opt-level = "s"
+async-graphql-parser.opt-level = "s"
 clap_builder.opt-level = "z"
 toml.opt-level = "z"
 toml_parser.opt-level = "z"
