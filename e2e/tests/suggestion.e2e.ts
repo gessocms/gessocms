@@ -2,6 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { letAnAppWork } from '../support/app-path.ts';
 import { engine } from '../support/engine.ts';
 import { openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
 
@@ -53,5 +54,28 @@ test('a colleague reads the draft above the bar with who asks, what changes and 
     desk: { over: 0, dialogs: 0 },
     online: 1,
     after: 0,
+  });
+});
+
+test('an app suggests through the server, a person keeps it, and only then the app publishes it', { timeout: 180_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await letAnAppWork(browser, BIN)).toEqual({
+    tools: 10,
+    found: true,
+    early: true,
+    quiet: true,
+    atOnce: 1,
+    wide: 390,
+    looked: [],
+    heard: true,
+    loaded: ['/tulips.png?q=words+of+a+draft'],
+    between: { menu: false, old: true, page: '404' },
+    said: true,
+    landed: '/workshops/',
+    shown: true,
+    scripts: 0,
+    away: [],
   });
 });

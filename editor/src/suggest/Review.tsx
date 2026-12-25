@@ -175,17 +175,18 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
   const href = doc.status === 'undone' ? undefined : editUrl(doc);
   const field = (key: string) => collections.find(({ id }) => id === doc.collectionId)?.fields.find((one) => one.key === key)?.name ?? '';
   const heading = `change-${doc.id}`;
+  const name = doc.kind === 'site' ? t('suggest.part.whole_site') : doc.title || t('pages.home.untitled');
   return (
     <article class="review-doc" ref={box} aria-labelledby={heading}>
       <header>
         <div>
-          <h2 id={heading}>{href && !doc.draft ? <a href={href} onClick={doc.kind === 'item' ? follow : undefined}>{doc.title || t('pages.home.untitled')}</a> : doc.title || t('pages.home.untitled')}</h2>
-          <p>{KINDS[doc.kind]}{doc.address && ` · ${doc.address}`}{doc.draft && ` · ${t('suggest.new')}`}</p>
+          <h2 id={heading}>{href && !doc.draft ? <a href={href} onClick={doc.kind === 'item' ? follow : undefined}>{name}</a> : name}</h2>
+          <p>{KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && ` · ${t('suggest.new')}`}</p>
         </div>
         {open && set.can.decide && !alone && (
           <div class="review-does">
-            <Button variant="ghost" disabled={busy} aria-label={`${t('suggest.discard')}: ${doc.title}`} onClick={() => decide('discard', [doc])}>{t('suggest.discard')}</Button>
-            {!doc.lacks && !onlyClashes(doc) && <Button disabled={busy} aria-label={`${t('suggest.keep')}: ${doc.title}`} onClick={() => decide('keep', [doc])}>{t('suggest.keep')}</Button>}
+            <Button variant="ghost" disabled={busy} aria-label={`${t('suggest.discard')}: ${name}`} onClick={() => decide('discard', [doc])}>{t('suggest.discard')}</Button>
+            {!doc.lacks && !onlyClashes(doc) && <Button disabled={busy} aria-label={`${t('suggest.keep')}: ${name}`} onClick={() => decide('keep', [doc])}>{t('suggest.keep')}</Button>}
           </div>
         )}
         {isOnline(doc) ? <Badge tone="good">{t('suggest.did.online')}</Badge>

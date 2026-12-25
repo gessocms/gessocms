@@ -10,10 +10,10 @@ import type { Browser, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite, type Site } from './parity.ts';
 import { button, focused, join } from './screens.ts';
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNkYPhfz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAIAAACDRijCAAAAGklEQVR42mM4EZBCFcQwatCoQaMGjRpEGQIANss6HxWa0wYAAAAASUVORK5CYII=', 'base64');
 
 /** Another site. It keeps every address that somebody asked it for. */
-async function elsewhere() {
+export async function elsewhere() {
   const asked: string[] = [];
   const server = createServer((request, response) => {
     asked.push(request.url ?? '');

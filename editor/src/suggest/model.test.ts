@@ -87,6 +87,8 @@ it('leaves out what somebody may not keep, and asks about a title that a person 
 it('says where the menu and the look stand', () => {
   const site = (stands: Doc['stands']) => [doc({ kind: 'site', status: 'kept', stands }), doc({ kind: 'media', status: 'undone' })];
   expect(whereItStands({ state: 'kept', docs: site('online') })).toContain('it is online');
+  const draft = doc({ status: 'kept', standing: { ...live, pending: 'changes' } });
+  expect(whereItStands({ state: 'kept', docs: [draft, ...site('online')] })).toContain('visitors see them once you publish');
   expect(whereItStands({ state: 'kept', docs: site('waiting') })).toContain('waits for an approval');
   expect(whereItStands({ state: 'kept', docs: site('changed') })).toContain('changed it again');
 });

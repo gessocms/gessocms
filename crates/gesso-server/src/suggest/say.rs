@@ -673,8 +673,13 @@ pub(crate) mod files {
         )
     }
     pub(crate) fn failed(name: &str, why: &str) -> String {
+        // The reasons of other parts are no whole sentences.
+        let mut why = why.trim_end_matches('.').to_owned();
+        if let Some(first) = why.get(..1) {
+            why = first.to_uppercase() + &why[1..];
+        }
         format!(
-            "The file {} could not be loaded. {why} Try again, or discard it to keep the rest.",
+            "The file {} could not be loaded. {why}. Try again, or discard it to keep the rest.",
             quoted(name)
         )
     }
