@@ -290,6 +290,8 @@
     "The AI answered something that is no edit.",
     "The AI answered something that is no draft.",
     "It may only change the blocks of the page that is open.",
+    "Nothing can be changed right now: the site is set to read-only.",
+    "Reading still works. Tell the person, and send this again when they say that the site is open.",
     "The description is too long. One sentence of at most 150 characters is needed.",
     "It is not one JSON object in the form that was described.",
     "What does this picture show?",
