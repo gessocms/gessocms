@@ -86,7 +86,10 @@ async fn an_app_withdraws_what_it_suggested_for_something_in_the_trash() {
     let state = &bench.app.state;
     let read = tell::read(&mut conn, state, &bench.site, bench.who(), Some(&ids[0]));
     let told = refusal(read.await).unwrap().text;
-    assert!(told.contains("/jobs") && told.contains("in the trash"), "{told}");
+    assert!(
+        told.contains("/jobs") && told.contains("in the trash"),
+        "{told}"
+    );
     drop(conn);
     for id in &ids[..2] {
         assert_eq!(bench.take_back(id).await, 0);

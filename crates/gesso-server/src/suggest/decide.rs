@@ -213,7 +213,9 @@ pub(crate) async fn keep(
     files::settle_in(conn, set, Some(me)).await?;
     let (mut edits, mut parts) = waiting_in(conn, set, which).await?;
     let gone = without_trash_in(conn, &mut edits, &mut parts).await?;
-    if let (Some((_, title)), true, true) = (gone.first_key_value(), edits.is_empty(), parts.is_empty()) {
+    if let (Some((_, title)), true, true) =
+        (gone.first_key_value(), edits.is_empty(), parts.is_empty())
+    {
         return Ok((Kept::Trashed(title.clone()), After::none(state)));
     }
     let actor = Actor { user: me, ip };

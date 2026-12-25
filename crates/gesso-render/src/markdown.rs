@@ -1444,12 +1444,44 @@ struct Old {
     files: HashSet<String>,
     kept: BTreeMap<String, (String, String)>,
     order: Vec<String>,
-    /// The blocks at the top, by what they say, with the empty lines behind.
-    blocks: HashMap<String, VecDeque<Vec<Piece>>>,
-    /// What links and figures have besides what Markdown knows.
-    links: HashMap<String, Attrs>,
-    figures: HashMap<String, Attrs>,
-    images: HashMap<String, Attrs>,
+    /// The blocks at the top in their order, with the empty lines behind.
+    blocks: Vec<Vec<Piece>>,
+    /// Where they are, by what they say.
+    says: HashMap<String, VecDeque<usize>>,
+}
+
+/// A link, a picture or its figure, which may have more to it than Markdown
+/// says: a size, or how a link opens.
+struct Dressed {
+    /// The tag and where it leads.
+    of: (&'static str, String),
+    /// Everything it says, and what a picture says without its caption.
+    words: [String; 2],
+    attrs: Attrs,
+}
+
+impl Dressed {
+    fn all(pieces: &[Piece], out: &mut Vec<Self>) {
+        for piece in pieces {
+            let Piece::Element(el) = piece else { continue };
+            let address = match el.tag {
+                "a" => el.attr("href"),
+                "img" => el.attr("src"),
+                "figure" => image_in(el).and_then(|img| img.attr("src")),
+                _ => None,
+            };
+            if let Some(address) = address {
+                let alt = image_in(el).and_then(|img| img.attr("alt"));
+                let alt = alt.unwrap_or_default().to_owned();
+                out.push(Self {
+                    of: (el.tag, decode(address)),
+                    words: [shape(&el.children, true) + &alt, alt],
+                    attrs: el.attrs.clone(),
+                });
+            }
+            Self::all(&el.children, out);
+        }
+    }
 }
 
 impl Old {
@@ -1474,9 +1506,9 @@ impl Old {
                 flat(pieces)
             };
             old.line = shape(&words, true);
+            old.blocks.push(words);
             return old;
         }
-        let mut last: Option<String> = None;
         for part in parts(&pieces) {
             let copy = match part {
                 Part::Words(words) => words.to_vec(),
@@ -1484,14 +1516,14 @@ impl Old {
             };
             let says = shape(&copy, false);
             if says.is_empty() {
-                let before = last.as_ref().and_then(|last| old.blocks.get_mut(last));
-                if let Some(block) = before.and_then(VecDeque::back_mut) {
-                    block.extend(copy);
+                if let Some(before) = old.blocks.last_mut() {
+                    before.extend(copy);
                 }
                 continue;
             }
-            old.blocks.entry(says.clone()).or_default().push_back(copy);
-            last = Some(says);
+            let at = old.blocks.len();
+            old.says.entry(says).or_default().push_back(at);
+            old.blocks.push(copy);
         }
         old
     }
@@ -1504,73 +1536,93 @@ impl Old {
                     self.files.insert(decode(address));
                 }
             }
-            match el.tag {
-                "a" => {
-                    let href = decode(el.attr("href").unwrap_or_default());
-                    self.links.entry(href).or_insert_with(|| el.attrs.clone());
-                }
-                "img" => {
-                    let src = decode(el.attr("src").unwrap_or_default());
-                    self.images.entry(src).or_insert_with(|| el.attrs.clone());
-                }
-                "figure" => {
-                    if let Some(src) = image_in(el).and_then(|img| img.attr("src")) {
-                        let attrs = el.attrs.clone();
-                        self.figures.entry(decode(src)).or_insert(attrs);
-                    }
-                }
-                _ => {}
-            }
             self.collect(&el.children);
         }
     }
 
     /// Give back what nobody touched, and what Markdown does not say.
     fn restore(&self, pieces: &mut Vec<Piece>) {
-        let mut left = self.blocks.clone();
-        let mut out = Vec::with_capacity(pieces.len());
+        let mut says = self.says.clone();
+        let mut same = vec![false; self.blocks.len()];
+        let mut out: Vec<Result<usize, Vec<Piece>>> = Vec::with_capacity(pieces.len());
         for part in parts(pieces) {
             let copy = match part {
                 Part::Words(words) => words.to_vec(),
                 Part::Block(el) => vec![Piece::Element(el.clone())],
             };
-            match left
-                .get_mut(&shape(&copy, false))
-                .and_then(VecDeque::pop_front)
-            {
-                Some(same) => out.extend(same),
-                None => {
-                    let mut copy = copy;
-                    self.dress(&mut copy);
-                    out.extend(copy);
+            let there = says.get_mut(&shape(&copy, false));
+            out.push(match there.and_then(VecDeque::pop_front) {
+                Some(at) => {
+                    same[at] = true;
+                    Ok(at)
+                }
+                None => Err(copy),
+            });
+        }
+        // What a changed block shows was in a block that is not there any more.
+        let mut before = Vec::new();
+        for (block, _) in self.blocks.iter().zip(&same).filter(|(_, same)| !**same) {
+            Dressed::all(block, &mut before);
+        }
+        let mut now = Vec::new();
+        for block in out.iter().filter_map(|one| one.as_ref().err()) {
+            Dressed::all(block, &mut now);
+        }
+        let mut found = matched(before, &now).into_iter();
+        *pieces = Vec::with_capacity(out.len());
+        for one in out {
+            match one {
+                Ok(at) => pieces.extend(self.blocks[at].iter().cloned()),
+                Err(mut changed) => {
+                    dress(&mut changed, &mut found);
+                    pieces.extend(changed);
                 }
             }
         }
-        *pieces = out;
     }
+}
 
-    fn dress(&self, pieces: &mut [Piece]) {
-        for piece in pieces {
-            let Piece::Element(el) = piece else { continue };
-            let from = match el.tag {
-                "a" => el
-                    .attr("href")
-                    .and_then(|href| self.links.get(&decode(href))),
-                "figure" => image_in(el)
-                    .and_then(|img| img.attr("src"))
-                    .and_then(|src| self.figures.get(&decode(src))),
-                "img" => el.attr("src").and_then(|src| self.images.get(&decode(src))),
-                _ => None,
+/// What each of `now` was in `before`: the one that says the same, or else the
+/// next one that leads to the same address. The same picture may stand in a
+/// text twice, in two sizes.
+fn matched(before: Vec<Dressed>, now: &[Dressed]) -> Vec<Option<Attrs>> {
+    let mut left: Vec<Option<Dressed>> = before.into_iter().map(Some).collect();
+    let mut out: Vec<Option<Attrs>> = now.iter().map(|_| None).collect();
+    for alike in [Some(0), Some(1), None] {
+        for (now, out) in now.iter().zip(&mut out).filter(|(_, out)| out.is_none()) {
+            let same = |one: &Dressed| {
+                one.of == now.of && alike.is_none_or(|at| one.words[at] == now.words[at])
             };
-            if let Some(from) = from {
-                for (name, value) in from {
-                    if el.attr(name).is_none() {
-                        el.attrs.push((name, value.clone()));
-                    }
+            let found = left.iter_mut().find(|one| one.as_ref().is_some_and(same));
+            *out = found.and_then(Option::take).map(|one| one.attrs);
+        }
+    }
+    out
+}
+
+/// Give everything that [`Dressed::all`] names, in its order, what it had.
+fn dress(pieces: &mut [Piece], found: &mut impl Iterator<Item = Option<Attrs>>) {
+    for piece in pieces {
+        let Piece::Element(el) = piece else { continue };
+        let named = match el.tag {
+            "a" => el.attr("href").is_some(),
+            "img" => el.attr("src").is_some(),
+            "figure" => image_in(el).is_some_and(|img| img.attr("src").is_some()),
+            _ => false,
+        };
+        if let Some(from) = named.then(|| found.next().flatten()).flatten() {
+            if el.tag == "img" {
+                // Somebody chose another size than that of the file.
+                let size = |name: &str| matches!(name, "width" | "height");
+                el.attrs.retain(|(name, _)| !size(name));
+            }
+            for (name, value) in from {
+                if el.attr(name).is_none() {
+                    el.attrs.push((name, value));
                 }
             }
-            self.dress(&mut el.children);
         }
+        dress(&mut el.children, found);
     }
 }
 

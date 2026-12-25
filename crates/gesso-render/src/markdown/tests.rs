@@ -209,8 +209,44 @@ fn a_block_nobody_touched_keeps_its_html() {
             .replace("<p></p>", "")
             .replace(">link<", ">a link<")
             .replace("alt=\"\"", "alt=\"Cat\"")
-            .replace("width=\"9\" height=\"9\"", "width=\"800\" height=\"600\"")
     );
+}
+
+#[test]
+fn what_stands_in_a_text_twice_keeps_what_each_of_them_has() {
+    let photo = |size: &str, says: &str| {
+        format!("<figure data-size=\"{size}\"><img src=\"/media/{ID}.jpg\" alt=\"Cat\" width=\"800\" height=\"600\"><figcaption>{says}</figcaption></figure>")
+    };
+    let changed = |old: &str, was: &str, now: &str| {
+        let text = md(old);
+        assert!(text.contains(was), "{text}");
+        let new = from_markdown(&text.replace(was, now), old, Form::Text, &find).unwrap();
+        assert_eq!(new, old.replace(was, now));
+    };
+    let two = photo("small", "One") + &photo("full", "Two");
+    changed(&two, "Two", "Second");
+    changed(&two, "One", "First");
+    // Both at once, and a picture that was taken out before the changed one.
+    let read = |text: &str| from_markdown(text, &two, Form::Text, &find).unwrap();
+    let text = md(&two).replace("One", "First").replace("Two", "Second");
+    assert_eq!(
+        read(&text),
+        photo("small", "First") + &photo("full", "Second")
+    );
+    assert_eq!(
+        read(md(&two).split("\n\n").nth(1).unwrap()),
+        photo("full", "Two")
+    );
+
+    // Small in its line, and only a word beside it is another one.
+    let icon = format!("<p>Open <img src=\"/media/{ID}.jpg\" alt=\"\" width=\"24\" height=\"24\"> today, <img src=\"/media/{ID}.jpg\" alt=\"\" width=\"48\"> late</p>");
+    changed(&icon, "today", "tomorrow");
+
+    let links = "<p><a href=\"/x\">Here</a> or <a href=\"/x\" target=\"_blank\">there</a>, now</p>";
+    let links = crate::sanitize_rich_text(links);
+    assert!(links.contains("_blank"));
+    changed(&links, "now", "then");
+    changed(&links, "there", "over there");
 }
 
 #[test]

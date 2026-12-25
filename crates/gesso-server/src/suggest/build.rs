@@ -61,7 +61,9 @@ impl Place {
             if node.id == id {
                 return Some(inside);
             }
-            node.children.iter().find_map(|child| seek(child, id, inside))
+            node.children
+                .iter()
+                .find_map(|child| seek(child, id, inside))
         }
         seek(page, id, Self::Free).unwrap_or(Self::Free)
     }
