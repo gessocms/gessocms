@@ -273,7 +273,7 @@ function DarkMode({ own, change, theme }: Shared & { theme: Theme }) {
   return (
     <section class="look-group">
       <h2>{t('look.Look.dark_mode')}</h2>
-      <label class="look-font">
+      <label class="look-font look-whole">
         <span>{t('look.Look.visitors_see_dark_colours')}</span>
         <Select value={own.dark ?? ''} disabled={already && !own.dark} onChange={(e) => {
           const { dark: _, ...rest } = own;

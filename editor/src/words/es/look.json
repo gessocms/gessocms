@@ -368,12 +368,12 @@
     "Grosores"
   ],
   "Look.when_their_device_is_set": [
-    "When their device is set to dark",
-    "Cuando su dispositivo está en modo oscuro"
+    "When their device is dark",
+    "Si su dispositivo está en modo oscuro"
   ],
   "Look.when_they_choose_it_or": [
-    "When their device is set to dark, or when they choose it",
-    "Cuando su dispositivo está en modo oscuro, o cuando lo eligen"
+    "When their device is dark, or they choose it",
+    "Si su dispositivo está en modo oscuro, o si lo eligen"
   ],
   "Look.while_pointed_at_it_is": [
     "While pointed at it is hard to read on “{behind}”.",

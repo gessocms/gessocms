@@ -353,6 +353,7 @@ fn special(n: &Value, kind: RenderNodeKind, media: &dyn MediaSource) -> Option<S
         RenderNodeKind::Form => media.form(attr_str(n, "form")?).map(Special::Form),
         RenderNodeKind::Accordion => on("open"),
         RenderNodeKind::Menu => on("stacked"),
+        RenderNodeKind::Contents => on("here"),
         _ => None,
     }
 }

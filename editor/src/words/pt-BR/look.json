@@ -368,12 +368,12 @@
     "Pesos"
   ],
   "Look.when_their_device_is_set": [
-    "When their device is set to dark",
-    "Quando o aparelho está no modo escuro"
+    "When their device is dark",
+    "Se o aparelho está no modo escuro"
   ],
   "Look.when_they_choose_it_or": [
-    "When their device is set to dark, or when they choose it",
-    "Quando o aparelho está no modo escuro, ou quando eles escolhem"
+    "When their device is dark, or they choose it",
+    "Se o aparelho está no modo escuro, ou se escolhem"
   ],
   "Look.while_pointed_at_it_is": [
     "While pointed at it is hard to read on “{behind}”.",

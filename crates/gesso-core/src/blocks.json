@@ -447,7 +447,8 @@
     "search": "toc on this page overview jump headings outline",
     "drawn": true,
     "props": {
-      "depth": { "type": "number", "name": "Down to which heading", "agent": true, "min": 2, "max": 4 }
+      "depth": { "type": "number", "name": "Down to which heading", "agent": true, "min": 2, "max": 4 },
+      "here": { "type": "flag", "name": "Only what stands in its section", "agent": true }
     }
   },
   "search": {

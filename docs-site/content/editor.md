@@ -284,7 +284,7 @@ A name you made cannot be taken out while a page, layout, shared part or style u
 
 ### Dark mode for visitors
 
-A site is light until you choose something else for **Visitors see dark colors**, under **Colors and fonts**: when their device is set to dark, or also when they choose it. Gesso works out the dark colors from yours, and you can choose each of them yourself. **Dark** above the page shows it.
+A site is light until you choose something else for **Visitors see dark colors**, under **Colors and fonts**: when their device is dark, or also when they choose it. Gesso works out the dark colors from yours, and you can choose each of them yourself. **Dark** above the page shows it.
 
 - When visitors may choose, turn on **Light and dark** under **Menu and footer**. Pages with the switch have a small script. Without JavaScript the device decides, and the switch is not shown.
 - A block with a fixed color or a picture behind it stays light, with everything in it. For a block that should change too, choose **In dark mode** in its settings and give it a color.

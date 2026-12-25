@@ -251,16 +251,16 @@
               {
                 "id": "article",
                 "kind": "container",
-                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0", "tablet:display": "contents" },
                 "children": [
-                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
-                  { "id": "title", "kind": "heading", "text": "First steps", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)", "tablet:order": "-2" } },
+                  { "id": "title", "kind": "heading", "text": "First steps", "props": { "level": 1, "look": "title" }, "style": { "margin": "0", "tablet:order": "-2" } },
                   {
                     "id": "lead",
                     "kind": "text",
                     "text": "You need about ten minutes, and nobody has to help you.",
                     "props": { "look": "lead" },
-                    "style": { "margin": "0", "max-width": "38em" }
+                    "style": { "margin": "0", "max-width": "38em", "tablet:order": "-2" }
                   },
                   {
                     "id": "install",
@@ -371,16 +371,16 @@
               {
                 "id": "article",
                 "kind": "container",
-                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0", "tablet:display": "contents" },
                 "children": [
-                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
-                  { "id": "title", "kind": "heading", "text": "Settings", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)", "tablet:order": "-2" } },
+                  { "id": "title", "kind": "heading", "text": "Settings", "props": { "level": 1, "look": "title" }, "style": { "margin": "0", "tablet:order": "-2" } },
                   {
                     "id": "lead",
                     "kind": "text",
                     "text": "Settings stand in one file. You can leave it out until you want something else.",
                     "props": { "look": "lead" },
-                    "style": { "margin": "0", "max-width": "38em" }
+                    "style": { "margin": "0", "max-width": "38em", "tablet:order": "-2" }
                   },
                   {
                     "id": "where",
@@ -550,22 +550,22 @@
               {
                 "id": "article",
                 "kind": "container",
-                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0" },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "min-width": "0", "tablet:display": "contents" },
                 "children": [
-                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)" } },
+                  { "id": "crumbs", "kind": "breadcrumbs", "style": { "font-size": "var(--site-text-small)", "tablet:order": "-2" } },
                   {
                     "id": "title",
                     "kind": "heading",
                     "text": "When something is wrong",
                     "props": { "level": 1, "look": "title" },
-                    "style": { "margin": "0" }
+                    "style": { "margin": "0", "tablet:order": "-2" }
                   },
                   {
                     "id": "lead",
                     "kind": "text",
                     "text": "What went wrong for others, and what helped.",
                     "props": { "look": "lead" },
-                    "style": { "margin": "0", "max-width": "38em" }
+                    "style": { "margin": "0", "max-width": "38em", "tablet:order": "-2" }
                   },
                   {
                     "id": "fix-1",

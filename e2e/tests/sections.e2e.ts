@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { openShop } from '../support/sections.ts';
+import { openShop, placedWell } from '../support/sections.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -20,5 +20,18 @@ test('a shop adds a section and a map, and gets a message through its form', { t
     answer: true,
     scripts: 0,
     arrived: true,
+  });
+});
+
+test('what belongs together stands together, on a phone and on a desktop', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await placedWell(browser, BIN)).toEqual({
+    order: true,
+    line: [3, true],
+    // Only its own headings, and not those of the page around it.
+    contents: ['First part', 'Second part', 'Third part'],
+    apart: true,
   });
 });

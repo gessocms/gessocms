@@ -20,6 +20,7 @@
 .look-new { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .look-new .g-input { flex: 1 1 160px; }
 .appearance .look-font > span, .appearance .look-around > span { flex: 0 0 132px; }
+.appearance .look-whole > span { flex-basis: 100%; }
 .appearance .look-font .g-select, .appearance .look-around input { flex: 1 1 140px; min-width: 0; }
 .look-around output { min-width: 4ch; text-align: right; }
 

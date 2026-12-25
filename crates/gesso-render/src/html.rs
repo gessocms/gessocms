@@ -733,6 +733,7 @@ fn write_node(
                 title: &page.title,
                 crumbs: &page.crumbs,
                 headings,
+                tree: &page.tree,
             };
             blocks::write(out, site, &around, node, classes.trim(), ext);
             return Ok(());

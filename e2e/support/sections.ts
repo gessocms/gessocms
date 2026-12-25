@@ -1,5 +1,5 @@
 // What a shop owner does with a new site: a section from the pictures, a map, a form, and the facts of the starter.
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
 import { button, type Editor } from './screens.ts';
 
@@ -64,5 +64,41 @@ export function openShop(browser: Browser, bin: string) {
     const { forms } = await call<{ forms: { id: string }[] }>(editor, 'GET', at);
     const messages = JSON.stringify(await call(editor, 'GET', `${at.replace(/forms$/, 'messages')}?form=${forms[0].id}`));
     return { before, folds: kinds(root).filter((kind) => kind === 'accordion').length, map, answer, scripts, arrived: messages.includes('Ten roses on Friday') };
+  });
+}
+
+/** What stands beside what in some sections and in the handbook, on a phone and on a desktop. */
+export function placedWell(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'handbook', async (site) => {
+    const { editor, visitor, pages } = site;
+    const steps = pages.find((page) => page.slug === 'first-steps')!;
+    await visitor.setViewportSize({ width: 390, height: 844 });
+    await publishAndVisit(site, steps);
+    const top = (locator: Locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const order = [await top(visitor.locator('h1')), await top(visitor.locator('.gesso-toc')), await top(visitor.locator('h2').first())];
+    if (shots) await visitor.screenshot({ path: `${shots}/handbook.png`, fullPage: true });
+
+    const home = pages.find((page) => !page.slug)!;
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const { root } = await call<{ root: { id: string } }>(editor, 'GET', `/api/editor/pages/${home.id}`);
+    const patch = ['offers', 'history', 'long-text'].map((section, index) => ({ op: 'insert_section', parent: root.id, index, section, texts: {} }));
+    await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/pages/${home.id}/changes`, { keep: true, patch });
+    await publishAndVisit(site, home);
+    if (shots) await visitor.screenshot({ path: `${shots}/sections.png`, fullPage: true });
+    // The line along the years has no gaps.
+    const line = await visitor.locator('section').nth(1).evaluate((section) => {
+      const bars = [...section.querySelectorAll('*')].filter((el) => parseFloat(getComputedStyle(el).borderLeftWidth) > 0).map((el) => el.getBoundingClientRect());
+      return [bars.length, bars.every((bar, at) => !at || Math.abs(bar.top - bars[at - 1]!.bottom) < 1)];
+    });
+    const contents = await visitor.locator('section').nth(2).locator('.gesso-toc a').allInnerTexts();
+    await visitor.setViewportSize({ width: 1440, height: 900 });
+    if (shots) await visitor.screenshot({ path: `${shots}/sections-1440.png`, fullPage: true });
+    // A price is nearer to its own name than to the next one.
+    const apart = await visitor.locator('section').first().evaluate((section) => {
+      const names = [...section.querySelectorAll('h3')].map((el) => el.getBoundingClientRect());
+      const prices = [...section.querySelectorAll('h3 + p')].map((el) => el.getBoundingClientRect());
+      return Math.min(...names.slice(1).map((name, at) => Math.round(name.left - prices[at]!.right)));
+    });
+    return { order: order.join() === [...order].sort((a, b) => a - b).join(), line, contents, apart: apart >= 40 };
   });
 }

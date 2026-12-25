@@ -340,9 +340,7 @@ async fn a_write_that_gives_access_asks_again_who_wants_it() {
 /// What page editing writes: sections and words, drafts that go back, styles,
 /// the look, shared parts, facts of a starter, suggestions that are taken or
 /// not, and a page that is put back. Each one works after the one before.
-async fn page_edits(owner: &Person) -> Vec<(Method, String, Value)> {
-    let page = owner.get("/sites/s/start").await.expect(200).json();
-    let page = page["pages"][0]["id"].as_str().unwrap().to_owned();
+async fn page_edits(owner: &Person, page: &str) -> Vec<(Method, String, Value)> {
     let look = owner.get("/sites/s/appearance").await.expect(200).json();
     let seen = look["revision"].as_i64().unwrap();
     let was = owner.get("/sites/s/appearance/versions").await.json();
@@ -350,7 +348,7 @@ async fn page_edits(owner: &Person) -> Vec<(Method, String, Value)> {
     let root = owner.get(&format!("/pages/{page}")).await.expect(200);
     let root = root.json()["tree"]["id"]
         .as_str()
-        .map_or(page.clone(), str::to_owned);
+        .map_or(page.to_owned(), str::to_owned);
     let insert = |id: String| {
         let section = json!({ "op": "insert_section", "parent": root, "index": 0,
                               "section": "opening", "ids": [id] });
@@ -407,7 +405,9 @@ async fn page_editing_asks_again_who_writes() {
     let owner = app.person("olga", "owner").await;
     // Two looks and a page that went online twice.
     let start = owner.get("/sites/s/start").await.expect(200).json();
-    let page = format!("/pages/{}", start["pages"][0]["id"].as_str().unwrap());
+    // The start lists it only until it is online.
+    let id = start["pages"][0]["id"].as_str().unwrap();
+    let page = format!("/pages/{id}");
     for text in ["First line", "Second line"] {
         let mut look = owner.get("/sites/s/appearance").await.expect(200).json();
         look["footer"] = json!({ "show": true, "text": text, "menu": false });
@@ -418,7 +418,7 @@ async fn page_editing_asks_again_who_writes() {
     }
     owner.publish(&page).await.expect(200);
 
-    let ways = page_edits(&owner).await;
+    let ways = page_edits(&owner, id).await;
     for (n, (role, what, status)) in [
         ("editor", "DELETE FROM sessions WHERE user_id = ?", 401),
         (

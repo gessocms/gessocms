@@ -1445,7 +1445,9 @@
                 "grid-template-columns": "minmax(0, 1fr) minmax(0, 4fr)",
                 "gap": "var(--site-space-l)",
                 "mobile:grid-template-columns": "minmax(0, 1fr)",
-                "mobile:gap": "var(--site-space-s)"
+                "mobile:gap": "var(--site-space-s)",
+                "mobile:padding": "0 0 var(--site-space-l) var(--site-space-l)",
+                "mobile:border-left": "2px solid var(--site-line)"
               },
               "children": [
                 { "kind": "text", "props": { "look": "subheading" }, "style": { "margin": "0", "color": "var(--site-link)" }, "says": { "text": "year" } },
@@ -1457,7 +1459,8 @@
                     "gap": "var(--site-space-xs)",
                     "padding": "0 0 var(--site-space-xl) var(--site-space-xl)",
                     "border-left": "2px solid var(--site-line)",
-                    "mobile:padding": "0 0 var(--site-space-l) var(--site-space-l)"
+                    "mobile:padding": "0",
+                    "mobile:border-left": "0"
                   },
                   "children": [
                     { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "name" } },
@@ -1731,9 +1734,9 @@
           "style": {
             "display": "grid",
             "grid-template-columns": "repeat(4, minmax(0, 1fr))",
-            "gap": "var(--site-space-m)",
+            "gap": "var(--site-space-xl)",
             "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
-            "tablet:gap": "var(--site-space-l) var(--site-space-m)"
+            "mobile:gap": "var(--site-space-l) var(--site-space-m)"
           },
           "each": "offers",
           "children": [
@@ -1744,7 +1747,7 @@
                 { "kind": "image", "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1" }, "says": { "src": "picture", "alt": "shows" } },
                 {
                   "kind": "container",
-                  "style": { "display": "flex", "gap": "var(--site-space-s)", "align-items": "baseline" },
+                  "style": { "display": "flex", "gap": "var(--site-space-s)", "align-items": "baseline", "mobile:flex-direction": "column", "mobile:gap": "0" },
                   "children": [
                     {
                       "kind": "heading",
@@ -3136,7 +3139,7 @@
           },
           "children": [
             { "kind": "heading", "props": { "level": 1, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
-            { "kind": "contents", "props": { "depth": 3 }, "style": { "font-size": "var(--site-text-normal)" } }
+            { "kind": "contents", "props": { "depth": 3, "here": true }, "style": { "font-size": "var(--site-text-normal)" } }
           ]
         },
         { "kind": "text", "props": { "rich": true, "look": "body" }, "style": { "margin": "0", "max-width": "40em" }, "says": { "text": "text" } }

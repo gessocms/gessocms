@@ -78,6 +78,8 @@ pub(crate) struct Around<'a> {
     pub title: &'a str,
     pub crumbs: &'a [Crumb],
     pub headings: &'a [Heading],
+    /// The whole page.
+    pub tree: &'a RenderNode,
 }
 
 const CSS: &str = include_str!("blocks.css");
@@ -287,13 +289,26 @@ pub(crate) fn write(
         RenderNodeKind::Audio => write_audio(out, node, &class),
         RenderNodeKind::Breadcrumbs => write_crumbs(out, site, around, &class),
         RenderNodeKind::Contents => {
-            if around.headings.is_empty() {
+            let section = (node.special == Some(Special::On))
+                .then(|| section_of(around.tree, &node.id))
+                .flatten();
+            let own: Vec<Heading>;
+            let headings = match section {
+                Some(section) => {
+                    let all = around.headings.iter();
+                    let here = all.filter(|heading| holds(section, &heading.node_id));
+                    own = here.cloned().collect();
+                    &own
+                }
+                None => around.headings,
+            };
+            if headings.is_empty() {
                 return true;
             }
             let _ = write!(out, "<nav class=\"{class}\"");
             attr(out, "aria-label", &crate::words(&site.lang).contents);
             out.push('>');
-            ext::write_contents(out, node, around.headings);
+            ext::write_contents(out, node, headings);
             out.push_str("</nav>");
         }
         RenderNodeKind::Search => write_search(out, site, &class),
@@ -497,6 +512,17 @@ fn attr(out: &mut String, name: &str, value: &str) {
     out.push('"');
 }
 
+fn holds(node: &RenderNode, id: &str) -> bool {
+    node.id == id || node.children.iter().any(|child| holds(child, id))
+}
+
+/// The innermost section around the block `id`.
+fn section_of<'a>(node: &'a RenderNode, id: &str) -> Option<&'a RenderNode> {
+    let around = node.children.iter().find(|child| holds(child, id))?;
+    let inner = section_of(around, id);
+    inner.or((node.kind == RenderNodeKind::Section).then_some(node))
+}
+
 /// Draws the blocks of one page as it is published, for the canvas.
 pub struct Drawing<'a> {
     site: &'a RenderSite,
@@ -528,6 +554,7 @@ impl<'a> Drawing<'a> {
             title: &self.page.title,
             crumbs: &self.page.crumbs,
             headings: &self.headings,
+            tree: &self.page.tree,
         };
         write(&mut out, self.site, &around, node, &look, self.ext);
         out

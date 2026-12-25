@@ -34,6 +34,12 @@ export function firstMinutes(browser: Browser, bin: string) {
       const question = page.getByRole('group', { name: 'What does your business do?' });
       const [above, below] = [await shop.boundingBox(), await question.boundingBox()];
       // Its answers are in sight below the starter that asks for them.
+      // Nothing covers the button of a starter, whose preview has come by now.
+      await shop.locator('iframe.ready').waitFor();
+      const seen = await shop.locator('input').evaluate((input) => {
+        const { x, y, width, height } = input.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) === input;
+      });
       const near = Math.abs(below!.y - above!.y - above!.height) < 40;
       await question.getByText('Hair', { exact: false }).first().click();
       await button(page, 'Create site').click();
@@ -45,7 +51,7 @@ export function firstMinutes(browser: Browser, bin: string) {
       await out.waitFor({ state: 'attached' });
       const color = (el: Element) => getComputedStyle(el).color;
       const plain = (await out.evaluate(color)) === (await page.locator('.action-list > .account-trigger').evaluate(color));
-      return { rules, near, plain };
+      return { rules, near, seen, plain };
     } finally {
       await context.close();
     }

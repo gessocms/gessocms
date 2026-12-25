@@ -98,7 +98,7 @@ function File({ node, prop, label, kind, children }: { node: OwnNode; prop: 'src
   );
 }
 
-function Check({ node, prop, label }: { node: OwnNode; prop: 'open' | 'stacked' | 'head' | 'side' | 'ask'; label: string }) {
+function Check({ node, prop, label }: { node: OwnNode; prop: 'open' | 'stacked' | 'head' | 'side' | 'ask' | 'here'; label: string }) {
   return (
     <label class="own-check">
       <input type="checkbox" checked={(node.props as Record<string, unknown>)[prop] === true} onChange={(e) => set(node.id, prop, e.currentTarget.checked || undefined)} />
@@ -277,6 +277,7 @@ export function OwnFields({ node, canEdit }: { node: OwnNode; canEdit: boolean }
         {node.kind === 'contents' && (
           <>
             {can('design') && <Choose node={node} prop="depth" label={t('blocks.OwnFields.down_to_heading')} options={[[3, t('blocks.OwnFields.level_3')], [2, t('blocks.OwnFields.level_2')], [4, t('blocks.OwnFields.level_4')]]} />}
+            {can('design') && <Check node={node} prop="here" label={t('blocks.OwnFields.only_what_stands_in_its_section')} />}
             <p class="d-note">{t('blocks.OwnFields.it_lists_the_headings_of')}</p>
           </>
         )}

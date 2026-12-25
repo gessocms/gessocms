@@ -127,7 +127,7 @@ export type Node =
   | NodeBase<'audio', { src?: string; text?: string }>
   | NodeBase<'spacer', {}>
   | NodeBase<'breadcrumbs', {}>
-  | NodeBase<'contents', { depth?: number }>
+  | NodeBase<'contents', { depth?: number; here?: boolean }>
   | NodeBase<'search', {}>
   | NodeBase<'collection-list', {}>
   | NodeBase<'part', { part: string; variant?: string; own?: OwnWords }>;

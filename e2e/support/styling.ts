@@ -45,11 +45,19 @@ export function darkMode(browser: Browser, bin: string) {
     await publishAndVisit(site, home);
     const before = await visit('dark');
 
-    await decide('When their device is set to dark');
+    await decide('When their device is dark');
     await publishAndVisit(site, home);
     const device = { light: await visit('light'), dark: await visit('dark') };
 
-    await decide('When their device is set to dark, or when they choose it');
+    await decide('When their device is dark, or they choose it');
+    // The whole answer can be read.
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const whole = await editor.getByRole('combobox', { name: 'Visitors see dark colors' }).evaluate((select: HTMLSelectElement) => {
+      const { font, paddingLeft, paddingRight } = getComputedStyle(select);
+      const pen = document.createElement('canvas').getContext('2d')!;
+      pen.font = font;
+      return pen.measureText(select.selectedOptions[0]!.text).width <= select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    });
     await editor.goto(`${base}/editor/?tab=Navigation`);
     await editor.getByRole('checkbox', { name: 'Light and dark' }).check();
     await publishLook(editor);
@@ -60,7 +68,7 @@ export function darkMode(browser: Browser, bin: string) {
       await page.getByRole('button', { name: 'Light', exact: true, pressed: true }).waitFor();
     });
     const { scripts, ...rest } = chosen;
-    return { before, device, chosen: { ...rest, withScript: scripts > 0 } };
+    return { before, device, whole, chosen: { ...rest, withScript: scripts > 0 } };
   });
 }
 
@@ -119,10 +127,15 @@ export function blockStyles(browser: Browser, bin: string) {
     const style = editor.getByRole('button', { name: /^Call/ });
     const count = await style.locator('small').innerText();
     await style.click();
+    // The controls above the values stand beside or below each other.
+    const over = await editor.locator('.look-when').first().evaluate((row) => {
+      const all = [...row.querySelectorAll('button, select')].map((el) => el.getBoundingClientRect()).filter(({ width }) => width);
+      return all.some((a, at) => all.slice(at + 1).some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+    });
     await editor.locator('summary', { hasText: 'Border' }).click();
     await editor.getByLabel('Radius', { exact: true }).fill('12');
     await publishLook(editor);
     await publish();
-    return { before, after: await lookOf(), pressed, moving, still, renamed, count: count.trim() };
+    return { before, after: await lookOf(), pressed, moving, still, renamed, count: count.trim(), over };
   });
 }

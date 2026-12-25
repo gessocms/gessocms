@@ -25,15 +25,15 @@
     },
     { "text": "A bed of your own and a key to the shed", "what": "claim" },
     { "text": "Two beds, for everybody who lives with you", "what": "claim" },
-    { "text": "The newsletter, and a place at the summer table", "what": "claim" },
+    { "text": "The newsletter, and a place at the long table", "what": "claim" },
     { "text": "Rosa Lind", "what": "claim" },
     { "text": "Karim Haddad", "what": "claim" },
     { "text": "Eva Brandt", "what": "claim" },
     { "text": "Seeds, soil and a cake sale", "what": "claim" },
-    { "text": "We plant what the frost can no longer hurt.", "what": "claim" },
+    { "text": "Bring the seeds you have left over, and something sweet for the table.", "what": "claim" },
     { "text": "Mend it yourself", "what": "claim" },
     { "text": "Bring what is broken. We have the glue.", "what": "claim" },
-    { "text": "Summer table", "what": "claim" },
+    { "text": "The long table", "what": "claim" },
     { "text": "Everybody brings a bowl, and we bring the bread.", "what": "claim" }
   ],
   "fits": [
@@ -98,15 +98,15 @@
       "items": [
         {
           "slug": "cake-sale",
-          "data": { "title": "Seeds, soil and a cake sale", "day": "{today+9}", "time": "10:00", "text": "We plant what the frost can no longer hurt." }
+          "data": { "title": "Seeds, soil and a cake sale", "day": "{today+9}", "time": "10:00", "text": "Bring the seeds you have left over, and something sweet for the table." }
         },
         {
           "slug": "repair-evening",
           "data": { "title": "Mend it yourself", "day": "{today+20}", "time": "18:30", "text": "Bring what is broken. We have the glue." }
         },
         {
-          "slug": "summer-table",
-          "data": { "title": "Summer table", "day": "{today+41}", "time": "16:00", "text": "Everybody brings a bowl, and we bring the bread." }
+          "slug": "long-table",
+          "data": { "title": "The long table", "day": "{today+41}", "time": "16:00", "text": "Everybody brings a bowl, and we bring the bread." }
         }
       ]
     }
@@ -717,7 +717,7 @@
                               {
                                 "id": "fee-3-2",
                                 "kind": "text",
-                                "text": "The newsletter, and a place at the summer table",
+                                "text": "The newsletter, and a place at the long table",
                                 "props": { "look": "body" },
                                 "style": { "margin": "0" }
                               }

@@ -17,17 +17,18 @@ function browser() {
 
 test('visitors get dark mode from their device, or choose it', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  const { before, device, chosen } = await darkMode(browser(), BIN);
+  const { before, device, chosen, whole } = await darkMode(browser(), BIN);
   expect(before).toEqual({ dark: false, readable: true, scripts: 0 });
   expect(device.light).toEqual({ dark: false, readable: true, scripts: 0 });
   expect(device.dark).toEqual({ dark: true, readable: true, scripts: 0 });
+  expect(whole).toBe(true);
   // The device is dark, the visitor chose light, and that holds on the next visit.
   expect(chosen).toEqual({ dark: false, readable: true, withScript: true });
 });
 
 test('a block style, a moment and a movement reach visitors', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  const { before, after, pressed, moving, still, renamed, count } = await blockStyles(browser(), BIN);
+  const { before, after, pressed, moving, still, renamed, count, over } = await blockStyles(browser(), BIN);
   expect(before).toBe('0px');
   expect(after).toBe('12px');
   expect(pressed).toBe('0.4');
@@ -35,4 +36,5 @@ test('a block style, a moment and a movement reach visitors', { timeout: 120_000
   expect(still).toBe(0);
   expect(renamed).toBe(true);
   expect(count).toBe('1×');
+  expect(over).toBe(false);
 });

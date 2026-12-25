@@ -176,6 +176,11 @@ async fn a_long_history_comes_in_parts() {
     for name in ["a", "b", "c", "d", "e"] {
         desk.keep(name).await;
     }
+    // Two of them can be of the same millisecond, which has no order.
+    sqlx::query("UPDATE versions SET created_at = created_at + rowid * 10")
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
     let (mut names, mut after) = (Vec::new(), String::new());
     loop {
         let path = format!("{}/versions?limit=2{after}", desk.base);

@@ -151,6 +151,25 @@ fn a_page_says_where_it_is_and_what_is_on_it() {
         "<h3 id=\"gesso-h-2\">Inside</h3><p>x</p><h4>Too deep</h4><h2 id=\"gesso-h-3\">Next</h2>"
     ));
     assert!(html.contains("<h2 id=\"team\">Named"));
+
+    // Or only on what is in the same section.
+    let section = |id: &str, own: Value| json!({ "id": id, "kind": "section", "children": own });
+    let heading =
+        |id: &str| json!({ "id": id, "kind": "heading", "props": { "text": id, "level": 2 } });
+    let list = |id: &str| json!({ "id": id, "kind": "contents", "props": { "here": true } });
+    let html = body(json!([
+        section("s1", json!([heading("One")])),
+        section(
+            "s2",
+            json!([{ "id": "box", "kind": "container", "children": [list("c1")] }, heading("Two")])
+        ),
+        section("s3", json!([list("c2")])),
+    ]));
+    assert!(
+        html.contains("<ol><li data-level=\"2\"><a href=\"#gesso-h-2\">Two</a></li></ol>"),
+        "{html}"
+    );
+    assert_eq!(html.matches("gesso-toc\"").count(), 1, "{html}");
 }
 
 #[test]
