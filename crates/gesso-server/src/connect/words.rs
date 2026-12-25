@@ -259,12 +259,12 @@ pub(crate) mod keys {
     pub(crate) const NAME_LONG: &str = "Use at most 60 characters.";
     pub(crate) const DAYS: &str = "Choose 30, 90 or 365 days, or no end.";
     pub(crate) const SCOPES: &str = "Choose at least one thing the key may do.";
-    pub(crate) const COLLECTIONS: &str = "Choose at least one collection, and at most 50.";
+    pub(crate) const COLLECTIONS: &str = "Choose at least one content type, and at most 50.";
     pub(crate) const WHOLE_SITE: &str =
-        "A key for some collections cannot do things that are about the whole site.";
+        "A key for some content types cannot do things that are about the whole site.";
     pub(crate) const NOT_YOURS: &str =
         "A key can only do what you may do yourself. Leave out what your role does not allow.";
-    pub(crate) const GONE: &str = "One of these collections is gone. Reload and choose again.";
+    pub(crate) const GONE: &str = "One of these content types is gone. Reload and choose again.";
 
     pub(crate) fn range(most: i64) -> String {
         format!("Enter a number from 1 to {most}.")

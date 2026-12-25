@@ -1,1 +1,4966 @@
-{}
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "GessoCMS management API",
+  "version": "1",
+  "summary": "Write to a site with a key.",
+  "description": "Reads and writes drafts, publishes them, and looks after collections, files, the menu and old addresses. Every request carries a key as `Authorization: Bearer gso_…`; a person makes it in the editor under Settings, API keys. A key can do what it was given and what its person may do, and the checks, approvals and history are those of the editor."
+ },
+ "servers": [
+  {
+   "url": "/",
+   "description": "The server this document came from."
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/api/v1/manage": {
+   "get": {
+    "operationId": "whoami",
+    "summary": "Whose key this is",
+    "description": "The site, and what the key may do now. Any key may ask.",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Me"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/openapi.json": {
+   "get": {
+    "operationId": "getDescription",
+    "summary": "This document",
+    "description": "The OpenAPI description of this API. Needs no key.",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "The description.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages": {
+   "get": {
+    "operationId": "listPages",
+    "summary": "List pages",
+    "description": "Drafts and pages that are online, by address.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/PageLine"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "post": {
+    "operationId": "createPage",
+    "summary": "Make a page",
+    "description": "A draft with one heading. Nobody sees it before it is published.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "title",
+         "slug"
+        ],
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string",
+          "description": "Last part of the address. A page has its whole path here, and the home page has none."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Made.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}": {
+   "get": {
+    "operationId": "getPage",
+    "summary": "Read a page",
+    "description": "Its draft, with all blocks.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "changePage",
+    "summary": "Change a page",
+    "description": "Its draft. Send one of `title` with `slug`, `seo`, `changes` or `content` at a time.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string",
+          "description": "Last part of the address. A page has its whole path here, and the home page has none."
+         },
+         "seo": {
+          "type": "object",
+          "description": "Settings to change. Those that are missing stay, `null` empties one."
+         },
+         "changes": {
+          "type": "array",
+          "description": "Steps, in order. All happen, or none.",
+          "items": {
+           "$ref": "#/components/schemas/Change"
+          }
+         },
+         "content": {
+          "$ref": "#/components/schemas/Block"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "trashPage",
+    "summary": "Move a page to the trash",
+    "description": "It can come back. What is online leaves it, which needs `content:publish` too.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections": {
+   "get": {
+    "operationId": "listCollections",
+    "summary": "List collections",
+    "description": "All of them with their fields.",
+    "x-scope": "schema:read",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Collection"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "post": {
+    "operationId": "createCollection",
+    "summary": "Make a collection",
+    "description": "It begins with the field `title`.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string",
+          "description": "Made from the name when it is missing."
+         },
+         "singularName": {
+          "type": "string"
+         },
+         "description": {
+          "type": "string"
+         },
+         "route": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "First part of the addresses of its items."
+         },
+         "pages": {
+          "type": "boolean",
+          "description": "Whether to make pages that show its items."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Made.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Collection"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}": {
+   "get": {
+    "operationId": "getCollection",
+    "summary": "Read a collection",
+    "description": "With its fields.",
+    "x-scope": "schema:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Collection"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "changeCollection",
+    "summary": "Change a collection",
+    "description": "What is missing stays.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string"
+         },
+         "singularName": {
+          "type": "string"
+         },
+         "description": {
+          "type": "string"
+         },
+         "route": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "First part of the addresses of its items."
+         },
+         "titleField": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "Key of the field that names an item."
+         },
+         "settings": {
+          "type": "object",
+          "description": "`sort`, `feed`, `feedFull`, `seo` and `publicApi`, all of them."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Collection"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteCollection",
+    "summary": "Delete a collection",
+    "description": "For good, with its items. Refused while something shows it.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/fields": {
+   "post": {
+    "operationId": "createField",
+    "summary": "Add a field",
+    "description": "At the end, unless a position is given.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "key": {
+          "type": "string",
+          "description": "Its name in `data`. Made from the name when it is missing."
+         },
+         "type": {
+          "type": "string",
+          "description": "What it holds. A text when it is missing."
+         },
+         "required": {
+          "type": "boolean"
+         },
+         "position": {
+          "type": "integer"
+         },
+         "help": {
+          "type": "string"
+         },
+         "options": {
+          "$ref": "#/components/schemas/FieldOptions"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Made.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Field"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/fields/{field}": {
+   "patch": {
+    "operationId": "changeField",
+    "summary": "Change a field",
+    "description": "What is missing stays. A change that would lose values is refused until `acceptLoss` says that it may.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/field"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "key": {
+          "type": "string",
+          "description": "Its name in `data`. Made from the name when it is missing."
+         },
+         "type": {
+          "type": "string",
+          "description": "What it holds. A text when it is missing."
+         },
+         "required": {
+          "type": "boolean"
+         },
+         "position": {
+          "type": "integer"
+         },
+         "help": {
+          "type": "string"
+         },
+         "options": {
+          "$ref": "#/components/schemas/FieldOptions"
+         },
+         "acceptLoss": {
+          "type": "boolean",
+          "description": "Go on although values are lost."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Field"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteField",
+    "summary": "Delete a field",
+    "description": "Its values go with it. Refused while a page shows it.",
+    "x-scope": "schema:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/field"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items": {
+   "get": {
+    "operationId": "listItems",
+    "summary": "List items",
+    "description": "Drafts and what is online, newest first unless sorted.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     },
+     {
+      "$ref": "#/components/parameters/q"
+     },
+     {
+      "$ref": "#/components/parameters/state"
+     },
+     {
+      "$ref": "#/components/parameters/sort"
+     },
+     {
+      "$ref": "#/components/parameters/filter"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Item"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "post": {
+    "operationId": "createItem",
+    "summary": "Make an item",
+    "description": "A draft. Values that are missing can be added later, wrong ones are refused.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "slug": {
+          "type": "string",
+          "description": "Made from the title when it is missing."
+         },
+         "data": {
+          "type": "object",
+          "description": "Values by the keys of the fields."
+         },
+         "seo": {
+          "$ref": "#/components/schemas/ItemSeo"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Made.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}": {
+   "get": {
+    "operationId": "getItem",
+    "summary": "Read an item",
+    "description": "Its draft.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "changeItem",
+    "summary": "Change an item",
+    "description": "Its draft. Fields that are missing stay, `null` empties one.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "slug": {
+          "type": "string"
+         },
+         "data": {
+          "type": "object",
+          "description": "Values to change, by the keys of the fields."
+         },
+         "seo": {
+          "$ref": "#/components/schemas/ItemSeo"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "trashItem",
+    "summary": "Move an item to the trash",
+    "description": "It can come back. What is online leaves it, which needs `content:publish` too.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/detach"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/restore": {
+   "post": {
+    "operationId": "restorePage",
+    "summary": "Take a page out of the trash",
+    "description": "As a draft.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/checks": {
+   "get": {
+    "operationId": "checkPage",
+    "summary": "Check a page before publishing",
+    "description": "The same checks as in the editor. `stop` stops publishing.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Checks"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/publish": {
+   "post": {
+    "operationId": "publishPage",
+    "summary": "Publish a page",
+    "description": "Puts the draft online. Refused while a check blocks it or an approval is missing.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "seen": {
+          "type": "string",
+          "description": "`seen` of the checks."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Went"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/unpublish": {
+   "post": {
+    "operationId": "unpublishPage",
+    "summary": "Take a page off the site",
+    "description": "The draft stays.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Went"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/schedule": {
+   "put": {
+    "operationId": "schedulePage",
+    "summary": "Publish a page later",
+    "description": "The draft as it is now goes online at that time.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "at"
+        ],
+        "properties": {
+         "at": {
+          "type": "string",
+          "description": "When, like `2030-01-31T09:00:00Z`."
+         },
+         "seen": {
+          "type": "string",
+          "description": "`seen` of the checks."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "unschedulePage",
+    "summary": "Do not publish a page later",
+    "description": "Ends the plan.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/versions": {
+   "get": {
+    "operationId": "listPageVersions",
+    "summary": "List versions of a page",
+    "description": "Newest first.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Version"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/pages/{page}/versions/{version}/restore": {
+   "post": {
+    "operationId": "goBackPage",
+    "summary": "Go back to a version of a page",
+    "description": "The draft becomes what it was then. What is online stays.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/version"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/restore": {
+   "post": {
+    "operationId": "restoreItem",
+    "summary": "Take an item out of the trash",
+    "description": "As a draft.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/checks": {
+   "get": {
+    "operationId": "checkItem",
+    "summary": "Check an item before publishing",
+    "description": "The same checks as in the editor. `stop` stops publishing.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Checks"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/publish": {
+   "post": {
+    "operationId": "publishItem",
+    "summary": "Publish an item",
+    "description": "Puts the draft online. Refused while a check blocks it or an approval is missing.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "seen": {
+          "type": "string",
+          "description": "`seen` of the checks."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Went"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/unpublish": {
+   "post": {
+    "operationId": "unpublishItem",
+    "summary": "Take an item off the site",
+    "description": "The draft stays.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Went"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/schedule": {
+   "put": {
+    "operationId": "scheduleItem",
+    "summary": "Publish an item later",
+    "description": "The draft as it is now goes online at that time.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "at"
+        ],
+        "properties": {
+         "at": {
+          "type": "string",
+          "description": "When, like `2030-01-31T09:00:00Z`."
+         },
+         "seen": {
+          "type": "string",
+          "description": "`seen` of the checks."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "unscheduleItem",
+    "summary": "Do not publish an item later",
+    "description": "Ends the plan.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/versions": {
+   "get": {
+    "operationId": "listItemVersions",
+    "summary": "List versions of an item",
+    "description": "Newest first.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Version"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/collections/{collection}/items/{item}/versions/{version}/restore": {
+   "post": {
+    "operationId": "goBackItem",
+    "summary": "Go back to a version of an item",
+    "description": "The draft becomes what it was then. What is online stays.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/collection"
+     },
+     {
+      "$ref": "#/components/parameters/item"
+     },
+     {
+      "$ref": "#/components/parameters/version"
+     },
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Item"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/media": {
+   "get": {
+    "operationId": "listFiles",
+    "summary": "List files",
+    "description": "Newest first.",
+    "x-scope": "media:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     },
+     {
+      "$ref": "#/components/parameters/q"
+     },
+     {
+      "$ref": "#/components/parameters/kind"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/File"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "post": {
+    "operationId": "uploadFile",
+    "summary": "Upload a file",
+    "description": "A form with one file in `file`. The same file again gives the one that is there.",
+    "x-scope": "media:write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "file"
+        ],
+        "properties": {
+         "file": {
+          "type": "string",
+          "description": "The file.",
+          "format": "binary"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "It was there already.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/File"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Made.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/File"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/media/{file}": {
+   "get": {
+    "operationId": "getFile",
+    "summary": "Read a file",
+    "description": "What the library knows about it.",
+    "x-scope": "media:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/file"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/File"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "changeFile",
+    "summary": "Change a file",
+    "description": "Its description, name or captions.",
+    "x-scope": "media:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/file"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "alt": {
+          "type": "string",
+          "description": "What an image shows."
+         },
+         "name": {
+          "type": "string"
+         },
+         "captions": {
+          "type": "array",
+          "description": "Captions of a video, all of them.",
+          "items": {
+           "type": "object"
+          }
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/File"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteFile",
+    "summary": "Delete a file",
+    "description": "For good. Refused while something shows it.",
+    "x-scope": "media:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/file"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/forms": {
+   "get": {
+    "operationId": "listForms",
+    "summary": "List forms",
+    "description": "With their fields.",
+    "x-scope": "forms:read",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Form"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/forms/{form}/messages": {
+   "get": {
+    "operationId": "listMessages",
+    "summary": "List messages of a form",
+    "description": "Newest first, in parts of a fixed size.",
+    "x-scope": "forms:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/form"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Message"
+           }
+          },
+          "page": {
+           "type": "object",
+           "required": [
+            "nextCursor"
+           ],
+           "properties": {
+            "nextCursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it as `cursor` for the next part."
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/menu": {
+   "get": {
+    "operationId": "getMenu",
+    "summary": "Read the menu",
+    "description": "The links at the top of every page.",
+    "x-scope": "site:read",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Menu"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "put": {
+    "operationId": "setMenu",
+    "summary": "Set the menu",
+    "description": "All links. Visitors see it at once.",
+    "x-scope": "site:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/If-Match"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "links"
+        ],
+        "properties": {
+         "links": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/MenuLink"
+          }
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Menu"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "412": {
+      "$ref": "#/components/responses/Changed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/redirects": {
+   "get": {
+    "operationId": "listRedirects",
+    "summary": "List old addresses",
+    "description": "And where they lead.",
+    "x-scope": "site:read",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/limit"
+     },
+     {
+      "$ref": "#/components/parameters/cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data",
+          "page"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Redirect"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/PageInfo"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   },
+   "post": {
+    "operationId": "createRedirect",
+    "summary": "Add an old address",
+    "description": "It leads to a page or an item, and follows it when that moves.",
+    "x-scope": "site:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "from",
+         "to"
+        ],
+        "properties": {
+         "from": {
+          "type": "string",
+          "description": "The old address, as a path."
+         },
+         "to": {
+          "type": "string",
+          "description": "Id or path of a page or an item."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "It was there already.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Redirect"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Made.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Redirect"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/redirects/{redirect}": {
+   "delete": {
+    "operationId": "deleteRedirect",
+    "summary": "Delete an old address",
+    "description": "Visitors get a page that is not there.",
+    "x-scope": "site:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/redirect"
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done. There is nothing to say."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/status": {
+   "get": {
+    "operationId": "getStatus",
+    "summary": "Ask how publishing goes",
+    "description": "Whether the files of the site are up to date.",
+    "x-scope": "site:read",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Status"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "A key that begins with `gso_`."
+   }
+  },
+  "parameters": {
+   "page": {
+    "name": "page",
+    "in": "path",
+    "required": true,
+    "description": "Id or slug of the page. Write slashes in it as `%2F`. `index` is the home page.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "collection": {
+    "name": "collection",
+    "in": "path",
+    "required": true,
+    "description": "Id or slug of the collection.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "item": {
+    "name": "item",
+    "in": "path",
+    "required": true,
+    "description": "Id or slug of the item.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "field": {
+    "name": "field",
+    "in": "path",
+    "required": true,
+    "description": "Id or key of the field.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "version": {
+    "name": "version",
+    "in": "path",
+    "required": true,
+    "description": "Id of the version.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "file": {
+    "name": "file",
+    "in": "path",
+    "required": true,
+    "description": "Id of the file.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "form": {
+    "name": "form",
+    "in": "path",
+    "required": true,
+    "description": "Id of the form.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "redirect": {
+    "name": "redirect",
+    "in": "path",
+    "required": true,
+    "description": "Id of the old address.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "limit": {
+    "name": "limit",
+    "in": "query",
+    "description": "Entries in one answer.",
+    "schema": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100,
+     "default": 20
+    }
+   },
+   "cursor": {
+    "name": "cursor",
+    "in": "query",
+    "description": "`nextCursor` of the answer before.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "q": {
+    "name": "q",
+    "in": "query",
+    "description": "Words to look for.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "state": {
+    "name": "state",
+    "in": "query",
+    "description": "Only items in this state. `live` is `published` and `changed` together.",
+    "schema": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "live",
+      "published",
+      "changed",
+      "scheduled",
+      "trashed"
+     ]
+    }
+   },
+   "sort": {
+    "name": "sort",
+    "in": "query",
+    "description": "`slug`, `title`, `createdAt`, `updatedAt`, `publishedAt` or the key of a field, with `-` in front for the other way round.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "filter": {
+    "name": "filter",
+    "in": "query",
+    "style": "deepObject",
+    "description": "`filter[price][gte]=10`. Compares with `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`; without one it is `eq`. Several have to match together.",
+    "schema": {
+     "type": "object"
+    }
+   },
+   "detach": {
+    "name": "detach",
+    "in": "query",
+    "description": "`true` takes the item out of the fields of others that point to it, instead of refusing.",
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "kind": {
+    "name": "kind",
+    "in": "query",
+    "description": "Only `image`, `video`, `audio` or `file`.",
+    "schema": {
+     "type": "string",
+     "enum": [
+      "image",
+      "video",
+      "audio",
+      "file"
+     ]
+    }
+   },
+   "If-Match": {
+    "name": "If-Match",
+    "in": "header",
+    "description": "The `ETag` you read. When it was changed since, nothing happens and the answer is 412.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "Idempotency-Key": {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "description": "A name of your own for this request, 1 to 200 signs. Sending the same request with it again within a day gives the first answer and does nothing twice.",
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "headers": {
+   "ETag": {
+    "description": "The revision of the draft.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "Retry-After": {
+    "description": "Seconds to wait.",
+    "schema": {
+     "type": "integer"
+    }
+   }
+  },
+  "responses": {
+   "BadRequest": {
+    "description": "A parameter, a header or the JSON cannot be read.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "NoKey": {
+    "description": "There is no key, or it does not work.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Forbidden": {
+    "description": "The key or its person may not do this.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "NotFound": {
+    "description": "It is not there, or the key is not for it.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Conflict": {
+    "description": "It cannot be done as things are, for example because an address is taken or an approval is missing.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Changed": {
+    "description": "It was changed since the revision in `If-Match`.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Invalid": {
+    "description": "Something in the body is wrong.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "TooLarge": {
+    "description": "The body or the file is too large.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "WrongType": {
+    "description": "The body is not of the type this address takes.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "TooMany": {
+    "description": "Too many requests, or no space. Wait as long as `Retry-After` says.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    },
+    "headers": {
+     "Retry-After": {
+      "$ref": "#/components/headers/Retry-After"
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Me": {
+    "type": "object",
+    "required": [
+     "key",
+     "person",
+     "scopes",
+     "collections",
+     "site",
+     "version"
+    ],
+    "properties": {
+     "key": {
+      "type": "string",
+      "description": "What the key is called."
+     },
+     "person": {
+      "type": "string",
+      "description": "Whose key it is."
+     },
+     "scopes": {
+      "type": "array",
+      "description": "What the key may do now. Less than it was given when its person may do less now.",
+      "items": {
+       "type": "string",
+       "enum": [
+        "content:read",
+        "content:write",
+        "content:publish",
+        "media:read",
+        "media:write",
+        "schema:read",
+        "schema:write",
+        "forms:read",
+        "site:read",
+        "site:write"
+       ]
+      }
+     },
+     "collections": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Slugs of the only collections it is for, or `null`.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "site": {
+      "$ref": "#/components/schemas/Site"
+     },
+     "version": {
+      "type": "string",
+      "description": "Version of Gesso."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Site": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "url"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "name": {
+      "type": "string"
+     },
+     "url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where visitors find it. `null` until an address is set."
+     }
+    },
+    "additionalProperties": false
+   },
+   "PageInfo": {
+    "type": "object",
+    "required": [
+     "limit",
+     "nextCursor"
+    ],
+    "properties": {
+     "limit": {
+      "type": "integer"
+     },
+     "nextCursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Send it as `cursor` for the next part. `null` at the end."
+     },
+     "total": {
+      "type": "integer",
+      "description": "How many match in all."
+     }
+    },
+    "additionalProperties": false
+   },
+   "PageLine": {
+    "type": "object",
+    "required": [
+     "id",
+     "slug",
+     "title",
+     "state",
+     "scheduledFor",
+     "review",
+     "revision",
+     "updatedAt"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "slug": {
+      "type": "string",
+      "description": "Last part of the address. A page has its whole path here, and the home page has none."
+     },
+     "title": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "description": "`draft` was never online or was taken off, `published` is online as it is, `changed` is online with newer changes in the draft.",
+      "enum": [
+       "draft",
+       "published",
+       "changed"
+      ]
+     },
+     "scheduledFor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "When it goes online by itself."
+     },
+     "review": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "`requested`, `approved` or `changes_requested` while a review is open."
+     },
+     "revision": {
+      "type": "integer",
+      "description": "Goes up with every change of the draft. The same number is in the `ETag`."
+     },
+     "updatedAt": {
+      "type": "integer",
+      "description": "Last change. In milliseconds since 1970."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Page": {
+    "type": "object",
+    "required": [
+     "id",
+     "slug",
+     "title",
+     "state",
+     "publishedAt",
+     "scheduledFor",
+     "review",
+     "revision",
+     "updatedAt",
+     "seo",
+     "content"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "slug": {
+      "type": "string",
+      "description": "Last part of the address. A page has its whole path here, and the home page has none."
+     },
+     "title": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "description": "`draft` was never online or was taken off, `published` is online as it is, `changed` is online with newer changes in the draft.",
+      "enum": [
+       "draft",
+       "published",
+       "changed"
+      ]
+     },
+     "publishedAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When the version that is online was published. In milliseconds since 1970."
+     },
+     "scheduledFor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "When it goes online by itself."
+     },
+     "review": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "`requested`, `approved` or `changes_requested` while a review is open."
+     },
+     "revision": {
+      "type": "integer",
+      "description": "Goes up with every change of the draft. The same number is in the `ETag`."
+     },
+     "updatedAt": {
+      "type": "integer",
+      "description": "Last change. In milliseconds since 1970."
+     },
+     "seo": {
+      "$ref": "#/components/schemas/Seo"
+     },
+     "content": {
+      "$ref": "#/components/schemas/Block"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Block": {
+    "type": "object",
+    "description": "A block of a page.",
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id of the block. Leave it out for a new one. The outermost block has the id of the page."
+     },
+     "kind": {
+      "type": "string",
+      "description": "What it is, such as `section`, `heading`, `text`, `image` or `button`."
+     },
+     "content": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "A value of its own that few blocks have."
+     },
+     "props": {
+      "type": "object",
+      "description": "Its settings, such as `text` and `level` of a heading."
+     },
+     "style": {
+      "type": "object",
+      "description": "Its styles. A key only changes them when its person may change the design."
+     },
+     "binding": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "The collection that fills it."
+     },
+     "children": {
+      "type": "array",
+      "description": "The blocks in it.",
+      "items": {
+       "$ref": "#/components/schemas/Block"
+      }
+     }
+    }
+   },
+   "Change": {
+    "type": "object",
+    "description": "One step of a change of a page. All of a request happen, or none.",
+    "required": [
+     "op"
+    ],
+    "properties": {
+     "op": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "insert",
+       "remove",
+       "move",
+       "set",
+       "unset",
+       "set_style",
+       "unset_style",
+       "set_content",
+       "set_binding"
+      ]
+     },
+     "id": {
+      "type": "string",
+      "description": "The block it is about. For all but `insert`."
+     },
+     "parent": {
+      "type": "string",
+      "description": "For `insert` and `move`: the block it goes into."
+     },
+     "index": {
+      "type": "integer",
+      "description": "For `insert` and `move`: its place there, from 0.",
+      "minimum": 0
+     },
+     "node": {
+      "$ref": "#/components/schemas/Block"
+     },
+     "prop": {
+      "type": "string",
+      "description": "For `set`, `unset`, `set_style` and `unset_style`: which one."
+     },
+     "value": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "object",
+       "array",
+       "null"
+      ],
+      "description": "For `set` and `set_style`."
+     },
+     "content": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "For `set_content`."
+     },
+     "binding": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "For `set_binding`."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Seo": {
+    "type": "object",
+    "description": "Search settings of a page.",
+    "required": [
+     "title",
+     "description",
+     "canonical",
+     "socialTitle",
+     "socialDescription",
+     "socialImage",
+     "noindex",
+     "redirects"
+    ],
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "Title in search results."
+     },
+     "description": {
+      "type": "string",
+      "description": "Text in search results."
+     },
+     "canonical": {
+      "type": "string",
+      "description": "Another address that search engines should prefer."
+     },
+     "socialTitle": {
+      "type": "string"
+     },
+     "socialDescription": {
+      "type": "string"
+     },
+     "socialImage": {
+      "type": "string",
+      "description": "Id or address of an image for social networks."
+     },
+     "noindex": {
+      "type": "boolean",
+      "description": "Keeps it out of search engines."
+     },
+     "redirects": {
+      "type": "array",
+      "description": "Old addresses that lead here.",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "ItemSeo": {
+    "type": "object",
+    "description": "Search settings of an item. What is missing comes from its fields.",
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "Title in search results."
+     },
+     "description": {
+      "type": "string",
+      "description": "Text in search results."
+     },
+     "canonical": {
+      "type": "string",
+      "description": "Another address that search engines should prefer."
+     },
+     "socialTitle": {
+      "type": "string"
+     },
+     "socialDescription": {
+      "type": "string"
+     },
+     "socialImage": {
+      "type": "string",
+      "description": "Id or address of an image for social networks."
+     },
+     "noindex": {
+      "type": "boolean",
+      "description": "Keeps it out of search engines."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Item": {
+    "type": "object",
+    "required": [
+     "id",
+     "slug",
+     "title",
+     "state",
+     "publishedAt",
+     "scheduledFor",
+     "review",
+     "revision",
+     "createdAt",
+     "updatedAt",
+     "position",
+     "data",
+     "seo"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "slug": {
+      "type": "string",
+      "description": "Last part of its address."
+     },
+     "title": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "description": "Where it stands.",
+      "enum": [
+       "draft",
+       "published",
+       "changed",
+       "trashed"
+      ]
+     },
+     "publishedAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When the version that is online was published. In milliseconds since 1970."
+     },
+     "scheduledFor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "When it goes online by itself."
+     },
+     "review": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "`requested`, `approved` or `changes_requested` while a review is open."
+     },
+     "revision": {
+      "type": "integer",
+      "description": "Goes up with every change of the draft. The same number is in the `ETag`."
+     },
+     "createdAt": {
+      "type": "integer",
+      "description": "When it was made. In milliseconds since 1970."
+     },
+     "updatedAt": {
+      "type": "integer",
+      "description": "Last change. In milliseconds since 1970."
+     },
+     "position": {
+      "type": "integer",
+      "description": "Its place in the order that people set by hand."
+     },
+     "data": {
+      "type": "object",
+      "description": "Its values by the keys of the fields. An empty field is not there."
+     },
+     "seo": {
+      "$ref": "#/components/schemas/ItemSeo"
+     },
+     "problems": {
+      "type": "array",
+      "description": "What has to be put right before it can go online. Not in lists.",
+      "items": {
+       "$ref": "#/components/schemas/ValueProblem"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "ValueProblem": {
+    "type": "object",
+    "required": [
+     "field",
+     "message"
+    ],
+    "properties": {
+     "field": {
+      "type": "string",
+      "description": "Key of the field."
+     },
+     "message": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     }
+    }
+   },
+   "Checks": {
+    "type": "object",
+    "required": [
+     "atOnce",
+     "seen",
+     "url",
+     "live",
+     "findings"
+    ],
+    "properties": {
+     "atOnce": {
+      "type": "boolean",
+      "description": "Whether nothing here needs somebody to look."
+     },
+     "seen": {
+      "type": "string",
+      "description": "Send it back with publish, so that nothing goes online that these checks did not look at."
+     },
+     "url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where it would be."
+     },
+     "live": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where it is online now."
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Finding"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Finding": {
+    "type": "object",
+    "required": [
+     "level",
+     "code",
+     "title",
+     "message",
+     "known"
+    ],
+    "properties": {
+     "level": {
+      "type": "string",
+      "description": "`stop` stops publishing, `warn` is something visitors would notice, `note` is good to know.",
+      "enum": [
+       "stop",
+       "warn",
+       "note"
+      ]
+     },
+     "code": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "known": {
+      "type": "boolean",
+      "description": "It is in the version that is online too."
+     },
+     "fields": {
+      "type": "array",
+      "description": "Fields it is about.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "nodes": {
+      "type": "array",
+      "description": "Ids of the blocks it is about.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "links": {
+      "type": "array",
+      "description": "Addresses it is about.",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Went": {
+    "type": "object",
+    "required": [
+     "id",
+     "slug",
+     "title",
+     "state",
+     "publishedAt",
+     "scheduledFor",
+     "review",
+     "revision",
+     "url",
+     "site",
+     "siteError"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "slug": {
+      "type": "string",
+      "description": "Last part of the address. A page has its whole path here, and the home page has none."
+     },
+     "title": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "description": "`draft` was never online or was taken off, `published` is online as it is, `changed` is online with newer changes in the draft.",
+      "enum": [
+       "draft",
+       "published",
+       "changed"
+      ]
+     },
+     "publishedAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When the version that is online was published. In milliseconds since 1970."
+     },
+     "scheduledFor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "When it goes online by itself."
+     },
+     "review": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "`requested`, `approved` or `changes_requested` while a review is open."
+     },
+     "revision": {
+      "type": "integer",
+      "description": "Goes up with every change of the draft. The same number is in the `ETag`."
+     },
+     "url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where it is online."
+     },
+     "site": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "How the files of the site are: `ok`, `building`, `failed` or `no_site`."
+     },
+     "siteError": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "What went wrong while they were built."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Version": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "author",
+     "createdAt"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "name": {
+      "type": "string",
+      "description": "What somebody called it, or nothing."
+     },
+     "kind": {
+      "type": "string",
+      "description": "Why it was kept, such as `published`."
+     },
+     "author": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Who made it."
+     },
+     "createdAt": {
+      "type": [
+       "string",
+       "integer"
+      ],
+      "description": "When."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Collection": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "slug"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "name": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string"
+     },
+     "singularName": {
+      "type": "string",
+      "description": "What one item is called."
+     },
+     "description": {
+      "type": "string"
+     },
+     "route": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "First part of the addresses of its items. `null` when they have no pages."
+     },
+     "titleField": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Key of the field that names an item."
+     },
+     "settings": {
+      "type": "object",
+      "description": "`sort`, `feed`, `feedFull`, `seo` and `publicApi`."
+     },
+     "fields": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Field"
+      }
+     },
+     "items": {
+      "type": "integer",
+      "description": "How many items it has."
+     },
+     "live": {
+      "type": "integer",
+      "description": "How many of them are online."
+     }
+    }
+   },
+   "Field": {
+    "type": "object",
+    "required": [
+     "id",
+     "key",
+     "name",
+     "type"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "key": {
+      "type": "string",
+      "description": "Its name in `data`."
+     },
+     "name": {
+      "type": "string",
+      "description": "Its name for people."
+     },
+     "type": {
+      "type": "string",
+      "description": "What it holds.",
+      "enum": [
+       "text",
+       "longtext",
+       "richtext",
+       "number",
+       "date",
+       "datetime",
+       "bool",
+       "select",
+       "image",
+       "gallery",
+       "file",
+       "url",
+       "email",
+       "color",
+       "ref",
+       "multiref",
+       "repeater",
+       "json"
+      ]
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "position": {
+      "type": "integer"
+     },
+     "help": {
+      "type": "string",
+      "description": "Shown below it in the editor."
+     },
+     "options": {
+      "$ref": "#/components/schemas/FieldOptions"
+     }
+    }
+   },
+   "FieldOptions": {
+    "type": "object",
+    "properties": {
+     "default": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "object",
+       "array",
+       "null"
+      ],
+      "description": "Value of a new item. `$now` in a date is the day it is made."
+     },
+     "placeholder": {
+      "type": "string"
+     },
+     "min": {
+      "type": "number",
+      "description": "Characters of a text, value of a number, count of anything repeated."
+     },
+     "max": {
+      "type": "number"
+     },
+     "pattern": {
+      "type": "string",
+      "description": "Regular expression for the whole text."
+     },
+     "unique": {
+      "type": "boolean",
+      "description": "No two items may have the same value."
+     },
+     "localizable": {
+      "type": "boolean"
+     },
+     "options": {
+      "type": "array",
+      "description": "Choices of a select.",
+      "items": {
+       "type": "object",
+       "required": [
+        "value"
+       ],
+       "properties": {
+        "value": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "multiple": {
+      "type": "boolean",
+      "description": "A select takes several choices."
+     },
+     "collection": {
+      "type": "string",
+      "description": "Slug of the collection that a reference points into."
+     },
+     "fields": {
+      "type": "array",
+      "description": "Fields of every row of a repeater.",
+      "items": {
+       "type": "object"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "File": {
+    "type": "object",
+    "description": "A file of the media library.",
+    "required": [
+     "id",
+     "url",
+     "src"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "url": {
+      "type": "string",
+      "description": "Its whole address."
+     },
+     "src": {
+      "type": "string",
+      "description": "Its address on the site."
+     },
+     "name": {
+      "type": "string",
+      "description": "Its file name."
+     },
+     "alt": {
+      "type": "string",
+      "description": "What an image shows, for people who do not see it."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "image",
+       "video",
+       "audio",
+       "file"
+      ]
+     },
+     "mime": {
+      "type": "string"
+     },
+     "bytes": {
+      "type": "integer",
+      "description": "Its size."
+     },
+     "width": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "height": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "durationMs": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "createdAt": {
+      "type": "integer",
+      "description": "When it was uploaded. In milliseconds since 1970."
+     },
+     "captions": {
+      "type": "array",
+      "description": "Captions of a video.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "variants": {
+      "type": "array",
+      "description": "Smaller sizes of an image.",
+      "items": {
+       "type": "object"
+      }
+     }
+    }
+   },
+   "Form": {
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "active",
+     "fields"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "title": {
+      "type": "string"
+     },
+     "active": {
+      "type": "boolean",
+      "description": "Whether it takes messages."
+     },
+     "fields": {
+      "type": "array",
+      "description": "Its fields, in order.",
+      "items": {
+       "type": "object"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Message": {
+    "type": "object",
+    "required": [
+     "id",
+     "createdAt",
+     "answers"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "createdAt": {
+      "type": [
+       "string",
+       "integer"
+      ],
+      "description": "When it was sent."
+     },
+     "answers": {
+      "type": "array",
+      "description": "One answer for every field of the form, in the same order.",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Menu": {
+    "type": "object",
+    "required": [
+     "links",
+     "revision"
+    ],
+    "properties": {
+     "links": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MenuLink"
+      }
+     },
+     "revision": {
+      "type": "integer",
+      "description": "Goes up with every change. The same number is in the `ETag`."
+     }
+    },
+    "additionalProperties": false
+   },
+   "MenuLink": {
+    "type": "object",
+    "required": [
+     "label",
+     "href"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "href": {
+      "type": "string",
+      "description": "Address or path."
+     },
+     "depth": {
+      "type": "integer",
+      "description": "1 for a link below the one before it.",
+      "minimum": 0
+     }
+    }
+   },
+   "Redirect": {
+    "type": "object",
+    "required": [
+     "id",
+     "from",
+     "to",
+     "target",
+     "createdAt"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id. It never changes."
+     },
+     "from": {
+      "type": "string",
+      "description": "The old address, as a path."
+     },
+     "to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where it leads. `null` while that is not online."
+     },
+     "target": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "The page or item, as `type` and `id`."
+     },
+     "createdAt": {
+      "type": [
+       "string",
+       "integer"
+      ],
+      "description": "When it was made."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Status": {
+    "type": "object",
+    "description": "Whether the files of the site are up to date.",
+    "required": [
+     "state"
+    ],
+    "properties": {
+     "state": {
+      "type": "string",
+      "description": "How the files of the site are: `ok`, `building`, `failed` or `no_site`."
+     }
+    }
+   },
+   "Problem": {
+    "type": "object",
+    "description": "What every refused request answers, after RFC 9457. More keys can be there.",
+    "required": [
+     "type",
+     "title",
+     "status",
+     "code",
+     "detail"
+    ],
+    "properties": {
+     "type": {
+      "type": "string",
+      "description": "`about:blank`. The code says what it is."
+     },
+     "title": {
+      "type": "string",
+      "description": "Words of the status."
+     },
+     "status": {
+      "type": "integer"
+     },
+     "code": {
+      "type": "string",
+      "description": "Stays the same, for programs. For example `scope`, `changed` or `validation`."
+     },
+     "detail": {
+      "type": "string",
+      "description": "What is wrong, for people."
+     },
+     "field": {
+      "type": "string",
+      "description": "The key of the body it is about."
+     },
+     "parameter": {
+      "type": "string",
+      "description": "The parameter it is about."
+     },
+     "scope": {
+      "type": "string",
+      "description": "The scope that is missing."
+     },
+     "revision": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "The revision that is there now."
+     }
+    }
+   }
+  }
+ }
+}

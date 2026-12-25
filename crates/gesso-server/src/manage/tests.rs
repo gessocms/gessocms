@@ -40,7 +40,7 @@ impl<'a> Program<'a> {
 
     pub async fn ask(&self, method: Method, path: &str, body: Value, head: Head<'_>) -> Reply {
         let mut request = Request::builder()
-            .method(method)
+            .method(method.clone())
             .uri(format!("{BASE}{path}"))
             .header(header::HOST, "studio.test")
             .header(header::AUTHORIZATION, format!("Bearer {}", self.key));
@@ -54,7 +54,10 @@ impl<'a> Program<'a> {
                 Body::from(body.to_string())
             }
         };
-        self.app.send(request.body(body).unwrap()).await
+        let template = super::openapi::template(path);
+        let reply = self.app.send(request.body(body).unwrap()).await;
+        super::openapi::is_described(&method, template, &reply);
+        reply
     }
 
     pub async fn get(&self, path: &str) -> Reply {
@@ -85,7 +88,9 @@ impl<'a> Program<'a> {
             .header(header::CONTENT_TYPE, "multipart/form-data; boundary=cut")
             .header(header::CONTENT_LENGTH, body.len())
             .body(Body::from(body));
-        self.app.send(request.unwrap()).await
+        let reply = self.app.send(request.unwrap()).await;
+        super::openapi::is_described(&Method::POST, Some("/media"), &reply);
+        reply
     }
 }
 

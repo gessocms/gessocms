@@ -12,6 +12,8 @@ mod content;
 mod door;
 mod keys;
 mod media;
+#[cfg(test)]
+mod openapi;
 mod problem;
 mod schema;
 mod site;
@@ -19,7 +21,7 @@ mod site;
 mod tests;
 
 pub(crate) use keys::router as key_routes;
-pub(crate) use problem::busy;
+pub(crate) use problem::{busy, shape};
 
 use crate::auth::AuthUser;
 use crate::http::rate_limit::{bucket_key, client_ip};
@@ -169,7 +171,7 @@ static ROUTES: &[Route] = &[
     route!(PATCH "/media/{file}" Some(MediaWrite), [], Keys(&["alt", "name", "captions"]), true, media::change),
     route!(DELETE "/media/{file}" Some(MediaWrite), [], Nothing, true, media::delete),
     route!(GET "/forms" Some(FormsRead), [], Nothing, true, site::forms),
-    route!(GET "/forms/{form}/messages" Some(FormsRead), PART, Nothing, true, site::messages),
+    route!(GET "/forms/{form}/messages" Some(FormsRead), ["cursor"], Nothing, true, site::messages),
     route!(GET "/menu" Some(SiteRead), [], Nothing, true, site::menu),
     route!(PUT "/menu" Some(SiteWrite), [], Keys(&["links"]), true, site::set_menu),
     route!(GET "/redirects" Some(SiteRead), PART, Nothing, true, site::redirects),
@@ -243,9 +245,7 @@ pub(crate) fn router(state: &AppState) -> Router<AppState> {
     let files = files
         .layer(DefaultBodyLimit::disable())
         .layer(crate::http::upload_timeout());
-    quick
-        .merge(files)
-        .layer(middleware::map_response(problem::shape))
+    quick.merge(files).layer(middleware::map_response(shape))
 }
 
 async fn document() -> Response {

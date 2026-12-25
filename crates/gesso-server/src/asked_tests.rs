@@ -716,7 +716,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ),
     (
         "connect/notice.rs",
-        "queue",
+        "queue_with",
         "tells the one it is about, after the key was made",
     ),
     (

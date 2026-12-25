@@ -83,7 +83,7 @@ fn code_of(status: StatusCode) -> &'static str {
 }
 
 /// Every refusal, whoever made it, in one form.
-pub(super) async fn shape(response: Response) -> Response {
+pub(crate) async fn shape(response: Response) -> Response {
     let status = response.status();
     if !(status.is_client_error() || status.is_server_error()) {
         return response;

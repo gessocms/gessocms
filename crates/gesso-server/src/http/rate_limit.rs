@@ -220,7 +220,11 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
         Verdict::Free => return next.run(req).await,
         Verdict::Foreign => {
             let kept = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
-            return (kept, ApiError::forbidden("cross-site request blocked")).into_response();
+            let refused = ApiError::forbidden("cross-site request blocked").into_response();
+            if crate::manage::is_path(path) {
+                return crate::manage::shape(refused).await;
+            }
+            return (kept, refused).into_response();
         }
         Verdict::Misdirected => return security::misdirected(&state.origin, gate::page(path)),
         // The public content API counts in `api_rest::guard`.

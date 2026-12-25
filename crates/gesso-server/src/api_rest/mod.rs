@@ -21,7 +21,7 @@
 #[cfg(test)]
 pub(crate) mod fixture;
 mod json;
-mod openapi;
+pub(crate) mod openapi;
 mod places;
 mod query;
 #[cfg(test)]
@@ -477,6 +477,7 @@ async fn list_items(
         turn.long().await.map_err(|Busy| ApiError::internal())?;
     }
     let found = published::list_items(&state.pool, id, &query).await?;
+    crate::field_indexes::used(&state.pool, &query);
     let rows = found.items;
     let last = rows.last().filter(|_| found.more);
     let next = last.map(|last| encode_item_cursor(params.sort, last));
