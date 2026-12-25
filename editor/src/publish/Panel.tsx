@@ -186,7 +186,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   return (
     <Dialog class="publish-panel" title={title} onDismiss={leave}>
-      <div class="panel-effect"><p>{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
+      <div class="panel-effect"><p>{open ? effect(checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
         {open && !publisher && ` ${t('publish.effect.notYou')}`}</p>
       {checks.path && (
         <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
@@ -233,13 +233,13 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 }
 
 /** What will happen, in one sentence. */
-export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing, shownOn }: Pick<Checks, 'path' | 'url' | 'standing' | 'shownOn'>, when = ''): string {
+export function effect({ path, url, standing, shownOn, lays }: Pick<Checks, 'path' | 'url' | 'standing' | 'shownOn' | 'lays'>, when = ''): string {
   if (shownOn) {
     return shownOn.everywhere ? t('publish.effect.everywhere')
       : shownOn.pages ? t('publish.effect.pages', { count: shownOn.pages })
       : t('publish.effect.nowhere');
   }
-  if (lays) return t('publish.effect.design', { many: lays });
+  if (lays) return t('publish.effect.design', { many: lays.toLowerCase() });
   const address = (url ?? path)?.replace(/^https?:\/\//, '');
   if (!address) return standing.public ? t('publish.effect.noAddressChange') : t('publish.effect.noAddress');
   if (address === '/' && !standing.public) return when ? t('publish.effect.homeLater', { when }) : t('publish.effect.home');

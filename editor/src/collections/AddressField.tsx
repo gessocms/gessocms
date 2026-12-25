@@ -122,7 +122,6 @@ export function AddressField({ collection, item, route, slug, live, before, set,
           : live !== undefined && live !== slug ? t('collections.AddressField.visitors_find_it_at_until', { live })
           : before ? t('collections.AddressField.the_address_it_had_on')
           : follow && slug ? t('collections.AddressField.follows_the_title_until_you')
-          : route === null ? t('collections.AddressField.this_collection_has_no_pages')
           : found ? t('collections.AddressField.free_saved') : ''}
       </small>
       {!disabled && !follow && onFollow && live === undefined && (

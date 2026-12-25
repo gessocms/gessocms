@@ -34,8 +34,8 @@ export interface Subject {
   /** What sentences call it, such as `page` or `recipe`. */
   one: string;
   name: string;
-  /** What it lays out, when it is a design and no page of its own. */
-  lays?: string;
+  /** It is a layout, and no page of its own. */
+  layout?: boolean;
   /** It is a shared part: it changes the pages that show it. */
   part?: boolean;
   siteId?: string;

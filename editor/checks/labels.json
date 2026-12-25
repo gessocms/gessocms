@@ -5,6 +5,10 @@
       "means": "A day in the calendar with how much goes live on it."
     },
     {
+      "label": "A file",
+      "means": "Make the link lead to a file of the media library, chosen next."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -93,6 +97,10 @@
       "means": "Other drafts that go live together with this one."
     },
     {
+      "label": "Another address",
+      "means": "Type where the link leads: a web address, a mail address or a telephone number."
+    },
+    {
       "label": "Approve",
       "means": "Say that a draft may go online."
     },
@@ -111,6 +119,10 @@
     {
       "label": "Back to what is live",
       "means": "Throw the draft away and go on with what visitors see."
+    },
+    {
+      "label": "Basics",
+      "means": "The part of the design with the colors and the typeface of the site."
     },
     {
       "label": "Before a big change",
@@ -209,10 +221,6 @@
       "means": "Close this window."
     },
     {
-      "label": "Colors and font",
-      "means": "The part of the design with the colors and the typeface of the site."
-    },
-    {
       "label": "Colors and fonts",
       "means": "The screen for the look of the whole site."
     },
@@ -223,10 +231,6 @@
     {
       "label": "Comments",
       "means": "What people on the team said about it."
-    },
-    {
-      "label": "Computer",
-      "means": "Show the page as wide as on a computer."
     },
     {
       "label": "Connections",
@@ -465,6 +469,10 @@
       "means": "The blocks of a page as a tree."
     },
     {
+      "label": "Layouts",
+      "means": "The page that shows one item of a kind of content."
+    },
+    {
       "label": "Leave it",
       "means": "Do not do what was just asked about."
     },
@@ -667,10 +675,6 @@
     {
       "label": "Picture",
       "means": "One picture with its description."
-    },
-    {
-      "label": "Post layouts",
-      "means": "The page that shows one item of a kind of content."
     },
     {
       "label": "Preview",
@@ -1448,7 +1452,6 @@
     "Leave the order by hand",
     "Link",
     "Link sides",
-    "Link to a file",
     "Link to another file",
     "Live site",
     "Llama 3.3 70B",

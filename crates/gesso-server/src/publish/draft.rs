@@ -498,6 +498,7 @@ pub(super) async fn checks(
         "menu": waiting.menu,
         "list": waiting.list,
         "shownOn": waiting.shown_on,
+        "lays": waiting.lays,
         "atOnce": at_once,
     })))
 }

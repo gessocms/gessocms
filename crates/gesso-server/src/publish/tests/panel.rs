@@ -906,6 +906,9 @@ async fn a_post_names_the_changed_parts_of_its_design() {
     let body = json!({ "keep": true, "patch": out });
     let path = format!("/sites/s{design}/changes");
     desk.ana.post(&path, body).await.expect(201);
+    let checks = desk.ana.get(&format!("{design}/checks")).await.json();
+    assert_eq!(checks["lays"], "Posts", "what the layout is for: {checks}");
+    assert_eq!(desk.checks(&desk.ana).await["lays"], json!(null));
     assert_eq!(parts().await, [json!(hours.part)]);
     desk.ana.publish(&design).await.expect(200);
     assert_eq!(parts().await, [json!(null); 0]);

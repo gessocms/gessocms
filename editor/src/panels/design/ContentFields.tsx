@@ -7,6 +7,7 @@ import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
 import type { OwnNode } from '../../blocks/OwnFields';
 import { blockOf } from '../../blocks/registry';
+import { Button } from '../../ui/controls';
 import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
@@ -35,6 +36,10 @@ import { partSource } from './bind';
 import { knownCollections, loadCollections } from './collections';
 import { Plug } from './Plug';
 import { t } from '../../words';
+
+/** Where a link can lead besides a page. No page has such an id. */
+const FILE = 'file';
+const ADDRESS = 'address';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 type ListSettings = typeof import('./ListFields').ListFields;
@@ -112,6 +117,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
   const storedHref =
     node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
   const [href, setHref] = useState(storedHref);
+  const [typed, setTyped] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [full, setFull] = useState<string | null>(null);
   const problem = hint ?? (node.kind === 'embed' ? embedError(href) : null);
@@ -135,7 +141,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
     setHref(storedHref);
     setHint(null);
   }, [node.id, storedHref]);
-  useEffect(() => setFull(null), [node.id]);
+  useEffect(() => (setFull(null), setTyped(false)), [node.id]);
 
   useEffect(() => {
     if (!siteId || (kind !== 'link' && kind !== 'button')) {
@@ -180,7 +186,9 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
   const rich = showText && node.kind === 'text' && node.props.rich === true;
   const formatted = showText && node.kind === 'heading' && node.props.rich ? node : null;
   const showLabel = !showsText && node.kind === 'button';
-  const hasHref = node.kind === 'link' || node.kind === 'button' || node.kind === 'embed';
+  const leads = node.kind === 'link' || node.kind === 'button';
+  const hasHref = leads || node.kind === 'embed';
+  const way = typed ? ADDRESS : (pages.find((p) => pageHref(p.slug) === href)?.id ?? (linked ? FILE : href ? ADDRESS : ''));
   if (!kind && node.kind !== 'text' && !isList) return null;
   const plug = { node, collections, canEdit: canEdit && designer, can };
 
@@ -248,15 +256,13 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
           <Plug {...plug} part="image">
             <label class="d-row">
               <span>{t('panels.design.ContentFields.image')}</span>
-              <button
-                type="button"
-                class="d-link"
+              <Button
                 disabled={!canEdit}
                 aria-label={node.props.src ? t('panels.design.ContentFields.replace_image') : t('panels.design.ContentFields.choose_image')}
                 onClick={() => host().act?.({ what: 'picture', id })}
               >
                 {node.props.src ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
-              </button>
+              </Button>
             </label>
           </Plug>
           <Plug {...plug} part="alt">
@@ -289,37 +295,20 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
       </Plug>}
       {hasHref && (
         <Plug {...plug} part="href">
-          <label class="d-row">
-            <span>{t('panels.design.ContentFields.url')}</span>
-            <input
-              class="g-input"
-              data-doc-input
-              aria-label={
-                node.kind === 'button' ? t('panels.design.ContentFields.button_url') : node.kind === 'embed' ? t('panels.design.ContentFields.embed_url') : t('panels.design.ContentFields.link_url')
-              }
-              placeholder={node.kind === 'embed' ? t('panels.design.ContentFields.youtube_vimeo_maps_or_calendly') : undefined}
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? problemId : undefined}
-              value={href}
-              maxLength={2048}
-              disabled={!canEdit}
-              onInput={(e) => {
-                const v = e.currentTarget.value;
-                setHref(v);
-                if (v.trim()) commitHref(v);
-                else setHint(null);
-              }}
-              onChange={(e) => commitHref(e.currentTarget.value)}
-              onBlur={(e) => commitHref(e.currentTarget.value)}
-            />
-          </label>
-          {pages.length > 0 && (
+          {leads && (
             <SelectField
-              label={t('panels.design.ContentFields.page')}
-              value={pages.find((p) => pageHref(p.slug) === href)?.id ?? ''}
-              options={pages.map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) }))}
+              label={t('panels.design.ContentFields.leads_to')}
+              value={way}
+              empty={t('panels.design.ContentFields.choose_or_type')}
+              options={[
+                ...pages.map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) })),
+                { value: FILE, label: t('panels.design.ContentFields.a_file') },
+                { value: ADDRESS, label: t('panels.design.ContentFields.another_address') },
+              ]}
               disabled={!canEdit}
               onChange={(v) => {
+                setTyped(v === ADDRESS);
+                if (v === FILE) return openPicker();
                 const page = pages.find((p) => p.id === v);
                 if (!page) return;
                 const next = pageHref(page.slug);
@@ -328,12 +317,36 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
               }}
             />
           )}
-          {node.kind !== 'embed' && (
+          {(!leads || !way || way === ADDRESS) && (
+            <label class="d-row">
+              <span>{t('panels.design.ContentFields.address')}</span>
+              <input
+                class="g-input"
+                data-doc-input
+                aria-label={t('panels.design.ContentFields.address')}
+                placeholder={node.kind === 'embed' ? t('panels.design.ContentFields.youtube_vimeo_maps_or_calendly') : undefined}
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={problem ? problemId : undefined}
+                value={href}
+                maxLength={2048}
+                disabled={!canEdit}
+                onInput={(e) => {
+                  const v = e.currentTarget.value;
+                  // Half an address can be the one of a page. The field stays while somebody writes.
+                  setTyped(true);
+                  setHref(v);
+                  if (v.trim()) commitHref(v);
+                  else setHint(null);
+                }}
+                onChange={(e) => commitHref(e.currentTarget.value)}
+                onBlur={(e) => commitHref(e.currentTarget.value)}
+              />
+            </label>
+          )}
+          {way === FILE && (
             <div class="d-row">
               <span>{t('panels.design.ContentFields.file')}</span>
-              <button type="button" class="d-link" disabled={!canEdit} aria-label={linked ? t('panels.design.ContentFields.link_to_another_file') : t('panels.design.ContentFields.link_to_a_file')} onClick={openPicker}>
-                {linked ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
-              </button>
+              <Button disabled={!canEdit} aria-label={t('panels.design.ContentFields.link_to_another_file')} onClick={openPicker}>{t('panels.design.ContentFields.replace')}</Button>
             </div>
           )}
           {fileName && <p class="d-hint">{fileName}</p>}

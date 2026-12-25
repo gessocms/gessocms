@@ -256,18 +256,18 @@ For columns that should stack on a phone, set **Direction** to column in **Phone
 
 The Pages tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its content types. A content type that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Content types](@/collections.md).
 
-### Post layouts
+### Layouts
 
 One layout gives every item of a content type its page.
 
-1. Choose **Set up the post layout** in the **⋯** menu of the list of posts, or under **Design → Post layouts**. Until then your posts use a built-in layout. The button names your items by the singular name of the content type.
+1. Choose **Set up the post layout** in the **⋯** menu of the list of posts, or under **Design → Layouts**. Until then your posts use a built-in layout. The button names your items by the singular name of the content type.
 2. Confirm the **address**. With `blog`, a post is at `/blog/my-first-post/`.
 3. Gesso opens a layout made from your fields: title, summary, author, date, picture and text, each connected already. Move, style, add and remove blocks like on any page.
 4. **Publish**. From then on visitors get every published item in this layout.
 
 The bar above the canvas says which item the layout is shown with. Choose another, drafts included, or step through them with **‹** and **›**. **Long**, **Short** and **Empty** fill the same item with extreme values, so you see whether the layout holds. **Real** goes back. None of this changes the item. To change its words, choose **Edit post**.
 
-A layout has no address, menu entry or SEO of its own. History, comments, review and scheduling work as for pages. **Duplicate** under **Post layouts** copies a layout. A content type uses one at a time.
+A layout has no address, menu entry or SEO of its own. History, comments, review and scheduling work as for pages. **Duplicate** under **Layouts** copies a layout. A content type uses one at a time.
 
 ### Connect a block to a field
 

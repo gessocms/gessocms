@@ -495,9 +495,8 @@ function pageSubject({ id, name, kind, siteId }: Page): Subject {
   const template = kind === 'item_template';
   const part = kind === 'part';
   return {
-    kind: 'page', id, name, siteId, part,
+    kind: 'page', id, name, siteId, part, layout: template,
     one: part ? t('publish.things.part') : template ? t('publish.things.design') : t('publish.things.page'),
-    lays: template ? t('publish.things.posts') : undefined,
     async flush() {
       await h.flushPersist();
       const stuck = h.saveError();

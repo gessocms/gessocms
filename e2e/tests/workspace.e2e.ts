@@ -25,7 +25,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
 
   await screen.getByRole('link', 'Design').tap();
   await expect(browser.locator('h1:text-is("Colors and fonts")')).toBeVisible();
-  for (const part of ['Menu and footer', 'Shared parts', 'Post layouts', 'Content types']) {
+  for (const part of ['Menu and footer', 'Shared parts', 'Layouts', 'Content types']) {
     await browser.locator(`.parts a:text-is("${part}")`).click();
     await expect(browser.locator(`h1:text-is("${part}")`)).toBeVisible();
   }

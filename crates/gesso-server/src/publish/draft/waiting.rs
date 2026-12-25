@@ -48,6 +48,8 @@ pub(super) struct Waiting {
     pub list: Option<ListPage>,
     /// Where visitors see this shared part. Absent for everything else.
     pub shown_on: Option<ShownOn>,
+    /// The name of the items whose pages this layout is for.
+    pub lays: Option<String>,
     /// It is public, needs no review, is not planned for a date, and holds only
     /// what this person wrote or kept. A shared part has to stand where visitors
     /// see it. Whether it can go out at once is then up to the findings.
@@ -131,6 +133,14 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         }
         false => None,
     };
+    let lays = sqlx::query_scalar(
+        "SELECT c.name FROM pages p JOIN collections c ON c.id = p.collection_id
+         WHERE p.id = ?1 AND p.page_kind = 'item_template'",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
     let nobody = others.is_empty() && standing.unread_by.is_none();
     let plain = standing.public && !review && nobody && plan.is_none() && !unseen;
     Ok(Waiting {
@@ -141,6 +151,7 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         menu,
         list,
         shown_on,
+        lays,
         plain,
     })
 }

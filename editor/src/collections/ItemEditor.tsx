@@ -516,7 +516,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
               {(can('comment') || talks.length > 0) && <button type="button" class="narrow-only" onClick={() => show({ what: 'comments' })}>{t('collections.ItemEditor.comments')}{talks.length > 0 && <small>{talks.length}</small>}</button>}
-              {visible && <a href={visible} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
+              {visible && <a href={visible} target="_blank" rel="noopener">{t('pages.entry.view')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
               {older && publisher && <button type="button" onClick={() => void putOld()}>{t('publish.said.back')}</button>}
@@ -535,7 +535,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             {/* Not disabled while it works, or the focus would have no way back from the dialog. */}
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
             {/* Nothing waits any more: where Publish was is the way to what visitors see. */}
-            {clean && !main && visible && <a class="g-button" ref={seen} href={visible} target="_blank" rel="noopener" title={t('collections.ItemEditor.view_it_on_the_site')}><Icon path={AWAY} />{t('pages.entry.view')}</a>}
+            {clean && !main && visible && <a class="g-button" ref={seen} href={visible} target="_blank" rel="noopener"><Icon path={AWAY} />{t('pages.entry.view')}</a>}
             {schedules && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_publish')} title={t('collections.ItemEditor.more_ways_to_publish')} label={<Icon path={EXPAND} />}>
                 <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {t('publish.later')}</button>
@@ -633,7 +633,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             plan={plan?.status === 'pending' ? { at: plan.publish_at, change: schedules ? () => void publish('day') : undefined } : undefined}
             change={publisher && !readOnly ? (date) => set(PUBLISHED_AT, date) : undefined}
           />
-          <AddressField
+          {/* Without a page of its own nobody visits it, and no search engine shows it. */}
+          {(collection.route !== null || problem(SLUG)) && <AddressField
             collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly}
             problem={problem(SLUG)} follow={follow && isNew} before={!doc.live && !isNew}
             set={(slug) => {
@@ -644,14 +645,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               setFollow(true);
               void checkAddress(collection.id, title, item.id).then(({ slug }) => slug && set(SLUG, slug), (cause) => announce(messageOf(cause)));
             }}
-          />
-          <details class="item-search-settings" open={panelOpen('search')} onToggle={(e) => keepOpen('search', e.currentTarget.open)}>
+          />}
+          {collection.route !== null && <details class="item-search-settings" open={panelOpen('search')} onToggle={(e) => keepOpen('search', e.currentTarget.open)}>
             <summary>{t('collections.ItemEditor.search_and_social')}</summary>
             <SearchPanel
               content={content} collection={collection} names={form.names} site={site} path={path} disabled={readOnly} problem={problem}
               set={(key, value) => set(SEO + key, value)}
             />
-          </details>
+          </details>}
         </aside>
       </div>
 

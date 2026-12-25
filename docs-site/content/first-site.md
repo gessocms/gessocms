@@ -54,7 +54,7 @@ The menu holds what your role can use. Each kind of post has an entry of its own
 | **Posts**, or what your posts are called | The list, the **Calendar**, and what belongs to them, such as authors and tags |
 | **Pages**, **Media** | Every page and every file |
 | **Messages** | Forms and their answers |
-| **Design** | **Colors and fonts**, **Menu and footer**, **Shared parts**, **Post layouts**, **Content types** |
+| **Design** | **Colors and fonts**, **Menu and footer**, **Shared parts**, **Layouts**, **Content types** |
 | **Settings** | **Site**, **People**, **AI**, **Add-ons**, **Connections**, **Import**, **Backups**, **Activity** |
 | Your name | Your account, and **Sign out** |
 

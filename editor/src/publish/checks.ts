@@ -99,6 +99,8 @@ export interface Checks {
   list?: { id: string; title: string; online: boolean } | null;
   /** Where visitors see this shared part. `null` for everything else. */
   shownOn?: { pages: number; everywhere: boolean } | null;
+  /** What it lays out, such as `Courses`, when it is a layout and no page of its own. */
+  lays?: string | null;
   /** Public, nothing new to look at, and only what this person wrote or kept. */
   atOnce: boolean;
 }

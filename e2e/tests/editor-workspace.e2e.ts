@@ -201,10 +201,10 @@ test('the fields of a block look the same in Edit and Build', async ({ app, scre
         return [borderTopStyle, borderTopWidth, borderRadius === '0px', color].join();
       }),
     );
-  await page.getByLabel('Button URL').waitFor();
+  await page.getByLabel('Address').waitFor();
   const [wanted] = await look();
   expect(wanted.startsWith('solid,1px,false')).toBe(true);
-  for (const [mode, label, kind] of [['Edit', 'Button URL', 'button'], ['Edit', 'Text', 'text'], ['Build', 'Text', 'text']]) {
+  for (const [mode, label, kind] of [['Edit', 'Address', 'button'], ['Edit', 'Text', 'text'], ['Build', 'Text', 'text']]) {
     if (kind === 'text' && mode === 'Edit') {
       await button(page, 'Build').click();
       await page.getByLabel('Add block').selectOption('text');

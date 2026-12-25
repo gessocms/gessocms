@@ -122,11 +122,11 @@ it('says after a shared part went online whether anybody sees it', () => {
 });
 
 it('says in one sentence what will happen', () => {
-  expect(effect({}, checks())).toBe('Visitors will find it at /blog/soup/.');
-  expect(effect({}, checks([], [], { url: 'https://anas.pt/blog/soup/', standing: LIVE }))).toBe('Visitors will see the new version at anas.pt/blog/soup/.');
-  expect(effect({}, checks([], [], { url: 'https://anas.pt/blog/soup/' }), '7 May 2027, 09:00')).toBe('From 7 May 2027, 09:00 on, visitors find it at anas.pt/blog/soup/.');
-  expect(effect({}, checks([], [], { path: null }))).toContain('no page of its own');
-  expect(effect({ lays: 'posts' }, checks())).toContain('each of your posts');
+  expect(effect(checks())).toBe('Visitors will find it at /blog/soup/.');
+  expect(effect(checks([], [], { url: 'https://anas.pt/blog/soup/', standing: LIVE }))).toBe('Visitors will see the new version at anas.pt/blog/soup/.');
+  expect(effect(checks([], [], { url: 'https://anas.pt/blog/soup/' }), '7 May 2027, 09:00')).toBe('From 7 May 2027, 09:00 on, visitors find it at anas.pt/blog/soup/.');
+  expect(effect(checks([], [], { path: null }))).toContain('no page of its own');
+  expect(effect(checks([], [], { path: null, lays: 'Courses' }))).toContain('each of your courses');
 });
 
 it('names what somebody else wrote, and shows it', async () => {
