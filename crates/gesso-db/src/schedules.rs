@@ -324,7 +324,8 @@ pub enum Again {
     Over(String),
 }
 
-/// Plan again what [`keep_with_in`] remembered, unless there is a newer plan.
+/// Plan again what [`keep_with_in`] remembered, unless there is a newer plan or
+/// whoever made this one can no longer publish.
 pub async fn plan_again_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -338,7 +339,7 @@ pub async fn plan_again_in(
         .flatten();
     let Some(kept) = kept else { return Ok(None) };
     let plan: Plan = serde_json::from_str(&kept)?;
-    if due_in(conn, target).await?.is_some() {
+    if due_in(conn, target).await?.is_some() || !is_backed(conn, &plan, now).await? {
         return Ok(None);
     }
     if plan.due_at <= now {
@@ -382,6 +383,46 @@ pub async fn cancel_in(
         .execute(conn)
         .await?;
     Ok(waiting)
+}
+
+/// Said when a plan ends with the right of whoever made it.
+const NOBODY: &str = "the person who scheduled it can no longer publish";
+
+/// End the plans of somebody who is about to have this `role`, or none, and may
+/// not carry them out with it. Otherwise pages and the calendar would name a
+/// time at which nothing happens. [`unreported`] has them, so people hear of it.
+pub(crate) async fn end_of(
+    conn: &mut SqliteConnection,
+    user: &str,
+    role: Option<Role>,
+) -> Result<(), DbError> {
+    let may = |permission| role.is_some_and(|role| role.can(permission));
+    sqlx::query(
+        "UPDATE schedules SET status = 'stale', reason = ?
+         WHERE actor = ? AND status = 'pending' AND NOT (? AND (? OR NOT bypass))",
+    )
+    .bind(NOBODY)
+    .bind(user)
+    .bind(may(Permission::Publish))
+    .bind(may(Permission::BypassApproval))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Whether the person who made this plan can still carry it out.
+async fn is_backed(conn: &mut SqliteConnection, plan: &Plan, now: i64) -> Result<bool, DbError> {
+    // The account of a visitor can still be there a moment after their time.
+    let role: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM users WHERE id = ? AND (visits_until IS NULL OR visits_until > ?)",
+    )
+    .bind(&plan.actor)
+    .bind(now)
+    .fetch_optional(conn)
+    .await?;
+    let role = role.as_deref().and_then(Role::parse);
+    let may = |permission| role.is_some_and(|role| role.can(permission));
+    Ok(may(Permission::Publish) && (!plan.bypass || may(Permission::BypassApproval)))
 }
 
 /// When the next schedule is due.
@@ -431,60 +472,46 @@ async fn run_one(
     let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
-    // The account of a visitor can still be there a moment after their time.
-    let role: Option<String> = sqlx::query_scalar(
-        "SELECT role FROM users WHERE id = ? AND (visits_until IS NULL OR visits_until > ?)",
-    )
-    .bind(&plan.actor)
-    .bind(now)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let role = role.as_deref().and_then(Role::parse);
-    let may = |permission| role.is_some_and(|role| role.can(permission));
-    let (status, reason) =
-        if !may(Permission::Publish) || (plan.bypass && !may(Permission::BypassApproval)) {
-            (
-                "failed",
-                Some("the person who scheduled it can no longer publish".to_owned()),
-            )
-        } else {
-            // A savepoint, so a refusal half way leaves nothing behind.
-            let mut attempt = tx.begin().await?;
-            let actor = plan.actor.as_deref();
-            match published::publish_plan_in(&mut attempt, target, &plan).await {
-                Ok(_) => {
-                    audit::record(
-                        &mut *attempt,
-                        &target.event("publish"),
-                        actor,
-                        Some(&target.id),
-                        None,
-                        Some("scheduled"),
-                    )
-                    .await?;
-                    attempt.commit().await?;
-                    ("published", None)
-                }
-                Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
-                Err(err) => {
-                    attempt.rollback().await?;
-                    let (status, reason) = match &err {
-                        DbError::ApprovalRequired => ("stale", "nobody has approved it"),
-                        DbError::Conflict | DbError::Address(_) => (
-                            "failed",
-                            "another published page or redirect uses its address",
-                        ),
-                        DbError::Validation(ValidationError::Item(_)) => {
-                            ("failed", "some of its fields need attention")
-                        }
-                        // The same sentence as for somebody who publishes by hand.
-                        DbError::Refused { message, .. } => ("failed", message.as_str()),
-                        _ => ("failed", "the draft cannot be published"),
-                    };
-                    (status, Some(reason.to_owned()))
-                }
+    let (status, reason) = if !is_backed(&mut tx, &plan, now).await? {
+        ("failed", Some(NOBODY.to_owned()))
+    } else {
+        // A savepoint, so a refusal half way leaves nothing behind.
+        let mut attempt = tx.begin().await?;
+        let actor = plan.actor.as_deref();
+        match published::publish_plan_in(&mut attempt, target, &plan).await {
+            Ok(_) => {
+                audit::record(
+                    &mut *attempt,
+                    &target.event("publish"),
+                    actor,
+                    Some(&target.id),
+                    None,
+                    Some("scheduled"),
+                )
+                .await?;
+                attempt.commit().await?;
+                ("published", None)
             }
-        };
+            Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
+            Err(err) => {
+                attempt.rollback().await?;
+                let (status, reason) = match &err {
+                    DbError::ApprovalRequired => ("stale", "nobody has approved it"),
+                    DbError::Conflict | DbError::Address(_) => (
+                        "failed",
+                        "another published page or redirect uses its address",
+                    ),
+                    DbError::Validation(ValidationError::Item(_)) => {
+                        ("failed", "some of its fields need attention")
+                    }
+                    // The same sentence as for somebody who publishes by hand.
+                    DbError::Refused { message, .. } => ("failed", message.as_str()),
+                    _ => ("failed", "the draft cannot be published"),
+                };
+                (status, Some(reason.to_owned()))
+            }
+        }
+    };
     sqlx::query("UPDATE schedules SET status = ?, reason = ? WHERE target_id = ?")
         .bind(status)
         .bind(reason)

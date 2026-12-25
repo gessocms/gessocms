@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
+use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
 use gesso_db::schedules::Outcome;
 use gesso_db::targets::Doc;
@@ -395,29 +396,30 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
         (kind, Event::Named { name, data }, detail)
     };
     crate::webhooks::queue_in(&mut tx, &event).await?;
-    if let Some(owner) = &outcome.actor {
-        // An edit of their own still ended the schedule, so tell them too.
-        let actor = cause.as_deref().filter(|cause| cause != owner);
-        let notice = Notice {
-            kind,
-            site: &about.site,
-            title: &about.title,
-            about: About::Draft {
-                target,
-                thread: None,
-            },
-            actor,
-            detail: &detail,
-            quote: "",
-        };
-        notify::send(
-            &mut tx,
-            state,
-            &notice,
-            To::People(std::slice::from_ref(owner)),
-        )
-        .await?;
-    }
+    // An edit of their own still ended the schedule, so tell them too.
+    let setter = outcome.actor.as_ref();
+    let actor = cause
+        .as_deref()
+        .filter(|cause| setter.is_none_or(|setter| cause != setter));
+    // Somebody has to know that it does not go online: when whoever set it
+    // has left, that is for the owners.
+    let to = match setter {
+        Some(setter) => To::People(std::slice::from_ref(setter)),
+        None => To::Holding(Permission::ManageTeam, &[]),
+    };
+    let notice = Notice {
+        kind,
+        site: &about.site,
+        title: &about.title,
+        about: About::Draft {
+            target,
+            thread: None,
+        },
+        actor,
+        detail: &detail,
+        quote: "",
+    };
+    notify::send(&mut tx, state, &notice, to).await?;
     tx.commit().await?;
     crate::webhooks::wake(state);
     Ok(())

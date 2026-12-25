@@ -304,6 +304,71 @@ async fn a_plan_of_a_visitor_ends_with_the_visit_whoever_looks_first() {
     }
 }
 
+async fn plan(who: &mut Browser, page: &str) {
+    let now = who.get(&format!("{page}/approval")).await.body;
+    let ask = json!({ "revision": now["revision"], "publish_at": "2099-01-01T00:00:00Z" });
+    let set = who.post(&format!("{page}/schedule"), ask).await;
+    assert_eq!(set.status, 200, "{:?}", set.body);
+}
+
+/// Whoever leaves or may no longer publish leaves no page behind that promises a
+/// time at which nothing happens, and somebody hears of it at once.
+#[tokio::test]
+async fn a_plan_ends_with_the_right_of_whoever_made_it() {
+    let mut visit = Visit::new().await;
+    let env = Env {
+        app: visit.env.app.clone(),
+        state: visit.env.state.clone(),
+    };
+    let page = visit.page.clone();
+    let (mut ana, _) = visit.plan_and_link().await;
+    plan(&mut ana, &page).await;
+    let door = visit.owner.get(DOOR).await.body["visits"][0]["id"].clone();
+    let password = test_secret();
+    let (mut bea, id) = member(&env, &mut visit.owner, "editor", "Bea", &password).await;
+    bea.get("/editor/").await;
+    let bea_is = format!("/api/auth/users/{id}");
+    let design = json!({ "role": "editor", "design": true });
+    let less = json!({ "role": "contributor" });
+    let ends = [
+        (
+            Method::DELETE,
+            format!("{DOOR}/{}", door.as_str().unwrap()),
+            None,
+            true,
+        ),
+        // Another switch of the same person changes nothing.
+        (Method::PATCH, bea_is.clone(), Some(design), false),
+        (Method::PATCH, bea_is, Some(less), true),
+    ];
+    let told = "SELECT count(*) FROM editorial_notifications
+         WHERE kind = 'schedule_stale' AND detail LIKE '%can no longer publish.'
+         AND recipient_id = (SELECT id FROM users WHERE role = 'owner')";
+    for (n, (way, path, body, over)) in ends.into_iter().enumerate() {
+        if n == 1 {
+            plan(&mut bea, &page).await;
+        }
+        let standing = visit.owner.get(&page).await.body["standing"].clone();
+        assert_eq!(standing["pending"], "planned");
+        let done = visit.owner.call(way, &path, body).await;
+        assert!(done.status.is_success(), "{:?}", done.body);
+        let standing = visit.owner.get(&page).await.body["standing"].clone();
+        assert_eq!(standing["pending"] == "planned", !over, "{standing}");
+        crate::publish::schedule::fire_due(&env.state, gesso_db::now_ms())
+            .await
+            .unwrap();
+        // Bea still has an account, so she is the one who is told.
+        let owners: i64 = sqlx::query_scalar(told)
+            .fetch_one(&env.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(owners, 1);
+    }
+    let hers = bea.get("/api/editor/notifications").await.body;
+    assert_eq!(hers["notifications"][0]["kind"], "schedule_stale");
+    assert!(!ana.is_in().await);
+}
+
 #[tokio::test]
 async fn links_of_a_visitor_end_with_the_visit_also_while_nothing_may_change() {
     let mut visit = Visit::new().await;

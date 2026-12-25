@@ -1365,6 +1365,7 @@ impl Entry<'_> {
             }
             end_links_by(&mut self.tx, user).await?;
         }
+        crate::schedules::end_of(&mut self.tx, user, Some(to)).await?;
         let detail = audit::changes(&[("role", role_str(is), role_str(to))]);
         self.note("role_changed", user, Some(&format!("{detail}, by group")))
             .await?;

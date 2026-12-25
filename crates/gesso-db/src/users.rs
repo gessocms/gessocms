@@ -494,6 +494,7 @@ pub async fn set_role(
         sso::end_exemption(&mut tx, id).await?;
     }
     let role_s = role_str(role);
+    crate::schedules::end_of(&mut tx, id, Some(role)).await?;
     sqlx::query!(
         "UPDATE users SET role = ?, may_design = ? WHERE id = ?",
         role_s,
@@ -576,6 +577,7 @@ pub async fn remove(
     let detail = detail.as_deref();
     audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, detail).await?;
     sso::keep_out(&mut tx, id, now).await?;
+    crate::schedules::end_of(&mut tx, id, None).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;

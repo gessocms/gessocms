@@ -17,7 +17,7 @@ const SHOWN: i64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
-    /// Read everything an editor can read.
+    /// Read pages, entries, files and forms, as a viewer does.
     Look,
     /// Change and publish pages, and change the design.
     Change,
@@ -282,9 +282,18 @@ pub async fn leave(pool: &SqlitePool, user: &str, ip: &str) -> Result<(), DbErro
     Ok(())
 }
 
-/// Preview links they made go with the account, as with every member.
+/// Preview links they made go with the account, as with every member, and so
+/// does what they planned.
 async fn end_in(tx: &mut crate::Tx, id: &str, by: Audit<'_>) -> Result<(), DbError> {
     audit::record(&mut **tx, "support.end", by.actor, Some(id), by.ip, None).await?;
+    let user: Option<String> =
+        sqlx::query_scalar("SELECT user_id FROM support_visits WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if let Some(user) = user {
+        crate::schedules::end_of(tx, &user, None).await?;
+    }
     sqlx::query("DELETE FROM users WHERE id = (SELECT user_id FROM support_visits WHERE id = ?)")
         .bind(id)
         .execute(&mut **tx)

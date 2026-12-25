@@ -169,7 +169,7 @@ The group decides again at every sign-in with the provider, and only then. Someb
 
 ### Remove somebody
 
-Removing a member under **Settings → People** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
+Removing a member under **Settings → People** ends their sessions and deletes the account. What they had planned to go online does not: its page says so at once, and the owners are told. The same happens when somebody gets a role that may not publish, and then they are told themselves. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
 
 - Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. A name for signing in there (`preferred_username`, `upn`) counts too when it looks like an address. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
 - It keeps their name, these IDs and these addresses for that, and nothing else. For members it remembers an ID or address they had at a provider before, and deletes it with the account or when they are let in again.
@@ -218,10 +218,10 @@ Owners can list unused invites and revoke them from **Settings → People** (`DE
 
 Somebody who helps you does not need an account. Under **Settings → People → Access for support**, an owner enters the name of the person, what they come for, whether they may only look or also change and publish pages, and a time between one hour and seven days. Gesso shows a link once. It works one time, and only until the time is over.
 
-- The person is not a member. They have no password and no passkey, cannot make one, cannot connect an app, and cannot use the AI, which needs a key of their own. What apps have suggested they see like everybody else in the editor, and with the right to change pages they can keep or discard it.
+- The person is not a member. They have no password and no passkey, cannot make one, cannot connect an app, and cannot use the AI, which needs a key of their own. With the right to change pages, they see what apps have suggested and can keep or discard it. Somebody who may only look does not see suggestions.
 - They never see settings, people, backups, saved passwords or the audit log. What needs an owner, you do yourself.
 - Every page and list they look at and everything they change is in the audit log with their name. **What they did** shows it beside the visit.
-- **End now** signs them out at once. So does the end of the time, and the removal of the owner who made the link. Their preview links end then too, and what they had planned does not go live.
+- **End now** signs them out at once. So does the end of the time, and the removal of the owner who made the link. Their preview links end then too. What they had planned does not go live: the page and the calendar stop naming a time, and the owners are told.
 - All of this works while [nobody can change anything](@/publish.md#close-the-site-for-a-while). Then the person can only look.
 
 All owners get a mail when somebody is let in, if the site sends mail.
