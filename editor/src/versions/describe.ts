@@ -1,3 +1,4 @@
+import styles from 'virtual:style-words';
 import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
@@ -102,8 +103,8 @@ const short = (text: string) => (text.length > 60 ? text.slice(0, 60).replace(/\
 /** `mobile:dark:hover:color` reads as `Color on phones in dark mode while pointed at`. */
 export function styleName(key: string): string {
   const when = key.split(':');
-  const name = when.pop()!;
-  return sentence(name.replace(/-/g, ' ')) + when.map((each) => STATES[each] ?? WIDTHS[each] ?? '').join('');
+  const name = sentence(when.pop()!.replace(/-/g, ' '));
+  return (styles[name] ?? name) + when.map((each) => STATES[each] ?? WIDTHS[each] ?? '').join('');
 }
 
 const plain = (html: string) =>

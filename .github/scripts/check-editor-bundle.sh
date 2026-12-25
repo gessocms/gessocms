@@ -113,8 +113,9 @@ declare -A ON_DEMAND=(
   # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
   # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
   # whose words name where a link in a text leads (0.1 KB).
-  # Says states, dark mode, block styles and each look of a shared part (1.2 KB, shared with the history).
-  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-15872}"
+  # Says states, dark mode, block styles and each look of a shared part (1.2 KB, shared with the history),
+  # and each style by its name in the language of the editor.
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-16128}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10752}"
@@ -198,7 +199,8 @@ declare -A ON_DEMAND=(
   # in the same draft, that visitors still read what was taken back, and brings back what was discarded
   # (1.5 KB, most of it words).
   # Says states, dark mode, block styles and each look of a shared part, opens the tabs that hold a change, and shows both sides in dark mode too (1.7 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-40448}"
+  # Values of the whole site and styles have their names in the language of the editor (0.4 KB).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-40960}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"

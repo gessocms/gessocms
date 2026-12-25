@@ -19,6 +19,7 @@ export type Translated = Record<string, [english: Message, own: Message]>;
 const LOCALE = 'virtual:locale';
 const SERVER = 'virtual:server-words';
 const LOOK = 'virtual:look-words';
+const STYLES = 'virtual:style-words';
 const FORMATS = /^(DateTimeFormat|NumberFormat|RelativeTimeFormat|ListFormat|DisplayNames|Segmenter)$/;
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
@@ -192,6 +193,10 @@ function lookNames(fs: Files, crates: string): string[] {
   return [...new Set([...Object.values(design).flatMap((list) => list.map(({ name }) => name)), ...fonts.map(({ label }) => label)])];
 }
 
+/** `font-size` → `Font size`, as describe.ts says it. */
+export const styleNames = (fs: Pick<Files, 'readFileSync'>, crates: string): string[] =>
+  Object.keys(JSON.parse(fs.readFileSync(`${crates}/gesso-core/src/styles.json`, 'utf8')) as object).map((key) => key[0].toUpperCase() + key.slice(1).replaceAll('-', ' '));
+
 /** People in the same language write dates in more than one way, so the first way of the browser that fits is taken. */
 const localeModule = (language: string) =>
   `export const inLocale = navigator.languages.find((one) => one.split('-')[0] === ${quoted(language.split('-')[0])}) ?? ${quoted(language)};`;
@@ -207,12 +212,13 @@ export function wordCatalogue(fs: Files, dir: string, language = 'en'): Plugin {
     name: 'word-catalogue',
     enforce: 'pre',
     buildStart: read,
-    resolveId: (id) => (id === LOCALE || id === SERVER || id === LOOK ? '\0' + id : undefined),
+    resolveId: (id) => (id === LOCALE || id === SERVER || id === LOOK || id === STYLES ? '\0' + id : undefined),
     load: (id) =>
       id === '\0' + LOCALE ? localeModule(language)
         : id === '\0' + SERVER ? `export default ${language === 'en' ? '{}' : fs.readFileSync(`${dir}/${language}/server.json`, 'utf8')};`
           : id === '\0' + LOOK ? `export default ${JSON.stringify(language === 'en' ? {} : Object.fromEntries(lookNames(fs, `${dir}/../../../crates`).map((one) => [one, name(one)]).filter(([one, own]) => one !== own)))};`
-            : undefined,
+            : id === '\0' + STYLES ? `export default ${JSON.stringify(language === 'en' ? {} : Object.fromEntries(styleNames(fs, `${dir}/../../../crates`).map((one) => [one, name(one)])))};`
+              : undefined,
     // The first page has no script yet that could say it, so its texts stand in the document.
     transformIndexHtml: {
       order: 'pre',

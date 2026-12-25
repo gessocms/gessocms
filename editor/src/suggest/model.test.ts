@@ -61,6 +61,21 @@ it('reads values of the site one line for each', () => {
   expect(clashText('<p>Hi &amp; bye</p><p>You</p>')).toBe('Hi & bye\nYou');
 });
 
+it('says what a value of the whole site is and what it would be', () => {
+  const part = (name: string, title: string, before: unknown, after: unknown) => ({ kind: 'design', name, title, before, after });
+  expect(describeParts([
+    part('dark.accent', 'Accent, in dark mode', '#111111', '#222222'),
+    part('dark', 'Dark mode for visitors', 'off', 'choice'),
+    part('color.mine', 'Sea', null, '#0000ff'),
+    { ...part('header.switch', 'Switch between light and dark', null, 'yes'), kind: 'header' },
+  ])).toEqual([
+    { what: 'Accent, in dark mode', before: '#111111', after: '#222222', color: true },
+    { what: 'Dark mode for visitors', before: 'No', after: 'When their device is dark, or they choose it' },
+    { what: 'Sea', before: '', after: '#0000ff', color: true },
+    { what: 'Switch between light and dark', before: '', after: 'Yes' },
+  ]);
+});
+
 it('publishes what needs no question, and says why the rest stays', async () => {
   const checks = (more: object) => ({ seen: 's', findings: [], drafts: [], standing: live, waiting: [], review: false, atOnce: true, ...more });
   const sent: string[] = [];

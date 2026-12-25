@@ -347,6 +347,14 @@
     "Description of the picture",
     "Descrição da imagem"
   ],
+  "part.at_night": [
+    "{name}, in dark mode",
+    "{name} no modo escuro"
+  ],
+  "part.dark_mode": [
+    "Dark mode for visitors",
+    "Modo escuro para visitantes"
+  ],
   "part.design": [
     "Look of the site",
     "Aparência do site"
@@ -354,6 +362,22 @@
   "part.file": [
     "File",
     "Arquivo"
+  ],
+  "part.footer_text": [
+    "Text of the footer",
+    "Texto do rodapé"
+  ],
+  "part.header_button": [
+    "Button in the header",
+    "Botão no cabeçalho"
+  ],
+  "part.header_button_to": [
+    "Where the button leads",
+    "Para onde o botão leva"
+  ],
+  "part.header_switch": [
+    "Switch between light and dark",
+    "Alternância entre claro e escuro"
   ],
   "part.menu": [
     "Menu",

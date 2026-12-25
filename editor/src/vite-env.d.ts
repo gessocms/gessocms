@@ -11,6 +11,10 @@ declare module 'virtual:look-words' {
   const words: Record<string, string>;
   export default words;
 }
+declare module 'virtual:style-words' {
+  const words: Record<string, string>;
+  export default words;
+}
 declare module 'virtual:server-words' {
   const words: Record<string, string>;
   export default words;

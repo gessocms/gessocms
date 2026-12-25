@@ -1,4 +1,5 @@
 /** A suggestion of an app, as the server tells it, and what a person reads of it. */
+import { called } from '../look/called';
 import { request, RequestError } from '../api/request';
 import { headers } from '../api/csrf';
 import type { Choice, Content } from '../collections/model';
@@ -347,6 +348,24 @@ const KINDS: Record<string, string> = {
   redirects: t('suggest.part.redirect'),
   design: t('suggest.part.design'),
 };
+/** Values of the whole site that have one place. The rest of its design goes by the names on it. */
+const PLACES: Record<string, string> = {
+  dark: t('suggest.part.dark_mode'),
+  'header.button.label': t('suggest.part.header_button'),
+  'header.button.to': t('suggest.part.header_button_to'),
+  'header.switch': t('suggest.part.header_switch'),
+  'footer.text': t('suggest.part.footer_text'),
+};
+const MODES: Record<string, string> = { off: t('versions.describe.no'), device: t('look.Look.when_their_device_is_set'), choice: t('look.Look.when_they_choose_it_or') };
+/** How the server ends the name of a color in dark mode. */
+const AT_NIGHT = /, in dark mode$/;
+
+/** What a value of the site is called. The server says it in English. */
+function placeName(name: string, title: string): string {
+  if (Object.hasOwn(PLACES, name)) return PLACES[name];
+  if (name.startsWith('dark.') && AT_NIGHT.test(title)) return t('suggest.part.at_night', { name: called(title.replace(AT_NIGHT, '')) });
+  return called(title);
+}
 
 /** A value that is no text of a page, one line for each thing in it. */
 export function plain(value: unknown): string {
@@ -366,9 +385,9 @@ export const describeParts = (parts: Part[]): (Detail & { now?: string; color?: 
       const alt = plain((after as { alt?: unknown } | null)?.alt);
       return alt ? [{ what: t('suggest.part.alt'), before: '', after: alt }] : [];
     }
-    const said = (value: unknown) => (kind === 'field' && name === 'slug' ? '/' : '') + plain(value);
+    const said = (value: unknown) => (kind === 'field' && name === 'slug' ? '/' : '') + (name === 'dark' ? MODES[plain(value)] ?? plain(value) : name === 'header.switch' && value ? t('versions.describe.yes') : plain(value));
     return [{
-      what: title || ((kind === 'field' ? FIELDS[name] : KINDS[kind] ?? KINDS[name]) ?? (name || kind)),
+      what: (title && placeName(name, title)) || ((kind === 'field' ? FIELDS[name] : KINDS[kind] ?? KINDS[name]) ?? (name || kind)),
       before: said(before),
       after: said(after),
       ...(now !== undefined && { now: said(now) }),
