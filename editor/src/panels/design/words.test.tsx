@@ -45,7 +45,7 @@ it('says in one field where a button leads: a page, a file or an address', async
   const where = () => box.querySelector('select')!;
   await vi.waitFor(() => expect(where().selectedOptions[0]!.textContent).toBe('Contact'));
   const names = () => [...box.querySelectorAll('.d-row > span:first-child')].map((each) => each.textContent);
-  expect(names()).toEqual(['Label', 'Where it leads']);
+  expect(names()).toEqual(['Label', 'Leads to']);
 
   const choose = async (label: string) => {
     await act(() => {
@@ -57,7 +57,7 @@ it('says in one field where a button leads: a page, a file or an address', async
   await choose('Prices');
   expect(node().props).toMatchObject({ href: '/prices' });
   await choose('Another address');
-  expect(names()).toEqual(['Label', 'Where it leads', 'Address']);
+  expect(names()).toEqual(['Label', 'Leads to', 'Address']);
   // On the way to a longer address it is the one of a page. The field does not go.
   const address = box.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
   for (const value of ['/contact', '/contact#map']) {

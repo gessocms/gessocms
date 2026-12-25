@@ -39,6 +39,7 @@
 .d-row:has(textarea) { align-items: start; }
 .d-row:has(textarea) > span:first-child { padding-top: 7px; }
 .d-row .g-input, .d-row .g-select { width: 100%; color: var(--ink); }
+.d-row .g-button { color: var(--ink); }
 .d-row textarea { min-height: 72px; line-height: 1.5; resize: vertical; }
 .d-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-scrub { cursor: ew-resize; user-select: none; }
