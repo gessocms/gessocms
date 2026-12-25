@@ -217,6 +217,22 @@ mod tests {
     use axum::http::Request;
     use tower::ServiceExt;
 
+    /// Files of an earlier build have other names, so they would pile up.
+    #[test]
+    fn the_program_holds_the_editor_of_this_build_and_no_older_one() {
+        let dist = concat!(env!("CARGO_MANIFEST_DIR"), "/../../editor/dist");
+        let dist = std::path::Path::new(dist);
+        if !dist.join("index.html").is_file() {
+            return; // The placeholder stands in.
+        }
+        let copies = Coding::ALL.map(|coding| format!(".{}", coding.suffix()));
+        let old: Vec<_> = Assets::iter()
+            .filter(|name| !copies.iter().any(|copy| name.ends_with(copy)))
+            .filter(|name| !dist.join(name.as_ref()).is_file())
+            .collect();
+        assert!(old.is_empty(), "{} files, such as {}", old.len(), old[0]);
+    }
+
     #[test]
     fn only_hashed_assets_are_immutable() {
         assert_eq!(

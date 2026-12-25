@@ -10,6 +10,12 @@ use std::path::{Path, PathBuf};
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("editor");
+    // The names of the files change with what is in them. Those of the last build
+    // would stay, and every build would make the program larger.
+    match fs::remove_dir_all(&dest) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => panic!("empty OUT_DIR/editor: {err}"),
+        _ => {}
+    }
     fs::create_dir_all(&dest).expect("create OUT_DIR/editor");
 
     let dist = manifest.join("..").join("..").join("editor").join("dist");
