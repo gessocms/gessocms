@@ -302,7 +302,8 @@ pub enum Before {
 impl Call<'_> {
     pub async fn begin(&self, pool: &SqlitePool, now: i64) -> Result<Before, DbError> {
         let mut tx = crate::begin_immediate(pool).await?;
-        let found: Option<(Vec<u8>, i64, Option<i64>, Option<String>)> = sqlx::query_as(
+        type Kept = (Vec<u8>, i64, Option<i64>, Option<String>);
+        let found: Option<Kept> = sqlx::query_as(
             "SELECT request_hash, created_at, status, answer FROM api_calls
              WHERE connection_id = ? AND name = ? AND created_at > ?",
         )

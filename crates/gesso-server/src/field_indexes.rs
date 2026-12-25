@@ -45,7 +45,8 @@ pub(crate) fn used(pool: &SqlitePool, query: &ItemQuery<'_>) -> bool {
 }
 
 async fn make(pool: SqlitePool, field: Field) {
-    match build(&pool, &field).await {
+    let made = async { build(gesso_db::begin_immediate(&pool).await?, &field).await };
+    match made.await {
         Ok(true) => tracing::info!(field = %field.key, "this field has an index for lists now"),
         Ok(false) => {}
         // Lists work without it.

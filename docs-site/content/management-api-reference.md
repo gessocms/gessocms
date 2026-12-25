@@ -3,7 +3,7 @@ title = "Management API reference"
 description = "Every path, parameter, body and answer of the API that writes, made from its OpenAPI 3.1 document."
 +++
 
-Reads and writes drafts, publishes them, and looks after collections, files, the menu and old addresses. Every request carries a key as `Authorization: Bearer gso_…`; a person makes it in the editor under Settings, API keys. A key can do what it was given and what its person may do, and the checks, approvals and history are those of the editor.
+Reads and writes drafts, publishes them, and looks after collections, files, the menu and old addresses. Every request carries a key as `Authorization: Bearer gso_…`; a person makes it in the editor under Settings, Connections, API keys. A key can do what it was given and what its person may do, and the checks, approvals and history are those of the editor.
 
 This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/manage/openapi.json`. Keys, revisions and errors are explained with examples in [Management API](@/management-api.md).
 

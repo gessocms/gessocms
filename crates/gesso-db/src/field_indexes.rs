@@ -8,9 +8,9 @@
 //! An index answers a question only when both say the value in the same words,
 //! which [`value`] has for the two.
 
-use crate::{begin_immediate, DbError};
+use crate::{DbError, Tx};
 use gesso_core::content::{validate_field_key, validate_id, Field, FieldType, FilterOp};
-use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
+use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// A collection with fewer live items is read as fast without one.
 pub const LONG: i64 = 1000;
@@ -68,9 +68,9 @@ async fn names(conn: &mut SqliteConnection) -> Result<Vec<String>, DbError> {
 
 /// Make the index of `field`, unless its collection is short or has enough.
 /// Says whether there is one now. Saves wait meanwhile: about a tenth of a
-/// second for 100,000 items.
-pub async fn build(pool: &SqlitePool, field: &Field) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+/// second for 100,000 items. The caller brings the turn at the database, since
+/// it knows whether anything may be written now.
+pub async fn build(mut tx: Tx, field: &Field) -> Result<bool, DbError> {
     let long: bool = sqlx::query_scalar(
         "SELECT count(*) = ?2 FROM (SELECT 1 FROM live_items WHERE collection_id = ?1 LIMIT ?2)",
     )
@@ -149,8 +149,13 @@ pub(crate) async fn tidy_in(conn: &mut SqliteConnection) -> Result<(), DbError> 
 mod tests {
     use super::*;
     use crate::published::{list_items, plan_of, FilterValue, ItemFilter, ItemKey, ItemQuery};
-    use crate::{collections, sites, test_pool};
+    use crate::{begin_immediate, collections, sites, test_pool};
     use gesso_core::content::{new_id, Collection, Settings, Site};
+    use sqlx::SqlitePool;
+
+    async fn make(pool: &SqlitePool, field: &Field) -> Result<bool, DbError> {
+        build(begin_immediate(pool).await?, field).await
+    }
 
     async fn long(pool: &SqlitePool, count: i64) -> (Collection, Vec<Field>) {
         let site = Site {
@@ -270,8 +275,8 @@ mod tests {
         }
         assert_eq!(before[0], 20);
         for field in &fields {
-            assert!(build(&pool, field).await.unwrap());
-            assert!(build(&pool, field).await.unwrap(), "twice is once");
+            assert!(make(&pool, field).await.unwrap());
+            assert!(make(&pool, field).await.unwrap(), "twice is once");
         }
         let mut after = Vec::new();
         for (field, value) in &asks {
@@ -286,7 +291,7 @@ mod tests {
     async fn a_question_uses_the_index_of_its_field() {
         let pool = test_pool().await;
         let (of, fields) = long(&pool, LONG).await;
-        assert!(build(&pool, &fields[0]).await.unwrap());
+        assert!(make(&pool, &fields[0]).await.unwrap());
         for op in [FilterOp::Eq, FilterOp::Gt] {
             let query = asking(&fields[0], op, FilterValue::Number(7.0));
             let plan = plan_of(&pool, &of.id, &query).await.unwrap();
@@ -301,13 +306,13 @@ mod tests {
     async fn a_short_collection_gets_none_and_a_field_takes_its_own_along() {
         let pool = test_pool().await;
         let (of, fields) = long(&pool, LONG - 1).await;
-        assert!(!build(&pool, &fields[0]).await.unwrap());
+        assert!(!make(&pool, &fields[0]).await.unwrap());
         let more = "UPDATE items SET collection_id = collection_id";
         sqlx::query(more).execute(&pool).await.unwrap();
         let one = "INSERT INTO live_items SELECT collection_id, 'x', 'x', 1, 1, 0, NULL, '{}' FROM live_items LIMIT 1";
         sqlx::query(one).execute(&pool).await.unwrap();
         for field in &fields {
-            assert!(build(&pool, field).await.unwrap());
+            assert!(make(&pool, field).await.unwrap());
         }
         let mut conn = pool.acquire().await.unwrap();
         assert_eq!(names(&mut conn).await.unwrap().len(), 3);
