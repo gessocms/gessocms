@@ -120,16 +120,16 @@ fn serve(asked: &str, req_headers: &HeaderMap) -> Response {
     let path = plain(asked);
     let file = if stored(asked) { asked } else { path };
     let encoded = encoded(file, req_headers);
-    let Some((data, hash)) = whole(file) else {
+    let Some(whole) = Whole::get(file) else {
         return ApiError::not_found().into_response();
     };
-    let etag = etag_for(&hash, encoded.as_ref().map(|(coding, _)| *coding));
+    let etag = etag_for(&whole.hash(), encoded.as_ref().map(|(coding, _)| *coding));
     if none_match(req_headers, etag.to_str().unwrap_or("")) {
         return not_modified_response(path, etag);
     }
     let (encoding, data) = match encoded {
         Some((coding, file)) => (Some(coding.token()), file.data),
-        None => match data() {
+        None => match whole.data() {
             Ok(data) => (None, data),
             Err(e) => {
                 tracing::error!("could not unpack {file}: {e}");
@@ -205,23 +205,32 @@ fn encoded(path: &str, headers: &HeaderMap) -> Option<(Coding, rust_embed::Embed
     Some((coding, copy(coding)?))
 }
 
-/// A file as it was built, unpacked only when somebody wants it, and what tells
-/// it from its next version.
-fn whole(path: &str) -> Option<(impl Fn() -> std::io::Result<Cow<'static, [u8]>>, [u8; 32])> {
-    let (file, packed) = match Assets::get(path) {
-        Some(file) => (file, false),
-        None => (Assets::get(&format!("{path}.gz"))?, true),
-    };
-    let hash = file.metadata.sha256_hash();
-    let data = move || {
-        if !packed {
-            return Ok(file.data.clone());
+/// A file as it was built.
+struct Whole {
+    file: rust_embed::EmbeddedFile,
+    packed: bool,
+}
+
+impl Whole {
+    fn get(path: &str) -> Option<Self> {
+        let file = |path: &str, packed| Assets::get(path).map(|file| Self { file, packed });
+        file(path, false).or_else(|| file(&format!("{path}.gz"), true))
+    }
+
+    /// What tells it from its next version.
+    fn hash(&self) -> [u8; 32] {
+        self.file.metadata.sha256_hash()
+    }
+
+    /// Unpacked only when somebody wants it.
+    fn data(self) -> std::io::Result<Cow<'static, [u8]>> {
+        if !self.packed {
+            return Ok(self.file.data);
         }
         let mut data = Vec::new();
-        GzDecoder::new(&*file.data).read_to_end(&mut data)?;
+        GzDecoder::new(&*self.file.data).read_to_end(&mut data)?;
         Ok(Cow::Owned(data))
-    };
-    Some((data, hash))
+    }
 }
 
 /// The page-view script visitors run when a site measures its own traffic.
