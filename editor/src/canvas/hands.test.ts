@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
 
 vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} });
-const { gapAt, inOrder, repeating } = await import('./hands');
+const { cellBeside, gapAt, inOrder, repeating } = await import('./hands');
 const { plainWords } = await import('../layers/clip');
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = []) => ({ id, kind, props, style: {}, children }) as unknown as Node;
@@ -34,4 +34,13 @@ it('shows a gap where the pointer is, in a column and in a row that wraps', () =
 it('gives other programs the words without their tags', () => {
   const card = node('card', 'container', {}, [node('h', 'heading', { text: 'Flour &amp; <em>salt</em>' }), node('b', 'button', { label: 'Order' }), node('i', 'image', { alt: 'x' })]);
   expect(plainWords(card)).toBe('Flour & salt\nOrder');
+});
+
+it('goes from cell to cell with Tab, and to one more row after the last', () => {
+  const row = (id: string) => node(id, 'container', {}, [node(id + '1', 'text'), node(id + '2', 'container', {}, [node(id + '2i', 'image'), node(id + '2t', 'text')]), node(id + '3', 'image')]);
+  const page = node('page', 'page', {}, [node('t', 'table', { repeats: 'row' }, [row('a'), row('b')]), node('c', 'text')]);
+  const from = (id: string, step: 1 | -1) => { const to = cellBeside(page, id, step); return to && (to.cell?.id ?? to.row?.id ?? 'nowhere'); };
+  expect(['a1', 'a2t', 'b1', 'b2t'].map((id) => from(id, 1))).toEqual(['a2t', 'b1', 'b2t', 'b']);
+  expect(['b2t', 'b1', 'a2t', 'a1'].map((id) => from(id, -1))).toEqual(['b1', 'a2t', 'a1', 'nowhere']);
+  expect([from('c', 1), from('t', 1), from('a', 1)]).toEqual([null, null, null]);
 });

@@ -112,6 +112,20 @@ function fits(box: Node, around: Node[], node: Node): boolean {
   return node.kind !== 'collection-list' || ![...around, box].some((each) => each.kind === 'collection-list');
 }
 
+/** Where Tab goes from a text in a table: to the cell after or before it. At the end, the row to repeat. */
+export function cellBeside(tree: Node, id: string, step: 1 | -1): { cell?: Node; row?: Node } | null {
+  const at = placeOf(tree, id);
+  const chain = at && [...at.around, at.node];
+  const table = chain?.map(({ kind }) => kind).lastIndexOf('table') ?? -1;
+  if (!chain || table < 0) return null;
+  const rows = chain[table].children;
+  const cells = rows.flatMap(({ children }) => children);
+  const now = cells.indexOf(chain[table + 2]);
+  // A picture or a line has no words. The one behind it does.
+  const cell = now < 0 ? undefined : (step > 0 ? cells.slice(now + 1) : cells.slice(0, now).reverse()).map(firstWords).find(Boolean);
+  return now < 0 ? null : cell ? { cell } : step > 0 ? { row: rows.at(-1) } : {};
+}
+
 export function hands(stage: Stage): Hands {
   const host = make('div');
   host.id = 'hands';
@@ -143,6 +157,8 @@ export function hands(stage: Stage): Hands {
   const touch = matchMedia('(pointer: coarse)');
   /** While somebody types, no tool stands beside the words. */
   let typing = false;
+  /** Between the press on the page and its click nothing moves, or the click would land on a tool that came up. */
+  let pressed = false;
   /** The text whose tools somebody asked for while writing in it. */
   let unfolded = '';
   /** A block that was moved with a key, to say where it is once it is there. */
@@ -297,6 +313,7 @@ export function hands(stage: Stage): Hands {
   }
 
   function putBar(): void {
+    if (pressed) return;
     const { tree, id, writing, editable, design, direct } = stage.now();
     typing &&= writing === 'line';
     if (id !== unfolded || !writing) unfolded = '';
@@ -570,6 +587,9 @@ export function hands(stage: Stage): Hands {
     const forward = (keys: string) => (e.preventDefault(), send({ what: 'key', keys }));
     if (writing) {
       if (ours(e, 'field', false) === 'mod+s') return forward('mod+s');
+      const beside = e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && id ? cellBeside(tree, id, e.shiftKey ? -1 : 1) : null;
+      if (beside?.cell) return e.preventDefault(), stage.write(beside.cell.id);
+      if (beside?.row) return e.preventDefault(), send({ what: 'again', id: beside.row.id });
       const el = id && stage.find(id);
       // In a text that says nothing yet, "/" asks what else could stand there.
       if (e.key === '/' && el && el.contains(e.target as globalThis.Node) && !el.textContent?.trim()) e.preventDefault(), send({ what: 'add', id, instead: true, search: true });
@@ -717,7 +737,11 @@ export function hands(stage: Stage): Hands {
     typing = true;
     putBar();
   });
+  const release = () => setTimeout(() => pressed && ((pressed = false), paint()));
+  stage.page.addEventListener('mousedown', () => void (pressed = true), true);
+  for (const name of ['mouseup', 'dragend', 'blur']) addEventListener(name, release);
   stage.page.addEventListener('mousemove', (e) => {
+    if (!e.buttons && pressed) release();
     if (typing) typing = false, putBar();
     const at = boxAt(e.clientX, e.clientY);
     if (at === over) return;

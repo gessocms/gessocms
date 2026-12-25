@@ -572,3 +572,43 @@ export function hitEveryTool(browser: Browser, bin: string) {
     return { covered, tried };
   });
 }
+
+/** A table is filled by clicking one cell after the other, and with Tab. */
+export function fillTable(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const home = pages.find((page) => !page.slug)!;
+    const { root } = await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${home.id}`);
+    let n = 0;
+    const fresh = () => `7${String(++n).padStart(25, '0')}`;
+    const cell = (text: string) => ({ id: fresh(), kind: 'text', props: { text }, children: [] });
+    const row = (n: number) => ({ id: fresh(), kind: 'container', props: {}, children: ['a', 'b', 'c'].map((name) => cell(`${name}${n}`)) });
+    const table = { id: fresh(), kind: 'table', props: { repeats: 'row', head: true }, children: [row(1), row(2), row(3)] };
+    const patch = [{ op: 'insert', parent: root.id, index: 0, node: { id: fresh(), kind: 'section', props: {}, children: [table] } }];
+    await call(editor, 'POST', `/api/editor/sites/${await siteId(editor)}/pages/${home.id}/changes`, { keep: true, patch });
+    await openEditor(editor, base, home.id);
+    // What was typed reaches the editor with a message.
+    const words = async () => (await editor.waitForTimeout(100), all(await treeOf(editor))).find(({ kind }) => kind === 'table')!.children.map(({ children }) => children.map(wordsOf).join(' '));
+    const cells = all(await treeOf(editor)).find(({ kind }) => kind === 'table')!.children.flatMap(({ children }) => children.map(({ id }) => id));
+    for (const [i, id] of cells.entries()) {
+      // As a hand does it: the button is down for a moment, and the tools have the time to move.
+      await blockAt(editor, id).click({ delay: 60 });
+      await editor.keyboard.press('ControlOrMeta+a');
+      await editor.keyboard.type(`v${i}`);
+    }
+    const clicked = await words();
+    await blockAt(editor, cells[7]).click({ delay: 60 });
+    for (const keys of ['Tab', 'Shift+Tab', 'Shift+Tab']) await editor.keyboard.press(keys);
+    await editor.keyboard.type('<');
+    const back = (await words())[2];
+    await editor.keyboard.press('Tab');
+    await editor.keyboard.press('Tab');
+    await editor.keyboard.press('Tab');
+    await blockAt(editor, cells[8]).evaluate((el) => new Promise((done) => {
+      const wait = () => (document.activeElement !== el && document.activeElement?.closest('[data-node-id]') ? done(0) : setTimeout(wait, 20));
+      wait();
+    }));
+    await editor.keyboard.type('>');
+    return { clicked, back, more: (await words()).slice(3) };
+  });
+}

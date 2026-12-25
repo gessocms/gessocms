@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { editFromOutside, goWhereItIsWritten, hitEveryTool, moveBlocks, oneMore, placePictures, startPage, toPublish, typeAtOnce } from '../support/hands.ts';
+import { editFromOutside, fillTable, goWhereItIsWritten, hitEveryTool, moveBlocks, oneMore, placePictures, startPage, toPublish, typeAtOnce } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -105,4 +105,12 @@ test('no tool on the canvas covers another, on any block and at any width', { ti
 
 test('one key leads from the page to the button that puts it online', { timeout: 120_000 }, async ({ app }) => {
   expect(await toPublish(await browserOf(app), BIN)).toEqual({ block: true, text: true });
+});
+
+test('a table is filled by clicking its cells and with Tab, and nothing typed is lost', { timeout: 120_000 }, async ({ app }) => {
+  expect(await fillTable(await browserOf(app), BIN)).toEqual({
+    clicked: ['v0 v1 v2', 'v3 v4 v5', 'v6 v7 v8'],
+    back: 'v6< v7 v8',
+    more: [expect.stringContaining('>')],
+  });
 });
