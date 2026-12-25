@@ -149,6 +149,10 @@ None of them adds a script to the published page. A form with the bot check asks
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
+### Start from a page you have
+
+People who may change the design find **Save as template** under **More** on the card of a page in **Pages**. It keeps a copy of the page as its draft is now, under a name. **New page** then offers it beside the built-in layouts, to everybody who can add pages. Later changes to the page do not change the template, and deleting the template does not change the pages made from it. **Design → Layouts** lists your templates, up to 100 for a site. To take pages to another site, make a [template file](@/template-files.md).
+
 ### Name and address
 
 **Rename or change address** is in the page's **Menu** and under **More** on its card in **Pages**. The address follows the same rules as for a new page. On a live page the new name and address reach visitors when you publish, and the old address then leads to the new one.

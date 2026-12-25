@@ -261,7 +261,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`local-business`\|`local-business-hair`\|`local-business-food`\|`local-business-repairs`\|`local-business-other`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug), and so is `timeZone`. `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`local-business`\|`local-business-hair`\|`local-business-food`\|`local-business-repairs`\|`local-business-other`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug), and so is `timeZone`. `layout` (`blank`\|`article`\|`landing`) is for later pages, and so is `template`, the id of a [saved template](#templates). Send only one of the three. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
 | `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
 | `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
@@ -287,6 +287,20 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
 | `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
+
+### Templates
+
+All of these need the `design` permission, except the list of saved templates.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/sites/{site}/page-templates` | GET `{ "templates": [{ "id", "name", "created_at" }] }`, any role. POST `{ "page", "name" }` keeps a copy of the draft of a page. **201**. **422** on `name` when it is taken, and for the 101st template. |
+| `DELETE` | `/sites/{site}/page-templates/{id}` | **204**. Pages made from it stay. |
+| `GET` | `/sites/{site}/template-file` | The [template file](@/template-files.md) as a zip. Query `name`, `about`, `author`, `licence`, `pages` (ids with commas between them, default: all), `look` and `entries` (`true` or `false`). |
+| `GET` | `/sites/{site}/template-file/contents` | What that file would hold, with the same query: `{ "template", "pages", "parts", "collections", "forms", "pictures", "entries", "look", "size", "notes" }`. `notes` says what is left out. |
+| `POST` | `/sites/{site}/template-file` | Look at a file, multipart with the field `file`, at most 12 MB. Adds nothing. The same summary, with `file`, the name to use it by, and `leads_to`, the hosts of its links. **422** with a sentence when it is not accepted. |
+| `GET` | `/sites/{site}/template-file/{file}/pages/{at}` | HTML of one of its pages, counted from 0, for a frame. `?look=true` draws it with its own colors and fonts. No scripts, and nothing from another host. |
+| `POST` | `/sites/{site}/template-file/{file}` | `{ "look" }`. Adds what is in it as drafts, all of it or nothing. **201** `{ "pages", "parts", "collections", "forms", "pictures" }`. Needs `edit` too, and the rights to change content types or colors and fonts when the file brings them. **409** when the file is no longer there: it waits for a day, one for each person. |
 
 ### Addresses
 

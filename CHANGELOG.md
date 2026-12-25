@@ -18,6 +18,9 @@ There is no release yet. This is what the first one will contain.
   versions and a visual comparison.
 - A version of how each hour of editing left a page or an item, for 90 days.
   Any two can be compared, and single blocks or fields put back.
+- A page can be saved as a template for new pages. A template file takes pages
+  with their pictures, forms and shared parts to another site, which shows what
+  is in it before it adds them as drafts. `gallery/` collects such files.
 - Ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.

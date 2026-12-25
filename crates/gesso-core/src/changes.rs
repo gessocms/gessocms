@@ -1487,6 +1487,44 @@ mod tests {
     }
 
     #[test]
+    fn a_page_from_elsewhere_holds_what_an_edit_could_have_stored() {
+        let page = Node {
+            kind: "page".into(),
+            ..fixture()
+        };
+        assert_eq!(check_page(&page), Ok(()));
+        assert_eq!(check_page(&fixture()), Err(ChangeError::InvalidKind));
+
+        let with = |change: &dyn Fn(&mut Node)| {
+            let mut page = page.clone();
+            change(&mut page);
+            check_page(&page)
+        };
+        let twice = with(&|p| p.children[1].children[0].id = "hero".into());
+        assert_eq!(twice, Err(ChangeError::DuplicateId));
+        let as_root = with(&|p| p.children[0].id = "root".into());
+        assert_eq!(as_root, Err(ChangeError::DuplicateId));
+        let words = with(&|p| drop(p.props.insert("text".into(), json!("x"))));
+        assert_eq!(words, Err(ChangeError::InvalidKind));
+        assert!(with(&|p| p.children[0].id = "a b".into()).is_err());
+        let css = |value: &str| {
+            let value = value.to_owned();
+            with(&move |p| {
+                let hero = &mut p.children[0];
+                hero.style.insert("color".into(), json!(value.clone()));
+            })
+        };
+        assert_eq!(css("red"), Ok(()));
+        assert!(css("red;}</style>").is_err());
+        let mut deep = text("last", "x");
+        for i in 0..=MAX_DEPTH {
+            deep = n(&format!("n{i}"), vec![deep]);
+        }
+        let deep = with(&|p| p.children.push(deep.clone()));
+        assert_eq!(deep, Err(ChangeError::TreeTooDeep));
+    }
+
+    #[test]
     fn set_then_inverse_restores_text() {
         let tree = fixture();
         let patch = vec![Op::Set {
