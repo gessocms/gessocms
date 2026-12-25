@@ -629,6 +629,67 @@ mod tests {
         assert!(rest.entries[0].event.id < first.entries[29].event.id);
     }
 
+    /// An app may call itself what it wants.
+    #[test]
+    fn a_decision_about_a_suggestion_is_no_edit() {
+        let read = |action: &str, detail: Option<&str>| {
+            let mut event = Event {
+                id: 1,
+                at: 1,
+                action: action.into(),
+                kind: "page".into(),
+                page: "p".into(),
+                collection: None,
+                title: "Home".into(),
+                actor: None,
+                open: true,
+                app: None,
+                suggestion: None,
+                detail: detail.map(str::to_owned),
+                edits: 1,
+                since: 1,
+            };
+            event.read();
+            (event.action, event.app, event.suggestion)
+        };
+        let told = |way: &str, app: Option<&str>, id: Option<&str>| {
+            let own = |text: Option<&str>| text.map(str::to_owned);
+            (format!("suggestion.{way}"), own(app), own(id))
+        };
+        let odd = "suggestion by Me (v2), discarded (ch_1)";
+        let named = Some("Me (v2), discarded");
+        for (action, detail, expected) in [
+            ("change_keep", "AI suggestion", told("keep", None, None)),
+            (
+                "change_undo",
+                "AI suggestion, discarded",
+                told("discard", None, None),
+            ),
+            (
+                "change_undo",
+                "AI suggestion, taken back",
+                told("undo", None, None),
+            ),
+            ("change_keep", odd, told("keep", named, Some("ch_1"))),
+            (
+                "change_undo",
+                &format!("{odd}, taken back"),
+                told("undo", named, Some("ch_1")),
+            ),
+            (
+                "change.keep",
+                "by Claude",
+                told("keep", Some("Claude"), Some("p")),
+            ),
+        ] {
+            assert_eq!(read(action, Some(detail)), expected, "{detail}");
+        }
+        for detail in [None, Some("suggested change")] {
+            assert_eq!(read("change_keep", detail).0, "change_keep");
+            assert_eq!(read("change_undo", detail).0, "change_undo");
+        }
+    }
+
     #[tokio::test]
     async fn trashed_pages_are_neither_counted_nor_listed() {
         let pool = crate::test_pool().await;
