@@ -375,6 +375,10 @@
     "Publishing",
     "Publicação"
   ],
+  "Audit.reviews": [
+    "Reviews",
+    "Revisões"
+  ],
   "Audit.search": [
     "Search",
     "Pesquisar"
@@ -490,14 +494,6 @@
   "Changes.changed": [
     "Changed",
     "Alterado"
-  ],
-  "Changes.draft_preview": [
-    "Draft preview",
-    "Prévia do rascunho"
-  ],
-  "Changes.live_page_preview": [
-    "Live page preview",
-    "Prévia da página no ar"
   ],
   "Changes.moved": [
     "Moved",
@@ -4409,6 +4405,10 @@
     "AI asked",
     "Pedido à IA"
   ],
+  "auditLogic.all_of": [
+    "all: {what}",
+    "tudo: {what}"
+  ],
   "auditLogic.approval_rule_changed": [
     "Approval rule changed",
     "Regra de aprovação alterada"
@@ -4449,98 +4449,6 @@
     "Own details taken out again",
     "Dados próprios retirados"
   ],
-  "auditLogic.done_approved": [
-    "approved",
-    "aprovado"
-  ],
-  "auditLogic.done_cancelled": [
-    "cancelled",
-    "cancelado"
-  ],
-  "auditLogic.done_changed": [
-    "changed",
-    "alterados"
-  ],
-  "auditLogic.done_closed": [
-    "closed",
-    "fechado"
-  ],
-  "auditLogic.done_created": [
-    "created",
-    "criado"
-  ],
-  "auditLogic.done_declined": [
-    "declined",
-    "recusado"
-  ],
-  "auditLogic.done_deleted": [
-    "deleted",
-    "excluídos"
-  ],
-  "auditLogic.done_downloaded": [
-    "downloaded",
-    "baixado"
-  ],
-  "auditLogic.done_duplicated": [
-    "duplicated",
-    "duplicado"
-  ],
-  "auditLogic.done_expired": [
-    "expired",
-    "expirado"
-  ],
-  "auditLogic.done_exported": [
-    "exported",
-    "exportado"
-  ],
-  "auditLogic.done_finished": [
-    "finished",
-    "concluído"
-  ],
-  "auditLogic.done_imported": [
-    "imported",
-    "importado"
-  ],
-  "auditLogic.done_installed": [
-    "installed",
-    "instalado"
-  ],
-  "auditLogic.done_opened": [
-    "opened",
-    "aberto"
-  ],
-  "auditLogic.done_published": [
-    "published",
-    "publicados"
-  ],
-  "auditLogic.done_removed": [
-    "removed",
-    "removido"
-  ],
-  "auditLogic.done_replaced": [
-    "replaced",
-    "substituído"
-  ],
-  "auditLogic.done_restored": [
-    "restored",
-    "restaurado"
-  ],
-  "auditLogic.done_saved": [
-    "saved",
-    "salvo"
-  ],
-  "auditLogic.done_started": [
-    "started",
-    "iniciado"
-  ],
-  "auditLogic.done_uploaded": [
-    "uploaded",
-    "enviado"
-  ],
-  "auditLogic.done_withdrawn": [
-    "withdrawn",
-    "cancelado"
-  ],
   "auditLogic.draft_edit_received": [
     "Draft edit received",
     "Edição do rascunho recebida"
@@ -4557,9 +4465,385 @@
     "Edit undone",
     "Edição desfeita"
   ],
-  "auditLogic.field_title": [
-    "title",
-    "título"
+  "auditLogic.ev_ai_key_delete": [
+    "AI key deleted",
+    "Chave de IA excluída"
+  ],
+  "auditLogic.ev_ai_key_save": [
+    "AI key saved",
+    "Chave de IA salva"
+  ],
+  "auditLogic.ev_appearance_update": [
+    "Colors, fonts or menu changed",
+    "Cores, fontes ou menu alterados"
+  ],
+  "auditLogic.ev_audit_export": [
+    "Audit log exported",
+    "Registro de auditoria exportado"
+  ],
+  "auditLogic.ev_backup_create": [
+    "Backup created",
+    "Backup criado"
+  ],
+  "auditLogic.ev_backup_download": [
+    "Backup downloaded",
+    "Backup baixado"
+  ],
+  "auditLogic.ev_collection_create": [
+    "Content type created",
+    "Tipo de conteúdo criado"
+  ],
+  "auditLogic.ev_collection_delete": [
+    "Content type deleted",
+    "Tipo de conteúdo excluído"
+  ],
+  "auditLogic.ev_collection_order": [
+    "Order of content types changed",
+    "Ordem dos tipos de conteúdo alterada"
+  ],
+  "auditLogic.ev_collection_update": [
+    "Content type changed",
+    "Tipo de conteúdo alterado"
+  ],
+  "auditLogic.ev_deploy_configure": [
+    "Hosting settings changed",
+    "Configurações de hospedagem alteradas"
+  ],
+  "auditLogic.ev_deploy_delete": [
+    "Hosting settings deleted",
+    "Configurações de hospedagem excluídas"
+  ],
+  "auditLogic.ev_deploy_failed": [
+    "Upload to the host failed",
+    "O envio para a hospedagem falhou"
+  ],
+  "auditLogic.ev_deploy_run": [
+    "Upload to the host started",
+    "Envio para a hospedagem iniciado"
+  ],
+  "auditLogic.ev_deploy_success": [
+    "Upload to the host finished",
+    "Envio para a hospedagem concluído"
+  ],
+  "auditLogic.ev_extension_config": [
+    "Extension settings changed",
+    "Configurações de uma extensão alteradas"
+  ],
+  "auditLogic.ev_extension_disable": [
+    "Extension turned off",
+    "Extensão desativada"
+  ],
+  "auditLogic.ev_extension_enable": [
+    "Extension turned on",
+    "Extensão ativada"
+  ],
+  "auditLogic.ev_extension_install": [
+    "Extension installed",
+    "Extensão instalada"
+  ],
+  "auditLogic.ev_extension_uninstall": [
+    "Extension removed",
+    "Extensão removida"
+  ],
+  "auditLogic.ev_field_create": [
+    "Field added",
+    "Campo adicionado"
+  ],
+  "auditLogic.ev_field_delete": [
+    "Field deleted",
+    "Campo excluído"
+  ],
+  "auditLogic.ev_field_order": [
+    "Order of fields changed",
+    "Ordem dos campos alterada"
+  ],
+  "auditLogic.ev_field_update": [
+    "Field changed",
+    "Campo alterado"
+  ],
+  "auditLogic.ev_form_close": [
+    "Form closed",
+    "Formulário fechado"
+  ],
+  "auditLogic.ev_form_create": [
+    "Form created",
+    "Formulário criado"
+  ],
+  "auditLogic.ev_form_delete": [
+    "Form deleted",
+    "Formulário excluído"
+  ],
+  "auditLogic.ev_form_export": [
+    "Messages of a form exported",
+    "Mensagens de um formulário exportadas"
+  ],
+  "auditLogic.ev_form_open": [
+    "Form opened",
+    "Formulário aberto"
+  ],
+  "auditLogic.ev_form_settings": [
+    "Form settings changed",
+    "Configurações de um formulário alteradas"
+  ],
+  "auditLogic.ev_form_submissions_delete": [
+    "Messages of a form deleted",
+    "Mensagens de um formulário excluídas"
+  ],
+  "auditLogic.ev_form_submissions_expire": [
+    "Old messages of a form deleted",
+    "Mensagens antigas de um formulário excluídas"
+  ],
+  "auditLogic.ev_import_cancel": [
+    "Import cancelled",
+    "Importação cancelada"
+  ],
+  "auditLogic.ev_import_delete": [
+    "Import deleted",
+    "Importação excluída"
+  ],
+  "auditLogic.ev_import_files": [
+    "Files for an import uploaded",
+    "Arquivos para uma importação enviados"
+  ],
+  "auditLogic.ev_import_finish": [
+    "Import finished",
+    "Importação concluída"
+  ],
+  "auditLogic.ev_import_publish": [
+    "Import published",
+    "Importação publicada"
+  ],
+  "auditLogic.ev_import_resume": [
+    "Import continued",
+    "Importação retomada"
+  ],
+  "auditLogic.ev_import_start": [
+    "Import started",
+    "Importação iniciada"
+  ],
+  "auditLogic.ev_import_undo": [
+    "Import undone",
+    "Importação revertida"
+  ],
+  "auditLogic.ev_invite_created": [
+    "Invitation created",
+    "Convite criado"
+  ],
+  "auditLogic.ev_invite_redeemed": [
+    "Invitation accepted",
+    "Convite aceito"
+  ],
+  "auditLogic.ev_invite_revoked": [
+    "Invitation withdrawn",
+    "Convite cancelado"
+  ],
+  "auditLogic.ev_item_approval_approve": [
+    "Item approved",
+    "Item aprovado"
+  ],
+  "auditLogic.ev_item_approval_request_changes": [
+    "Item changes requested",
+    "Alterações pedidas no item"
+  ],
+  "auditLogic.ev_item_approval_submit": [
+    "Item sent for review",
+    "Item enviado para revisão"
+  ],
+  "auditLogic.ev_item_approval_withdraw": [
+    "Item review withdrawn",
+    "Revisão do item cancelada"
+  ],
+  "auditLogic.ev_item_create": [
+    "Item created",
+    "Item criado"
+  ],
+  "auditLogic.ev_item_delete": [
+    "Item deleted",
+    "Item excluído"
+  ],
+  "auditLogic.ev_item_duplicate": [
+    "Item duplicated",
+    "Item duplicado"
+  ],
+  "auditLogic.ev_item_export": [
+    "Items exported",
+    "Itens exportados"
+  ],
+  "auditLogic.ev_item_order": [
+    "Order of items changed",
+    "Ordem dos itens alterada"
+  ],
+  "auditLogic.ev_item_publish": [
+    "Item published",
+    "Item publicado"
+  ],
+  "auditLogic.ev_item_put_back": [
+    "Item put back to the version before",
+    "Item voltou à versão anterior"
+  ],
+  "auditLogic.ev_item_restore": [
+    "Item taken out of the trash",
+    "Item tirado da lixeira"
+  ],
+  "auditLogic.ev_item_schedule": [
+    "Item scheduled",
+    "Item agendado"
+  ],
+  "auditLogic.ev_item_schedule_cancel": [
+    "Item schedule cancelled",
+    "Agendamento do item cancelado"
+  ],
+  "auditLogic.ev_item_trash": [
+    "Item moved to trash",
+    "Item movido para a lixeira"
+  ],
+  "auditLogic.ev_item_unpublish": [
+    "Item unpublished",
+    "Item tirado do ar"
+  ],
+  "auditLogic.ev_media_delete": [
+    "File deleted",
+    "Arquivo excluído"
+  ],
+  "auditLogic.ev_media_replace": [
+    "File replaced",
+    "Arquivo substituído"
+  ],
+  "auditLogic.ev_media_upload": [
+    "File uploaded",
+    "Arquivo enviado"
+  ],
+  "auditLogic.ev_page_create": [
+    "Page created",
+    "Página criada"
+  ],
+  "auditLogic.ev_page_delete": [
+    "Page deleted",
+    "Página excluída"
+  ],
+  "auditLogic.ev_page_publish": [
+    "Page published",
+    "Página publicada"
+  ],
+  "auditLogic.ev_page_restore": [
+    "Page taken out of the trash",
+    "Página tirada da lixeira"
+  ],
+  "auditLogic.ev_page_schedule_cancel": [
+    "Page schedule cancelled",
+    "Agendamento da página cancelado"
+  ],
+  "auditLogic.ev_part_create": [
+    "Shared part created",
+    "Parte compartilhada criada"
+  ],
+  "auditLogic.ev_passkey_added": [
+    "Passkey added",
+    "Chave de acesso adicionada"
+  ],
+  "auditLogic.ev_passkey_removed": [
+    "Passkey removed",
+    "Chave de acesso removida"
+  ],
+  "auditLogic.ev_passkey_renamed": [
+    "Passkey renamed",
+    "Chave de acesso renomeada"
+  ],
+  "auditLogic.ev_password_disabled": [
+    "Password removed",
+    "Senha removida"
+  ],
+  "auditLogic.ev_password_set": [
+    "Password set",
+    "Senha definida"
+  ],
+  "auditLogic.ev_profile_updated": [
+    "Profile changed",
+    "Perfil alterado"
+  ],
+  "auditLogic.ev_review_withdraw": [
+    "Change withdrawn",
+    "Alteração cancelada"
+  ],
+  "auditLogic.ev_session_revoked": [
+    "Device signed out",
+    "Sessão de um aparelho encerrada"
+  ],
+  "auditLogic.ev_setup": [
+    "First owner created",
+    "Primeiro proprietário criado"
+  ],
+  "auditLogic.ev_site_export": [
+    "Site exported",
+    "Site exportado"
+  ],
+  "auditLogic.ev_site_import": [
+    "Site imported",
+    "Site importado"
+  ],
+  "auditLogic.ev_site_mail": [
+    "Mail settings changed",
+    "Configurações de e-mail alteradas"
+  ],
+  "auditLogic.ev_template_create": [
+    "Template created",
+    "Modelo criado"
+  ],
+  "auditLogic.ev_template_delete": [
+    "Template deleted",
+    "Modelo excluído"
+  ],
+  "auditLogic.ev_template_export": [
+    "Template file made",
+    "Arquivo de modelo criado"
+  ],
+  "auditLogic.ev_template_import": [
+    "Template file used",
+    "Arquivo de modelo usado"
+  ],
+  "auditLogic.ev_template_save": [
+    "Template saved",
+    "Modelo salvo"
+  ],
+  "auditLogic.ev_user_removed": [
+    "Person removed",
+    "Pessoa removida"
+  ],
+  "auditLogic.ev_version_delete": [
+    "Version deleted",
+    "Versão excluída"
+  ],
+  "auditLogic.ev_version_restore": [
+    "Version put back",
+    "Versão recuperada"
+  ],
+  "auditLogic.ev_version_save": [
+    "Version saved",
+    "Versão salva"
+  ],
+  "auditLogic.ev_view_create": [
+    "View of a list saved",
+    "Visualização de uma lista salva"
+  ],
+  "auditLogic.ev_view_delete": [
+    "View of a list deleted",
+    "Visualização de uma lista excluída"
+  ],
+  "auditLogic.ev_view_update": [
+    "View of a list changed",
+    "Visualização de uma lista alterada"
+  ],
+  "auditLogic.ev_webhook_create": [
+    "Webhook created",
+    "Webhook criado"
+  ],
+  "auditLogic.ev_webhook_delete": [
+    "Webhook deleted",
+    "Webhook excluído"
+  ],
+  "auditLogic.ev_webhook_update": [
+    "Webhook changed",
+    "Webhook alterado"
   ],
   "auditLogic.first_owner_created": [
     "First owner created",
@@ -4568,6 +4852,10 @@
   "auditLogic.form_is_full": [
     "Form is full",
     "O formulário está cheio"
+  ],
+  "auditLogic.from_to": [
+    "{what} from {from} to {to}",
+    "{what}: de {from} para {to}"
   ],
   "auditLogic.home_page_changed": [
     "Home page changed",
@@ -4601,10 +4889,6 @@
     "Picture description changed",
     "Descrição da imagem alterada"
   ],
-  "auditLogic.item": [
-    "Item",
-    "Item"
-  ],
   "auditLogic.item_changed": [
     "Item changed",
     "Item alterado"
@@ -4617,9 +4901,125 @@
     "Limits for AI apps changed",
     "Limites dos apps de IA alterados"
   ],
-  "auditLogic.mail_settings_changed": [
-    "mail settings changed",
-    "configurações de e-mail alteradas"
+  "auditLogic.n_block": [
+    {
+      "one": "{count} block",
+      "other": "{count} blocks"
+    },
+    {
+      "one": "{count} bloco",
+      "other": "{count} blocos"
+    }
+  ],
+  "auditLogic.n_collection": [
+    {
+      "one": "{count} content type",
+      "other": "{count} content types"
+    },
+    {
+      "one": "{count} tipo de conteúdo",
+      "other": "{count} tipos de conteúdo"
+    }
+  ],
+  "auditLogic.n_conversation": [
+    {
+      "one": "{count} conversation",
+      "other": "{count} conversations"
+    },
+    {
+      "one": "{count} conversa",
+      "other": "{count} conversas"
+    }
+  ],
+  "auditLogic.n_field": [
+    {
+      "one": "{count} field",
+      "other": "{count} fields"
+    },
+    {
+      "one": "{count} campo",
+      "other": "{count} campos"
+    }
+  ],
+  "auditLogic.n_file": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} arquivo",
+      "other": "{count} arquivos"
+    }
+  ],
+  "auditLogic.n_item": [
+    {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
+    {
+      "one": "{count} item",
+      "other": "{count} itens"
+    }
+  ],
+  "auditLogic.n_moved": [
+    {
+      "one": "{count} moved",
+      "other": "{count} moved"
+    },
+    {
+      "one": "{count} movido",
+      "other": "{count} movidos"
+    }
+  ],
+  "auditLogic.n_page": [
+    {
+      "one": "{count} page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "{count} página",
+      "other": "{count} páginas"
+    }
+  ],
+  "auditLogic.n_place": [
+    {
+      "one": "{count} place",
+      "other": "{count} places"
+    },
+    {
+      "one": "{count} lugar",
+      "other": "{count} lugares"
+    }
+  ],
+  "auditLogic.n_response": [
+    {
+      "one": "{count} message",
+      "other": "{count} messages"
+    },
+    {
+      "one": "{count} mensagem",
+      "other": "{count} mensagens"
+    }
+  ],
+  "auditLogic.n_row": [
+    {
+      "one": "{count} row",
+      "other": "{count} rows"
+    },
+    {
+      "one": "{count} linha",
+      "other": "{count} linhas"
+    }
+  ],
+  "auditLogic.n_warning": [
+    {
+      "one": "{count} warning",
+      "other": "{count} warnings"
+    },
+    {
+      "one": "{count} aviso",
+      "other": "{count} avisos"
+    }
   ],
   "auditLogic.new_browser_answered_for": [
     "New browser answered for",
@@ -4628,14 +5028,6 @@
   "auditLogic.new_recovery_codes": [
     "New recovery codes",
     "Novos códigos de recuperação"
-  ],
-  "auditLogic.order_changed": [
-    "order changed",
-    "ordem alterada"
-  ],
-  "auditLogic.page": [
-    "Page",
-    "Página"
   ],
   "auditLogic.page_approved": [
     "Page approved",
@@ -4725,17 +5117,9 @@
     "Search settings changed",
     "Configurações de pesquisa alteradas"
   ],
-  "auditLogic.sent_for_review": [
-    "sent for review",
-    "enviado para revisão"
-  ],
   "auditLogic.sessions_ended_by_an_owner": [
     "Sessions ended by an owner",
     "Sessões encerradas por um proprietário"
-  ],
-  "auditLogic.settings_changed": [
-    "settings changed",
-    "configurações alteradas"
   ],
   "auditLogic.sign_in_failed": [
     "Sign-in failed",
@@ -4785,14 +5169,6 @@
     "{text}, {edits} times since {since}",
     "{text}, {edits} vezes desde {since}"
   ],
-  "auditLogic.turned_off": [
-    "turned off",
-    "desativado"
-  ],
-  "auditLogic.turned_on": [
-    "turned on",
-    "ativado"
-  ],
   "auditLogic.two_step_sign_in_requirement": [
     "Two-step sign-in requirement changed",
     "Exigência da verificação em duas etapas alterada"
@@ -4804,6 +5180,302 @@
   "auditLogic.two_step_sign_in_turned_2": [
     "Two-step sign-in turned off",
     "Verificação em duas etapas desativada"
+  ],
+  "auditLogic.w_address": [
+    "address",
+    "endereço"
+  ],
+  "auditLogic.w_ai_suggestion": [
+    "AI suggestion",
+    "sugestão da IA"
+  ],
+  "auditLogic.w_allowed_websites": [
+    "allowed websites",
+    "sites permitidos"
+  ],
+  "auditLogic.w_approval_not_required": [
+    "approval not required",
+    "aprovação não exigida"
+  ],
+  "auditLogic.w_approval_required": [
+    "approval required",
+    "aprovação exigida"
+  ],
+  "auditLogic.w_at_most": [
+    "at most",
+    "no máximo"
+  ],
+  "auditLogic.w_by_group": [
+    "by group",
+    "por grupo"
+  ],
+  "auditLogic.w_code_for_the_head_of_every_page": [
+    "code for the head of every page",
+    "código para o cabeçalho de cada página"
+  ],
+  "auditLogic.w_colors_and_fonts": [
+    "colors and fonts",
+    "cores e fontes"
+  ],
+  "auditLogic.w_command_line": [
+    "command line",
+    "linha de comando"
+  ],
+  "auditLogic.w_days_that_messages_are_kept": [
+    "days that messages are kept",
+    "dias que as mensagens são guardadas"
+  ],
+  "auditLogic.w_description": [
+    "description",
+    "descrição"
+  ],
+  "auditLogic.w_draft": [
+    "draft",
+    "rascunho"
+  ],
+  "auditLogic.w_events": [
+    "events",
+    "eventos"
+  ],
+  "auditLogic.w_footer": [
+    "footer",
+    "rodapé"
+  ],
+  "auditLogic.w_format": [
+    "format",
+    "formato"
+  ],
+  "auditLogic.w_header": [
+    "header",
+    "cabeçalho"
+  ],
+  "auditLogic.w_help": [
+    "help",
+    "ajuda"
+  ],
+  "auditLogic.w_highest_number_of_messages": [
+    "highest number of messages",
+    "número máximo de mensagens"
+  ],
+  "auditLogic.w_import": [
+    "import",
+    "importação"
+  ],
+  "auditLogic.w_it_was_them": [
+    "it was them",
+    "era a própria pessoa"
+  ],
+  "auditLogic.w_key": [
+    "key",
+    "chave"
+  ],
+  "auditLogic.w_language": [
+    "language",
+    "idioma"
+  ],
+  "auditLogic.w_list_of_pages_for_search_engines": [
+    "list of pages for search engines",
+    "lista de páginas para buscadores"
+  ],
+  "auditLogic.w_look": [
+    "look",
+    "aparência"
+  ],
+  "auditLogic.w_mail_account": [
+    "mail account",
+    "conta de e-mail"
+  ],
+  "auditLogic.w_mail_password": [
+    "mail password",
+    "senha de e-mail"
+  ],
+  "auditLogic.w_mail_server": [
+    "mail server",
+    "servidor de e-mail"
+  ],
+  "auditLogic.w_may_change_the_design": [
+    "may change the design",
+    "pode mudar o design"
+  ],
+  "auditLogic.w_menu": [
+    "menu",
+    "menu"
+  ],
+  "auditLogic.w_name": [
+    "name",
+    "nome"
+  ],
+  "auditLogic.w_no": [
+    "no",
+    "não"
+  ],
+  "auditLogic.w_none": [
+    "none",
+    "nada"
+  ],
+  "auditLogic.w_not_them": [
+    "not them",
+    "não era a pessoa"
+  ],
+  "auditLogic.w_off": [
+    "off",
+    "desativado"
+  ],
+  "auditLogic.w_on": [
+    "on",
+    "ativado"
+  ],
+  "auditLogic.w_one_time_key": [
+    "one-time key",
+    "chave de uso único"
+  ],
+  "auditLogic.w_options": [
+    "options",
+    "opções"
+  ],
+  "auditLogic.w_owner_can_now_sign_in_without_the_identi": [
+    "owner can now sign in without the identity provider",
+    "o proprietário já pode entrar sem o provedor de identidade"
+  ],
+  "auditLogic.w_password_removed": [
+    "password removed",
+    "senha removida"
+  ],
+  "auditLogic.w_position": [
+    "position",
+    "posição"
+  ],
+  "auditLogic.w_public_address": [
+    "public address",
+    "endereço público"
+  ],
+  "auditLogic.w_published": [
+    "published",
+    "publicado"
+  ],
+  "auditLogic.w_recipient": [
+    "recipient",
+    "destinatário"
+  ],
+  "auditLogic.w_removes_two_step_sign_in": [
+    "removes two-step sign-in",
+    "remove a verificação em duas etapas"
+  ],
+  "auditLogic.w_required": [
+    "required",
+    "obrigatório"
+  ],
+  "auditLogic.w_resend_key": [
+    "Resend key",
+    "chave do Resend"
+  ],
+  "auditLogic.w_role": [
+    "role",
+    "função"
+  ],
+  "auditLogic.w_roles": [
+    "roles",
+    "funções"
+  ],
+  "auditLogic.w_scheduled": [
+    "scheduled",
+    "agendado"
+  ],
+  "auditLogic.w_secret": [
+    "secret",
+    "segredo"
+  ],
+  "auditLogic.w_sender": [
+    "sender",
+    "remetente"
+  ],
+  "auditLogic.w_settings": [
+    "settings",
+    "configurações"
+  ],
+  "auditLogic.w_shared_parts": [
+    "shared parts",
+    "partes compartilhadas"
+  ],
+  "auditLogic.w_shared_parts_on_every_page": [
+    "shared parts on every page",
+    "partes compartilhadas em todas as páginas"
+  ],
+  "auditLogic.w_signed_out": [
+    "signed out",
+    "sessão encerrada"
+  ],
+  "auditLogic.w_singular_name": [
+    "singular name",
+    "nome no singular"
+  ],
+  "auditLogic.w_small_picture_in_the_browser_tab": [
+    "small picture in the browser tab",
+    "imagem pequena na aba do navegador"
+  ],
+  "auditLogic.w_state": [
+    "state",
+    "estado"
+  ],
+  "auditLogic.w_statistics": [
+    "statistics",
+    "estatísticas"
+  ],
+  "auditLogic.w_styles": [
+    "styles",
+    "estilos"
+  ],
+  "auditLogic.w_suggested_change": [
+    "suggested change",
+    "alteração sugerida"
+  ],
+  "auditLogic.w_template": [
+    "template",
+    "modelo"
+  ],
+  "auditLogic.w_time_zone": [
+    "time zone",
+    "fuso horário"
+  ],
+  "auditLogic.w_title": [
+    "title",
+    "título"
+  ],
+  "auditLogic.w_title_field": [
+    "title field",
+    "campo do título"
+  ],
+  "auditLogic.w_turned_off": [
+    "turned off",
+    "desativado"
+  ],
+  "auditLogic.w_turned_on": [
+    "turned on",
+    "ativado"
+  ],
+  "auditLogic.w_turnstile": [
+    "Turnstile",
+    "Turnstile"
+  ],
+  "auditLogic.w_two_step_sign_in_removed": [
+    "two-step sign-in removed",
+    "verificação em duas etapas removida"
+  ],
+  "auditLogic.w_type": [
+    "type",
+    "tipo"
+  ],
+  "auditLogic.w_unused": [
+    "unused",
+    "sem uso"
+  ],
+  "auditLogic.w_web_font": [
+    "web font",
+    "fonte da web"
+  ],
+  "auditLogic.w_yes": [
+    "yes",
+    "sim"
   ],
   "auditLogic.webhook_sent_again": [
     "Webhook sent again",
@@ -5315,7 +5987,7 @@
   ],
   "home.edited": [
     "{kind}, edited {when}",
-    "{kind}, editado em {when}"
+    "{kind}, última edição: {when}"
   ],
   "home.evening": [
     "Good evening",
@@ -5328,6 +6000,10 @@
   "home.hello": [
     "{hello}, {name}",
     "{hello}, {name}"
+  ],
+  "home.home_waits": [
+    "Your home page is not online yet.",
+    "Sua página inicial ainda não está no ar."
   ],
   "home.loading": [
     "Loading your drafts…",
@@ -6618,6 +7294,10 @@
   "start.choose": [
     "Choose a page",
     "Escolha uma página"
+  ],
+  "start.choose_hint": [
+    "Read what is made up on a page, and tick it when it is right for you.",
+    "Leia o que é inventado em uma página e marque-a quando estiver certa para você."
   ],
   "start.dead": [
     "Links on these pages lead to {list}, which visitors cannot open yet. Add it too, or change the links.",

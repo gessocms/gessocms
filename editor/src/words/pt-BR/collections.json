@@ -801,7 +801,7 @@
   ],
   "ItemEditor.created": [
     "Created {created_at}",
-    "Criado em {created_at}"
+    "Criado: {created_at}"
   ],
   "ItemEditor.details": [
     "Details",
@@ -813,7 +813,7 @@
   ],
   "ItemEditor.edited": [
     " · edited {updated_at}",
-    " · editado em {updated_at}"
+    " · editado: {updated_at}"
   ],
   "ItemEditor.everything_is_saved": [
     "Everything is saved",
@@ -893,7 +893,7 @@
   ],
   "ItemEditor.published_2": [
     "Published {published_at}",
-    "Publicado em {published_at}"
+    "Publicado: {published_at}"
   ],
   "ItemEditor.restore_it": [
     "Restore it",
@@ -1589,7 +1589,7 @@
   ],
   "Palette.edited": [
     "Edited {updatedAt}",
-    "Editado em {updatedAt}"
+    "Editado: {updatedAt}"
   ],
   "Palette.go_on": [
     "Searched {read} of {all} pages, items and files. Go on",

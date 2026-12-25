@@ -45,6 +45,8 @@ interface Loaded {
 /** Everything there is to decide before something goes online, for pages and items alike. */
 export function PublishPanel({ subject, mend, known, start, changes, close, changed }: PanelProps) {
   const { kind, id, one } = subject;
+  // What an item is called is somebody's own word, and fits into no sentence of every language.
+  const page = kind === 'page';
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   const [found, setFound] = useState<Loaded>();
   const [failed, fail] = useState('');
@@ -150,7 +152,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   if (!found) {
     return (
-      <Dialog class="publish-panel" title={publisher ? t('publish.button') : t('publish.panel.look', { one })} onDismiss={leave}>
+      <Dialog class="publish-panel" title={publisher ? t('publish.button') : page ? t('publish.panel.look_page') : t('publish.panel.look', { one })} onDismiss={leave}>
         {failed
           ? <p role="alert">{failed} <Button onClick={again}>{t('publish.panel.again')}</Button></p>
           : <p role="status">{t('publish.panel.loading')}</p>}
@@ -182,7 +184,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     />
   );
   const when = subject.due ? plannedText(subject.due) : time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
-  const title = !publisher || !open ? t('publish.panel.look', { one }) : standing.public ? t('publish.panel.changes', { one }) : t('publish.panel.first', { one });
+  const title = !publisher || !open ? (page ? t('publish.panel.look_page') : t('publish.panel.look', { one }))
+    : standing.public ? (page ? t('publish.panel.changes_page') : t('publish.panel.changes', { one }))
+    : page ? t('publish.panel.first_page') : t('publish.panel.first', { one });
 
   return (
     <Dialog class="publish-panel" title={title} onDismiss={leave}>

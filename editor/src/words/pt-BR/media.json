@@ -263,13 +263,29 @@
     "Choose another of the {several} in the library.",
     "Escolha outro arquivo na biblioteca ({several})."
   ],
+  "MediaPicker.choose_documents": [
+    "Choose documents from this device",
+    "Escolher documentos deste aparelho"
+  ],
+  "MediaPicker.choose_files": [
+    "Choose files from this device",
+    "Escolher arquivos deste aparelho"
+  ],
   "MediaPicker.choose_images": [
     "Choose pictures",
     "Escolher imagens"
   ],
-  "MediaPicker.choose_or_drop_them_here": [
-    "Choose {several} from this device",
-    "Escolher deste aparelho: {several}"
+  "MediaPicker.choose_images_here": [
+    "Choose pictures from this device",
+    "Escolher imagens deste aparelho"
+  ],
+  "MediaPicker.choose_recordings": [
+    "Choose recordings from this device",
+    "Escolher gravações deste aparelho"
+  ],
+  "MediaPicker.choose_videos": [
+    "Choose videos from this device",
+    "Escolher vídeos deste aparelho"
   ],
   "MediaPicker.clear": [
     "Clear",

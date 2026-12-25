@@ -26,6 +26,11 @@ const WORDS: Record<MediaKind | 'any', [string, string, string]> = {
   document: [t('media.MediaPicker.documents'), t('media.MediaPicker.a_document'), t('media.MediaPicker.documents_2')],
 };
 
+const FROM_HERE: Record<MediaKind | 'any', string> = {
+  any: t('media.MediaPicker.choose_files'), image: t('media.MediaPicker.choose_images_here'), video: t('media.MediaPicker.choose_videos'),
+  audio: t('media.MediaPicker.choose_recordings'), document: t('media.MediaPicker.choose_documents'),
+};
+
 const factsOf = (item: MediaItem) =>
   [
     formatName(item.mime),
@@ -376,7 +381,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5" /></svg>
-            {pick && !chosen ? t('media.MediaPicker.new_from_this_device', { one }) : t('media.MediaPicker.choose_or_drop_them_here', { several })}
+            {pick && !chosen ? t('media.MediaPicker.new_from_this_device', { one }) : FROM_HERE[shown ?? 'any']}
           </button>
           <small>
             {t('media.MediaPicker.drop')}{' '}

@@ -52,6 +52,19 @@ describe('the texts of the editor', () => {
     expect(sheets.flatMap((file) => [...readFileSync(join(SRC, file), 'utf8').matchAll(/content: *(['"])[^'"\n]*\p{L}{2}[^'"\n]*\1/gu)].map(([said]) => `${file}: ${said}`)), 'Use attr() and an attribute with the text.').toEqual([]);
   });
 
+  it('keep a moment apart from the sentence, since it says "just now" as well as a day', () => {
+    // "editado em {when}" would read "editado em agora mesmo".
+    const keys = new Set(files.flatMap(({ code }) => [...code.matchAll(/t\('([\w.]+)', \{([^{}]*)\}/g)].flatMap(([, key, filled]) =>
+      [...filled.matchAll(/(\w+): sinceText\(/g)].map(([, name]) => `${key} {${name}}`))));
+    expect(keys.size).toBeGreaterThan(3);
+    const wrong = OTHERS.flatMap((tag) => [...keys].filter((one) => {
+      const [, book, key, hole] = /^(\w+)\.(\S+) (.*)$/.exec(one);
+      const own = JSON.parse(readFileSync(join(SRC, `words/${tag}/${book}.json`), 'utf8'))[key]?.[1] ?? '';
+      return own.indexOf(hole) > 0 && !/[:·] $/.test(own.slice(0, own.indexOf(hole)));
+    }).map((one) => `${tag}: ${one}`));
+    expect(wrong).toEqual([]);
+  });
+
   it('are used, and have a place for what is filled in', () => {
     const used = new Set();
     const wrong = [];

@@ -241,6 +241,10 @@
     "Publish the changes to this {one}",
     "Publicar as alterações ({one})"
   ],
+  "panel.changes_page": [
+    "Publish the changes to this page",
+    "Publicar as alterações desta página"
+  ],
   "panel.close": [
     "Close",
     "Fechar"
@@ -253,6 +257,10 @@
     "Put this {one} online",
     "Colocar no ar ({one})"
   ],
+  "panel.first_page": [
+    "Put this page online",
+    "Colocar esta página no ar"
+  ],
   "panel.loading": [
     "Looking at the page as visitors will see it…",
     "Olhando a página como os visitantes a verão…"
@@ -260,6 +268,10 @@
   "panel.look": [
     "What to look at on this {one}",
     "O que conferir ({one})"
+  ],
+  "panel.look_page": [
+    "What to look at on this page",
+    "O que conferir nesta página"
   ],
   "panel.notYet": [
     "Not yet",

@@ -83,13 +83,23 @@
     "Block styles",
     "Estilos de bloque"
   ],
+  "Look.blocks": [
+    {
+      "one": "1 block",
+      "other": "{count} blocks"
+    },
+    {
+      "one": "1 bloque",
+      "other": "{count} bloques"
+    }
+  ],
+  "Look.blocks_on_pages": [
+    "{blocks} on {pages}",
+    "{blocks} en {pages}"
+  ],
   "Look.buttons": [
     "Button styles",
     "Estilos de botón"
-  ],
-  "Look.buttons_and_links": [
-    "Buttons and links",
-    "Botones y enlaces"
   ],
   "Look.cancel": [
     "Cancel",
@@ -168,8 +178,8 @@
     "Difícil de leer sobre su fondo."
   ],
   "Look.hex_value": [
-    "{label}, hex value",
-    "{label}, valor hexadecimal"
+    "{name}, hex value",
+    "{name}, valor hexadecimal"
   ],
   "Look.icon_and_web_font": [
     "Icon and web font",
@@ -223,9 +233,19 @@
     "One change here reaches every page that uses it. Visitors see it when you publish.",
     "Un cambio aquí llega a todas las páginas que lo usan. Los visitantes lo ven cuando publiques."
   ],
-  "Look.paper_color": [
-    "Paper color",
-    "Color del papel"
+  "Look.only_on_published": [
+    "Only on {pages} as published",
+    "Solo en {pages}, tal como está publicado"
+  ],
+  "Look.pages": [
+    {
+      "one": "1 page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "1 página",
+      "other": "{count} páginas"
+    }
   ],
   "Look.parts_of_the_look": [
     "Parts of the look",
@@ -311,10 +331,6 @@
     "Text",
     "Texto"
   ],
-  "Look.text_color": [
-    "Text color",
-    "Color del texto"
-  ],
   "Look.text_sizes": [
     "Text sizes",
     "Tamaños de texto"
@@ -338,14 +354,6 @@
   "Look.three_colours_to_choose": [
     "Three colors to choose",
     "Tres colores para elegir"
-  ],
-  "Look.used_in_one_place": [
-    "Used in 1 place",
-    "Se usa en 1 lugar"
-  ],
-  "Look.used_in_places": [
-    "Used in {count} places",
-    "Se usa en {count} lugares"
   ],
   "Look.value": [
     "{name}, value",
@@ -534,10 +542,6 @@
   "StyleEditor.on": [
     "On",
     "En"
-  ],
-  "StyleEditor.only_in_dark_mode": [
-    "Only in dark mode",
-    "Solo en el modo oscuro"
   ],
   "StyleEditor.only_links_and_buttons_change": [
     " Only links and buttons change.",

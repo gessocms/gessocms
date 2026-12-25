@@ -36,7 +36,7 @@ export const namesFor = ({ names }: Surface, prop: StyleName): Named[] => {
 
 /** What the words of CSS are called here. The others are shown as they are. */
 const WORDS: Record<string, string> = {
-  'flex-start': t('panels.design.controls.start'), 'flex-end': t('panels.design.controls.end'), 'space-between': t('panels.design.controls.between'), 'space-around': t('panels.design.controls.around'), 'space-evenly': t('panels.design.controls.evenly'),
+  'flex-start': t('panels.design.controls.start'), 'flex-end': t('panels.design.controls.end'), start: t('panels.design.controls.start'), end: t('panels.design.controls.end'), 'space-between': t('panels.design.controls.between'), 'space-around': t('panels.design.controls.around'), 'space-evenly': t('panels.design.controls.evenly'),
   nowrap: t('panels.design.controls.one_line'), wrap: t('panels.design.controls.several_lines'), 'line-through': t('panels.design.controls.line_through'),
   block: t('panels.design.controls.is_block'), flex: t('panels.design.controls.is_flex'), grid: t('panels.design.controls.is_grid'), inline: t('panels.design.controls.is_inline'),
   'inline-block': t('panels.design.controls.is_inline_block'), 'inline-flex': t('panels.design.controls.is_inline_flex'), none: t('panels.design.controls.is_none'), row: t('panels.design.controls.is_row'),

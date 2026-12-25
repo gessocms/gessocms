@@ -293,10 +293,6 @@
       "means": "Move something planned to another time."
     },
     {
-      "label": "Choose from this device",
-      "means": "Opens the files of this device, to add some of them to the library."
-    },
-    {
       "label": "Close",
       "means": "Close this window."
     },
@@ -1503,6 +1499,10 @@
     {
       "label": "What to look at on this",
       "means": "Everything the check found."
+    },
+    {
+      "label": "What to look at on this page",
+      "means": "The title above what a page still needs, for somebody who cannot publish it."
     },
     {
       "label": "What was new in it",
