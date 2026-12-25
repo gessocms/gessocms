@@ -530,6 +530,8 @@ struct View {
     due_on: Option<String>,
     /// Whom this person can ask.
     can_ask: Vec<Reviewer>,
+    /// Something in it was changed after it was sent for a review.
+    moved: bool,
     /// Why this person cannot approve it: `submitted` or `edited`.
     conflict: Option<&'static str>,
     can: Can,
@@ -552,10 +554,11 @@ async fn view(conn: &mut SqliteConnection, user: &AuthUser, release: Release) ->
         false => None,
     };
     let any = !held.is_empty();
+    let moved = review::moved_in(conn, &release, &held).await?;
     let submit = user.can(Permission::Edit)
         && release.is_open()
         && any
-        && !matches!(release.review.as_str(), "in_review" | "approved");
+        && (moved || !matches!(release.review.as_str(), "in_review" | "approved"));
     let publisher = user.can(Permission::Publish);
     let can = Can {
         edit: user.can(Permission::Edit),
@@ -579,6 +582,7 @@ async fn view(conn: &mut SqliteConnection, user: &AuthUser, release: Release) ->
             true => review::could(conn, me, &held).await?,
             false => Vec::new(),
         },
+        moved,
         conflict,
         can,
         release,

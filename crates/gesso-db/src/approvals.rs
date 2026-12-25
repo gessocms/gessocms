@@ -415,8 +415,12 @@ pub async fn approved_in(
     let Some(mut doc) = Doc::get_in(conn, target).await? else {
         return Ok(None);
     };
-    doc.load_in(conn, serde_json::from_str(&snapshot)?).await?;
-    Ok(Some(Approved { doc, by, at }))
+    match doc.load_in(conn, serde_json::from_str(&snapshot)?).await {
+        Ok(()) => Ok(Some(Approved { doc, by, at })),
+        Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => Err(err),
+        // It was written under other rules, so there is nothing to compare.
+        Err(_) => Ok(None),
+    }
 }
 
 /// One step of a review. `approvals` keeps only the current state.

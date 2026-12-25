@@ -60,6 +60,29 @@ async fn writers(conn: &mut SqliteConnection, held: &[Entry]) -> Result<BTreeSet
     Ok(out)
 }
 
+/// Whether somebody changed one of the drafts after the release was sent for a
+/// review or approved. Then it has to be sent again.
+pub(super) async fn moved_in(
+    conn: &mut SqliteConnection,
+    release: &Release,
+    held: &[Entry],
+) -> Result<bool, DbError> {
+    if !matches!(release.review.as_str(), "in_review" | "approved") {
+        return Ok(false);
+    }
+    for target in held.iter().filter_map(Entry::draft) {
+        let review = standing::of(conn, &target)
+            .await?
+            .and_then(|now| now.review);
+        if !matches!(review.as_deref(), Some("in_review" | "approved"))
+            && !standing::settled_in(conn, &target).await?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Why this person cannot approve it.
 pub(super) async fn conflict_in(
     conn: &mut SqliteConnection,
@@ -142,7 +165,8 @@ impl Step<'_> {
         let note = self.input.note.trim();
         let (status, kind, event) = match self.input.action {
             Action::Submit => {
-                if matches!(release.review.as_str(), "in_review" | "approved") {
+                let sent = matches!(release.review.as_str(), "in_review" | "approved");
+                if sent && !moved_in(conn, release, self.held).await? {
                     return Err(ApiError::conflict("This was sent for a review already.").into());
                 }
                 ("in_review", Kind::ReleaseSubmitted, "release.submit")

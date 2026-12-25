@@ -330,7 +330,10 @@ async fn one_review_is_enough_for_all_of_it() {
     cem.post(&review, yes(seen(&cem, &id).await))
         .await
         .expect(409);
-    slug(&app, &two, "two").await;
+    let moved = bea.get(&of).await.expect(200).json();
+    assert_eq!(moved["moved"], true);
+    let ask = json!({ "action": "submit", "seen": seen(&bea, &id).await });
+    bea.post(&review, ask).await.expect(200);
     let done = cem
         .post(&review, yes(seen(&cem, &id).await))
         .await
