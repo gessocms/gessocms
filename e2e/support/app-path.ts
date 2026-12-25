@@ -156,7 +156,8 @@ export function keepTheRules(browser: Browser, bin: string, look: (page: Page, n
       const before = await edda.getByText('This site asks for approvals.').count();
       await look(edda, 'rules-review');
       await button(edda, 'Keep all').click();
-      await edda.locator('.review-over').filter({ hasText: 'waits for an approval. The texts are in the draft' }).waitFor();
+      // Only the menu is in it, so nothing is said about the design. The page is named too.
+      await edda.locator('.review-over').filter({ hasText: /The menu waits for an approval, and visitors see it after that\. “Prices” is in the draft now/ }).waitFor();
       await look(edda, 'rules-kept');
       const publish = await use(base, key, 'publish_change', { change });
       const waits = await live(base, '/prices/') + await live(base, '/');
@@ -172,7 +173,7 @@ export function keepTheRules(browser: Browser, bin: string, look: (page: Page, n
       await button(request, 'Approve and apply').click();
       await until(async () => (await live(base, '/')).includes('What it costs'));
       await edda.reload();
-      await edda.locator('.review-over').filter({ hasText: 'The menu and the design are online.' }).waitFor();
+      await edda.locator('.review-over').filter({ hasText: 'The menu is online. “Prices” is in the draft now' }).waitFor();
       return {
         design: design.text.split(':')[0], before, publish: publish.text.split('.')[0],
         waits: waits.includes('€14') && !waits.includes('What it costs'), price: (await live(base, '/prices/')).includes('€14'),
