@@ -18,6 +18,7 @@ pub(crate) mod build;
 pub(crate) mod change;
 pub(crate) mod decide;
 pub(crate) mod edit;
+pub(crate) mod find;
 pub(crate) mod names;
 pub(crate) mod outline;
 pub(crate) mod read;
@@ -29,4 +30,4 @@ pub(crate) mod told;
 pub(crate) mod value;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

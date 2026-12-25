@@ -329,7 +329,7 @@ pub(crate) async fn rich_text(
 }
 
 /// Addresses of links in rich text.
-fn hrefs_in(html: &str) -> impl Iterator<Item = &str> {
+pub(super) fn hrefs_in(html: &str) -> impl Iterator<Item = &str> {
     let after = html.split("<a href=\"").skip(1);
     after.filter_map(|rest| rest.split_once('"').map(|(href, _)| href))
 }

@@ -19,7 +19,8 @@ const MAX_DESIGN: usize = 30_000;
 /// Left for the line that says how to go on.
 const REST: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum View {
     #[default]
     Outline,

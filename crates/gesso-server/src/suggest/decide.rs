@@ -413,6 +413,8 @@ pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
 pub(crate) struct Published {
     /// Address and title.
     pub docs: Vec<(String, String)>,
+    /// The same pages and entries, in this order.
+    pub targets: Vec<Target>,
     /// Milliseconds, when it was planned.
     pub due: Option<i64>,
 }
@@ -501,7 +503,16 @@ pub(crate) async fn publish(
         let admitted = (Approval::Required, Cleared::own());
         let actor = who.actor();
         let done = match due {
-            Some(due) => crate::publish::plan_in(conn, state, actor, target, admitted, due).await,
+            Some(due) => {
+                let doc = Doc::get_in(conn, target).await?;
+                // An entry does not go online before the day it names.
+                let named = match &doc {
+                    Some(Doc::Item { item, .. }) => item.planned_date(),
+                    _ => None,
+                };
+                let due = named.map_or(due, |named| named.max(due));
+                crate::publish::plan_in(conn, state, actor, target, admitted, due).await
+            }
             None => crate::publish::go_live(conn, state, actor, target, admitted).await,
         };
         done.map_err(|error| match error {
@@ -527,5 +538,10 @@ pub(crate) async fn publish(
     let after = After {
         owed: crate::publish::owe_if(state, due.is_none()),
     };
-    Ok((Published { docs, due }, after))
+    let published = Published {
+        docs,
+        targets: going,
+        due,
+    };
+    Ok((published, after))
 }

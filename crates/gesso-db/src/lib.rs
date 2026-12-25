@@ -43,6 +43,7 @@ pub mod published;
 pub mod redirects;
 pub mod revisions;
 pub mod rights;
+pub mod scan;
 pub mod schedules;
 pub mod search;
 pub mod sessions;

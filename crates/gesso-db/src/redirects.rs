@@ -276,6 +276,17 @@ pub async fn delete_in(
     Ok(done.rows_affected() == 1)
 }
 
+/// Addresses of a site that lead to this page or item.
+pub async fn to_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target_id: &str,
+) -> Result<Vec<String>, DbError> {
+    let sql = "SELECT source FROM redirects WHERE site_id = ? AND target_id = ? ORDER BY source";
+    let sources = sqlx::query_scalar(sql).bind(site_id).bind(target_id);
+    Ok(sources.fetch_all(conn).await?)
+}
+
 /// Addresses this page or item had before, latest first.
 pub(crate) async fn sources_of(
     conn: &mut SqliteConnection,
@@ -320,6 +331,26 @@ pub async fn list_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Redir
         .fetch_all(pool)
         .await?;
     rows.into_iter().map(to_redirect).collect()
+}
+
+/// The first redirects of a site, and how many there are. An import can bring
+/// thousands.
+pub async fn first_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    limit: i64,
+) -> Result<(Vec<Redirect>, i64), DbError> {
+    let rows: Vec<Row> = sqlx::query_as(select!("ORDER BY r.source LIMIT ?"))
+        .bind(site_id)
+        .bind(limit)
+        .fetch_all(&mut *conn)
+        .await?;
+    let all = sqlx::query_scalar("SELECT count(*) FROM redirects WHERE site_id = ?")
+        .bind(site_id)
+        .fetch_one(conn)
+        .await?;
+    let rows = rows.into_iter().map(to_redirect);
+    Ok((rows.collect::<Result<_, _>>()?, all))
 }
 
 /// The live path that `source` leads to, or `None`.

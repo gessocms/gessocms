@@ -430,7 +430,7 @@ async fn read_change(bench: &Bench, id: Option<&str>) -> String {
     let mut conn = bench.app.pool.acquire().await.unwrap();
     let (state, site) = (&bench.app.state, &bench.site);
     let text = tell::read(&mut conn, state, site, bench.who(), id).await;
-    refusal(text).unwrap()
+    refusal(text).unwrap().text
 }
 
 #[tokio::test]

@@ -103,7 +103,8 @@ async fn the_current_revision_is_answered_as_it_asks() {
     assert_eq!(tool["name"], "get_site");
     assert_eq!(tool["title"], "Site overview");
     assert_eq!(tool["annotations"]["readOnlyHint"], true);
-    assert_eq!(tool["annotations"]["destructiveHint"], false);
+    // Only of a tool that writes does it say whether that replaces something.
+    assert!(tool["annotations"].get("destructiveHint").is_none());
     assert_eq!(tool["annotations"]["openWorldHint"], false);
     assert_eq!(tool["inputSchema"]["type"], "object");
     let called = use_tool(&app, &key, "get_site", json!({})).await;
@@ -596,8 +597,8 @@ async fn the_overview_says_what_is_there() {
         "menu:",
         "  (empty)",
         "pages (2):",
-        "  / (home page) \"\": live",
-        "  /about \"Us\\\"\\n  /secret \\\"x\\\": live\": draft, visitors do not see it",
+        "  / (home page) \"\": Live",
+        "  /about \"Us\\\"\\n  /secret \\\"x\\\": live\": Draft",
         "collections (1):",
     ] {
         assert!(lines.contains(&line), "{line}\n---\n{text}");

@@ -20,11 +20,13 @@ mod mcp;
 pub(crate) mod notice;
 mod oauth;
 mod reach;
+mod read;
 mod routes;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tools;
 mod words;
+mod write;
 
 use crate::http::AppState;
 use axum::extract::{Request, State};

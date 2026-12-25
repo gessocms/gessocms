@@ -35,13 +35,19 @@ struct Font {
     stack: String,
 }
 
+static FONTS: LazyLock<Vec<Font>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("theme-fonts.json")).expect("theme-fonts.json is a list")
+});
+
+/// The names of all fonts of the theme.
+pub fn theme_fonts() -> impl Iterator<Item = &'static str> {
+    FONTS.iter().map(|font| font.id.as_str())
+}
+
 /// `font-family` of a font of the theme. The editor offers the same list.
 /// Every one is on the visitor's device, so none is ever downloaded.
 #[must_use]
 pub fn theme_font(id: &str) -> Option<&'static str> {
-    static FONTS: LazyLock<Vec<Font>> = LazyLock::new(|| {
-        serde_json::from_str(include_str!("theme-fonts.json")).expect("theme-fonts.json is a list")
-    });
     let font = FONTS.iter().find(|f| f.id == id)?;
     Some(&font.stack)
 }

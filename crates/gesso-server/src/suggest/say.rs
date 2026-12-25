@@ -48,6 +48,15 @@ pub(crate) fn clip(text: &str, most: usize) -> String {
     }
 }
 
+/// `A button`, `An image`.
+fn a(kind: &str) -> String {
+    let article = match kind.starts_with(['a', 'e', 'i', 'o']) {
+        true => "An",
+        false => "A",
+    };
+    format!("{article} {kind}")
+}
+
 /// `a, b and c`.
 pub(crate) fn list(names: &[&str]) -> String {
     match names {
@@ -123,7 +132,7 @@ pub(crate) mod edit {
         }
     }
     pub(crate) fn cannot_hold(kind: &str) -> String {
-        format!("A {kind} holds no other blocks.")
+        format!("{} holds no other blocks.", super::a(kind))
     }
 }
 
@@ -132,7 +141,7 @@ pub(crate) mod value {
     use super::{clip, list};
 
     pub(crate) fn no_name(kind: &str, name: &str) -> String {
-        format!("A {kind} has no \"{}\".", clip(name, 60))
+        format!("{} has no \"{}\".", super::a(kind), clip(name, 60))
     }
     pub(crate) fn names(names: &[&str], styles: bool) -> String {
         let styles = if styles { ", and style.<name>" } else { "" };
@@ -402,6 +411,15 @@ pub(crate) mod tell {
     pub(crate) fn since(name: &str) -> String {
         format!("Changed by {name} since")
     }
+    pub(crate) fn fix(problem: &str) -> String {
+        format!("to fix: {problem}")
+    }
+    pub(crate) fn no_alt(count: usize) -> String {
+        match count {
+            1 => "One picture has no alt text.".to_owned(),
+            count => format!("{count} pictures have no alt text."),
+        }
+    }
     pub(crate) fn now(text: &str) -> String {
         format!("(now {text})")
     }
@@ -438,5 +456,46 @@ pub(crate) mod read {
     }
     pub(crate) fn not_public(address: &str) -> String {
         format!("Visitors do not see {address}: it was never published, or is offline.")
+    }
+}
+
+/// Of a search.
+pub(crate) mod find {
+    pub(crate) const MENU: &str = "menu";
+    pub(crate) const EVERY_PAGE: &str = "header or footer";
+    pub(crate) const PART_AROUND: &str = "shared part on every page";
+    pub(crate) const SHARED_PICTURE: &str = "picture for shared links";
+    pub(crate) const ONLY_DRAFT: &str = " (only in the draft)";
+    pub(crate) const ONLY_LIVE: &str = " (only in what visitors see)";
+    pub(crate) const NONE: &str = "No match.";
+    pub(crate) const TOO_SHORT: &str = "\"text\" is too short or too long to look for.";
+    pub(crate) const LENGTH: &str = "2 to 200 characters.";
+    pub(crate) const NOTHING_ASKED: &str = "There is nothing to look for.";
+    pub(crate) const FILTERS: &str = "At least one of text, links_to, missing, in and status.";
+    pub(crate) const CURSOR: &str = "\"after\" is not a cursor of find_content.";
+    pub(crate) const CURSOR_NEXT: &str =
+        "Take it from the last line of the answer before, or leave it out.";
+    pub(crate) const LEFT_OUT: &str =
+        "Not searched: form answers, comments, older versions, the trash, and words inside pictures and files.";
+    pub(crate) const LEFT_OUT_PART: &str =
+        "Not searched: menu, header and footer, form answers, comments, older versions and the trash.";
+    pub(crate) const ONLY_MEDIA: &str =
+        "Only files were searched, by name and alt text, not what is inside them.";
+
+    pub(crate) fn parts(collections: &[&str]) -> String {
+        let all = match collections {
+            [] => String::new(),
+            all => format!("a collection ({}), ", all.join(", ")),
+        };
+        format!("\"in\" is {all}a path such as /docs/, or media.")
+    }
+    pub(crate) fn redirect(source: &str) -> String {
+        format!("redirect  {source} leads there")
+    }
+    pub(crate) fn more(count: usize, cursor: &str) -> String {
+        match count {
+            0 => format!("[No match so far, and the search is not at its end. Go on with after: \"{cursor}\"]"),
+            _ => format!("[There may be more. Go on with after: \"{cursor}\"]"),
+        }
     }
 }

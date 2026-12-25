@@ -3,6 +3,7 @@
 
 mod decisions;
 mod edits;
+mod finding;
 mod outlines;
 
 use super::address;
@@ -16,11 +17,11 @@ use super::refusal::{Problem, Refusal};
 use super::tell;
 use crate::auth::AuthUser;
 use crate::policy::Bypass;
-use crate::testkit::{App, SITE};
+use crate::testkit::{App, Person, SITE};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use gesso_core::changes::{ChangeSource, Op};
-use gesso_core::content::Target;
+use gesso_core::content::{Target, TargetKind};
 use gesso_core::roles::Role;
 use gesso_db::change_sets::{self, ChangeSet, Overlaps};
 use gesso_db::changes::NewChange;
@@ -48,9 +49,11 @@ pub(super) struct Bench {
     pub user: AuthUser,
     /// Connection of the app.
     pub key: String,
+    /// The same person in the editor.
+    pub owner: Person,
 }
 
-fn as_user(id: &str, name: &str, role: Role, design: bool) -> AuthUser {
+pub(crate) fn as_user(id: &str, name: &str, role: Role, design: bool) -> AuthUser {
     AuthUser(SessionUser {
         session: None,
         user_id: id.to_owned(),
@@ -75,24 +78,25 @@ impl Bench {
         owner.post("/api/editor/pages", body).await.expect(201);
         let site = sqlx::query_scalar("SELECT id FROM sites");
         let site: String = site.fetch_one(&app.pool).await.unwrap();
-        Self::of(app, site, &owner.id).await
+        Self::of(app, site, owner).await
     }
 
     /// With nothing on it.
     pub async fn bare() -> Self {
         let app = App::new().await;
         let owner = app.person("Ana", "owner").await;
-        Self::of(app, SITE.to_owned(), &owner.id).await
+        Self::of(app, SITE.to_owned(), owner).await
     }
 
-    async fn of(app: App, site: String, user: &str) -> Self {
+    async fn of(app: App, site: String, owner: Person) -> Self {
         let mut bench = Self {
-            user: as_user(user, "Ana", Role::Owner, true),
+            user: as_user(&owner.id, "Ana", Role::Owner, true),
             app,
             site,
             key: String::new(),
+            owner,
         };
-        bench.key = bench.connect(user).await;
+        bench.key = bench.connect(&bench.owner.id).await;
         bench
     }
 
@@ -200,6 +204,34 @@ impl Bench {
         saved.unwrap();
     }
 
+    /// The person publishes what is at this address.
+    pub async fn go_live(&self, at: &str) {
+        let target = self.target(at).await;
+        let of = match target.kind {
+            TargetKind::Page => format!("/pages/{}", target.id),
+            _ => format!("/items/{}", target.id),
+        };
+        self.owner.publish(&of).await.expect(200);
+    }
+
+    /// A picture in the library, by its address.
+    pub async fn picture(&self, name: &str, alt: &str) -> String {
+        let shade = name.bytes().fold(0u8, u8::wrapping_add);
+        let row = self.owner.upload(shade).await;
+        let id = row["id"].as_str().unwrap().to_owned();
+        sqlx::query("UPDATE media SET original_name = ?, alt = ? WHERE id = ?")
+            .bind(name)
+            .bind(alt)
+            .bind(&id)
+            .execute(&self.app.pool)
+            .await
+            .unwrap();
+        let mut conn = self.app.pool.acquire().await.unwrap();
+        let mut names = Names::load(&mut conn, &self.site).await.unwrap();
+        names.learn(&mut conn, &id).await.unwrap();
+        names.file(&id).unwrap().address.clone()
+    }
+
     /// The full id of the block with this short name.
     pub async fn block(&self, target: &Target, short: &str) -> String {
         let refs = Refs::of(&self.doc(target).await.node());
@@ -298,7 +330,7 @@ pub(super) fn refusal<T>(result: Result<T, Problem>) -> Result<T, Refusal> {
 
 /// The short name of the first block whose line has `text` in it.
 #[track_caller]
-pub(super) fn find(outline: &str, text: &str) -> String {
+pub(crate) fn find(outline: &str, text: &str) -> String {
     let line = outline.lines().find(|line| line.contains(text));
     let line = line.unwrap_or_else(|| panic!("no {text} in\n{outline}"));
     let from = line.find('[').unwrap() + 1;

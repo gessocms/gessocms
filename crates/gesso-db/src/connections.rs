@@ -176,6 +176,26 @@ pub async fn lookup(
     }))
 }
 
+/// Whether the connection is there still, and its person may do what they could
+/// when it was looked up. Asked in the transaction of a write.
+pub async fn unchanged_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    user_id: &str,
+    (role, design): (Role, bool),
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ai_connections c JOIN users u ON u.id = c.user_id
+         WHERE c.id = ? AND u.id = ? AND u.role = ? AND u.may_design = ?)",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(role.as_str())
+    .bind(design)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// How much one connection may ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

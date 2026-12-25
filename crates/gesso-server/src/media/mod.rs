@@ -165,6 +165,39 @@ impl Drop for HashGuard<'_> {
     }
 }
 
+/// Most bytes of [`small`]. It travels as text, a third longer.
+const MAX_SMALL: u64 = 150 * 1024;
+
+/// A picture of the library in its smallest stored size, for somebody who only
+/// has to see what is on it. `None` when there is none that is small enough, or
+/// it is a drawing, which is code. Nothing is computed.
+pub(crate) async fn small(dir: &std::path::Path, path: &str) -> Option<(&'static str, Vec<u8>)> {
+    let name = store::parse_name(path.strip_prefix("/media/")?)?;
+    let kind = name.kind;
+    let webp = sniff::Kind::Webp;
+    let sizes = [
+        (Some(VARIANT_WIDTHS[0]), webp),
+        (Some(VARIANT_WIDTHS[0]), kind),
+        (None, webp),
+        (None, kind),
+    ];
+    for (width, kind) in sizes.into_iter().filter(|_| kind.is_raster()) {
+        let file = store::FileName {
+            hash: name.hash.clone(),
+            width,
+            kind,
+        };
+        let path = file.path(dir);
+        let small = tokio::fs::metadata(&path).await;
+        if small.is_ok_and(|file| file.len() <= MAX_SMALL) {
+            if let Ok(bytes) = tokio::fs::read(&path).await {
+                return Some((kind.mime(), bytes));
+            }
+        }
+    }
+    None
+}
+
 /// Widths of the generated variants. Never upscaled.
 pub const VARIANT_WIDTHS: [u32; 3] = [480, 960, 1600];
 
