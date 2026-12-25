@@ -7,6 +7,7 @@ use super::{Finding, Level};
 use crate::samples as facts;
 use crate::templates::{Picture, Template, TemplateNode};
 use gesso_core::content::value::plain_text;
+use gesso_core::content::{made_at, validate_id};
 use gesso_core::sections::{self, Fact, Sample};
 use serde::Serialize;
 use serde_json::Value;
@@ -64,14 +65,47 @@ pub(crate) struct Trade {
     words: Bits,
     /// The bit of the starter that the site was made from, whichever it is.
     from: Bits,
+    /// When the site was made, with everything that came with the starter.
+    begun: Option<i64>,
+}
+
+/// What was made this close together came in one go.
+const AT_ONCE: i64 = 10_000;
+
+fn at_once(one: Option<i64>, other: Option<i64>) -> bool {
+    matches!((one, other), (Some(one), Some(other)) if (one - other).abs() <= AT_ONCE)
+}
+
+/// How a text came to its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Came {
+    /// Nothing says it, as for the field of an entry.
+    Somehow,
+    /// In a block that somebody added in the editor, alone or in a ready-made
+    /// section.
+    ByHand,
+    /// In a block that the server made at this moment.
+    At(i64),
+}
+
+impl Came {
+    fn to(place: &str) -> Self {
+        match (made_at(place), validate_id(place)) {
+            (Some(at), _) => Self::At(at),
+            (None, Ok(())) => Self::ByHand,
+            (None, Err(_)) => Self::Somehow,
+        }
+    }
 }
 
 impl Trade {
-    pub(crate) fn of(starter: Option<&str>) -> Self {
+    /// `site` is its id.
+    pub(crate) fn of(starter: Option<&str>, site: &str) -> Self {
         let found = starter.and_then(|id| BOOK.starters.get(id));
         found.map_or_else(Self::default, |(bit, trade)| Self {
             words: if *trade { *bit } else { 0 },
             from: *bit,
+            begun: made_at(site),
         })
     }
 
@@ -84,15 +118,33 @@ impl Trade {
         self.from != 0
     }
 
-    /// Whether a short text can have come with the examples in `from`. The
-    /// trades share sentences, so `around` alone would name the price that
-    /// somebody asks themselves when another trade has the same one.
-    fn may_hold(self, from: Bits, around: Bits) -> bool {
+    /// Whether a short text at `place` can have come with the examples in
+    /// `from`. The trades share sentences, so the texts `around` it alone would
+    /// name the price that somebody asks themselves when another trade has the
+    /// same one. A price in a block that somebody added is their own, unless it
+    /// came with a ready-made section.
+    fn may_hold(self, from: Bits, place: &str, around: &[(Came, Bits)]) -> bool {
+        let came = Came::to(place);
+        let with = around.iter().filter(|(other, _)| match (came, *other) {
+            (Came::At(one), Came::At(other)) => at_once(Some(one), Some(other)),
+            (Came::Somehow, _) | (_, Came::Somehow) => true,
+            (one, other) => one == other,
+        });
+        let near = with.fold(0, |all, (_, bits)| all | bits);
         let near = match self.from {
-            0 => around,
-            own => around & (own | BOOK.sections),
+            0 => near,
+            own => near & (own | BOOK.sections),
         };
-        from & (near | self.words) != 0
+        let words = match came {
+            Came::Somehow => self.words,
+            Came::At(at) if at_once(Some(at), self.begun) => self.words,
+            _ => 0,
+        };
+        let near = match came {
+            Came::ByHand => near & BOOK.sections,
+            _ => near,
+        };
+        from & (near | words) != 0
     }
 
     /// Whether a page with this waits until somebody says that it is right as
@@ -314,7 +366,7 @@ pub(crate) fn places<'a>(
     trade: Trade,
 ) -> Vec<Made<'a>> {
     let book = &*BOOK;
-    let mut around = 0;
+    let mut around: Vec<(Came, Bits)> = Vec::new();
     let mut facts: Vec<Made<'a>> = Vec::new();
     let mut found: Vec<(&str, &str, usize)> = Vec::new();
     for (place, text) in texts {
@@ -337,7 +389,8 @@ pub(crate) fn places<'a>(
             }
         }
         if is_long(text) {
-            around |= book.around.get(&mark(text)).copied().unwrap_or_default();
+            let from = book.around.get(&mark(text));
+            around.extend(from.map(|from| (Came::to(place), *from)));
         }
     }
     // Its description belongs to the picture. A price is short, and counts next
@@ -350,7 +403,7 @@ pub(crate) fn places<'a>(
     found.retain(|(place, _, at)| {
         let Known { sample, from } = &book.known[*at];
         let told = sample.what == Fact::Text && pictures.contains(&(*place, sample.text.as_str()));
-        !told && (is_long(&sample.text) || trade.may_hold(*from, around))
+        !told && (is_long(&sample.text) || trade.may_hold(*from, place, &around))
     });
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
         let Known { sample, from } = &book.known[at];
@@ -490,7 +543,11 @@ pub(crate) fn shown(text: &str, most: usize) -> String {
 mod tests {
     use super::*;
 
-    const NONE: Trade = Trade { words: 0, from: 0 };
+    const NONE: Trade = Trade {
+        words: 0,
+        from: 0,
+        begun: None,
+    };
 
     fn message(texts: &[&str]) -> Option<String> {
         find(texts.iter().map(|text| ("a", *text)), None, NONE)
@@ -557,7 +614,7 @@ mod tests {
     /// the owner's own.
     #[test]
     fn a_price_of_another_trade_is_nobodys_sample() {
-        let chosen = Trade::of(Some("local-business"));
+        let chosen = Trade::of(Some("local-business"), "");
         let all = (1 << BOOK.starters.len()) - 1;
         let shared = |text: &&str| {
             let near = BOOK.around.get(&mark(text)).copied().unwrap_or_default();
@@ -580,6 +637,41 @@ mod tests {
             let found = found.iter().filter(|made| made.at == "price").count();
             assert_eq!(found, count, "{:?} next to {sentence}", price.sample);
         }
+    }
+
+    /// What people type into a block that they added is theirs, even next to the
+    /// words of the starter and with one of its prices.
+    #[test]
+    fn a_price_in_a_block_that_somebody_added_is_their_own() {
+        let chosen = Trade::of(Some("local-business"), "01MAPRRME2H2TQK6567NBK57QJ");
+        let shop = crate::templates::load("local-business").unwrap();
+        let price = shop.samples.iter().find(|s| s.what == Fact::Price);
+        let price = &*price.unwrap().text;
+        let words = "Red, white or mixed";
+        let of = |place: &str, near: &str| {
+            let found = places([(place, price), (near, words)].into_iter(), chosen);
+            found.iter().any(|made| made.at == place)
+        };
+        let (came, with) = ("01MAPRRME57K0951D8S75T82Y9", "01MAPRRME58VEXJHDQPR3AFBNF");
+        assert!(of(came, with), "both came with the starter");
+        assert!(
+            !of("7FVWF59JAC7FVWF59JAC7FVWF5", with),
+            "added in the editor"
+        );
+        assert!(!of("01MAPS7RCK7FVWF59JAC7FVWF5", with), "added by an app");
+        // Where all other words are the owner's, the price still came with it.
+        let found = places([(came, price)].into_iter(), chosen);
+        assert_eq!(found.len(), 1);
+
+        // A ready-made section that somebody added has prices that nobody chose.
+        let section = [
+            ("7FVWF59JAC7FVWF59JAC7FVWF5", "$20"),
+            (
+                "670CT0BVDG7FVWF59JAC7FVWF5",
+                "Say what comes on top, for example delivery or tax.",
+            ),
+        ];
+        assert_eq!(places(section.into_iter(), chosen).len(), 2);
     }
 
     #[test]
@@ -645,7 +737,7 @@ mod tests {
     #[test]
     fn a_page_waits_for_facts_and_for_the_words_of_another_trade() {
         let holds = |starter: Option<&str>, text: &str| {
-            let of = Trade::of(starter);
+            let of = Trade::of(starter, "");
             let filler = "From a few light strands to a whole new tone. We talk about it first, and about how long it holds.";
             let texts = [("a", text), ("b", filler)].into_iter();
             let all = places(texts, of);
@@ -672,7 +764,7 @@ mod tests {
     fn the_title_of_an_entry_counts_however_short_it_is() {
         let said = |name: &str, starter: Option<&str>| {
             let own = [("name", name), ("role", "Bakes the bread every morning")];
-            let found = find(own.into_iter(), Some(own[0]), Trade::of(starter));
+            let found = find(own.into_iter(), Some(own[0]), Trade::of(starter, ""));
             found.0.map(|found| found.samples[0].text.clone())
         };
         assert_eq!(said("Ida Holm", Some("blog")).as_deref(), Some("Ida Holm"));

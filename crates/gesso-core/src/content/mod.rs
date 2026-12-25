@@ -24,8 +24,8 @@ pub use extreme::{extreme, Extreme};
 pub use face::OnSite;
 pub use field::{Choice, Field, FieldOptions, FieldType, SubField, MAX_SUB_FIELDS};
 pub use id::{
-    new_id, validate_domain, validate_field_key, validate_id, validate_media_id, validate_slug,
-    MAX_DOMAIN_LEN, MAX_FIELD_KEY_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
+    made_at, new_id, validate_domain, validate_field_key, validate_id, validate_media_id,
+    validate_slug, MAX_DOMAIN_LEN, MAX_FIELD_KEY_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 pub(crate) use item::is_item_prop;
 pub use item::{

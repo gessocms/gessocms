@@ -431,7 +431,7 @@ impl Site {
             .collect();
         let mut site = Self {
             id: site_id,
-            trade: super::whole::Trade::of(found.starter()),
+            trade: super::whole::Trade::of(found.starter(), &found.id),
             render: RenderSite {
                 feeds,
                 // A search box needs it, whatever the settings say.

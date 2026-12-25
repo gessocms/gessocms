@@ -82,8 +82,9 @@ impl Unsaid {
 
 /// The starter that the site was made from.
 pub(crate) async fn trade_in(conn: &mut SqliteConnection, site: &str) -> Result<Trade, DbError> {
-    let site = sites::get_in(conn, site).await?;
-    Ok(Trade::of(site.as_ref().and_then(|site| site.starter())))
+    let found = sites::get_in(conn, site).await?;
+    let starter = found.as_ref().and_then(|site| site.starter());
+    Ok(Trade::of(starter, site))
 }
 
 fn examples(doc: &Doc, trade: Trade) -> Vec<(Fact, String)> {

@@ -50,6 +50,20 @@ fn encode(mut value: u128) -> String {
     s
 }
 
+/// When [`new_id`] made `id`, in Unix milliseconds. The editor makes the ids of
+/// new blocks from chance alone, which name a moment that never was.
+pub fn made_at(id: &str) -> Option<i64> {
+    validate_id(id).ok()?;
+    let ms = id[..10].bytes().try_fold(0_i64, |ms, byte| {
+        let digit = CROCKFORD.iter().position(|one| *one == byte)?;
+        Some(ms << 5 | i64::try_from(digit).ok()?)
+    })?;
+    // From 2020 on, with a day for a clock that went wrong.
+    (1_577_836_800_000..now_ms() + 86_400_000)
+        .contains(&ms)
+        .then_some(ms)
+}
+
 /// ULID text: 26 uppercase Crockford Base32 characters.
 pub fn validate_id(id: &str) -> Result<(), ValidationError> {
     if id.len() == ULID_LEN && id.bytes().all(is_crockford) {

@@ -153,7 +153,7 @@ async fn ids(conn: &mut SqliteConnection, site: &str, kind: &str) -> Result<Vec<
 
 async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
     let site = (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
-    Ok(Trade::of(site.starter()))
+    Ok(Trade::of(site.starter(), &site.id))
 }
 
 async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
