@@ -49,6 +49,16 @@ pub(crate) async fn follow_in(
 
 /// True when something led to `from`.
 fn rewrite(doc: &mut Value, from: &str, to: Option<&str>) -> bool {
+    let mut hit = rewrite_one(doc, "/header/button", from, to);
+    // The menus that the other languages have themselves.
+    let others = doc.get_mut("languages").and_then(Value::as_object_mut);
+    for own in others.into_iter().flat_map(|all| all.values_mut()) {
+        hit |= rewrite_one(own, "/button", from, to);
+    }
+    hit
+}
+
+fn rewrite_one(doc: &mut Value, button: &str, from: &str, to: Option<&str>) -> bool {
     // The part of an address behind the path of `from`.
     let rest = |href: &Value| -> Option<String> {
         let href = href.as_str()?.strip_prefix('/')?;
@@ -81,7 +91,7 @@ fn rewrite(doc: &mut Value, from: &str, to: Option<&str>) -> bool {
             true
         });
     }
-    if let Some(button) = doc.pointer_mut("/header/button") {
+    if let Some(button) = doc.pointer_mut(button).filter(|button| button.is_object()) {
         if let Some(rest) = rest(&button["href"]) {
             hit = true;
             match new(rest) {

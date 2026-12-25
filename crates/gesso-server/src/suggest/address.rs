@@ -5,6 +5,7 @@ use super::names::{self, Names, SHORT};
 use super::refusal::{Code, Problem, Refusal};
 use super::say;
 use gesso_core::content::{address, is_address, is_part_slug, Target, TargetKind};
+use gesso_core::languages::item_path;
 use gesso_db::targets::{info_in, Doc, Info};
 use gesso_db::DbError;
 use sqlx::SqliteConnection;
@@ -79,6 +80,20 @@ pub(crate) async fn find(
                 .bind(collection)
                 .fetch_optional(&mut *conn)
                 .await?,
+                slug if slug.ends_with("/*") => {
+                    sqlx::query_as(
+                        "SELECT p.id, p.id FROM collections c
+                     JOIN translations t ON t.original_id = c.template_page_id
+                     JOIN pages p ON p.id = t.target_id
+                     WHERE c.site_id = ? AND c.slug = ? AND lower(t.lang) || '/*' = ?
+                       AND p.deleted_at IS NULL",
+                    )
+                    .bind(&site)
+                    .bind(collection)
+                    .bind(slug)
+                    .fetch_optional(&mut *conn)
+                    .await?
+                }
                 slug => sqlx::query_as(
                     "SELECT i.id, NULL FROM collections c JOIN items i ON i.collection_id = c.id
                      WHERE c.site_id = ?1 AND c.slug = ?2 AND i.deleted_at IS NULL
@@ -183,10 +198,14 @@ pub(crate) async fn of_info(
     }
     let slug = match target.kind {
         TargetKind::Page if is_address(&info.slug) => return Ok(format!("/{}", info.slug)),
-        TargetKind::Page => {
-            sqlx::query_scalar("SELECT slug FROM collections WHERE template_page_id = ?")
-                .bind(&target.id)
-        }
+        TargetKind::Page => sqlx::query_scalar(
+            "SELECT slug FROM collections WHERE template_page_id = ?1
+                 UNION ALL
+                 SELECT c.slug || '/' || lower(t.lang) FROM translations t
+                 JOIN collections c ON c.template_page_id = t.original_id
+                 WHERE t.target_id = ?1",
+        )
+        .bind(&target.id),
         TargetKind::Item => sqlx::query_scalar("SELECT slug FROM collections WHERE id = ?")
             .bind(&info.collection_id),
     };
@@ -217,7 +236,7 @@ pub(crate) async fn link_to(
                     .await?;
             let path = route
                 .flatten()
-                .map(|route| address::url_path(&format!("{route}/{}", item.slug)));
+                .map(|route| address::url_path(&item_path(&route, &item.slug)));
             Ok(path.map(|path| match path.strip_suffix('/') {
                 Some(bare) if !bare.is_empty() => bare.to_owned(),
                 _ => path,

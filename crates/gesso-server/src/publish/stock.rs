@@ -7,15 +7,18 @@
 //! over the short values of the items.
 
 use super::media::MediaFiles;
+use super::voices::Voices;
 use super::{blocking, PublishError};
 use crate::render;
 use gesso_core::content::binding::{Source, CURRENT};
 use gesso_core::content::{Dir, FieldType, FilterOp, ListConfig, Shape, SortKey};
 use gesso_core::zone::Zone;
-use gesso_db::glance::{self, Date, Stretch, Version, Which};
+use gesso_db::glance::{self, Date, Speaks, Stretch, Version, Which};
 use gesso_db::published::PublishedItem;
 use gesso_db::DbError;
-use gesso_render::{Answer, Collection, CollectionItem, Current, Partly, Question, Resolver};
+use gesso_render::{
+    Answer, Collection, CollectionItem, Current, Partly, Question, Resolver, Tongue,
+};
 use sqlx::pool::PoolConnection;
 use sqlx::{Sqlite, SqlitePool};
 use std::collections::{BTreeSet, HashSet};
@@ -71,6 +74,7 @@ pub(super) struct Desk<'a> {
     pub reached: &'a BTreeSet<String>,
     pub lang: &'a str,
     pub zone: &'a Zone,
+    pub voices: &'a Voices,
 }
 
 impl Stock {
@@ -98,17 +102,37 @@ impl Stock {
             [key] if key.field == "$published_at" => Some(key.dir == Dir::Asc),
             _ => None,
         };
+        let tongue = question.folder.as_deref();
+        let tongue = tongue.and_then(|folder| desk.voices.tongue(folder));
+        let falls_back = shape.collection.route.is_none();
+        let speaks = tongue.as_ref().map(|tongue| Speaks {
+            lang: &tongue.lang,
+            folder: &tongue.folder,
+            falls_back,
+        });
+        let is_shown = |item: &PublishedItem| {
+            tongue.as_ref().is_none_or(|tongue| {
+                let original = falls_back && !item.slug.contains('/');
+                tongue.has(&item.slug) || (original && tongue.twin(&item.id).is_none())
+            })
+        };
         let own = self.own.iter().filter(|(collection, _)| collection == id);
-        let mut own: Vec<&PublishedItem> = own.map(|(_, item)| item).collect();
-        let own_ids: Vec<&str> = own.iter().map(|item| &*item.id).collect();
+        let own_ids: Vec<&str> = own.clone().map(|(_, item)| &*item.id).collect();
+        let own = own.map(|(_, item)| item).filter(|item| is_shown(item));
+        let mut own: Vec<&PublishedItem> = own.collect();
 
         if let Some(oldest) = oldest.filter(|_| read.list.filter.is_empty()) {
             let count = match read.enough() {
                 Some(_) => None,
                 None => {
-                    let stored =
-                        glance::count(&mut *desk.library.conn().await?, id, self.version, &own_ids)
-                            .await?;
+                    let stored = glance::count(
+                        &mut *desk.library.conn().await?,
+                        id,
+                        self.version,
+                        speaks,
+                        &own_ids,
+                    )
+                    .await?;
                     Some(stored + own.len())
                 }
             };
@@ -119,10 +143,16 @@ impl Stock {
                 oldest,
                 after: None,
                 // Those that are replaced are still among them.
-                most: last.unwrap_or_default() + own.len(),
+                most: last.unwrap_or_default() + own_ids.len(),
             };
-            let mut dates =
-                glance::dates(&mut *desk.library.conn().await?, id, self.version, stretch).await?;
+            let mut dates = glance::dates(
+                &mut *desk.library.conn().await?,
+                id,
+                self.version,
+                speaks,
+                stretch,
+            )
+            .await?;
             dates.retain(|date| !own_ids.contains(&&*date.id));
             dates.extend(own.iter().map(|item| Date::of(item)));
             dates.sort();
@@ -138,6 +168,7 @@ impl Stock {
         }
 
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
+        sieve.tongue.clone_from(&tongue);
         let enough = read.enough().unwrap_or(usize::MAX);
         // Few items point at one other, and SQLite finds them.
         let oldest = oldest.filter(|_| sieve.pointing.is_none());
@@ -164,7 +195,7 @@ impl Stock {
                     None => Which::All(id),
                 },
             };
-            let mut some = sieve.look(which).await?;
+            let mut some = sieve.look(which, speaks).await?;
             let is_last = oldest.is_none() || some.len() < size;
             let dates = some.iter().map(|(_, item)| Date::of(item));
             after = match oldest {
@@ -207,6 +238,8 @@ struct Sieve<'a> {
     keys: BTreeSet<String>,
     list: ListConfig,
     current: Option<Arc<(String, CollectionItem)>>,
+    /// On a site with several languages.
+    tongue: Option<Tongue>,
     /// A field that has to have this id in it.
     pointing: Option<(String, String)>,
     /// What the items refer to, as far as it matters.
@@ -250,6 +283,7 @@ impl<'a> Sieve<'a> {
         Self {
             stock,
             desk,
+            tongue: None,
             pointing,
             slug: shape.collection.slug.clone(),
             keys,
@@ -264,12 +298,17 @@ impl<'a> Sieve<'a> {
         }
     }
 
-    async fn look(&self, which: Which<'_>) -> Result<Vec<(String, PublishedItem)>, DbError> {
+    async fn look(
+        &self,
+        which: Which<'_>,
+        speaks: Option<Speaks<'_>>,
+    ) -> Result<Vec<(String, PublishedItem)>, DbError> {
         let keep = |key: &str| self.keys.contains(key);
         glance::look(
             &mut *self.desk.library.conn().await?,
             self.stock.version,
             which,
+            speaks,
             &keep,
         )
         .await
@@ -289,10 +328,14 @@ impl<'a> Sieve<'a> {
             all.append(&mut own);
             let (slug, list) = (self.slug.clone(), self.list.clone());
             let (lang, zone) = (self.desk.lang.to_owned(), self.desk.zone.clone());
-            let current = self.current.clone();
+            let (current, tongue) = (self.current.clone(), self.tongue.clone());
             let (mut all, ids, missing) = blocking(move || {
                 let nothing = Partly::default();
                 let resolver = Resolver::new(&all, &lang).in_zone(&zone).partly(&nothing);
+                let resolver = match tongue {
+                    Some(tongue) => resolver.speaking(tongue),
+                    None => resolver,
+                };
                 let current = current.as_deref();
                 let current = current.map(|(collection, item)| Current { collection, item });
                 let listed = resolver.list(&slug, &list, current);
@@ -309,7 +352,7 @@ impl<'a> Sieve<'a> {
             if missing.is_empty() {
                 return Ok(ids);
             }
-            let stored = self.look(Which::Ids(&missing)).await?;
+            let stored = self.look(Which::Ids(&missing), None).await?;
             let is_own = |id: &str| self.stock.own.iter().any(|(_, item)| item.id == id);
             let stored = stored.into_iter().filter(|(_, item)| !is_own(&item.id));
             let own = self.stock.own.iter();

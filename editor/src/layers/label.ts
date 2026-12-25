@@ -60,6 +60,7 @@ export function extraText(node: Node): string {
     case 'contents':
     case 'search':
     case 'modes':
+    case 'languages':
     case 'part':
       return '';
     default: {

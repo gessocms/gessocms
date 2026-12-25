@@ -13,6 +13,7 @@ use super::site::{self, Stands};
 use super::unsaid::{self, Unsaid};
 use super::value::refuse;
 use crate::auth::AuthUser;
+use crate::content::languages;
 use crate::content::live::{self, Actor};
 use crate::http::wire::Res;
 use crate::http::AppState;
@@ -254,6 +255,7 @@ pub(crate) async fn keep(
             Err(SaveError::Clash(_)) => return Err(DbError::Conflict.into()),
             Err(SaveError::Db(error)) => return Err(error.into()),
         }
+        languages::heard_in(conn, &before, &target, Some(set.created_at)).await?;
         tell_in(conn, &before, &target).await?;
     }
     for parts in fields(&parts).into_values() {
@@ -271,6 +273,7 @@ pub(crate) async fn keep(
         if let Some(info) = info_in(conn, &target).await? {
             visible |= crate::appearance::waits_in(conn, &set.site_id, &info.slug).await?;
         }
+        languages::heard_in(conn, &before, &target, Some(set.created_at)).await?;
         tell_in(conn, &before, &target).await?;
     }
     for alt in parts.iter().filter(|one| one.kind == part::ALT) {
@@ -637,6 +640,7 @@ pub(crate) async fn undo(
         if let Some(info) = info_in(conn, &target).await? {
             visible |= crate::appearance::waits_in(conn, &set.site_id, &info.slug).await?;
         }
+        languages::heard_in(conn, &before, &target, Some(set.created_at)).await?;
         tell_in(conn, &before, &target).await?;
     }
     for alt in parts.iter().filter(|one| one.kind == part::ALT) {

@@ -305,24 +305,26 @@ export function Canvas() {
       store.set({ bound: null, trial, parts: undefined });
     };
 
-    /** What only dark mode and the state being worked on need. It is worked out while they are shown. */
+    /** What only dark mode, a page that is read the other way and the state being worked on need. It is worked out while they are shown. */
     let lastShown: unknown;
     let lastNight: Node | null | undefined;
     let shownBefore = false;
     const sendShown = () => {
       const { shown, parts = none } = store.getState();
       const tree = shownRoot(store.getState());
-      if (!ready || !(shown || shownBefore) || (shown === lastShown && (!shown?.dark || tree === lastNight))) return;
+      const turned = site?.mirrored === true;
+      const dark = !!shown?.dark;
+      if (!ready || !(shown || shownBefore || turned) || (shown === lastShown && (!(dark || turned) || tree === lastNight))) return;
       lastShown = shown;
       lastNight = tree;
-      shownBefore = !!shown;
+      shownBefore = !!shown || turned;
       const { names, ...rest } = shown ?? {};
-      if (!shown?.dark || !tree || !names) return post({ type: 'gesso:shown', ...rest });
+      if (!tree || !((dark && names) || turned)) return post({ type: 'gesso:shown', ...rest });
       void loadNight().then((m) => {
         if (store.getState().shown !== shown) return;
         const around = ['before', 'after'].flatMap((at) => (Array.isArray(site?.[at]) ? site[at] : [])) as { node?: Node }[];
         const all = [withParts(tree, parts), ...around.flatMap(({ node }) => node ?? [])];
-        post({ type: 'gesso:shown', ...rest, night: Object.assign({}, ...all.map((root) => m.night(root, names))) });
+        post({ type: 'gesso:shown', ...rest, night: m.besides(all, dark ? names : undefined, turned) });
       }, () => {});
     };
 

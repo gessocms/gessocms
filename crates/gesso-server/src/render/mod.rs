@@ -258,6 +258,7 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "contents" => RenderNodeKind::Contents,
         "search" => RenderNodeKind::Search,
         "modes" => RenderNodeKind::Modes,
+        "languages" => RenderNodeKind::Languages,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }

@@ -6,8 +6,8 @@
 //! in the trash stay for its return, and whoever wants such an address has it.
 
 use crate::{map_db_err, now_ms, DbError};
-use gesso_core::languages::item_path;
 use gesso_core::content::{new_id, validate_id, Target, TargetKind};
+use gesso_core::languages::item_path;
 use sqlx::{SqliteConnection, SqlitePool};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

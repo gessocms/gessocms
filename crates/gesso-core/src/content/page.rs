@@ -52,7 +52,8 @@ pub fn is_part_slug(slug: &str) -> bool {
 
 /// Whether this stands for a page: templates and shared parts have no address.
 pub fn is_address(slug: &str) -> bool {
-    !is_template_slug(slug) && !is_part_slug(slug)
+    // An address has no colon in it.
+    !slug.contains(':')
 }
 
 const PART: &str = "part:";

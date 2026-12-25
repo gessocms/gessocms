@@ -18,6 +18,7 @@ mod alone;
 mod back;
 mod incremental;
 mod items;
+mod languages;
 mod linked_files;
 mod live;
 mod panel;

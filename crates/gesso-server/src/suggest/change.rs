@@ -11,6 +11,7 @@ use super::refusal::{Code, Problem, Refusal};
 use super::say::{self, value as value_text, whole};
 use super::value::{self, refuse, Slot};
 use crate::auth::AuthUser;
+use crate::content::languages;
 use crate::content::live::{self, Actor};
 use crate::http::AppState;
 use gesso_core::changes::{ChangeError, MAX_OPS};
@@ -76,6 +77,7 @@ pub(crate) struct Edits<'a> {
 }
 
 /// Arguments of `create_content`.
+#[derive(Clone, Copy)]
 pub(crate) struct New<'a> {
     /// `page`, or the slug of a collection.
     pub kind: &'a str,
@@ -88,6 +90,10 @@ pub(crate) struct New<'a> {
     pub blocks: Option<&'a [Value]>,
     pub note: Option<&'a str>,
     pub change: Option<&'a str>,
+    /// Address of what it says the same as, in another language.
+    pub translation_of: Option<&'a str>,
+    /// The language it is in, on a site with several.
+    pub language: Option<&'a str>,
 }
 
 /// What a call did.
@@ -345,6 +351,7 @@ async fn put(
         return Err(refuse(Code::ValueRefused, what).next(whole::LONG).into());
     }
     let mut doc = work.desk.doc.clone();
+    let stood = doc.clone();
     if own && !work.beside.is_empty() {
         // Title and address of a draft that is the app's own, with its blocks.
         for (name, (_, value, _)) in &work.beside {
@@ -377,6 +384,9 @@ async fn put(
             let fits = gesso_db::parts::check_size(conn, page).await;
             fits.map_err(|error| refused(error, &work, count))?;
         }
+    }
+    if own {
+        languages::heard_in(conn, &stood, &target, None).await?;
     }
     if work.trash.is_some() {
         let new = NewPart {
@@ -509,6 +519,10 @@ pub(crate) async fn create(
         Some(said) => edit::whole_value("description", &json!(said))?,
         None => String::new(),
     };
+    if let Some(of) = new.translation_of {
+        let said = (new, title.as_str(), description);
+        return super::translate::create(conn, state, site, who, of, said).await;
+    }
     let mut names = Names::load(conn, site).await?;
     let kinds: Vec<&str> = (names.schema.collections.iter())
         .map(|shape| shape.collection.slug.as_str())
@@ -532,9 +546,23 @@ pub(crate) async fn create(
     names = names.of(who.connection, Some(&set.id));
     let slug = new.slug.map(|slug| slug.trim().trim_matches('/'));
     let slug = slug.filter(|slug| !slug.is_empty());
+    let folder = match new.language {
+        Some(_) => {
+            let all = gesso_db::translations::languages_in(conn, site).await?;
+            let lang = super::translate::language(&all, new.language)?;
+            all.folder(lang)
+        }
+        None => None,
+    };
+    let within = |slug: &str| match &folder {
+        Some(folder) => format!("{folder}/{slug}"),
+        None => slug.to_owned(),
+    };
+    let slug = slug.map(within);
+    let slug = slug.as_deref();
     let mut notes = Vec::new();
     let target = if is_page {
-        let base = slug_or(&title, "page");
+        let base = within(&slug_or(&title, "page"));
         let slug = match slug {
             Some(slug) => {
                 edit::check_slug(conn, site, slug, None).await?;
@@ -557,12 +585,25 @@ pub(crate) async fn create(
         target
     } else {
         let fields = new.fields.cloned().unwrap_or_default();
-        let about = (kind, title.as_str(), slug, description);
+        let base = within(&slug_or(&title, "entry"));
+        let about = (kind, title.as_str(), slug.ok_or(base.as_str()), description);
         let target = entry(conn, state, &mut names, who, about, &fields).await?;
         change_sets::made_in(conn, &set.id, &target, (who.id(), who.app)).await?;
         target
     };
-    let doc = Doc::get_in(conn, &target).await?.ok_or(DbError::NotFound)?;
+    let mut done = translated(conn, &mut names, set, &target).await?;
+    done.notes = notes;
+    Ok(done)
+}
+
+/// The answer about a draft that was just made.
+pub(super) async fn translated(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    set: ChangeSet,
+    target: &Target,
+) -> Result<Done, Problem> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
     let address = address::of(conn, &doc).await?;
     let read = super::read::Read {
         at: &address,
@@ -570,18 +611,18 @@ pub(crate) async fn create(
         live: false,
     };
     // What is stored now, as every other answer.
-    let text = super::read::read(conn, &mut names, read).await?;
+    let text = super::read::read(conn, names, read).await?;
     Ok(Done {
         docs: vec![DoneDoc {
-            revision: revisions::current_in(conn, &target).await?,
+            revision: revisions::current_in(conn, target).await?,
             address,
-            target,
+            target: target.clone(),
             own: true,
             lines: text.lines().skip(1).map(str::to_owned).collect(),
         }],
         files: Vec::new(),
         site: Vec::new(),
-        notes,
+        notes: Vec::new(),
         edits: 1,
         set,
     })
@@ -657,7 +698,7 @@ async fn entry(
     state: &AppState,
     names: &mut Names,
     who: Who<'_>,
-    (kind, title, slug, description): (&str, &str, Option<&str>, String),
+    (kind, title, slug, description): (&str, &str, Result<&str, &str>, String),
     given: &Map<String, Value>,
 ) -> Result<Target, Problem> {
     let mut shapes = names.schema.collections.iter();
@@ -695,11 +736,9 @@ async fn entry(
     let now = gesso_db::now_ms();
     gesso_core::content::value::defaults(&shape.fields, &mut data, now, &zone);
     let slug = match slug {
-        Some(slug) => slug.to_owned(),
-        None => {
-            let base = slug_or(title, "entry");
-            items::free_slug_in(conn, &shape.collection, &base).await?
-        }
+        Ok(slug) => slug.to_owned(),
+        // Nobody chose one.
+        Err(base) => items::free_slug_in(conn, &shape.collection, base).await?,
     };
     let mut item = Item {
         id: new_id(),

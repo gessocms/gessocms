@@ -13,6 +13,7 @@ mod history;
 mod outlines;
 mod reviews;
 mod site;
+mod translations;
 
 use super::address;
 use super::change::{self, Done, Edits, New, Who};
@@ -377,4 +378,6 @@ pub(super) const NEW: New<'static> = New {
     blocks: None,
     note: None,
     change: None,
+    translation_of: None,
+    language: None,
 };

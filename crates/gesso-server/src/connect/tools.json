@@ -3,7 +3,7 @@
     {
       "name": "get_site",
       "title": "Site overview",
-      "description": "What this site is: name, menu, pages, collections with their fields, and what this connection may do. Use it once at the start. Ask for one part when you need detail.",
+      "description": "What this site is: name, menu, pages, collections with their fields, and what this connection may do. Ask for one part when you need detail.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -29,7 +29,7 @@
     {
       "name": "find_content",
       "title": "Find content",
-      "description": "Search drafts and live content of pages, items, media and the menu. Returns one line per match with its address, ready for read_content or edit_content. Combine filters; all must match.",
+      "description": "Search drafts and live content of pages, items, media and the menu. Returns one line per match with its address, ready for read_content or edit_content. All filters must match.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -45,7 +45,8 @@
             "type": "string",
             "enum": [
               "alt",
-              "description"
+              "description",
+              "translation"
             ]
           },
           "in": {
@@ -98,7 +99,7 @@
               "outline",
               "design"
             ],
-            "description": "outline (default): text and links. design: also styles; about four times longer."
+            "description": "outline (default): text and links. design: also styles, four times longer."
           },
           "live": {
             "type": "boolean",
@@ -118,7 +119,7 @@
     {
       "name": "read_change",
       "title": "Read a suggestion",
-      "description": "Status of a change: what it does before and after, problems to fix, comments from people, and the link where a person reviews it. Without an id it lists open changes.",
+      "description": "Status of a change: what it does before and after, problems to fix, comments from people, and the review link. Without an id it lists open changes.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -138,7 +139,7 @@
     {
       "name": "create_content",
       "title": "Create a page or post",
-      "description": "Create a new page or collection item as an unread draft. Nothing goes live. Text is Markdown; pictures only from media/ addresses. Items take fields, pages take blocks.",
+      "description": "Create a page or collection item as an unread draft. Nothing goes live. Text is Markdown; pictures only from media/ addresses. Items take fields, pages take blocks.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -167,6 +168,14 @@
           "description": {
             "type": "string",
             "description": "For search engines, up to 160 characters."
+          },
+          "translation_of": {
+            "type": "string",
+            "description": "Address of the original to copy."
+          },
+          "language": {
+            "type": "string",
+            "description": "Such as pt-BR, with translation_of."
           },
           "change": {
             "type": "string",
@@ -255,7 +264,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "repeat: adds a copy of the block after it, in the same style, with these texts in reading order. For one more price, question or card."
+                  "description": "repeat: adds a copy of the block after it, in the same style, with these texts in reading order. For one more price or card."
                 }
               },
               "required": [

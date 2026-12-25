@@ -635,3 +635,34 @@ async fn an_edit_of_the_panel_is_saved_with_what_was_asked() {
     assert_eq!(done["change"]["patch"][0]["value"], "Welcome");
     assert_eq!(heading_text(&env.pool, &env.page_id).await, "Hello");
 }
+
+/// Every text of a page goes to the model in one question, and comes back in
+/// its form and its place.
+#[tokio::test]
+async fn the_texts_of_a_page_are_translated_at_once() {
+    let short = r#"{"1":"Preise"}"#;
+    let whole = r#"{"1":"Preise","2":"**Montag** zu, siehe [Karte](/karte)"}"#;
+    let (env, client, heard) = says(&[short, whole]).await;
+    let ask = json!({
+        "do": "texts", "to": "German", "about": "Visit us",
+        "texts": [
+            { "text": "Prices" },
+            { "text": "<p><strong>Monday</strong> closed</p>", "rich": true },
+        ],
+    });
+    let reply = client.post(&env.ask(), ask).await;
+    let done = &reply.body["done"]["texts"];
+    assert_eq!(done[0], "Preise", "{}", reply.text);
+    let html = done[1].as_str().unwrap();
+    assert!(html.contains("<strong>Montag</strong>"), "{html}");
+    let wish = heard.wish(0);
+    assert!(wish.contains("Prices") && wish.contains("**Monday** closed"));
+    assert!(wish.contains("Translate them: German.") && !wish.contains("<p>"));
+    assert!(heard.wish(1).contains("Text 2 is missing."));
+
+    for texts in [json!([]), json!([{ "text": " " }])] {
+        let ask = json!({ "do": "texts", "to": "German", "texts": texts });
+        let reply = client.post(&env.ask(), ask).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}

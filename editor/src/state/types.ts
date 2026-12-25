@@ -115,6 +115,7 @@ export type Node =
   | NodeBase<'logo', { src?: string; look?: string }>
   | NodeBase<'menu', { stacked?: boolean }>
   | NodeBase<'modes', {}>
+  | NodeBase<'languages', {}>
   | NodeBase<'columns', { anchor?: string; repeats?: string }>
   | NodeBase<'button-group', { anchor?: string; repeats?: string }>
   | NodeBase<'gallery', { anchor?: string; repeats?: string }>

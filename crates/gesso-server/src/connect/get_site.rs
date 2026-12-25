@@ -208,6 +208,15 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     let _ = writeln!(out, "site {}", quoted(&site.name));
     let _ = writeln!(out, "public address: {address}");
     let _ = writeln!(out, "language: {}", publish::language(&site));
+    let languages = gesso_core::languages::Languages::of(&site.settings);
+    if languages.several() {
+        let more = languages.more().iter();
+        let more: Vec<String> = more
+            .map(|lang| say::at_folder(lang, &gesso_core::languages::folder(lang)))
+            .collect();
+        let _ = writeln!(out, "other languages: {}", more.join(", "));
+        let _ = writeln!(out, "{}", say::TRANSLATE);
+    }
     let _ = writeln!(out, "this connection may: {}", say::may(call.caller.level));
 
     out.push_str("\nmenu:\n");

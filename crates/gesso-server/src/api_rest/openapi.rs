@@ -232,6 +232,7 @@ mod tests {
                 ("sort", "slug"),
                 ("filter", "1767225600000"),
                 ("expand", ""),
+                ("language", "pt-BR"),
                 ("offset", "1"),
                 ("page", "1"),
             ] {

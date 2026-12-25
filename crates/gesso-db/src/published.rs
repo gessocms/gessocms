@@ -16,6 +16,7 @@ use crate::revisions::{self, Clash};
 use crate::schedules::{Again, Plan};
 use crate::stop::Watch;
 use crate::targets::{self, Doc};
+use crate::translations::Spoken;
 use crate::versions::{self, Went};
 use crate::{
     approvals, begin_immediate, collections, drafts, items, map_db_err, now_ms, pages,
@@ -27,8 +28,8 @@ use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::value::Problem;
 use gesso_core::content::{
-    validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Page, Shape,
-    Target, TargetKind, ValidationError,
+    validate_field_key, Collection, Field, FieldType, FilterOp, Item, Page, Shape, Target,
+    TargetKind, ValidationError,
 };
 use serde_json::{json, Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqliteExecutor, SqlitePool};
@@ -920,21 +921,152 @@ pub async fn count_pages(pool: &SqlitePool, site_id: &str) -> Result<i64, DbErro
     Ok(count.bind(site_id).fetch_one(pool).await?)
 }
 
-/// The published template of every collection that has one, with the id of the
-/// collection.
+/// Which pages of a site are in one language: those in its folder, or for the
+/// main one, those in the folder of no other.
+#[derive(Debug, Clone, Copy)]
+pub enum PagesIn<'a> {
+    Folder(&'a str),
+    None(&'a [String]),
+}
+
+fn push_pages(qb: &mut QueryBuilder<Sqlite>, site_id: &str, only: PagesIn<'_>) {
+    qb.push(
+        " FROM pages WHERE page_kind = 'page' AND published_at IS NOT NULL
+          AND deleted_at IS NULL AND site_id = ",
+    )
+    .push_bind(site_id);
+    let (not, folders): (&str, Vec<&str>) = match only {
+        PagesIn::Folder(folder) => ("", vec![folder]),
+        PagesIn::None(all) => ("NOT ", all.iter().map(String::as_str).collect()),
+    };
+    for folder in folders {
+        qb.push(" AND ")
+            .push(not)
+            .push("(published_slug = ")
+            .push_bind(folder.to_owned());
+        qb.push(" OR published_slug > ")
+            .push_bind(format!("{folder}/"));
+        qb.push(" AND published_slug < ")
+            .push_bind(format!("{folder}0"))
+            .push(")");
+    }
+}
+
+/// [`list_page_summaries`] of the pages in one language.
+pub async fn list_page_summaries_in(
+    pool: &SqlitePool,
+    site_id: &str,
+    only: PagesIn<'_>,
+    after_slug: Option<&str>,
+    limit: i64,
+) -> Result<Vec<PublishedPageSummary>, DbError> {
+    let mut qb =
+        QueryBuilder::new("SELECT published_slug AS slug, published_title AS title, published_at");
+    push_pages(&mut qb, site_id, only);
+    if let Some(after) = after_slug {
+        qb.push(" AND published_slug > ").push_bind(after);
+    }
+    qb.push(" ORDER BY published_slug LIMIT ")
+        .push_bind(limit.clamp(1, MAX_PAGE_SIZE + 1));
+    let rows: Vec<(String, String, i64)> = qb.build_query_as().fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(slug, title, published_at)| PublishedPageSummary {
+            slug,
+            title,
+            published_at,
+        })
+        .collect())
+}
+
+/// [`count_pages`] of the pages in one language.
+pub async fn count_pages_in(
+    pool: &SqlitePool,
+    site_id: &str,
+    only: PagesIn<'_>,
+) -> Result<i64, DbError> {
+    let mut qb = QueryBuilder::new("SELECT count(*)");
+    push_pages(&mut qb, site_id, only);
+    Ok(qb.build_query_scalar().fetch_one(pool).await?)
+}
+
+/// The ids of the pages that are online at these addresses, with these.
+pub async fn page_ids_at(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    slugs: &[&str],
+) -> Result<Vec<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT p.published_slug, p.id FROM json_each(?2) v
+         CROSS JOIN pages p ON p.site_id = ?1 AND p.published_slug = v.value
+         WHERE p.page_kind = 'page' AND p.published_at IS NOT NULL AND p.deleted_at IS NULL",
+    )
+    .bind(site_id)
+    .bind(serde_json::to_string(slugs)?)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Who a template is for: the id of its collection, and behind a slash the
+/// folder of its language when that is not the main one.
+#[must_use]
+pub fn design_key(collection: &str, folder: Option<&str>) -> String {
+    match folder {
+        Some(folder) => format!("{collection}/{folder}"),
+        None => collection.to_owned(),
+    }
+}
+
+/// The id of each template that a collection uses, and its [`design_key`].
+/// Without `drafts` a translation counts once it is online.
+pub(crate) async fn designs_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    drafts: bool,
+) -> Result<Vec<(String, String)>, DbError> {
+    let mut out: Vec<(String, String)> = sqlx::query_as(
+        "SELECT template_page_id, id FROM collections
+         WHERE site_id = ? AND template_page_id IS NOT NULL",
+    )
+    .bind(site_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(spoken) = Spoken::load_in(conn, site_id).await? else {
+        return Ok(out);
+    };
+    let more: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT o.target_id, c.id, o.lang FROM collections c
+         JOIN translations t ON t.target_id = c.template_page_id
+         JOIN translations o ON o.group_id = t.group_id AND o.target_id <> t.target_id
+         JOIN pages p ON p.id = o.target_id
+         WHERE c.site_id = ?1 AND p.deleted_at IS NULL AND (?2 OR p.published_at IS NOT NULL)",
+    )
+    .bind(site_id)
+    .bind(drafts)
+    .fetch_all(conn)
+    .await?;
+    out.extend(more.into_iter().filter_map(|(page, collection, lang)| {
+        let folder = spoken.folder(&lang)?;
+        Some((page, design_key(&collection, Some(&folder))))
+    }));
+    Ok(out)
+}
+
+/// The published template of every collection that has one, by [`design_key`].
 pub async fn template_rows(
     pool: &SqlitePool,
     site_id: &str,
 ) -> Result<Vec<(String, PublishedRow)>, DbError> {
     let mut conn = pool.acquire().await?;
+    let designs = designs_in(&mut conn, site_id, false).await?;
     let rows: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT c.id AS collection, p.id, p.site_id, p.published_slug, p.published_title,
+        "SELECT v.value ->> 1 AS collection, p.id, p.site_id, p.published_slug, p.published_title,
                 p.published_tree_json, p.published_seo_json, p.published_at
-         FROM collections c JOIN pages p ON p.id = c.template_page_id
-         WHERE c.site_id = ? AND p.published_at IS NOT NULL AND p.deleted_at IS NULL
-         ORDER BY c.id",
+         FROM json_each(?) v CROSS JOIN pages p ON p.id = v.value ->> 0
+         WHERE p.published_at IS NOT NULL AND p.deleted_at IS NULL
+         ORDER BY 1",
     )
-    .bind(site_id)
+    .bind(serde_json::to_string(&designs)?)
     .fetch_all(&mut *conn)
     .await?;
     let each = rows.into_iter().map(|r| {
@@ -1286,6 +1418,9 @@ pub struct ItemQuery<'a> {
     pub filters: Vec<ItemFilter<'a>>,
     pub sort: ItemSort<'a>,
     pub after: Option<ItemCursor>,
+    /// Only those in the language with this folder, which is empty for the
+    /// main one.
+    pub folder: Option<&'a str>,
     /// Most rows on the page, `1..=MAX_PAGE_SIZE`.
     pub limit: i64,
     /// Whether to say how many items match in all.
@@ -1334,10 +1469,13 @@ pub async fn list_items(
         list
     } else {
         if query.count {
-            let count = "SELECT count(*) FROM items
-                         WHERE published_at IS NOT NULL AND collection_id = ?";
-            let count = sqlx::query_scalar(count).bind(collection_id);
-            page.total = Some(count.fetch_one(&mut *tx).await?);
+            let mut count = QueryBuilder::<Sqlite>::new(
+                "SELECT count(*) FROM items i
+                 WHERE i.published_at IS NOT NULL AND i.collection_id = ",
+            );
+            count.push_bind(collection_id);
+            push_folder(&mut count, "i.published_slug", query.folder);
+            page.total = Some(count.build_query_scalar().fetch_one(&mut *tx).await?);
         }
         build_list_query(collection_id, query)?
     };
@@ -1508,6 +1646,27 @@ fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result
     Ok(())
 }
 
+/// Only what is in the language with this folder. See [`ItemQuery::folder`].
+fn push_folder(qb: &mut QueryBuilder<Sqlite>, slug: &str, folder: Option<&str>) {
+    match folder {
+        None => {}
+        Some("") => {
+            qb.push(" AND instr(").push(slug).push(", '/') = 0");
+        }
+        // `0` comes right after `/`.
+        Some(folder) => {
+            qb.push(" AND ")
+                .push(slug)
+                .push(" > ")
+                .push_bind(format!("{folder}/"));
+            qb.push(" AND ")
+                .push(slug)
+                .push(" < ")
+                .push_bind(format!("{folder}0"));
+        }
+    }
+}
+
 /// Live items in an order that an index has.
 fn build_list_query(
     collection_id: &str,
@@ -1521,6 +1680,7 @@ fn build_list_query(
     };
     let mut qb = QueryBuilder::<Sqlite>::new(live_items!(""));
     qb.push_bind(collection_id);
+    push_folder(&mut qb, "i.published_slug", query.folder);
     push_page(&mut qb, query, key, unique)?;
     Ok(qb)
 }
@@ -1542,6 +1702,7 @@ fn matching_query(
     }
     qb.push(" AS key FROM live_items l WHERE l.collection_id = ")
         .push_bind(collection_id);
+    push_folder(&mut qb, "l.slug", query.folder);
     push_filters(&mut qb, &query.filters)?;
     qb.push(
         ") SELECT n.total, h.item_id FROM (SELECT count(*) AS total FROM hits) n
@@ -1573,7 +1734,7 @@ fn push_page(
     let filled = query.sort.key.is_column();
     if let Some(after) = &query.after {
         match &after.value {
-            _ if by_slug => validate_slug(&after.last, false)?,
+            _ if by_slug => gesso_core::languages::validate_item_slug(&after.last)?,
             Some(value) => {
                 qb.push(" AND (");
                 if !filled {

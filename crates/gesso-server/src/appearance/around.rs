@@ -48,11 +48,12 @@ impl Around {
 pub(super) async fn blocks(
     conn: &mut SqliteConnection,
     site: &str,
+    lang: Option<&str>,
     around: &Around,
     version: Version,
 ) -> Result<(Vec<Value>, Vec<Value>), DbError> {
     let ids: BTreeSet<String> = around.all().cloned().collect();
-    let parts = gesso_db::parts::load_in(conn, site, ids, version).await?;
+    let parts = gesso_db::parts::load_for(conn, site, lang, ids, version).await?;
     let place = |ids: &[String]| -> Vec<Value> {
         let uses = ids
             .iter()

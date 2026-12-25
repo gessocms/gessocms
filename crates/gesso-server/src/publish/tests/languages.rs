@@ -1,0 +1,522 @@
+//! A site in more than one language, from the settings to the files.
+
+use super::fixture;
+use crate::testkit::{App, Person, SITE};
+use serde_json::{json, Value};
+
+struct Paper {
+    app: App,
+    owner: Person,
+    home: String,
+    about: String,
+    posts: String,
+    post: String,
+    form: String,
+}
+
+fn list() -> Value {
+    json!({ "id": "news", "kind": "collection-list",
+        "binding": { "collection": "posts" },
+        "children": [{ "id": "n", "kind": "text",
+            "binding": { "collection": "posts", "field": "title" } }] })
+}
+
+fn text(id: &str, words: &str) -> Value {
+    json!({ "id": id, "kind": "text", "props": { "text": words } })
+}
+
+impl Paper {
+    /// Two pages, a post, a form, a menu and a footer, all in English.
+    async fn new() -> Self {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let own = json!({ "publicUrl": "https://acme.test", "search": true });
+        owner.patch("/sites/s", own).await.expect(200);
+        let new = json!({ "name": "Posts", "slug": "posts", "kit": "posts", "route": "posts" });
+        let posts = owner.post("/sites/s/collections", new).await.expect(201);
+        let posts = posts.json()["id"].as_str().unwrap().to_owned();
+        let item = json!({ "data": { "title": "Hello" }, "slug": "hello" });
+        let path = format!("/collections/{posts}/items");
+        let item = owner.post(&path, item).await.expect(201).json();
+        let post = item["id"].as_str().unwrap().to_owned();
+        let form = json!({ "title": "Contact", "fields": [
+            { "label": "Name", "kind": "text", "required": true },
+            { "label": "Topic", "kind": "select", "required": true,
+              "options": ["Sales", "Help"] }] });
+        let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+        let form = form["id"].as_str().unwrap().to_owned();
+        let link = json!({ "id": "go", "kind": "button",
+            "props": { "text": "About us", "href": "/about#team" } });
+        let home = json!({ "id": "root", "kind": "page",
+            "children": [text("t", "Welcome"), link, list()] });
+        let home = fixture::page(&app.pool, SITE, "", "Home", home).await;
+        let ask = json!({ "id": "f", "kind": "form", "props": { "form": form } });
+        let about = json!({ "id": "root", "kind": "page",
+            "children": [text("t", "Who we are"), ask] });
+        let about = fixture::page(&app.pool, SITE, "about", "About", about).await;
+        for path in [
+            format!("/items/{post}"),
+            format!("/pages/{home}"),
+            format!("/pages/{about}"),
+        ] {
+            owner.publish(&path).await.expect(200);
+        }
+        let look = owner.get("/sites/s/appearance").await.expect(200).json();
+        let mut next = look["appearance"].clone();
+        next["header"] = json!({ "show": true, "languages": true });
+        next["footer"] = json!({ "show": true, "text": "Made with care" });
+        next["links"] = json!([
+            { "label": "About", "href": "/about" },
+            { "label": "Posts elsewhere", "href": "https://example.com" }]);
+        let next = json!({ "appearance": next, "revision": look["revision"] });
+        let before = app.state.rebuild.asked();
+        owner.put("/sites/s/appearance", next).await.expect(200);
+        app.rebuilt(before).await;
+        Self {
+            app,
+            owner,
+            home,
+            about,
+            posts,
+            post,
+            form,
+        }
+    }
+
+    fn there(&self, path: &str) -> bool {
+        self.app.state.public_dir.join(path).exists()
+    }
+
+    fn read(&self, path: &str) -> String {
+        let path = self.app.state.public_dir.join(path);
+        std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no {}", path.display()))
+    }
+
+    async fn speak(&self, more: Value) {
+        let before = self.app.state.rebuild.asked();
+        let body = json!({ "languages": more });
+        self.owner.patch("/sites/s", body).await.expect(200);
+        self.app.rebuilt(before).await;
+    }
+
+    /// Translate, publish, and say where it is.
+    async fn say(&self, of: &str, lang: &str, texts: Value) -> String {
+        let texts = texts.as_object().unwrap().iter();
+        let texts = texts.map(|(key, text)| (key.clone(), json!({ "text": text })));
+        let texts: serde_json::Map<String, Value> = texts.collect();
+        let path = format!("{of}/languages/{lang}");
+        let made = self.owner.post(&path, json!({ "texts": texts })).await;
+        let made = made.expect(201).json();
+        let kind = of.trim_start_matches('/').split('/').next().unwrap();
+        let own = format!("/{kind}/{}", made["own"]["id"].as_str().unwrap());
+        self.owner.publish(&own).await.expect(200);
+        own
+    }
+
+    async fn translated() -> Self {
+        let paper = Self::new().await;
+        paper.speak(json!(["pt-BR", "ar"])).await;
+        let about = json!({ "$title": "Sobre nós", "t.text": "Quem somos" });
+        paper
+            .say(&format!("/pages/{}", paper.about), "pt-BR", about)
+            .await;
+        let home = json!({ "$title": "Início", "t.text": "Olá", "go.text": "Sobre nós" });
+        paper
+            .say(&format!("/pages/{}", paper.home), "pt-BR", home)
+            .await;
+        let post = json!({ "title": "Olá mundo" });
+        paper
+            .say(&format!("/items/{}", paper.post), "pt-BR", post)
+            .await;
+        paper
+    }
+}
+
+#[tokio::test]
+async fn a_second_language_changes_no_file_of_the_first() {
+    let paper = Paper::new().await;
+    let pages = ["index.html", "about/index.html", "posts/hello/index.html"];
+    let read = || pages.map(|page| paper.read(page));
+    let (before, map) = (read(), paper.read("sitemap.xml"));
+    let site = paper.owner.get("/sites").await.expect(200).json();
+    assert_eq!(site["sites"][0]["languages"], Value::Null);
+    for page in &before {
+        assert!(!page.contains("hreflang"), "{page}");
+        assert!(!page.contains("gesso-languages"), "{page}");
+    }
+    assert!(map.contains("<urlset"), "{map}");
+    paper.speak(json!(["pt-BR"])).await;
+    // Nothing is translated, so nobody is sent anywhere.
+    let after = read();
+    for (before, after) in before.iter().zip(&after) {
+        assert_eq!(before, after);
+    }
+    assert!(!paper.there("pt-br/index.html"));
+    paper.speak(json!([])).await;
+    assert_eq!(read(), before);
+    assert_eq!(paper.read("sitemap.xml"), map);
+}
+
+#[tokio::test]
+async fn a_translation_is_a_page_of_its_own() {
+    let paper = Paper::translated().await;
+    let home = paper.read("pt-br/index.html");
+    assert!(home.contains("<html lang=\"pt-BR\""), "{home}");
+    assert!(home.contains("Olá") && home.contains("Olá mundo"), "{home}");
+    // The link and the menu lead to the page in Portuguese, the menu by its name.
+    assert!(
+        home.contains("href=\"/pt-br/sobre-nos/#team\"")
+            || home.contains("href=\"/pt-br/sobre-nos#team\""),
+        "{home}"
+    );
+    assert!(home.contains(">Sobre nós</a>"), "{home}");
+    assert!(home.contains("https://example.com"), "{home}");
+    // Search engines hear of both, and of the one for everybody else.
+    let there = "hreflang=\"pt-BR\" href=\"https://acme.test/pt-br/\"";
+    let main = paper.read("index.html");
+    for page in [&home, &main] {
+        assert!(page.contains(there), "{page}");
+        assert!(page.contains("hreflang=\"x-default\""), "{page}");
+        assert!(!page.contains("hreflang=\"ar\""), "{page}");
+    }
+    assert!(
+        main.contains("Hello") && !main.contains("Olá mundo"),
+        "{main}"
+    );
+    assert!(!home.contains(">Hello<"), "{home}");
+    let post = paper.read("pt-br/posts/ola-mundo/index.html");
+    assert!(post.contains("<html lang=\"pt-BR\""), "{post}");
+    // Nothing of it is there twice, and each language has its own lists.
+    let map = paper.read("sitemap-pt-br.xml");
+    assert!(
+        map.contains("https://acme.test/pt-br/posts/ola-mundo"),
+        "{map}"
+    );
+    assert!(paper.read("sitemap.xml").contains("sitemap-pt-br.xml"));
+    let feed = paper.read("pt-br/posts/feed.xml");
+    assert!(
+        feed.contains("Olá mundo") && !feed.contains("Hello"),
+        "{feed}"
+    );
+    let feed = paper.read("posts/feed.xml");
+    assert!(
+        feed.contains("Hello") && !feed.contains("Olá mundo"),
+        "{feed}"
+    );
+    let search = paper.read("pt-br/search.json");
+    assert!(
+        search.contains("Quem somos") && !search.contains("Who we are"),
+        "{search}"
+    );
+    assert!(!paper.read("search.json").contains("Quem somos"));
+    let nowhere = paper.read("pt-br/404.html");
+    assert!(nowhere.contains("<html lang=\"pt-BR\""), "{nowhere}");
+    // The switch goes to the same page, where there is one.
+    assert!(main.contains("gesso-languages"), "{main}");
+    paper.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
+async fn right_to_left_says_so_and_turns_the_design() {
+    let paper = Paper::translated().await;
+    let home = json!({ "$title": "الرئيسية", "t.text": "مرحبا" });
+    paper
+        .say(&format!("/pages/{}", paper.home), "ar", home)
+        .await;
+    let page = paper.read("ar/index.html");
+    assert!(
+        page.contains("lang=\"ar\"") && page.contains("dir=\"rtl\""),
+        "{page}"
+    );
+    assert!(!paper.read("index.html").contains("dir=\"rtl\""));
+    // A post that nobody has translated is not in a list of Arabic ones.
+    assert!(!page.contains("Hello"), "{page}");
+    paper.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
+async fn an_edit_of_the_original_says_what_is_old_now() {
+    let paper = Paper::translated().await;
+    let path = format!("/pages/{}/languages/pt-BR", paper.about);
+    let pair = paper.owner.get(&path).await.expect(200).json();
+    let of = |pair: &Value, key: &str| {
+        let texts = pair["texts"].as_array().unwrap();
+        texts
+            .iter()
+            .find(|text| text["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(of(&pair, "t.text")["state"], "done", "{pair}");
+    assert_eq!(pair["own"]["slug"], "sobre-nos");
+    let change = json!({ "patch": [{ "op": "set", "id": "t", "prop": "text",
+        "value": "Who we are now" }], "keep": true });
+    let to = format!("/sites/s/pages/{}/changes", paper.about);
+    paper.owner.post(&to, change).await.expect(201);
+    let pair = paper.owner.get(&path).await.expect(200).json();
+    let old = of(&pair, "t.text");
+    assert_eq!(
+        (&old["state"], &old["now"]),
+        (&json!("outdated"), &json!("Quem somos"))
+    );
+    let rows = paper
+        .owner
+        .get("/sites/s/languages/pt-br")
+        .await
+        .expect(200)
+        .json();
+    let states: Vec<_> = rows["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["title"].clone(), row["state"].clone()))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            (json!("Home"), json!("done")),
+            (json!("About"), json!("outdated"))
+        ]
+    );
+    // Somebody looked at it, and it still says the right thing.
+    let same = json!({ "revision": pair["own"]["revision"],
+        "texts": { "t.text": { "text": "Quem somos", "seen": old["seen"] } } });
+    let pair = paper.owner.put(&path, same).await.expect(200).json();
+    assert_eq!(of(&pair, "t.text")["state"], "done");
+    let group = format!("/pages/{}/languages", paper.about);
+    let group = paper.owner.get(&group).await.expect(200).json();
+    assert_eq!(group["languages"][1]["state"], "done", "{group}");
+    assert_eq!(group["languages"][2]["own"], Value::Null, "{group}");
+}
+
+#[tokio::test]
+async fn a_new_section_of_the_original_comes_along() {
+    let paper = Paper::translated().await;
+    let path = format!("/pages/{}/languages/pt-BR", paper.about);
+    let change = json!({ "patch": [{ "op": "insert", "parent": paper.about, "index": 1,
+        "node": text("more", "Come by") }], "keep": true });
+    let to = format!("/sites/s/pages/{}/changes", paper.about);
+    paper.owner.post(&to, change).await.expect(201);
+    let pair = paper.owner.get(&path).await.expect(200).json();
+    assert_eq!(pair["own"]["layout"], true, "{pair}");
+    let texts = json!({ "more.text": { "text": "Apareça" } });
+    let save = |layout: bool| json!({ "revision": pair["own"]["revision"], "texts": texts, "layout": layout });
+    paper.owner.put(&path, save(false)).await.expect(422);
+    let pair = paper.owner.put(&path, save(true)).await.expect(200).json();
+    assert_eq!(pair["own"]["layout"], false, "{pair}");
+    let said: Vec<_> = pair["texts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|text| text["now"].clone())
+        .collect();
+    assert_eq!(said, ["Sobre nós", "Quem somos", "Apareça"]);
+}
+
+#[tokio::test]
+async fn a_form_speaks_to_visitors_and_answers_in_the_words_of_its_owner() {
+    let paper = Paper::translated().await;
+    let path = format!("/sites/s/forms/{}/words/pt-BR", paper.form);
+    let words = json!({ "title": "Contato", "fields": [
+        { "label": "Nome" }, { "label": "Assunto", "options": ["Vendas", "Ajuda"] }] });
+    let before = paper.app.state.rebuild.asked();
+    paper.owner.put(&path, words).await.expect(200);
+    paper.app.rebuilt(before).await;
+    let page = paper.read("pt-br/sobre-nos/index.html");
+    assert!(
+        page.contains("Assunto") && page.contains("value=\"Help\">Ajuda"),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!("/forms/{}?lang=pt-br", paper.form)),
+        "{page}"
+    );
+    assert!(!paper.read("about/index.html").contains("Assunto"));
+    let to = format!("/forms/{}?lang=pt-br", paper.form);
+    let form = paper
+        .app
+        .visit(axum::http::Method::GET, &to, "", "http://localhost")
+        .await;
+    let form = form.expect(200).text;
+    assert!(form.contains("Contato") && form.contains("Nome"), "{form}");
+    let sent = paper
+        .app
+        .submit(&to, "field0=Ana&field1=Help&website=")
+        .await;
+    assert!(sent.is_success(), "{sent}");
+    let got = format!("/sites/s/forms/{}/submissions", paper.form);
+    let got = paper.owner.get(&got).await.expect(200).json();
+    assert!(got.to_string().contains("Help"), "{got}");
+    paper.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
+async fn a_language_goes_when_nothing_is_left_in_it() {
+    let paper = Paper::translated().await;
+    let none = json!({ "languages": [] });
+    let refused = paper
+        .owner
+        .patch("/sites/s", none.clone())
+        .await
+        .expect(422);
+    assert_eq!(refused.json()["field"], "languages");
+    // Its address keeps it in its language.
+    let rows = paper
+        .owner
+        .get("/sites/s/languages/pt-BR")
+        .await
+        .expect(200)
+        .json();
+    let own = rows["rows"][1]["own"]["id"].as_str().unwrap().to_owned();
+    let moved = json!({ "slug": "sobre" });
+    paper
+        .owner
+        .patch(&format!("/pages/{own}"), moved)
+        .await
+        .expect(422);
+    // One of each only.
+    let again = format!("/pages/{}/languages/pt-BR", paper.about);
+    paper.owner.post(&again, json!({})).await.expect(422);
+    let taken = json!({ "languages": ["pt-BR", "ar", "api"] });
+    paper.owner.patch("/sites/s", taken).await.expect(422);
+}
+
+#[tokio::test]
+async fn a_shared_part_and_a_design_have_languages_too() {
+    let paper = Paper::translated().await;
+    let part = json!({ "name": "Call", "node": { "id": "c", "kind": "section",
+        "children": [text("w", "Call us")] } });
+    let part = paper
+        .owner
+        .post("/sites/s/parts", part)
+        .await
+        .expect(201)
+        .json();
+    let part = part["id"].as_str().unwrap().to_owned();
+    paper
+        .owner
+        .publish(&format!("/pages/{part}"))
+        .await
+        .expect(200);
+    let rows = paper
+        .owner
+        .get("/sites/s/languages/pt-BR?of=parts")
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(rows["rows"][0]["id"], part.as_str(), "{rows}");
+    let about = &rows["collections"][0]["id"];
+    assert_eq!(about, paper.posts.as_str());
+    let own = paper
+        .owner
+        .get("/sites/s/languages/pt-BR")
+        .await
+        .expect(200)
+        .json();
+    let own = own["rows"][1]["own"]["id"].as_str().unwrap().to_owned();
+    for page in [&paper.about, &own] {
+        let put = json!({ "patch": [{ "op": "insert", "parent": page, "index": 0,
+            "node": { "id": "use", "kind": "part", "props": { "part": part } } }],
+            "keep": true });
+        paper
+            .owner
+            .post(&format!("/sites/s/pages/{page}/changes"), put)
+            .await
+            .expect(201);
+        paper
+            .owner
+            .publish(&format!("/pages/{page}"))
+            .await
+            .expect(200);
+    }
+    // Nobody has translated it yet.
+    assert!(paper.read("pt-br/sobre-nos/index.html").contains("Call us"));
+    let pair = paper
+        .owner
+        .get(&format!("/pages/{part}/languages/pt-BR"))
+        .await;
+    let key = pair.expect(200).json()["texts"][0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    paper
+        .say(&format!("/pages/{part}"), "pt-BR", json!({ key: "Ligue" }))
+        .await;
+    assert!(paper.read("pt-br/sobre-nos/index.html").contains("Ligue"));
+    assert!(paper.read("about/index.html").contains("Call us"));
+    // The library shows one part, whatever languages it speaks.
+    let parts = paper.owner.get("/sites/s/parts").await.expect(200).json();
+    assert_eq!(parts["parts"].as_array().unwrap().len(), 1, "{parts}");
+    paper.app.same_as_a_full_build().await;
+}
+
+/// Apps that read the content find each language, and one with a single
+/// language never hears the word.
+#[tokio::test]
+async fn the_content_api_knows_the_languages() {
+    async fn get(paper: &Paper, path: &str, status: u16) -> Value {
+        let uri = axum::http::Uri::builder()
+            .path_and_query(path)
+            .build()
+            .unwrap();
+        let ask = axum::http::Request::get(uri).body(axum::body::Body::empty());
+        paper.app.send(ask.unwrap()).await.expect(status).json()
+    }
+    async fn slugs(paper: &Paper, path: &str) -> Vec<String> {
+        let found = get(paper, path, 200).await;
+        let rows = found["data"].as_array().unwrap().iter();
+        let rows: Vec<String> = rows
+            .map(|row| row["slug"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(found["page"]["total"], rows.len(), "{found}");
+        rows
+    }
+    let one = Paper::new().await;
+    let page = get(&one, "/api/v1/pages/about", 200).await;
+    assert_eq!(page["data"]["language"], Value::Null);
+    assert!(page["data"].get("translations").is_none(), "{page}");
+    assert_eq!(slugs(&one, "/api/v1/pages?language=en").await.len(), 2);
+    get(&one, "/api/v1/pages?language=pt-BR", 400).await;
+
+    let paper = Paper::translated().await;
+    assert_eq!(slugs(&paper, "/api/v1/pages").await.len(), 4);
+    let all = "/api/v1/pages?language=";
+    assert_eq!(slugs(&paper, &format!("{all}en")).await, ["", "about"]);
+    let own = slugs(&paper, &format!("{all}pt-br")).await;
+    assert_eq!(own, ["pt-br", "pt-br/sobre-nos"]);
+    assert!(slugs(&paper, &format!("{all}ar")).await.is_empty());
+    get(&paper, &format!("{all}de"), 400).await;
+    let all = "/api/v1/collections/posts/items";
+    for (more, found) in [
+        ("?language=en", "hello"),
+        ("?language=pt-BR", "pt-br/ola-mundo"),
+        ("?language=pt-BR&sort=-title", "pt-br/ola-mundo"),
+        ("?language=en&sort=title", "hello"),
+    ] {
+        assert_eq!(slugs(&paper, &format!("{all}{more}")).await, [found]);
+    }
+    let post = get(&paper, &format!("{all}/hello"), 200).await;
+    assert_eq!(post["data"]["language"], "en");
+    let other = json!([{ "language": "pt-BR", "slug": "pt-br/ola-mundo",
+        "url": "https://acme.test/pt-br/posts/ola-mundo/" }]);
+    let said = &post["data"]["translations"];
+    assert_eq!(said[0]["slug"], other[0]["slug"], "{post}");
+    let url = said[0]["url"].as_str().unwrap();
+    let whole = other[0]["url"].as_str().unwrap();
+    assert_eq!(url.trim_end_matches('/'), whole.trim_end_matches('/'));
+    let page = get(&paper, "/api/v1/pages/pt-br/sobre-nos", 200).await;
+    assert_eq!(page["data"]["language"], "pt-BR");
+    assert_eq!(page["data"]["translations"][0]["slug"], "about", "{page}");
+
+    let ask = "{posts(language:\"pt-BR\"){totalCount items{slug language translations{slug}}}\
+               pages(language:\"en\"){totalCount items{slug language translations{language}}}}";
+    let ask: String = url::form_urlencoded::byte_serialize(ask.as_bytes()).collect();
+    let found = get(&paper, &format!("/graphql?query={ask}"), 200).await;
+    let posts = &found["data"]["posts"];
+    let own = json!({ "totalCount": 1, "items": [{ "slug": "pt-br/ola-mundo",
+        "language": "pt-BR", "translations": [{ "slug": "hello" }] }] });
+    assert_eq!(*posts, own, "{found}");
+    let pages = &found["data"]["pages"];
+    assert_eq!(pages["totalCount"], 2, "{found}");
+    assert_eq!(pages["items"][1]["translations"][0]["language"], "pt-BR");
+}

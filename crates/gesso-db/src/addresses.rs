@@ -7,8 +7,8 @@
 use crate::targets::item_title;
 use crate::{redirects, DbError};
 use gesso_core::content::address::{self, Numbers, Source};
-use gesso_core::languages;
 use gesso_core::content::{validate_path, Target};
+use gesso_core::languages;
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::HashMap;
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(paths().await, all);
         let mut conn = pool.acquire().await.unwrap();
         // One that is online is the better example.
-        let sample = items::sample_in(&mut conn, &posts.collection.id).await;
+        let sample = items::sample_in(&mut conn, &posts.collection.id, "").await;
         assert_ne!(sample.unwrap().unwrap(), draft.id);
         drop(conn);
 

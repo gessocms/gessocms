@@ -59,6 +59,10 @@ impl Nearby {
         self
     }
 
+    pub(super) fn here(&self) -> Option<&str> {
+        self.here.as_deref()
+    }
+
     pub(super) fn add(&mut self, paths: impl IntoIterator<Item = String>) {
         self.more.extend(paths);
     }

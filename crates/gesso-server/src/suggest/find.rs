@@ -15,6 +15,7 @@ use crate::appearance;
 use gesso_core::changes::Node;
 use gesso_core::content::{FieldType, Target};
 use gesso_core::find::{Query, Rank, Text};
+use gesso_core::languages::Languages;
 use gesso_db::scan::{self, Scan, Within};
 use gesso_db::search::{Kind, Status};
 use gesso_db::targets::Doc;
@@ -52,6 +53,8 @@ pub(crate) enum Missing {
     Alt,
     /// The description for search engines.
     Description,
+    /// It is not in every language of the site.
+    Translation,
 }
 
 /// What to find. Everything that is given has to be true.
@@ -581,6 +584,19 @@ async fn search(
         aim,
         ask,
     };
+    let languages = Languages::of(&site.settings);
+    if ask.missing == Some(Missing::Translation) {
+        // Refused on a site with one.
+        super::translate::language(&languages, Some(languages.main()))?;
+    }
+    let folders: Vec<String> = match ask.missing {
+        Some(Missing::Translation) => {
+            let more = languages.more().iter();
+            more.map(|lang| gesso_core::languages::folder(lang))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
     let mut page = Page {
         out: Vec::new(),
         chars: 0,
@@ -640,6 +656,7 @@ async fn search(
                 within: part,
                 status: ask.status,
                 no_description: ask.missing == Some(Missing::Description),
+                not_in: &folders,
                 query: finder.query.as_ref(),
                 needles: match kind {
                     Kind::Media => &[],
@@ -650,7 +667,14 @@ async fn search(
             // Some of them will have nothing after all.
             let found = scan::scan_in(conn, &scan, page.most, &mut room).await?;
             for row in &found.rows {
-                let lines = lines(conn, names, &finder, kind, row, &zone).await?;
+                let mut lines = lines(conn, names, &finder, kind, row, &zone).await?;
+                if !folders.is_empty() {
+                    let target = target_of(kind, &row.id);
+                    let gap = super::translate::missing(conn, &languages, &target).await?;
+                    for line in &mut lines {
+                        line.push_str(&format!("  {gap}"));
+                    }
+                }
                 for (seen, line) in lines.into_iter().enumerate() {
                     if !page.add(line) {
                         // With nothing of it in this answer, it is the next.

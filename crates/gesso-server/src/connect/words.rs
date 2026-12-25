@@ -176,6 +176,7 @@ pub(super) mod site {
 
     pub(crate) const NO_ADDRESS: &str = "not set";
     pub(crate) const HOME: &str = " (home page)";
+    pub(crate) const TRANSLATE: &str = "Translate with create_content (translation_of, language), then set each text with edit_content. find_content with missing translation lists what is left.";
     pub(crate) const NO_PAGES: &str = "(none yet)";
     pub(crate) const NO_COLLECTIONS: &str = "(none yet)";
     pub(crate) const NO_MENU: &str = "(empty)";
@@ -196,6 +197,9 @@ pub(super) mod site {
 
     pub(crate) fn more(count: i64) -> String {
         format!("... and {count} more")
+    }
+    pub(crate) fn at_folder(lang: &str, folder: &str) -> String {
+        format!("{lang} at /{folder}/")
     }
     pub(crate) fn entries(count: i64) -> String {
         match count {

@@ -6,8 +6,9 @@ use super::media::MediaFiles;
 use super::nearby::Nearby;
 use super::stock::{Desk, Library, Stock};
 use super::texts::Texts;
+use super::voices::{In, Resolvers, Voices};
 use super::{origin, parallel, redirects, PublishError};
-use crate::forms::page::{Frame, FILE as FORM_PAGE};
+use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
@@ -22,7 +23,7 @@ use gesso_render::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use tokio_stream::{Stream, StreamExt};
@@ -151,6 +152,8 @@ pub(super) struct Site {
     /// The trade that its starter was chosen for.
     pub trade: super::whole::Trade,
     pub render: RenderSite,
+    /// Its other languages.
+    pub voices: Voices,
     opts: RenderOptions,
     extensions: ExtensionRuntime,
     appearance: crate::appearance::Appearance,
@@ -247,8 +250,21 @@ impl Site {
             false => crate::appearance::load(pool, &site_id).await?,
         };
         let globals = appearance.globals();
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let version = match ask.all_drafts {
+            true => gesso_db::parts::Version::Draft,
+            false => gesso_db::parts::Version::Live,
+        };
+        let here = ask
+            .near
+            .as_ref()
+            .map(|near| near.here().unwrap_or_default());
+        let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
+        drop(conn);
         let mut shared_uses = Uses::default();
-        for tree in globals.0.iter().chain(&globals.1) {
+        let spoken = voices.all.iter();
+        let spoken = spoken.flat_map(|voice| voice.globals.0.iter().chain(&voice.globals.1));
+        for tree in globals.0.iter().chain(&globals.1).chain(spoken) {
             render::image_srcs(tree, &mut shared_uses.images);
             render::forms(tree, &mut shared_uses.forms);
             render::listed_collections(tree, &mut shared_uses.collections);
@@ -305,7 +321,7 @@ impl Site {
                             most: 1,
                         };
                         let nothing = ask.stand_ins
-                            && glance::dates(&mut conn, id, stock.version, any)
+                            && glance::dates(&mut conn, id, stock.version, None, any)
                                 .await?
                                 .is_empty();
                         let whole = nothing.then(|| shape.collection.slug.clone());
@@ -368,9 +384,10 @@ impl Site {
             dir: ask.media_dir.map(Path::to_path_buf),
         };
         let mut media = library.files(srcs, &media_ids).await?;
-        let forms = all.iter().flat_map(|u| &u.forms).cloned().collect();
+        let forms: BTreeSet<String> = all.iter().flat_map(|u| &u.forms).cloned().collect();
         let lang = origin::language(&found);
-        media.forms = crate::forms::embedded(pool, &site_id, &lang, forms).await?;
+        voices.read_forms(pool, &site_id, &forms).await?;
+        media.forms = crate::forms::embedded(pool, &site_id, (&lang, ""), forms).await?;
         let head = crate::site::head(pool, &site_id, &appearance, ask.media_dir).await?;
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
@@ -387,25 +404,58 @@ impl Site {
                 shown.filter_map(|s| feed_link(s, &found.name)).collect()
             }
         };
-        let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
-        let (redirects, titles, offline) = match &mut ask.near {
-            Some(near) => {
-                near.add(new_paths.into_iter().chain(feed_files));
+        let spoken = match voices.all.is_empty() || feeds.is_empty() {
+            true => BTreeSet::new(),
+            false => {
+                let folders: Vec<&str> = voices.all.iter().map(|v| v.folder.as_str()).collect();
                 let mut conn = pool.acquire().await.map_err(DbError::from)?;
-                near.look(&mut conn, appearance.leads_to()).await?;
-                let offline = appearance.leads_to().filter(|path| near.offline(path));
-                let offline = offline.map(str::to_owned).collect();
-                (redirects::Map::new(), HashMap::new(), offline)
-            }
-            None => {
-                let more = [new_paths, feed_files].concat();
-                let found = Addresses::load(pool, &site_id, rows, &more, ask.all_drafts).await?;
-                let titles = rows
-                    .iter()
-                    .map(|r| (r.row.slug.clone(), r.row.title.clone()));
-                (found.redirects, titles.collect(), found.offline)
+                gesso_db::translations::filled_in(&mut conn, &site_id, &folders).await?
             }
         };
+        let feeds_in = |folder: &str| -> Vec<FeedLink> {
+            let own = schema
+                .iter()
+                .filter(|s| spoken.contains(&(s.collection.id.clone(), folder.to_owned())));
+            let own = own.filter_map(|s| feed_link(s, &found.name));
+            let own = own.filter(|link| feeds.iter().any(|main| main.route == link.route));
+            own.map(|link| FeedLink {
+                route: format!("{folder}/{}", link.route),
+                ..link
+            })
+            .collect()
+        };
+        let more = voices.all.iter().flat_map(|voice| feeds_in(&voice.folder));
+        let more: Vec<FeedLink> = more.collect();
+        let feed_files: Vec<String> = (feeds.iter().chain(&more))
+            .flat_map(FeedLink::files)
+            .collect();
+        let others = voices.lead_to(&appearance);
+        let leads_to = || {
+            appearance
+                .leads_to()
+                .chain(others.iter().map(String::as_str))
+        };
+        let (redirects, titles, offline): (_, HashMap<String, String>, HashSet<String>) =
+            match &mut ask.near {
+                Some(near) => {
+                    near.add(new_paths.into_iter().chain(feed_files));
+                    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+                    near.look(&mut conn, leads_to()).await?;
+                    let offline = leads_to().filter(|path| near.offline(path));
+                    let offline = offline.map(str::to_owned).collect();
+                    (redirects::Map::new(), HashMap::new(), offline)
+                }
+                None => {
+                    let paths = [new_paths, feed_files].concat();
+                    let found =
+                        Addresses::load(pool, &site_id, rows, &paths, ask.all_drafts).await?;
+                    let titles = rows
+                        .iter()
+                        .map(|r| (r.row.slug.clone(), r.row.title.clone()));
+                    (found.redirects, titles.collect(), found.offline)
+                }
+            };
+        let voice_feeds = more;
         let hidden = appearance.leads_to().filter(|path| offline.contains(*path));
         let menu_drafts = hidden.map(str::to_owned).collect();
         let extensions = crate::extensions::runtime_for_site(pool, &site_id).await?;
@@ -429,8 +479,13 @@ impl Site {
             .into_iter()
             .map(|(id, key, page)| (id, (key, Template::of(&page, &media))))
             .collect();
+        let languages = voices.listed(&|folder| match &ask.near {
+            Some(near) => near.opens(folder) == Some(true),
+            None => titles.contains_key(folder),
+        });
         let mut site = Self {
             id: site_id,
+            voices,
             trade: super::whole::Trade::of(found.starter(), &found.id),
             render: RenderSite {
                 feeds,
@@ -448,6 +503,9 @@ impl Site {
                 head_html: appearance.head_html(),
                 head,
                 shell,
+                languages,
+                folder: String::new(),
+                mirrored: false,
             },
             opts: if ask.pretty {
                 RenderOptions::pretty()
@@ -471,6 +529,13 @@ impl Site {
             titles,
             shared: String::new(),
         };
+        site.voices
+            .dress(&site.render, &site.appearance, &offline, &|folder| {
+                let own = voice_feeds
+                    .iter()
+                    .filter(|link| link.route.split('/').next() == Some(folder));
+                own.cloned().collect()
+            });
         if site.stock.is_none() {
             site.fingerprint(&shared_uses)?;
         }
@@ -492,13 +557,14 @@ impl Site {
     }
 
     /// Finds the items of this site.
-    pub(super) fn resolver(&self) -> Resolver<'_> {
+    pub(super) fn resolvers(&self) -> Resolvers<'_> {
         let render = &self.render;
         let resolver = Resolver::new(&render.collections, &render.lang).in_zone(&render.zone);
-        match &self.stock {
+        let resolver = match &self.stock {
             Some(stock) => resolver.partly(&stock.known),
             None => resolver,
-        }
+        };
+        Resolvers::new(resolver, &self.voices)
     }
 
     /// Put these pages together, and read what they show as long as something is
@@ -535,18 +601,25 @@ impl Site {
             let all = shown.clone();
             let filled;
             (self, filled, missing) = super::blocking(move || {
-                let resolver = self.resolver();
+                let resolvers = self.resolvers();
                 let filled = super::parallel_by(1, &all, |shown| {
                     let what = match &shown.what {
                         Which::Page(row) => Some(What::Page(row)),
                         Which::Item(id) => self.find(id).map(What::Item),
                     };
-                    what.map(|what| self.page(&what, &shown.path, shown.number, &resolver))
-                        .transpose()
+                    what.map(|what| {
+                        self.page(&what, &shown.path, shown.number, resolvers.at(&shown.path))
+                    })
+                    .transpose()
                 });
                 let filled: Vec<Option<Filled>> = filled.into_iter().collect::<Result<_, _>>()?;
-                let gaps = resolver.gaps();
-                drop(resolver);
+                let mut gaps = Gaps::default();
+                for resolver in resolvers.all() {
+                    let found = resolver.gaps();
+                    gaps.items.extend(found.items);
+                    gaps.lists.extend(found.lists);
+                }
+                drop(resolvers);
                 Ok((self, filled, gaps))
             })
             .await?;
@@ -573,6 +646,7 @@ impl Site {
                 reached: &reached.collect(),
                 lang: &self.render.lang,
                 zone: &self.render.zone,
+                voices: &self.voices,
             };
             for question in missing.lists {
                 let current = question.current.as_ref().and_then(|id| self.find(id));
@@ -639,6 +713,10 @@ impl Site {
         shell.header = None;
         shell.footer = None;
         self.globals = <_>::default();
+        for voice in &mut self.voices.all {
+            voice.render.shell = self.render.shell.clone();
+            voice.globals = <_>::default();
+        }
         self
     }
 
@@ -656,6 +734,16 @@ impl Site {
         let found = globals.found(&self.media).into_iter();
         parts.extend(found.map(String::into_bytes));
         self.shared = hash(parts.iter().map(Vec::as_slice));
+        for voice in &mut self.voices.all {
+            let forms: BTreeMap<_, _> = voice.forms.iter().collect();
+            let own = [
+                self.shared.clone().into_bytes(),
+                json(serde_json::to_vec(&voice.render))?,
+                json(serde_json::to_vec(&voice.globals))?,
+                json(serde_json::to_vec(&forms))?,
+            ];
+            voice.shared = hash(own.iter().map(Vec::as_slice));
+        }
         Ok(())
     }
 
@@ -671,20 +759,42 @@ impl Site {
             let Some(route) = &shape.collection.route else {
                 continue;
             };
-            let key = self.shape_key(shape);
-            let crumbs = self.crumbs_key(&self.crumbs(&format!("{route}/x")));
+            // Of the main language, and of each of the others.
+            let of = |folder: &str| {
+                let slug = match folder {
+                    "" => "x".to_owned(),
+                    folder => format!("{folder}/x"),
+                };
+                let crumbs = self.crumbs(&gesso_core::languages::item_path(route, &slug));
+                let key = [self.shape_key(shape, &slug), self.crumbs_key(&crumbs)];
+                (self.shared_at(&slug).to_owned(), key)
+            };
+            let main = of("");
+            let others = self.voices.all.iter();
+            let others: HashMap<&str, _> = others
+                .map(|voice| (voice.folder.as_str(), of(&voice.folder)))
+                .collect();
             let pairs: Vec<_> = collection.items.iter().zip(&loaded.seo).collect();
             let items = parallel(&pairs, |(item, seo)| {
                 let seo_json = Value::Object((*seo).clone()).to_string();
+                let path = gesso_core::languages::item_path(route, &item.slug);
+                let folder = gesso_core::languages::split(&item.slug).0;
+                let own = folder.and_then(|folder| others.get(folder));
+                let (shared, [key, crumbs]) = own.unwrap_or(&main);
+                let same = self.same_key(&item.id, &path);
+                let own_hash = hashes.of(&item.id);
+                let mut parts = vec![
+                    shared.as_bytes(),
+                    key.as_bytes(),
+                    crumbs.as_bytes(),
+                    &own_hash,
+                    seo_json.as_bytes(),
+                ];
+                parts.extend(same.as_deref().map(str::as_bytes));
+                let key = hash(parts);
                 Source {
-                    path: format!("{route}/{}", item.slug),
-                    key: hash([
-                        self.shared.as_bytes(),
-                        key.as_bytes(),
-                        crumbs.as_bytes(),
-                        &hashes.of(&item.id),
-                        seo_json.as_bytes(),
-                    ]),
+                    path,
+                    key,
                     what: What::Item(self.subject(shape, item, seo)),
                 }
             });
@@ -703,7 +813,7 @@ impl Site {
         item: &'s CollectionItem,
         seo: &'s Map<String, Value>,
     ) -> Subject<'s> {
-        let template = self.templates.get(&shape.collection.id);
+        let template = self.template(&shape.collection.id, &item.slug);
         Subject {
             schema: &self.schema,
             shape,
@@ -711,6 +821,28 @@ impl Site {
             seo,
             template: template.map(|(_, template)| template),
         }
+    }
+
+    /// The template for an item with this slug, in its language if there is one.
+    fn template(&self, collection: &str, slug: &str) -> Option<&(String, Template)> {
+        let own = self.voices.of_item(slug).and_then(|voice| {
+            let key = published::design_key(collection, Some(&voice.folder));
+            self.templates.get(&key)
+        });
+        own.or_else(|| self.templates.get(collection))
+    }
+
+    fn shared_at(&self, path: &str) -> &str {
+        let own = self.voices.at(path);
+        own.map_or(&self.shared, |voice| &voice.shared)
+    }
+
+    /// Changes when the page gets or loses another language.
+    fn same_key(&self, id: &str, path: &str) -> Option<String> {
+        let all = self.voices.alternates(id, path);
+        let all = all.iter().map(|a| format!("{} {}", a.lang, a.slug));
+        let all: Vec<String> = all.collect();
+        (!all.is_empty()).then(|| all.join("\n"))
     }
 
     /// The item called `id`, if its collection was read.
@@ -735,15 +867,17 @@ impl Site {
     }
 
     fn page_key(&self, row: &Row) -> String {
-        let mut parts = vec![self.shared.clone(), row.hash.clone()];
+        let shared = self.shared_at(&row.row.slug).to_owned();
+        let mut parts = vec![shared, row.hash.clone()];
+        parts.extend(self.same_key(&row.row.id, &row.row.slug));
         parts.extend(row.uses.found(&self.media));
         parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
         hash(parts.iter().map(String::as_bytes))
     }
 
     /// What an item page takes from its collection and its template.
-    fn shape_key(&self, shape: &Shape) -> String {
-        if let Some((key, _)) = self.templates.get(&shape.collection.id) {
+    fn shape_key(&self, shape: &Shape, slug: &str) -> String {
+        if let Some((key, _)) = self.template(&shape.collection.id, slug) {
             let face = shape.face(OnSite::Items).unwrap_or_default();
             return hash([key.as_bytes(), face.as_bytes()]);
         }
@@ -762,11 +896,15 @@ impl Site {
         if path.is_empty() {
             return Vec::new();
         }
+        let render = self.voices.render(path, &self.render);
+        let home = render.home();
+        let home = home.trim_matches('/');
         let front = Crumb {
             title: self.render.name.clone(),
-            slug: String::new(),
+            slug: home.to_owned(),
         };
-        let above = above(path).filter_map(|slug| {
+        let above = above(path).filter(|slug| *slug != home);
+        let above = above.filter_map(|slug| {
             Some(Crumb {
                 title: self.titles.get(slug)?.clone(),
                 slug: slug.to_owned(),
@@ -788,12 +926,17 @@ impl Site {
         number: u32,
         resolver: &Resolver<'_>,
     ) -> Result<Filled, PublishError> {
-        let mut page = match what {
-            What::Page(row) => render::page(&row.row.parse()?, &self.media),
-            What::Item(subject) => subject.page(path.to_owned(), resolver),
+        let media = In {
+            files: &self.media,
+            voice: self.voices.at(path),
         };
+        let (mut page, id) = match what {
+            What::Page(row) => (render::page(&row.row.parse()?, &media), &row.row.id),
+            What::Item(subject) => (subject.page(path.to_owned(), resolver), &subject.item.id),
+        };
+        page.alternates = self.voices.alternates(id, path);
         page.crumbs = self.crumbs(path);
-        self.decorate(&mut page);
+        self.decorate(&mut page, path);
         let at = At {
             item: what.current(),
             page: number,
@@ -806,10 +949,16 @@ impl Site {
         Ok(filled)
     }
 
-    fn decorate(&self, page: &mut RenderPage) {
-        let shell = &self.render.shell;
-        self.appearance
-            .decorate(page, &self.globals, shell, &self.media);
+    /// `path` says in which language it is.
+    fn decorate(&self, page: &mut RenderPage, path: &str) {
+        let shell = &self.voices.render(path, &self.render).shell;
+        let voice = self.voices.at(path);
+        let globals = voice.map_or(&self.globals, |voice| &voice.globals);
+        let media = In {
+            files: &self.media,
+            voice,
+        };
+        self.appearance.decorate(page, globals, shell, &media);
         if page.tree.id == "site-root" {
             // The page itself goes on at other addresses, not what is around it.
             let around =
@@ -822,16 +971,18 @@ impl Site {
     fn dress(
         &self,
         mut page: RenderPage,
+        path: &str,
         resolver: &Resolver<'_>,
     ) -> Result<RenderPage, PublishError> {
-        self.decorate(&mut page);
+        self.decorate(&mut page, path);
         let font = page.tree.style.props.entry("font-family".into());
         font.or_insert_with(|| "system-ui".into());
         Ok(fill(page, At::default(), resolver)?.page)
     }
 
     pub(super) fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
-        Ok(render_page_with(&self.render, page, &self.opts, &self.extensions)?.html)
+        let site = self.voices.render(&page.slug, &self.render);
+        Ok(render_page_with(site, page, &self.opts, &self.extensions)?.html)
     }
 
     /// Files besides pages and media: 404, the page around forms, sitemap,
@@ -840,30 +991,43 @@ impl Site {
     pub(super) fn other_files(
         &self,
         pages: &[PageMeta],
-        resolver: &Resolver<'_>,
+        resolvers: &Resolvers<'_>,
     ) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
+        let resolver = &resolvers.main;
         let mut files = site_files(&self.render, pages, &self.extensions)?;
-        for feed in self.feeds(resolver) {
-            files.extend(feed.files(&self.render));
+        let others = self
+            .voices
+            .all
+            .iter()
+            .map(|voice| (&*voice.folder, &voice.render));
+        for (folder, render) in std::iter::once(("", &self.render)).chain(others) {
+            let resolver = resolvers.at(folder);
+            for feed in self.feeds(folder, render, resolver) {
+                files.extend(feed.files(render));
+            }
+            let missing = self.dress(not_found(render), folder, resolver)?;
+            let site = not_found_site(render);
+            let none = ExtensionRuntime::empty();
+            let missing = render_page_with(&site, &missing, &self.opts, &none)?;
+            let name = match folder {
+                "" => "404.html".to_owned(),
+                folder => format!("{folder}/404.html"),
+            };
+            files.push((name, missing.html));
+            let form = self.dress(own_page(), folder, resolver)?;
+            let form = Frame::of(&self.id, render, &form)?;
+            files.push((
+                form_page(folder),
+                serde_json::to_string(&form).map_err(DbError::from)?,
+            ));
         }
-        let missing = self.dress(not_found(&self.render), resolver)?;
-        let site = not_found_site(&self.render);
-        let none = ExtensionRuntime::empty();
-        let missing = render_page_with(&site, &missing, &self.opts, &none)?;
-        files.push(("404.html".into(), missing.html));
-        let form = self.dress(own_page(), resolver)?;
-        let form = Frame::of(&self.id, &self.render, &form)?;
-        files.push((
-            FORM_PAGE.into(),
-            serde_json::to_string(&form).map_err(DbError::from)?,
-        ));
         let live = pages.iter().map(|p| p.slug.as_str()).collect();
         let moved = redirects::files(&self.redirects, &live);
         let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
         files.extend(moved);
         if !home_moved {
             if let Some(home) = fallback_home(&self.render, pages) {
-                let home = self.dress(home, resolver)?;
+                let home = self.dress(home, "", resolver)?;
                 files.push(("index.html".into(), self.html(&home)?));
             }
         }
@@ -880,16 +1044,26 @@ impl Site {
         Ok(text.chain(host).collect())
     }
 
-    fn feeds(&self, resolver: &Resolver<'_>) -> Vec<Feed> {
+    fn feeds(&self, folder: &str, render: &RenderSite, resolver: &Resolver<'_>) -> Vec<Feed> {
         let loaded = self.loaded.iter().zip(&self.render.collections);
         let fed = loaded.filter_map(|(loaded, items)| {
             let shape = &self.schema[loaded.shape];
-            let link = feed_link(shape, &self.render.name)?;
-            let is_shown = self.render.feeds.iter().any(|f| f.route == link.route);
+            let mut link = feed_link(shape, &self.render.name)?;
+            if !folder.is_empty() {
+                link.route = format!("{folder}/{}", link.route);
+            }
+            let is_shown = render.feeds.iter().any(|f| f.route == link.route);
             if !is_shown {
                 return None;
             }
-            let mut entries: Vec<_> = items.items.iter().zip(&loaded.seo).collect();
+            let entries = items.items.iter().zip(&loaded.seo);
+            let entries = entries.filter(|(item, _)| {
+                self.voices
+                    .of_item(&item.slug)
+                    .map_or("", |voice| &voice.folder)
+                    == folder
+            });
+            let mut entries: Vec<_> = entries.collect();
             entries.sort_by(|(a, _), (b, _)| b.newer(a));
             let entries = entries.into_iter().filter_map(|(item, seo)| {
                 self.feed_entry(self.subject(shape, item, seo), resolver)
@@ -1008,6 +1182,9 @@ impl<'a> Hashes<'a> {
         let mut h = blake3::Hasher::new();
         for id in &reads.items {
             h.update(&self.of(id));
+            if let Some(twin) = resolver.twin(id) {
+                h.update(&self.of(twin));
+            }
         }
         for list in &reads.lists {
             let (shown, total) = resolver.shown(list, current);

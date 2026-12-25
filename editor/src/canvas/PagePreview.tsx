@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Node } from '../state/types';
 import { boundTree, loadBound } from './bound';
 import type { NightNames } from './night';
@@ -31,6 +31,8 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
   const ref = useRef<HTMLIFrameElement>(null);
   const latest = useRef(given);
   latest.current = given;
+  /** Read in the other direction than its design was made for. Known once the frame has the page. */
+  const [turned, turn] = useState(false);
   useEffect(() => {
     const frame = ref.current!;
     const abort = new AbortController();
@@ -45,6 +47,7 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
       if (abort.signal.aborted) return;
       frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : (latest.current ?? around) }, '*');
       frame.contentWindow?.postMessage({ type: 'gesso:tree', tree, bound: values, preview: true, marks, dyed: !!marks }, '*');
+      turn(around?.mirrored === true);
     };
     addEventListener('message', onMessage);
     openFrame(frame, closed);
@@ -59,15 +62,15 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
   }, [given]);
   const wasDark = useRef(false);
   useEffect(() => {
-    if (!night && !wasDark.current) return;
+    if (!night && !turned && !wasDark.current) return;
     wasDark.current = !!night;
     const send = (needs?: object) => ref.current?.contentWindow?.postMessage({ type: 'gesso:shown', dark: !!night, night: needs }, '*');
-    if (!night) return send();
+    if (!night && !turned) return send();
     const url = './night.js';
     const load: Promise<typeof import('./night')> = import.meta.env.DEV ? import('./night') : import(/* @vite-ignore */ url);
     let gone = false;
-    load.then((m) => gone || send(m.night(root, night)), () => {});
+    load.then((m) => gone || send(m.besides([root], night, turned)), () => {});
     return () => void (gone = true);
-  }, [night, root]);
+  }, [night, root, turned]);
   return <iframe ref={ref} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" tabIndex={inert ? -1 : 0} />;
 }

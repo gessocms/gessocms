@@ -15,7 +15,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-use crate::api_rest::{cached_json, resolve_site, PublicState, Turn};
+use crate::api_rest::{cached_json, resolve_site, Home, PublicState, Turn};
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -53,12 +53,13 @@ impl GraphqlState {
         &self,
         pool: &sqlx::SqlitePool,
         site_id: &str,
+        several: bool,
     ) -> Result<async_graphql::dynamic::Schema, Response> {
         let collections = gesso_db::published::public_schema(pool, site_id)
             .await
             .map_err(|e| crate::http::ApiError::from(e).into_response())?;
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        format!("{collections:?}").hash(&mut h);
+        format!("{several}{collections:?}").hash(&mut h);
         let print = h.finish();
         {
             let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -68,7 +69,7 @@ impl GraphqlState {
                 }
             }
         }
-        let built = schema::build(&collections, self.introspection).map_err(|e| {
+        let built = schema::build(&collections, several, self.introspection).map_err(|e| {
             tracing::error!(error = %e, "graphql schema build failed");
             crate::http::ApiError::internal().into_response()
         })?;
@@ -217,7 +218,11 @@ async fn execute(
         Ok(site) => site,
         Err(e) => return e.into_response(),
     };
-    let schema = match state.graphql.schema_for(&state.pool, &site.id).await {
+    let Home { base, tongues } = Home::of(state, &site);
+    let schema = state
+        .graphql
+        .schema_for(&state.pool, &site.id, tongues.several());
+    let schema = match schema.await {
         Ok(s) => s,
         Err(res) => return res,
     };
@@ -225,7 +230,8 @@ async fn execute(
         .variables(async_graphql::Variables::from_json(vars))
         .data(schema::GqlCtx {
             pool: state.pool.clone(),
-            base: state.base(&site),
+            base,
+            tongues,
             site_id: site.id,
             db: tokio::sync::Mutex::new(()),
             turn,

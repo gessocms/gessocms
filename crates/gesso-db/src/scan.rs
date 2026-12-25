@@ -9,7 +9,7 @@ use crate::DbError;
 use futures_util::TryStreamExt;
 use gesso_core::find::{Query, Room};
 use memchr::memmem;
-use sqlx::{QueryBuilder, Row as _, SqliteConnection};
+use sqlx::{QueryBuilder, Row as _, Sqlite, SqliteConnection};
 
 /// A part of the site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub struct Scan<'a> {
     pub status: Option<Status>,
     /// Without a description for search engines.
     pub no_description: bool,
+    /// In the main language, and not in each of those with these folders.
+    pub not_in: &'a [String],
     pub query: Option<&'a Query>,
     /// One of these has to be in it, as it is stored. Empty for everything.
     pub needles: &'a [String],
@@ -97,10 +99,18 @@ pub async fn scan_in(
                       AND coalesce(json_extract(i.seo_json, '$.description'), '') = ''",
                 );
             }
+            if !scan.not_in.is_empty() {
+                qb.push(" AND instr(i.slug, '/') = 0");
+                push_not_in(&mut qb, "i.id", scan.not_in);
+            }
         }
         Kind::Media => {
             // Files have no path, state or description for search engines.
-            if scan.within.is_some() || scan.status.is_some() || scan.no_description {
+            if scan.within.is_some()
+                || scan.status.is_some()
+                || scan.no_description
+                || !scan.not_in.is_empty()
+            {
                 return Ok(out);
             }
             qb.push(
@@ -143,6 +153,15 @@ pub async fn scan_in(
                     return Ok(out);
                 }
                 qb.push(" AND coalesce(json_extract(p.seo_json, '$.description'), '') = ''");
+            }
+            if !scan.not_in.is_empty() {
+                for folder in scan.not_in {
+                    qb.push(" AND p.slug <> ").push_bind(folder.clone());
+                    qb.push(" AND instr(p.slug, ")
+                        .push_bind(format!("{folder}/"));
+                    qb.push(") <> 1");
+                }
+                push_not_in(&mut qb, "p.id", scan.not_in);
             }
         }
     }
@@ -193,4 +212,15 @@ pub async fn scan_in(
         }
     }
     Ok(out)
+}
+
+/// Only originals that are not in as many languages as there are `folders`.
+fn push_not_in(qb: &mut QueryBuilder<Sqlite>, id: &str, folders: &[String]) {
+    qb.push(" AND ").push(id).push(
+        " NOT IN (SELECT target_id FROM translations WHERE original_id IS NOT NULL)
+          AND (SELECT count(*) FROM translations t
+               JOIN translations o ON o.group_id = t.group_id AND o.target_id <> t.target_id
+               WHERE t.target_id = ",
+    );
+    qb.push(id).push(") < ").push_bind(folders.len() as i64);
 }

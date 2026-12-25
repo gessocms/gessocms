@@ -251,6 +251,12 @@ impl Languages {
         own.map_or(&*self.main, String::as_str)
     }
 
+    /// The language of an item with this slug.
+    #[must_use]
+    pub fn of_item(&self, slug: &str) -> &str {
+        split(slug).0.map_or(&*self.main, |folder| self.at(folder))
+    }
+
     /// The folder of `lang`, or `None` for the main language, which has none.
     #[must_use]
     pub fn folder(&self, lang: &str) -> Option<String> {
@@ -382,6 +388,8 @@ pub fn state(original: &Unit, now: Option<&str>, seen: Option<&String>) -> State
     let same = seen.is_some_and(|seen| *seen == print(&original.text));
     match said {
         None => State::Missing,
+        // The copy still says what the original said when it was made.
+        Some(now) if seen.is_some_and(|seen| *seen == print(now)) => State::Missing,
         // Somebody said that it stays as it is, such as a name.
         Some(now) if now == original.text.trim() => match kept(seen) {
             Some(print_then) if print_then == print(&original.text) => State::Done,
@@ -524,6 +532,47 @@ pub fn set_field(data: &mut Map<String, Value>, key: &str, text: &str) -> bool {
         .is_some()
 }
 
+/// What stands where [`units`] found a text. `None` when the block is not there.
+#[must_use]
+pub fn text_in<'a>(tree: &'a Node, key: &str) -> Option<&'a str> {
+    let (id, name) = key.split_once('.')?;
+    let node = find(tree, id)?;
+    let own = name
+        .strip_prefix("own.")
+        .and_then(|own| own.rsplit_once('.'));
+    match own {
+        Some((place, name)) => {
+            let said = node
+                .props
+                .get("own")
+                .and_then(|own| own.get(place)?.get(name));
+            Some(said.and_then(Value::as_str).unwrap_or_default())
+        }
+        None => match node.props.get(name) {
+            Some(text) => text.as_str(),
+            None => Some(""),
+        },
+    }
+}
+
+fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+    match node.id == id {
+        true => Some(node),
+        false => node.children.iter().find_map(|child| find(child, id)),
+    }
+}
+
+/// What stands where [`field_units`] found a text.
+#[must_use]
+pub fn field_in<'a>(data: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    let mut parts = key.split('.');
+    let value = data.get(parts.next()?)?;
+    match (parts.next(), parts.next()) {
+        (Some(nr), Some(sub)) => value.get(nr.parse::<usize>().ok()?)?.get(sub)?.as_str(),
+        _ => value.as_str(),
+    }
+}
+
 /// Put `text` where [`units`] found it. False when the block is not there.
 pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
     let Some((id, name)) = key.split_once('.') else {
@@ -537,8 +586,14 @@ pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
         .and_then(|rest| rest.rsplit_once('.'))
     {
         Some((place, name)) => {
-            let own = node.props.get_mut("own").and_then(Value::as_object_mut);
-            let said = own.and_then(|own| own.get_mut(place)?.as_object_mut());
+            if node.kind != crate::parts::KIND {
+                return false;
+            }
+            let empty = || Value::Object(Map::new());
+            let own = node.props.entry("own".into()).or_insert_with(empty);
+            let own = own.as_object_mut();
+            let said = own.map(|own| own.entry(place).or_insert_with(empty));
+            let said = said.and_then(Value::as_object_mut);
             said.map(|said| said.insert(name.to_owned(), text.into()))
                 .is_some()
         }

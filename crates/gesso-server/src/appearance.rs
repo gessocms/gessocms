@@ -34,10 +34,12 @@ use std::net::IpAddr;
 mod around;
 mod design;
 mod history;
+mod languages;
 mod menu;
 mod named;
 mod overrides;
 
+pub(crate) use languages::Same;
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
 pub(crate) use named::{Wrong, SWITCH, TO as BUTTON_TO};
 
@@ -55,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .merge(design::router())
         .merge(history::router())
         .merge(menu::router())
+        .merge(languages::router())
         .merge(overrides::router())
 }
 
@@ -98,6 +101,10 @@ pub(crate) struct Appearance {
     header: Option<Header>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     footer: Option<Footer>,
+    /// What the menu, the header and the footer say in the other languages of
+    /// the site. Absent keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    languages: Option<BTreeMap<String, languages::Saying>>,
     /// Legacy appearance plugins. Accepted on read/write, migrated into
     /// `site_extensions` once, then stripped from the stored document.
     #[serde(default, skip_serializing)]
@@ -229,6 +236,9 @@ struct Header {
     /// The buttons for light and dark colours. They need `design.dark`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     modes: bool,
+    /// Links to the other languages, on a site that has some.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    languages: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -348,6 +358,14 @@ fn valid_node(n: &Node) -> bool {
 impl Appearance {
     fn valid(&self) -> bool {
         if self.plugins.len() > 16 || self.components.len() > 20 || self.links.len() > MAX_LINKS {
+            return false;
+        }
+        let languages = self.languages.iter().flatten();
+        if languages.clone().count() > gesso_core::languages::MAX_MORE
+            || languages.into_iter().any(|(lang, own)| {
+                gesso_core::languages::parse(lang).is_none() || own.problem().is_some()
+            })
+        {
             return false;
         }
         if let Some(icon) = self.favicon.as_deref().filter(|s| !s.is_empty()) {
@@ -503,6 +521,7 @@ impl Appearance {
                 logo: None,
                 button: None,
                 modes: false,
+                languages: false,
             });
             self.footer = Some(Footer {
                 show: true,
@@ -592,6 +611,7 @@ impl Appearance {
                     center: header.is_some_and(|h| h.center),
                     line: header.is_some_and(|h| h.line),
                     modes: header.is_some_and(|h| h.modes),
+                    languages: header.is_some_and(|h| h.languages),
                     logo: self.logo().map(|src| ImageAsset::new(src, "")),
                     action: header
                         .and_then(|h| h.button.as_ref())
@@ -951,9 +971,25 @@ pub(crate) async fn load_drafts(pool: &SqlitePool, id: &str) -> Result<Appearanc
     let mut conn = pool.acquire().await?;
     let mut appearance = load_in(&mut conn, id).await?;
     if let Some(around) = &appearance.around {
-        appearance.placed = around::blocks(&mut conn, id, around, Version::Draft).await?;
+        appearance.placed = around::blocks(&mut conn, id, None, around, Version::Draft).await?;
     }
     Ok(appearance)
+}
+
+impl Appearance {
+    /// The blocks of the shared parts on every page, for the pages in `lang`.
+    pub(crate) async fn globals_in(
+        &self,
+        conn: &mut SqliteConnection,
+        id: &str,
+        lang: &str,
+        version: Version,
+    ) -> Result<(Vec<Value>, Vec<Value>), DbError> {
+        match &self.around {
+            Some(around) => around::blocks(conn, id, Some(lang), around, version).await,
+            None => Ok(self.globals()),
+        }
+    }
 }
 
 pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<Appearance, DbError> {
@@ -977,7 +1013,7 @@ pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<App
             .await?;
     }
     if let Some(around) = &appearance.around {
-        appearance.placed = around::blocks(conn, id, around, Version::Live).await?;
+        appearance.placed = around::blocks(conn, id, None, around, Version::Live).await?;
     }
     Ok(appearance)
 }
@@ -1036,6 +1072,9 @@ impl Appearance {
         self.look = self.look.or(previous.look).or(current);
         self.header = self.header.take().or_else(|| previous.header.clone());
         self.footer = self.footer.take().or_else(|| previous.footer.clone());
+        let languages = self.languages.take();
+        let languages = languages.or_else(|| previous.languages.clone());
+        self.languages = languages.filter(|all| !all.is_empty());
         let favicon = self.favicon.take().filter(|s| !s.is_empty());
         self.favicon = favicon.and_then(|s| sanitize_favicon(&s));
         apply_webfont(self, previous)?;
@@ -1097,7 +1136,7 @@ pub(crate) async fn write_in(
     .map_err(DbError::from)?;
     let changed = previous.changed(&doc);
     if let Some(around) = &doc.around {
-        doc.placed = around::blocks(conn, id, around, Version::Live).await?;
+        doc.placed = around::blocks(conn, id, None, around, Version::Live).await?;
     }
     if changed.iter().any(|part| history::is_look(part)) {
         history::keep_in(conn, id, &previous, &doc, actor.user).await?;

@@ -28,7 +28,7 @@ fn title_banned(title: &str) -> bool {
     })
 }
 
-fn check_title(title: &str) -> Res<()> {
+pub(super) fn check_title(title: &str) -> Res<()> {
     if title.is_empty() {
         return Err(Fail::field("title", "required"));
     }

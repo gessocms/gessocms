@@ -7,8 +7,8 @@ import { Sign } from './Sign';
 import { written } from './written';
 import { t } from '../words';
 
-/** The logo and the menu belong to the header and the footer. */
-const OFFERED = CHOICES.filter(({ kind }) => written(kind) && !['logo', 'menu', 'modes', 'table'].includes(kind));
+/** The logo, the menu and the like belong to the header and the footer. */
+const OFFERED = CHOICES.filter(({ kind }) => written(kind) && !['logo', 'menu', 'modes', 'languages', 'table'].includes(kind));
 /** Boxes with words in them. Whoever may change the design finds them by their name, and the list stays short. */
 const NAMED = CHOICES.filter(({ kind }) => ['table', 'list', 'quote', 'tabs'].includes(kind));
 

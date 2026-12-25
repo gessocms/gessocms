@@ -268,6 +268,13 @@
     "drawn": true,
     "props": {}
   },
+  "languages": {
+    "name": "Languages",
+    "about": "Links to the page in the other languages of your site. Nothing while there is only one.",
+    "search": "language switcher translation multilingual flag",
+    "drawn": true,
+    "props": {}
+  },
   "section": {
     "name": "Section",
     "about": "A part of the page, as wide as the window.",

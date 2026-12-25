@@ -26,6 +26,7 @@ mod places;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
+mod tongues;
 
 pub use json::{item_json, Expand, Expanded};
 pub(crate) use places::Turn;
@@ -34,6 +35,7 @@ pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
     expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, DEFAULT_PAGE_SIZE,
 };
+pub(crate) use tongues::Tongues;
 
 use crate::config::Config;
 use crate::http::rate_limit::{bucket_key, client_ip};
@@ -47,8 +49,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, MethodRouter};
 use axum::{Extension, Json, Router};
 use gesso_core::content::address::url_path;
-use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape, Site};
-use gesso_db::published::{self, ItemQuery, PublishedItem};
+use gesso_core::content::{validate_path, Field, FieldType, Shape, Site};
+use gesso_core::languages::validate_item_slug;
+use gesso_db::published::{self, ItemQuery, PagesIn, PublishedItem};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -363,11 +366,26 @@ fn query_pairs(uri: &Uri) -> Result<Vec<(String, String)>, ApiError> {
         .map_err(|_| ApiError::bad_request("invalid query string"))
 }
 
+/// Where answers about a site lead, and its languages.
+pub(crate) struct Home {
+    pub base: String,
+    pub tongues: Tongues,
+}
+
+impl Home {
+    pub fn of(state: &PublicState, site: &Site) -> Self {
+        Self {
+            base: state.base(site),
+            tongues: Tongues::of(site),
+        }
+    }
+}
+
 /// The public collections of the site that was asked for, and its address.
-async fn open(state: &PublicState, headers: &HeaderMap) -> Result<(Vec<Shape>, String), ApiError> {
+async fn open(state: &PublicState, headers: &HeaderMap) -> Result<(Vec<Shape>, Home), ApiError> {
     let site = resolve_site(state, headers).await?;
     let schema = published::public_schema(&state.pool, &site.id).await?;
-    Ok((schema, state.base(&site)))
+    Ok((schema, Home::of(state, &site)))
 }
 
 fn find_collection<'a>(schema: &'a [Shape], slug: &str) -> Result<&'a Shape, ApiError> {
@@ -432,10 +450,11 @@ async fn items_json(
     state: &PublicState,
     schema: &[Shape],
     shape: &Shape,
-    base: &str,
+    home: &Home,
     expand: &[Expand<'_>],
     items: &[PublishedItem],
 ) -> Result<Vec<Value>, ApiError> {
+    let base = &*home.base;
     let mut expanded = Expanded::load(&state.pool, schema, base, expand, items, "").await?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
@@ -445,6 +464,7 @@ async fn items_json(
         }
         out.push(json);
     }
+    home.tongues.items(&state.pool, base, &mut out).await?;
     Ok(out)
 }
 
@@ -456,9 +476,11 @@ async fn list_items(
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let (schema, base) = open(&state, &headers).await?;
+    let (schema, home) = open(&state, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
     let mut params = query::parse_list_params(&pairs, Some(&shape.fields))?;
+    let folder = home.tongues.folder(params.language.as_deref());
+    let folder = folder.map_err(ApiError::bad_request)?;
     let after = (params.cursor)
         .map(|c| decode_item_cursor(&c, params.sort))
         .transpose()
@@ -469,6 +491,7 @@ async fn list_items(
         filters: params.filters,
         sort: params.sort,
         after,
+        folder: folder.as_deref(),
         limit: params.limit,
         count: true,
     };
@@ -480,7 +503,7 @@ async fn list_items(
     let rows = found.items;
     let last = rows.last().filter(|_| found.more);
     let next = last.map(|last| encode_item_cursor(params.sort, last));
-    let data = items_json(&state, &schema, shape, &base, &params.expand, &rows).await?;
+    let data = items_json(&state, &schema, shape, &home, &params.expand, &rows).await?;
     let page = json!({ "limit": params.limit, "nextCursor": next, "total": found.total });
     Ok(cached_json(
         &headers,
@@ -500,14 +523,14 @@ async fn get_item(
         [(key, value)] if key == "expand" => value,
         _ => return Err(ApiError::bad_request("unknown parameter")),
     };
-    validate_slug(&item, false).map_err(|_| ApiError::not_found())?;
-    let (schema, base) = open(&state, &headers).await?;
+    validate_item_slug(&item).map_err(|_| ApiError::not_found())?;
+    let (schema, home) = open(&state, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
     let expand = query::parse_expand(expand, &shape.fields)?;
     let found = published::item_by_slug(&state.pool, &shape.collection.id, &item)
         .await?
         .ok_or(ApiError::not_found())?;
-    let data = items_json(&state, &schema, shape, &base, &expand, &[found]).await?;
+    let data = items_json(&state, &schema, shape, &home, &expand, &[found]).await?;
     Ok(cached_json(&headers, &json!({ "data": data.first() })))
 }
 
@@ -523,22 +546,44 @@ async fn list_pages(
         .transpose()
         .map_err(ApiError::bad_request)?;
     let site = resolve_site(&state, &headers).await?;
-    let rows =
-        published::list_page_summaries(&state.pool, &site.id, after.as_deref(), params.limit + 1)
-            .await?;
-    let base = state.base(&site);
+    let Home { base, tongues } = Home::of(&state, &site);
+    let folder = tongues.folder(params.language.as_deref());
+    let folder = folder.map_err(ApiError::bad_request)?;
+    let only = folder.as_deref().map(|folder| tongues.pages_in(folder));
+    let after = after.as_deref();
+    let (rows, total) = pages_of(&state.pool, &site.id, only, after, params.limit + 1).await?;
     let limit = usize::try_from(params.limit).unwrap_or(0);
     let next = (rows.len() > limit).then(|| encode_page_cursor(&rows[limit - 1].slug));
-    let total = published::count_pages(&state.pool, &site.id).await?;
-    let data: Vec<Value> = rows
+    let mut data: Vec<Value> = rows
         .iter()
         .take(limit)
         .map(|p| page_summary_json(p, &base))
         .collect();
+    tongues.pages(&state.pool, &base, &mut data).await?;
     Ok(cached_json(
         &headers,
         &json!({ "data": data, "page": { "limit": params.limit, "nextCursor": next, "total": total } }),
     ))
+}
+
+/// Some of the pages, and how many there are in all.
+async fn pages_of(
+    pool: &sqlx::SqlitePool,
+    site: &str,
+    only: Option<PagesIn<'_>>,
+    after: Option<&str>,
+    limit: i64,
+) -> Result<(Vec<published::PublishedPageSummary>, i64), gesso_db::DbError> {
+    Ok(match only {
+        Some(only) => (
+            published::list_page_summaries_in(pool, site, only, after, limit).await?,
+            published::count_pages_in(pool, site, only).await?,
+        ),
+        None => (
+            published::list_page_summaries(pool, site, after, limit).await?,
+            published::count_pages(pool, site).await?,
+        ),
+    })
 }
 
 /// `/api/v1/pages/index` is the home page (published slug `""`). Other pages
@@ -581,7 +626,11 @@ async fn get_page(
     }
     let page = page.ok_or(ApiError::not_found())?;
     let mut body = Map::new();
-    body.insert("data".into(), page_json(page, &state.base(&site)));
+    let Home { base, tongues } = Home::of(&state, &site);
+    let mut data = [page_json(page, &base)];
+    tongues.pages(&state.pool, &base, &mut data).await?;
+    let [data] = data;
+    body.insert("data".into(), data);
     Ok(cached_json(&headers, &Value::Object(body)))
 }
 

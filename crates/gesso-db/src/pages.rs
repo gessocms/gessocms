@@ -4,6 +4,7 @@ use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
+use crate::translations;
 use crate::{
     addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, versions, DbError,
 };
@@ -237,16 +238,10 @@ pub async fn list_all_summaries(
 pub async fn create_template_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
-    mut page: Page,
+    page: Page,
     right: Right<'_>,
 ) -> Result<Page, DbError> {
-    page.slug = template_slug(&page.id);
-    let page = create_in(conn, page, right).await?;
-    sqlx::query("UPDATE pages SET page_kind = 'item_template', collection_id = ? WHERE id = ?")
-        .bind(collection_id)
-        .bind(&page.id)
-        .execute(&mut *conn)
-        .await?;
+    let page = copy_template_in(conn, collection_id, page, right).await?;
     sqlx::query(
         "UPDATE collections SET template_page_id = ? WHERE id = ? AND template_page_id IS NULL",
     )
@@ -255,6 +250,37 @@ pub async fn create_template_in(
     .execute(conn)
     .await?;
     Ok(page)
+}
+
+/// Store a template that says in another language what one of the collection
+/// says. It lays out the items in that language once it is published.
+pub async fn copy_template_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    mut page: Page,
+    right: Right<'_>,
+) -> Result<Page, DbError> {
+    page.slug = template_slug(&page.id);
+    let page = create_in(conn, page, right).await?;
+    sqlx::query("UPDATE pages SET page_kind = 'item_template', collection_id = ? WHERE id = ?")
+        .bind(collection_id)
+        .bind(&page.id)
+        .execute(conn)
+        .await?;
+    Ok(page)
+}
+
+/// Whether this is a `page`, a `part` or an `item_template`, and of which
+/// collection.
+pub async fn kind_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<(String, Option<String>), DbError> {
+    let row = sqlx::query_as("SELECT page_kind, collection_id FROM pages WHERE id = ?")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    row.ok_or(DbError::NotFound)
 }
 
 /// A template with the collection it belongs to.
@@ -280,6 +306,7 @@ pub async fn templates_in(
         "SELECT id, collection_id, title, updated_at, published_at FROM pages
          WHERE site_id = ?1 AND page_kind = 'item_template' AND deleted_at IS NULL
            AND (?2 IS NULL OR collection_id = ?2)
+           AND id NOT IN (SELECT target_id FROM translations WHERE original_id IS NOT NULL)
          ORDER BY title COLLATE NOCASE, id",
     )
     .bind(site_id)
@@ -390,6 +417,7 @@ async fn write_in(
     let target = Target::page(&page.id);
     if page.slug != before.slug && page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
+        translations::check_move_in(conn, &page.site_id, &page.id, &page.slug).await?;
     }
     let from = revisions::current_in(conn, &target).await?;
     let updated_at = now_ms();
@@ -550,6 +578,7 @@ pub async fn rename_in(
         }
         let own = Target::page(id);
         addresses::check_in(conn, &after.site_id, &after.slug, Some(&own)).await?;
+        translations::check_move_in(conn, &after.site_id, id, &after.slug).await?;
     }
     after.updated_at = now_ms();
     sqlx::query!(

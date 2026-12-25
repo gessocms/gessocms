@@ -242,7 +242,7 @@ async fn preview(
         Some(page) => {
             if let Some(around) = &look.around {
                 let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
-                look.placed = blocks(&mut conn, &id, around, Version::Live).await?;
+                look.placed = blocks(&mut conn, &id, None, around, Version::Live).await?;
             }
             Some(canvas::with_look(&s, &id, &page, &look).await?)
         }

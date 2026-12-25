@@ -21,15 +21,17 @@ use gesso_core::content::{
 };
 use gesso_core::zone::Zone;
 use gesso_db::published::{self, PublishedItem};
+use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, View,
+    ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, Tongue, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// It only reads, also with POST, so whoever may look at drafts may ask.
 pub(crate) fn router() -> Router<AppState> {
@@ -159,13 +161,21 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     // What is on the screen is one thing, what can be mended on it another: the
     // blocks of a shared part are mended in the part.
     let own_tree = tree;
-    let tree = parts::placed(&mut conn, &page.site_id, &own_tree, parts::Version::Draft).await?;
+    let tree = parts::placed(
+        &mut conn,
+        &page.site_id,
+        (&page.id, &page.slug),
+        &own_tree,
+        parts::Version::Draft,
+    )
+    .await?;
+    let path = translations::place_of(&mut conn, &page.site_id, &page.id, &page.slug).await?;
     let template = bindings::template_of(&mut conn, id).await?;
     let template = schema
         .iter()
         .find(|s| Some(&s.collection.slug) == template.as_ref());
     let sample = match (template, ask.item.as_deref()) {
-        (Some(shape), chosen) => sample(&mut conn, &shape.collection, chosen).await?,
+        (Some(shape), chosen) => sample(&mut conn, &shape.collection, &path, chosen).await?,
         (None, Some(_)) => {
             return Err(ApiError::bad_request("This page does not lay out items.").into());
         }
@@ -173,8 +183,9 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     };
     let current = template.zip(sample);
     let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, &[&tree], current).await?;
+    let shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
     drop(conn);
-    let around = (page.site_id.as_str(), page.slug.as_str());
+    let around = (page.site_id.as_str(), path.as_str());
     let done = shelf
         .show(state, &[&tree], ask.values, ask.page, around)
         .await?;
@@ -228,6 +239,7 @@ pub(super) async fn around(
     let schema = published::site_schema(&state.pool, site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let shelf = Shelf::fill(&mut conn, &schema, site_id, trees, None).await?;
+    let shelf = shelf.speaking(&mut conn, site_id, slug).await?;
     drop(conn);
     let done = shelf.show(state, trees, None, None, (site_id, slug));
     Ok(done.await?.shown)
@@ -248,6 +260,7 @@ pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
             | RenderNodeKind::Contents
             | RenderNodeKind::Search
             | RenderNodeKind::Modes
+            | RenderNodeKind::Languages
     )
 }
 
@@ -301,6 +314,8 @@ struct Shelf<'s> {
     drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
     lang: String,
+    /// On a site with several languages.
+    tongue: Option<Tongue>,
     zone: Zone,
 }
 
@@ -357,8 +372,30 @@ impl<'s> Shelf<'s> {
             drafts,
             current,
             lang,
+            tongue: None,
             zone,
         })
+    }
+
+    /// Show it as the page at `path` does, in its language.
+    async fn speaking(
+        mut self,
+        conn: &mut SqliteConnection,
+        site_id: &str,
+        path: &str,
+    ) -> Result<Self, ApiError> {
+        let languages = translations::languages_in(conn, site_id).await?;
+        if languages.several() {
+            let lang = languages.at(path).to_owned();
+            let mut twins = Twins::load_in(conn, site_id).await?.into_maps();
+            self.tongue = Some(Tongue {
+                folder: languages.folder(&lang).unwrap_or_default(),
+                twins: Arc::new(twins.remove(&lang).unwrap_or_default()),
+                lang: lang.clone(),
+            });
+            self.lang = lang;
+        }
+        Ok(self)
     }
 
     /// The item of the template with other values in it.
@@ -406,11 +443,18 @@ impl<'s> Shelf<'s> {
             super::forms(tree, &mut forms);
         }
         let forms = forms.into_iter().collect();
-        media.files.forms = crate::forms::embedded(&state.pool, site_id, &self.lang, forms).await?;
+        media.files.forms = {
+            let folder = self.tongue.as_ref().map_or("", |tongue| &tongue.folder);
+            crate::forms::embedded(&state.pool, site_id, (&self.lang, folder), forms).await?
+        };
         let collections: Vec<_> = (self.stock.iter())
             .map(|(shape, items)| super::collection(shape, items, &media))
             .collect();
         let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
+        let resolver = match &self.tongue {
+            Some(tongue) => resolver.speaking(tongue.clone()),
+            None => resolver,
+        };
         let current: Option<(&Shape, CollectionItem, bool)> =
             current.map(|(shape, item, live)| (shape, super::item(shape, &item, &media), live));
         let at = At {
@@ -459,7 +503,7 @@ impl<'s> Shelf<'s> {
         }
         let mut drawn = vec![Drawn::new(); trees.len()];
         if blocks.iter().any(|blocks| !blocks.is_empty()) {
-            let site = super::canvas::site_of(state, site_id).await?;
+            let site = super::canvas::site_of(state, site_id, slug).await?;
             let runtime = crate::extensions::runtime_for_site(&state.pool, site_id).await?;
             let own = current
                 .as_ref()
@@ -627,6 +671,7 @@ impl Check<'_> {
 pub(crate) async fn sample(
     conn: &mut SqliteConnection,
     collection: &Collection,
+    path: &str,
     chosen: Option<&str>,
 ) -> Result<Option<(PublishedItem, bool)>, ApiError> {
     let id = match chosen {
@@ -634,7 +679,7 @@ pub(crate) async fn sample(
             validate_id(id).map_err(|_| ApiError::bad_request("invalid item"))?;
             id.to_owned()
         }
-        None => match items::sample_in(conn, &collection.id).await? {
+        None => match items::sample_in(conn, &collection.id, path).await? {
             Some(id) => id,
             None => return Ok(None),
         },

@@ -2,6 +2,7 @@
 import type { LookStyle, Named } from '../look/names';
 import { read, readable, toHex, type Rgb } from '../pages/themeColors';
 import type { Node } from '../state/types';
+import { mirrored } from './mirror';
 
 type Style = Record<string, string>;
 type Look = Pick<LookStyle, 'id' | 'style'>;
@@ -24,6 +25,14 @@ export function worn(node: Node, names: Pick<NightNames, 'text' | 'buttons' | 'c
   const classes = ('classes' in node.props && node.props.classes ? node.props.classes : '').split(' ');
   const looks = [...family.filter(({ id }) => id === look), ...names.classes.filter(({ id }) => classes.includes(id))];
   return Object.assign({}, ...looks.map(({ style }) => style), node.style);
+}
+
+/** What the canvas draws besides the styles of the blocks: in dark mode, with `names`, and on a page that is read the other way. */
+export function besides(roots: Node[], names?: NightNames, turned?: boolean): Record<string, Style> {
+  return Object.assign({}, ...roots.map((root) => {
+    const dark = names && night(root, names);
+    return turned ? mirrored(root, dark) : dark;
+  }));
 }
 
 /** Styles by the id of a block. Blocks that need none are left out. */

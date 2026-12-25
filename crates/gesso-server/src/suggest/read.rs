@@ -10,6 +10,7 @@ use crate::notify::readable;
 use crate::publish;
 use gesso_core::changes::Node;
 use gesso_core::content::{Field, FieldType, Page, Target};
+use gesso_core::languages::Languages;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::{revisions, sites, DbError};
@@ -199,7 +200,10 @@ async fn head(
         let revision = revisions::current_in(conn, &target).await?;
         head = format!("{head}  rev {revision}");
     }
-    head = format!("{head}  lang {}", publish::language(&site));
+    let all = Languages::of(&site.settings);
+    let spoken = super::translate::about(conn, &all, &target, doc).await?;
+    let (lang, others) = spoken.unwrap_or_else(|| (publish::language(&site).into(), Vec::new()));
+    head = format!("{head}  lang {lang}");
     if let Doc::Item { .. } = doc {
         if let Some(at) = address::link_to(conn, &target).await? {
             head = format!("{head}  {}", say::at(&at));
@@ -215,6 +219,9 @@ async fn head(
         if !text("title").is_empty() {
             head = format!("{head}\nsearch_title: {}", quoted(text("title")));
         }
+    }
+    for line in others {
+        head = format!("{head}\n{line}");
     }
     Ok(head)
 }

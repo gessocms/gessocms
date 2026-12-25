@@ -30,7 +30,7 @@
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
     expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
-    typed_filter, Busy, Expand, Expanded, Turn, DEFAULT_PAGE_SIZE,
+    typed_filter, Busy, Expand, Expanded, Tongues, Turn, DEFAULT_PAGE_SIZE,
 };
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
@@ -51,6 +51,7 @@ pub(crate) struct GqlCtx {
     pub site_id: String,
     /// Public address of the site, empty while it has none.
     pub base: String,
+    pub tongues: Tongues,
     /// Held around every query: async-graphql resolves aliases concurrently,
     /// and this keeps one request on one pool connection at a time.
     pub db: tokio::sync::Mutex<()>,
@@ -274,7 +275,13 @@ fn plain_object(name: &str, fields: &[(&str, TypeRef, Kind)]) -> Object {
 }
 
 /// Build the schema for `collections` (one site).
-pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema, SchemaError> {
+/// With `several` languages, whatever has an address says its own, and lists can
+/// be of one.
+pub(crate) fn build(
+    collections: &[Shape],
+    several: bool,
+    introspection: bool,
+) -> Result<Schema, SchemaError> {
     let cmp = ["eq", "ne", "lt", "lte", "gt", "gte"];
     let text = || TypeRef::named_nn(TypeRef::STRING);
     let number = || TypeRef::named_nn(TypeRef::FLOAT);
@@ -305,25 +312,33 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
         ))
         .register(filter_input("IdFilter", TypeRef::ID, &["eq", "ne"]))
         .register(filter_input("EmptyCheck", TypeRef::BOOLEAN, &[]))
-        .register(plain_object(
-            "PageSummary",
-            &[
-                ("slug", text(), Kind::Str),
-                ("url", text(), Kind::Str),
-                ("title", text(), Kind::Str),
-                ("publishedAt", number(), Kind::Num),
-            ],
+        .register(spoken(
+            several,
+            false,
+            plain_object(
+                "PageSummary",
+                &[
+                    ("slug", text(), Kind::Str),
+                    ("url", text(), Kind::Str),
+                    ("title", text(), Kind::Str),
+                    ("publishedAt", number(), Kind::Num),
+                ],
+            ),
         ))
-        .register(plain_object(
-            "Page",
-            &[
-                ("slug", text(), Kind::Str),
-                ("url", text(), Kind::Str),
-                ("title", text(), Kind::Str),
-                ("publishedAt", number(), Kind::Num),
-                ("seo", TypeRef::named_nn("JSON"), Kind::Json),
-                ("tree", TypeRef::named_nn("JSON"), Kind::Json),
-            ],
+        .register(spoken(
+            several,
+            false,
+            plain_object(
+                "Page",
+                &[
+                    ("slug", text(), Kind::Str),
+                    ("url", text(), Kind::Str),
+                    ("title", text(), Kind::Str),
+                    ("publishedAt", number(), Kind::Num),
+                    ("seo", TypeRef::named_nn("JSON"), Kind::Json),
+                    ("tree", TypeRef::named_nn("JSON"), Kind::Json),
+                ],
+            ),
         ))
         .register(plain_object(
             "MediaFile",
@@ -352,9 +367,23 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
             ],
         ))
         .register(connection("PageConnection", "PageSummary"));
+    if several {
+        builder = builder.register(plain_object(
+            "Translation",
+            &[
+                ("language", text(), Kind::Str),
+                ("slug", text(), Kind::Str),
+                ("url", TypeRef::named(TypeRef::STRING), Kind::Str),
+            ],
+        ));
+    }
+    let of_one = |list: Field| match several {
+        true => list.argument(InputValue::new("language", TypeRef::named(TypeRef::STRING))),
+        false => list,
+    };
 
     let mut query = Object::new("Query")
-        .field(pages_field())
+        .field(of_one(pages_field()))
         .field(page_field());
     let mut taken: HashSet<String> = SHARED_TYPES.iter().map(|s| (*s).to_owned()).collect();
     let mut roots: HashSet<String> = ["pages", "page"].iter().map(|s| (*s).to_owned()).collect();
@@ -398,6 +427,7 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
                 ("updatedAt", number(), Kind::Num),
             ],
         );
+        item = spoken(several, true, item);
         if !c.fields.is_empty() {
             let mut data = Object::new(&data_t);
             for f in &c.fields {
@@ -453,9 +483,11 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
             builder = builder.register(order);
             list_field = list_field.argument(InputValue::new("orderBy", TypeRef::named(&order_t)));
         }
-        query = query
-            .field(list_field)
-            .field(item_field(&format!("{list}Item"), &item_t, coll));
+        query = query.field(of_one(list_field)).field(item_field(
+            &format!("{list}Item"),
+            &item_t,
+            coll,
+        ));
     }
 
     let mut builder = builder
@@ -497,6 +529,48 @@ fn connection(name: &str, item: &str) -> Object {
             "totalCount",
             Kind::Num,
         ))
+}
+
+/// What an item or a page says about its language on a site with `several`.
+fn spoken(several: bool, item: bool, of: Object) -> Object {
+    if !several {
+        return of;
+    }
+    let language = Field::new(
+        "language",
+        TypeRef::named_nn(TypeRef::STRING),
+        move |ctx: ResolverContext| {
+            FieldFuture::new(async move {
+                let tongues = &ctx.data::<GqlCtx>()?.tongues;
+                let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
+                let slug = parent["slug"].as_str().unwrap_or_default();
+                Ok(Some(GqlValue::from(match item {
+                    true => tongues.of_item(slug),
+                    false => tongues.of_page(slug),
+                })))
+            })
+        },
+    );
+    of.field(language).field(Field::new(
+        "translations",
+        TypeRef::named_nn_list_nn("Translation"),
+        |ctx: ResolverContext| {
+            FieldFuture::new(async move {
+                let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
+                let all = parent.get("translations").and_then(Value::as_array);
+                let all = all.ok_or_else(|| Error::new("references are followed one step only"))?;
+                let all = all.iter().cloned().map(FieldValue::owned_any);
+                Ok(Some(FieldValue::list(all)))
+            })
+        },
+    ))
+}
+
+/// The folder of the `language` that was asked for.
+fn folder_arg(ctx: &ResolverContext<'_>, g: &GqlCtx) -> Result<Option<String>, Error> {
+    let asked = ctx.args.get("language").filter(|v| !v.is_null());
+    let asked = asked.map(|v| v.string()).transpose()?;
+    g.tongues.folder(asked).map_err(Error::new)
 }
 
 /// Whether a connection was asked how many there are, which takes a query.
@@ -638,6 +712,7 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     .transpose()
                     .map_err(Error::new)?;
                 let mut filters = filter_args(&ctx, shape)?;
+                let folder = folder_arg(&ctx, g)?;
                 let data = ctx.look_ahead().field("items").field("data");
                 let id = &shape.collection.id;
                 let _db = g.db.lock().await;
@@ -648,6 +723,7 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     filters,
                     sort,
                     after,
+                    folder: folder.as_deref(),
                     limit: first,
                     count: counts(&ctx),
                 };
@@ -660,8 +736,18 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                 let rows = found.items;
                 let last = rows.last().filter(|_| found.more);
                 let next = last.map(|last| encode_item_cursor(sort, last));
+                let mut items = coll.items(g, &rows, &data).await?;
+                if ctx
+                    .look_ahead()
+                    .field("items")
+                    .field("translations")
+                    .exists()
+                {
+                    let all = g.tongues.items(&g.pool, &g.base, &mut items);
+                    all.await.map_err(internal)?;
+                }
                 Ok(Some(FieldValue::owned_any(json!({
-                    "items": coll.items(g, &rows, &data).await?,
+                    "items": items,
                     "nextCursor": next,
                     "hasNextPage": found.more,
                     "totalCount": found.total,
@@ -685,7 +771,7 @@ fn item_field(name: &str, item_t: &str, coll: Coll) -> Field {
         FieldFuture::new(async move {
             let g = ctx.data::<GqlCtx>()?;
             let slug = ctx.args.try_get("slug")?.string()?;
-            if content::validate_slug(slug, false).is_err() {
+            if gesso_core::languages::validate_item_slug(slug).is_err() {
                 return Ok(None);
             }
             let _db = g.db.lock().await;
@@ -695,6 +781,10 @@ fn item_field(name: &str, item_t: &str, coll: Coll) -> Field {
             let found: Vec<_> = found.into_iter().collect();
             let data = ctx.look_ahead().field("data");
             let mut json = coll.items(g, &found, &data).await?;
+            if ctx.look_ahead().field("translations").exists() {
+                let all = g.tongues.items(&g.pool, &g.base, &mut json);
+                all.await.map_err(internal)?;
+            }
             Ok(json.pop().map(FieldValue::owned_any))
         })
     })
@@ -713,28 +803,43 @@ fn pages_field() -> Field {
                     .map(decode_page_cursor)
                     .transpose()
                     .map_err(Error::new)?;
+                let folder = folder_arg(&ctx, g)?;
+                let only = folder.as_deref().map(|folder| g.tongues.pages_in(folder));
                 let _db = g.db.lock().await;
-                let total = match counts(&ctx) {
-                    true => Some(published::count_pages(&g.pool, &g.site_id).await),
-                    false => None,
+                let total = match (counts(&ctx), only) {
+                    (true, None) => Some(published::count_pages(&g.pool, &g.site_id).await),
+                    (true, Some(only)) => {
+                        Some(published::count_pages_in(&g.pool, &g.site_id, only).await)
+                    }
+                    (false, _) => None,
                 };
                 let total = total.transpose().map_err(internal)?;
-                let rows = published::list_page_summaries(
-                    &g.pool,
-                    &g.site_id,
-                    after.as_deref(),
-                    first + 1,
-                )
-                .await
-                .map_err(internal)?;
+                let (site, after) = (&*g.site_id, after.as_deref());
+                let rows = match only {
+                    None => published::list_page_summaries(&g.pool, site, after, first + 1).await,
+                    Some(only) => {
+                        published::list_page_summaries_in(&g.pool, site, only, after, first + 1)
+                            .await
+                    }
+                };
+                let rows = rows.map_err(internal)?;
                 let limit = usize::try_from(first).unwrap_or(0);
                 let more = rows.len() > limit;
                 let next = more.then(|| encode_page_cursor(&rows[limit - 1].slug));
-                let items: Vec<Value> = rows
+                let mut items: Vec<Value> = rows
                     .iter()
                     .take(limit)
                     .map(|p| page_summary_json(p, &g.base))
                     .collect();
+                if ctx
+                    .look_ahead()
+                    .field("items")
+                    .field("translations")
+                    .exists()
+                {
+                    let all = g.tongues.pages(&g.pool, &g.base, &mut items);
+                    all.await.map_err(internal)?;
+                }
                 Ok(Some(FieldValue::owned_any(json!({
                     "items": items,
                     "nextCursor": next,
@@ -771,6 +876,12 @@ fn page_field() -> Field {
                     .map_err(internal)?;
             }
             let page = page.map(|p| crate::api_rest::page_json(p, &g.base));
+            let mut page: Vec<Value> = page.into_iter().collect();
+            if ctx.look_ahead().field("translations").exists() {
+                let all = g.tongues.pages(&g.pool, &g.base, &mut page);
+                all.await.map_err(internal)?;
+            }
+            let page = page.pop();
             if let Some(page) = &page {
                 g.spend(page)?;
             }

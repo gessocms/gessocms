@@ -6,9 +6,23 @@
 macro_rules! item_path {
     ($route:literal, $slug:literal) => {
         concat!(
-            "iif(instr(", $slug, ", '/') > 0, substr(", $slug, ", 1, instr(", $slug, ", '/')) || ",
-            $route, " || substr(", $slug, ", instr(", $slug, ", '/')), ",
-            $route, " || '/' || ", $slug, ")"
+            "iif(instr(",
+            $slug,
+            ", '/') > 0, substr(",
+            $slug,
+            ", 1, instr(",
+            $slug,
+            ", '/')) || ",
+            $route,
+            " || substr(",
+            $slug,
+            ", instr(",
+            $slug,
+            ", '/')), ",
+            $route,
+            " || '/' || ",
+            $slug,
+            ")"
         )
     };
 }

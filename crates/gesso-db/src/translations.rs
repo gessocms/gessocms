@@ -83,10 +83,7 @@ async fn several_in(
     Ok(all.several().then_some(all))
 }
 
-pub async fn get_in(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<Option<Translation>, DbError> {
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Translation>, DbError> {
     let row: Option<Row> = sqlx::query_as("SELECT * FROM translations WHERE target_id = ?")
         .bind(id)
         .fetch_optional(conn)
@@ -104,6 +101,63 @@ pub async fn group_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Trans
     .fetch_all(conn)
     .await?;
     rows.into_iter().map(Row::read).collect()
+}
+
+/// What the main language of a site has, a part at a time: its `pages`, its
+/// shared `parts`, its `templates` or the items of a collection, each with a
+/// key to go on from.
+pub async fn originals_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    of: &str,
+    after: &str,
+    limit: i64,
+) -> Result<Vec<(Target, String)>, DbError> {
+    let named = |kind: &str| {
+        format!(
+            "SELECT 'page', id, lower(title) || char(1) || id AS key FROM pages
+             WHERE site_id = ?1 AND page_kind = '{kind}' AND deleted_at IS NULL AND ?4 = ?4
+               AND lower(title) || char(1) || id > ?2
+               AND id NOT IN (SELECT target_id FROM translations WHERE original_id IS NOT NULL)
+             ORDER BY key LIMIT ?3"
+        )
+    };
+    let folders = languages_in(conn, site_id).await?;
+    let folders: Vec<String> = folders
+        .more()
+        .iter()
+        .map(|lang| gesso_core::languages::folder(lang))
+        .collect();
+    let sql = match of {
+        "pages" => "SELECT 'page', id, slug || char(1) AS key FROM pages
+             WHERE site_id = ?1 AND page_kind = 'page' AND deleted_at IS NULL
+               AND slug || char(1) > ?2
+               AND NOT EXISTS (SELECT 1 FROM json_each(?4) f
+                               WHERE slug = f.value OR substr(slug, 1, length(f.value) + 1) = f.value || '/')
+             ORDER BY key LIMIT ?3"
+            .to_owned(),
+        "parts" => named("part"),
+        "templates" => named("item_template"),
+        _ => "SELECT 'item', i.id, i.slug || char(1) AS key FROM items i
+              JOIN collections c ON c.id = i.collection_id
+              WHERE c.site_id = ?1 AND c.id = ?5 AND i.deleted_at IS NULL AND ?4 = ?4
+                AND instr(i.slug, '/') = 0 AND i.slug || char(1) > ?2
+              ORDER BY key LIMIT ?3"
+            .to_owned(),
+    };
+    let rows: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(site_id)
+        .bind(after)
+        .bind(limit)
+        .bind(serde_json::to_string(&folders)?)
+        .bind(of)
+        .fetch_all(conn)
+        .await?;
+    let rows = rows.into_iter().map(|(kind, id, key)| match kind.as_str() {
+        "item" => (Target::item(&id), key),
+        _ => (Target::page(&id), key),
+    });
+    Ok(rows.collect())
 }
 
 /// Every group of a site, without what was seen of the originals.
@@ -162,6 +216,60 @@ pub async fn link_in(
     }
 }
 
+/// A page or an item that is a translation, or has one, stays in its language
+/// when it gets another address.
+pub async fn check_move_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+    slug: &str,
+) -> Result<(), DbError> {
+    let Some(own) = get_in(conn, id).await? else {
+        return Ok(());
+    };
+    let all = languages_in(conn, site_id).await?;
+    let lang = match own.target.kind {
+        TargetKind::Item => all.of_item(slug),
+        TargetKind::Page => all.at(slug),
+    };
+    if !all.several() || lang == own.lang || !gesso_core::content::is_address(slug) {
+        return Ok(());
+    }
+    let message = match all.folder(&own.lang) {
+        Some(folder) => format!(
+            "This is in {}, so its address starts with {folder}/.",
+            all.name(&own.lang)
+        ),
+        None => format!(
+            "This is in {}, so its address cannot start with the code of another language.",
+            all.name(&own.lang)
+        ),
+    };
+    Err(DbError::Refused {
+        field: "slug",
+        message,
+    })
+}
+
+/// What is in the trash leaves its group, when it is the one in `lang` that says
+/// the same as `id`.
+pub async fn leave_in(conn: &mut SqliteConnection, id: &str, lang: &str) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM translations
+         WHERE group_id = (SELECT group_id FROM translations WHERE target_id = ?1)
+           AND lang = ?2 AND target_id <> ?1
+           AND NOT EXISTS (SELECT 1 FROM pages p
+                           WHERE p.id = translations.target_id AND p.deleted_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM items i
+                           WHERE i.id = translations.target_id AND i.deleted_at IS NULL)",
+    )
+    .bind(id)
+    .bind(lang)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Remember what the original said when these texts were translated.
 pub async fn saw_in(conn: &mut SqliteConnection, id: &str, seen: &Seen) -> Result<(), DbError> {
     sqlx::query("UPDATE translations SET seen_json = ? WHERE target_id = ?")
@@ -188,6 +296,45 @@ pub async fn rename_in(
     Ok(())
 }
 
+/// The language of a page, a design or a shared part. `None` on a site with one.
+pub async fn language_of(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+    slug: &str,
+) -> Result<Option<String>, DbError> {
+    let spoken = Spoken::load_in(conn, site_id).await?;
+    Ok(spoken.map(|spoken| spoken.of(id, slug).to_owned()))
+}
+
+/// The language of an item. `None` on a site with one.
+pub async fn language_of_item(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    slug: &str,
+) -> Result<Option<String>, DbError> {
+    let several = several_in(conn, site_id).await?;
+    Ok(several.map(|all| all.of_item(slug).to_owned()))
+}
+
+/// Where a page, a design or a shared part would be, for its language: designs
+/// and parts have no address, and get the folder of theirs in front.
+pub async fn place_of(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+    slug: &str,
+) -> Result<String, DbError> {
+    if gesso_core::content::is_address(slug) {
+        return Ok(slug.to_owned());
+    }
+    let spoken = Spoken::load_in(conn, site_id).await?;
+    Ok(spoken.map_or_else(
+        || slug.to_owned(),
+        |spoken| spoken.site.put(spoken.of(id, slug), slug),
+    ))
+}
+
 /// How many pages, items, shared parts and designs a site has in a language
 /// with this folder, without those in the trash.
 pub async fn count_in(
@@ -208,6 +355,26 @@ pub async fn count_in(
     .bind(folder)
     .fetch_one(conn)
     .await?)
+}
+
+/// The collections with something online in the languages with these folders:
+/// the id of each and the folder.
+pub async fn filled_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    folders: &[&str],
+) -> Result<BTreeSet<(String, String)>, DbError> {
+    let found: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.id, f.value FROM collections c CROSS JOIN json_each(?2) f
+         WHERE c.site_id = ?1 AND EXISTS (SELECT 1 FROM items i
+            WHERE i.collection_id = c.id AND i.published_at IS NOT NULL
+              AND i.published_slug > f.value || '/' AND i.published_slug < f.value || '0')",
+    )
+    .bind(site_id)
+    .bind(serde_json::to_string(folders)?)
+    .fetch_all(conn)
+    .await?;
+    Ok(found.into_iter().collect())
 }
 
 /// Forget the groups of a language that the site gave up.
@@ -278,6 +445,47 @@ pub async fn places_in(
         .await?)
 }
 
+/// Something that visitors can open in one language, and says the same as `of`.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Twin {
+    pub of: String,
+    pub lang: String,
+    pub slug: String,
+    /// `None` for an item without a page of its own.
+    pub path: Option<String>,
+}
+
+/// What is online of the groups of these pages and items, without themselves.
+pub async fn online_twins_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    ids: &[&str],
+) -> Result<Vec<Twin>, DbError> {
+    let sql = concat!(
+        "SELECT t.target_id AS of, o.lang, p.published_slug AS slug, p.published_slug AS path
+         FROM json_each(?2) v
+         CROSS JOIN translations t ON t.target_id = v.value AND t.site_id = ?1
+         CROSS JOIN translations o ON o.group_id = t.group_id AND o.target_id <> t.target_id
+         CROSS JOIN pages p ON p.id = o.target_id
+         WHERE p.page_kind = 'page' AND p.deleted_at IS NULL AND p.published_at IS NOT NULL
+         UNION ALL
+         SELECT t.target_id, o.lang, i.published_slug, iif(c.route IS NULL, NULL, ",
+        item_path!("c.route", "i.published_slug"),
+        ") FROM json_each(?2) v
+         CROSS JOIN translations t ON t.target_id = v.value AND t.site_id = ?1
+         CROSS JOIN translations o ON o.group_id = t.group_id AND o.target_id <> t.target_id
+         CROSS JOIN items i ON i.id = o.target_id
+         JOIN collections c ON c.id = i.collection_id
+         WHERE i.deleted_at IS NULL AND i.published_at IS NOT NULL
+         ORDER BY 1, 2"
+    );
+    Ok(sqlx::query_as(sql)
+        .bind(site_id)
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(conn)
+        .await?)
+}
+
 /// For each language, what stands in it for something else: the id of each
 /// target, and the id of the same in that language.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -293,6 +501,11 @@ impl Twins {
     #[must_use]
     pub fn all(&self, lang: &str) -> Option<&HashMap<String, String>> {
         self.0.get(lang)
+    }
+
+    #[must_use]
+    pub fn into_maps(self) -> HashMap<String, HashMap<String, String>> {
+        self.0
     }
 
     pub async fn load(pool: &SqlitePool, site_id: &str) -> Result<Self, DbError> {
@@ -352,6 +565,11 @@ impl Spoken {
             site,
             rows: rows.into_iter().collect(),
         }))
+    }
+
+    /// The folder of a language, or `None` for the main one.
+    pub(crate) fn folder(&self, lang: &str) -> Option<String> {
+        self.site.folder(lang)
     }
 
     pub(crate) fn of(&self, id: &str, slug: &str) -> &str {
@@ -418,10 +636,22 @@ mod tests {
             assert_eq!(group_in(&mut conn, id).await.unwrap().len(), 2);
         }
         let found = get_in(&mut conn, &ola.id).await.unwrap().unwrap();
-        assert_eq!((found.original.as_deref(), found.seen), (Some(&*hello.id), seen));
+        assert_eq!(
+            (found.original.as_deref(), found.seen),
+            (Some(&*hello.id), seen)
+        );
         let places = places_in(&mut conn, &site, false, None).await.unwrap();
-        let places: Vec<_> = places.iter().map(|p| (&*p.lang, &*p.path, &*p.title)).collect();
-        assert_eq!(places, [("en", "blog/hello", "Hello"), ("pt", "pt/blog/hello", "Olá")]);
+        let places: Vec<_> = places
+            .iter()
+            .map(|p| (&*p.lang, &*p.path, &*p.title))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("en", "blog/hello", "Hello"),
+                ("pt", "pt/blog/hello", "Olá")
+            ]
+        );
         let twins = Twins::load_in(&mut conn, &site).await.unwrap();
         assert_eq!(twins.of("pt", &hello.id), Some(&*ola.id));
         assert_eq!(twins.of("en", &ola.id), Some(&*hello.id));
@@ -432,7 +662,10 @@ mod tests {
         let draft = crate::drafts::at(&mut conn, &site, "pt/blog/hello").await;
         assert_eq!(draft.unwrap(), Some(to.clone()));
         assert_eq!(
-            items::live_path_in(&mut conn, &to).await.unwrap().as_deref(),
+            items::live_path_in(&mut conn, &to)
+                .await
+                .unwrap()
+                .as_deref(),
             Some("pt/blog/hello")
         );
         assert_eq!(count_in(&mut conn, &site, "pt").await.unwrap(), 1);
@@ -453,7 +686,13 @@ mod tests {
             .await
             .unwrap();
         let twice = link_in(&mut conn, &site, (&about, "en"), (&third, "pt"), &none).await;
-        assert!(matches!(twice, Err(DbError::Refused { field: "language", .. })));
+        assert!(matches!(
+            twice,
+            Err(DbError::Refused {
+                field: "language",
+                ..
+            })
+        ));
         sqlx::query("DELETE FROM pages WHERE id = ?")
             .bind(&about.id)
             .execute(&mut *conn)

@@ -61,6 +61,9 @@
           },
           {
             "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/language"
           }
         ],
         "responses": {
@@ -215,6 +218,9 @@
             "$ref": "#/components/parameters/cursor"
           },
           {
+            "$ref": "#/components/parameters/language"
+          },
+          {
             "$ref": "#/components/parameters/sort"
           },
           {
@@ -348,10 +354,19 @@
       "cursor": {
         "name": "cursor",
         "in": "query",
-        "description": "`page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it.",
+        "description": "`page.nextCursor` of the part before, to go on from there. Send the same `sort`, `filter` and `language` with it.",
         "schema": {
           "type": "string"
         }
+      },
+      "language": {
+        "name": "language",
+        "in": "query",
+        "description": "Only what is in this language, on a site with several, such as `pt-BR`. Without it, all languages are in the list.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "pt-BR"
       },
       "sort": {
         "name": "sort",
@@ -534,6 +549,31 @@
         },
         "additionalProperties": false
       },
+      "Translation": {
+        "type": "object",
+        "description": "Where the same is in another language.",
+        "required": [
+          "language",
+          "slug",
+          "url"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for items without a page of their own."
+          }
+        },
+        "additionalProperties": false
+      },
       "PageSummary": {
         "type": "object",
         "description": "A page without its content.",
@@ -558,6 +598,17 @@
           "publishedAt": {
             "type": "integer",
             "description": "When this version went live, in milliseconds since 1970."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language it is in. Only there on a site with several."
+          },
+          "translations": {
+            "type": "array",
+            "description": "The same in the other languages, as far as it is published. Only there on a site with several.",
+            "items": {
+              "$ref": "#/components/schemas/Translation"
+            }
           }
         },
         "additionalProperties": false
@@ -614,6 +665,17 @@
           },
           "tree": {
             "$ref": "#/components/schemas/Block"
+          },
+          "language": {
+            "type": "string",
+            "description": "The language it is in. Only there on a site with several."
+          },
+          "translations": {
+            "type": "array",
+            "description": "The same in the other languages, as far as it is published. Only there on a site with several.",
+            "items": {
+              "$ref": "#/components/schemas/Translation"
+            }
           }
         },
         "additionalProperties": false
@@ -833,6 +895,17 @@
             "type": "object",
             "description": "Its values by the key of the field. A field without a value is left out. References and files are ids, or an `Item`, an `Image` or a `File` where `expand` named them, and `null` when that is not public.",
             "additionalProperties": true
+          },
+          "language": {
+            "type": "string",
+            "description": "The language it is in. Only there on a site with several."
+          },
+          "translations": {
+            "type": "array",
+            "description": "The same in the other languages, as far as it is published. Only there on a site with several, and not on what `expand` put in.",
+            "items": {
+              "$ref": "#/components/schemas/Translation"
+            }
           }
         },
         "additionalProperties": false

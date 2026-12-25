@@ -12,6 +12,7 @@ use base64::Engine;
 use gesso_core::content::{
     validate_id, validate_path, validate_slug, value, Field, FieldType, FilterOp, Shape,
 };
+use gesso_core::languages::validate_item_slug;
 use gesso_db::published::{
     self, FilterValue, ItemCursor, ItemFilter, ItemKey, ItemSort, PublishedItem, MAX_FILTERS,
     MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE,
@@ -55,6 +56,8 @@ pub struct ListParams<'a> {
     pub filters: Vec<ItemFilter<'a>>,
     pub expand: Vec<Expand<'a>>,
     pub cursor: Option<String>,
+    /// As it was sent. The site knows whether it has it.
+    pub language: Option<String>,
 }
 
 /// Parse REST list parameters. `fields` is the collection schema (the
@@ -64,12 +67,14 @@ pub fn parse_list_params<'a>(
     fields: Option<&'a [Field]>,
 ) -> Result<ListParams<'a>, ApiError> {
     let (mut limit, mut sort, mut cursor, mut expand) = (None, None, None, None);
+    let mut language = None;
     let mut filters = Vec::new();
     let duplicate = || ApiError::bad_request("duplicate parameter");
     for (key, value) in pairs {
         let again = match (key.as_str(), fields) {
             ("limit", _) => limit.replace(parse_limit(value)?).is_some(),
             ("cursor", _) => cursor.replace(value.clone()).is_some(),
+            ("language", _) => language.replace(value.clone()).is_some(),
             ("sort", Some(fields)) => sort.replace(parse_sort(value, fields)?).is_some(),
             ("expand", Some(fields)) => expand.replace(parse_expand(value, fields)?).is_some(),
             (key, Some(fields)) if key.starts_with("filter[") => {
@@ -92,6 +97,7 @@ pub fn parse_list_params<'a>(
         filters,
         expand: expand.unwrap_or_default(),
         cursor,
+        language,
     })
 }
 
@@ -404,7 +410,7 @@ pub fn decode_item_cursor(raw: &str, sort: ItemSort<'_>) -> Result<ItemCursor, &
         return Err("cursor does not match sort");
     }
     match sort.key {
-        ItemKey::Slug => validate_slug(&last, false),
+        ItemKey::Slug => validate_item_slug(&last),
         _ => validate_id(&last),
     }
     .map_err(|_| BAD)?;
