@@ -371,7 +371,7 @@ fn is_one_of(list: &[(Method, &str)], method: &Method, path: &str) -> bool {
             && known.by_ref().all(|name| {
                 parts
                     .next()
-                    .is_some_and(|p| p == name || (name == "*" && p != ""))
+                    .is_some_and(|p| p == name || (name == "*" && !p.is_empty()))
             })
             && parts.next().is_none()
     })
