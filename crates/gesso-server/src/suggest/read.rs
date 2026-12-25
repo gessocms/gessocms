@@ -1,7 +1,7 @@
 //! One page, entry or file as an app reads it.
 
 use super::address::{self, Thing};
-use super::names::Names;
+use super::names::{File, Names};
 use super::outline::{others_in, quoted, Outline, View};
 use super::refusal::{Code, Problem, Refusal};
 use super::say::read as say;
@@ -102,21 +102,25 @@ fn file(names: &Names, id: &str) -> String {
     let Some(file) = names.file(id) else {
         return String::new();
     };
-    let size = file
-        .size
-        .map(|(width, height)| format!("  {width}x{height}"));
-    let alt = match (file.kind.as_str(), file.alt.as_str()) {
-        ("image", "") => format!("\n[alt] \"\" {}", super::say::NO_ALT),
-        ("image", alt) => format!("\n[alt] {}", quoted(alt)),
+    let alt = match (file.kind.as_str(), file.alt.as_str(), &file.waits) {
+        ("image", "", None) => format!("\n[alt] \"\" {}", super::say::NO_ALT),
+        ("image", "", Some(_)) => format!("\n[alt] \"\" {}", super::say::DECORATION),
+        ("image", alt, _) => format!("\n[alt] {}", quoted(alt)),
         _ => String::new(),
     };
-    format!(
-        "{}  {} {}{}{alt}",
-        file.address,
-        file.kind,
-        quoted(&file.name),
-        size.unwrap_or_default()
-    )
+    format!("{}{alt}", file_line(file))
+}
+
+/// `media/4k2p6x  image "Garden.jpg"  1200x800`.
+pub(super) fn file_line(file: &File) -> String {
+    let mut line = format!("{}  {} {}", file.address, file.kind, quoted(&file.name));
+    if let Some((width, height)) = file.size {
+        line = format!("{line}  {width}x{height}");
+    }
+    if file.waits.is_some() {
+        line = format!("{line}  {}", super::say::NOT_LOADED);
+    }
+    line
 }
 
 /// `Live. Changes not published`, as the editor says it.

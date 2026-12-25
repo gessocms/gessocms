@@ -50,7 +50,7 @@ impl Kind {
         Self::Item,
     ];
 
-    fn page_kind(self) -> &'static str {
+    pub(crate) fn page_kind(self) -> &'static str {
         match self {
             Self::Layout => "item_template",
             Self::Section => "part",
@@ -82,7 +82,7 @@ impl Status {
         })
     }
 
-    fn sql(self, kind: Kind) -> &'static str {
+    pub(crate) fn sql(self, kind: Kind) -> &'static str {
         macro_rules! planned {
             ($t:literal) => {
                 concat!(

@@ -1196,6 +1196,7 @@ dependencies = [
  "futures-util",
  "gesso-core",
  "gesso-render",
+ "memchr",
  "serde",
  "serde_json",
  "sha2",

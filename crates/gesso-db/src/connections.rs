@@ -137,43 +137,90 @@ fn is_stopped(strong: bool, policy: Option<&str>, role: Role) -> bool {
     !strong && crate::two_factor::covers(policy, role)
 }
 
+macro_rules! connected {
+    ($rest:expr) => {
+        concat!(
+            "SELECT c.id, c.site_id, c.name, c.level, u.id AS user_id, u.name AS user_name, u.role,
+                    u.may_design AS design, c.strong,
+                    (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy,
+                    c.last_used_at
+             FROM ai_connections c JOIN users u ON u.id = c.user_id
+             WHERE ",
+            $rest
+        )
+    };
+}
+
+fn to_connected(r: ConnectedRow) -> Option<Connected> {
+    let role = parse_role(&r.role)?;
+    Some(Connected {
+        level: Level::parse(&r.level)?,
+        needs_two_factor: is_stopped(r.strong, r.policy.as_deref(), role),
+        id: r.id,
+        site_id: r.site_id,
+        name: r.name,
+        user_id: r.user_id,
+        user_name: r.user_name,
+        role,
+        design: r.design,
+        strong: r.strong,
+        last_used_at: r.last_used_at,
+    })
+}
+
 /// Hot path: one indexed query. Ended connections and tokens miss.
 pub async fn lookup(
     pool: &SqlitePool,
     token_hash: &[u8],
     now: i64,
 ) -> Result<Option<Connected>, DbError> {
-    let row: Option<ConnectedRow> = sqlx::query_as(
-        "SELECT c.id, c.site_id, c.name, c.level, u.id AS user_id, u.name AS user_name, u.role,
-                u.may_design AS design, c.strong, (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy,
-                c.last_used_at
-         FROM ai_connections c JOIN users u ON u.id = c.user_id
-         WHERE (c.token_hash = ?1 OR (c.old_token_hash = ?1 AND c.rotated_at > ?2 - ?3))
+    let row: Option<ConnectedRow> = sqlx::query_as(connected!(
+        "(c.token_hash = ?1 OR (c.old_token_hash = ?1 AND c.rotated_at > ?2 - ?3))
            AND (c.expires_at IS NULL OR c.expires_at > ?2)
-           AND (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?2 - ?4)",
-    )
+           AND (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?2 - ?4)"
+    ))
     .bind(token_hash)
     .bind(now)
     .bind(GRACE)
     .bind(UNUSED)
     .fetch_optional(pool)
     .await?;
-    Ok(row.and_then(|r| {
-        let role = parse_role(&r.role)?;
-        Some(Connected {
-            level: Level::parse(&r.level)?,
-            needs_two_factor: is_stopped(r.strong, r.policy.as_deref(), role),
-            id: r.id,
-            site_id: r.site_id,
-            name: r.name,
-            user_id: r.user_id,
-            user_name: r.user_name,
-            role,
-            design: r.design,
-            strong: r.strong,
-            last_used_at: r.last_used_at,
-        })
-    }))
+    Ok(row.and_then(to_connected))
+}
+
+/// The same by its id, for something else that proves who is asking.
+pub async fn by_id_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    now: i64,
+) -> Result<Option<Connected>, DbError> {
+    let row: Option<ConnectedRow> = sqlx::query_as(connected!(concat!("c.id = ?3 AND ", works!())))
+        .bind(now)
+        .bind(UNUSED)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.and_then(to_connected))
+}
+
+/// Whether the connection is there still, and its person may do what they could
+/// when it was looked up. Asked in the transaction of a write.
+pub async fn unchanged_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    user_id: &str,
+    (role, design): (Role, bool),
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ai_connections c JOIN users u ON u.id = c.user_id
+         WHERE c.id = ? AND u.id = ? AND u.role = ? AND u.may_design = ?)",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(role.as_str())
+    .bind(design)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// How much one connection may ask.

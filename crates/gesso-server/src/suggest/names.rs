@@ -4,7 +4,7 @@
 //! Only what a page or a call mentions is looked up.
 
 use gesso_core::content::Schema;
-use gesso_db::DbError;
+use gesso_db::{change_files, DbError};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashMap};
 
@@ -23,6 +23,8 @@ pub(crate) struct File {
     pub name: String,
     pub alt: String,
     pub size: Option<(u32, u32)>,
+    /// The change that brings it, while it is not here.
+    pub waits: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -36,6 +38,11 @@ pub(crate) struct Names {
     /// Forms and shared parts by id: their short address and their name.
     others: HashMap<String, (String, String)>,
     items: HashMap<String, String>,
+    /// Whose files that are not here yet can be named: those of this
+    /// connection, or of the AI of the editor.
+    app: Option<String>,
+    /// The change that they have to belong to.
+    pub change: Option<String>,
 }
 
 /// The last characters of an id, as many as it takes to tell it from `all`.
@@ -89,6 +96,15 @@ impl Names {
         })
     }
 
+    /// For what this app reads or writes, in this change.
+    pub(crate) fn of(self, app: Option<&str>, change: Option<&str>) -> Self {
+        Self {
+            app: app.map(str::to_owned),
+            change: change.map(str::to_owned),
+            ..self
+        }
+    }
+
     /// Look up every file that `text` mentions, in whatever way.
     pub(crate) async fn learn(
         &mut self,
@@ -101,23 +117,59 @@ impl Names {
             if self.short.contains_key(&short) {
                 continue;
             }
-            let found: Vec<String> = match short.len() < FILE {
-                true => Vec::new(),
-                false => {
-                    sqlx::query_scalar(
-                        "SELECT id FROM media WHERE id >= ?1 AND id < ?1 || 'g' LIMIT 2",
-                    )
-                    .bind(&short)
-                    .fetch_all(&mut *conn)
-                    .await?
+            let mut found: Vec<String> = Vec::new();
+            if short.len() >= FILE {
+                let sql = "SELECT id FROM media WHERE id >= ?1 AND id < ?1 || 'g' LIMIT 2";
+                let here = sqlx::query_scalar(sql).bind(&short);
+                found = here.fetch_all(&mut *conn).await?;
+                if found.is_empty() {
+                    let of = (self.site.as_str(), self.app.as_deref());
+                    found = change_files::with_start_in(conn, of, &short).await?;
                 }
-            };
+            }
             let one = (found.len() == 1).then(|| found[0].clone());
             whole.extend(one.clone());
             self.short.insert(short, one);
         }
         whole.retain(|id| !self.files.contains_key(id));
+        self.fetch(conn, &whole).await?;
+        whole.retain(|id| !self.files.contains_key(id));
         if whole.is_empty() {
+            return Ok(());
+        }
+        // Not in the library: a change may bring it.
+        let ids: Vec<&String> = whole.iter().collect();
+        let coming = change_files::of_ids_in(conn, &ids).await?;
+        let arrived = coming.iter().filter_map(|file| file.media_id.clone());
+        self.fetch(conn, &arrived.collect()).await?;
+        for file in coming {
+            let known = match &file.media_id {
+                Some(media) => self.files.get(media).cloned(),
+                None => Some(File {
+                    address: format!("media/{}", &file.id[..FILE]),
+                    path: change_files::path(&file.id),
+                    kind: file.kind,
+                    name: file.name,
+                    alt: file.alt,
+                    size: None,
+                    waits: Some(file.set_id),
+                    id: file.id.clone(),
+                }),
+            };
+            if let Some(known) = known {
+                self.files.insert(file.id, known);
+            }
+        }
+        Ok(())
+    }
+
+    /// Files of the library, by their ids.
+    async fn fetch(
+        &mut self,
+        conn: &mut SqliteConnection,
+        ids: &BTreeSet<String>,
+    ) -> Result<(), DbError> {
+        if ids.is_empty() {
             return Ok(());
         }
         #[derive(sqlx::FromRow)]
@@ -138,7 +190,7 @@ impl Names {
                     (SELECT min(id) FROM media WHERE id > m.id) AS after
              FROM json_each(?) v JOIN media m ON m.id = v.value",
         )
-        .bind(serde_json::to_string(&whole)?)
+        .bind(serde_json::to_string(ids)?)
         .fetch_all(conn)
         .await?;
         for row in rows {
@@ -160,6 +212,7 @@ impl Names {
                 name: row.name,
                 alt: row.alt,
                 size: size(row.width).zip(size(row.height)),
+                waits: None,
                 id: row.id.clone(),
             };
             self.files.insert(row.id, file);

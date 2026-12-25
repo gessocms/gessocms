@@ -115,7 +115,7 @@ impl Settings {
             (
                 Method::PUT,
                 "/connect/limits".to_owned(),
-                json!({ "perMinute": 600, "perDay": 100_000, "kilobytes": 1024 }),
+                json!({ "perMinute": 600, "perDay": 100_000, "edits": 100, "kilobytes": 1024 }),
             ),
             (
                 Method::PUT,
@@ -720,6 +720,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "tells the one it is about, after the key was made",
     ),
     (
+        "connect/tools.rs",
+        "begin",
+        "asks for the connection and what its person may do",
+    ),
+    (
         "content/editor_routes.rs",
         "record",
         "notes what is done already",
@@ -772,6 +777,12 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "a guest with a preview link, asked for by the link",
     ),
     ("suggest/decide.rs", "expire", "the server's own work"),
+    (
+        "suggest/files.rs",
+        "begin",
+        "asks for the connection and what its person may do",
+    ),
+    ("suggest/files.rs", "clear", "the server's own work"),
     ("templates.rs", "apply", "no request leads here"),
     (
         "webhooks/mod.rs",

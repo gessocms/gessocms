@@ -9,17 +9,43 @@ This is not the [AI tab](@/ai.md). The AI tab sends your prompt to a provider wi
 
 ## What an app can do
 
-This version has one tool, **Site overview**. It reads the name of the site, the menu, the pages with their addresses and whether they are live, and the content types with their fields and number of items. An app cannot read the text of pages yet, and it cannot change anything.
+It works with your site through ten tools:
 
-An app never gets messages from visitors, passwords, or the people in your team.
+| Tool | What it does | Level |
+| --- | --- | --- |
+| `get_site` | Name, menu, pages, collections, blocks and design | Look |
+| `find_content` | Finds text, links to a page, and pictures or pages without a description | Look |
+| `read_content` | One page, item or picture | Look |
+| `read_change` | What a change suggests, and what people answered | Look |
+| `create_content` | A new page or item, as a draft | Suggest changes |
+| `edit_content` | Changes texts, blocks, fields and descriptions | Suggest changes |
+| `edit_site` | Another menu, other design values, redirects | Suggest changes |
+| `add_media` | A picture or document that comes with a change | Suggest changes |
+| `undo_change` | Takes its own change back while nobody has decided | Suggest changes |
+| `publish_change` | Publishes what a person has kept, now or later | Suggest, and publish what people kept |
 
-Connections have a level. There are three, and a level is offered once there is a tool that needs it. Today that is only **Look**.
+An app never gets messages from visitors, passwords, or the people in your team. It cannot delete anything for good, import, change settings or change the fields of a collection, and it does not see private comments of others.
+
+You choose the level when you connect the app:
 
 | Level | What it allows |
 | --- | --- |
-| Look | Read about the site, drafts too. |
-| Suggest changes | Suggest changes that a person keeps or discards. |
-| Suggest, and publish what people kept | Also publish what a person has kept. |
+| Look | Read the site, drafts too. |
+| Suggest changes | Suggest changes that a person keeps or discards. Chosen for you. |
+| Suggest, and publish what people kept | Also publish what a person has kept. Offered only to people who may publish. |
+
+### Changes
+
+Everything an app suggests belongs to a change with one sentence about its purpose. Nothing that visitors see is different until a person keeps it.
+
+- **Pages and items** get suggestions. When you keep them they are in the draft, and you publish it as always. If you wrote in the same place in the meantime, you are asked which text stays.
+- **New pages and items** are real drafts, marked as made by the app and not read yet.
+- **Menu, design and redirects** have no draft, so visitors see them as soon as somebody keeps them. That person needs the right to change the menu, the design or to publish. If your site asks for an approval, keeping them sends a request for one.
+- **Pictures** can come from the app itself or from an address on another site. Gesso does not ask that address when the change is suggested or read, only when somebody keeps it or asks to see the picture. Files of a change that nobody kept leave the library again.
+
+A change that nobody has decided about ends after 30 days. Drafts it made go to the trash then, unless somebody has written in them. A connection can have 20 changes open. Every change is in the activity list with the person and the app.
+
+An app cannot publish a change before a person has kept it, and not when the same draft holds an edit by somebody else. It never goes past an approval that your site asks for.
 
 ## Connect one
 
@@ -76,7 +102,7 @@ If a person gets a smaller role, their apps can do less from the next call on. Y
 
 ## Limits
 
-Each connection may make 60 calls in a minute and 1,000 in a day, with requests of up to 256 KB. Owners change this under **AI apps**. An app that reaches a limit is told how long to wait.
+Each connection may make 60 calls in a minute and 1,000 in a day, with up to 100 edits in one call and requests of up to 256 KB. Owners change this under **AI apps**. An app that reaches a limit is told how long to wait.
 
 One person can have 50 connections that work, apps and keys together. The page that asks you says when the list is full.
 
@@ -88,7 +114,7 @@ Your site may still have pages at `/mcp/` or below `/oauth/`. Gesso takes only t
 
 ## For developers
 
-`POST /mcp` answers in plain JSON, without a stream and without sessions. It speaks the revisions `2026-07-28` (with `server/discover`) and `2025-11-25`, `2025-06-18` and `2025-03-26` (with `initialize`). Methods: `ping`, `tools/list`, `tools/call`. `GET /mcp` with `Accept: text/event-stream` answers 405, because there is no stream to open.
+`POST /mcp` answers in plain JSON, without a stream and without sessions. It speaks the revisions `2026-07-28` (with `server/discover`) and `2025-11-25`, `2025-06-18` and `2025-03-26` (with `initialize`). Methods: `ping`, `tools/list`, `tools/call`. An answer has at most 40,000 characters. A call that cannot be done answers with `isError` and a text that begins with a code such as `ref_not_found` or `changed_since` and says what to do next; nothing was changed then. `GET /mcp` with `Accept: text/event-stream` answers 405, because there is no stream to open.
 
 Several messages in one request are for the revision `2025-03-26` only, the one that had them: up to 50, without `initialize`, and each call counts against the limits. A request without the `MCP-Protocol-Version` header is read as that revision. The later ones answer 400.
 
@@ -103,3 +129,4 @@ Sign-in is OAuth 2.1 with PKCE (S256). An app identifies itself with the https a
 | `/oauth/authorize` | Sends the person to the editor |
 | `/oauth/token` | Codes and refresh tokens |
 | `/oauth/revoke` | Ends a connection |
+| `/mcp/files/...` | Takes one file with `PUT`, at an address from `add_media` that works once and for one hour |

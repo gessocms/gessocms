@@ -98,6 +98,8 @@ pub(crate) struct Done {
     pub docs: Vec<DoneDoc>,
     /// Files with new alt text, one line for each.
     pub files: Vec<String>,
+    /// Menu, look and redirects, one line for each.
+    pub site: Vec<String>,
     /// What somebody should look at. Not a reason to refuse.
     pub notes: Vec<String>,
     /// How many edits are in it.
@@ -134,7 +136,14 @@ impl Done {
                 out.push_str(line);
             }
         }
-        if !self.files.is_empty() {
+        if !self.site.is_empty() {
+            out.push_str(&format!("\n\n{}  {}", say::site::SITE, say::site::ON_KEEP));
+        }
+        for line in &self.site {
+            out.push('\n');
+            out.push_str(line);
+        }
+        if !(self.files.is_empty() && self.notes.is_empty()) {
             out.push('\n');
         }
         for line in self.files.iter().chain(&self.notes) {
@@ -234,7 +243,9 @@ pub(crate) async fn edit(
             .into());
     }
     let set = take(conn, site, who, ask.change, Some(ask.note)).await?;
-    let mut names = Names::load(conn, site).await?;
+    let mut names = Names::load(conn, site)
+        .await?
+        .of(who.connection, Some(&set.id));
     let mut planner = Planner::new(&mut names, Some(&set.id), who.design());
     planner.all(conn, ask.edits).await?;
     let plan = planner.plan;
@@ -261,6 +272,7 @@ async fn store(
     let mut done = Done {
         docs: Vec::new(),
         files: Vec::new(),
+        site: Vec::new(),
         notes: plan.notes,
         edits: count,
         set,
@@ -290,7 +302,7 @@ async fn store(
 }
 
 /// A part that somebody has decided about does not change any more.
-fn decided(error: DbError, address: &str) -> Problem {
+pub(super) fn decided(error: DbError, address: &str) -> Problem {
     match error {
         DbError::Conflict => refuse(Code::ChangedSince, whole::decided(address))
             .next(whole::NEW_CHANGE)
@@ -439,6 +451,7 @@ pub(crate) async fn create(
     // A change that has a sentence keeps it.
     let note = note.or(new.change.is_none().then_some(default.as_str()));
     let set = take(conn, site, who, new.change, note).await?;
+    names = names.of(who.connection, Some(&set.id));
     let slug = new.slug.map(|slug| slug.trim().trim_matches('/'));
     let slug = slug.filter(|slug| !slug.is_empty());
     let mut notes = Vec::new();
@@ -489,6 +502,7 @@ pub(crate) async fn create(
             lines: text.lines().skip(1).map(str::to_owned).collect(),
         }],
         files: Vec::new(),
+        site: Vec::new(),
         notes,
         edits: 1,
         set,

@@ -9,7 +9,8 @@ use super::outline::{quoted, Outline, View};
 use super::read::{fields_of, learn};
 use super::refs::Refs;
 use super::refusal::Problem;
-use super::say::{self, tell as say_tell, whole};
+use super::say::{self, files, tell as say_tell, whole};
+use super::site;
 use crate::http::AppState;
 use crate::notify::readable;
 use gesso_core::changes::{find, ChangeStatus, Node, Op};
@@ -43,6 +44,17 @@ pub(crate) struct Told {
     pub since: Option<String>,
     /// What was there and what is suggested. Empty once it is decided.
     pub lines: Vec<String>,
+    /// What somebody should repair before this goes online.
+    pub problems: Vec<String>,
+}
+
+/// The answer to `read_change`, and what is worth knowing for a program.
+pub(crate) struct Read {
+    pub text: String,
+    /// The one change that was asked for.
+    pub set: Option<ChangeSet>,
+    pub edits: usize,
+    pub problems: usize,
 }
 
 /// What the steps in `ops` do, one line for each block or field.
@@ -133,6 +145,41 @@ fn find_name(difference: &Difference) -> Option<String> {
     key.starts_with('$').then(|| named(key).to_owned())
 }
 
+/// Links that lead nowhere, and pictures without a description, in what a
+/// change brings.
+async fn problems_in(
+    conn: &mut SqliteConnection,
+    names: &Names,
+    ops: &[Op],
+    told: &mut Told,
+) -> Result<(), DbError> {
+    fn bare(node: &Node, count: &mut usize) {
+        let has = |name: &str| node.props.get(name).is_some_and(|value| value != "");
+        let decoration = node.props.get("decorative") == Some(&Value::Bool(true));
+        let bound = node.binding.as_ref();
+        let bound = bound.is_some_and(|shown| shown.field.is_some() || shown.prop("alt").is_some());
+        if node.kind == "image" && has("src") && !has("alt") && !decoration && !bound {
+            *count += 1;
+        }
+        node.children.iter().for_each(|child| bare(child, count));
+    }
+    match super::value::dead_links(conn, names, ops).await {
+        Ok(dead) => told.problems.extend(dead),
+        Err(Problem::Broken(error)) => return Err(error),
+        Err(Problem::Refused(_)) => {}
+    }
+    let mut count = 0;
+    for op in ops {
+        if let Op::Insert { node, .. } = op {
+            bare(node, &mut count);
+        }
+    }
+    if count > 0 {
+        told.problems.push(say_tell::no_alt(count));
+    }
+    Ok(())
+}
+
 async fn edit_in(
     conn: &mut SqliteConnection,
     names: &mut Names,
@@ -151,6 +198,7 @@ async fn edit_in(
     let fields = fields_of(names, &draft);
     told.lines
         .extend(lines((&before, &after), &patch, fields, names));
+    problems_in(conn, names, &patch, told).await?;
     if let Some(clash) = clash {
         let refs = Refs::of(&before);
         let all = clash.differences.iter();
@@ -179,6 +227,18 @@ async fn part_in(
                 told.since = Some(who.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
             }
             told.lines.insert(0, say_tell::NEW_DRAFT.to_owned());
+            let doc = match part.target() {
+                Some(target) => Doc::get_in(conn, &target).await?,
+                None => None,
+            };
+            if let Some(doc) = doc {
+                let all = Op::Insert {
+                    parent: String::new(),
+                    index: 0,
+                    node: doc.node(),
+                };
+                problems_in(conn, names, &[all], told).await?;
+            }
         }
         part::TRASH => told.lines.push(whole::TO_TRASH.to_owned()),
         part::ALT => {
@@ -188,6 +248,16 @@ async fn part_in(
             if now.is_some_and(|now| now != part.before && now != part.after) {
                 told.since = Some(whole::SOMEBODY.to_owned());
             }
+        }
+        part::FILE => {
+            let waits = names
+                .file(&part.subject)
+                .is_some_and(|file| file.waits.is_some());
+            told.lines.push(match part.after["url"].as_str() {
+                Some(url) if waits => files::waits(url),
+                None if waits => files::expected().to_owned(),
+                _ => files::ARRIVED.to_owned(),
+            });
         }
         part::FIELD => {
             told.lines.push(format!("[{}] {line}", part.name));
@@ -199,6 +269,14 @@ async fn part_in(
             if now.is_some_and(|now| now != part.before && now != part.after) {
                 let by = told.since.take();
                 told.since = Some(by.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
+            }
+        }
+        part::MENU | part::DESIGN | part::REDIRECT => {
+            let (line, since, problems) = site::tell_in(conn, names, part).await?;
+            told.lines.push(line);
+            told.problems.extend(problems);
+            if since {
+                told.since = Some(whole::SOMEBODY.to_owned());
             }
         }
         // Whatever a tool brings: what it was and what it should be.
@@ -223,9 +301,11 @@ pub(crate) async fn told_in(
     let mut all: Vec<Told> = Vec::new();
     let parts = change_sets::parts_in(conn, &set.id).await?;
     let edits = change_sets::edits_in(conn, &set.id).await?;
-    let files: Vec<&Part> = parts.iter().filter(|part| part.kind == part::ALT).collect();
-    let ids = files.iter().map(|part| part.subject.clone()).collect();
-    names.learn_ids(conn, &ids).await?;
+    let of_file = |part: &&Part| matches!(part.kind.as_str(), part::ALT | part::FILE);
+    let files: Vec<&str> = (parts.iter().filter(of_file))
+        .map(|part| part.subject.as_str())
+        .collect();
+    names.learn(conn, &files.join(" ")).await?;
     // A page may have been decided about and suggested to again.
     let mut place = |subject: &str, target: Option<Target>, status: ChangeStatus| {
         let known = |told: &Told| told.subject == subject && told.status == status;
@@ -241,6 +321,7 @@ pub(crate) async fn told_in(
                     draft: false,
                     since: None,
                     lines: Vec::new(),
+                    problems: Vec::new(),
                 });
                 all.len() - 1
             }
@@ -265,7 +346,15 @@ pub(crate) async fn told_in(
             _ => all[*at].draft |= part.kind == part::DRAFT,
         }
     }
+    let weak = site::hard_to_read(conn, &set.site_id, &parts).await?;
     for told in &mut all {
+        if told.subject == set.site_id {
+            told.address = say::site::SITE.to_owned();
+            if told.status == ChangeStatus::Proposed {
+                told.problems.extend(weak.iter().cloned());
+            }
+            continue;
+        }
         let Some(target) = &told.target else {
             if let Some(file) = names.file(&told.subject) {
                 told.address = file.address.clone();
@@ -291,7 +380,7 @@ pub(crate) async fn read(
     site: &str,
     who: Who<'_>,
     id: Option<&str>,
-) -> Result<String, Problem> {
+) -> Result<Read, Problem> {
     let zone = sites::get_in(conn, site).await?;
     let zone = zone.ok_or(DbError::NotFound)?.time_zone();
     let until = |set: &ChangeSet| {
@@ -311,9 +400,14 @@ pub(crate) async fn read(
             format!("{}  {}  {state}{}", set.id, quoted(&set.note), until(set))
         });
         let lines: Vec<String> = lines.collect();
-        return Ok(match lines.is_empty() {
-            true => say_tell::NONE_OPEN.to_owned(),
-            false => lines.join("\n"),
+        return Ok(Read {
+            text: match lines.is_empty() {
+                true => say_tell::NONE_OPEN.to_owned(),
+                false => lines.join("\n"),
+            },
+            set: None,
+            edits: 0,
+            problems: 0,
         });
     };
     let set = own(conn, site, who, id).await?;
@@ -336,6 +430,7 @@ pub(crate) async fn read(
             say_tell::reply(name, &quoted(&reply.body))
         ));
     }
+    let mut problems = 0;
     for one in &told {
         let state = match (one.status, set.state) {
             (ChangeStatus::Proposed, _) => say_tell::WAITING,
@@ -343,18 +438,32 @@ pub(crate) async fn read(
             (_, State::Expired) => whole::state(State::Expired),
             _ => whole::state(State::Discarded),
         };
-        out.push_str(&format!(
-            "\n\n{}  {}  {state}",
-            one.address,
-            quoted(&one.title)
-        ));
+        // The whole site has no title.
+        let title = match one.title.as_str() {
+            "" if one.target.is_none() => String::new(),
+            title => format!("  {}", quoted(title)),
+        };
+        out.push_str(&format!("\n\n{}{title}  {state}", one.address));
         if let Some(name) = &one.since {
             out.push_str(&format!(". {}", say_tell::since(name)));
+            problems += 1;
         }
         for line in &one.lines {
             out.push('\n');
             out.push_str(line);
         }
+        for problem in &one.problems {
+            out.push_str(&format!("\n{}", say_tell::fix(problem)));
+        }
+        problems += one.problems.len();
     }
-    Ok(out)
+    let edits = change_sets::edits_in(conn, &set.id).await?;
+    let edits = edits.iter().map(|edit| edit.patch.len()).sum::<usize>();
+    let parts = change_sets::parts_in(conn, &set.id).await?.len();
+    Ok(Read {
+        text: out,
+        edits: edits + parts,
+        set: Some(set),
+        problems,
+    })
 }

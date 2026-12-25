@@ -103,7 +103,8 @@ async fn the_current_revision_is_answered_as_it_asks() {
     assert_eq!(tool["name"], "get_site");
     assert_eq!(tool["title"], "Site overview");
     assert_eq!(tool["annotations"]["readOnlyHint"], true);
-    assert_eq!(tool["annotations"]["destructiveHint"], false);
+    // Only of a tool that writes does it say whether that replaces something.
+    assert!(tool["annotations"].get("destructiveHint").is_none());
     assert_eq!(tool["annotations"]["openWorldHint"], false);
     assert_eq!(tool["inputSchema"]["type"], "object");
     let called = use_tool(&app, &key, "get_site", json!({})).await;
@@ -328,7 +329,7 @@ async fn the_first_revision_may_send_several_messages_at_once() {
     assert_eq!(reply.text, "");
 
     // Every call in it counts.
-    let limits = json!({ "perMinute": 600, "perDay": 5, "kilobytes": 256 });
+    let limits = json!({ "perMinute": 600, "perDay": 5, "edits": 100, "kilobytes": 256 });
     owner.put("/connect/limits", limits).await.expect(200);
     let calls: Vec<Value> = (0..8).map(call).collect();
     let answers = app.send(legacy(&key, json!(calls))).await.expect(200);
@@ -499,7 +500,7 @@ async fn an_app_that_asks_too_much_has_to_wait() {
     let app = app().await;
     let owner = app.person("Olga", "owner").await;
     let key = key_of(&app, &owner.id, Level::Suggest).await;
-    let limits = json!({ "perMinute": 3, "perDay": 5, "kilobytes": 1 });
+    let limits = json!({ "perMinute": 3, "perDay": 5, "edits": 100, "kilobytes": 1 });
     owner.put("/connect/limits", limits).await.expect(200);
     let at = |minute: i64| {
         sqlx::query("UPDATE ai_connections SET minute = minute + ?")
@@ -596,8 +597,8 @@ async fn the_overview_says_what_is_there() {
         "menu:",
         "  (empty)",
         "pages (2):",
-        "  / (home page) \"\": live",
-        "  /about \"Us\\\"\\n  /secret \\\"x\\\": live\": draft, visitors do not see it",
+        "  / (home page) \"\": Live",
+        "  /about \"Us\\\"\\n  /secret \\\"x\\\": live\": Draft",
         "collections (1):",
     ] {
         assert!(lines.contains(&line), "{line}\n---\n{text}");

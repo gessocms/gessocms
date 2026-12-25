@@ -3,11 +3,16 @@
 //! server on this computer.
 
 mod addresses;
+mod files;
 mod oauth;
 mod people;
 mod protocol;
+mod quiet;
+mod recorded;
+mod rights;
+mod working;
 
-use super::tools::{Answer, Call, Hints, Running, Tool, TOOLS};
+use super::tools::{Answer, Call, Running, Tool, TOOLS};
 use super::Connect;
 use crate::testkit::{App, Reply};
 use axum::body::Body;
@@ -18,14 +23,19 @@ use gesso_db::connections::{self, Level, NewKey};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const NONE: Hints = Hints {
-    read_only: false,
-    destructive: true,
-    open_world: false,
-};
-
-fn no_arguments() -> Value {
-    json!({ "type": "object", "properties": {}, "additionalProperties": false })
+/// What an app would read about a tool of these tests.
+fn no_arguments(name: &str) -> &'static Value {
+    let title = match name {
+        "test_publish" => "Publish something",
+        _ => "Suggest something",
+    };
+    Box::leak(Box::new(json!({
+        "name": name,
+        "title": title,
+        "description": "For tests.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": false, "openWorldHint": false },
+    })))
 }
 
 /// Says who asks, and leaves a line in the activity list.
@@ -55,12 +65,9 @@ fn far_too_long<'a>(_: Call<'a>) -> Running<'a> {
 
 const SUGGEST: Tool = Tool {
     name: "test_suggest",
-    title: "Suggest something",
-    description: "For tests.",
+    told: no_arguments,
     level: Level::Suggest,
     needs: &[],
-    input: no_arguments,
-    hints: NONE,
     run: sign,
 };
 const DESIGN: Tool = Tool {
@@ -71,7 +78,6 @@ const DESIGN: Tool = Tool {
 };
 const PUBLISH: Tool = Tool {
     name: "test_publish",
-    title: "Publish something",
     level: Level::Publish,
     ..SUGGEST
 };
@@ -93,9 +99,13 @@ pub(super) async fn key(app: &App, role: &str, level: Level) -> String {
 }
 
 async fn key_of(app: &App, user_id: &str, level: Level) -> String {
+    key_on(app, crate::testkit::SITE, user_id, level).await
+}
+
+async fn key_on(app: &App, site: &str, user_id: &str, level: Level) -> String {
     let key = format!("gso_{}", new_id());
     let new = NewKey {
-        site_id: crate::testkit::SITE,
+        site_id: site,
         user_id,
         name: "Claude",
         level,

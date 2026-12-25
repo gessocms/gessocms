@@ -2,6 +2,7 @@
 //!
 //! - `mcp`: the one route `/mcp`, in both generations of the protocol.
 //! - `tools`: what a tool is, and which there are. A new tool goes there.
+//! - `files`: where an app sends a file that comes with a change.
 //! - `oauth`: how an app gets a connection through the browser.
 //! - `clients`: the documents in which apps describe themselves.
 //! - `routes`: what the editor asks: the consent page, the list, keys, limits.
@@ -15,22 +16,26 @@
 
 mod bridge;
 mod clients;
+mod files;
 mod get_site;
 mod mcp;
 pub(crate) mod notice;
 mod oauth;
 mod reach;
+mod read;
 mod routes;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tools;
 mod words;
+mod write;
 
 use crate::http::AppState;
+use crate::suggest::files::SEND_TO;
 use axum::extract::{Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::Router;
 use tools::Tool;
 
@@ -62,7 +67,7 @@ pub(crate) const AUTHORIZE: &str = "/oauth/authorize";
 /// Paths that apps call without a session of the editor. No route here reads a
 /// cookie, so there is nothing another website could make a browser do.
 pub(crate) fn without_cookies(path: &str) -> bool {
-    matches!(path, "/mcp" | "/oauth/token" | "/oauth/revoke")
+    matches!(path, "/mcp" | "/oauth/token" | "/oauth/revoke") || path.starts_with(SEND_TO)
 }
 
 /// Every path of this module outside the editor's API. Exactly these: anything
@@ -98,6 +103,13 @@ async fn read(State(state): State<AppState>, req: Request) -> Response {
         }
     }
     (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")]).into_response()
+}
+
+/// Outside the short timeout of the others: a file takes minutes on a slow
+/// line.
+pub(crate) fn upload_router() -> Router<AppState> {
+    let route = put(files::receive).get(read);
+    Router::new().route("/mcp/files/{token}", route)
 }
 
 /// What apps call. Merged beside the editor's own routes.

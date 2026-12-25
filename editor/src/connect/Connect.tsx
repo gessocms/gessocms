@@ -209,7 +209,7 @@ function Keys({ levels, off, changed }: { levels: Offered[]; off: boolean; chang
   </section>;
 }
 
-const FIELDS = ['perMinute', 'perDay', 'kilobytes'] as const;
+const FIELDS = ['perMinute', 'perDay', 'edits', 'kilobytes'] as const;
 
 function LimitForm({ saved }: { saved: Limits }) {
   const pick = (from: Limits) => Object.fromEntries(FIELDS.map((name) => [name, String(from[name])])) as Record<keyof Limits, string>;
@@ -239,7 +239,7 @@ function LimitForm({ saved }: { saved: Limits }) {
   return <form class="settings-section" onSubmit={submit}>
     <h2>{limitWords.title}</h2>
     <p>{limitWords.intro}</p>
-    <div class="settings-fields">
+    <div class="settings-fields connect-limits">
       {FIELDS.map((name) => <label key={name}>{limitWords[name]}
         <Input type="number" min={1} step={1} required value={value[name]} disabled={busy}
           onInput={(e) => { errors.clear(); tell(''); setValue({ ...value, [name]: e.currentTarget.value }); }} {...errors.at(name)} />

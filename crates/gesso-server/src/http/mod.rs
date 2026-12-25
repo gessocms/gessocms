@@ -244,6 +244,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
                 crate::media::upload_router(&state).merge(crate::import::jobs::upload_router()),
             ),
         )
+        .merge(crate::connect::upload_router())
         .layer(request_timeout(UPLOAD_TIMEOUT));
     quick
         .merge(callback)

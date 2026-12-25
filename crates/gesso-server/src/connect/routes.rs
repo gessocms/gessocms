@@ -413,6 +413,7 @@ async fn end(
 struct LimitsBody {
     per_minute: i64,
     per_day: i64,
+    edits: i64,
     kilobytes: i64,
 }
 
@@ -422,6 +423,8 @@ impl WireBody for LimitsBody {
         for (field, value, most) in [
             ("perMinute", self.per_minute, 600),
             ("perDay", self.per_day, 100_000),
+            // More than the list of tools says would never be sent.
+            ("edits", self.edits, 100),
             ("kilobytes", self.kilobytes, 1024),
         ] {
             if !(1..=most).contains(&value) {
@@ -442,12 +445,12 @@ async fn set_limits(
     let limits = Limits {
         per_minute: body.per_minute,
         per_day: body.per_day,
+        edits: body.edits,
         kilobytes: body.kilobytes,
-        ..connections::limits(&state.pool).await?
     };
     let detail = format!(
-        "{} a minute, {} a day, {} KB",
-        limits.per_minute, limits.per_day, limits.kilobytes
+        "{} a minute, {} a day, {} edits in a call, {} KB",
+        limits.per_minute, limits.per_day, limits.edits, limits.kilobytes
     );
     let mut tx = user.begin(&state.pool).await?;
     connections::set_limits_in(&mut tx, &limits).await?;

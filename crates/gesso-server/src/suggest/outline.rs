@@ -19,7 +19,8 @@ const MAX_DESIGN: usize = 30_000;
 /// Left for the line that says how to go on.
 const REST: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum View {
     #[default]
     Outline,
@@ -354,7 +355,12 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
         line = format!("{line} = {}.{field}", binding.collection);
     } else if is_picture {
         match text("src").filter(|src| !src.is_empty()) {
-            Some(src) => line = format!("{line} {}", names.shown(src)),
+            Some(src) => {
+                line = format!("{line} {}", names.shown(src));
+                if names.file_at(src).is_some_and(|file| file.waits.is_some()) {
+                    line = format!("{line} {}", say::NOT_LOADED);
+                }
+            }
             None if node.kind != "logo" => line = format!("{line} {}", say::NO_FILE),
             None => {}
         }

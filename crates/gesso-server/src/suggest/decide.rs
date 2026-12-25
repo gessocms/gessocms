@@ -5,9 +5,11 @@
 //! caller runs what [`After`] holds.
 
 use super::change::Who;
+use super::files;
 use super::read::called;
 use super::refusal::{Code, Problem};
 use super::say::whole;
+use super::site;
 use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
@@ -38,7 +40,7 @@ pub(crate) enum Which<'a> {
 }
 
 impl Which<'_> {
-    fn has(self, id: &str) -> bool {
+    pub(super) fn has(self, id: &str) -> bool {
         match self {
             Self::All => true,
             Self::Only(ids) => ids.iter().any(|other| other == id),
@@ -158,7 +160,8 @@ pub(crate) async fn theirs_in(
 /// people changed since, by the id of the page or entry. Without a word about
 /// one of them nothing is written, and [`Kept::Ask`] names them all.
 ///
-/// The design is asked for by the person who keeps it.
+/// The design is asked for by the person who keeps it. Files from other sites
+/// have to be here: [`files::load`] comes before the transaction.
 pub(crate) async fn keep(
     conn: &mut SqliteConnection,
     state: &AppState,
@@ -177,8 +180,10 @@ pub(crate) async fn keep(
     {
         return Ok((Kept::Ask(theirs), After::none(state)));
     }
-    let (edits, parts) = waiting_in(conn, set, which).await?;
     let me = user.0.user_id.as_str();
+    files::keep_in(conn, set, which).await?;
+    files::settle_in(conn, set, Some(me)).await?;
+    let (edits, parts) = waiting_in(conn, set, which).await?;
     let actor = Actor { user: me, ip };
     let mut visible = false;
     // Drafts of the change are read now. Whoever else wrote in them stays named.
@@ -237,6 +242,7 @@ pub(crate) async fn keep(
     for alt in parts.iter().filter(|one| one.kind == part::ALT) {
         visible |= keep_alt_in(conn, (user, ip), bypass, alt).await?;
     }
+    visible |= site::keep_in(conn, state, (user, ip), bypass, set, &parts).await?;
     for trash in parts.iter().filter(|one| one.kind == part::TRASH) {
         user.require(Permission::Delete)?;
         let there = match trash.target() {
@@ -368,6 +374,8 @@ pub(crate) async fn take_back(
         }
         change_sets::decided_in(conn, &one.id, ChangeStatus::Undone).await?;
     }
+    // Drafts that stay do not wait for a file any more.
+    files::settle_in(conn, set, user).await?;
     Ok(trashed)
 }
 
@@ -377,6 +385,7 @@ pub(crate) async fn take_back(
 pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
     const AT_ONCE: i64 = 20;
     loop {
+        files::clear(state).await?;
         // Most of the time there is nothing to write.
         let (any, due) = change_sets::due(&state.pool).await?;
         if !due {
@@ -413,6 +422,8 @@ pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
 pub(crate) struct Published {
     /// Address and title.
     pub docs: Vec<(String, String)>,
+    /// The same pages and entries, in this order.
+    pub targets: Vec<Target>,
     /// Milliseconds, when it was planned.
     pub due: Option<i64>,
 }
@@ -439,7 +450,7 @@ pub(crate) async fn publish(
         }
         state => {
             let what = whole::closed_for_good(&set.id, whole::state(state));
-            return Err(refuse(Code::ValueRefused, what).into());
+            return Err(refuse(Code::ValueRefused, what).next(whole::STANDS).into());
         }
     }
     let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
@@ -495,13 +506,27 @@ pub(crate) async fn publish(
         going.push(target);
     }
     if going.is_empty() {
-        return Err(refuse(Code::ValueRefused, whole::NOTHING_KEPT).into());
+        let parts = change_sets::parts_in(conn, &set.id).await?;
+        let what = match site::kept(&parts) {
+            true => whole::ONLINE_SINCE,
+            false => whole::NOTHING_KEPT,
+        };
+        return Err(refuse(Code::ValueRefused, what).next(whole::STANDS).into());
     }
     for target in &going {
         let admitted = (Approval::Required, Cleared::own());
         let actor = who.actor();
         let done = match due {
-            Some(due) => crate::publish::plan_in(conn, state, actor, target, admitted, due).await,
+            Some(due) => {
+                let doc = Doc::get_in(conn, target).await?;
+                // An entry does not go online before the day it names.
+                let named = match &doc {
+                    Some(Doc::Item { item, .. }) => item.planned_date(),
+                    _ => None,
+                };
+                let due = named.map_or(due, |named| named.max(due));
+                crate::publish::plan_in(conn, state, actor, target, admitted, due).await
+            }
             None => crate::publish::go_live(conn, state, actor, target, admitted).await,
         };
         done.map_err(|error| match error {
@@ -527,5 +552,10 @@ pub(crate) async fn publish(
     let after = After {
         owed: crate::publish::owe_if(state, due.is_none()),
     };
-    Ok((Published { docs, due }, after))
+    let published = Published {
+        docs,
+        targets: going,
+        due,
+    };
+    Ok((published, after))
 }

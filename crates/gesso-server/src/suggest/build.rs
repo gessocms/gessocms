@@ -170,6 +170,10 @@ fn block<'a>(
         for (name, value) in object {
             match name.as_str() {
                 "kind" | "blocks" => continue,
+                "items" | "text" | "texts" if kind == "collection-list" => {
+                    let what = super::say::value::no_name(named, name);
+                    return Err(refuse(Code::UnknownField, what).next(say::POINTS).into());
+                }
                 "style" => {
                     let styles = value.as_object().ok_or_else(shape)?;
                     for (key, value) in styles {

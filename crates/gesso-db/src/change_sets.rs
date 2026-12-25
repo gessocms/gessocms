@@ -247,6 +247,14 @@ pub mod part {
     pub const TRASH: &str = "trash";
     /// The description of a picture in the media library.
     pub const ALT: &str = "alt";
+    /// A file that comes with the change: see [`crate::change_files`].
+    pub const FILE: &str = "file";
+    /// The whole menu of the site.
+    pub const MENU: &str = "menu";
+    /// A value of the look, by its name.
+    pub const DESIGN: &str = "design";
+    /// An address that leads to a page or an item, by the address.
+    pub const REDIRECT: &str = "redirect";
 }
 
 impl Part {
@@ -361,7 +369,7 @@ pub async fn parts_in(conn: &mut SqliteConnection, set: &str) -> Result<Vec<Part
     let rows: Vec<PartRow> = sqlx::query_as(
         "SELECT id, set_id, kind, subject_kind, subject, name, before_json, after_json, revision,
                 status
-         FROM change_parts WHERE set_id = ? ORDER BY created_at, id",
+         FROM change_parts WHERE set_id = ? ORDER BY created_at, rowid",
     )
     .bind(set)
     .fetch_all(conn)

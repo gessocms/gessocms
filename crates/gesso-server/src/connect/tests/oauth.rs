@@ -649,8 +649,7 @@ async fn nobody_gives_away_more_than_they_have() {
 
 #[tokio::test]
 async fn a_level_without_tools_is_not_offered() {
-    // The tools that change something come later. Until then nobody is asked
-    // to allow what does not exist.
+    // Nobody is asked to allow what does not exist.
     let app = App::with(|config| config.connect_test_allow_loopback = true).await;
     let owner = app.person("Olga", "owner").await;
     let levels = owner.get("/connect").await.expect(200).json()["levels"].clone();

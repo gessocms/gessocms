@@ -35,9 +35,11 @@ mod around;
 mod design;
 mod history;
 mod menu;
+mod named;
 mod overrides;
 
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
+pub(crate) use named::{Wrong, TO as BUTTON_TO};
 
 pub fn router() -> Router<AppState> {
     Router::new()
