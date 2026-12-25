@@ -226,7 +226,7 @@ export const eventName = (event: string): string => NAMES[event] ?? upper(event.
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 /** Their detail is a name or an address that somebody wrote. */
-const NAMED = /^(version_(save|delete)|view\.|template\.|field\.(create|delete)|preview_link\.create|import\.|media\.replace|connection\.create)/;
+const NAMED = /^(version_(save|delete)|view\.|template\.|field\.(create|delete)|preview_link\.create|import\.|media\.replace)/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 /** What the server says in a detail without a name of the site in it. */
 const WORDS: Record<string, string> = {
@@ -359,6 +359,20 @@ export interface AuditDetail {
   since?: number | null;
 }
 
+const LEVEL: Record<string, string> = { look: t('connect.words.look'), suggest: t('connect.words.suggest_changes'), publish: t('connect.words.suggest_and_publish_what_people') };
+/** `Menu helper (key), suggest`: the app and what it may do. */
+const connected = (text: string): string =>
+  text.replace(/^(.*?)( \(key\))?, (look|suggest|publish)$/s, (_, name: string, key: string | undefined, level: string) => `${key ? t('pages.auditLogic.key_named', { name }) : name}, ${LEVEL[level]}`);
+/** `by Menu helper`, or where a suggestion wants something: `/pricing, whole site and 3 more`. */
+function suggested(text: string): string {
+  const said = text.replace(/^[0-9A-HJKMNP-TV-Z]{26}: /, '');
+  const [, app] = /^by (.+)$/s.exec(said) ?? [];
+  if (app) return t('pages.auditLogic.by_app', { app });
+  const [, some, rest] = /^(.*?)(?: and (\d+) more)?$/s.exec(said)!;
+  const all = some!.split(', ').map((one) => (one === 'whole site' ? t('pages.auditLogic.whole_site') : one));
+  return [...all, ...(rest ? [t('api.answers.more', { count: rest })] : [])].join(', ');
+}
+
 /** The detail as a reader needs it. The export has every row as it was recorded. */
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
@@ -381,6 +395,8 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   if (file) return `${file[1]!.toUpperCase()}, ${Math.max(1, Math.round(Number(file[2]) / 1024))} KB`;
   // A role or a state on its own reads like a code in lower case.
   if (/^[a-z]+$/.test(text) && event.startsWith('ai_')) return upper(text).replace(/ai$/, 'AI');
+  if (event.startsWith('change.')) return suggested(text);
+  if (event === 'connection.create') return connected(text);
   // Names that somebody gave are nobody's to translate.
   if (NAMED.test(event)) return text;
   const said = pieces(text);

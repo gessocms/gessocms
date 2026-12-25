@@ -1109,6 +1109,7 @@
   "auditLogic.approval_rule_changed": "Approval rule changed",
   "auditLogic.approval_skipped": "Approval skipped",
   "auditLogic.before": "Before: {text}",
+  "auditLogic.by_app": "By {app}",
   "auditLogic.change_approved": "Change approved",
   "auditLogic.change_declined": "Change declined",
   "auditLogic.change_discarded": "Suggested change discarded",
@@ -1235,6 +1236,7 @@
   "auditLogic.identity_provider_set_up": "Identity provider set up",
   "auditLogic.image_description_changed": "Picture description changed",
   "auditLogic.item_changed": "Item changed",
+  "auditLogic.key_named": "{name} (key)",
   "auditLogic.length_of_sessions_changed": "Length of sessions changed",
   "auditLogic.limits_for_ai_apps_changed": "Limits for AI apps changed",
   "auditLogic.n_block": {
@@ -1403,6 +1405,7 @@
   "auditLogic.w_yes": "yes",
   "auditLogic.webhook_sent_again": "Webhook sent again",
   "auditLogic.webhook_test_sent": "Webhook test sent",
+  "auditLogic.whole_site": "the whole site",
   "backupsApi.that_didnt_work_try_again": "That didn’t work. Try again.",
   "backupsApi.unexpected_response_from_the_server": "Unexpected response from the server.",
   "calendar.after": "Next month",

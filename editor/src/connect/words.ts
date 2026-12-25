@@ -1,4 +1,5 @@
 /** Every word of the screens "AI apps" and "Allow an app". */
+import { inOwnWords } from '../api/answers';
 import type { Level, Reach } from './logic';
 import { t } from '../words';
 
@@ -108,7 +109,7 @@ export const screen = {
   may: t('connect.words.what_it_may_do'),
   mayIntro: t('connect.words.you_choose_this_when_the'),
   recommended: t('connect.words.recommended'),
-  tools: (names: string[]) => t('connect.words.now', { names: names.join(', ') }),
+  tools: (names: string[]) => t('connect.words.now', { names: names.map(inOwnWords).join(', ') }),
   notYours: t('connect.words.your_role_does_not_allow'),
   connected: t('connect.words.connected'),
   none: t('connect.words.no_app_is_connected_yet'),

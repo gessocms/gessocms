@@ -58,3 +58,10 @@ it('has a plural for every word that Gesso itself uses', () => {
   expect(words.length).toBeGreaterThan(20);
   expect([...new Set(words)].filter((word) => counted(word, 2).includes('×'))).toEqual([]);
 });
+
+it('counts every group of a section, without the row of a table that names its columns', () => {
+  const box = (id: string, kind: string, word: string, count: number, props = {}) => ({ id, kind, props: { repeats: word, ...props }, children: Array.from({ length: count }, (_, i) => ({ id: id + i, kind: 'container', props: {}, children: [] })) }) as unknown as Node;
+  const about = (...boxes: Node[]) => partsOfPage({ id: 'p', kind: 'page', props: {}, children: [{ id: 's', kind: 'section', props: {}, children: boxes }] } as unknown as Node)[0]!.about;
+  expect(about(box('starters', 'container', 'dish', 4), box('mains', 'container', 'dish', 5), box('wines', 'table', 'line', 3))).toBe('9 dishes');
+  expect(about(box('wines', 'table', 'line', 4, { head: true }), box('reds', 'table', 'line', 3, { head: true }))).toBe('5 lines');
+});

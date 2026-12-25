@@ -47,6 +47,12 @@ describe('audit log', () => {
 
   it('labels details that were recorded without a label', () => {
     const text = (event: string, detail: string | null) => detailText({ event, detail });
+    expect(text('change.keep', 'by Menu helper')).toBe('By Menu helper');
+    expect(text('change.suggest', '01JH8Z0000000000000000000A: /menu, posts/rye')).toBe('/menu, posts/rye');
+    expect(text('change.suggest', '01JH8Z0000000000000000000A: /menu, whole site')).toBe('/menu, the whole site');
+    expect(text('change.suggest', '01JH8Z0000000000000000000A: /menu, /b, whole site and 3 more')).toBe('/menu, /b, the whole site, 3 more');
+    expect(text('connection.create', 'Menu helper (chat.example), suggest')).toBe('Menu helper (chat.example), Suggest changes');
+    expect(text('connection.create', 'Script (key), look')).toBe('Script (key), Look');
     expect(text('change_keep', '01HSTVD10ANNAAAAAAAAAAAAAA')).toBe('');
     expect(text('site.settings', 'en https://a.example')).toBe('Before: en https://a.example');
     expect(text('site.rename', 'From here to there')).toBe('Before: From here to there');

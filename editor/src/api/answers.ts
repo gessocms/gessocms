@@ -98,6 +98,9 @@ function part(value: string): string {
   if (!text) return value;
   const at = moment(text);
   if (at) return space + at;
+  // `: “Cover”, “Photos”, 4 more`
+  const [, named, rest] = /^([^]+), (\d+) more$/.exec(text) ?? [];
+  if (named) return space + `${named}, ${t('api.answers.more', { count: rest })}`;
   const [, count, what] = /^(\d+) ([a-z]+?)s?$/.exec(text) ?? [];
   if (what && Object.hasOwn(COUNTED, what)) return space + COUNTED[what](Number(count));
   if (what === 'more') return space + t('api.answers.more', { count });

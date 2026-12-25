@@ -50,8 +50,11 @@ export function sentences() {
   return out;
 }
 
+/** What an AI app can do here, as the page for AI apps names it. */
+const tools = () => JSON.parse(readFileSync(join(CRATES, 'gesso-server/src/connect/tools.json'), 'utf8')).tools.map(({ title }) => title);
+
 export function serverTexts(all = sentences()) {
-  const shown = new Set(LISTS.more);
+  const shown = new Set([...LISTS.more, ...tools()]);
   for (const [file, texts] of Object.entries(all)) {
     if (LISTS.files.some((name) => file === name || file.startsWith(name + '/'))) continue;
     for (const text of texts) if (!LISTS.not.includes(text)) shown.add(text);
