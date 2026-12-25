@@ -36,6 +36,11 @@ fn rules(css: &'static str) -> impl Iterator<Item = &'static str> {
         .filter(|line| !line.starts_with("/*"))
 }
 
+/// What a page of a site with dark mode needs besides.
+pub(crate) fn dark_stylesheet() -> impl Iterator<Item = &'static str> {
+    rules(include_str!("richtext-dark.css"))
+}
+
 /// What a page needs besides when its text has a film, a recording or a file.
 pub(crate) fn files_stylesheet() -> impl Iterator<Item = &'static str> {
     rules(include_str!("files.css"))

@@ -511,6 +511,9 @@ fn write_head(
         out.push_str(&ext_css);
         out.push_str(embed_css);
         out.push_str(rich_css);
+        if used.rich && dark.is_some() {
+            out.extend(richtext::dark_stylesheet());
+        }
         if used.files {
             out.extend(richtext::files_stylesheet());
         }

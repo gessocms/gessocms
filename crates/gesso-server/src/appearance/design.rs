@@ -133,7 +133,7 @@ fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
         name: n.name.clone(),
         value: match colors.iter().find(|(id, _)| *id == n.id) {
             Some((_, value)) => value.clone(),
-            None => n.value.clone().unwrap_or_default(),
+            None => design.value(group, &n.id).unwrap_or_default().to_owned(),
         },
         dark: match dark.iter().find(|(id, _)| *id == n.id) {
             Some((_, value)) => Some(value.clone()),
@@ -567,10 +567,16 @@ mod tests {
         // A new name changes nothing else.
         let mut renamed = own.clone();
         renamed["classes"][0]["name"] = json!("Box with a frame");
-        owner
+        // Neither does another name for one that every site has.
+        renamed["radius"] = json!([{"id": "s", "name": "A little round"}]);
+        let after = owner
             .put(PATH, json!({"revision": saved["revision"], "own": renamed}))
             .await
-            .expect(200);
+            .expect(200)
+            .json();
+        let round = find(&after["radius"], "s");
+        assert_eq!(round["name"], "A little round");
+        assert_eq!(round["value"], find(&saved["radius"], "s")["value"]);
         app.rebuilt(0).await;
         assert_eq!(std::fs::read_to_string(&public).unwrap(), html);
     }

@@ -108,7 +108,8 @@ pub struct Named {
     /// Never changes, so blocks can be found again after a new `name`.
     pub id: String,
     pub name: String,
-    /// Absent for a colour that is worked out from the theme.
+    /// Absent for a built-in name that is only called differently, and for a colour
+    /// that is worked out from the theme. See [`Design::value`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// Of a colour, in dark mode. Worked out from the theme when it is absent.
@@ -232,6 +233,15 @@ impl Design {
         merged(BUILT_IN.names(group), self.names(group), |n| &n.id)
     }
 
+    /// The value a site gives a name, or the one every site starts with.
+    #[must_use]
+    pub fn value(&self, group: Group, id: &str) -> Option<&str> {
+        let names = self.names(group).iter().chain(BUILT_IN.names(group));
+        names
+            .filter(|n| n.id == id)
+            .find_map(|n| n.value.as_deref())
+    }
+
     #[must_use]
     pub fn all_looks(&self, family: Looks) -> Vec<&Look> {
         merged(BUILT_IN.looks(family), self.looks(family), |l| &l.id)
@@ -290,7 +300,7 @@ impl Design {
                         return Err(format!("\"{value}\" is no value for \"{}\".", n.name));
                     }
                     Some(value) => self.known(value, &n.name, previous)?,
-                    None if group != Group::Color || !is_built_in(group, &n.id) => {
+                    None if !is_built_in(group, &n.id) => {
                         return Err(format!("\"{}\" has no value.", n.name));
                     }
                     _ => {}
@@ -509,6 +519,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_name_that_every_site_has_takes_another_one() {
+        let own = design(json!({
+            "colors": [{"id": "ink", "name": "Night"}],
+            "shadow": [{"id": "m", "name": "Lifted"}],
+        }));
+        assert_eq!(own.check(&Design::default()), Ok(()));
+        let ink = own.all_names(Group::Color)[0];
+        assert_eq!((&*ink.id, &*ink.name), ("ink", "Night"));
+        assert!(own.names_variable("--site-ink"), "blocks still find it");
+        let plain = Design::built_in().value(Group::Shadow, "m");
+        assert!(plain.is_some() && own.value(Group::Shadow, "m") == plain);
     }
 
     #[test]

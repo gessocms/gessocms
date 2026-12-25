@@ -35,7 +35,10 @@ pub(super) fn hard_to_read(
     let mut values = BTreeMap::new();
     for group in [Group::Color, Group::Type] {
         let names = design.all_names(group).into_iter();
-        values.extend(names.filter_map(|n| Some((group.variable(&n.id), n.value.clone()?))));
+        values.extend(names.filter_map(|n| {
+            let value = design.value(group, &n.id)?.to_owned();
+            Some((group.variable(&n.id), value))
+        }));
     }
     let colors = theme_colors(theme.unwrap_or(&plain), design).into_iter();
     values.extend(colors.map(|(id, value)| (Group::Color.variable(id), value)));

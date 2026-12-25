@@ -226,6 +226,16 @@ mod tests {
     }
 
     #[test]
+    fn marked_text_is_darker_in_dark_mode() {
+        let marked = || {
+            RenderNode::new("t", RenderNodeKind::Text).with_rich("<p>Read <mark>this</mark></p>")
+        };
+        let dark = html(&site(json!({"dark": "device"}), marked()));
+        assert!(dark.contains("mark){background:light-dark("), "{dark}");
+        assert!(!html(&site(json!({}), marked())).contains("light-dark"));
+    }
+
+    #[test]
     fn a_device_in_dark_mode_gets_dark_colours() {
         let page = html(&site(json!({"dark": "device"}), page()));
         assert!(page.contains(":root{color-scheme:light dark}"), "{page}");

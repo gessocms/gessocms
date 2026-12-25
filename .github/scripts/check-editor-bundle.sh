@@ -38,7 +38,9 @@
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
-# assets/design.js, loaded by the Design tab; assets/contentFields.js,
+# assets/design.js, loaded by the Design tab, and assets/designMore.js, loaded for
+# "All settings" there and for a style in Colors and fonts; assets/night.js, loaded
+# while the canvas shows dark mode; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
 # assets/partFields.js for what a page says itself in a shared part,
 # assets/sections.js to choose a ready-made section,
@@ -166,7 +168,8 @@ declare -A ON_DEMAND=(
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10752}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
-  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
+  # Knows block styles, and looks at dark mode as well (0.9 KB).
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-9984}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-8704}"
@@ -176,8 +179,9 @@ declare -A ON_DEMAND=(
   # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-18944}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
-  # shows the draft. Shares the fields of a style with design.js.
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-22528}"
+  # shows the draft. Shares the fields of a style with design.js. Has names for all ten kinds of
+  # value with their use, block styles, dark colours and sizes that grow with the screen (8 KB).
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-30976}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
@@ -257,14 +261,22 @@ declare -A ON_DEMAND=(
   # with the people who were removed and what connects them with others.
   ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-17664}"
   # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
-  # link or button changes while it is pointed at or focused.
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-10240}"
+  # link or button changes while it is pointed at or focused. Has the block styles a block wears,
+  # every moment and dark mode, each checked by the grammar of styles.json (3.3 KB). The other
+  # settings are in designMore.js.
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-13568}"
+  # All settings of a block or a style: gradients, shadows, filters, position, movement, a picture
+  # behind it, and a block style made from a block. Loads when somebody opens them.
+  ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-20992}"
+  # What the blocks of a page need in dark mode, as dark.rs works it out for visitors.
+  ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-1792}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-18944}"
+  # The registry of blocks has block styles and the switch between light and dark (0.2 KB).
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-19200}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -278,7 +290,8 @@ declare -A ON_DEMAND=(
   # and the ready-made sections (1 KB).
   # With 22 kinds of blocks and what each starts with.
   # Finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-10752}"
+  # Asks for the design of the site, to offer the switch between light and dark only where there is dark mode (0.3 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-11136}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -289,7 +302,8 @@ declare -A ON_DEMAND=(
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
   # Passes on what the tools at a block ask for, and says where a block is (0.3 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6656}"
+  # Tells the page which moment or mode to show (0.2 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6912}"
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
@@ -297,7 +311,8 @@ declare -A ON_DEMAND=(
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
+  # Knows the switch between light and dark, a block (0.1 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14464}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
@@ -563,7 +578,9 @@ done
 # see the page (0.7 KB). The 12 plain blocks as visitors get them, texts that fold out, icons, forms
 # and galleries among them, and new words that take the place of sample words (0.6 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-16640}"
+# Reads the whole grammar of styles, draws block styles, a chosen moment, dark mode and the switch
+# for it, and checks filters, gradients and movements as the server does (1 KB).
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-17792}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

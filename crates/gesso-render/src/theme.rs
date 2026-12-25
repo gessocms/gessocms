@@ -242,11 +242,7 @@ pub(crate) fn dark_ground(theme: &SiteTheme, design: &Design) -> (Rgb, [Rgb; 2])
 
 /// The value of a name, checked again before it is written.
 fn value<'a>(design: &'a Design, group: Group, id: &str) -> Option<&'a str> {
-    let names = design.names(group).iter();
-    let named = names
-        .chain(Design::built_in().names(group))
-        .find(|n| n.id == id)?;
-    sanitize_css(group.property(), named.value.as_deref()?)
+    sanitize_css(group.property(), design.value(group, id)?)
 }
 
 /// The built-in colours of a site by id: chosen, set by it, or worked out.

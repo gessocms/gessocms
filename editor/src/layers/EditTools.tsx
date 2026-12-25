@@ -1,6 +1,7 @@
 import { can } from '../state/role';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
+import { useNames } from '../look/site';
 import type { GessoHost } from '../state';
 import { choiceOf, CHOICES } from '../blocks/menu';
 import { partNode } from '../parts/ops';
@@ -34,6 +35,7 @@ export function EditTools() {
     loadParts(site, [], c.signal).then((all) => c.signal.aborted || setParts(all), () => {});
     return () => c.abort();
   }, [writer, site, build]);
+  const names = useNames(build ? site : undefined);
   const [Quick, setQuick] = useState<typeof import('./QuickEdit').QuickEdit>();
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -71,7 +73,7 @@ export function EditTools() {
           }}
         >
           <option value="">{t('layers.EditTools.block')}</option>
-          {CHOICES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {CHOICES.filter((one) => one.kind !== 'modes' || names?.own.dark === 'choice').map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           {page.kind !== 'part' && parts.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
               {parts.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}

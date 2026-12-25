@@ -3,6 +3,7 @@ import embed from '../../../crates/gesso-render/src/embed.css?raw';
 import files from '../../../crates/gesso-render/src/files.css?raw';
 import pager from '../../../crates/gesso-render/src/pager.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
+import richDark from '../../../crates/gesso-render/src/richtext-dark.css?raw';
 import sites from 'virtual:icons/sites';
 import states from 'virtual:styles/states';
 import { BLOCK_KINDS } from '../blocks/registry';
@@ -75,7 +76,7 @@ export const published = (css: string) =>
   css.split('\n').map((line) => line.trim()).filter((line) => !line.startsWith('/*')).join('');
 
 /** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */
-export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + published(files) + published(pager) + CHROME;
+export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + published(richDark) + published(files) + published(pager) + CHROME;
 
 const NAMES = Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, kindLabel(kind)]));
 
