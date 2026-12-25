@@ -1,0 +1,34 @@
+{
+  "assets/brand/icon-512.png": {
+    "page": "506e1f5bbfed1321",
+    "file": "e677fb07daa4a6d2"
+  },
+  "assets/brand/favicon.ico": {
+    "page": "506e1f5bbfed1321",
+    "file": "894680dc883124cd"
+  },
+  "docs-site/static/favicon.ico": {
+    "page": "506e1f5bbfed1321",
+    "file": "894680dc883124cd"
+  },
+  "assets/brand/apple-touch-icon.png": {
+    "page": "b50e1d1c61f28a6f",
+    "file": "0d6a0339f23133f3"
+  },
+  "assets/brand/avatar-light.png": {
+    "page": "17f8ba34cf136b54",
+    "file": "747c9ceb21c4181e"
+  },
+  "assets/brand/avatar-dark.png": {
+    "page": "41b7a6f3200e90dc",
+    "file": "d3f0e7ea9ca282ae"
+  },
+  "assets/brand/og.png": {
+    "page": "2f81db929051f206",
+    "file": "35563fdfe4d1c26d"
+  },
+  "docs-site/static/og.png": {
+    "page": "2f81db929051f206",
+    "file": "35563fdfe4d1c26d"
+  }
+}

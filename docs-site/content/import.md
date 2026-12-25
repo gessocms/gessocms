@@ -34,8 +34,8 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 - **Pages** become pages.
 - **Addresses in use.** An address your site uses already is not taken away. Import those items under a free address, or leave them out. Only a draft of yours that was never public makes room.
 - **Pictures and files** go into the media library with their descriptions. Only the hosts you tick are asked. Videos and audio files that the old site played itself play in the text again, and files it offered for download stay links to the file. A video that no browser plays becomes a link too.
-- **Writers** keep their names. Choose the account of somebody who works here, and the items belong to them.
-- **Old addresses** such as `/2024/03/my-post/` lead to the new page. Some cannot, such as `/?p=12`: the plan lists them, so that a server in front of the site can redirect them.
+- **Writers** keep the names that the export gives them. Webflow names them by the last part of their address, such as `mara-lind`. Choose the account of somebody who works here, and the items belong to them.
+- **Old addresses** such as `/2024/03/my-post/` lead to the new page. Some cannot, such as `/?p=12`: the plan lists them, so that a server in front of the site can redirect them. A Webflow export holds no old addresses. A spreadsheet or JSON file holds them if it has a column `permalink`, `path` or `aliases`. Without them nothing is redirected. If the old site had its posts at `/blog/`, change the address of the new content type to `blog` after the import, and links such as `/blog/my-post/` work again.
 - **What does not come along** lists shortcodes, blocks, settings of plugins and themes and comments, with the posts they are in. Other menus of the old site are listed with their new addresses, in case you want to build them under **Design → Menu and footer**.
 
 Dates stay as they were. Links between the pages of the old site lead to their new addresses.

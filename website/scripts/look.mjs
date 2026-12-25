@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+// Opens the finished website in a browser, at every size and in both looks, and says what is wrong.
+// Uses the browser and axe of e2e/ (cd e2e && npm ci). CHROMIUM=/path/to/one takes another browser.
+//
+//   node website/scripts/build.mjs && node website/scripts/look.mjs [folder for screenshots]
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { inspect } from '../../e2e/support/axe.ts';
+import { serve } from './serve.mjs';
+
+const { chromium } = createRequire(fileURLToPath(new URL('../../e2e/package.json', import.meta.url)))('playwright-core');
+const shots = process.argv[2];
+if (shots) mkdirSync(shots, { recursive: true });
+const WIDTHS = [320, 390, 640, 768, 861, 1024, 1360, 1920];
+const problems = [];
+const check = (right, what) => { if (!right) problems.push(what); };
+
+const server = await serve();
+const base = `http://localhost:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+
+async function open(options, use, path = '/') {
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], ...options });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`${path}: ${error}`));
+  page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && problems.push(`${path}: ${message.text()}`));
+  page.on('request', (request) => check(request.url().startsWith(base), `asked another host: ${request.url()}`));
+  try {
+    await page.goto(base + path);
+    return await use(page);
+  } finally {
+    await context.close();
+  }
+}
+const canvases = (page) => page.locator('.brush canvas').count();
+/** What is on the screen there, as "red,green,blue": how often. Decoded by a page of its own. */
+const eye = await browser.newPage();
+async function colors(page, selector) {
+  const png = await page.locator(selector).screenshot();
+  return eye.evaluate(async (data) => {
+    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const g = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+    g.drawImage(picture, 0, 0);
+    const { data: bytes } = g.getImageData(0, 0, picture.width, picture.height), found = {};
+    for (let i = 0; i < bytes.length; i += 4) {
+      const color = `${bytes[i]},${bytes[i + 1]},${bytes[i + 2]}`;
+      found[color] = (found[color] ?? 0) + 1;
+    }
+    return found;
+  }, png.toString('base64'));
+}
+/** Buttons and links of the top that something else covers, one pixel inside each edge. */
+const covered = (page) => page.evaluate(() => [...document.querySelectorAll('.button, .top a, summary')].filter((el) => el.checkVisibility()).flatMap((el) => {
+  el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  const { left, right, top, bottom } = el.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2;
+  return [[x, top + 1], [x, bottom - 1], [left + 1, y], [right - 1, y]].flatMap(([x, y]) => {
+    const there = document.elementFromPoint(x, y);
+    return el.contains(there) ? [] : [`${el.textContent.trim()} lies under ${there?.tagName} at ${Math.round(x)}, ${Math.round(y)}`];
+  });
+}));
+/** How many frames the brush draws in half a second. */
+const frames = (page) => page.evaluate(() => new Promise((done) => {
+  let drawn = 0;
+  const { prototype } = CanvasRenderingContext2D, clear = prototype.clearRect;
+  prototype.clearRect = function (...box) { drawn++; return clear.apply(this, box); };
+  setTimeout(() => { prototype.clearRect = clear; done(drawn); }, 500);
+}));
+
+try {
+  for (const width of WIDTHS) {
+    for (const colorScheme of ['light', 'dark']) {
+      for (const path of ['/', '/nothing']) {
+        const where = `${path} ${width} ${colorScheme}`;
+        await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
+          // Pictures further down load when they are near.
+          const pictures = await page.evaluate(async () => {
+            for (const image of document.images) image.loading = 'eager';
+            return (await Promise.all([...document.images].map((image) => image.decode().then(() => '', () => image.currentSrc)))).filter(Boolean);
+          });
+          check(!pictures.length, `${where}: no picture at ${pictures}`);
+          check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: scrolls sideways`);
+          for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
+          if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : 'missing'}-${width}-${colorScheme}.png`, fullPage: true });
+        }, path);
+      }
+    }
+  }
+
+  // With the brush alive, whose canvas is larger than its place.
+  for (const width of WIDTHS) {
+    await open({ viewport: { width, height: 900 } }, async (page) => {
+      await page.locator('.brush.live canvas').waitFor();
+      for (const one of await covered(page)) problems.push(`${width}: ${one}`);
+    });
+  }
+  // People who set larger text in their browser get it.
+  for (const width of [320, 390, 768, 1360]) {
+    await open({ viewport: { width, height: 900 }, reducedMotion: 'reduce' }, async (page) => {
+      const sizes = () => page.evaluate(() => Object.fromEntries(['body', 'h1', 'h2', '.lead p', '.rows dt', '.note', 'pre', '.button'].map((one) => [one, parseFloat(getComputedStyle(document.querySelector(one)).fontSize)])));
+      const before = await sizes();
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send('Page.enable');
+      await devtools.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+      await page.reload();
+      for (const [one, size] of Object.entries(await sizes())) {
+        // The large words end where the window does.
+        check(size >= before[one] * (/^h/.test(one) ? 1.1 : 1.5), `${width}: ${one} stays at ${size} px with larger text`);
+      }
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: scrolls sideways with larger text`);
+      if (shots) await page.screenshot({ path: `${shots}/large-text-${width}.png`, fullPage: true });
+    });
+  }
+  // The dot has its color in both looks, still and alive, and the ink follows the look.
+  for (const reducedMotion of ['reduce', 'no-preference']) {
+    await open({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 2, reducedMotion }, async (page) => {
+      for (const [colorScheme, ink] of [['light', '20,21,19'], ['dark', '241,242,238']]) {
+        await page.emulateMedia({ colorScheme });
+        await page.waitForTimeout(3000);
+        const found = await colors(page, '.brush');
+        const [hot] = Object.entries(found).filter(([color]) => { const [red, , blue] = color.split(','); return red - blue > 90; }).sort((a, b) => b[1] - a[1])[0] ?? ['no color'];
+        check(hot === '255,72,35', `the dot is ${hot}: ${colorScheme}, motion ${reducedMotion}`);
+        check(found[ink] > 100, `the brush is not drawn in ${ink}: ${colorScheme}, motion ${reducedMotion}`);
+      }
+    });
+  }
+  // A slow script: the finished picture is there, and comes to life without going away first.
+  await open({ viewport: { width: 390, height: 844 } }, async (page) => {
+    await page.route('**/brush-*.js', async (route) => {
+      await new Promise((done) => setTimeout(done, 1800));
+      await route.continue();
+    });
+    await page.reload();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.brush svg')).visibility === 'visible');
+    const least = await page.evaluate(() => new Promise((done) => {
+      let least = Infinity;
+      const until = performance.now() + 3000, look = () => {
+        const still = getComputedStyle(document.querySelector('.brush svg')), canvas = document.querySelector('.brush canvas');
+        if (still.display === 'none' || still.visibility === 'hidden') {
+          const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+          let ink = 0;
+          for (let i = 3; i < data.length; i += 4) if (data[i]) ink++;
+          least = Math.min(least, ink);
+        }
+        if (performance.now() < until) requestAnimationFrame(look);
+        else done(least);
+      };
+      look();
+    }));
+    check(Number.isFinite(least), 'the brush never came to life after a slow start');
+    check(least > 2000, `the finished brush went away again: ${least} pixels were left of it`);
+  });
+  // Programs that take a picture of a page may never give it a frame.
+  await open({ viewport: { width: 1360, height: 900 } }, async (page) => {
+    await page.addInitScript(() => { window.requestAnimationFrame = () => 1; });
+    await page.reload();
+    await page.waitForTimeout(1500);
+    check(await page.locator('.brush svg').isVisible(), 'no brush where the page gets no frames');
+  });
+  await open({ viewport: { width: 1360, height: 900 } }, async (page) => {
+    await page.emulateMedia({ media: 'print' });
+    check(!(await page.locator('.top .narrow, .top .wide, .brush, .button').filter({ visible: true }).count()), 'buttons and menus are printed');
+    // Printers leave out backgrounds. Then light words are words on white paper.
+    check(await page.evaluate(() => getComputedStyle(document.querySelector('.dark h2')).color) === 'rgb(20, 21, 19)', 'light words are printed');
+    if (shots) await page.pdf({ path: `${shots}/print.pdf`, format: 'A4' });
+  });
+
+  await open({ viewport: { width: 1360, height: 900 } }, async (page) => {
+    await page.locator('.brush.live canvas').waitFor();
+    await page.waitForTimeout(3500);
+    check(await frames(page) === 0, 'the brush draws although nothing moves');
+    const box = await page.locator('.brush').boundingBox();
+    await page.mouse.move(box.x + 100, box.y + 100);
+    check(await frames(page) > 0, 'the brush does not follow the pointer');
+    const copy = page.getByRole('button', { name: 'Copy' });
+    await copy.click();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    check(await page.evaluate(() => document.querySelector('[role=status]')?.textContent) === 'Copied', 'nobody hears that it was copied');
+    check(await page.evaluate(() => navigator.clipboard.readText()) === await page.locator('.code code').textContent(), 'Copy copies something else');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.querySelector('.brush canvas'));
+    check(await page.locator('.brush svg').isVisible(), 'no picture for people who want less motion');
+  });
+  await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, async (page) => {
+    await page.waitForTimeout(300);
+    check(await canvases(page) === 0 && await page.locator('.brush svg').isVisible(), 'the brush moves for people who want less motion');
+  });
+  await open({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false }, async (page) => {
+    check(await page.locator('.brush svg').isVisible(), 'no picture without scripts');
+    check(!(await page.locator('[data-copy]').isVisible()), 'a button without a script behind it');
+    await page.locator('summary').click();
+    check(await page.locator('.narrow').getByRole('link', { name: 'What it does' }).isVisible(), 'no menu without scripts');
+  });
+  await open({ viewport: { width: 390, height: 844 } }, async (page) => {
+    const summary = page.locator('summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' });
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await entry.waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/menu.png` });
+    await page.keyboard.press('Escape');
+    await entry.waitFor({ state: 'hidden' });
+    check(await summary.evaluate((el) => el === document.activeElement), 'Escape leaves the keyboard nowhere');
+    await summary.click();
+    await entry.click();
+    await entry.waitFor({ state: 'hidden' });
+    check(page.url().endsWith('/#what'), 'the menu leads nowhere');
+    await page.evaluate(async () => {
+      for (let y = -1; y !== scrollY || !y;) {
+        y = scrollY;
+        await new Promise((done) => setTimeout(done, 150));
+      }
+    });
+    check(await page.evaluate(() => [...document.querySelectorAll('h2')].some((h) => { const { top } = h.getBoundingClientRect(); return top >= 0 && top < innerHeight / 2; })), '"What it does" leads to a place without a heading');
+    // On with the keyboard, past the last entry.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    for (let i = await page.locator('.narrow a').count() + 1; i; i--) await page.keyboard.press('Tab');
+    check(!(await entry.isVisible()), 'the menu stays open behind the keyboard');
+  });
+  // The keyboard stops at a box only if there is something to scroll, and says what it is.
+  for (const width of WIDTHS) {
+    await open({ viewport: { width, height: 900 } }, async (page) => {
+      await page.waitForTimeout(200);
+      for (const one of await page.evaluate(() => [...document.querySelectorAll('pre, .scroll')].filter((el) => el.hasAttribute('tabindex') !== el.scrollWidth > el.clientWidth || !el.hasAttribute('role')).map((el) => el.tagName))) problems.push(`${width}: ${one} is a stop for nothing, cannot be scrolled with the keyboard, or has no name`);
+    });
+  }
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+}
+if (problems.length) {
+  console.error([...new Set(problems)].join('\n'));
+  process.exit(1);
+}
+console.log(`website: ${WIDTHS.length} widths, light and dark, 0 problems`);

@@ -63,24 +63,8 @@ input:focus-visible {
   background: var(--surface);
 }
 
-.wordmark {
-  font-weight: 650;
-  font-size: 18px;
-  letter-spacing: -0.04em;
-  text-decoration: none;
-  color: var(--ink);
-  flex: none;
-}
-
-.wordmark i {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 3px;
-  background: var(--signal);
-  vertical-align: 2px;
-  border-radius: 50%;
-}
+.wordmark { flex: none; }
+.wordmark img { display: block; }
 
 .site {
   font-size: 13px;

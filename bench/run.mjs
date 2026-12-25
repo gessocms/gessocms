@@ -140,17 +140,21 @@ try {
   }
   result.afterLoad = { memoryMiB: Number(((await place.usage()).memory / 2 ** 20).toFixed(1)) };
 
-  const edits = [];
-  if (system.retitle) say(`change a title ${plan.edits} times until visitors see it`);
-  for (let i = 0; system.retitle && i < plan.edits; i++) {
-    const post = posts[(i * 37) % POSTS];
-    const title = `Edited ${i} ${post.title}`;
-    const from = performance.now();
-    await system.retitle({ url, post, title, exec: place.exec });
-    await until(url + seen.post(post), (text) => text.includes(title), { every: 5 });
-    edits.push(performance.now() - from);
+  // For the website and for the API on their own: the one says nothing about the other.
+  result.editMs = system.retitle ? {} : null;
+  for (const kind of system.retitle ? kinds : []) {
+    say(`change a title ${plan.edits} times until it is there: ${kind}`);
+    const edits = [];
+    for (let i = 0; i < plan.edits; i++) {
+      const post = posts[(i * 37) % POSTS];
+      const title = `Edited ${kind} ${i} ${post.title}`;
+      const from = performance.now();
+      await system.retitle({ url, post, title, exec: place.exec });
+      await until(url + system[kind].post(post), (text) => text.includes(title), { every: 5 });
+      edits.push(performance.now() - from);
+    }
+    result.editMs[kind] = { median: Math.round(median(edits)), all: edits.map(Math.round) };
   }
-  result.editMs = edits.length ? { median: Math.round(median(edits)), all: edits.map(Math.round) } : null;
 
   mkdirSync(`${here}results`, { recursive: true });
   const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags.quick ? "-quick" : ""}.json`;

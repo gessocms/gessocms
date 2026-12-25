@@ -21,9 +21,9 @@ export interface Live {
 const smooth = (v: number) => (v < 0.5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2);
 /** Lands a little too large and settles. */
 const land = (v: number) => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2;
-/** From ink to signal. */
-const INKS = Array.from({ length: 33 }, (_, i) =>
-  `rgb(${[[20, 255], [21, 72], [19, 35]].map(([a, b]) => Math.round(mix(a, b, i / 32)))})`);
+/** From the ink of the page to signal, for a color as `getComputedStyle` writes it. */
+export const inksFrom = (color: string) => Array.from({ length: 33 }, (_, i) =>
+  `rgb(${[255, 72, 35].map((b, k) => Math.round(mix(Number(color.match(/[\d.]+/g)![k]), b, i / 32)))})`);
 
 /** The lines the brush left behind: `lines[1]` in color. Each dries at its own time, and breaks where the brush was fast. */
 function trail(m: Motion): [Line[], Line[]] {
@@ -62,7 +62,7 @@ function trail(m: Motion): [Line[], Line[]] {
 }
 
 /** Draws one frame around the middle of the picture. */
-export function draw(g: CanvasRenderingContext2D, m: Motion): void {
+export function draw(g: CanvasRenderingContext2D, m: Motion, inks: string[]): void {
   const bad = m.now - m.refused;
   const hurt = clamp(bad / 0.05) * clamp(1 - bad / 0.9);
   const shake = bad < 0.6 ? Math.sin(bad * 48) * 13 * (1 - bad / 0.6) : 0;
@@ -70,7 +70,7 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
     if (!lines.length) return;
     g.beginPath();
     for (const line of lines) trace(g, line);
-    g.strokeStyle = INKS[Math.round(hot * 32)];
+    g.strokeStyle = inks[Math.round(hot * 32)];
     g.lineWidth = LINE_WIDTH + hot * 0.5;
     g.stroke();
   };
@@ -110,7 +110,7 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
       if (over < 1 && x > left) sweep.push([[x, y], [mix(x, tipX, 0.4 + 0.5 * chance(i + 50)), y]]);
     }
     g.clip();
-    g.fillStyle = INKS[0];
+    g.fillStyle = inks[0];
     let x = left;
     for (const { letter, width } of letters) {
       g.fillText(letter, x, base);
@@ -159,11 +159,16 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
   ink([...metal, ...handle], hurt);
 }
 
-/** Brings `canvas` to life. With `intro` the brush comes in and paints; without it the first frame is the still picture. */
+/**
+ * Brings `canvas` to life, in the text color it has now: when that changes, start again. With `intro` the brush
+ * comes in and paints; without it the first frame is the still picture.
+ */
 export function start(canvas: HTMLCanvasElement, { code, intro, secret }: { code?: number; intro: boolean; secret: boolean }): Live {
   const g = canvas.getContext('2d');
   if (!g) throw new Error('no canvas');
   const m = motion(code, intro, secret);
+  // On a dark page the ink is light, and the dot keeps its color.
+  const inks = inksFrom(getComputedStyle(canvas).color);
   // The panel can be a fraction of a pixel larger than the canvas.
   const panel = canvas.parentElement!;
   const off = new AbortController();
@@ -189,7 +194,7 @@ export function start(canvas: HTMLCanvasElement, { code, intro, secret }: { code
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     g.setTransform(scale, 0, 0, scale, (wide * dense) / 2, (high * dense) / 2);
-    draw(g, m);
+    draw(g, m, inks);
   };
   const measure = () => {
     ({ width: wide, height: high } = panel.getBoundingClientRect());

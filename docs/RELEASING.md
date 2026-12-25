@@ -133,6 +133,9 @@ you to look: delete a release that nobody has used yet, and run the job again.
   allows is in `docs-site/content/deploy.md`. A release does not update a demo:
   put the new program there and start it again.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
+- Turn on in `website/data/site.json` what exists by then (the installer at an
+  address of ours, the demo, suggestions of AI apps), take the pictures again
+  and look at the page. [website/README.md](../website/README.md) says how.
 - Remove "Until the first tag" from `docs-site/content/install.md`, and the
   sentences in this file and in the changelog that say there is no release.
 

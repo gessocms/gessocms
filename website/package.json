@@ -2,17 +2,24 @@
   "name": "@gessocms/website",
   "private": true,
   "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=24.2"
+  },
   "scripts": {
-    "copy-brand": "node scripts/copy-brand.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "look": "node scripts/look.mjs",
+    "pictures": "node scripts/pictures.mjs",
     "dev": "wrangler dev",
-    "build": "wrangler deploy --dry-run",
     "check": "wrangler deploy --dry-run"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "wrangler": "4.172.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
     "workerd@1.20261207.1": true
-  }
+  },
+  "type": "module"
 }

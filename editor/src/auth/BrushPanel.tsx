@@ -34,7 +34,7 @@ export function BrushPanel({ live: outside, code, secret = false, wait = false }
 
   useEffect(() => {
     if (!begun.current) return;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const calm = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
     let turn = 0, late = 0, empty = true;
     const picture = () => { empty = false; show('still'); };
     const halt = () => {
@@ -62,8 +62,11 @@ export function BrushPanel({ live: outside, code, secret = false, wait = false }
     };
     void begin();
     calm.addEventListener('change', begin);
+    // The live brush takes its ink from the page when it starts.
+    dark.addEventListener('change', begin);
     return () => {
       calm.removeEventListener('change', begin);
+      dark.removeEventListener('change', begin);
       halt();
     };
   }, [begun.current]);

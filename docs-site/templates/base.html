@@ -41,7 +41,7 @@
   {% set path = current_path | default(value="") %}
   <a class="skip" href="#content">Skip to content</a>
   <header class="top">
-    <a class="wordmark" href="{{ get_url(path='/') }}">gesso<i></i></a>
+    <a class="wordmark" href="{{ get_url(path='/') }}"><img src="{{ get_url(path='wordmark.svg') }}" alt="gesso." width="81" height="22"></a>
     <a class="site" href="{{ config.extra.site }}">gessocms.com</a>
     <div id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}">
       <label>

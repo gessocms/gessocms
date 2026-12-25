@@ -44,7 +44,8 @@ tries the scripts. The report leaves such runs out.
 | `directus` | Directus | | yes |
 
 Strapi, Payload and Directus have no website of their own. Compare them by the
-API only, and do not put a page of Gesso next to an API answer of theirs.
+API only, and do not put a page of Gesso next to an API answer of theirs. The
+website keeps them in a table of their own for that reason.
 
 ## What is the same for all
 
@@ -67,7 +68,7 @@ API only, and do not put a page of Gesso next to an API answer of theirs.
 | Nobody there | After a minute of rest: memory without the file cache, and processor time over one minute. All containers of the system together. |
 | 50, 500 and 2,000 requests per second | Time to the complete answer, counted from when the request was due. A system that stalls cannot hide it. All 500 posts in turn. |
 | Most per second | 32 connections that ask again at once. Median of 3 runs. If the generator was busy for more than 80 % of the time, the report says "more than". |
-| A change is visible after | From sending a new title to the API until a visitor sees it. Median of 10. |
+| A change is there after | From sending a new title to the API until a visitor sees it on the website, and measured again until the content API has it. Median of 10 each. |
 | Size | HTML or JSON of one address, plain and as sent. Not images, styles and scripts. |
 
 ## What it does not say

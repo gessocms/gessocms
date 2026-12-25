@@ -4,7 +4,7 @@ import picture from '../../public/brush.svg?raw';
 import brushSource from './brush.ts?raw';
 import motionSource from './brushMotion.ts?raw';
 import shapeSource from './brushShape.ts?raw';
-import { draw, start, type Live } from './brush';
+import { draw, inksFrom, start, type Live } from './brush';
 import { overhear } from './brushEvents';
 import { FLICK, hurry, INTRO, LONGEST, motion, painted, PAUSE, step, TRAIL, typed, type Motion } from './brushMotion';
 import { brush, brushCode, DOT, HEIGHT, rest, shapeOf, still, stroke, trace, TURN, WIDTH, type Line } from './brushShape';
@@ -39,7 +39,7 @@ function drawn(m: Motion) {
     fill() { if (this.globalCompositeOperation !== 'source-over') hidden.push({ alpha: this.globalAlpha, points }); },
     save() {}, restore() {}, rect() {}, clip() {},
   };
-  draw(g as unknown as CanvasRenderingContext2D, m);
+  draw(g as unknown as CanvasRenderingContext2D, m, inksFrom('rgb(20, 21, 19)'));
   return { lines, dots, hidden, letters, inks: lines.map((line) => line.ink) };
 }
 /** The lines of the still picture, as numbers. */
@@ -540,6 +540,8 @@ function stage(wide = 700, high = 900, hidden = false) {
   vi.stubGlobal('IntersectionObserver', class extends Observer {});
   vi.stubGlobal('document', page);
   vi.stubGlobal('devicePixelRatio', 2);
+  const ink = { color: 'rgb(20, 21, 19)' };
+  vi.stubGlobal('getComputedStyle', () => ink);
   let id = 0, time = 0;
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { frames.set(++id, f); return id; });
   vi.stubGlobal('cancelAnimationFrame', (it: number) => frames.delete(it));
@@ -575,6 +577,7 @@ function stage(wide = 700, high = 900, hidden = false) {
   return {
     heard, signals, frames, on, observers, page, canvas, captured, play, point, picture: () => JSON.stringify(picture),
     see: (isIntersecting: boolean) => observers[1].tell([{ isIntersecting: !isIntersecting }, { isIntersecting }]),
+    ink,
     hide: (off: boolean) => { page.hidden = off; on.visibilitychange({}); },
     begin: (intro = false) => start(canvas as unknown as HTMLCanvasElement, { intro, secret: false }),
   };
@@ -597,6 +600,18 @@ it('listens to its own canvas and nothing in the form, and leaves the focus ther
   const prevented = vi.fn();
   on.mousedown({ preventDefault: prevented });
   expect(prevented).toHaveBeenCalledOnce();
+});
+
+it('takes its ink from the page, and never changes the color of the dot', () => {
+  const { play, picture, ink, point, begin } = stage();
+  ink.color = 'rgb(241, 242, 238)';
+  begin();
+  play();
+  expect(picture()).toContain('rgb(241,242,238)');
+  expect(picture()).not.toContain('rgb(20,21,19)');
+  point('pointerdown', 200, 300);
+  play(0.4);
+  expect(picture()).toContain('rgb(255,72,35)');
 });
 
 it('draws nothing in a hidden tab or out of view, and goes on afterwards', () => {

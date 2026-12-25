@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Fills the speed table of the website from the results of bench/:
+//
+//   node website/scripts/speed.mjs [folder with the results, otherwise bench/results]
+//
+// The rules of bench/README.md hold here too: full runs in containers on one machine, and all
+// systems or none. If one is missing, nothing is written.
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SYSTEMS } from '../src/page.mjs';
+
+/** A number above 0 as it is in the file. Anything else is a broken measurement, and says where it is. */
+function measured(id, result, path) {
+  const value = path.split('.').reduce((at, key) => at?.[key], result);
+  if (!(Number.isFinite(value) && value > 0)) throw new Error(`${id}.json: ${path} is ${JSON.stringify(value) ?? 'missing'}, not a number above 0.`);
+  return value;
+}
+
+function version(id, { version, commit }) {
+  if (version !== 'this checkout') {
+    if (typeof version !== 'string' || !version) throw new Error(`${id}.json: version is missing.`);
+    return version;
+  }
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${id}.json: commit is ${JSON.stringify(commit) ?? 'missing'}. Measure a commit that everybody can look up, without changes.`);
+  return commit.slice(0, 8);
+}
+
+/** Longer apart, and it is no longer one run. */
+const DAYS = 14;
+
+/** What the tables need of the results, each named after its folder in bench/systems. */
+export function table(results) {
+  const full = results.filter(({ result }) => !result.quick && result.containers);
+  const missing = SYSTEMS.map(([id]) => id).filter((id) => !full.some((one) => one.id === id));
+  if (missing.length) throw new Error(`No full run in containers of: ${missing.join(', ')}. All systems or none.`);
+  const all = SYSTEMS.map(([id, , api]) => ({ ...full.find((one) => one.id === id), api }));
+  const places = new Set(all.map(({ result: { machine, place, posts } }) => JSON.stringify([machine, place?.docker, posts])));
+  if (places.size > 1) throw new Error('These results come from different machines or different content and cannot stand in one table.');
+  const days = all.map(({ id, result: { date } }) => {
+    if (Number.isNaN(Date.parse(date))) throw new Error(`${id}.json: date is ${JSON.stringify(date) ?? 'missing'}.`);
+    return new Date(date).toISOString().slice(0, 10);
+  }).sort();
+  if (Date.parse(days.at(-1)) - Date.parse(days[0]) > DAYS * 864e5) throw new Error(`These results are from ${days[0]} to ${days.at(-1)}. Measure all systems again within ${DAYS} days.`);
+  const [{ id: first, result }] = all;
+  if (!result.machine?.cpu) throw new Error(`${first}.json: machine.cpu is missing.`);
+  return {
+    place: {
+      machine: `${result.machine.cpu}, ${measured(first, result, 'machine.cores')} cores, ${measured(first, result, 'machine.memoryGiB')} GB of memory`,
+      date: days[0] === days.at(-1) ? days[0] : `${days[0]} to ${days.at(-1)}`,
+      posts: measured(first, result, 'posts'),
+    },
+    systems: all.map(({ id, api, result }) => ({
+      system: id,
+      version: version(id, result),
+      // EmDash is the only one whose change a script cannot time.
+      ...(id !== 'emdash' && !api && { websiteMs: measured(id, result, 'editMs.website.median') }),
+      ...((api || id === 'gesso') && { apiMs: measured(id, result, 'editMs.api.median') }),
+      memoryMB: Math.round(measured(id, result, 'idle.memoryMiB') * 10.48576) / 10,
+    })),
+  };
+}
+
+const parse = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`${file}: ${error.message}`);
+  }
+};
+
+if (import.meta.main) {
+  const folder = process.argv[2] ?? fileURLToPath(new URL('../../bench/results/', import.meta.url));
+  try {
+    const results = readdirSync(folder).filter((name) => name.endsWith('.json'))
+      .map((name) => ({ id: name.slice(0, -5), result: parse(join(folder, name)) }));
+    writeFileSync(new URL('../data/speed.json', import.meta.url), JSON.stringify(table(results), null, 2) + '\n');
+    console.log('data/speed.json is filled. Look at the page before you publish it.');
+  } catch (error) {
+    console.error(error.code === 'ENOENT' ? `There are no results in ${folder} yet.` : error.message);
+    process.exit(1);
+  }
+}

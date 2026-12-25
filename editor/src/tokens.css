@@ -30,6 +30,9 @@
   --line: light-dark(#e4e4e7, #35353a);
   --line-strong: light-dark(#c4c4cb, #54545c);
   --signal: light-dark(#ff4823, #ff6a4a);
+  /* The mark is the same in both looks, and the brush is drawn in ink. */
+  --dot: #ff4823;
+  --brush: light-dark(#141513, #ededf0);
   --accent: light-dark(#aa361b, #ff9d85);
   --accent-wash: light-dark(#fdf3f0, #3a211b);
   --accent-line: light-dark(#e9c3b8, #6e4034);

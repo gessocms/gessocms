@@ -175,6 +175,9 @@ jobs:
       - name: e2e (editor)
         working-directory: e2e
         run: npx e2e run --config e2e.editor.config.ts --strict-cache --reporter list,junit --output .e2e/editor
+      # Here, because the browser is here.
+      - name: Website, at every size and in both looks
+        run: npm ci --prefix website && node website/scripts/build.mjs && node website/scripts/look.mjs
       - name: Upload e2e reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,6 +190,23 @@ jobs:
             e2e/.e2e/editor/junit.xml
           if-no-files-found: warn
           retention-days: 7
+
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Every logo file comes from one source
+        run: node assets/brand/make.mjs --check
+      - working-directory: website
+        run: npm ci && npm audit --audit-level=high && npm test
 
   docs:
     runs-on: ubuntu-latest
