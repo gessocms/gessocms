@@ -291,6 +291,12 @@ async fn mock(content: &str, times: usize) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+/// What a model answers to put `text` into a block of the home page.
+fn edit(id: &str, text: &str) -> String {
+    let edit = json!({ "at": format!("/#{id}"), "do": "set", "value": text });
+    json!({ "note": "As asked.", "edits": [edit] }).to_string()
+}
+
 async fn heading_text(pool: &SqlitePool, page_id: &str) -> String {
     pages::get(pool, page_id)
         .await
@@ -433,8 +439,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     )
     .await
     .unwrap();
-    let kept =
-        format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Kept heading"}}]"#);
+    let kept = edit(&heading_id, "Kept heading");
     let base = mock(&kept, 1).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
@@ -485,9 +490,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     assert_eq!(keep.body["status"], "kept");
     assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
 
-    let discarded = format!(
-        r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Discarded heading"}}]"#
-    );
+    let discarded = edit(&heading_id, "Discarded heading");
     let base = mock(&discarded, 1).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
@@ -515,6 +518,15 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     assert_eq!(undone.status, StatusCode::OK, "{}", undone.body);
     assert_eq!(undone.body["status"], "undone");
     assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
+
+    // Both are changes like those of a connected app, and closed by now.
+    let sets: Vec<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT note, state, connection_id FROM change_sets ORDER BY rowid")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let set = |state: &str| ("As asked.".to_owned(), state.to_owned(), None);
+    assert_eq!(sets, [set("kept"), set("discarded")]);
 
     let audits = gesso_db::audit::recent(&pool, 40).await.unwrap();
     let dump = format!("{audits:?}");
@@ -554,9 +566,7 @@ async fn invalid_model_output_writes_nothing() {
     )
     .await
     .unwrap();
-    let script = format!(
-        r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"<script>alert(1)</script>"}}]"#
-    );
+    let script = edit(&heading_id, "[x](javascript:alert(1))");
     let base = mock(&script, 1).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
@@ -581,10 +591,16 @@ async fn invalid_model_output_writes_nothing() {
         StatusCode::OK
     );
     let bad = client
-        .post(&prompts, json!({"prompt": "Add a script."}))
+        .post(&prompts, json!({"prompt": "Add a link."}))
         .await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.body);
-    assert_eq!(bad.body["message"], "the model returned an unsafe change");
+    let message = bad.body["message"].as_str().unwrap();
+    assert!(
+        message
+            .starts_with("The answer of the AI does not fit. Nothing was changed. Edit 1 of 1: ")
+            && message.contains("javascript:"),
+        "{message}"
+    );
     no_key(&bad.body);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
         .fetch_one(&pool)
@@ -616,7 +632,7 @@ async fn invalid_model_output_writes_nothing() {
     assert_eq!(malformed.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         malformed.body["message"],
-        "the model returned an invalid change"
+        "The AI answered something that is no edit. Nothing was changed."
     );
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
         .fetch_one(&pool)
@@ -655,7 +671,7 @@ async fn prompt_rate_limit() {
     )
     .await
     .unwrap();
-    let real = format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Hi"}}]"#);
+    let real = edit(&heading_id, "Hi");
     let base = mock(&real, 8).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
@@ -896,7 +912,7 @@ async fn slow_mock(body: String, delay: Duration) -> String {
 #[tokio::test]
 async fn slow_prompt_is_not_cut_off_at_thirty_seconds() {
     let heading_id = new_id();
-    let content = format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Slow"}}]"#);
+    let content = edit(&heading_id, "Slow");
     let base = slow_mock(model_body(&content), Duration::from_secs(35)).await;
     let pool = crate::http::test_pool().await;
     let site = sites::create(
@@ -1255,4 +1271,53 @@ async fn rejects_an_invalid_model_id() {
         .await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(bad.body["field"], "model");
+}
+
+/// Every answer that is wrong is refused as a whole, with what was wrong.
+#[tokio::test]
+async fn an_answer_that_does_not_fit_says_why_and_leaves_nothing() {
+    let at = |at: &str, what: Value| {
+        let mut edit = json!({ "at": at });
+        edit.as_object_mut()
+            .unwrap()
+            .extend(what.as_object().unwrap().clone());
+        json!([edit]).to_string()
+    };
+    let table = [
+        (
+            at("/#nope", json!({ "do": "set", "value": "x" })),
+            "has no \"nope\"",
+        ),
+        (
+            at("/", json!({ "do": "set", "name": "title", "value": "x" })),
+            "only change the blocks",
+        ),
+        (at("/", json!({ "do": "trash" })), "only change the blocks"),
+        (
+            at(
+                "/",
+                json!({ "do": "insert", "blocks": [{ "kind": "script" }] }),
+            ),
+            "\"script\"",
+        ),
+        ("[]".to_owned(), "nothing to change"),
+        ("I would rather not.".to_owned(), "no edit"),
+    ];
+    for (answer, says) in table {
+        let (env, client) = editor_with_key(mock(&answer, 1).await).await;
+        let reply = client
+            .post(&env.prompts(), json!({ "prompt": "Do it." }))
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+        let message = reply.body["message"].as_str().unwrap();
+        assert!(message.contains(says), "{message}");
+        for table in ["changes", "change_sets", "change_parts", "ai_prompts"] {
+            let count = format!("SELECT count(*) FROM {table}");
+            let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count))
+                .fetch_one(&env.pool)
+                .await
+                .unwrap();
+            assert_eq!(count, 0, "{table}: {answer}");
+        }
+    }
 }

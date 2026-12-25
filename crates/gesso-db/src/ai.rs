@@ -2,7 +2,6 @@
 //!
 //! The ciphertext is an opaque blob. This module never sees the API key.
 
-use crate::changes::{self, Change, NewChange};
 use crate::sessions::Asked;
 use crate::{audit, now_ms, DbError};
 use gesso_core::content::new_id;
@@ -145,19 +144,15 @@ pub async fn delete_credential(
     Ok(removed)
 }
 
-/// Store a validated proposal and the prompt that produced it, or neither.
-pub async fn save_proposal(
-    pool: &SqlitePool,
-    asked: Asked<'_>,
-    change: NewChange<'_>,
+/// Note what a person asked, with the change that came of it.
+pub async fn save_prompt_in(
+    conn: &mut SqliteConnection,
     prompt: NewPrompt<'_>,
-) -> Result<(Change, Prompt), DbError> {
-    let mut tx = asked.begin(pool).await?;
-    let saved_change = changes::record_in(&mut tx, change).await?;
-    let saved_prompt = insert_prompt_in(&mut tx, &prompt).await?;
-    prune_prompts_in(&mut tx, prompt.user_id, prompt.page_id).await?;
+) -> Result<Prompt, DbError> {
+    let saved = insert_prompt_in(conn, &prompt).await?;
+    prune_prompts_in(conn, prompt.user_id, prompt.page_id).await?;
     audit::record(
-        &mut *tx,
+        &mut *conn,
         "ai_prompt",
         Some(prompt.user_id),
         Some(prompt.page_id),
@@ -165,8 +160,7 @@ pub async fn save_proposal(
         None,
     )
     .await?;
-    tx.commit().await?;
-    Ok((saved_change, saved_prompt))
+    Ok(saved)
 }
 
 pub async fn list_prompts(

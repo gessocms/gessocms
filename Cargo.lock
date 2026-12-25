@@ -1212,6 +1212,7 @@ dependencies = [
  "criterion",
  "gesso-core",
  "libc",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "sha2",

@@ -83,10 +83,11 @@ function mockProvider(): Promise<Server> {
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => {
       const raw = Buffer.concat(chunks).toString('utf8');
-      const heading =
-        /id\\?":\\?"([0-9A-HJKMNP-TV-Z]{26})\\?",\\?"kind\\?":\\?"heading/.exec(raw)?.[1] ?? '';
+      // The outline that the model reads: the address of the page, and `[ref] h1 "..."`.
+      const page = /The page:\\n(\S+) /.exec(raw)?.[1] ?? '';
+      const heading = /\[(\w+)\] h1 /.exec(raw)?.[1] ?? '';
       const said = /Say: ([^"\\]+)/.exec(raw)?.[1]?.trim() ?? 'Updated';
-      const content = JSON.stringify([{ op: 'set', id: heading, prop: 'text', value: said }]);
+      const content = JSON.stringify({ edits: [{ at: `${page}#${heading}`, do: 'set', value: said }] });
       const body = JSON.stringify({ choices: [{ message: { content } }] });
       res.writeHead(200, {
         'content-type': 'application/json',

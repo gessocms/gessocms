@@ -32,7 +32,8 @@ There is no release yet. This is what the first one will contain.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
 - Forms, opt-in page views, webhooks, a REST and a GraphQL API for published
-  content, and an AI tab that uses your own key.
+  content, and an AI tab that uses your own key and says what was wrong when
+  an answer does not fit.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who

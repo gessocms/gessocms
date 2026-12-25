@@ -39,8 +39,6 @@ pub(super) mod protocol {
 pub(super) mod refused {
     use super::{Level, Spent};
 
-    pub(crate) const NOTHING: &str = "Nothing was changed.";
-
     pub(crate) fn unknown_field(name: &str) -> String {
         format!("There is no argument \"{name}\".")
     }
@@ -113,9 +111,6 @@ pub(super) mod bridge {
     pub(crate) const BUSY: &str = "Gesso is busy. Try again in a moment.";
     pub(crate) const ODD: &str = "Something other than Gesso answered at this address.";
 }
-
-/// Added when an answer was cut at the size limit.
-pub(super) const CUT: &str = "\n[Cut here: the answer was too long. Ask for a smaller part.]";
 
 pub(super) fn level_name(level: Level) -> &'static str {
     match level {

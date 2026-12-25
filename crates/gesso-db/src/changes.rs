@@ -19,7 +19,7 @@ pub const MAX_PROPOSED_PER_PAGE: i64 = 200;
 /// Total change rows (any status) kept per page or item.
 pub const MAX_CHANGES_PER_PAGE: i64 = 400;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Change {
     pub id: String,
     pub target: Target,
@@ -46,6 +46,7 @@ pub struct ChangeSummary {
     pub updated_at: i64,
 }
 
+#[derive(sqlx::FromRow)]
 struct ChangeRow {
     id: String,
     target_kind: String,
@@ -478,29 +479,76 @@ async fn settle(
     if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
         return Ok(done);
     }
-    let mut change = get_in(&mut tx, site_id, target, id)
+    let change = get_in(&mut tx, site_id, target, id)
         .await?
         .ok_or(DbError::NotFound)?;
-    let built = built_in(&mut tx, &change).await?;
+    let saved = settle_in(&mut tx, change, to, &base, (actor, ip), right).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+/// [`keep`] or [`undo`] in the caller's transaction. After an error nothing was
+/// written.
+pub(crate) async fn settle_in(
+    conn: &mut SqliteConnection,
+    mut change: Change,
+    to: ChangeStatus,
+    base: &Base<'_>,
+    (actor, ip): (Option<&str>, Option<&str>),
+    right: Right<'_>,
+) -> Result<Saved, SaveError> {
+    let target = &change.target.clone();
+    let built = built_in(conn, &change).await?;
     if to == ChangeStatus::Kept && change.status == ChangeStatus::Proposed {
-        change.patch = fit_in(&mut tx, &change, &base).await?;
+        change.patch = fit_in(conn, &change, base).await?;
     }
-    let behind = revisions::behind_in(&mut tx, target, &base).await?;
+    let behind = revisions::behind_in(conn, target, base).await?;
     let by = Author {
         user: actor,
         client: base.client,
         batch: base.batch,
         ..Author::default()
     };
-    let change = decide_in(&mut tx, change, to, &by, ip, (right, &built)).await?;
-    let revision = revisions::current_in(&mut tx, target).await?;
-    tx.commit().await?;
+    let change = decide_in(conn, change, to, &by, ip, (right, &built)).await?;
     Ok(Saved {
         change: Some(change),
-        revision,
+        revision: revisions::current_in(conn, target).await?,
         behind,
         repeated: false,
     })
+}
+
+/// Keep what nobody touched since the suggestion was made, and say what was
+/// left out. A suggestion of which nothing is left counts as undone.
+pub(crate) async fn keep_rest_in(
+    conn: &mut SqliteConnection,
+    mut change: Change,
+    (actor, ip): (Option<&str>, Option<&str>),
+    right: Right<'_>,
+) -> Result<(Change, Option<Clash>), DbError> {
+    if change.status != ChangeStatus::Proposed {
+        return Err(DbError::Conflict);
+    }
+    let built = built_in(conn, &change).await?;
+    let made = made_on_in(conn, &change).await?;
+    let (patch, clash) = {
+        let (doc, revision, around) = &made;
+        let suggestion = suggestion(&change, around.as_ref());
+        revisions::fit_rest_in(conn, doc, suggestion, *revision, false).await?
+    };
+    let to = match patch.is_empty() && clash.is_some() {
+        true => ChangeStatus::Undone,
+        false => {
+            change.patch = patch;
+            ChangeStatus::Kept
+        }
+    };
+    let by = Author {
+        user: actor,
+        ..Author::default()
+    };
+    let change = decide_in(conn, change, to, &by, ip, (right, &built)).await?;
+    Ok((change, clash))
 }
 
 pub(crate) async fn repeated_in(
@@ -536,11 +584,8 @@ pub(crate) async fn record_in(
         .ok_or(DbError::NotFound)?;
     cap(conn, new.site_id, new.target).await?;
     let before = (!new.keep).then(|| doc.node());
-    crate::bindings::check_names_in(conn, &doc, &new.patch).await?;
     let built = new.built;
-    let inverse = doc.apply(&new.patch)?;
-    doc.check_in(conn).await?;
-    crate::bindings::check_patch_in(conn, &doc, &new.patch).await?;
+    let inverse = try_in(conn, &mut doc, &new.patch).await?;
     let change = insert_change(conn, new, inverse).await?;
     if let Some(before) = before {
         remember_in(conn, &change, &before, built).await?;
@@ -599,23 +644,115 @@ async fn fit_in(
     change: &Change,
     base: &Base<'_>,
 ) -> Result<Patch, SaveError> {
+    let (doc, made_on, around) = made_on_in(conn, change).await?;
+    let suggestion = suggestion(change, around.as_ref());
+    revisions::fit_in(conn, &doc, suggestion, made_on, base)
+        .await?
+        .map_err(SaveError::Clash)
+}
+
+fn suggestion<'a>(change: &'a Change, around: Option<&'a Around>) -> Suggestion<'a> {
+    Suggestion {
+        patch: &change.patch,
+        inverse: &change.inverse,
+        around,
+    }
+}
+
+/// The draft as it is now, and what is known about the one that the suggestion
+/// was made on.
+async fn made_on_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+) -> Result<(Doc, Option<i64>, Option<Around>), DbError> {
     let doc = Doc::get_in_site(conn, &change.site_id, &change.target)
         .await?
         .ok_or(DbError::NotFound)?;
     let (made_on, around): (Option<i64>, Option<String>) =
         sqlx::query_as("SELECT base_revision, around_json FROM changes WHERE id = ?")
             .bind(&change.id)
-            .fetch_one(&mut *conn)
+            .fetch_one(conn)
             .await?;
-    let around: Option<Around> = around.as_deref().map(serde_json::from_str).transpose()?;
-    let suggestion = Suggestion {
-        patch: &change.patch,
-        inverse: &change.inverse,
-        around: around.as_ref(),
-    };
-    revisions::fit_in(conn, &doc, suggestion, made_on, base)
+    let around = around.as_deref().map(serde_json::from_str).transpose()?;
+    Ok((doc, made_on, around))
+}
+
+/// How a suggestion looks on the draft as it is now: its patch for that draft,
+/// the sections in it that the server built, and what stands in the way.
+pub async fn look_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
+    let built = built_in(conn, change).await?;
+    let (doc, made_on, around) = made_on_in(conn, change).await?;
+    let suggestion = suggestion(change, around.as_ref());
+    let (patch, clash) = revisions::fit_rest_in(conn, &doc, suggestion, made_on, false).await?;
+    Ok((patch, built, clash))
+}
+
+/// Say something else in a suggestion that nobody has decided about. `patch` is
+/// for the draft as it is now.
+pub(crate) async fn amend_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    patch: Patch,
+    built: &[Node],
+) -> Result<Change, DbError> {
+    if change.status != ChangeStatus::Proposed {
+        return Err(DbError::Conflict);
+    }
+    let mut doc = Doc::get_in_site(conn, &change.site_id, &change.target)
         .await?
-        .map_err(SaveError::Clash)
+        .ok_or(DbError::NotFound)?;
+    let before = doc.node();
+    let inverse = try_in(conn, &mut doc, &patch).await?;
+    let now = now_ms();
+    sqlx::query("UPDATE changes SET patch_json = ?, inverse_json = ?, updated_at = ? WHERE id = ?")
+        .bind(serde_json::to_string(&patch)?)
+        .bind(serde_json::to_string(&inverse)?)
+        .bind(now)
+        .bind(&change.id)
+        .execute(&mut *conn)
+        .await?;
+    let change = Change {
+        patch,
+        inverse,
+        updated_at: now,
+        ..change
+    };
+    remember_in(conn, &change, &before, built).await?;
+    Ok(change)
+}
+
+/// Apply a patch to `doc`, which is not stored, and return its inverse.
+/// Refuses what could not be stored.
+pub(crate) async fn try_in(
+    conn: &mut SqliteConnection,
+    doc: &mut Doc,
+    patch: &Patch,
+) -> Result<Patch, DbError> {
+    check_patch(patch)?;
+    crate::bindings::check_names_in(conn, doc, patch).await?;
+    let inverse = doc.apply(patch)?;
+    doc.check_in(conn).await?;
+    crate::bindings::check_patch_in(conn, doc, patch).await?;
+    Ok(inverse)
+}
+
+/// The rows of one change set, the first page first.
+pub(crate) async fn of_set_in(
+    conn: &mut SqliteConnection,
+    set: &str,
+) -> Result<Vec<Change>, DbError> {
+    let rows: Vec<ChangeRow> = sqlx::query_as(
+        "SELECT id, target_kind, target_id, site_id, source, status, patch_json, inverse_json,
+                created_by, created_at, updated_at, kept_seq
+         FROM changes WHERE set_id = ? ORDER BY created_at, id",
+    )
+    .bind(set)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(to_change).collect()
 }
 
 async fn count_status(

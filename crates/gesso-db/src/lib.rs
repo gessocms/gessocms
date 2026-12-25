@@ -14,6 +14,7 @@ mod asked_tests;
 pub mod audit;
 pub mod bindings;
 pub mod browsers;
+pub mod change_sets;
 pub mod changes;
 pub mod collections;
 pub mod connections;

@@ -52,6 +52,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "page.delete",
             "part.create",
             "change_*",
+            "change.*",
             "back_to_live",
             "version_*",
             "item.create",
