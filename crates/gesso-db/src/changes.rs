@@ -172,7 +172,8 @@ pub async fn record(
             change.created_by.as_deref(),
             Some(change.target.id.as_str()),
         );
-        let detail = origin(&change);
+        let detail = origin_in(&mut tx, &change, None).await?;
+        let detail = detail.as_deref();
         audit::record(&mut *tx, "change_record", actor, subject, ip, detail).await?;
         change
     };
@@ -180,9 +181,35 @@ pub async fn record(
     Ok(out)
 }
 
-/// Who a proposal comes from, for the audit log.
-fn origin(change: &Change) -> Option<&'static str> {
-    (change.source == ChangeSource::Ai).then_some("AI suggestion")
+/// What became of a suggestion, for the audit log.
+const DISCARDED: &str = "discarded";
+const TAKEN_BACK: &str = "taken back";
+
+/// Which suggestion a change comes from, for the audit log, and what became of
+/// it unless somebody kept it: `suggestion by Claude (ch_1), discarded`, or
+/// `AI suggestion` for one of the AI in the editor. [`crate::dashboard`] reads it.
+async fn origin_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    then: Option<&str>,
+) -> Result<Option<String>, DbError> {
+    if change.source != ChangeSource::Ai {
+        return Ok(None);
+    }
+    let set: Option<(String, String)> = sqlx::query_as(
+        "SELECT s.app, s.id FROM changes c JOIN change_sets s ON s.id = c.set_id WHERE c.id = ?",
+    )
+    .bind(&change.id)
+    .fetch_optional(conn)
+    .await?;
+    let from = match set {
+        Some((app, id)) => format!("suggestion by {app} ({id})"),
+        None => "AI suggestion".to_owned(),
+    };
+    Ok(Some(match then {
+        Some(then) => format!("{from}, {then}"),
+        None => from,
+    }))
 }
 
 async fn keep_new_in(
@@ -211,22 +238,28 @@ async fn decide_in(
     ip: Option<&str>,
     right: (Right<'_>, &[Node]),
 ) -> Result<Change, DbError> {
-    let again = change.status == ChangeStatus::Undone;
+    let was = change.status;
     let change = transition_in(conn, change, to, by, right).await?;
     let event = if to == ChangeStatus::Kept {
         "change_keep"
     } else {
         "change_undo"
     };
-    let kept = (to == ChangeStatus::Kept && !again).then_some("suggested change");
-    let detail = origin(&change).or(kept);
+    let then = match (was, to) {
+        (ChangeStatus::Proposed, ChangeStatus::Undone) => Some(DISCARDED),
+        (_, ChangeStatus::Undone) => Some(TAKEN_BACK),
+        _ => None,
+    };
+    let kept = to == ChangeStatus::Kept && was != ChangeStatus::Undone;
+    let detail = origin_in(conn, &change, then).await?;
+    let detail = detail.or_else(|| kept.then(|| "suggested change".to_owned()));
     audit::record(
         &mut *conn,
         event,
         by.user,
         Some(&change.target.id),
         ip,
-        detail,
+        detail.as_deref(),
     )
     .await?;
     Ok(change)
@@ -1381,14 +1414,15 @@ pub(crate) async fn undo_kept_in(
     };
     let right = Right::Allowed(Because::WasHere);
     doc.update_in(conn, &by, right).await?;
-    let (inverse, detail) = (change.inverse.clone(), origin(&change));
+    let detail = origin_in(conn, &change, Some(TAKEN_BACK)).await?;
+    let inverse = change.inverse.clone();
     audit::record(
         &mut *conn,
         "change_undo",
         actor,
         Some(&target.id),
         ip,
-        detail,
+        detail.as_deref(),
     )
     .await?;
     let change = settled_in(conn, change, ChangeStatus::Undone, inverse).await?;

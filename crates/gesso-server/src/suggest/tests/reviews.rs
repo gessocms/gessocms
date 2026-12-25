@@ -897,3 +897,47 @@ async fn every_address_is_named_however_many_there_are() {
     assert_eq!(outside.len(), 232);
     assert_eq!(outside[231]["url"], "https://zz-last.test/");
 }
+
+/// Activity tells a decision about a suggestion from an edit, with a way back
+/// to the suggestion.
+#[tokio::test]
+async fn activity_and_history_lead_back_to_a_suggestion() {
+    let table = Table::with(|home| price(home, "$9")).await;
+    let target = table.bench.target("/").await;
+    let told = |reply: Value| -> Vec<Value> {
+        let events = reply["events"].as_array().unwrap().iter();
+        let of = events.filter(|one| one["actor"] == "Ben");
+        of.map(|one| json!([one["action"], one["app"], one["suggestion"], one["kind"]]))
+            .collect()
+    };
+    let seen = |view: &Value| json!({ "seen": view["seen"] });
+    let view = table.view().await;
+    table.post("discard", seen(&view)).await.expect(200);
+    table.post("reopen", json!({})).await.expect(200);
+    let view = table.view().await;
+    table.post("keep", seen(&view)).await.expect(200);
+    table.post("undo", json!({})).await.expect(200);
+    let activity = table.ben.get("/dashboard/activity").await.expect(200);
+    let line = |way: &str| json!([format!("suggestion.{way}"), "Claude", table.id, "page"]);
+    assert_eq!(
+        told(activity.json()),
+        [line("undo"), line("keep"), line("discard")]
+    );
+
+    // The copy from before it was kept names it as well.
+    let site = &table.bench.site;
+    let versions = format!("/sites/{site}/pages/{}/versions", target.id);
+    let versions = table.ben.get(&versions).await.expect(200).json();
+    let copy = versions["versions"].as_array().unwrap().iter();
+    let mut copy = copy.filter(|one| one["name"] == "Before a suggestion was kept");
+    assert_eq!(copy.next().unwrap()["suggestion"], json!(table.id));
+
+    // Long after, the line stays and leads nowhere.
+    sqlx::query("DELETE FROM change_sets")
+        .execute(&table.bench.app.pool)
+        .await
+        .unwrap();
+    let activity = table.ben.get("/dashboard/activity").await.expect(200);
+    let told = told(activity.json());
+    assert_eq!(told[0], json!(["suggestion.undo", "Claude", null, "page"]));
+}

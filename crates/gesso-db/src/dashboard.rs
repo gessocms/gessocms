@@ -110,10 +110,13 @@ pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
 pub struct Event {
     pub id: i64,
     pub at: i64,
+    /// An event of the audit log. What was done with a suggestion is
+    /// `suggestion.keep`, `suggestion.discard` or `suggestion.undo`.
     pub action: String,
-    /// `page`, `item`, or `part` for a shared part.
+    /// `page`, `item`, `part` for a shared part, or `suggestion` for one that
+    /// changes no text of a page.
     pub kind: String,
-    /// Id of the page or item.
+    /// Id of the page, the item or the suggestion.
     pub page: String,
     /// Collection of an item that still exists.
     pub collection: Option<String>,
@@ -121,9 +124,52 @@ pub struct Event {
     pub actor: Option<String>,
     /// It still exists outside the trash, so it can be opened.
     pub open: bool,
+    /// The app that suggested it. Empty for the AI in the editor.
+    #[sqlx(skip)]
+    pub app: Option<String>,
+    /// The suggestion, as long as it can be opened.
+    #[sqlx(skip)]
+    pub suggestion: Option<String>,
+    detail: Option<String>,
     /// Saves that the event stands for, and when the first of them was.
     edits: i64,
     since: i64,
+}
+
+impl Event {
+    /// Tell a decision about a suggestion from an edit.
+    fn read(&mut self) {
+        let detail = self.detail.take().unwrap_or_default();
+        if let Some(way) = self.action.strip_prefix("change.") {
+            self.action = format!("suggestion.{way}");
+            self.app = detail.strip_prefix("by ").map(str::to_owned);
+            self.suggestion = Some(self.page.clone());
+            return;
+        }
+        let (from, way) = match (&*self.action, detail.rsplit_once(", ")) {
+            ("change_undo", Some((from, "discarded"))) => (from, "discard"),
+            ("change_undo", Some((from, "taken back"))) => (from, "undo"),
+            ("change_keep", _) => (&*detail, "keep"),
+            _ => return,
+        };
+        if let Some(rest) = from.strip_prefix("suggestion by ") {
+            let Some((app, id)) = rest.rsplit_once(" (") else {
+                return;
+            };
+            self.app = Some(app.to_owned());
+            self.suggestion = id.strip_suffix(')').map(str::to_owned);
+        } else if from != "AI suggestion" {
+            return;
+        }
+        self.action = format!("suggestion.{way}");
+    }
+
+    /// Whether this goes on with what `newer` says.
+    fn is_run(&self, newer: &Self) -> bool {
+        self.action == newer.action
+            && self.suggestion == newer.suggestion
+            && (self.action == "change_keep" || self.action.starts_with("suggestion."))
+    }
 }
 
 /// One line of the feed: an event, or a run of edits by one person.
@@ -167,7 +213,7 @@ pub async fn activity(
             });
             let (id, edits, since) = (row.id, row.edits, row.since);
             match run.map(|i| &mut entries[i]) {
-                Some(e) if row.action == "change_keep" && e.event.action == row.action => {
+                Some(e) if row.is_run(&e.event) => {
                     e.count += edits;
                     e.oldest = since;
                 }
@@ -201,20 +247,24 @@ pub async fn activity(
 }
 
 /// What was purged keeps its rows under the title it had. Never expose
-/// authentication events, IPs, patch bodies or audit details.
+/// authentication events, IPs, patch bodies or audit details, of which only the
+/// app of a suggestion is told.
 async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
-    Ok(sqlx::query_as(concat!(
+    let mut events: Vec<Event> = sqlx::query_as(concat!(
         "SELECT a.id, a.at, a.event AS action, a.subject AS page, i.collection_id AS collection,
-                CASE WHEN i.id IS NOT NULL OR a.event GLOB 'item.*' THEN 'item'
+                CASE WHEN a.event GLOB 'change.*' THEN 'suggestion'
+                     WHEN i.id IS NOT NULL OR a.event GLOB 'item.*' THEN 'item'
                      WHEN p.page_kind = 'part' OR a.event GLOB 'part.*' THEN 'part'
                      ELSE 'page' END AS kind,
                 COALESCE(p.title, iif(i.id IS NULL, NULL, ",
         item_title!(),
-        "), a.label, iif(a.event GLOB 'item.*', 'Deleted item', 'Deleted page')) AS title,
+        "), a.label, CASE WHEN a.event GLOB 'item.*' THEN 'Deleted item'
+                          WHEN a.event GLOB 'change.*' THEN '' ELSE 'Deleted page' END) AS title,
                 COALESCE(u.display_name, u.name) AS actor,
                 (p.id IS NOT NULL AND p.deleted_at IS NULL)
-                    OR (i.id IS NOT NULL AND i.deleted_at IS NULL) AS open,
-                a.edits, COALESCE(a.since, a.at) AS since
+                    OR (i.id IS NOT NULL AND i.deleted_at IS NULL)
+                    OR a.event GLOB 'change.*' AS open,
+                iif(a.event GLOB 'change[._]*', a.detail, NULL) AS detail, a.edits, COALESCE(a.since, a.at) AS since
          FROM audit_log a LEFT JOIN pages p ON p.id = a.subject
               LEFT JOIN items i ON i.id = a.subject
               LEFT JOIN collections c ON c.id = i.collection_id
@@ -222,6 +272,10 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
          WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
            AND (a.event IN ('change_keep', 'change_undo', 'version_save', 'version_restore',
                    'version_delete', 'back_to_live')
+                -- What a suggestion does to a page has its own row there.
+                OR (a.event IN ('change.keep', 'change.discard', 'change.undo')
+                    AND EXISTS (SELECT 1 FROM change_sets s WHERE s.id = a.subject)
+                    AND NOT EXISTS (SELECT 1 FROM changes e WHERE e.set_id = a.subject))
                 OR (substr(a.event, 1, 5) IN ('page.', 'item.', 'part.') AND substr(a.event, 6) IN
                    ('create', 'publish', 'unpublish', 'put_back', 'update', 'trash', 'restore', 'delete',
                     'schedule', 'schedule.cancel', 'schedule.stale', 'schedule.failed',
@@ -233,7 +287,25 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
     .bind(page)
     .bind(CHUNK)
     .fetch_all(pool)
-    .await?)
+    .await?;
+    events.iter_mut().for_each(Event::read);
+    let named: Vec<&String> = events
+        .iter()
+        .filter_map(|e| e.suggestion.as_ref())
+        .collect();
+    if named.is_empty() {
+        return Ok(events);
+    }
+    let there: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM change_sets WHERE id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(serde_json::to_string(&named)?)
+    .fetch_all(pool)
+    .await?;
+    for event in &mut events {
+        event.suggestion = event.suggestion.take().filter(|id| there.contains(id));
+    }
+    Ok(events)
 }
 
 /// Kind of the target `t`, with shared parts by their own name.

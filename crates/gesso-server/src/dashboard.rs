@@ -80,7 +80,7 @@ async fn activity(
             json!({
                 "id":e.id,"at":e.at,"action":e.action,"kind":e.kind,"page":e.page,
                 "collectionId":e.collection,"title":e.title,"actor":e.actor,
-                "count":entry.count,"open":e.open
+                "count":entry.count,"open":e.open,"app":e.app,"suggestion":e.suggestion
             })
         })
         .collect::<Vec<_>>();

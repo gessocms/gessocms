@@ -222,7 +222,7 @@ async fn undo(call: Call<'_>) -> Result<Answer, Problem> {
     let set = change_sets::get_in(&mut tx, &caller.site, &set.id).await?;
     let set = set.ok_or(DbError::NotFound)?;
     caller
-        .audit(&mut tx, "change.undo", Some(&set.id), &set.id)
+        .audit(&mut tx, "change.undo", Some(&set.id), "")
         .await?;
     tx.commit().await?;
     crate::webhooks::wake(state);

@@ -43,6 +43,7 @@
   "describe.anchor": "Anchor",
   "describe.and_more": "{said}, and {count} more",
   "describe.another_shared_part": "Another shared part",
+  "describe.as_in_the_design": "As in the design",
   "describe.as_it_was": "As it was",
   "describe.ask_visitors_first": "Ask visitors first",
   "describe.before_it_comes_into_view": " before it comes into view",
@@ -188,6 +189,7 @@
   "history.restoredTitle": "The older version is your draft",
   "history.restoring": "Restoring…",
   "history.same": "The draft is the same as what visitors see.",
+  "history.seenNow": "Visitors see this version. “Back to what is live”, in the menu at the top, makes it the draft again.",
   "history.settings": "Address and settings",
   "history.showBoth": "Show both side by side",
   "history.since": {
@@ -195,11 +197,11 @@
     "other": "{count} changes since it was published"
   },
   "history.sinceBefore": "What was new in it",
+  "history.suggestion": "Show the suggestion",
   "history.title": "History",
   "history.today": "Today",
   "history.untilNow": "What changed since",
   "history.versionFailed": "Couldn’t load this version.",
   "history.what": "What to mark",
-  "history.yesterday": "Yesterday",
-  "describe.as_in_the_design": "As in the design"
+  "history.yesterday": "Yesterday"
 }

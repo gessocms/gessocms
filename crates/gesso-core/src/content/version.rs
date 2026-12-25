@@ -89,6 +89,9 @@ pub struct VersionSummary {
     pub author_name: Option<String>,
     /// It was online before, and somebody put it back.
     pub put_back: bool,
+    /// The suggestion of an app that somebody kept after this copy was made.
+    #[serde(default)]
+    pub suggestion: Option<String>,
     pub created_at: i64,
 }
 

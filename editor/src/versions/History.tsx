@@ -21,6 +21,8 @@ export interface VersionRow {
   created_at: number;
   /** It was online before, and somebody put it back. */
   put_back?: boolean;
+  /** The suggestion that somebody kept after this copy was made. */
+  suggestion?: string;
 }
 
 const KINDS = { published: t('versions.history.kinds.published'), safety: t('versions.history.kinds.safety'), named: t('versions.history.kinds.named'), hourly: t('versions.history.kinds.hourly') };
@@ -274,6 +276,8 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
             {choices.length > 0 && <Picks key={chosen} all={choices} chosen={some} choose={pick} disabled={busy} />}
             {row && ready && (
               <div class="confirm-actions">
+                {row.suggestion && !doomed && <a class="g-button g-button--ghost" href={'?change=' + encodeURIComponent(row.suggestion)}>{t('versions.history.suggestion')}</a>}
+                {restore && row.id === seen && choices.length > 0 && !picked.length && <span class="muted">{t('versions.history.seenNow')}</span>}
                 {hint && (back || picked.length > 0) && !doomed && <span class="muted">{hint}</span>}
                 {remove && row.kind === 'named' && (doomed ? <>
                   <span>{t('versions.history.removeSure')}</span>

@@ -160,6 +160,9 @@ struct VersionOut {
     created_at: i64,
     /// It was online before, and somebody put it back.
     put_back: bool,
+    /// The suggestion that somebody kept after this copy was made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suggestion: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -196,6 +199,7 @@ fn version_out(v: Version, target: &Target, author: Option<String>) -> VersionOu
         author,
         created_at: v.created_at,
         put_back: false,
+        suggestion: None,
     }
 }
 
@@ -523,6 +527,7 @@ async fn list_versions(
                 author: v.author_name,
                 created_at: v.created_at,
                 put_back: v.put_back,
+                suggestion: v.suggestion,
             })
             .collect(),
     }))

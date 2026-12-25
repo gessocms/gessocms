@@ -35,7 +35,16 @@ const OWN: Record<string, string> = {
 /** Where the editor opens it. A shared part is edited like a page. */
 export const editorHref = (id: string, kind = 'page'): string => `?${kind === 'part' ? 'page' : kind}=` + encodeURIComponent(id);
 
-export function activityLine(action: string, actor: string | null, kind = 'page'): { who: string; what: string } {
+/** What somebody did with a suggestion of an app, or of the AI in the editor. */
+const SUGGESTION: Record<string, (app?: string | null) => string> = {
+  keep: (app) => (app ? t('pages.activity.kept_a_suggestion_by', { app }) : t('pages.activity.kept_a_suggestion')),
+  discard: (app) => (app ? t('pages.activity.discarded_a_suggestion_by', { app }) : t('pages.activity.discarded_a_suggestion')),
+  undo: (app) => (app ? t('pages.activity.took_back_a_suggestion_by', { app }) : t('pages.activity.took_back_a_suggestion')),
+};
+
+export function activityLine(action: string, actor: string | null, kind = 'page', app?: string | null): { who: string; what: string } {
+  const decided = action.startsWith('suggestion.') && SUGGESTION[action.slice(11)];
+  if (decided) return { who: actor || t('pages.activity.former_member'), what: decided(app) };
   // Most things are said of an item as of a page.
   const shared = action.replace(/^(item|part)\./, 'page.');
   const of = (what: string) => (kind === 'part' ? t('pages.activity.the_shared_part', { what }) : what);

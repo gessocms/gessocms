@@ -291,6 +291,8 @@ async fn the_state_follows_what_was_decided() {
     shop.suggest(&set, &about, text(TITLE, "B")).await.unwrap();
     let mut tx = begin_immediate(&shop.pool).await.unwrap();
     let mut rows = edits_in(&mut tx, &set).await.unwrap();
+    // Two that were made in the same millisecond have no order.
+    rows.sort_by_key(|row| row.target == about);
     let last = rows.pop().unwrap();
     let first = rows.pop().unwrap();
     undo_edits_in(&mut tx, first, (Some(ANA), None))
@@ -347,17 +349,20 @@ async fn an_open_change_expires_by_itself() {
         .await
         .unwrap()
         .is_empty());
-    assert_eq!(
-        expired_in(&mut tx, 10).await.unwrap(),
-        [(shop.site.clone(), set.clone())]
-    );
+    drop(tx);
+    let over = next_expired(&shop.pool, None).await.unwrap().unwrap();
+    assert_eq!((&over.site_id, &over.id), (&shop.site, &set));
+    // One that could not be closed does not come again in the same round.
+    let next = next_expired(&shop.pool, Some(&over)).await.unwrap();
+    assert!(next.is_none());
+    let mut tx = begin_immediate(&shop.pool).await.unwrap();
     close_expired_in(&mut tx, &set).await.unwrap();
-    assert!(expired_in(&mut tx, 10).await.unwrap().is_empty());
     assert_eq!(
         edits_in(&mut tx, &set).await.unwrap()[0].status,
         ChangeStatus::Undone
     );
     tx.commit().await.unwrap();
+    assert!(next_expired(&shop.pool, None).await.unwrap().is_none());
     assert_eq!(shop.get(&set).await.state, State::Expired);
 }
 

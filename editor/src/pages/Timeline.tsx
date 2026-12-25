@@ -9,7 +9,7 @@ import { activityLine, editorHref as href } from './activity';
 import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
-type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
+type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean; app?: string | null; suggestion?: string | null };
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch('/api/editor/' + path, { signal });
@@ -51,10 +51,15 @@ function Rows({ page }: { page: string }) {
   return <Screen class="timeline" title={page ? t('pages.Library.history') + (rows[0] ? `: ${rows[0].title}` : '') : undefined}
     back={page ? { label: t('pages.Library.all_activity'), href: tabUrl('Activity'), onClick: follow } : undefined}>
     {rows.map(row => {
-      const { who, what } = activityLine(row.action, row.actor, row.kind);
+      const { who, what } = activityLine(row.action, row.actor, row.kind, row.app);
+      const change = row.suggestion && '?change=' + encodeURIComponent(row.suggestion);
+      // One that changes no text of a page goes by its own title.
+      const own = row.kind === 'suggestion';
       return <div key={row.id} class="event-row">
         <span class="initial" aria-hidden="true">{Array.from(row.actor || 'G')[0]}</span>
-        <span><strong>{who}</strong> {what} {row.open ? <a href={href(row.page, row.kind)} onClick={row.kind === 'item' ? follow : undefined}>{row.title}</a> : row.title}</span>
+        <span><strong>{who}</strong> {what} {own ? <a href={change || undefined}>{row.title || t('suggest.title')}</a>
+          : row.open ? <a href={href(row.page, row.kind)} onClick={row.kind === 'item' ? follow : undefined}>{row.title}</a> : row.title}
+          {!own && change && <> · <a href={change}>{t('versions.history.suggestion')}</a></>}</span>
         <time>{readable(row.at)}</time>
       </div>;
     })}

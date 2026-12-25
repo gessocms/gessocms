@@ -258,6 +258,8 @@ const WORDS: Record<string, string> = {
   'signed out': t('pages.auditLogic.w_signed_out'),
   'suggested change': t('pages.auditLogic.w_suggested_change'),
   'AI suggestion': t('pages.auditLogic.w_ai_suggestion'),
+  discarded: t('pages.auditLogic.w_discarded'),
+  'taken back': t('pages.auditLogic.w_taken_back'),
   'by group': t('pages.auditLogic.w_by_group'),
   name: t('pages.auditLogic.w_name'),
   'singular name': t('pages.auditLogic.w_singular_name'),
@@ -396,6 +398,9 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   // A role or a state on its own reads like a code in lower case.
   if (/^[a-z]+$/.test(text) && event.startsWith('ai_')) return upper(text).replace(/ai$/, 'AI');
   if (event.startsWith('change.')) return suggested(text);
+  // `suggestion by Menu helper (ch_1), discarded`: the id is for the export.
+  const [, app, became] = /^suggestion by (.+) \(\w+\)(?:, (discarded|taken back))?$/s.exec(text) ?? [];
+  if (app) return upper([t('pages.auditLogic.suggestion_by', { app }), became && word(became)].filter(Boolean).join(', '));
   if (event === 'connection.create') return connected(text);
   // Names that somebody gave are nobody's to translate.
   if (NAMED.test(event)) return text;

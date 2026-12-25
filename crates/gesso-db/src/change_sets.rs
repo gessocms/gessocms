@@ -7,7 +7,7 @@
 //!
 //! The state follows the parts: see the triggers in 0075. A change that nobody
 //! decided about for [`OPEN_DAYS`] counts as expired from that moment on;
-//! [`expired_in`] finds those that still have to be cleared away.
+//! [`next_expired`] finds those that still have to be cleared away.
 
 use crate::changes::{self, Change, NewChange, SaveError};
 use crate::revisions::{self, Author, Base, Clash};

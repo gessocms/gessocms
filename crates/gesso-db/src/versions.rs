@@ -18,6 +18,7 @@ use gesso_core::content::{
 use gesso_core::zone::Zone;
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::HashMap;
 use std::str::FromStr;
 
 /// Named snapshots kept per page or item.
@@ -87,6 +88,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         author_id: row.author_id,
         author_name: row.author_name,
         put_back: false,
+        suggestion: None,
         created_at: row.created_at,
     })
 }
@@ -232,8 +234,21 @@ pub async fn list_after(
         .into_iter()
         .map(to_summary)
         .collect::<Result<Vec<_>, _>>()?;
+    // The first suggestion that somebody kept after each of these copies.
+    let kept: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT v.id, (SELECT c.set_id FROM edits e JOIN changes c ON c.id = e.change_id
+                       WHERE e.target_id = v.target_id AND e.at >= v.created_at
+                         AND c.set_id IS NOT NULL ORDER BY e.revision LIMIT 1)
+         FROM versions v WHERE v.target_id = ? AND v.kind = 'safety' AND v.name = ?",
+    )
+    .bind(&target.id)
+    .bind(BEFORE_SUGGESTION)
+    .fetch_all(pool)
+    .await?;
+    let mut kept: HashMap<String, Option<String>> = kept.into_iter().collect();
     for version in &mut listed {
         version.put_back = again.contains(&version.id);
+        version.suggestion = kept.remove(&version.id).flatten();
     }
     Ok(listed)
 }

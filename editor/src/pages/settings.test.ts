@@ -117,6 +117,14 @@ it('says who did something, and what Gesso did by itself', () => {
   expect(activityLine('page.schedule.failed', 'Ann')).toEqual({ who: 'Gesso', what: 'could not publish on schedule' });
 });
 
+it('tells a decision about a suggestion from an edit', () => {
+  expect(activityLine('suggestion.discard', 'Rita', 'page', 'Menu helper').what).toBe('discarded a suggestion by Menu helper for');
+  expect(activityLine('suggestion.keep', 'Rita', 'part', 'Menu helper').what).toBe('kept a suggestion by Menu helper on');
+  expect(activityLine('suggestion.undo', 'Rita').what).toBe('took back a suggestion of the AI on');
+  expect(detailText({ event: 'change_undo', detail: 'suggestion by Menu helper (v2) (ch_hp0pjves), discarded' })).toBe('Suggestion by Menu helper (v2), discarded');
+  expect(detailText({ event: 'change_undo', detail: 'AI suggestion, taken back' })).toBe('AI suggestion, taken back');
+});
+
 it('opens the screen that an address names', () => {
   for (const tab of ['Themes', 'Audit log', 'Preview links', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
   expect(tabOf('')).toBe('Overview');
