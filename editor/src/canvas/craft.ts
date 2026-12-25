@@ -280,6 +280,10 @@ export function craft(stage: Stage, root: ShadowRoot, say: (text: string) => voi
     slider?.setAttribute('aria-valuenow', '' + Math.round(going.to.at));
     if (!now) return;
     if (now.band) put(band, now.band);
+    // The frame around the block goes along. The bar would only be in the way.
+    root.host.classList.add('dragging');
+    const sel = document.getElementById('sel');
+    if (sel) put(sel, stage.framed(el));
     guide.hidden = !(grip.key === 'width' && going.to.name);
     if (!guide.hidden) Object.assign(guide.style, { left: now.spot[0] + 'px' });
     const z = zoom();
@@ -296,6 +300,7 @@ export function craft(stage: Stage, root: ShadowRoot, say: (text: string) => voi
     clearTimeout(last.timer);
     cancelAnimationFrame(last.frame);
     badge.hidden = band.hidden = guide.hidden = true;
+    root.host.classList.remove('dragging');
     const { id } = stage.now();
     if (keep && id && Math.abs(last.to.at - last.grip.value) > 0.4) {
       stage.send({ what: 'style', id, writes: Object.entries(last.grip.writes(last.to, last.fine)).map(([prop, value]) => ({ prop, value })) });

@@ -20,5 +20,6 @@
 .canvas-edge:hover::before { opacity: 1; }
 .canvas-edge:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .slot-canvas.is-larger + .bench .canvas-edge { display: none; }
+@media (min-width: 761px) { body:has(.bench) .notices { bottom: 52px; } }
 @media (max-width: 1000px) { .bench nav { display: none; } .bench { justify-content: flex-end; } }
 @media (max-width: 760px) { .bench { display: none; } }

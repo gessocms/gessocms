@@ -1,6 +1,7 @@
 import { messageOf } from '../api/message';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '../media/api';
+import { followLinks } from '../layers/target';
 import { RichTextField } from '../richtext/Lazy';
 import { Button, Input, Select } from '../ui/controls';
 import { CROSS, DOWN, Icon, PLUS, UP } from './Icon';
@@ -37,6 +38,22 @@ interface Props {
 
 const idOf = (path: string) => 'field-' + path.replace(/\W+/g, '-');
 
+/**
+ * The links for calls and mail follow what they say. The text keeps the ones it has while somebody writes,
+ * so neither the cursor nor Undo is lost to it.
+ */
+function Article({ value, onChange, ...props }: Parameters<typeof RichTextField>[0]) {
+  const said = useRef(new Map<string, string>());
+  const last = useRef({ written: '', stored: '' });
+  return (
+    <RichTextField {...props} value={value === last.current.stored ? last.current.written : value} onChange={(written) => {
+      const stored = followLinks(said.current, value, written);
+      last.current = { written, stored };
+      onChange(stored);
+    }} />
+  );
+}
+
 /** A field with its name, its help and what is wrong with it. */
 export function FieldControl(props: Props) {
   const { field, path, value, onChange, form } = props;
@@ -46,7 +63,7 @@ export function FieldControl(props: Props) {
   if (field.type === 'richtext') {
     return (
       <div class="item-field is-wide" data-field={path}>
-        <RichTextField
+        <Article
           label={field.name}
           value={typeof value === 'string' ? value : ''}
           onChange={(html) => onChange(html || undefined)}

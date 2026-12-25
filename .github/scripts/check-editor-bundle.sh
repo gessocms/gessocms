@@ -50,7 +50,8 @@
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/canvas.js, loaded with the editor shell;
 # assets/hands.js, the tools around a block on the canvas, which loads them into
-# its sandbox, and assets/act.js, which does what they ask for;
+# its sandbox, and assets/act.js, which does what they ask for; assets/craft.js, assets/bench.js
+# and assets/actions.js, what only Build has around them;
 # assets/richtext.js, loaded with the first rich text field, and
 # assets/write.js, the same editor for text that is written on the canvas, which
 # loads it into its sandbox; assets/asks.js, loaded when that text wants a
@@ -113,11 +114,13 @@ declare -A ON_DEMAND=(
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
+  # Links for calls and mail in a text follow the number or address they say (0.9 KB, shared by the three with fields).
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-53248}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
   # the way to a preview link (0.3 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62976}"
+  # Links for calls and mail follow what they say (0.9 KB).
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-64512}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -126,7 +129,8 @@ declare -A ON_DEMAND=(
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-48384}"
+  # The same links (0.9 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-49664}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
@@ -178,7 +182,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-18944}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js.
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-22528}"
+  # Its fields work out sums such as 24+8, and step with the arrows (0.7 KB, shared with design.js).
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-23552}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
@@ -262,13 +267,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-17664}"
   # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
   # link or button changes while it is pointed at or focused.
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-10240}"
+  # Works out sums in its fields, and gives a value to every selected block (0.5 KB).
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-11008}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-18944}"
+  # Says the fields a shared part gives a name to, and the same sums (0.6 KB).
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-19968}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -282,7 +289,8 @@ declare -A ON_DEMAND=(
   # and the ready-made sections (1 KB).
   # With 22 kinds of blocks and what each starts with.
   # Finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-10752}"
+  # Removes and moves several blocks, and searches what to add (0.2 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-11264}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -293,7 +301,8 @@ declare -A ON_DEMAND=(
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
   # Passes on what the tools at a block ask for, and says where a block is (0.3 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-6656}"
+  # Has the zoom, a width of the page that is dragged, several selected blocks, and the keys of the canvas in the panels (1.2 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-8192}"
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
@@ -301,14 +310,26 @@ declare -A ON_DEMAND=(
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
+  # Has the bar of Build with a menu, the bar of several blocks, the keys, "/", and a place along the lower edge of a phone (1.8 KB). What needs a pointer in Build is in craft.js.
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-16640}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
   # Marks what it added and brings it into view (0.4 KB).
   # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-23808}"
+  # Pastes and moves several blocks, copies looks, adds above or in place of a block, and says what was done (1.8 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-26112}"
+  # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
+  # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
+  # 6.4 KB are its own, the rest is shared with hands.js.
+  ["${DIST}/assets/craft.js"]="${CRAFT_BUDGET_BYTES:-11776}"
+  # The strip below the canvas of Build: where the block is, its width, the zoom and the width of the page.
+  # 2 KB are its own, the rest is there already with the canvas and the panels.
+  ["${DIST}/assets/bench.js"]="${BENCH_BUDGET_BYTES:-8448}"
+  # Every action with its key, for the menu of a block, the search and the sheet of keys. Loads with the first of them.
+  # 7 KB are its own, the rest is shared with act.js.
+  ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-27136}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9472}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it

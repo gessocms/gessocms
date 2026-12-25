@@ -17,8 +17,8 @@ interface Own {
 const ALL = SECTIONS.map((section) => ({ ...section, find: `${section.name} ${section.about} ${section.search}`.toLowerCase() }));
 
 /** The ready-made sections in the look of the site. Loaded on demand as `assets/sections.js`. */
-export function Chooser({ root, selection, site, onAdded, close }: {
-  root: Node; selection: NodeId | null; site: string; onAdded?: (id: NodeId) => void; close: () => void;
+export function Chooser({ root, selection, above, site, onAdded, close }: {
+  root: Node; selection: NodeId | null; /** Before the selected section, not after it. */ above?: boolean; site: string; onAdded?: (id: NodeId) => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, search] = useState('');
@@ -32,6 +32,7 @@ export function Chooser({ root, selection, site, onAdded, close }: {
   const add = (id: string) => {
     const op = sectionOp(root, selection, id, own?.texts[id]);
     if (!op) return refuse(true);
+    if (above) op.index = Math.max(op.index! - 1, 0);
     const { store } = host();
     const first = ((onAdded && firstWords(op.node)) || op.node).id;
     // Nothing behind a dialog that is still open can take the focus.

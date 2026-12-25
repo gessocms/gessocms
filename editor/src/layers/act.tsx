@@ -249,16 +249,16 @@ function addTo(at: string | null, { above, instead, search }: { above?: boolean;
         put(op, true, empty && [{ op: 'remove', id: empty.node.id }]);
         if (kind === 'image') void choosePicture(node.id, true);
       }}
-      addSection={() => void chooseSection(at)}
+      addSection={() => void chooseSection(at, above && near?.parent === root)}
     />,
   );
 }
 
-async function chooseSection(at: string | null): Promise<void> {
+async function chooseSection(at: string | null, above = false): Promise<void> {
   try {
     const { Chooser } = await loadChooser();
     const page = host().store.getState().page;
-    if (page?.siteId) show(<Chooser root={page.root} selection={at} site={page.siteId} onAdded={(id) => port.write(id, true)} close={close} />);
+    if (page?.siteId) show(<Chooser root={page.root} selection={at} above={above} site={page.siteId} onAdded={(id) => port.write(id, true)} close={close} />);
   } catch {
     close();
     announce(t('sections.AddSection.couldnt_load_the_sections_try'));

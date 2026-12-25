@@ -20,3 +20,4 @@
   .grips .grip { width: 28px; height: 36px; }
   .grips .grip[data-way=y] { width: 36px; height: 28px; }
 }
+:host(.dragging) .bar { display: none; }

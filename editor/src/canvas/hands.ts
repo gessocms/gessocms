@@ -78,6 +78,7 @@ export interface Drop {
 type Spot = [x: number, y: number];
 type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
 
+const edges = ({ left, top, right, bottom }: Rect): Rect => ({ left, top, right, bottom });
 const meet = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /** Between which of the blocks in a box the pointer is, and where the line shows it. */
@@ -146,6 +147,8 @@ export function hands(stage: Stage): Hands {
   let unfolded = '';
   /** A block that was moved with a key, to say where it is once it is there. */
   let moved = '';
+  /** The block whose tools stand along the edge of the window. */
+  let docked = '';
   /** Blocks that are chosen beside the one with the tools. */
   let also: string[] = [];
   /** The tools of Build that work on the page itself. They come when somebody builds. */
@@ -167,30 +170,36 @@ export function hands(stage: Stage): Hands {
   }
 
   /** What people read near `around`: the words themselves, and buttons as a whole. */
-  function read(around: Rect): Rect[] {
+  function read(around: Rect, rim = 6): Rect[] {
     const far = 240 * zoom();
     const near = new DOMRect(around.left - far, around.top - far, around.right - around.left + 2 * far, around.bottom - around.top + 2 * far);
-    const texts = order.map(({ id, kind, children }) => !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && stage.find(id));
+    const texts = order.map(({ id, kind, children }) => {
+      const el = stage.find(id);
+      // Of a text that folds out, the line that opens it always shows.
+      return kind === 'accordion' ? (el?.querySelector(':scope > summary') ?? el) : !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && el;
+    });
     // The menu above the first section is read as well.
     return [...texts, ...stage.page.querySelectorAll<HTMLElement>('[data-region] a')].flatMap((el) => {
       // The answer to a question that is closed has a place, and is not there.
       if (!el || !meet(near, el.getBoundingClientRect()) || !el.checkVisibility()) return [];
       const { left, top, right, bottom } = stage.framed(el);
       // The frame goes a little around the words.
-      return [{ left: left + 6, top: top + 6, right: right - 6, bottom: bottom - 6 }];
+      return [{ left: left + rim, top: top + rim, right: right - rim, bottom: bottom - rim }];
     });
   }
+
+  /** How much there is to read under a tool in this place. */
+  const covers = ([x, y]: Spot, width: number, height: number, words: Rect[]) =>
+    words.reduce((sum, each) => sum + Math.max(Math.min(x + width, each.right) - Math.max(x, each.left), 0) * Math.max(Math.min(y + height, each.bottom) - Math.max(y, each.top), 0), 0);
 
   /** The first of these places with nothing to read below it, or the one that covers the least. `whole`: all of it in the window. */
   function clear(spots: Spot[], width: number, height: number, words: Rect[], whole = true): Spot {
     const wide = document.documentElement.clientWidth;
-    const covers = ([x, y]: Spot) => {
-      if (x < 0 || x + width > wide || (whole && (y < 0 || y + height > innerHeight))) return Infinity;
-      return words.reduce((sum, each) => sum + Math.max(Math.min(x + width, each.right) - Math.max(x, each.left), 0) * Math.max(Math.min(y + height, each.bottom) - Math.max(y, each.top), 0), 0);
-    };
-    let [best, least] = [spots[0], covers(spots[0])];
+    const under = (spot: Spot) =>
+      spot[0] < 0 || spot[0] + width > wide || (whole && (spot[1] < 0 || spot[1] + height > innerHeight)) ? Infinity : covers(spot, width, height, words);
+    let [best, least] = [spots[0], under(spots[0])];
     for (const spot of spots) {
-      const now = least && covers(spot);
+      const now = least && under(spot);
       if (now < least) [best, least] = [spot, now];
     }
     return best;
@@ -299,7 +308,8 @@ export function hands(stage: Stage): Hands {
     // Whoever writes sees the words. One small button beside them has the tools.
     const folded = direct && writing === 'line' && !unfolded;
     bar.classList.toggle('folded', folded);
-    bar.classList.remove('narrow');
+    bar.classList.remove('narrow', 'docked');
+    bar.style.width = '';
     fill(at, design, folded);
     const z = zoom();
     const r = stage.framed(el);
@@ -341,11 +351,21 @@ export function hands(stage: Stage): Hands {
         const rims = card ? [rectOf(card.node.id), rectOf(card.parent.id)].filter((rim, i) => !!rim && (!i || rim.height < 240 * z)) : [];
         const tops = [y, above, under, ...whole, ...rims.flatMap((rim) => [rim!.bottom + 4 * z, rim!.top - height - 4 * z])];
         const spots = tops.flatMap((top): Spot[] => (direct ? [[x, top], [left, top]] : [[x, top]]));
-        [x, y] = clear([...spots, [end, Math.max(middle - height / 2, 4 * z)], [r.left - width - 6 * z, middle - height / 2]], width, height, read(r));
+        [x, y] = clear([...spots, [end, Math.max(middle - height / 2, 4 * z)], [r.left - width - 6 * z, middle - height / 2]], width, height, read({ ...edges(r), top: Math.min(r.top, ...tops), bottom: Math.max(r.bottom, ...tops) }));
       }
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
     const out = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
+    // On a phone there may be no free place at all. Then the tools stand along the edge of the window, and the page ends above them.
+    const dock = wide < 640 * z && !out && covers([x, y], width, height, read({ left: x, top: y, right: x + width, bottom: y + height }, 0)) > 0;
+    bar.classList.toggle('docked', dock);
+    if (dock) {
+      bar.style.width = wide / z + 'px';
+      [x, y] = [0, innerHeight - bar.offsetHeight * z];
+      if (docked !== id && r.bottom > y && r.top > 8 * z) scrollBy(0, Math.min(r.bottom - y + 8 * z, r.top - 8 * z));
+      docked = id!;
+    } else docked = '';
+    document.body.style.paddingBottom = dock ? bar.offsetHeight * z + 'px' : '';
     for (const [each, top] of [[bar, y], [reasons, y + height + 4 * z]] as const) {
       each.style.transform = `translate(${x}px,${top}px) scale(${z})`;
       each.style.visibility = out;
@@ -396,7 +416,9 @@ export function hands(stage: Stage): Hands {
       ], wide, height, [...read(r!), ...taken], false);
       b.style.transform = `translate(${x}px,${y}px) scale(${z})`;
       const own = b.getBoundingClientRect();
-      b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other));
+      b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other))
+        // On a phone it gives way. The bar of an entry has the same button.
+        || (innerWidth < 640 * z && covers([own.left, own.top], own.width, own.height, read(r!)) > 0);
       if (!b.hidden) taken.push(own);
     }
   }
