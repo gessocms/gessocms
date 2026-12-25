@@ -46,9 +46,15 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 /// far on a site with many videos.
 pub(crate) const BACKUP_TIMEOUT: Duration = UPLOAD_TIMEOUT;
 
-/// Process-wide state. Feature modules add fields here as they land.
+/// Process-wide state, as one pointer to [`Shared`]. Every handler gets a copy
+/// of its own: with the fields themselves in it, each of some 300 handlers held
+/// the code to count thirty pointers up and down again.
 #[derive(Clone)]
-pub struct AppState {
+pub struct AppState(Arc<Shared>);
+
+/// What is in [`AppState`]. Feature modules add fields here as they land.
+#[derive(Clone)]
+pub struct Shared {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
     asset_limiter: Arc<RateLimiter>,
@@ -108,6 +114,23 @@ pub struct AppState {
     pub(crate) connect: Arc<crate::connect::Connect>,
 }
 
+impl std::ops::Deref for AppState {
+    type Target = Shared;
+
+    fn deref(&self) -> &Shared {
+        &self.0
+    }
+}
+
+/// Tests change the state of a server before it starts. A server that runs
+/// already keeps what it has.
+#[cfg(test)]
+impl std::ops::DerefMut for AppState {
+    fn deref_mut(&mut self) -> &mut Shared {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
         let site_limiter = || {
@@ -116,7 +139,7 @@ impl AppState {
                 config.site_limits.site_rate_limit_refill_per_sec,
             ))
         };
-        let this = Self {
+        let this = Self(Arc::new(Shared {
             // As cheap as a published file, and as many people can share an
             // address: one screen is some forty files, checked on every load.
             asset_limiter: site_limiter(),
@@ -164,7 +187,7 @@ impl AppState {
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),
             connect: Arc::new(crate::connect::Connect::new()),
-        };
+        }));
         // The demo has no webhooks, and what it does beside its answers starts
         // with its first visitor.
         if !config.demo {
