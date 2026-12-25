@@ -97,6 +97,19 @@ pub(crate) async fn in_menu(
     Ok((there || doc.links.len() < MAX_LINKS).then_some(there))
 }
 
+/// The addresses of pages that the menu leads to, without the front page.
+pub(crate) async fn addresses(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Vec<String>, DbError> {
+    let doc = load_in(conn, site).await?;
+    let slugs = (doc.links.iter()).filter_map(|link| super::page_slug(&link.href));
+    Ok(slugs
+        .filter(|slug| !slug.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 /// Whether an entry of the menu waits for the draft at this address, so that
 /// what visitors see changes with it.
 pub(crate) async fn waits_in(

@@ -25,3 +25,10 @@ it('asks for a key everywhere else', async () => {
   await show({ configured: false });
   expect(box.querySelector('form.ai-setup')).not.toBeNull();
 });
+
+it('says in the settings what the key is for, that it costs, and what works without one', async () => {
+  await show({ configured: false });
+  const [line] = box.querySelectorAll('form.ai-setup p');
+  expect(line!.textContent).toMatch(/Only needed for the AI tab.*charges you for each request/);
+  expect(line!.querySelector('a')!.getAttribute('href')).toBe('?tab=AI%20apps');
+});

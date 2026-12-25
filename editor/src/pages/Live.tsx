@@ -36,7 +36,7 @@ export function Live() {
   useEffect(() => {
     setFront('');
     refuse('');
-    if (went?.what !== 'offline' || went.subject.kind !== 'page' || went.subject.lays || went.subject.part) return;
+    if (went?.what !== 'offline' || went.subject.kind !== 'page' || went.subject.layout || went.subject.part) return;
     let gone = false;
     void livePage(went.subject.id).then(page => { if (!gone) setFront(frontLine(page)); }, () => {});
     return () => { gone = true; };
@@ -140,7 +140,7 @@ export function Live() {
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
         : went.menu ? (went.subject.kind === 'item' && went.list ? t('publish.said.listInMenu', { list: went.list }) : t('publish.said.inMenu')) : t('publish.said.published');
   const line = said ? said.line : !went || failed ? ''
-    : went.what === 'online' && went.subject.lays ? t('publish.said.design')
+    : went.what === 'online' && went.subject.layout ? t('publish.said.design')
     : went.what === 'online' && went.subject.part ? went.unseen ? t('publish.said.partUnseen') : t('publish.said.part')
     : went.what === 'back' ? [
       t('publish.said.inDraft'),
@@ -148,7 +148,7 @@ export function Live() {
       went.plan && !went.plan.again && t('publish.said.planOver', { when: plannedText(went.plan.publishAt, true) }),
       went.noticesLeft && t('publish.said.left'),
     ].filter(Boolean).join(' ')
-    : went.what === 'offline' ? went.subject.lays ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
+    : went.what === 'offline' ? went.subject.layout ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
     : '';
   // Everything that points at a page from outside needs the address first.
   const homeless = went?.what === 'online' && !!result?.path && !result.url && can('manageSettings');

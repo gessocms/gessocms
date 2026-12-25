@@ -103,7 +103,7 @@ export const SETTINGS: Part[] = [
   { label: t('pages.menu.site'), screens: [tab('Site settings')] },
   // Those who may look in: the team, and guests with a link.
   { label: tabLabel('Team'), screens: ['Team', 'Preview links'].map((id) => tab(id)) },
-  { label: t('pages.menu.ai'), screens: ['AI settings', 'AI apps'].map((id) => tab(id)) },
+  { label: t('pages.menu.ai'), screens: ['AI apps', 'AI settings'].map((id) => tab(id)) },
   { label: tabLabel('Marketplace'), screens: [tab('Marketplace')] },
   { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'Mail'].map((id) => tab(id)) },
   ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),

@@ -358,6 +358,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     <div class="ai-panel">
       {showSetup ? (
         <form class="ai-setup" onSubmit={saveKey}>
+          {settingsOnly && <p>{t('panels.ai.AiPanel.what_it_is_for')} <a href="?tab=AI%20apps">{t('panels.ai.AiPanel.rather_connect')}</a></p>}
           <label class="field">
             {t('panels.ai.AiPanel.provider')}
             <select

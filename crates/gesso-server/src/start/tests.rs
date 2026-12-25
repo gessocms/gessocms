@@ -580,7 +580,7 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
     let (app, owner, start) = made_from("local-business-hair").await;
     let reminders = start.replace("/start", "/reminders");
     let look = || async { owner.get(&reminders).await.expect(200).json() };
-    let nothing = json!({ "links": [], "ours": [], "around": [], "lists": [] });
+    let nothing = json!({ "links": [], "menu": [], "ours": [], "around": [], "lists": [] });
     assert_eq!(look().await, nothing, "nobody visits it yet");
 
     let pages = owner.get(&start).await.expect(200).json()["pages"].clone();
@@ -601,6 +601,14 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
         "{now}"
     );
     assert_eq!(link["prices"], false);
+    // The menu leads to both. No button or text leads to the prices.
+    let [one] = &now["menu"].as_array().unwrap()[..] else {
+        panic!("{now}");
+    };
+    assert_eq!(
+        (&one["page"]["id"], &one["prices"]),
+        (&json!(prices), &json!(true))
+    );
     let ours = &now["ours"][0];
     assert_eq!(ours["page"]["id"], json!(home), "{now}");
     assert!(ours["texts"].as_u64() > Some(3), "{now}");
@@ -664,7 +672,8 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
 
     owner.publish(&open(&contact)).await.expect(200);
     owner.publish(&open(&prices)).await.expect(200);
-    assert_eq!(look().await["links"], json!([]));
+    let now = look().await;
+    assert_eq!((&now["links"], &now["menu"]), (&json!([]), &json!([])));
 
     let writer = app.person("will", "contributor").await;
     writer.get(&reminders).await.expect(403);

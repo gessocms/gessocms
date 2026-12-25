@@ -109,5 +109,7 @@ describe('where an address belongs', () => {
     expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
     expect(partOf('Webhooks')?.label).toBe('Connections');
     expect(partOf('Preview links')?.label).toBe('People');
+    // An app that people have already comes before a key that they have to buy.
+    expect(partOf('AI settings')?.screens[0]?.id).toBe('AI apps');
   });
 });

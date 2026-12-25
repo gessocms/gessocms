@@ -1,5 +1,5 @@
 import type { Standing } from '../state/types';
-import { plannedText } from './siteZone';
+import { plannedDay, plannedText } from './siteZone';
 import { t } from '../words';
 
 export type { Standing } from '../state/types';
@@ -19,9 +19,10 @@ export function stateLine({ public: live, pending, goesLiveAt, olderPlan }: Stan
   return pending === 'changes' ? `${t('publish.states.live')}. ${t('publish.states.changes')}` : t('publish.states.live');
 }
 
-/** The same where there is little room: that it is live goes without saying when its changes wait. */
+/** The same where there is little room: that it is live goes without saying when its changes wait, and a plan has its day. */
 export const shortState = (standing: Standing): string =>
-  standing.public && standing.pending === 'changes' ? t('publish.states.changes') : stateLine(standing);
+  standing.pending === 'planned' && standing.goesLiveAt ? t('publish.states.plannedDay', { day: plannedDay(standing.goesLiveAt) })
+    : standing.public && standing.pending === 'changes' ? t('publish.states.changes') : stateLine(standing);
 
 /** What stands beside the sentence, never instead of it. */
 export function besideIt({ review, unreadBy }: Standing): string[] {

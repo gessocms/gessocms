@@ -16,6 +16,8 @@ it('says in one sentence what visitors see and what waits', () => {
   expect(stateLine({ ...LIVE, pending: 'changes' })).toBe('Live. Changes not published');
   expect(shortState({ ...LIVE, pending: 'changes' })).toBe('Changes not published');
   expect(shortState(LIVE)).toBe('Live');
+  // One line in the bar of a phone. The panel has the hour.
+  for (const base of [NEW, LIVE]) expect(shortState({ ...base, pending: 'planned', goesLiveAt: at, olderPlan: true })).toBe('Scheduled: May 7');
   expect(stateLine({ ...LIVE, pending: 'planned', goesLiveAt: at })).toBe(`Live. Changes go online ${when}`);
   // The plan holds an older text than the draft.
   const older = { pending: 'planned', goesLiveAt: at, olderPlan: true } as const;

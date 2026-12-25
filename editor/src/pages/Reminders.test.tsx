@@ -9,6 +9,7 @@ const host = document.createElement('div');
 const home = { id: 'h', title: 'Casa Lume', slug: '' };
 const open: Open = {
   links: [{ page: { id: 'p', title: 'Prices', slug: 'prices' }, on: home, says: 'See the prices', prices: true }],
+  menu: [{ page: { id: 'c', title: 'Courses', slug: 'courses' }, prices: false }],
   ours: [{ page: home, facts: [], texts: 12, pictures: 4 }],
   around: [{ text: 'Thank you.', what: 'text', pageId: null, nodeId: null, holds: false }],
   lists: [{ id: 'b', title: 'Posts', slug: 'blog' }],
@@ -40,6 +41,7 @@ it('says what is open on a site that visitors see', async () => {
   await show();
   expect(lines()).toEqual([
     '“Prices” is not online yet. “See the prices” on “Casa Lume” leads there.',
+    '“Courses” is not online yet. Your menu leads there, and visitors do not see that entry until then.',
     '“Posts” is not in the menu, so visitors do not find it.',
     'Visitors still read our words: 12 texts and 4 pictures on “Casa Lume”.',
     'On every page it says: “Thank you.”',
@@ -54,7 +56,7 @@ it('names made-up details by themselves, and leaves no way to hide them', async 
   const fact = (what: 'phone' | 'hours' | 'price' | 'mail', text: string, pageId: string | null = 'h') => ({ what, text, pageId, nodeId: pageId && 'n', holds: true });
   const { links, ours, around, lists } = open;
   Object.assign(open, {
-    links: [], lists: [],
+    links: [], menu: [], lists: [],
     ours: [
       { page: home, facts: [fact('phone', '0555 0100'), fact('hours', 'Every day')], texts: 2, pictures: 0 },
       { page: { id: 'p', title: 'Prices', slug: 'prices' }, facts: [fact('price', '$8'), fact('price', '$9')], texts: 0, pictures: 0 },

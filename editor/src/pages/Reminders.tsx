@@ -22,6 +22,8 @@ interface Named {
 }
 export interface Open {
   links: { page: Named; on: Named; says: string; prices: boolean }[];
+  /** Pages of the menu that are not online. Visitors do not see these entries. */
+  menu: { page: Named; prices: boolean }[];
   /** `facts` are details that somebody made up, such as a phone number. */
   ours: { page: Named; facts: Left[]; texts: number; pictures: number }[];
   around: Left[];
@@ -91,10 +93,13 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
   const madeUp = some((fact) => !canBeTrue(fact));
   const maybe = some((fact, page) => canBeTrue(fact) && !gone.includes(trueKey(page, fact)));
   const ours = value.ours.filter(({ texts, pictures }) => texts + pictures);
+  const open = (page: Named, prices: boolean) => <a class="g-button" href={editUrl(page)}>{prices ? t('pages.start.own_prices') : t('pages.reminders.open')}</a>;
   const rows = list !== undefined ? lists : [
     ...value.links.flatMap(({ page, on, says, prices }) => line(`link:${page.id}`,
       <>{t('pages.reminders.not_online', { page: nameOf(page) })} {says ? t('pages.reminders.button', { says, on: nameOf(on) }) : t('pages.reminders.link', { on: nameOf(on) })}</>,
-      <a class="g-button" href={editUrl(page)}>{prices ? t('pages.start.own_prices') : t('pages.reminders.open')}</a>, false)),
+      open(page, prices), false)),
+    ...value.menu.flatMap(({ page, prices }) => line(`waits:${page.id}`,
+      <>{t('pages.reminders.not_online', { page: nameOf(page) })} {t('pages.reminders.menu_waits')}</>, open(page, prices))),
     ...(madeUp.length ? line('made-up', t('pages.reminders.made_up', { list: listed(madeUp.map(({ page, facts }) => on(page, facts))) }),
       <a class="g-button" href={placeUrl(madeUp[0].facts[0])}>{t('pages.reminders.own')}</a>, false) : []),
     ...(maybe.length ? line('maybe', t('pages.reminders.same', { list: listed(maybe.map(({ page, facts }) => on(page, facts))) }),

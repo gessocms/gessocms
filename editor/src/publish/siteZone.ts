@@ -47,3 +47,7 @@ export function plannedText(at: string | number, always = false, zone = siteZone
   const differs = zone !== HERE && toLocal(new Date(time).toISOString(), zone) !== toLocal(new Date(time).toISOString(), HERE);
   return format(zone)(time) + (always || differs ? ` ${zonePlace(zone)}` : '');
 }
+
+/** Only its day, on the same clock. */
+export const plannedDay = (at: string | number, timeZone = siteZone()): string =>
+  new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone }).format(new Date(at));

@@ -34,7 +34,7 @@ export function MakePart({ siteId, node, close }: { siteId: string; node: Node; 
     }
   }
   return (
-    <Dialog title={t('layers.MakePart.make_a_shared_part')} onDismiss={() => busy || close()}>
+    <Dialog class="make-part" title={t('layers.MakePart.make_a_shared_part')} onDismiss={() => busy || close()}>
       <form onSubmit={submit}>
         <p>{t('layers.MakePart.this_section_can_then_stand')}</p>
         <label>

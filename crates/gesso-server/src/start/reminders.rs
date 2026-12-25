@@ -46,6 +46,13 @@ struct Waiting {
     prices: bool,
 }
 
+/// A page of the menu that is not online. Visitors do not see its entry.
+#[derive(Serialize)]
+struct Unseen {
+    page: Named,
+    prices: bool,
+}
+
 #[derive(Serialize)]
 struct Ours {
     page: Named,
@@ -59,6 +66,8 @@ struct Ours {
 #[derive(Serialize)]
 pub(super) struct Reminders {
     links: Vec<Waiting>,
+    /// Without those that `links` names.
+    menu: Vec<Unseen>,
     /// Words and pictures of the starter that visitors read.
     ours: Vec<Ours>,
     /// The same above and below every page.
@@ -129,6 +138,35 @@ async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
     Ok(out)
 }
 
+async fn menu(conn: &mut SqliteConnection, site: &str, links: &[Waiting]) -> Res<Vec<Unseen>> {
+    let mut out = Vec::new();
+    for slug in appearance::addresses(conn, site).await? {
+        let found: Option<(String, String)> = sqlx::query_as(
+            "SELECT id, title FROM pages WHERE site_id = ?1 AND slug = ?2 AND page_kind = 'page'
+               AND published_at IS NULL AND deleted_at IS NULL
+               AND EXISTS (SELECT 1 FROM pages o WHERE o.site_id = ?1 AND o.page_kind = 'page'
+                             AND o.published_at IS NOT NULL AND o.deleted_at IS NULL)",
+        )
+        .bind(site)
+        .bind(&slug)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        let Some((id, title)) = found else { continue };
+        let named = links.iter().map(|link| &link.page.id);
+        let twice = (out.iter()).map(|one: &Unseen| &one.page.id);
+        if out.len() < LINKS && !named.chain(twice).any(|there| *there == id) {
+            let slug = Some(slug);
+            let page = Named { id, title, slug };
+            out.push(Unseen {
+                page,
+                prices: false,
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// The pages that list something visitors can read, and that no entry of the
 /// menu leads to.
 async fn lists(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Named>> {
@@ -164,10 +202,12 @@ pub(super) async fn look(
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let trade = trade(&mut tx, &site).await?;
     let mut links = links(&mut tx, &site).await?;
-    for link in &mut links {
-        if let Some(Doc::Page(page)) = Doc::get_in(&mut tx, &Target::page(&link.page.id)).await? {
+    let mut menu = menu(&mut tx, &site, &links).await?;
+    let waiting = links.iter_mut().map(|one| (&one.page.id, &mut one.prices));
+    for (id, prices) in waiting.chain(menu.iter_mut().map(|one| (&one.page.id, &mut one.prices))) {
+        if let Some(Doc::Page(page)) = Doc::get_in(&mut tx, &Target::page(id)).await? {
             let left = samples::in_page(&page, trade);
-            link.prices = left.iter().any(|one| one.sample.what == Fact::Price);
+            *prices = left.iter().any(|one| one.sample.what == Fact::Price);
         }
     }
     let (mut ours, mut around) = (Vec::new(), Vec::new());
@@ -218,6 +258,7 @@ pub(super) async fn look(
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(Reminders {
         links,
+        menu,
         ours,
         around,
         lists,
