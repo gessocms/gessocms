@@ -24,6 +24,18 @@ describe('what the server says', () => {
     );
   });
 
+  it('writes a day the way the language does, and reads sentences in a list', () => {
+    const known = 'Everything in this export is on the site already, since the import of 25 December 2026.';
+    const read = inOwnWords(known);
+    expect(read).toContain('desde a importação de ');
+    expect(read).toMatch(/2026\.$/);
+    expect(read).not.toContain('December');
+    expect(inOwnWords('It was set for 3 Jul 2030, 0:04 Lisbon time.')).toMatch(/^Estava marcado para .*2030.*04.* Lisbon time\.$/);
+    expect(inWords({ problems: [known, 'Salt'] }, '/api/editor/imports/1')).toEqual({ problems: [read, 'Salt'] });
+    // The answer is only read through when something in it can be a sentence.
+    return answered(async () => answer({ problems: [known] }))('/api/editor/plans/1').then(async (res) => expect(await res.json()).toEqual({ problems: [read] }));
+  });
+
   it('leaves the words of people alone', () => {
     for (const text of ['Salt and pepper', 'Hello', 'Is this one still open? I would like to book a table for two.']) expect(inOwnWords(text)).toBe(text);
     expect(inOwnWords('Research and development changed “Salt and pepper” in the meantime.')).toBe('Research and development mudou “Salt and pepper” enquanto isso.');

@@ -13,7 +13,7 @@ export const remember = (words: string, said: string): unknown => english.set(wo
 
 /** Where the server names something itself. Anywhere else a name is somebody's own. */
 export const NAMES = /\/(?:templates|versions|imports?|extensions|connect|presence|kits|backups|ai\/key)\b/;
-const SAYS = /"(?:message|detail|why|reason|error|problem|hint)":"\S+ |"title":"\w+ \\"/;
+const SAYS = /"(?:message|detail|why|reason|error|problem|hint)":"\S+ |"title":"\w+ \\"|"problems":\["/;
 
 function own(res: Response, path: string): Response {
   res.json = async () => {

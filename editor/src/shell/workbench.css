@@ -174,7 +174,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 
 .shell .d-kind::first-letter { text-transform: uppercase; }
 .shell .d-kind { text-transform: none; color: var(--ink); font-size: var(--text-lead); font-weight: var(--medium); letter-spacing: -.02em; }
-.shell .d-row { grid-template-columns: 84px minmax(0,1fr); }
+.shell .d-row { grid-template-columns: 92px minmax(0,1fr); }
 .shell .d-sec:not([open]) { padding-bottom: 0; }
 .shell .d-sec > summary::before { display: none; }
 .shell .d-sec > summary::after {

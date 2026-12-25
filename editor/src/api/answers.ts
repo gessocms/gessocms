@@ -1,4 +1,5 @@
 import server from 'virtual:server-words';
+import { shorter } from '../ui/time';
 import { t } from '../words';
 import { NAMES, remember } from './said';
 
@@ -71,10 +72,30 @@ const COUNTED: Record<string, (count: number) => string> = {
   file: (count) => t('api.answers.files', { count }),
 };
 
-/** What fills a hole: a sentence or some small words of the server, a number of things, or several of these. Anything else is a name. */
+/** Where a short English month stands here says which one it is. */
+const MONTHS = 'janfebmaraprmayjunjulaugsepoctnovdec';
+/** `5 January 2027`, `3 Jul 2030, 0:04 Lisbon time` or `3 Jul 2030, 0:04 UTC`. */
+const MOMENT = /^(\d{1,2}) ([A-Z][a-z]{2})[a-z]* (\d{4})(?:, (\d{1,2}):(\d{2}) (.+))?$/;
+
+/** A day the server wrote, the way this language writes it. It is on the clock the server names, so nothing is counted over. */
+function moment(value: string): string | undefined {
+  const [, day, name, year, hour, minute, clock] = MOMENT.exec(value) ?? [];
+  const month = name ? MONTHS.indexOf(name.toLowerCase()) / 3 : -1;
+  if (!Number.isInteger(month) || month < 0) return undefined;
+  const at = Date.UTC(Number(year), month, Number(day), Number(hour ?? 0), Number(minute ?? 0));
+  const time = hour === undefined ? {} : ({ hour: 'numeric', minute: '2-digit' } as const);
+  const said = shorter(new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', ...time, timeZone: 'UTC' }).format(at));
+  if (hour === undefined) return said;
+  const [, city] = /^(.+) time$/.exec(clock) ?? [];
+  return `${said} ${city ? t('publish.zones.place', { city }) : clock}`;
+}
+
+/** What fills a hole: a sentence or some small words of the server, a number of things, a day, or several of these. Anything else is a name. */
 function part(value: string): string {
   const [, space, text] = /^(\s*)([^]*)$/.exec(value)!;
   if (!text) return value;
+  const at = moment(text);
+  if (at) return space + at;
   const [, count, what] = /^(\d+) ([a-z]+?)s?$/.exec(text) ?? [];
   if (what && Object.hasOwn(COUNTED, what)) return space + COUNTED[what](Number(count));
   if (what === 'more') return space + t('api.answers.more', { count });
@@ -90,6 +111,8 @@ function part(value: string): string {
 }
 
 const SENTENCES = new Set(['message', 'detail', 'why', 'reason', 'error', 'problem', 'hint']);
+/** Several sentences in a list. */
+const LISTED = new Set(['problems']);
 const NAMED = new Set(['title', 'name', 'label', 'description', 'summary', 'stop']);
 type Bag = Record<string, unknown>;
 
@@ -103,7 +126,8 @@ export function inWords(answer: unknown, path: string): unknown {
     // A request about an item, or something found on a page: the server made up its title.
     const made = typeof bag.level === 'string' || (typeof bag.kind === 'string' && bag.kind.includes('.'));
     for (const [key, one] of Object.entries(bag)) {
-      if (typeof one !== 'string') change(one);
+      if (LISTED.has(key) && Array.isArray(one)) bag[key] = one.map((said) => (typeof said === 'string' ? inOwnWords(said) : (change(said), said)));
+      else if (typeof one !== 'string') change(one);
       else if (SENTENCES.has(key) || (made && key === 'title')) bag[key] = inOwnWords(one);
       else if (names && NAMED.has(key) && Object.hasOwn(server, one)) bag[key] = server[one];
     }
