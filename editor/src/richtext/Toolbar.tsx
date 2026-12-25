@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { setBlockType, toggleMark } from 'prosemirror-commands';
 import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
@@ -28,8 +28,9 @@ const items = (el: HTMLElement) =>
   );
 
 /** A row of controls with one tab stop. Arrow keys move along it. */
-export function Bar({ label, class: className = '', onEscape, children }: { label: string; class?: string; onEscape: () => void; children: ComponentChildren }) {
-  const bar = useRef<HTMLDivElement>(null);
+export function Bar({ label, class: className = '', onEscape, at, children }: { label: string; class?: string; onEscape: () => void; at?: RefObject<HTMLDivElement | null>; children: ComponentChildren }) {
+  const own = useRef<HTMLDivElement>(null);
+  const bar = at ?? own;
   const stop = useRef<HTMLElement | null>(null);
   // Buttons come, go and get disabled, so the one stop is chosen after every drawing.
   useLayoutEffect(() => {
@@ -167,6 +168,34 @@ const STYLES: { kind: BlockKind; label: string; icon: string; keys?: string; com
 ];
 const LISTS = { bullets: t('richtext.Toolbar.bulleted_list'), numbers: t('richtext.Toolbar.numbered_list'), tasks: t('richtext.Toolbar.task_list') } as const;
 
+/** A tool, as a button or in the list behind the three dots. */
+type Entry = { id: string; label: string; icon: string; keys?: string; pressed?: boolean; disabled?: boolean; run: () => void };
+/** What keeps its button longest when the row is narrow. */
+const FIRST = ['strong', 'em', 'link', 'bullets', 'undo', 'ai', 'numbers', 'redo', 'underline', 'tasks', 'strike', 'highlight', 'code', 'expand', 'find'];
+const EXTRA = ['underline', 'strike', 'highlight', 'code'];
+
+/** How many tools have room in the row. It is measured, because their names and the width of the panel differ. */
+function useRoom(total: number, style: string, off: boolean) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [width, measure] = useState(0);
+  const key = `${width} ${style} ${total}`;
+  const [found, set] = useState({ key, count: total });
+  const count = found.key === key ? found.count : total;
+  useLayoutEffect(() => {
+    if (off || !globalThis.ResizeObserver) return;
+    const watch = new ResizeObserver(([entry]) => measure(Math.round(entry!.contentRect.width)));
+    watch.observe(bar.current!);
+    return () => watch.disconnect();
+  }, [off]);
+  useLayoutEffect(() => {
+    const { scrollWidth, clientWidth } = bar.current!;
+    const over = scrollWidth - clientWidth;
+    // No tool takes 45 pixels, so none goes that had room.
+    if (!off && count > 0 && over > 0) set({ key, count: Math.max(0, count - Math.max(1, Math.floor(over / 45))) });
+  }, [key, count]);
+  return { bar, count };
+}
+
 type Props = {
   view: EditorView;
   state: EditorState;
@@ -187,11 +216,8 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onAi, o
     command(view.state, view.dispatch, view);
     view.focus();
   };
-  const mark = (type: MarkType, label: string, icon: string, keys: string, extra = false) => (
-    <Tool label={label} icon={icon} keys={keys} class={extra ? 'rt-extra' : ''} pressed={markActive(state, type)} disabled={!toggleMark(type)(state)} onClick={() => run(toggleMark(type))} />
-  );
-  const option = (type: MarkType, label: string, keys: string) => ({
-    id: type.name, label, keys, checked: markActive(state, type), disabled: !toggleMark(type)(state), run: () => run(toggleMark(type)),
+  const mark = (type: MarkType, label: string, icon: string, keys: string): Entry => ({
+    id: type.name, label, icon, keys, pressed: markActive(state, type), disabled: !toggleMark(type)(state), run: () => run(toggleMark(type)),
   });
   const kind = blockKind(state);
   const clear: Command = (now, dispatch) => {
@@ -199,45 +225,56 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onAi, o
     dispatch?.(now.tr.removeMark(from, to).setStoredMarks([]));
     return true;
   };
+  const marks: Entry[] = [
+    mark(m.strong, t('richtext.Toolbar.bold'), 'bold', 'Mod-b'),
+    mark(m.em, t('richtext.Toolbar.italic'), 'italic', 'Mod-i'),
+    mark(m.underline, t('richtext.Toolbar.underline'), 'underline', 'Mod-u'),
+    mark(m.strike, t('richtext.Toolbar.strikethrough'), 'strike', 'Mod-Shift-x'),
+    mark(m.highlight, t('richtext.Toolbar.highlight'), 'highlight', 'Mod-Shift-h'),
+    mark(m.code, t('richtext.Toolbar.inline_code'), 'code', 'Mod-e'),
+    { id: 'link', label: t('richtext.Toolbar.link'), icon: 'link', keys: 'Mod-k', pressed: markActive(state, m.link), disabled: !toggleMark(m.link, { href: '#' })(state) && state.selection.$from.parent.type.spec.code === true, run: onLink },
+    ...(onAi ? [{ id: 'ai', label: t('richtext.Toolbar.ai'), icon: 'ai', run: onAi }] : []),
+  ];
+  const lists: Entry[] = floating ? [] : (Object.keys(LISTS) as (keyof typeof LISTS)[]).map((list) => ({
+    id: list, label: LISTS[list], icon: list, pressed: kind === list, disabled: !toggleList(list)(state),
+    keys: { numbers: 'Mod-Shift-7', bullets: 'Mod-Shift-8', tasks: 'Mod-Shift-9' }[list], run: () => run(toggleList(list)),
+  }));
+  const rest: Entry[] = floating ? [] : [
+    { id: 'undo', label: t('richtext.Toolbar.undo'), icon: 'undo', keys: 'Mod-z', disabled: !onUndo && !undoDepth(state), run: () => (onUndo ? onUndo(false) : run(undo)) },
+    { id: 'redo', label: t('richtext.Toolbar.redo'), icon: 'redo', keys: 'Mod-Shift-z', disabled: !onUndo && !redoDepth(state), run: () => (onUndo ? onUndo(true) : run(redo)) },
+    ...(onFind ? [{ id: 'find', label: t('richtext.Toolbar.find_in_text'), icon: 'find', keys: 'Mod-f', run: onFind }] : []),
+    ...(onExpand ? [{ id: 'expand', label: t('richtext.Toolbar.write_in_full_screen'), icon: 'expand', keys: 'Mod-Shift-f', run: onExpand }] : []),
+  ];
+  const all = [...marks, ...lists, ...rest];
+  const style = STYLES.find((s) => s.kind === kind)?.label ?? LISTS[kind as keyof typeof LISTS] ?? t('richtext.Toolbar.style');
+  const { bar, count } = useRoom(all.length, style, floating);
+  // Beside the selection the style sheet leaves these out on a phone.
+  const folded = floating ? new Set(all.filter(({ id }) => EXTRA.includes(id)))
+    : new Set([...all].sort((a, b) => FIRST.indexOf(a.id) - FIRST.indexOf(b.id)).slice(count));
+  const show = (some: Entry[]) => some.filter((one) => floating || !folded.has(one)).map(({ run, ...one }) =>
+    <Tool key={one.id} {...one} class={floating && folded.has(all.find(({ id }) => id === one.id)!) ? 'rt-extra' : ''} onClick={run} />);
+  const inMenu = (one: Entry): MenuItem => ({ ...one, icon: undefined, checked: one.pressed });
   return (
-    <Bar label={t('richtext.Toolbar.formatting')} onEscape={() => view.focus()}>
-      <Menu label={t('richtext.Toolbar.style')} text={STYLES.find((s) => s.kind === kind)?.label ?? LISTS[kind as keyof typeof LISTS] ?? t('richtext.Toolbar.style')} one onClose={() => view.focus()}
+    <Bar label={t('richtext.Toolbar.formatting')} onEscape={() => view.focus()} at={bar}>
+      <Menu label={t('richtext.Toolbar.style')} text={style} one onClose={() => view.focus()}
         items={STYLES.map((s) => ({ id: s.kind, label: s.label, icon: s.icon, keys: s.keys, checked: s.kind === kind, disabled: s.kind !== kind && !s.command(state), run: () => s.kind !== kind && run(s.command) }))} />
       <span class="rt-group">
-        {mark(m.strong, t('richtext.Toolbar.bold'), 'bold', 'Mod-b')}
-        {mark(m.em, t('richtext.Toolbar.italic'), 'italic', 'Mod-i')}
-        {mark(m.underline, t('richtext.Toolbar.underline'), 'underline', 'Mod-u', true)}
-        {mark(m.strike, t('richtext.Toolbar.strikethrough'), 'strike', 'Mod-Shift-x', true)}
-        {mark(m.highlight, t('richtext.Toolbar.highlight'), 'highlight', 'Mod-Shift-h', true)}
-        {mark(m.code, t('richtext.Toolbar.inline_code'), 'code', 'Mod-e', true)}
-        <Tool label={t('richtext.Toolbar.link')} icon="link" keys="Mod-k" pressed={markActive(state, m.link)} disabled={!toggleMark(m.link, { href: '#' })(state) && state.selection.$from.parent.type.spec.code === true} onClick={onLink} />
-        {onAi && <Tool label={t('richtext.Toolbar.ai')} icon="ai" onClick={onAi} />}
-        <Menu label={t('richtext.Toolbar.more_formatting')} icon="more" onClose={() => view.focus()} items={[
-          option(m.underline, t('richtext.Toolbar.underline'), 'Mod-u'),
-          option(m.strike, t('richtext.Toolbar.strikethrough'), 'Mod-Shift-x'),
-          option(m.highlight, t('richtext.Toolbar.highlight'), 'Mod-Shift-h'),
-          option(m.code, t('richtext.Toolbar.inline_code'), 'Mod-e'),
-          option(m.sup, t('richtext.Toolbar.superscript'), 'Mod-.'),
-          option(m.sub, t('richtext.Toolbar.subscript'), 'Mod-,'),
+        {show(marks)}
+        <Menu label={floating ? t('richtext.Toolbar.more_formatting') : t('richtext.Toolbar.more_tools')} icon="more" onClose={() => view.focus()} items={[
+          ...all.filter((one) => folded.has(one)).map(inMenu),
+          inMenu(mark(m.sup, t('richtext.Toolbar.superscript'), '', 'Mod-.')),
+          inMenu(mark(m.sub, t('richtext.Toolbar.subscript'), '', 'Mod-,')),
           { id: 'clear', label: t('richtext.Toolbar.clear_formatting'), disabled: state.selection.empty, run: () => run(clear) },
         ]} />
       </span>
       {!floating && (
         <>
           <span class="rt-group">
-            {(Object.keys(LISTS) as (keyof typeof LISTS)[]).map((list) => (
-              <Tool key={list} label={LISTS[list]} icon={list} pressed={kind === list} disabled={!toggleList(list)(state)}
-                keys={{ numbers: 'Mod-Shift-7', bullets: 'Mod-Shift-8', tasks: 'Mod-Shift-9' }[list]} onClick={() => run(toggleList(list))} />
-            ))}
+            {show(lists)}
             <Menu label={t('richtext.Toolbar.add_a_block')} icon="plus" onClose={() => view.focus()}
               items={blocks.filter((b) => !['text', 'h2', 'h3', 'h4', 'bullets', 'numbers', 'tasks'].includes(b.id)).map((b) => ({ id: b.id, label: b.title, hint: b.hint, icon: b.icon, run: () => b.run(view) }))} />
           </span>
-          <span class="rt-group rt-group--end">
-            <Tool label={t('richtext.Toolbar.undo')} icon="undo" keys="Mod-z" disabled={!onUndo && !undoDepth(state)} onClick={() => (onUndo ? onUndo(false) : run(undo))} />
-            <Tool label={t('richtext.Toolbar.redo')} icon="redo" keys="Mod-Shift-z" disabled={!onUndo && !redoDepth(state)} onClick={() => (onUndo ? onUndo(true) : run(redo))} />
-            {onFind && <Tool label={t('richtext.Toolbar.find_in_text')} icon="find" keys="Mod-f" onClick={onFind} />}
-            {onExpand && <Tool label={t('richtext.Toolbar.write_in_full_screen')} icon="expand" keys="Mod-Shift-f" onClick={onExpand} />}
-          </span>
+          <span class="rt-group rt-group--end">{show(rest)}</span>
         </>
       )}
     </Bar>

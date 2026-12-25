@@ -18,7 +18,9 @@
 /* Tools */
 .rt-top { container-type: inline-size; border-bottom: 1px solid var(--line); }
 .rt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-.rt-top .rt-bar { padding: 4px; }
+/* What has no room in the row is behind the three dots: see useRoom. */
+.rt-top .rt-bar { flex-wrap: nowrap; overflow: hidden; padding: 4px; }
+.rt-top .rt-bar > * { flex: none; }
 .rt-group { display: flex; align-items: center; gap: 1px; }
 .rt-group--end { margin-inline-start: auto; }
 .rt-bar .rt-tool, .rt-find .rt-tool, .rt-notice .rt-tool, .rt--full > header .rt-tool { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-ui); white-space: nowrap; cursor: pointer; }
@@ -33,9 +35,6 @@
 .rt-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rt-letters { display: grid; place-items: center; width: 18px; font-size: 11px; font-weight: var(--heading); letter-spacing: -.03em; }
 @container (max-width: 600px) {
-  .rt-extra.rt-tool.rt-tool { display: none; }
-  .rt-top .rt-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .rt-top .rt-bar > * { flex: none; }
   .rt-bar .rt-tool.rt-tool--menu { min-width: 72px; }
 }
 @media (max-width: 600px) { .rt-float .rt-extra.rt-tool.rt-tool { display: none; } }
@@ -95,7 +94,7 @@
 .rt--full > header .rt-stats { margin-inline-end: auto; white-space: nowrap; }
 .rt--full .rt-top { grid-row: 2; border: 0; opacity: .7; transition: opacity .15s; }
 .rt--full .rt-top:is(:hover, :focus-within) { opacity: 1; }
-.rt--full .rt-top .rt-bar { justify-content: center; }
+.rt--full .rt-top .rt-bar { justify-content: safe center; }
 .rt--full .rt-top .rt-group--end { margin-inline-start: 0; }
 .rt--full .rt-find { grid-row: 3; width: min(480px, 100%); margin: 0 auto; border: 0; }
 .rt--full .rt-scroll { grid-row: 4; overflow: auto; overscroll-behavior: contain; }

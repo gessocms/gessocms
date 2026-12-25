@@ -54,6 +54,52 @@ describe('RichText', () => {
     expect(text().textContent).toBe('Other');
   });
 
+  it('puts the tools that have no room behind the three dots', () => {
+    let room = 0;
+    let measured = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(tell: (entries: unknown[]) => void) {
+        measured = () => tell([{ contentRect: { width: room } }]);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.querySelectorAll('.rt-tool').length * 32;
+    });
+    const resize = (width: number) => {
+      room = width;
+      void act(() => measured());
+    };
+    const row = () => [...host.querySelectorAll('[role=toolbar] > .rt-group > .rt-tool')].map((tool) => tool.getAttribute('aria-label'));
+    const list = () => {
+      void click('More tools');
+      const names = [...host.querySelectorAll('[role=menu] button > span')].map((name) => name.textContent);
+      void click('More tools');
+      return names;
+    };
+    try {
+      room = 1000;
+      show({ value: '<p>a</p>' });
+      const wide = row();
+      expect(wide).toContain('Write in full screen');
+      expect(list()).toEqual(['Superscript', 'Subscript', 'Clear formatting']);
+      resize(230);
+      expect(row()).toEqual(['Bold', 'Italic', 'Link', 'More tools', 'Bulleted list', 'Add a block']);
+      // Nothing is lost, and each tool is there once.
+      expect([...row(), ...list()].sort()).toEqual([...wide, 'Superscript', 'Subscript', 'Clear formatting'].sort());
+      void click('More tools');
+      void act(() => [...host.querySelectorAll<HTMLElement>('[role=menu] button')].find((one) => one.textContent!.startsWith('Numbered list'))!.click());
+      expect(text().querySelector('ol')).not.toBeNull();
+      resize(1000);
+      expect(row()).toEqual(wide);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('writes, and keeps its undo history when its own value comes back', () => {
     const values: string[] = [];
     function Page() {
