@@ -6,7 +6,7 @@ use crate::appearance;
 use crate::auth::AuthUser;
 use crate::http::wire::Res;
 use crate::http::AppState;
-use crate::publish::page_path;
+use crate::publish::{self, page_path};
 use crate::render;
 use crate::samples::{self, Left};
 use axum::extract::{Path, State};
@@ -74,6 +74,9 @@ pub(super) struct Reminders {
     around: Vec<Left>,
     /// Lists that visitors do not find, because the menu does not lead there.
     lists: Vec<Named>,
+    /// Nobody has said in which language the site is, so it says English.
+    #[serde(rename = "noLanguage")]
+    no_language: bool,
 }
 
 const fn is_fact(what: Fact) -> bool {
@@ -259,6 +262,8 @@ pub(super) async fn look(
         around.retain(|left| left.page_id.is_none() && (words || is_fact(left.sample.what)));
     }
     let lists = lists(&mut tx, &site).await?;
+    let row = gesso_db::sites::get_in(&mut tx, &site).await?;
+    let no_language = row.is_some_and(|row| !row.settings.contains_key(publish::LANG_KEY));
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(Reminders {
         links,
@@ -266,5 +271,6 @@ pub(super) async fn look(
         ours,
         around,
         lists,
+        no_language,
     }))
 }

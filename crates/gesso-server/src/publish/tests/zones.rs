@@ -141,9 +141,10 @@ async fn a_new_site_is_where_its_browser_is() {
             .execute(&app.pool)
             .await
             .unwrap();
-        let body = json!({ "title": "Casa", "timeZone": said });
+        let body = json!({ "title": "Casa", "timeZone": said, "lang": "pt-BR" });
         owner.post("/pages", body).await.expect(201);
         let sites = owner.get("/sites").await.expect(200).json();
         assert_eq!(sites["sites"][0]["timeZone"], kept);
+        assert_eq!(sites["sites"][0]["lang"], "pt-BR");
     }
 }

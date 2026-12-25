@@ -13,6 +13,7 @@ import { tabUrl } from './settingsTabs';
 import { listed, placeUrl, stillMadeUp, type Left } from './startLogic';
 import './home.css';
 import { t } from '../words';
+import { LANGUAGE } from '../words/speak';
 
 interface Named {
   id: string;
@@ -28,6 +29,8 @@ export interface Open {
   ours: { page: Named; facts: Left[]; texts: number; pictures: number }[];
   around: Left[];
   lists: Named[];
+  /** Nobody has said in which language the site is, so it tells browsers that it is in English. */
+  noLanguage?: boolean;
 }
 
 /** Lines that somebody does not want to read again. A button that leads nowhere and a number that nobody answers are not among them. */
@@ -95,6 +98,8 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
   const ours = value.ours.filter(({ texts, pictures }) => texts + pictures);
   const open = (page: Named, prices: boolean) => <a class="g-button" href={editUrl(page)}>{prices ? t('pages.start.own_prices') : t('pages.reminders.open')}</a>;
   const rows = list !== undefined ? lists : [
+    ...(LANGUAGE !== 'en' && value.noLanguage && can('manageSettings') ? line('language', t('pages.reminders.language'),
+      <a class="g-button" href={tabUrl('Site settings')} onClick={follow}>{t('pages.reminders.choose_language')}</a>) : []),
     ...value.links.flatMap(({ page, on, says, prices }) => line(`link:${page.id}`,
       <>{t('pages.reminders.not_online', { page: nameOf(page) })} {says ? t('pages.reminders.button', { says, on: nameOf(on) }) : t('pages.reminders.link', { on: nameOf(on) })}</>,
       open(page, prices), false)),

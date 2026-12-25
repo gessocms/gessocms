@@ -584,8 +584,12 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
     let (app, owner, start) = made_from("local-business-hair").await;
     let reminders = start.replace("/start", "/reminders");
     let look = || async { owner.get(&reminders).await.expect(200).json() };
-    let nothing = json!({ "links": [], "menu": [], "ours": [], "around": [], "lists": [] });
+    let nothing = json!({ "links": [], "menu": [], "ours": [], "around": [], "lists": [], "noLanguage": true });
     assert_eq!(look().await, nothing, "nobody visits it yet");
+    let site = start.replace("/start", "");
+    let chosen = json!({ "lang": "es" });
+    owner.patch(&site, chosen).await.expect(200);
+    assert_eq!(look().await["noLanguage"], false);
 
     let pages = owner.get(&start).await.expect(200).json()["pages"].clone();
     let id = |slug: &str| {

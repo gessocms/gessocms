@@ -6,6 +6,7 @@ import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 import { knowZone } from '../publish/siteZone';
 import { HERE } from '../collections/zones';
+import { languageName, SITE_LANGUAGES } from './siteLanguages';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { keepTyping } from '../ui/early';
 import { go, onRoute } from '../ui/route';
@@ -15,6 +16,10 @@ import { store, stored } from '../collections/remember';
 import './dashboard.css';
 import { LoadError, startAgain } from '../ui/loaded';
 import { t } from '../words';
+import { LANGUAGE } from '../words/speak';
+
+/** The examples are in English. Whoever reads the editor in another language is asked, and hears that. */
+const ASKS = LANGUAGE !== 'en';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
@@ -79,6 +84,7 @@ function FirstSite() {
   }, [name]);
   const [selected, select] = useState(first[0].id);
   const [trade, setTrade] = useState('');
+  const [lang, setLang] = useState<string>(LANGUAGE);
   const kindOf = (id: string) => (id === SHOP ? trade || ANY : id);
   const [all, showAll] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,7 +99,7 @@ function FirstSite() {
     setBusy(true);
     errors.clear();
     try {
-      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : kindOf(selected), undefined, HERE);
+      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : kindOf(selected), undefined, HERE, ASKS ? lang : undefined);
       unsaved.done();
       location.assign(tabUrl(moving ? 'Import' : 'Overview'));
     } catch (err) {
@@ -116,6 +122,14 @@ function FirstSite() {
             <input required disabled={busy} value={name} placeholder={t('pages.Dashboard.eg_north_studio')} onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
             {errors.note('title')}
           </label>
+          {ASKS && (
+            <label class="site-name">{t('pages.Dashboard.site_language')}
+              <select disabled={busy} value={lang} aria-describedby="examples-in" onChange={(e) => setLang(e.currentTarget.value)}>
+                {SITE_LANGUAGES.map((tag) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
+              </select>
+              <small id="examples-in">{t('pages.Dashboard.examples_in_english')}</small>
+            </label>
+          )}
         </div>
         <div aria-hidden="true">{brush && <brush.BrushPanel code={name.trim() ? brush.brushCode(name.trim()) : undefined} />}</div>
       </div>

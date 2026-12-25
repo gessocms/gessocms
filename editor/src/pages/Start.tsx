@@ -14,6 +14,7 @@ import { factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, lis
 import { Thumbnail } from './Thumbnail';
 import './start.css';
 import { t } from '../words';
+import { LANGUAGE } from '../words/speak';
 
 export function Start({ siteId, url, changed }: {
   siteId: string;
@@ -212,6 +213,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
         <div class="start-step">
           <h3>{steps && <span aria-hidden="true">2</span>} {t('pages.start.pages')}</h3>
           {pages.some((page) => page.left.some(({ holds }) => holds)) && <p>{t('pages.start.pages_hint')}</p>}
+          {LANGUAGE !== 'en' && <p>{t('pages.start.in_english')}</p>}
           <ul class="start-pages" ref={list}>
             {pages.map((page) => (
               <li key={page.id}>

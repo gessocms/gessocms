@@ -9,7 +9,7 @@ use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::media::Ingested;
-use crate::publish::check_page_path;
+use crate::publish::{check_page_path, parse_language, LANG_KEY};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -68,6 +68,16 @@ pub(crate) struct NewPage {
     /// Zone of the browser, for a site that is made with its first page.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
+    /// Language of what visitors will read, for the same.
+    lang: Option<String>,
+}
+
+/// What a new site has from the browser of whoever makes it. A browser can know
+/// a zone that this program does not, and then nobody has chosen yet.
+#[derive(Default)]
+struct Own {
+    zone: Option<Zone>,
+    lang: Option<String>,
 }
 
 impl WireBody for NewPage {
@@ -196,13 +206,14 @@ fn empty_text(seo: &mut Map<String, Value>) -> Node {
     text
 }
 
-/// Settings of a new site: its days begin where whoever makes it is. A browser
-/// can know a zone that this program does not, and then nobody has chosen yet.
-/// The starter says for which trade its words are.
-fn settings_with(zone: Option<Zone>, starter: Option<&str>) -> Map<String, Value> {
-    let zone = zone.map(|zone| (ZONE_KEY.to_owned(), zone.name().into()));
-    let starter = starter.map(|id| (STARTER_KEY.to_owned(), id.into()));
-    zone.into_iter().chain(starter).collect()
+/// Settings of a new site: its days begin where whoever makes it is. The
+/// starter says for which trade its words are.
+fn settings_with(own: Own, starter: Option<&str>) -> Map<String, Value> {
+    let zone = own.zone.map(|zone| (ZONE_KEY, zone.name().into()));
+    let lang = own.lang.map(|lang| (LANG_KEY, lang.into()));
+    let starter = starter.map(|id| (STARTER_KEY, id.into()));
+    let all = [zone, lang, starter].into_iter().flatten();
+    all.map(|(key, value)| (key.to_owned(), value)).collect()
 }
 
 /// Create the page, with what its starter brings along. The files of its
@@ -214,7 +225,7 @@ async fn insert(
     slug: Option<String>,
     site_id: Option<String>,
     from: (Option<String>, Option<Layout>),
-    zone: Option<Zone>,
+    own: Own,
 ) -> Res<Page> {
     let mut files = Vec::new();
     if let Some(starter) = &from.0 {
@@ -249,10 +260,8 @@ async fn insert(
             }
         }
     }
-    let made = write(state, (user, ip), title, slug, site_id, from, zone, &files).await;
-    if made.is_err() {
-        crate::media::rollback_ingested(state, files).await;
-    }
+    let made = write(state, (user, ip), title, slug, site_id, from, own, &files).await;
+    crate::media::end_ingested(state, files, made.is_ok()).await;
     made
 }
 
@@ -264,7 +273,7 @@ async fn write(
     slug: Option<String>,
     site_id: Option<String>,
     (starter, layout): (Option<String>, Option<Layout>),
-    zone: Option<Zone>,
+    own: Own,
     files: &[Ingested<'_>],
 ) -> Res<Page> {
     let actor = Actor::of(user, ip);
@@ -293,7 +302,7 @@ async fn write(
                             DEFAULT_SITE_NAME.into()
                         },
                         domain: DEFAULT_SITE_DOMAIN.into(),
-                        settings: settings_with(zone, starter.as_deref()),
+                        settings: settings_with(own, starter.as_deref()),
                         created_at: 0,
                     },
                 )
@@ -466,7 +475,10 @@ pub async fn create_page(
         slug,
         site_id,
         (body.starter, body.layout),
-        body.time_zone.as_deref().and_then(Zone::named),
+        Own {
+            zone: body.time_zone.as_deref().and_then(Zone::named),
+            lang: body.lang.as_deref().and_then(parse_language),
+        },
     )
     .await?;
     Ok((

@@ -10,23 +10,11 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 import { EditorAddress } from './EditorAddress';
+import { languageName, SITE_LANGUAGES as LANGUAGES } from './siteLanguages';
 import { LoadError, Problem, useScreen } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { HostPart } from './hostParts';
 import { t } from '../words';
-
-const LANGUAGES = [
-  'en', 'en-GB', 'en-US', 'ar', 'cs', 'da', 'de', 'el', 'es', 'es-MX', 'fi', 'fr', 'he', 'hi', 'hu', 'id', 'it', 'ja',
-  'ko', 'nl', 'no', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sv', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
-];
-const names = new Intl.DisplayNames(undefined, { type: 'language' });
-function languageName(tag: string): string {
-  try {
-    return names.of(tag) ?? tag;
-  } catch {
-    return tag;
-  }
-}
 
 function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => void }) {
   const [name, setName] = useState(site.name);

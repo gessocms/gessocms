@@ -133,6 +133,8 @@ export async function postCreate(
   layout?: string,
   /** Whose clock a new site uses. */
   timeZone?: string,
+  /** What visitors of a new site will read. */
+  lang?: string,
 ): Promise<Page> {
   const body: Record<string, string> = { title };
   if (slug !== undefined) body.slug = slug;
@@ -140,6 +142,7 @@ export async function postCreate(
   else if (layout) body.layout = layout;
   if (starter) body.starter = starter;
   if (timeZone) body.timeZone = timeZone;
+  if (lang) body.lang = lang;
   if (siteId) body.site_id = siteId;
   const res = await post('/api/editor/pages', {
     method: 'POST',

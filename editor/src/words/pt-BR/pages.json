@@ -583,6 +583,10 @@
     "Event",
     "Evento"
   ],
+  "Dashboard.examples_in_english": [
+    "The examples below are in English for now. You write your own words in their place.",
+    "Os exemplos abaixo estão em inglês por enquanto. Você escreve as suas palavras no lugar deles."
+  ],
   "Dashboard.gesso": [
     "gesso",
     "gesso"
@@ -686,6 +690,10 @@
   "Dashboard.selected_work_for_one_person": [
     "Selected work for one person or a small team, with pages about you and how to reach you.",
     "Trabalhos selecionados de uma pessoa ou de uma equipe pequena, com páginas sobre você e como falar com você."
+  ],
+  "Dashboard.site_language": [
+    "Language of your site",
+    "Idioma do seu site"
   ],
   "Dashboard.site_name": [
     "Site name",
@@ -1181,7 +1189,7 @@
   ],
   "Forms.accepting_responses": [
     "Open",
-    "Abrir"
+    "Aberto"
   ],
   "Forms.answers_are_for_owners": [
     "Owners can read the messages.",
@@ -6899,6 +6907,10 @@
     "“{says}” on “{on}” leads there.",
     "“{says}” em “{on}” leva para lá."
   ],
+  "reminders.choose_language": [
+    "Choose the language",
+    "Escolher o idioma"
+  ],
   "reminders.hide": [
     "Don’t remind me",
     "Não me lembre"
@@ -6906,6 +6918,10 @@
   "reminders.in_menu": [
     "“{list}” is in the menu.",
     "“{list}” está no menu."
+  ],
+  "reminders.language": [
+    "Your site tells browsers and Google that it is in English.",
+    "Seu site diz aos navegadores e ao Google que está em inglês."
   ],
   "reminders.link": [
     "A link on “{on}” leads there.",
@@ -7863,6 +7879,10 @@
     "Opening hours",
     "Horário de funcionamento"
   ],
+  "start.in_english": [
+    "The words of the example are in English, also short ones such as titles and labels. Read each page once and write yours in their place.",
+    "As palavras do exemplo estão em inglês, também as curtas, como títulos e rótulos. Leia cada página uma vez e coloque as suas no lugar."
+  ],
   "start.instead_of": [
     "{name} instead of “{text}”",
     "{name} no lugar de “{text}”"
@@ -7951,7 +7971,7 @@
   ],
   "start.phone": [
     "Phone",
-    "Celular"
+    "Telefone"
   ],
   "start.phone_number": [
     "phone number",
@@ -7998,8 +8018,8 @@
     "Ler e mudar"
   ],
   "start.ready": [
-    "Nothing left from the example",
-    "Nada mais do exemplo"
+    "Nothing made up on it",
+    "Nada inventado"
   ],
   "start.saved": [
     "Saved",
@@ -8079,7 +8099,7 @@
   ],
   "start.waits": [
     "Waits for {list}",
-    "Espera por {list}"
+    "Falta: {list}"
   ],
   "templatesApi.failed": [
     "The file could not be read. Try again.",
