@@ -32,8 +32,9 @@ const most = (run) => `${run.generatorBusy > 0.8 ? "more than " : ""}${run.perSe
 const { machine, place } = all[0];
 console.log(`${machine.cpu}, ${machine.cores} cores, ${machine.memoryGiB} GiB, ${machine.system}, Docker ${place.docker}. ${all[0].posts} posts.\n`);
 table(["System", "Version", "Setup", "Date"], all.map((r) => [r.system, r.version === "this checkout" ? r.commit : r.version, r.setup, r.date.slice(0, 10)]));
-table(["", "Memory, nobody there", "after the load", "Processor, nobody there", "Start", "A change is visible after"], all.map((r) => [
-  r.system, `${r.idle.memoryMiB} MiB`, `${r.afterLoad.memoryMiB} MiB`, `${r.idle.cpuPercentOfOneCore} %`, `${r.startMs.median} ms`, r.editMs ? `${r.editMs.median} ms` : "not measured",
+table(["", "Memory, nobody there", "after the load", "Processor, nobody there", "Start", "A change is on the website after", "in the API after"], all.map((r) => [
+  r.system, `${r.idle.memoryMiB} MiB`, `${r.afterLoad.memoryMiB} MiB`, `${r.idle.cpuPercentOfOneCore} %`, `${r.startMs.median} ms`,
+  ...["website", "api"].map((kind) => (r.editMs?.[kind] ? `${r.editMs[kind].median} ms` : r.load[`${kind} post`] ? "not measured" : "")),
 ]));
 for (const [title, key] of [["A post on the website", "website post"], ["The list on the website", "website list"], ["A post from the API", "api post"], ["The list from the API", "api list"]]) {
   const with_ = all.filter((r) => r.load[key]);
