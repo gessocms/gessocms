@@ -140,7 +140,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
   # Shares all but 5 KB with the frame below.
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19200}"
+  # Offers to draft a post with AI (0.3 KB), and on a phone two states stand below a title.
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19456}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"

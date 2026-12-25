@@ -18,6 +18,8 @@
 .dashboard .home-ask p { flex: 1 1 320px; margin: 0; }
 .home-ask div { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 560px) {
+  /* A title keeps room for its words, so what does not fit beside it goes below. */
+  .home-columns .rows > li > div { flex-basis: 9em; }
   .home > .screen-head > .screen-actions { width: 100%; }
   .home > .screen-head > .screen-actions .g-button { flex: 1 1 auto; min-height: 44px; padding-inline: 12px; white-space: nowrap; }
 }
