@@ -142,6 +142,7 @@ pub(super) async fn member(
         .await;
     assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
     let mut guest = Browser::new(env, "10.0.0.9");
+    guest.get("/editor/").await;
     let joined = guest
         .post(
             "/api/auth/invite/accept",

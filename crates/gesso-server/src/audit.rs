@@ -42,7 +42,14 @@ const CATEGORIES: &[(&str, &[&str])] = &[
     ),
     (
         "people",
-        &["invite_*", "role_*", "user_*", "profile_*", "owner_*"],
+        &[
+            "invite_*",
+            "role_*",
+            "user_*",
+            "profile_*",
+            "owner_*",
+            "support.*",
+        ],
     ),
     (
         "content",

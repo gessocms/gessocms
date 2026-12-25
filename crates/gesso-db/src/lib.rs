@@ -53,6 +53,7 @@ pub mod sso;
 mod sso_tests;
 pub mod standing;
 mod stop;
+pub mod support;
 pub mod targets;
 pub mod turn;
 pub mod two_factor;

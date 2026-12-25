@@ -455,6 +455,7 @@ pub(crate) async fn end_links_by(tx: &mut crate::Tx, user_id: &str) -> Result<()
     )
     .execute(&mut **tx)
     .await?;
+    crate::support::end_by(tx, user_id).await?;
     passwords::end_resets_by(tx, user_id).await
 }
 
@@ -470,6 +471,9 @@ pub async fn set_role(
     by: Audit<'_>,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
+    if crate::support::is_visitor(&mut *tx, id).await? {
+        return Err(DbError::NotFound);
+    }
     let current = sqlx::query!(
         r#"SELECT role AS "role!", may_design AS "design!: bool" FROM users WHERE id = ?"#,
         id
@@ -536,6 +540,9 @@ pub async fn remove(
     by: Audit<'_>,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
+    if crate::support::is_visitor(&mut *tx, id).await? {
+        return Err(DbError::NotFound);
+    }
     let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
         .fetch_optional(&mut *tx)
         .await?

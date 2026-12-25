@@ -61,6 +61,7 @@ where
             (SELECT original_name FROM media WHERE id = ?4),
             (SELECT title FROM review_requests WHERE id = ?4),
             (SELECT COALESCE(display_name, name) FROM users WHERE id = ?4),
+            (SELECT name FROM support_visits WHERE id = ?4),
             (SELECT name FROM sites WHERE id = ?4)))"
     ))
     .bind(now_ms())
@@ -293,8 +294,9 @@ pub async fn list(
 ) -> Result<Vec<AuditEntry>, DbError> {
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT a.id, a.at, a.since, a.edits, a.event, a.actor, a.subject, a.ip, a.detail, a.label,
-                COALESCE(u.display_name, u.name) AS actor_name
-         FROM audit_log a LEFT JOIN users u ON u.id = a.actor WHERE a.id < ",
+                COALESCE(u.display_name, u.name, v.name || ' (support)') AS actor_name
+         FROM audit_log a LEFT JOIN users u ON u.id = a.actor
+         LEFT JOIN support_visits v ON v.user_id = a.actor WHERE a.id < ",
     );
     query.push_bind(before);
     if !filter.events.is_empty() {
@@ -330,7 +332,7 @@ pub async fn list(
             .push(
                 " AND instr(lower(a.event || ' ' || COALESCE(a.label, '') || ' ' ||
                     COALESCE(a.detail, '') || ' ' || COALESCE(a.ip, '') || ' ' ||
-                    COALESCE(u.display_name, u.name, '')), lower(",
+                    COALESCE(u.display_name, u.name, v.name, '')), lower(",
             )
             .push_bind(filter.text)
             .push(")) > 0");

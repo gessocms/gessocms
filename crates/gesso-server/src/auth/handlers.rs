@@ -9,6 +9,7 @@ mod moving;
 mod password;
 mod session_rules;
 mod sso;
+mod support;
 mod two_factor;
 
 pub(crate) use forgot::reset_letter;
@@ -63,6 +64,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/invite/look", post(invite_look))
         .route("/invite/begin", post(invite_begin))
         .route("/invite/finish", post(invite_finish))
+        .route("/support/look", post(support::look))
+        .route("/support/enter", post(support::enter))
         .route("/sso/begin", post(sso::begin));
     let signed_in = Router::new()
         .route("/account", get(devices::list).post(devices::profile))
@@ -103,6 +106,8 @@ pub fn router(state: AppState) -> Router<AppState> {
     let owner = Router::new()
         .route("/invites", get(list_invites).post(create_invite))
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
+        .route("/support", get(support::list).post(support::open))
+        .route("/support/{id}", axum::routing::delete(support::end))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
         .route(
@@ -554,6 +559,10 @@ async fn status(
         }
         Some(u) => {
             body["user"] = me_json(&u);
+            if let Some(until) = u.visits_until {
+                body["visit"] =
+                    json!({ "until": until, "look": !u.access().can(Permission::Edit) });
+            }
             if let Some(told) = state.switch.now().told() {
                 body["switch"] = told;
             }
@@ -639,6 +648,11 @@ async fn logout(
     if let Some(token) = session::token_from_headers(&headers) {
         if let Some(user) = guard::current_user(&state, &headers).await {
             audit_event(&state, "logout", Some(&user.user_id), ip, None).await;
+            // The link worked once, so whoever leaves has left.
+            if user.visits_until.is_some() {
+                let ip = ip.to_string();
+                gesso_db::support::leave(&state.pool, &user.user_id, &ip).await?;
+            }
         }
         sessions::revoke(&state.pool, &session::hash_token(token)).await?;
     }
@@ -1205,6 +1219,7 @@ async fn invite_finish(
 
 async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
+    let visitors = gesso_db::support::visitors(&state.pool).await?;
     let methods = gesso_db::two_factor::methods(&state.pool).await?;
     let connected = gesso_db::sso::connected(&state.pool).await?;
     let addressed = gesso_db::sso::with_address(&state.pool).await?;
@@ -1212,6 +1227,8 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let resets = gesso_db::passwords::open_resets(&state.pool, now()).await?;
     let list = all
         .iter()
+        // A visitor from support is no member. They have a list of their own.
+        .filter(|user| !visitors.contains(&user.id))
         .map(|user| {
             let mut out = user_json(user);
             out["ties"] = json!(sso::ties_json(&ties, &user.id));

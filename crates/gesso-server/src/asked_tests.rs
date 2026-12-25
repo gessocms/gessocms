@@ -723,6 +723,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "issue_reset",
         "notes what was asked about already",
     ),
+    ("auth/handlers/support.rs", "tell", "the server's own work"),
     (
         "collaboration.rs",
         "read_one",

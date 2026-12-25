@@ -414,6 +414,9 @@ async fn nothing_that_belongs_to_a_person_is_missing_from_the_list() {
         // and end_access with a restore: see gesso-db/src/reset_mails.rs.
         "reset_mails",
         "sessions",
+        // Their account goes when an owner ends the visit, when its time is
+        // over, and with the owner who opened the door: see support.rs here.
+        "support_visits",
         // Only beside a password. They go with two-step sign-in.
         "two_factor_codes",
     ];

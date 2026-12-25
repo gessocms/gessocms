@@ -30,6 +30,7 @@ mod sessions;
 mod shared_browser;
 mod sso;
 mod strength;
+mod support;
 mod two_factor;
 
 struct Env {

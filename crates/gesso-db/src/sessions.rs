@@ -35,6 +35,8 @@ pub struct SessionUser {
     /// The role requires that, and this session was started without it. Such
     /// a session may only get one, see [`crate::sso::stronger`].
     pub needs_two_factor: bool,
+    /// When the visit of somebody from support ends, see [`crate::support`].
+    pub visits_until: Option<i64>,
 }
 
 impl SessionUser {
@@ -134,13 +136,16 @@ pub async fn find(
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
                   u.may_design AS "design!: bool",
+                  u.visits_until AS "visits_until?: i64",
                   s.strong AS "strong!: bool",
                   COALESCE(s.seen_at, s.created_at) AS "seen!: i64",
                   (SELECT value FROM meta WHERE key = 'session_idle_ms') AS "idle?: String",
                   (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
-           WHERE s.token_hash = ? AND s.expires_at > ?"#,
+           WHERE s.token_hash = ? AND s.expires_at > ?
+             AND (u.visits_until IS NULL OR u.visits_until > ?)"#,
         token_hash,
+        now,
         now
     )
     .fetch_optional(db)
@@ -158,6 +163,7 @@ pub async fn find(
             role,
             design: r.design,
             strong: r.strong,
+            visits_until: r.visits_until,
             needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
         };
         Some((user, now - r.seen >= limits.grain()))

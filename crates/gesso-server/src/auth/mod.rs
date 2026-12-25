@@ -27,6 +27,7 @@ mod session;
 mod setup;
 mod still_in;
 mod totp;
+mod visitor;
 mod webauthn;
 
 #[cfg(test)]

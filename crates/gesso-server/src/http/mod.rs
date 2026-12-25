@@ -19,7 +19,7 @@ pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
 pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
-pub(crate) use rate_limit::ClientIp;
+pub(crate) use rate_limit::{ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, PERMISSIONS};
 pub(crate) use security::{headers as security_headers, origin_allowed};

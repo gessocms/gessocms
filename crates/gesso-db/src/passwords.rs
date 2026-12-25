@@ -163,6 +163,9 @@ pub async fn create_reset(
     expires: i64,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
+    if crate::support::is_visitor(&mut *tx, user).await? {
+        return Err(DbError::NotFound);
+    }
     let maker = match asked {
         Asked::By(owner) => Some(owner.user_id.as_str()),
         Asked::Here => None,
