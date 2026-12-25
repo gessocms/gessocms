@@ -286,6 +286,21 @@ pub(crate) async fn rebase_in(
     )
 }
 
+/// Who changed what `patch` is about since `revision`, if anybody did. `doc` is
+/// what `patch` was written for: the draft as it is now.
+pub async fn changed_since_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    revision: i64,
+    patch: &Patch,
+) -> Result<Option<Clash>, DbError> {
+    let base = Base {
+        revision: Some(revision),
+        ..Base::default()
+    };
+    Ok(rebase_in(conn, doc, &base, patch.clone()).await?.err())
+}
+
 /// Move a suggestion that was made on revision `made_on` onto `doc` as stored
 /// now. Unlike [`rebase_in`] this does not need the log: see
 /// [`gesso_core::suggest`].

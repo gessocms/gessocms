@@ -55,6 +55,7 @@ pub mod site;
 mod start;
 pub mod startup;
 mod subject;
+mod suggest;
 pub mod templates;
 #[cfg(test)]
 mod testkit;

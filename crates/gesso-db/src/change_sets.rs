@@ -391,7 +391,7 @@ pub async fn decided_in(
 }
 
 /// A page or an item as a change has it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Desk {
     /// As it is stored.
     pub draft: Doc,
@@ -401,7 +401,7 @@ pub struct Desk {
     how: How,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum How {
     /// The change made this draft and no person has touched it: edits go
     /// straight into it.

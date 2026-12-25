@@ -19,7 +19,7 @@ pub const MAX_PROPOSED_PER_PAGE: i64 = 200;
 /// Total change rows (any status) kept per page or item.
 pub const MAX_CHANGES_PER_PAGE: i64 = 400;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Change {
     pub id: String,
     pub target: Target,
