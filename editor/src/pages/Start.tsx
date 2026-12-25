@@ -57,6 +57,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   /** One after the other: each answer is the whole state. */
   const queue = useRef(Promise.resolve());
   const form = useRef<HTMLFormElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const all = fields(start);
   const valueOf = (fact: (typeof all)[number]) => typing[keyOf(fact)] ?? fact.now;
@@ -67,9 +68,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const again = missing.filter(({ now }) => now).map(({ what, text }): Left => ({ what, text, pageId: null, nodeId: null, holds: true }));
   /** What stays of the example with the facts that are typed now. */
   const pages = start.pages.map((page) => ({ ...page, left: [...page.left.filter((row) => !typedIn.includes(keyOf(row))), ...again] }));
-  const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && !page.left.some(({ holds }) => holds)));
-  const others = pages.filter((page) => !chosen.includes(page));
   const front = home(pages);
+  // Once visitors read some pages, only the home page and what its buttons lead to are meant for sure.
+  const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && (!start.begun || page === front || front?.leads.includes(page.id)) && !page.left.some(({ holds }) => holds)));
+  const others = pages.filter((page) => !chosen.includes(page));
   const nameOf = (page: StartPage) => page.title || page.slug;
   /** Among other pages in a sentence. The home page has the name of the site. */
   const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
@@ -159,6 +161,13 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   });
   const firstEmpty = () => form.current!.querySelectorAll<HTMLInputElement>('.start-facts input')[all.indexOf(missing[0])]?.focus();
 
+  /** Nothing is ticked: to the first page, with what is made up on it. */
+  const toPages = () => {
+    const first = list.current!.querySelector('li')!;
+    first.querySelectorAll('details').forEach((each) => (each.open = true));
+    first.querySelector('input')?.focus();
+  };
+
   const several = (fact: Sample) => all.filter(({ what }) => what === fact.what).length > 1;
   const steps = all.length > 0 || start.filled !== null;
   const asks = !chosen.length && missing.length > 0;
@@ -203,7 +212,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
         <div class="start-step">
           <h3>{steps && <span aria-hidden="true">2</span>} {t('pages.start.pages')}</h3>
           {pages.some((page) => page.left.some(({ holds }) => holds)) && <p>{t('pages.start.pages_hint')}</p>}
-          <ul class="start-pages">
+          <ul class="start-pages" ref={list}>
             {pages.map((page) => (
               <li key={page.id}>
                 <label>
@@ -230,11 +239,11 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
             </p>
           )}
           <div class="start-go">
-            <Button variant="primary" disabled={busy || (!chosen.length && !asks)} onClick={() => (asks ? firstEmpty() : void publish())}>
+            <Button variant="primary" disabled={busy} onClick={() => (asks ? firstEmpty() : chosen.length ? void publish() : toPages())}>
               {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(inText), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
             </Button>
             <p>
-              {!chosen.length ? ''
+              {!chosen.length ? (asks ? '' : t('pages.start.choose_hint'))
                 : front && !chosen.includes(front) ? t('pages.start.no_home')
                 : dead.length ? t('pages.start.dead', { list: listed(dead) })
                 : others.length === 1 ? t('pages.start.later_one', { title: inText(others[0]) })

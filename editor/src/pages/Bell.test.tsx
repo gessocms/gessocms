@@ -11,7 +11,7 @@ const row = (id: string, more: Partial<Waiting> = {}): Waiting => ({
   title: 'Plan', by: 'Cleo', note: '', at: Date.parse(at), guest: true, count: 1, ...more,
 } as Waiting);
 const desk = (more: Partial<Desk>): Desk => ({
-  waiting: [], more: 0, seen: { at, guests: 12 }, comments: 0, messages: { forms: 0, unread: 0 }, url: null, ...more,
+  waiting: [], more: 0, seen: { at, guests: 12 }, comments: 0, messages: { forms: 0, unread: 0 }, url: null, homeWaits: false, ...more,
 });
 const reload = vi.fn();
 let box: HTMLElement;

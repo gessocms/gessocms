@@ -76,3 +76,29 @@ export function publishFirst(browser: Browser, bin: string) {
     return { offered, ticked, home, sample, list, listed, planned, fits, off, kept, leads: new URL(visitor.url()).pathname };
   });
 }
+
+/** A starter for one trade: its details and one press put the home page online. A site whose home page waits says so. */
+export function openRestaurant(browser: Browser, bin: string, onlyMenu: boolean) {
+  return withSite(browser, bin, 'restaurant', async ({ base, editor, visitor, pages }) => {
+    await editor.setViewportSize({ width: 1440, height: 1000 });
+    if (onlyMenu) await call(editor, 'POST', `/api/editor/pages/${pages.find(({ slug }) => slug === 'menu')!.id}/publish`, {});
+    await editor.goto(`${base}/editor/`);
+    const panel = editor.getByRole('region', { name: 'Put your site online' });
+    const about = editor.locator('main').getByText(/^(Your home page is not online yet|Nobody can see your site yet|Your site is online)\./).first();
+    await panel.getByLabel('Phone').waitFor();
+    const before = await about.innerText();
+    for (const [name, own] of [['Phone', '+49 221 555 0142'], ['Opening hours', 'Every day, 17:00 to 22:00'], ['Address', '7 Market Lane, Cologne']]) await panel.getByLabel(name, { exact: true }).fill(own);
+    const go = panel.locator('.start-go button');
+    const says = await go.innerText();
+    await go.click();
+    await editor.getByRole('region', { name: 'Your site is online' }).waitFor();
+    await editor.getByText('Your site is online.', { exact: true }).waitFor();
+    const home = await visitor.goto(base);
+    const main = visitor.locator('main');
+    const broken = await main.locator('a[href^="/"]').evaluateAll(async (links) => {
+      const each = links.map(async (a) => ((await fetch((a as HTMLAnchorElement).href)).ok ? [] : [(a as HTMLAnchorElement).href]));
+      return (await Promise.all(each)).flat();
+    });
+    return { before, says, home: home!.status(), prices: /€/.test(await main.innerText()), broken };
+  });
+}

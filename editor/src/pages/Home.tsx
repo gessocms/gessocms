@@ -174,14 +174,16 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
-    if (desk && !desk.url && can('publish')) start(true);
+    if (desk && (!desk.url || desk.homeWaits) && can('publish')) start(true);
   }, [desk]);
+  /** Whoever types the address of the site finds something there. */
+  const online = desk?.homeWaits ? null : (desk?.url ?? null);
   const noAddress = !!site && !!desk?.url && site.effectiveUrl === null;
   return (
-    <Screen class="home" about={desk ? `${desk.url ? t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
+    <Screen class="home" about={desk ? `${desk.homeWaits ? t('pages.home.home_waits') : online ? t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
       actions={writer && <>
         <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
-        {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
+        {main && <Button variant={starting && !online ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
         {lacksPosts && can('manageSchema') && <Button variant="secondary" disabled={making} onClick={() => { make(true); void firstPost(siteId).finally(() => make(false)); }}><Icon path={PLUS} /> {t('collections.posts.start')}</Button>}
       </>}>
       {asked && <Asked key={asked} id={asked} decided={reload} />}
@@ -195,7 +197,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
           <OpenComments siteId={siteId} count={desk.comments} />
         </section>
       )}
-      {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}
+      {starting && <Online siteId={siteId} url={online} changed={reload} />}
       {desk?.url && can('publish') && <StillOpen key={desk.url} siteId={siteId} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
         : !data.value ? <Skeleton rows label={t('pages.home.loading')} />

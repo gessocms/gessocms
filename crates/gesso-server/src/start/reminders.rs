@@ -141,6 +141,10 @@ async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
 async fn menu(conn: &mut SqliteConnection, site: &str, links: &[Waiting]) -> Res<Vec<Unseen>> {
     let mut out = Vec::new();
     for slug in appearance::addresses(conn, site).await? {
+        // "Put your site online" stays until the home page is.
+        if slug.is_empty() {
+            continue;
+        }
         let found: Option<(String, String)> = sqlx::query_as(
             "SELECT id, title FROM pages WHERE site_id = ?1 AND slug = ?2 AND page_kind = 'page'
                AND published_at IS NULL AND deleted_at IS NULL

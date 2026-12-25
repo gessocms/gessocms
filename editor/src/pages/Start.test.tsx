@@ -16,6 +16,7 @@ const OURS = [left('text', 'A good haircut', false), left('picture', 'A salon', 
 const page = (id: string, title: string, slug: string, ...rest: Left[]) => ({ id, title, slug, left: rest, held: false, leads: [] as string[] });
 const START: StartState = {
   online: false,
+  begun: false,
   facts: [{ what: 'hours', text: HOURS.text }, { what: 'phone', text: PHONE.text }],
   own: [],
   pages: [page('h', 'Rosa', '', PHONE, HOURS, ...OURS), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9'), left('text', 'Haircut', false)), page('c', 'Contact', 'contact', PHONE)],
@@ -98,7 +99,8 @@ it('asks for the details first, and then says what is still suggested before it 
   // Prices that somebody made up stay behind, whatever the trade.
   expect(ticked()).toEqual([true, false, true]);
   expect(host.textContent).toContain('Still our suggestions: 1 text and 1 picture');
-  expect(host.textContent).toContain('Still made up: 2 prices');
+  // As many as the list below it has, what is made up first.
+  expect(host.textContent).toContain('Still made up: 2 prices. Still our suggestions: 1 text');
   expect(host.textContent).toContain('Visitors will read our suggested words as yours.');
   expect(go().textContent).toBe('Put the home page and Contact online with our suggested words');
   expect(host.textContent).toContain('You can add Prices later.');
@@ -295,4 +297,24 @@ it('asks before visitors get a map from Google', async () => {
   await leave();
   await click(host.querySelector<HTMLInputElement>('.start-map input')!);
   await vi.waitFor(() => expect(asked.at(-1)![1]).toEqual({ map: true }));
+});
+
+it('leads to what is made up when no page can be ticked for anybody', async () => {
+  render(null, host);
+  first = { ...START, facts: [], pages: [page('h', 'Rosa', '', left('claim', 'We cook over a fire')), page('c', 'Contact', 'contact', left('text', 'Ours'))] };
+  await show();
+  expect(go().textContent).toBe('Choose a page');
+  expect(host.querySelector('.start-go p')!.textContent).toBe('Read what is made up on a page, and tick it when it is right for you.');
+  await click(go());
+  expect(document.activeElement).toBe(host.querySelector('.start-pages input'));
+  expect(host.querySelector('details')!.open).toBe(true);
+  expect(asked).toEqual([]);
+});
+
+it('offers the home page and what it leads to once other pages are online', async () => {
+  render(null, host);
+  first = { ...START, begun: true, facts: [], pages: [{ ...page('h', 'Rosa', ''), leads: ['c'] }, page('c', 'Contact', 'contact'), page('o', 'An old idea', 'old')] };
+  await show();
+  expect(ticked()).toEqual([true, true, false]);
+  expect(go().textContent).toBe('Put the home page and Contact online');
 });

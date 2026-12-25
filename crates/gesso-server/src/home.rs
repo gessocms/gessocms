@@ -204,6 +204,9 @@ struct Desk {
     messages: Messages,
     /// Where visitors find the site. Nothing until a page is online.
     url: Option<String>,
+    /// They find other pages there, and nothing at the address of the site.
+    #[serde(rename = "homeWaits")]
+    home_waits: bool,
 }
 
 /// The start of the last thing that somebody wrote in a thread. Home shows one
@@ -391,6 +394,18 @@ pub(crate) async fn front_in(
     Ok(front.bind(site).fetch_optional(conn).await?)
 }
 
+/// Whether the site has a home page that nobody has published.
+pub(crate) async fn home_waits_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<bool, DbError> {
+    let waits = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND slug = '' AND page_kind = 'page'
+           AND deleted_at IS NULL AND published_at IS NULL)",
+    );
+    Ok(waits.bind(site).fetch_one(conn).await?)
+}
+
 /// Whether visitors can open a page of the site other than `page`. It stops at
 /// the first one, so it costs the same on every site.
 pub(crate) async fn other_page_in(
@@ -435,6 +450,7 @@ async fn desk(
     };
     let messages = messages(&mut tx, &site, &user).await?;
     let front = front_in(&mut tx, &site).await?;
+    let home_waits = front.is_some() && home_waits_in(&mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
     let url = match front {
         Some(id) => crate::publish::live_link(&state, &Target::page(&id)).await?,
@@ -447,6 +463,7 @@ async fn desk(
         comments,
         messages,
         url,
+        home_waits,
     }))
 }
 

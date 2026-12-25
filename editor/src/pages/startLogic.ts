@@ -24,7 +24,10 @@ export interface StartPage {
   leads: string[];
 }
 export interface StartState {
+  /** Visitors find a page at the address of the site. */
   online: boolean;
+  /** Another page is online already. The list has those that are not. */
+  begun: boolean;
   facts: Sample[];
   /** What somebody has put in for a fact of the example. */
   own: (Sample & { now: string })[];
@@ -98,8 +101,8 @@ export function stillMadeUp(left: Pick<Left, 'what'>[]): string {
   }));
 }
 
-/** What is said about one page. What stands on every page is said once, unless it is why this one waits. */
-export const placesOf = ({ left }: Pick<StartPage, 'left'>) => left.filter(({ pageId, holds }) => pageId || holds);
+/** What is said about one page, why it waits first. What stands on every page is said once, unless this one waits for it. */
+export const placesOf = ({ left }: Pick<StartPage, 'left'>) => left.filter(({ pageId, holds }) => pageId || holds).sort((a, b) => Number(b.holds) - Number(a.holds));
 
 /** What a page still has that is not the owner's, the most important first. */
 export function stateOf(page: Pick<StartPage, 'left'>): string {
@@ -108,7 +111,8 @@ export function stateOf(page: Pick<StartPage, 'left'>): string {
   if (facts.length) return t('pages.start.waits', { list: stillMadeUp(facts) });
   const holding = rest.filter(({ holds }) => holds);
   if (holding.some(({ what }) => what === 'text' || what === 'picture')) return t('pages.start.still', { list: stillMadeUp(rest) });
-  if (holding.length) return t('pages.start.made_up', { list: stillMadeUp(holding) });
+  const more = rest.filter(({ holds }) => !holds);
+  if (holding.length) return t('pages.start.made_up', { list: stillMadeUp(holding) }) + (more.length ? `. ${t('pages.start.suggested', { list: stillMadeUp(more) })}` : '');
   return rest.length ? t('pages.start.suggested', { list: stillMadeUp(rest) }) : t('pages.start.ready');
 }
 

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { publishFirst } from '../support/first-publish.ts';
+import { openRestaurant, publishFirst } from '../support/first-publish.ts';
 import { emptiedDetail, firstMinutes } from '../support/new-site.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -38,4 +38,12 @@ test('an emptied detail puts nothing of the example online', { timeout: 120_000 
   await app.open('/healthz');
   const asks = ['Put in your phone number first', true, false];
   expect(await emptiedDetail(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ ready: true, asks: [asks, asks], own: 2 });
+});
+
+test('a restaurant needs its details and one press, also when only its menu is online', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)!.page().context().browser()!;
+  const online = { home: 200, prices: false, broken: [] };
+  expect(await openRestaurant(browser, BIN, false)).toEqual({ ...online, before: 'Nobody can see your site yet.', says: 'Put the home page and Book a table online with our suggested words' });
+  expect(await openRestaurant(browser, BIN, true)).toEqual({ ...online, before: 'Your home page is not online yet.', says: 'Put the home page and Book a table online with our suggested words' });
 });

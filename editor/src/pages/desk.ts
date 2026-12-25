@@ -46,6 +46,8 @@ export interface Desk {
   messages: { forms: number; unread: number };
   /** Where visitors find the site. Null until a page is online. */
   url: string | null;
+  /** Other pages are online, and the home page is not. */
+  homeWaits: boolean;
 }
 
 /** How many rows the list of what waits has. New messages are one of them. */

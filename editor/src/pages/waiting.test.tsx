@@ -9,7 +9,7 @@ import { Home } from './Home';
 import { SideMenu } from './SideMenu';
 
 const host = document.createElement('div');
-const desk = (unread: number): Desk => ({ waiting: [], more: 0, seen: { at: '', guests: 0 }, comments: 0, messages: { forms: 1, unread }, url: 'http://localhost/' });
+const desk = (unread: number): Desk => ({ waiting: [], more: 0, seen: { at: '', guests: 0 }, comments: 0, messages: { forms: 1, unread }, url: 'http://localhost/', homeWaits: false });
 const state = (unread: number) => ({ desk: desk(unread), failed: false, reload: () => {} });
 
 beforeEach(() => {

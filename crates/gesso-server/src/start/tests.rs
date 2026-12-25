@@ -452,6 +452,8 @@ async fn only_the_words_of_the_chosen_trade_go_online_by_themselves() {
             | "local-business-hair"
             | "local-business-food"
             | "local-business-repairs" => &["", "contact"],
+            // What it says there is a suggestion for the trade. Its prices are not.
+            "restaurant" => &["", "book"],
             _ => none,
         };
         assert_eq!(free(&start), expected, "{id} with facts of its owner");
@@ -844,4 +846,86 @@ async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
     writer.post(undo, id.clone()).await.expect(403);
     designer.post(undo, id).await.expect(200);
     assert_eq!(footer().await, format!("Write to {MADE_UP}"));
+}
+
+/// Whoever types the address of the site meets the home page. Another page
+/// online is a beginning.
+#[tokio::test]
+async fn a_site_is_online_with_its_home_page() {
+    let (app, owner, start) = made_from("restaurant").await;
+    let site = start.split('/').nth(2).unwrap().to_owned();
+    let desk = format!("/sites/{site}/desk");
+    let look = || async { owner.get(&start).await.expect(200).json() };
+    let slugs = |start: &Value| -> Vec<String> {
+        let pages = start["pages"].as_array().unwrap().iter();
+        pages
+            .map(|page| page["slug"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let now = look().await;
+    assert_eq!(
+        (&now["online"], &now["begun"]),
+        (&json!(false), &json!(false))
+    );
+    assert_eq!(slugs(&now), ["", "menu", "book"]);
+    let id = |at: usize| now["pages"][at]["id"].as_str().unwrap().to_owned();
+    let (home, menu) = (id(0), id(1));
+
+    owner.publish(&format!("/pages/{menu}")).await.expect(200);
+    let now = look().await;
+    assert_eq!(
+        (&now["online"], &now["begun"]),
+        (&json!(false), &json!(true))
+    );
+    assert_eq!(slugs(&now), ["", "book"], "the menu is there already");
+    let seen = owner.get(&desk).await.expect(200).json();
+    assert_eq!(seen["homeWaits"], true, "{seen}");
+    assert!(seen["url"].as_str().unwrap().ends_with("/menu/"), "{seen}");
+
+    owner.publish(&format!("/pages/{home}")).await.expect(200);
+    assert_eq!(look().await["online"], true);
+    assert_eq!(
+        owner.get(&desk).await.expect(200).json()["homeWaits"],
+        false
+    );
+    drop(app);
+}
+
+/// A starter for one trade needs only the details of the place: what it says
+/// on its home page is ours to suggest, and its prices stand on another page.
+#[tokio::test]
+async fn details_are_enough_for_the_home_page_of_a_trade() {
+    for starter in ["restaurant", "local-business-hair", "local-business"] {
+        let (_app, owner, start) = made_from(starter).await;
+        let facts = owner.get(&start).await.expect(200).json()["facts"].clone();
+        for fact in facts.as_array().unwrap() {
+            let (what, was) = (
+                fact["what"].as_str().unwrap(),
+                fact["text"].as_str().unwrap(),
+            );
+            let own = match what {
+                "phone" => "+351 21 000 00 00",
+                "mail" => "ana@rosa.test",
+                "hours" => "Every day, 8:00 to 20:00",
+                _ => "Rua do Sol 7, Porto",
+            };
+            let fill = format!("{start}/facts");
+            owner.post(&fill, put(what, was, own)).await.expect(200);
+        }
+        let pages = owner.get(&start).await.expect(200).json()["pages"].clone();
+        let free = |page: &&Value| {
+            let left = page["left"].as_array().unwrap();
+            !left.iter().any(|left| left["holds"] == json!(true))
+        };
+        let free: Vec<&Value> = pages.as_array().unwrap().iter().filter(free).collect();
+        assert_eq!(free[0]["slug"], "", "{starter}: {pages}");
+        // Whatever goes online with it, no button on it leads to a page that waits.
+        let ids: Vec<&Value> = free.iter().map(|page| &page["id"]).collect();
+        let leads = free
+            .iter()
+            .flat_map(|page| page["leads"].as_array().unwrap());
+        for led in leads {
+            assert!(ids.contains(&led), "{starter}: {pages}");
+        }
+    }
 }

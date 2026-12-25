@@ -64,7 +64,10 @@ struct Filled {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Start {
+    /// Visitors find a page at the address of the site.
     online: bool,
+    /// Another page is online already. The list has those that are not.
+    begun: bool,
     /// What has one right answer, in the order of the pages.
     facts: Vec<Sample>,
     /// What was put in for a fact, as long as it can be changed here.
@@ -125,7 +128,7 @@ fn stored_at(doc: &Doc) -> i64 {
     }
 }
 
-async fn online(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
+async fn begun(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND page_kind = 'page'
            AND deleted_at IS NULL AND published_at IS NOT NULL)",
@@ -155,7 +158,7 @@ async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
 
 async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
     let trade = trade(conn, site).await?;
-    let online = online(conn, site).await?;
+    let begun = begun(conn, site).await?;
     let (filled, own, map_on) = match last_fill(conn, site).await? {
         None => (None, Vec::new(), false),
         Some((id, last)) => {
@@ -166,10 +169,23 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
     let mut around = samples::on_every_page(conn, site, trade).await?;
     for left in &mut around {
         // Visitors have read it already.
-        left.holds &= !online;
+        left.holds &= !begun;
     }
 
     let mut all = ids(conn, site, "page").await?;
+    if begun {
+        let online: BTreeSet<String> = sqlx::query_scalar(
+            "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page'
+               AND deleted_at IS NULL AND published_at IS NOT NULL",
+        )
+        .bind(site)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(DbError::from)?
+        .into_iter()
+        .collect();
+        all.retain(|id| !online.contains(id));
+    }
     let more = all.len() as i64 > MOST;
     all.truncate(MOST as usize);
     let mut pages = Vec::with_capacity(all.len());
@@ -239,7 +255,8 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
     .await
     .map_err(DbError::from)?;
     Ok(Start {
-        online,
+        online: begun && !crate::home::home_waits_in(conn, site).await?,
+        begun,
         facts,
         own,
         map,

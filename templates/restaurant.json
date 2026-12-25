@@ -19,13 +19,7 @@
     { "text": "€19", "what": "price" },
     { "text": "€26", "what": "price" },
     { "text": "€28", "what": "price" },
-    { "text": "€8", "what": "price" },
-    { "text": "We cook over a wood fire, with fish from the morning market and vegetables from the valley.", "what": "claim" },
-    {
-      "text": "The card is short and changes with the week. Tell us when there is something you must not eat, and we cook around it.",
-      "what": "claim"
-    },
-    { "text": "We keep a table for fifteen minutes. Parties of more than eight: please call.", "what": "claim" }
+    { "text": "€8", "what": "price" }
   ],
   "fits": [
     "Dinner",
@@ -33,7 +27,6 @@
     "To begin",
     "From the fire",
     "To end",
-    "The whole menu",
     "Book a table",
     "When",
     "Where",
@@ -62,7 +55,7 @@
     {
       "slug": "",
       "title": "Home",
-      "seo": { "description": "{site} cooks over a wood fire, from fresh fish to slow lamb." },
+      "seo": { "description": "Dinner at {site}: what is on the card, when we are open and where to find us." },
       "tree": {
         "id": "root",
         "kind": "page",
@@ -96,7 +89,7 @@
               {
                 "id": "lead",
                 "kind": "text",
-                "text": "We cook over a wood fire, with fish from the morning market and vegetables from the valley.",
+                "text": "Come in, sit down and stay a while. This is what is on the card.",
                 "props": { "look": "lead" },
                 "style": { "margin": "0", "max-width": "30em" }
               },
@@ -164,31 +157,11 @@
                         "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
                         "children": [
                           {
-                            "id": "home-mussels-line",
-                            "kind": "container",
-                            "style": {
-                              "border-bottom": "2px dotted var(--site-muted)",
-                              "padding-bottom": "var(--site-space-xs)",
-                              "display": "flex",
-                              "gap": "var(--site-space-m)",
-                              "align-items": "flex-end"
-                            },
-                            "children": [
-                              {
-                                "id": "home-mussels-name",
-                                "kind": "heading",
-                                "text": "Mussels in cider",
-                                "props": { "level": 3, "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
-                              },
-                              {
-                                "id": "home-mussels-price",
-                                "kind": "text",
-                                "text": "€12",
-                                "props": { "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400" }
-                              }
-                            ]
+                            "id": "home-mussels-name",
+                            "kind": "heading",
+                            "text": "Mussels in cider",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "font-weight": "400" }
                           },
                           {
                             "id": "home-mussels-text",
@@ -205,31 +178,11 @@
                         "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
                         "children": [
                           {
-                            "id": "home-bream-line",
-                            "kind": "container",
-                            "style": {
-                              "border-bottom": "2px dotted var(--site-muted)",
-                              "padding-bottom": "var(--site-space-xs)",
-                              "display": "flex",
-                              "gap": "var(--site-space-m)",
-                              "align-items": "flex-end"
-                            },
-                            "children": [
-                              {
-                                "id": "home-bream-name",
-                                "kind": "heading",
-                                "text": "Whole bream from the grill",
-                                "props": { "level": 3, "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
-                              },
-                              {
-                                "id": "home-bream-price",
-                                "kind": "text",
-                                "text": "€26",
-                                "props": { "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400" }
-                              }
-                            ]
+                            "id": "home-bream-name",
+                            "kind": "heading",
+                            "text": "Whole bream from the grill",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "font-weight": "400" }
                           },
                           {
                             "id": "home-bream-text",
@@ -246,31 +199,11 @@
                         "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
                         "children": [
                           {
-                            "id": "home-dumplings-line",
-                            "kind": "container",
-                            "style": {
-                              "border-bottom": "2px dotted var(--site-muted)",
-                              "padding-bottom": "var(--site-space-xs)",
-                              "display": "flex",
-                              "gap": "var(--site-space-m)",
-                              "align-items": "flex-end"
-                            },
-                            "children": [
-                              {
-                                "id": "home-dumplings-name",
-                                "kind": "heading",
-                                "text": "Potato dumplings",
-                                "props": { "level": 3, "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
-                              },
-                              {
-                                "id": "home-dumplings-price",
-                                "kind": "text",
-                                "text": "€19",
-                                "props": { "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400" }
-                              }
-                            ]
+                            "id": "home-dumplings-name",
+                            "kind": "heading",
+                            "text": "Potato dumplings",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "font-weight": "400" }
                           },
                           {
                             "id": "home-dumplings-text",
@@ -287,31 +220,11 @@
                         "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
                         "children": [
                           {
-                            "id": "home-tart-line",
-                            "kind": "container",
-                            "style": {
-                              "border-bottom": "2px dotted var(--site-muted)",
-                              "padding-bottom": "var(--site-space-xs)",
-                              "display": "flex",
-                              "gap": "var(--site-space-m)",
-                              "align-items": "flex-end"
-                            },
-                            "children": [
-                              {
-                                "id": "home-tart-name",
-                                "kind": "heading",
-                                "text": "Lemon tart",
-                                "props": { "level": 3, "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400", "flex": "1", "min-width": "0" }
-                              },
-                              {
-                                "id": "home-tart-price",
-                                "kind": "text",
-                                "text": "€8",
-                                "props": { "look": "subheading" },
-                                "style": { "margin": "0", "font-weight": "400" }
-                              }
-                            ]
+                            "id": "home-tart-name",
+                            "kind": "heading",
+                            "text": "Lemon tart",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "font-weight": "400" }
                           },
                           {
                             "id": "home-tart-text",
@@ -323,13 +236,6 @@
                         ]
                       }
                     ]
-                  },
-                  {
-                    "id": "to-menu",
-                    "kind": "link",
-                    "text": "The whole menu",
-                    "props": { "href": "/menu", "look": "body" },
-                    "style": { "align-self": "center" }
                   }
                 ]
               }
@@ -364,14 +270,14 @@
                   {
                     "id": "dish-title",
                     "kind": "heading",
-                    "text": "Short, and never the same",
+                    "text": "Something you do not eat?",
                     "props": { "level": 2, "look": "heading" },
                     "style": { "margin": "0", "font-weight": "400" }
                   },
                   {
                     "id": "dish-words",
                     "kind": "text",
-                    "text": "The card is short and changes with the week. Tell us when there is something you must not eat, and we cook around it.",
+                    "text": "Say so when you book a table, and we tell you what would suit you.",
                     "props": { "look": "body" },
                     "style": { "margin": "0", "max-width": "28em" }
                   }
@@ -980,7 +886,7 @@
                   {
                     "id": "book-text",
                     "kind": "text",
-                    "text": "We keep a table for fifteen minutes. Parties of more than eight: please call.",
+                    "text": "Say when you would like to come and how many you are. We write back to tell you whether it works.",
                     "props": { "look": "lead" },
                     "style": { "margin": "0", "max-width": "26em" }
                   },
