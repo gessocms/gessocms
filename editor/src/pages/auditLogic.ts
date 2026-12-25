@@ -363,6 +363,7 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   const text = detail?.trim() ?? '';
   // What strangers try is not somebody at work.
   if (edits > 1 && since && event.endsWith('_failed')) return t('pages.auditLogic.times_since', { text: upper(pieces(text)), edits, since: readable(since) });
+  if (edits > 1 && since && event === 'support.look') return `${text && upper(pieces(text)) + ', '}${t('pages.auditLogic.times', { edits, since: readable(since) })}`;
   if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: readable(since) });
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);

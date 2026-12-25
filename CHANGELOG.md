@@ -41,7 +41,7 @@ There is no release yet. This is what the first one will contain.
 - Content types with layouts, a page for each item, paged lists, feeds, saved
   views, and an item editor that saves while you type.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
-  Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
+  Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what changed is built again.
 - Reviews, required approval, scheduled publishing, comments and mentions.
 - A media library for pictures, documents, audio and video.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
@@ -54,6 +54,20 @@ There is no release yet. This is what the first one will contain.
   connects them may go. For now they read an overview of the site.
 - Links to a draft for people without an account, who can comment if you want.
 - `gesso backup` and `gesso restore`.
+- A whole site moves to another server and back on the first screen, with its
+  pictures, people, passwords and saved keys. Passkeys do not work at another
+  address.
+- **Forgot your password?** on the sign-in page, where the site can send mail.
+  The answer does not say who has an account.
+- Access for support: a named person comes in for a limited time, and what they
+  look at and do is listed.
+- **Close the site for a while**: nobody can change anything, or visitors see a
+  notice. Also `gesso switch`.
+- **Delete everything**, also as `gesso erase`, and a time after which the audit
+  log forgets.
+- For whoever runs a server: mail for all sites, `GET /healthz/details` for
+  monitors, a storage limit, and how many backups stay.
+- Cloudflare Workers take files over 25 MiB from R2.
 - `gesso --demo`: a site anybody can try, which starts over every hour and
   contacts no other computer. AI apps, preview links and other ways in from
   outside are switched off in it. Each guest and each address has a share of

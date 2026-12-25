@@ -4,6 +4,7 @@
 
 use crate::http::{ip_of, ApiError, AppState};
 use axum::extract::{OriginalUri, Request};
+use axum::response::{IntoResponse, Response};
 use gesso_db::sessions::SessionUser;
 
 /// Ways to stay longer or to come back: an account that has a password, a
@@ -17,6 +18,7 @@ pub(super) enum Asks {
     Nothing,
     Shut,
     Look {
+        who: String,
         subject: Option<String>,
         place: Option<String>,
         ip: String,
@@ -40,6 +42,7 @@ impl Asks {
         }
         match path.strip_prefix("/api/editor/").and_then(looked_at) {
             Some((subject, place)) => Self::Look {
+                who: user.user_id.clone(),
                 subject,
                 place,
                 ip: ip_of(state, req).to_string(),
@@ -48,23 +51,34 @@ impl Asks {
         }
     }
 
-    /// Refuse what is not for visitors, and write down what they look at before
-    /// they see it.
-    pub(super) async fn settle(self, state: &AppState, user: &SessionUser) -> Result<(), ApiError> {
-        match self {
-            Self::Nothing => Ok(()),
-            Self::Shut => Err(ApiError::not_allowed()),
-            Self::Look { subject, place, ip } => {
-                let (subject, place) = (subject.as_deref(), place.as_deref());
-                let pool = &state.pool;
-                gesso_db::support::note_look(pool, &user.user_id, subject, place, &ip).await?;
-                Ok(())
-            }
+    /// Whether this is not for visitors at all.
+    pub(super) fn is_shut(&self) -> bool {
+        matches!(self, Self::Shut)
+    }
+
+    /// Write down what they were shown. If that fails, they are not shown it.
+    pub(super) async fn write_down(self, state: &AppState, answer: Response) -> Response {
+        let Self::Look {
+            who,
+            subject,
+            place,
+            ip,
+        } = self
+        else {
+            return answer;
+        };
+        if answer.status().is_client_error() || answer.status().is_server_error() {
+            return answer;
+        }
+        let (subject, place) = (subject.as_deref(), place.as_deref());
+        match gesso_db::support::note_look(&state.pool, &who, subject, place, &ip).await {
+            Ok(_) => answer,
+            Err(error) => ApiError::from(error).into_response(),
         }
     }
 }
 
-/// The page or item, or else the place, like `sites forms`.
+/// The page or item, or else the place, like `forms`.
 fn looked_at(path: &str) -> Option<(Option<String>, Option<String>)> {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     if parts.iter().any(|part| NOISE.contains(part)) {
@@ -77,7 +91,9 @@ fn looked_at(path: &str) -> Option<(Option<String>, Option<String>)> {
         let word = part.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
         word && part.len() < 24
     };
-    let words: Vec<&str> = parts.iter().filter(is_word).copied().collect();
+    let words = parts.iter().filter(is_word).copied();
+    // Everything is in a site, and there is one.
+    let words: Vec<&str> = words.filter(|word| *word != "sites").collect();
     let place = words.join(" ");
     (!place.is_empty()).then_some((None, Some(place)))
 }
@@ -95,11 +111,9 @@ mod tests {
             Some(page.into())
         );
         let place = |path: &str| looked_at(path).and_then(|l| l.1);
-        assert_eq!(
-            place(&format!("sites/{page}/forms")),
-            Some("sites forms".into())
-        );
+        assert_eq!(place(&format!("sites/{page}/forms")), Some("forms".into()));
         assert_eq!(place("media"), Some("media".into()));
         assert_eq!(looked_at("notifications"), None);
+        assert_eq!(looked_at("sites"), None);
     }
 }

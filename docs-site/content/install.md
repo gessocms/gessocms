@@ -110,6 +110,8 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | `gesso publish --out <dir>` | Writes the static site. See [Publish](@/publish.md). |
 | `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. |
 | `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Operations](@/operations.md#backups). |
+| `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and opens it again with `off`. Works while Gesso runs. See [Publish](@/publish.md#close-the-site-for-a-while). |
+| `gesso erase [--yes]` | Deletes the site, its files, all people, the key and the backups in the data directory. See [Operations](@/operations.md#delete-everything). |
 | `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Lost access](@/auth.md#lost-access). |
 
 Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).

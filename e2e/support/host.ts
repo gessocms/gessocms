@@ -62,7 +62,7 @@ async function signIn(page: Page, password: string, code?: () => Promise<string>
 /** What has to be the same wherever the site is. */
 async function inventory(page: Page, picture: string) {
   const { sites } = await call<{ sites: { name: string }[] }>(page, 'GET', '/api/editor/sites');
-  const { pages } = await call<{ pages: { title: string }[] }>(page, 'GET', '/api/editor/pages');
+  const { pages } = await call<{ pages: { id: string; slug: string }[] }>(page, 'GET', '/api/editor/pages');
   const { items } = await call<{ items: { id: string }[] }>(page, 'GET', '/api/editor/media');
   const { keys } = await call<{ keys: { label: string }[] }>(page, 'GET', '/api/auth/account');
   const bytes = await page.evaluate(async (src) => {
@@ -70,7 +70,7 @@ async function inventory(page: Page, picture: string) {
     const sum = await crypto.subtle.digest('SHA-256', await res.arrayBuffer());
     return `${res.status} ${[...new Uint8Array(sum)].map((n) => n.toString(16)).join('')}`;
   }, picture);
-  return { sites: sites.map((s) => s.name), pages: pages.map((p) => p.title).sort(), media: items.map((m) => m.id).sort(), keys: keys.map((k) => k.label), bytes };
+  return { sites: sites.map((s) => s.name), pages: pages.map((p) => `${p.id} ${p.slug}`).sort(), media: items.map((m) => m.id).sort(), keys: keys.map((k) => k.label), bytes };
 }
 
 /** Everything on the first screen, up to the sign-in at the new place. */
@@ -219,8 +219,6 @@ export interface Hosted {
   /** The same words for an address with an account and for one without. */
   told: [known: string, stranger: string];
   mails: number;
-  /** Where the person got in with the new password, and with a code. */
-  entered: boolean;
   about: string;
   /** What somebody from support may open, and what they are refused. */
   menu: string[];
@@ -348,7 +346,7 @@ export async function runAServer(browser: Browser, bin: string, look: Look = asy
       await person.goto(`${base}/editor/?tab=Audit%20log`);
       await person.getByLabel('Keep entries').waitFor();
       await look('log', person);
-      return { told, mails, entered: true, about, menu, refused, did, ended, closed: { visitors, refused: problem, opened }, errors };
+      return { told, mails, about, menu, refused, did, ended, closed: { visitors, refused: problem, opened }, errors };
     }, ['--mail-from', 'server@gesso.test', '--smtp-host', '127.0.0.1', '--smtp-port', String(post.port), '--smtp-plain']);
   } finally {
     for (const context of contexts) await context.close();

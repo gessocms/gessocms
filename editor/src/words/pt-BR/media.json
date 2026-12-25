@@ -415,6 +415,10 @@
     "No saved drafts still use this file.",
     "Nenhum rascunho salvo usa mais este arquivo."
   ],
+  "MediaPicker.of_used": [
+    "{used} of {limit} used.",
+    "{used} de {limit} em uso."
+  ],
   "MediaPicker.recordings_2": [
     "recordings",
     "gravações"

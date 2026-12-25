@@ -102,6 +102,15 @@ Dates that came with an [import](@/import.md) and were only a day at the old sit
 
 The page with an empty slug is what visitors see at `/`. Choose another with **Make home page**, see [Editor](@/editor.md#name-and-address). If you unpublish it or move it to the trash, Gesso warns you and offers another published page for its place. Without one, `/` shows the name of the site with links to its published pages, and all other pages stay up.
 
+## Close the site for a while
+
+Under **Settings → Site → Close the site for a while**, an owner can switch two things on, together or each alone:
+
+- **Nobody can change anything.** The editor, the API and connected apps refuse every change and say why. Nothing goes live by itself; what was planned waits. Forms on the site take no messages in that time, and say so. Owners can still sign in, make backups and switch it off.
+- **Visitors see a notice instead of the site.** Every page answers with status 503 and your notice, so search engines come back later and forget nothing. A copy at another host stays online: Gesso cannot close that.
+
+Everybody in the editor sees that it is on. On the server, `gesso switch` does the same, and no owner can undo what was switched there.
+
 ## Export a folder
 
 You can also write a separate folder:
@@ -116,7 +125,7 @@ The folder contains one `index.html` per published page, inline CSS, `sitemap.xm
 
 Every page marks its own content with one `<main>` landmark for screen readers. When the site has a header, the first press of the Tab key shows a link that skips it, in the language of the site.
 
-To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](@/deploy.md#editor-deploys). Hosted forms and opt-in analytics POST to the running process, not to the static files.
+To send the site to Cloudflare Pages, Cloudflare Workers, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](@/deploy.md#editor-deploys). Hosted forms and opt-in analytics POST to the running process, not to the static files.
 
 ## Google and sharing
 

@@ -1,12 +1,13 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { assertion, passwordStatus } from '../auth/api';
-import { RecoveryKey } from '../auth/RecoveryKey';
 import { messageFrom, Refused, send } from '../auth/send';
 import { isRecord } from '../state/guards';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
+import { Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { readable } from '../ui/time';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
@@ -31,7 +32,7 @@ export function SiteSwitch() {
   const now = draft ?? value;
   const dirty = !!draft && !!value && (draft.readOnly !== value.readOnly || draft.offline !== value.offline || draft.message !== value.message);
   useUnsaved(dirty);
-  if (!now || !value) return error ? <LoadError retry={reload}>{error}</LoadError> : null;
+  if (!now || !value) return error ? <LoadError retry={reload}>{t('pages.Host.this_part_couldnt_be_loaded')}</LoadError> : null;
   const edit = (part: Partial<Flags>) => {
     setNotice('');
     setFailed('');
@@ -54,6 +55,7 @@ export function SiteSwitch() {
     <h2>{t('pages.Host.close_the_site_for_a')}</h2>
     <p>{t('pages.Host.for_moving_to_another_server')}</p>
     <label class="check"><input type="checkbox" checked={now.readOnly} disabled={busy} onChange={(e) => edit({ readOnly: e.currentTarget.checked })} /> {t('pages.Host.nobody_can_change_anything')}</label>
+    {now.readOnly && <p>{t('pages.Host.forms_on_the_site_take')}</p>}
     <label class="check"><input type="checkbox" checked={now.offline} disabled={busy} onChange={(e) => edit({ offline: e.currentTarget.checked })} /> {t('pages.Host.visitors_see_a_notice_instead')}</label>
     <label>{t('pages.Host.notice')}
       <Input maxLength={200} value={now.message} disabled={busy} placeholder={t('pages.Host.we_are_back_on_monday')} onInput={(e) => edit({ message: e.currentTarget.value })} />
@@ -83,14 +85,28 @@ const HOURS: [hours: number, n: number, unit: Unit][] = [[1, 1, 'hour'], [4, 4, 
 /** What somebody from support looked at and changed. */
 function WhatTheyDid({ person }: { person: string }) {
   const { value, error, reload } = useLoaded(() => request<{ entries: Did[]; nextBefore: number | null }>('/audit?actor=' + encodeURIComponent(person)), [person]);
-  if (error) return <LoadError retry={reload}>{error}</LoadError>;
-  if (!value) return <p role="status">{t('pages.Host.loading')}</p>;
+  if (error) return <LoadError retry={reload}>{t('pages.Host.this_part_couldnt_be_loaded')}</LoadError>;
+  if (!value) return <Skeleton label={t('pages.Host.loading')} />;
   return <>
     <ul class="visit-log">{value.entries.map((one) => <li key={one.id}>
       <time dateTime={new Date(one.at).toISOString()}>{readable(one.at)}</time> {eventName(one.event)} <strong>{subjectName(one as never)}</strong> {detailText(one as never)}
     </li>)}</ul>
     {value.nextBefore !== null && <p>{t('pages.Host.the_rest_is_in_activity')}</p>}
   </>;
+}
+
+/** Something that is shown a single time, with a way to take it along. */
+function Once({ label, value, copy, taken, children }: { label: string; value: string; copy: string; taken?: () => void; children?: ComponentChildren }) {
+  const [said, say] = useState('');
+  const took = () => { say(t('pages.Host.copied')); taken?.(); };
+  return <div class="settings-secret">
+    <Input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} onCopy={took} />
+    <div class="settings-actions">
+      <Button variant="primary" onClick={() => void navigator.clipboard.writeText(value).then(took, () => say(t('pages.Host.select_it_and_copy_it')))}>{copy}</Button>
+      {children}
+      {said && <span role="status">{said}</span>}
+    </div>
+  </div>;
 }
 
 /** Let one named person in for a limited time. */
@@ -131,20 +147,18 @@ export function SupportDoor() {
       setOpen(false);
     });
   };
-  if (!value) return error ? <LoadError retry={reload}>{error}</LoadError> : null;
+  if (!value) return error ? <LoadError retry={reload}>{t('pages.Host.this_part_couldnt_be_loaded')}</LoadError> : null;
   const state = (v: Visit) => v.endedAt ? t('pages.Host.ended', { endedAt: readable(v.endedAt) }) : v.openedAt ? t('pages.Host.came_in_until', { openedAt: readable(v.openedAt), until: readable(v.until) })
     : t('pages.Host.link_not_used_yet_works', { until: readable(v.until) });
   return <section class="support-door">
     <h2>{t('pages.Host.access_for_support')}</h2>
     <p>{t('pages.Host.let_somebody_who_helps_you')}</p>
-    {link && <div class="settings-secret">
+    {link && <>
       <p>{t('pages.Host.send_this_link_to_that')}</p>
-      <Input readOnly aria-label={t('pages.Host.link_for_support')} value={link} onFocus={(e) => e.currentTarget.select()} onCopy={() => setCopied(true)} />
-      <div class="settings-actions">
-        <Button variant="primary" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setNotice(t('pages.Host.select_the_link_and_copy')))}>{copied ? t('pages.Host.copied') : t('pages.Host.copy_link')}</Button>
+      <Once label={t('pages.Host.link_for_support')} value={link} copy={t('pages.Host.copy_link')} taken={() => setCopied(true)}>
         <Button onClick={() => { if (mayClose()) setLink(''); }}>{t('pages.Host.done')}</Button>
-      </div>
-    </div>}
+      </Once>
+    </>}
     {!open && !link && <p><Button disabled={busy} onClick={() => setOpen(true)}>{t('pages.Host.let_somebody_in')}</Button></p>}
     {open && <form class="settings-card" onSubmit={(e) => { e.preventDefault(); make(e.currentTarget); }}>
       <label>{t('pages.Host.name_of_the_person')}<Input name="name" required maxLength={60} autocomplete="off" disabled={busy} {...errors.at('name')} />{errors.note('name')}</label>
@@ -187,7 +201,7 @@ export function KeepLog() {
   const [asked, ask] = useState<number | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
-  if (!value) return error ? <LoadError retry={reload}>{error}</LoadError> : null;
+  if (!value) return error ? <LoadError retry={reload}>{t('pages.Host.this_part_couldnt_be_loaded')}</LoadError> : null;
   const save = async (days: number | null) => {
     ask(undefined);
     setBusy(true);
@@ -274,8 +288,8 @@ export function MoreBackups({ made: refresh }: { made?: () => void }) {
   const close = () => { if (!busy) { setOpen(''); setError(''); setName(''); proof.forget(); } };
   if (token) return <Dialog title={t('pages.Host.everything_is_being_deleted')} onDismiss={() => location.assign('/editor/')}>
     <p>{t('pages.Host.the_server_starts_again_empty')}</p>
-    <RecoveryKey value={token} />
-    <div class="confirm-actions"><Button variant="primary" onClick={() => location.assign('/editor/')}>{t('pages.Host.open_the_first_screen')}</Button></div>
+    <Once label={t('pages.Host.setup_token')} value={token} copy={t('pages.Host.copy_setup_token')} />
+    <div class="confirm-actions"><Button onClick={() => location.assign('/editor/')}>{t('pages.Host.open_the_first_screen')}</Button></div>
   </Dialog>;
   return <>
     <section class="settings-card">

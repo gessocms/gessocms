@@ -9,4 +9,5 @@
 .for-now p { margin: 0; overflow-wrap: anywhere; }
 .for-now button { flex: none; min-height: 36px; padding: 6px 12px; font: inherit; font-weight: var(--medium); color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
 .for-now button:hover { background: var(--wash); }
-@media (max-width: 600px) { .for-now { flex-wrap: wrap; width: auto; left: var(--space-4); right: var(--space-4); transform: none; } .for-now div { flex-basis: 100%; } }
+/* Above the bar at the bottom of a phone. */
+@media (max-width: 760px) { .for-now { bottom: calc(68px + env(safe-area-inset-bottom)); flex-wrap: wrap; width: auto; left: var(--space-4); right: var(--space-4); transform: none; } .for-now div { flex-basis: 100%; } }

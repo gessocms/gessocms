@@ -11,7 +11,7 @@ const places = (files, wrong) => files.flatMap((file) =>
 
 it('takes the title of every screen from the frame', () => {
   // Signing in, letting an app in and the first setup have no menu around them, and a post has its own title.
-  const own = ['auth/AuthGate.tsx', 'connect/Consent.tsx', 'pages/Dashboard.tsx', 'collections/ItemEditor.tsx'];
+  const own = ['auth/AuthGate.tsx', 'auth/Arrive.tsx', 'auth/Password.tsx', 'connect/Consent.tsx', 'pages/Dashboard.tsx', 'collections/ItemEditor.tsx'];
   expect(places(screens(), (line, file) => /<h1\b/.test(line) && !own.includes(file)), 'Use Screen from ui/Screen.').toEqual([]);
 });
 
@@ -24,7 +24,7 @@ it('knows two widths for a screen', () => {
 
 it('has one look for what went wrong, for waiting and for a cross', () => {
   // Signing in comes before the parts that the workspace shares.
-  const early = ['auth/AuthGate.tsx', 'auth/Password.tsx', 'auth/SsoPanel.tsx'];
+  const early = ['auth/AuthGate.tsx', 'auth/Arrive.tsx', 'auth/Password.tsx', 'auth/SsoPanel.tsx'];
   const waits = (line, file) => /<p role="status">\{t\('[^']*\.(loading|reading)/i.test(line) && !early.includes(file);
   const bare = (line, file) => /<p role="alert">/.test(line) && !early.includes(file) && !/^\s*<p role="alert">$/.test(line);
   expect(places(screens(), bare), 'Use Problem or LoadError from ui/loaded.').toEqual([]);

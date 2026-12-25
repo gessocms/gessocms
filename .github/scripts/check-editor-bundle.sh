@@ -29,6 +29,9 @@
 # a provider sent somebody back, and assets/signInRules.js, loaded by the team
 # screen for sessions and the identity provider;
 # assets/password.js, loaded on demand for password access;
+# assets/arrive.js, loaded by the first screen to take a site in, and for somebody
+# from support, and assets/host.js, loaded by Settings for closing a site, access
+# for support, the time of the audit log, a backup for another server and deleting;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/brushPanel.js, the brush next to the name of the first site, and
 # assets/brush.js, which brings the brush to life once the form works;
@@ -243,8 +246,10 @@ declare -A ON_DEMAND=(
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of
   # AI apps and preview links.
   # One whole sentence for each event, instead of a noun and a verb that fit together in English only (3 KB).
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12160}"
-  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-6656}"
+  # Has the sentences for support, closing, moving and deleting a site, and how long entries are kept (0.6 KB).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12800}"
+  # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-7296}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
@@ -262,7 +267,8 @@ declare -A ON_DEMAND=(
   # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
   # of a member and the way to signInRules.js (0.7 KB for both), and the names of
   # colleagues who share a sign-in with somebody (0.2 KB).
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-13568}"
+  # Leads to host.js (0.1 KB).
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-13696}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site. The styles of
   # the workspace load with it (4 KB); they used to be in the initial CSS.
@@ -279,7 +285,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-11520}"
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14080}"
+  # Leads to host.js (0.1 KB).
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14208}"
   # One's own number, hours, address and mail, for a site that is online.
   ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-7936}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
@@ -292,10 +299,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-4352}"
   ["${DIST}/assets/ssoAccount.js"]="${SSO_ACCOUNT_BUDGET_BYTES:-12032}"
   # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
-  ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-7168}"
+  # Also the line above every screen while the site is closed or somebody from support is here (0.5 KB).
+  ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-7680}"
   # How long sessions last and the settings of the identity provider, for owners,
   # with the people who were removed and what connects them with others.
-  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-17664}"
+  # Has the switch for links to a new password by mail (0.1 KB).
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-17792}"
   # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
   # link or button changes while it is pointed at or focused. Has the block styles a block wears,
   # every moment and dark mode, each checked by the grammar of styles.json (3.3 KB). The other
@@ -399,7 +408,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-17664}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11520}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
+  # Also asks for a link by mail (0.3 KB).
+  # A site that moves here from another server, on the first screen, and the door for somebody from support.
+  ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-7680}"
+  # What only an owner needs who also looks after the server: closing the site, support, how long the audit log
+  # goes back, a backup for another server and deleting everything. Loads where one of them is shown.
+  # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings.
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-21504}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18688}"
   # Renaming a page, a new address, and the choice of the home page.
@@ -417,7 +433,8 @@ declare -A ON_DEMAND=(
   # room for the identity provider (0.3 KB; what it shows is in sso.js).
   # An invitation says who invites to which site, and when it is over (0.4 KB).
   # Offers the language that the browser asks for (0.3 KB).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-14080}"
+  # Leads to arrive.js, to a link by mail and to a visit of support (0.2 KB).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-14336}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
   # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the

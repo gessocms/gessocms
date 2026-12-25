@@ -125,7 +125,7 @@ export function Move({ needsToken, problem, back }: { needsToken: boolean; probl
   const canSignIn = report.owners.some((o) => o.password && (!o.twoFactor || report.key !== 'missing' || !!key.trim()));
   return <form onSubmit={(e) => { e.preventDefault(); void settle(); }}>
     <span class="wordmark" aria-label={t('auth.Arrive.gesso')}>{t('auth.Arrive.gesso_2')}<i /></span>
-    <h1>{t('auth.Arrive.move_here', { site: report.site ?? t('auth.Arrive.this_site') })}</h1>
+    <h1>{report.site ? t('auth.Arrive.move_here', { site: report.site }) : t('auth.Arrive.move_this_site_here')}</h1>
     <ul class="steps">
       {report.createdAt && <li>{report.from ? t('auth.Arrive.backup_from_made', { from: report.from, createdAt: readable(report.createdAt) }) : t('auth.Arrive.backup_made', { createdAt: readable(report.createdAt) })}</li>}
       <li>{people(report.people)}, {files(report.files)}, {formatBytes(report.bytes)}</li>
@@ -165,10 +165,9 @@ export function Enter({ token }: { token: string }) {
       setError(e instanceof Refused && e.status === 429 ? e.message : failed);
     });
   }, []);
-  const site = offer?.site ?? t('auth.Arrive.this_site');
   return <section>
     <span class="wordmark" aria-label={t('auth.Arrive.gesso')}>{t('auth.Arrive.gesso_2')}<i /></span>
-    <h1>{offer ? t('auth.Arrive.help_with', { site }) : t('auth.Arrive.access_for_support')}</h1>
+    <h1>{offer?.site ? t('auth.Arrive.help_with', { site: offer.site }) : t('auth.Arrive.access_for_support')}</h1>
     {offer && <>
       <p>{offer.madeBy ? t('auth.Arrive.lets_you_in_2', { madeBy: offer.madeBy, name: offer.name, reason: offer.reason }) : t('auth.Arrive.an_owner_lets_you_in', { name: offer.name, reason: offer.reason })}</p>
       <p>{offer.level === 'change' ? t('auth.Arrive.you_can_look_at_everything') : t('auth.Arrive.you_can_look_at_everything_2')}{' '}

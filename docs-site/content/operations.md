@@ -40,6 +40,26 @@ Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f 
 
 `GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or an owner session. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
 
+`GET /healthz/details` asks for the same key as `/metrics` and answers with JSON for a monitor:
+
+```json
+{
+  "ok": false,
+  "problems": ["backup"],
+  "version": "0.0.1",
+  "startedAt": 1782900000000,
+  "database": { "ok": true, "bytes": 4194304 },
+  "disk": { "ok": true, "freeBytes": 21474836480, "totalBytes": 42949672960 },
+  "storage": { "ok": true, "usedBytes": 73400320, "limitBytes": 1073741824 },
+  "publish": { "ok": true, "lastAt": 1782900100000, "error": null },
+  "deploy": [{ "kind": "workers", "ok": true, "lastAt": 1782900110000, "error": null }],
+  "backup": { "ok": false, "lastAt": 1782700000000, "maxAgeHours": 24 },
+  "mail": { "ok": true, "waiting": 0, "failed": 0, "oldestWaitingAt": null }
+}
+```
+
+The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS`, or when mails failed or have waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
+
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 
 Orchestrators can probe the published port the same way. Do not put secrets in the probe path.
@@ -47,6 +67,8 @@ Orchestrators can probe the published port the same way. Do not put secrets in t
 The process shuts down on SIGINT or SIGTERM and drains in-flight connections for about 10 seconds. A background worker publishes due scheduled pages for as long as the server runs; overdue pages publish after restart.
 
 ## Backups
+
+One site is one process and one data directory. Two sites are two processes with a data directory, a port and an address each; nothing is shared between them, so each can be moved, restored or deleted alone. Do not put a data directory on a network file system, and do not start a second process on it.
 
 Everything durable is under the data directory (`./data` or `/data`):
 
@@ -105,7 +127,45 @@ Mail passwords, webhook secrets and addresses, deploy credentials, AI keys, the 
 | On a new machine | Start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
 | Without the key | Content, people and settings work. Enter the saved passwords and API keys again. People with two-step sign-in use a recovery code, or a [reset](@/auth.md#lost-access) that also turns it off. |
 
-For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. Backups made in the editor never contain the key.
+For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. A backup made with **Create and download** never contains the key.
+
+The editor keeps its newest 20 backups on the server. `GESSO_BACKUPS_KEEP` changes that number.
+
+## Move to another server
+
+A site moves whole, in either direction: from your computer to a server, from one server to the next, and back.
+
+1. On the old server, open **Settings → Site** and turn on **Nobody can change anything**, so that nothing is lost on the way.
+2. Open **Settings → Backups** and choose **Make a backup for another server**. It asks for your password or passkey, because the file has the key to the saved passwords in it. Keep it like a password, and delete it afterwards.
+3. Start Gesso on the new server with an empty data directory. On its first screen, choose **Move a site here from another server** and pick the file. Gesso checks it and shows what is in it before anything happens.
+4. Choose **Move it here**. Gesso puts the site in place and starts again, which takes a moment. Sign in with the password you had.
+5. Under **Settings → Site**, correct the public address if it has changed. Then [delete everything](#delete-everything) on the old server, or leave it closed.
+
+| Comes along | Does not |
+| --- | --- |
+| Pages, drafts, versions, posts, forms and their messages | Sessions: everybody signs in again |
+| Pictures and files | Passkeys, when the host name of the editor changes. A passkey belongs to one host name. People sign in with their password and add a new one. |
+| People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
+| Saved passwords for mail, hosts, webhooks and AI | `GESSO_SECRET` and every other variable or flag: set them on the new server |
+| The audit log | Backups that are on the old server, and the read-only switch |
+
+- **Hosts and webhooks come along too.** The new server sends the site to the same places as the old one. Do not let both run with changes going live.
+- **A backup without the key** works as well. The first screen then asks for the key: the content of `secret.key`, or the value of `GESSO_SECRET`, of the old server. Without it, you enter saved passwords again, and two-step sign-in is turned off for those who used it.
+- **When no owner has a password**, only passkeys, and the host name changes, choose an owner on the same screen. That person chooses a new password next. Whoever is at the first screen can already take over an empty server, so this gives nobody more than they had.
+- **A large site** can be larger than what a proxy in front of Gesso lets through. Raise its limit for `/api/auth/move`, or copy the file to the server and use `gesso restore`, which needs no browser.
+- The first screen asks for the setup token that a new server prints, as it does for a new site.
+
+If something goes wrong while the site is put in place, the server is as it was before and says so on the first screen.
+
+## Delete everything
+
+**Settings → Backups → Delete everything** asks for the name of the site and your password or passkey. It deletes the database, pictures and files, the published site, the key, and every backup and copy in the data directory. Gesso then starts again as on the first day and shows a new setup token once. `gesso erase` does the same while Gesso is stopped, for when nobody can sign in.
+
+What is somewhere else stays there: copies at hosts such as Cloudflare or a bucket, backups you downloaded, snapshots of the disk, and files outside the data directory. Delete those there. On an SSD or a copy-on-write disk, deleted files can stay readable to whoever has the disk itself; only an encrypted disk helps against that.
+
+## Limits
+
+`GESSO_STORAGE_LIMIT_MIB` limits the pictures and files of the media library together, with their smaller versions. The database, backups and the published site do not count. An upload that would go over it is refused with a message that says so, an import leaves files out and lists them, and the media library shows how much is used. A lower limit deletes nothing.
 
 ## Logs
 
@@ -165,7 +225,9 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | 503 `busy` | Others kept the database busy for ten seconds. Nothing was changed: send it again. The editor does that by itself for edits, and a visitor gets the form back as it was filled in. |
 | Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
 | A webhook does not arrive | Open **Settings → Connections → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
-| No email arrives | **Settings → Connections → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
+| 507 `no_room` | The pictures and files have reached `GESSO_STORAGE_LIMIT_MIB`. Delete some, or raise it. |
+| 503 `read_only`, or visitors see a notice | The site is [closed](@/publish.md#close-the-site-for-a-while), in the settings or with `gesso switch`. |
+| No email arrives | **Settings → Connections → Mail** lists failed messages with the error. Private and loopback mail servers are refused, except for the [mail of the server](@/deploy.md#mail-of-the-server). |
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); nobody had approved it by then (schedule becomes `stale`); submitter lost publish permission. The submitter gets a notification with the reason. |

@@ -160,10 +160,11 @@ async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> R
         return ApiError::not_allowed().into_response();
     }
     let asks = Asks::of(&state, &user, &req);
-    if let Err(refused) = asks.settle(&state, &user).await {
-        return refused.into_response();
+    if asks.is_shut() {
+        return ApiError::not_allowed().into_response();
     }
-    StillIn::watch(&state, user, req).answer(next).await
+    let answer = StillIn::watch(&state, user, req).answer(next).await;
+    asks.write_down(&state, answer).await
 }
 
 /// Editor API: reads for any role, writes for roles that edit.
@@ -185,10 +186,11 @@ pub(super) async fn enrolling(State(state): State<AppState>, req: Request, next:
         return ApiError::other_account().into_response();
     }
     let asks = Asks::of(&state, &user, &req);
-    if let Err(refused) = asks.settle(&state, &user).await {
-        return refused.into_response();
+    if asks.is_shut() {
+        return ApiError::not_allowed().into_response();
     }
-    StillIn::watch(&state, user, req).answer(next).await
+    let answer = StillIn::watch(&state, user, req).answer(next).await;
+    asks.write_down(&state, answer).await
 }
 
 pub async fn owner(State(state): State<AppState>, req: Request, next: Next) -> Response {

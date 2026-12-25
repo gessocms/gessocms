@@ -3,7 +3,9 @@ title = "Deploy"
 description = "Production Docker Compose, reverse proxies, static hosts, trusted headers, and environment variables."
 +++
 
-After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Settings → Deploy**.
+After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). One site is one process with one data directory. For a second site, start a second Gesso with its own directory, port and address.
+
+Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Settings → Deploy**.
 
 The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
 
@@ -159,6 +161,7 @@ A deploy sends only files the host does not have yet, several at a time, and sho
 | Host | What you enter | Limits of the host |
 | --- | --- | --- |
 | **Cloudflare Pages** | API token with the permission *Cloudflare Pages: Edit*, account ID, project name | 25 MiB per file. 20,000 files, or what your plan allows. 2,000 redirects. |
+| **Cloudflare Workers** | API token with the permission *Workers Scripts: Edit*, account ID, name of the Worker. For large files an R2 bucket with an access key and a secret key | 25 MiB per file, larger ones go to the bucket. 20,000 files on the free plan, 100,000 on paid ones. 2,000 redirects. |
 | **Netlify** | Personal access token, project ID | 54,000 files in one folder. |
 | **S3 / Cloudflare R2** | Endpoint, bucket, region, access key, secret key, optional folder | None that a site reaches. |
 | **Webhook** | HTTPS address, optional bearer token | Your build decides (Vercel, GitHub Actions, custom CI). |
@@ -168,6 +171,19 @@ Gesso adds no limit of its own. If a site is over one of these, the message name
 Files that left the site are removed from the bucket. With a folder set, that folder belongs to Gesso and everything else in it is removed. Without one, Gesso only removes files it sent itself. Images are sent with a one year cache lifetime because their names change with their content. Pages are always checked again.
 
 Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
+
+### Cloudflare Workers
+
+The Worker serves the site from Cloudflare's network as static files, and sends large files from R2. Gesso writes the Worker; there is nothing to build.
+
+1. In Cloudflare, make an API token with the permission *Workers Scripts: Edit* for your account.
+2. If the site has films or files over 25 MiB, make an R2 bucket for them, and an R2 API token with *Object Read & Write* for that bucket. Leave the bucket private: visitors get the files through the Worker, at the same addresses as before. They can skip around in a film.
+3. Enter it all under **Settings → Site → Deploy → Cloudflare Workers** and choose **Deploy now**.
+4. In Cloudflare, give the Worker an address under **Domains & Routes**. Gesso does not touch your domains. Then enter that address as the public address under **Settings → Site**.
+
+Forms and page views do not run on Cloudflare. The pages send them to the address of the editor (`GESSO_ORIGIN`), so visitors have to be able to reach that server, and Gesso accepts page views only from the public address in the settings. Search on the site is a file and needs nothing.
+
+When a site does not fit, the deploy stops before anything changes and says what is in the way: the file that is too large and that a bucket would take it, how many files there are and how many the plan allows, or that the pages load things from more other services than fit into one rule. Of old addresses, the newest 2,000 are sent.
 
 The webhook address is stored encrypted and shown as the host and its last four characters. Leave the field as it is to keep the address, or enter a whole new one.
 
@@ -259,6 +275,21 @@ Upload the `gesso publish` folder. `_redirects` and `_headers` in that folder ar
 
 The files of the media library are named after their content. `_headers` also gives each linked document the name it has in the library, so a visitor saves `Price list.docx` and not a row of digits. It holds up to 90 of these rules, as hosts limit how many they read. A server that does not read the file, such as nginx, Caddy or an S3 bucket, offers the document under its long name. Cloudflare Pages takes no file above 25 MiB; put larger videos on another host.
 
+Workers take the same files, without the folder: see [Editor deploys](#cloudflare-workers).
+
+## Mail of the server
+
+Set these to let every site send mail without settings of its own. It is used for notifications and for links to a [new password](@/auth.md#lost-access).
+
+```sh
+GESSO_MAIL_FROM=cms@example.com
+GESSO_SMTP_HOST=mail.example.com
+GESSO_SMTP_USERNAME=cms@example.com
+GESSO_SMTP_PASSWORD=...
+```
+
+Or `GESSO_RESEND_API_KEY` in place of the SMTP lines. Unlike a mail server entered in the editor, this one may be on the same machine or in a private network, and `GESSO_SMTP_PLAIN=true` allows it without encryption there. The editor shows the owner only the address mail comes from. What an owner enters under **Settings → Connections → Mail** comes first, and they can turn mail off.
+
 ## Environment variables
 
 Flags and env vars are equivalent unless noted. The Docker image sets the first two plus `HOME`, `TMPDIR`, and `SQLITE_TMPDIR`.
@@ -287,6 +318,15 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512`, or half of the memory when that is less | Shared decode memory budget. |
 | `--secret` | `GESSO_SECRET` | `{data_dir}/secret.key` | Encrypts saved mail passwords, webhook secrets, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets. At least 16 characters. Never logged. When unset, a random key is generated on first start. See [Security](@/security.md#secrets-at-rest). |
 | `--setup-token` | `GESSO_SETUP_TOKEN` | unset | Required to create the first owner when set. At least 16 characters. Never logged. When unset, Gesso prints one at startup. A browser on the same computer does not need it if the process binds loopback **and** `--origin` is localhost. |
+| `--mail-from` | `GESSO_MAIL_FROM` | unset | Address that mail of this server comes from. Needs one of the next two. See [Mail of the server](#mail-of-the-server). |
+| `--smtp-host` / `--smtp-port` | `GESSO_SMTP_HOST` / `GESSO_SMTP_PORT` | unset / `587` | 465 is TLS from the start, any other port STARTTLS. |
+| `--resend-api-key` | `GESSO_RESEND_API_KEY` | unset | Resend in place of SMTP. Never logged. |
+| `--smtp-username` / `--smtp-password` | `GESSO_SMTP_USERNAME` / `GESSO_SMTP_PASSWORD` | unset | Never logged. Prefer the variables: others on the machine can read a command line. |
+| `--smtp-plain` | `GESSO_SMTP_PLAIN` | off | No encryption, only for a server on this machine or in a private network. |
+| `--storage-limit-mib` | `GESSO_STORAGE_LIMIT_MIB` | unset | Most that pictures and files may take together. See [Limits](@/operations.md#limits). |
+| `--backups-keep` | `GESSO_BACKUPS_KEEP` | `20` | How many backups made in the editor stay on the server. |
+| `--backup-max-age-hours` | `GESSO_BACKUP_MAX_AGE_HOURS` | unset | `/healthz/details` reports a problem when the last backup is older. |
+| `--source-url` | `GESSO_SOURCE_URL` | the Gesso repository | Where people get the source of the Gesso that runs here. **Account** links to it. Set it when you run a changed version: the AGPL asks you to offer its source. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |
 | `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN. Plain HTTP only on loopback. HTTP requests cannot set it. |

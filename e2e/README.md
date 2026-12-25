@@ -24,6 +24,8 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 `tests/sign-in-brush.e2e.ts` also starts a server of its own, for setup, a wrong password, sign-in, two-step enrolment, reduced motion and a slow script with a new browser each. It replaces `brush.js` by one that writes down everything it is told, and checks that nothing typed is in there.
 
+`tests/host.e2e.ts` starts servers of its own too: two empty ones for a site that moves there and back, and one with a mail server on this computer for a forgotten password, a helper from support and a closed site.
+
 `tests/screens.e2e.ts` opens every dashboard and settings screen at 390, 768 and 1440 px and checks contrast, headings, names of controls, overflow and console errors (`support/screen-check.ts`), and runs axe on it (`support/axe.ts`). It takes the screens from `editor/src/pages/tabs.ts`, so a new one is checked without a change here. The other tests in the file cover what happens to typed input, refused values, page names and addresses, reviews and alt text.
 
 `tests/frame.e2e.ts` holds the menu of each role, where old addresses lead, the first run, and the screens of a working day in light and dark. `tests/jobs.e2e.ts` does what people come for, with a mouse and with the keyboard alone, at 1440 and at 390 px, and fails when a job takes more actions than it may. An action is one click, one entry or one choice. Lower a number there when a job gets shorter.

@@ -19,3 +19,25 @@ it('offers the provider only while the reset link still works', async () => {
   await vi.waitFor(() => expect(host.querySelector('h1')!.textContent).toBe('Save your recovery key'));
   expect(host.textContent).not.toContain('Connect Corp instead');
 });
+
+it('sends a link by mail, says nothing about who has an account, and keeps the recovery key as a way', async () => {
+  const asked: unknown[] = [];
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    asked.push([path, JSON.parse(String(init.body))]);
+    return new Response(JSON.stringify({ ok: true }), { status: 202 });
+  });
+  host = document.body.appendChild(document.createElement('div'));
+  const show = (byMail?: string) => act(() => render(<Password key={String(byMail)} mode="recover" resetKey="" byMail={byMail} back={() => {}} refused={() => {}} />, host));
+  show();
+  expect(host.querySelector('[name=key]')).not.toBeNull();
+  show('eve@x.test');
+  expect(host.querySelector('[name=key]')).toBeNull();
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true })); });
+  await vi.waitFor(() => expect(host.querySelector('h1')!.textContent).toBe('Look into your mail'));
+  expect(asked).toEqual([['/api/auth/password/forgot', { email: 'eve@x.test' }]]);
+  expect(host.textContent).toContain('If eve@x.test has an account here');
+  show('');
+  const other = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Use a recovery key')!;
+  act(() => other.click());
+  expect(host.querySelector('[name=key]')).not.toBeNull();
+});
