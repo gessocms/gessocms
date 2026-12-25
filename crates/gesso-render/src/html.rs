@@ -1001,7 +1001,7 @@ fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode, worn: &s
     };
     let classes = [worn, &intern.class_attr(&node.style)].join(" ");
     let classes = classes.trim();
-    write_frame(out, &embed, &classes, node.text.as_deref());
+    write_frame(out, &embed, classes, node.text.as_deref());
 }
 
 /// The frame of an embed. Without a title it is named after its provider.
