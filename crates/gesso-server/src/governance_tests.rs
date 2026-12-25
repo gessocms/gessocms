@@ -1555,6 +1555,28 @@ async fn mail_follows_the_site_setting_and_each_persons_choice() {
     assert!(outbox(&app).await.is_empty(), "nothing old goes out later");
 }
 
+/// News of the same millisecond stay in the order in which they were made.
+#[tokio::test]
+async fn the_bell_keeps_the_order_of_one_moment() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    let comments = format!("/pages/{}/comments", app.page("about").await);
+    for turn in 0..6 {
+        let body = if turn % 2 == 0 { "Plain" } else { "@ben look" };
+        ann.post(&comments, json!({ "body": body }))
+            .await
+            .expect(200);
+    }
+    sqlx::query("UPDATE editorial_notifications SET created_at = '2026-01-01T00:00:00.000Z'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let kinds: Vec<_> = notices(&ben).await.into_iter().map(|n| n.0).collect();
+    let pair = ["mention", "comment"];
+    assert_eq!(kinds, [pair, pair, pair].concat());
+}
+
 /// What the worker would send at this moment, in the order of the outbox.
 async fn goes_out(app: &App) -> Vec<(String, String)> {
     let mut all = Vec::new();

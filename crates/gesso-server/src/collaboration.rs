@@ -751,13 +751,13 @@ async fn listed(conn: &mut SqliteConnection, member: &str) -> Result<Vec<Notific
               iif(p.kind = 'item', p.id, NULL) AS item_id,
               p.collection_id, coalesce(p.title, r.title) AS page_title,
               n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
-              0 AS guest, 0 AS count, n.created_at, n.read_at
+              0 AS guest, 0 AS count, n.created_at, n.read_at, n.number
              FROM news n LEFT JOIN targets p ON p.id = n.target_id
              LEFT JOIN review_requests r ON r.id = n.review_id
              LEFT JOIN users u ON u.id = n.actor_id)
          UNION ALL
-         SELECT * FROM ({} LIMIT {})
-         ORDER BY created_at DESC",
+         SELECT *, 0 FROM ({} LIMIT {})
+         ORDER BY created_at DESC, number DESC",
         news::ENTRIES,
         news::MAX_ENTRIES,
         targets = targets(&format!(
