@@ -41,7 +41,7 @@
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
 # assets/partFields.js for what a page says itself in a shared part,
-# assets/sections.js to choose a ready-made section,
+# assets/sections.js to choose a ready-made section, assets/sectionTrees.js with its blocks,
 # assets/ownFields.js for icons, videos, forms and the like, with
 # assets/iconPicker.js to choose an icon,
 # assets/bind.js for the menu that connects a block to a field and
@@ -171,6 +171,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-9984}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-8704}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
+  # Not of the editor: the script behind a search box on a published page.
+  ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1536}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11264}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
@@ -186,11 +188,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-16128}"
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
-  # The ready-made sections, which edit.js and quick.js had before.
-  # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
-  # Finds the column of a section that a new block belongs in (0.2 KB).
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-14336}"
-  ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8448}"
+  # The names of the 48 ready-made sections with the way to find one. Finds the first words of a new one.
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13312}"
+  # The blocks of all ready-made sections with the registry, to put one on the page. Loads when the
+  # list of sections opens. It was a part of sections.js while there were fifteen.
+  ["${DIST}/assets/sectionTrees.js"]="${SECTION_TREES_BUDGET_BYTES:-20480}"
+  # Settings of lists, tables with their columns, code, recordings and tables of contents (0.8 KB).
+  ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-9344}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
   # The messages of every form with what was read, choosing several and deleting them, and below
@@ -229,8 +233,8 @@ declare -A ON_DEMAND=(
   # the workspace load with it (4 KB); they used to be in the initial CSS.
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
-  # goes into the menu (0.2 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27392}"
+  # goes into the menu (0.2 KB). Names four more starters (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27648}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -273,12 +277,14 @@ declare -A ON_DEMAND=(
   # Every section of a page by its first words, or by what is in it, and what repeats in it (0.3 KB).
   # The list of the page reads like a table of contents, one part open at a time (0.7 KB).
   # Keeps the lines of one entry together, with tools for all of it (0.4 KB).
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-8704}"
+  # Knows ten more kinds of blocks, and counts the entries of the new sections (0.5 KB).
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-9344}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
-  # With 22 kinds of blocks and what each starts with.
+  # With 32 kinds of blocks and what each starts with.
   # Finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-10752}"
+  # Lists, quotes, tables, tabs and six more kinds, with what each starts with (1 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-11904}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -297,14 +303,16 @@ declare -A ON_DEMAND=(
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
+  # Knows ten more kinds of blocks (0.3 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14720}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
   # Marks what it added and brings it into view (0.4 KB).
   # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-23808}"
+  # Offers lists, quotes, tables, tabs and six more kinds of blocks (1 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-24960}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9472}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
@@ -562,8 +570,9 @@ done
 # Shows what waits for its words, makes one more line with Enter, and lets the tools of hands.js
 # see the page (0.7 KB). The 12 plain blocks as visitors get them, texts that fold out, icons, forms
 # and galleries among them, and new words that take the place of sample words (0.6 KB).
+# The styles of ten more kinds, and the tags that a list, a quote, a table and tabs give to what is in them (0.6 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-16640}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-17280}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

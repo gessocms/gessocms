@@ -8,58 +8,140 @@ use crate::paths::{is_home, page_url, site_href};
 use crate::sanitize::{sanitize_url, UrlKind};
 use std::fmt::Write as _;
 
-/// Heading collected for the table of contents.
+/// A heading that the page leads to from a list of them.
 #[derive(Debug, Clone)]
 pub(crate) struct Heading {
     pub node_id: String,
     pub level: u8,
     pub text: String,
     pub html_id: String,
+    /// Which one it is in the rich text of its node.
+    nth: Option<usize>,
+    /// The extension lists it.
+    ext: bool,
 }
 
-fn collect_headings(tree: &RenderNode, ext: &ExtensionRuntime) -> Vec<Heading> {
-    if !ext.is_enabled("table-of-contents") {
-        return Vec::new();
-    }
-    let min = ext.int("table-of-contents", "minLevel", 2).clamp(1, 6) as u8;
-    let max = ext.int("table-of-contents", "maxLevel", 3).clamp(1, 6) as u8;
-    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-    let mut out = Vec::new();
-    walk_headings(tree, lo, hi, &mut out);
-    for (i, h) in out.iter_mut().enumerate() {
-        h.html_id = format!("gesso-h-{}", i + 1);
-    }
-    out
+/// The levels that are listed. A page with a block for it needs no list from
+/// the extension.
+struct Levels {
+    min: u8,
+    max: u8,
+    block: bool,
 }
 
-fn walk_headings(node: &RenderNode, lo: u8, hi: u8, out: &mut Vec<Heading>) {
+impl Levels {
+    fn of(slug: &str, own: &RenderNode, ext: &ExtensionRuntime) -> Option<Self> {
+        if let Some(max) = deepest(own) {
+            return Some(Self {
+                min: 2,
+                max,
+                block: true,
+            });
+        }
+        if is_home(slug) || !ext.is_enabled("table-of-contents") {
+            return None;
+        }
+        let level = |key, or| ext.int("table-of-contents", key, or).clamp(1, 6) as u8;
+        let (min, max) = (level("minLevel", 2), level("maxLevel", 3));
+        Some(Self {
+            min: min.min(max),
+            max: min.max(max),
+            block: false,
+        })
+    }
+
+    fn has(&self, level: u8) -> bool {
+        (self.min..=self.max).contains(&level)
+    }
+}
+
+/// How deep the tables of contents among the blocks go.
+fn deepest(node: &RenderNode) -> Option<u8> {
+    let own = (node.kind == RenderNodeKind::Contents).then(|| depth_of(node));
+    node.children.iter().map(deepest).fold(own, Option::max)
+}
+
+fn depth_of(node: &RenderNode) -> u8 {
+    node.level.unwrap_or(3).clamp(2, 4)
+}
+
+fn walk_headings(node: &RenderNode, levels: &Levels, out: &mut Vec<Heading>) {
+    let text = node.text.as_deref().unwrap_or_default();
     if node.kind == RenderNodeKind::Heading {
         let level = node.level.unwrap_or(2).clamp(1, 6);
-        if level >= lo && level <= hi {
-            let text = node.text.as_deref().unwrap_or_default();
+        if levels.has(level) {
+            let anchor = node.anchor.as_deref();
+            let anchor = anchor.filter(|id| crate::html::looks_like_html_id(id));
             out.push(Heading {
                 node_id: node.id.clone(),
                 level,
-                text: if node.rich {
-                    crate::rich_text_plain(text)
-                } else {
-                    text.to_owned()
+                text: match node.rich {
+                    true => crate::rich_text_plain(text),
+                    false => text.to_owned(),
                 },
-                html_id: String::new(),
+                html_id: anchor.unwrap_or_default().to_owned(),
+                nth: None,
+                ext: !levels.block,
             });
+        }
+    } else if levels.block && node.rich {
+        // Those in an article count as well.
+        for (nth, (level, text)) in crate::richtext::headings(text).into_iter().enumerate() {
+            if levels.has(level) && !text.is_empty() {
+                out.push(Heading {
+                    node_id: node.id.clone(),
+                    level,
+                    text,
+                    html_id: String::new(),
+                    nth: Some(nth),
+                    ext: false,
+                });
+            }
         }
     }
     if node.kind != RenderNodeKind::CollectionList {
         for child in &node.children {
-            walk_headings(child, lo, hi, out);
+            walk_headings(child, levels, out);
         }
     }
+}
+
+/// The `id` of each heading in the rich text of a node.
+pub(crate) fn ids_in<'a>(
+    headings: &'a [Heading],
+    node_id: &'a str,
+) -> impl Iterator<Item = Option<&'a str>> {
+    let of = move |nth| {
+        let mut own = headings.iter().filter(|h| h.node_id == node_id);
+        let found = own.find(|h| h.nth == Some(nth));
+        found.map(|h| h.html_id.as_str())
+    };
+    (0..).map(of)
+}
+
+/// The list of a block. Those without words are not worth a link.
+pub(crate) fn write_contents(out: &mut String, node: &RenderNode, headings: &[Heading]) {
+    let depth = depth_of(node);
+    let listed = headings.iter().filter(|h| (2..=depth).contains(&h.level));
+    write_links(out, listed.filter(|h| !h.text.trim().is_empty()));
+}
+
+fn write_links<'a>(out: &mut String, headings: impl Iterator<Item = &'a Heading>) {
+    out.push_str("<ol>");
+    for h in headings {
+        let _ = write!(out, "<li data-level=\"{}\"><a href=\"#", h.level);
+        escape_attr_into(&h.html_id, out);
+        out.push_str("\">");
+        escape_text_into(&h.text, out);
+        out.push_str("</a></li>");
+    }
+    out.push_str("</ol>");
 }
 
 pub(crate) fn heading_id<'a>(headings: &'a [Heading], node_id: &str) -> Option<&'a str> {
     headings
         .iter()
-        .find(|h| h.node_id == node_id)
+        .find(|h| h.node_id == node_id && h.nth.is_none())
         .map(|h| h.html_id.as_str())
 }
 
@@ -177,17 +259,23 @@ pub(crate) fn own_content(tree: &RenderNode) -> &RenderNode {
     find(tree).unwrap_or(tree)
 }
 
-/// Headings for the table of contents. The home page has none, and a single
-/// heading needs none.
+/// The headings of the page that something on it leads to: a block, or the
+/// extension, for which the home page has none and a single one is too few.
 pub(crate) fn outline(slug: &str, own: &RenderNode, ext: &ExtensionRuntime) -> Vec<Heading> {
-    if is_home(slug) {
+    let Some(levels) = Levels::of(slug, own, ext) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    walk_headings(own, &levels, &mut out);
+    if out.len() < 2 && !levels.block {
         return Vec::new();
     }
-    let headings = collect_headings(own, ext);
-    if headings.len() < 2 {
-        return Vec::new();
+    for (i, h) in out.iter_mut().enumerate() {
+        if h.html_id.is_empty() {
+            h.html_id = format!("gesso-h-{}", i + 1);
+        }
     }
-    headings
+    out
 }
 
 /// The node that the reading time and the table of contents stand under: the
@@ -261,7 +349,7 @@ pub(crate) fn write_under_heading(
     headings: &[Heading],
 ) {
     write_reading_time(out, lang, ext, opts, words);
-    if headings.is_empty() {
+    if !headings.iter().any(|h| h.ext) {
         return;
     }
     let title = &crate::words(lang).contents;
@@ -274,15 +362,9 @@ pub(crate) fn write_under_heading(
     escape_text_into(title, out);
     out.push_str("</summary><nav aria-label=\"");
     escape_attr_into(title, out);
-    out.push_str("\"><ol>");
-    for h in headings {
-        let _ = write!(out, "<li data-level=\"{}\"><a href=\"#", h.level);
-        escape_attr_into(&h.html_id, out);
-        out.push_str("\">");
-        escape_text_into(&h.text, out);
-        out.push_str("</a></li>");
-    }
-    out.push_str("</ol></nav></details>");
+    out.push_str("\">");
+    write_links(out, headings.iter());
+    out.push_str("</nav></details>");
 }
 
 fn write_reading_time(

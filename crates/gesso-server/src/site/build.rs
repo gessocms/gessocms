@@ -4,6 +4,7 @@
 use super::fonts;
 use super::info::{Export, Info, FILE, GESSO};
 use crate::appearance::Appearance;
+use crate::editor_assets::{metrics_script, search_script};
 use gesso_render::{ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
@@ -24,30 +25,34 @@ pub(crate) async fn head(
             .bind(site_id)
             .fetch_one(pool)
             .await?;
-    let metrics = if measured { script_name() } else { None };
+    let metrics = if measured {
+        metrics_script().map(|script| script_name("metrics", &script))
+    } else {
+        None
+    };
     Ok(HeadAssets {
         font: media_dir
             .zip(appearance.hosted_font())
             .and_then(|(dir, css)| fonts::asset(dir, css)),
         analytics: appearance.analytics(),
         metrics: metrics.map(|name| MetricsTag {
-            src: format!("/{SCRIPT_DIR}/{name}"),
+            src: name,
             site: site_id.to_owned(),
         }),
+        search: search_script().map(|script| script_name("search", &script)),
     })
 }
 
-/// Name of the page-view script this build ships, by content hash.
-fn script_name() -> Option<String> {
-    let script = crate::editor_assets::metrics_script()?;
-    let mut name = String::from("metrics-");
-    for b in &Sha256::digest(&script)[..16] {
+/// Address of a script this build ships, by content hash.
+fn script_name(what: &str, script: &[u8]) -> String {
+    let mut name = format!("/{SCRIPT_DIR}/{what}-");
+    for b in &Sha256::digest(script)[..16] {
         let _ = write!(name, "{b:02x}");
     }
-    Some(name + ".js")
+    name + ".js"
 }
 
-/// The page-view script, `_headers`, and what this server has to know about
+/// The scripts for page views and for searching, `_headers`, and what this server has to know about
 /// the site. The fonts [`head`] refers to are copied like other media.
 pub(crate) fn files(
     site: &RenderSite,
@@ -57,9 +62,14 @@ pub(crate) fn files(
     let mut files = Vec::new();
     let policy = SitePolicy::for_site(site, pages, extensions);
     if let Some(tag) = &site.head.metrics {
-        if let Some(script) = crate::editor_assets::metrics_script() {
+        if let Some(script) = metrics_script() {
             files.push((tag.src.trim_start_matches('/').to_owned(), script));
         }
+    }
+    let searched = pages.iter().any(|page| page.outside.search);
+    let search = site.head.search.as_ref().filter(|_| searched);
+    if let Some((src, script)) = search.zip(search_script()) {
+        files.push((src.trim_start_matches('/').to_owned(), script));
     }
     let tag = site.head.metrics.as_ref().map(MetricsTag::html);
     let forms = pages.iter().any(|page| page.outside.form);

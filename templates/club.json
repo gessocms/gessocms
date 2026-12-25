@@ -1,0 +1,907 @@
+{
+  "id": "club",
+  "name": "Club or association",
+  "description": "What you do together, what is coming up, how to become a member, and who is on the board.",
+  "look": {
+    "theme": { "font": "humanist", "ink": "#12263f", "paper": "#ffffff", "accent": "#0b5cad" },
+    "links": [{ "label": "Dates", "href": "/dates" }, { "label": "About us", "href": "/about" }],
+    "header": { "button": { "label": "Become a member", "href": "/join" } },
+    "footer": { "text": "Run by its members.", "menu": true }
+  },
+  "samples": [
+    { "text": "Railway Path 3", "what": "address" },
+    { "text": "Every Saturday, 10:00 to 13:00", "what": "hours" },
+    { "text": "€40", "what": "price" },
+    { "text": "€60", "what": "price" },
+    { "text": "€15", "what": "price" },
+    { "text": "We share a garden behind the railway, with thirty beds, a shed full of tools, and a kettle.", "what": "claim" },
+    { "text": "Everybody has a bed, and Saturday mornings are for what belongs to all of us.", "what": "claim" },
+    { "text": "Rakes, drills and a wheelbarrow, for members to take home for a week.", "what": "claim" },
+    { "text": "Children sow in April, and eat what came of it in August.", "what": "claim" },
+    { "text": "Send us a line. We show you the garden, and you decide after that.", "what": "claim" },
+    {
+      "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbour lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
+      "what": "claim"
+    },
+    { "text": "A bed of your own and a key to the shed", "what": "claim" },
+    { "text": "Two beds, for everybody who lives with you", "what": "claim" },
+    { "text": "The newsletter, and a place at the summer table", "what": "claim" },
+    { "text": "Rosa Lind", "what": "claim" },
+    { "text": "Karim Haddad", "what": "claim" },
+    { "text": "Eva Brandt", "what": "claim" },
+    { "text": "Seeds, soil and a cake sale", "what": "claim" },
+    { "text": "We plant what the frost can no longer hurt.", "what": "claim" },
+    { "text": "Mend it yourself", "what": "claim" },
+    { "text": "Bring what is broken. We have the glue.", "what": "claim" },
+    { "text": "Summer table", "what": "claim" },
+    { "text": "Everybody brings a bowl, and we bring the bread.", "what": "claim" }
+  ],
+  "fits": [
+    "Come and grow with us",
+    "What we do",
+    "What is coming up",
+    "All dates",
+    "Dates",
+    "A garden for all",
+    "Tools to borrow",
+    "For children",
+    "Become a member",
+    "What a year costs",
+    "Who",
+    "A year",
+    "What you get",
+    "One person",
+    "Household",
+    "Friend of the club",
+    "About us",
+    "Who is on the board",
+    "Chair",
+    "Treasurer",
+    "Garden and tools",
+    "Come by",
+    "Members",
+    "What is coming up at {site}.",
+    "What membership of {site} costs, and how to join.",
+    "How {site} began, and who runs it.",
+    "Run by its members.",
+    "Say hello"
+  ],
+  "pictures": [
+    { "name": "allotment", "alt": "Vegetable beds in front of a blue shed, with three apple trees and a low sun." },
+    { "name": "harvest", "alt": "A wooden crate full of carrots, a tomato, a cabbage and an aubergine." }
+  ],
+  "forms": [
+    {
+      "id": "member",
+      "title": "Become a member",
+      "fields": [
+        { "label": "Your name", "kind": "text", "required": true },
+        { "label": "Email", "kind": "email", "required": true },
+        { "label": "What would you like to grow or do?", "kind": "textarea", "required": false }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "name": "Dates",
+      "singular_name": "Date",
+      "slug": "dates",
+      "description": "What is coming up. Take out what is over.",
+      "title_field": "title",
+      "settings": { "sort": [{ "field": "day", "dir": "asc" }] },
+      "fields": [
+        { "name": "What it is", "key": "title", "type": "text", "required": true },
+        { "name": "Day", "key": "day", "type": "date", "required": true },
+        { "name": "From when", "key": "time", "type": "text" },
+        { "name": "A sentence about it", "key": "text", "type": "longtext" }
+      ],
+      "items": [
+        {
+          "slug": "cake-sale",
+          "data": { "title": "Seeds, soil and a cake sale", "day": "{today+9}", "time": "10:00", "text": "We plant what the frost can no longer hurt." }
+        },
+        {
+          "slug": "repair-evening",
+          "data": { "title": "Mend it yourself", "day": "{today+20}", "time": "18:30", "text": "Bring what is broken. We have the glue." }
+        },
+        {
+          "slug": "summer-table",
+          "data": { "title": "Summer table", "day": "{today+41}", "time": "16:00", "text": "Everybody brings a bowl, and we bring the bread." }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "{site}: what we do together, what is coming up, and how to join." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "hero",
+            "kind": "section",
+            "style": { "padding": "var(--site-space-m) var(--site-gutter) 0" },
+            "children": [
+              {
+                "id": "hero-in",
+                "kind": "container",
+                "style": {
+                  "background-color": "var(--site-accent)",
+                  "color": "var(--site-on-accent)",
+                  "border-radius": "40px",
+                  "mobile:border-radius": "24px",
+                  "overflow": "hidden",
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "0",
+                  "tablet:grid-template-columns": "minmax(0, 1fr)"
+                },
+                "children": [
+                  {
+                    "id": "hero-words",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-xxl)",
+                      "tablet:padding": "var(--site-space-xl)",
+                      "mobile:padding": "var(--site-space-l)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-l)",
+                      "justify-content": "center",
+                      "align-items": "flex-start"
+                    },
+                    "children": [
+                      {
+                        "id": "title",
+                        "kind": "heading",
+                        "text": "Come and grow with us",
+                        "props": { "level": 1 },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "clamp(2.5rem, 5.6vw, 4.75rem)",
+                          "line-height": "1.02",
+                          "letter-spacing": "-0.03em",
+                          "font-weight": "700"
+                        }
+                      },
+                      {
+                        "id": "lead",
+                        "kind": "text",
+                        "text": "We share a garden behind the railway, with thirty beds, a shed full of tools, and a kettle.",
+                        "props": { "look": "lead" },
+                        "style": { "margin": "0", "color": "inherit", "max-width": "26em" }
+                      },
+                      {
+                        "id": "to-join",
+                        "kind": "button",
+                        "props": { "label": "Become a member", "href": "/join", "look": "main" },
+                        "style": { "background-color": "var(--site-on-accent)", "color": "var(--site-accent)", "border-radius": "var(--site-radius-full)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "hero-picture",
+                    "kind": "image",
+                    "props": { "src": "picture:allotment", "alt": "Vegetable beds in front of a blue shed, with three apple trees and a low sun." },
+                    "style": {
+                      "width": "100%",
+                      "object-fit": "cover",
+                      "aspect-ratio": "auto",
+                      "height": "100%",
+                      "min-height": "28rem",
+                      "mobile:min-height": "15rem"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "what",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              { "id": "what-title", "kind": "heading", "text": "What we do", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" } },
+              {
+                "id": "what-list",
+                "kind": "container",
+                "props": { "repeats": "offer" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-xxl)",
+                  "tablet:gap": "var(--site-space-l)",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)"
+                },
+                "children": [
+                  {
+                    "id": "what-garden",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "what-garden-round",
+                        "kind": "container",
+                        "style": {
+                          "width": "56px",
+                          "height": "56px",
+                          "display": "flex",
+                          "align-items": "center",
+                          "justify-content": "center",
+                          "border-radius": "50%",
+                          "background-color": "var(--site-accent)",
+                          "color": "var(--site-on-accent)"
+                        },
+                        "children": [
+                          {
+                            "id": "what-garden-icon",
+                            "kind": "icon",
+                            "props": { "icon": "flower" },
+                            "style": { "font-size": "26px", "flex-shrink": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "what-garden-title",
+                        "kind": "heading",
+                        "text": "A garden for all",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "what-garden-text",
+                        "kind": "text",
+                        "text": "Everybody has a bed, and Saturday mornings are for what belongs to all of us.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "what-tools",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "what-tools-round",
+                        "kind": "container",
+                        "style": {
+                          "width": "56px",
+                          "height": "56px",
+                          "display": "flex",
+                          "align-items": "center",
+                          "justify-content": "center",
+                          "border-radius": "50%",
+                          "background-color": "var(--site-accent)",
+                          "color": "var(--site-on-accent)"
+                        },
+                        "children": [
+                          {
+                            "id": "what-tools-icon",
+                            "kind": "icon",
+                            "props": { "icon": "wrench" },
+                            "style": { "font-size": "26px", "flex-shrink": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "what-tools-title",
+                        "kind": "heading",
+                        "text": "Tools to borrow",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "what-tools-text",
+                        "kind": "text",
+                        "text": "Rakes, drills and a wheelbarrow, for members to take home for a week.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "what-kids",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "what-kids-round",
+                        "kind": "container",
+                        "style": {
+                          "width": "56px",
+                          "height": "56px",
+                          "display": "flex",
+                          "align-items": "center",
+                          "justify-content": "center",
+                          "border-radius": "50%",
+                          "background-color": "var(--site-accent)",
+                          "color": "var(--site-on-accent)"
+                        },
+                        "children": [{ "id": "what-kids-icon", "kind": "icon", "props": { "icon": "sun" }, "style": { "font-size": "26px", "flex-shrink": "0" } }]
+                      },
+                      {
+                        "id": "what-kids-title",
+                        "kind": "heading",
+                        "text": "For children",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "what-kids-text",
+                        "kind": "text",
+                        "text": "Children sow in April, and eat what came of it in August.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "next",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "background-color": "var(--site-surface)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "next-head",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "gap": "var(--site-space-m)",
+                  "flex-wrap": "wrap",
+                  "align-items": "baseline",
+                  "justify-content": "space-between"
+                },
+                "children": [
+                  {
+                    "id": "next-title",
+                    "kind": "heading",
+                    "text": "What is coming up",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0" }
+                  },
+                  { "id": "to-dates", "kind": "link", "text": "All dates", "props": { "href": "/dates", "look": "body" } }
+                ]
+              },
+              {
+                "id": "next-list",
+                "kind": "collection-list",
+                "binding": {
+                  "collection": "dates",
+                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 3, "empty": "The next dates will stand here." }
+                },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+                "children": [
+                  {
+                    "id": "date",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "gap": "var(--site-space-l)",
+                      "align-items": "baseline",
+                      "padding": "var(--site-space-l) 0",
+                      "border-bottom": "1px solid var(--site-line)",
+                      "mobile:flex-direction": "column",
+                      "mobile:gap": "var(--site-space-xs)"
+                    },
+                    "children": [
+                      {
+                        "id": "date-day",
+                        "kind": "text",
+                        "props": { "look": "body", "format": "date:medium" },
+                        "binding": { "collection": "dates", "field": "day" },
+                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-accent)", "flex": "0 0 9rem", "mobile:flex": "none" }
+                      },
+                      {
+                        "id": "date-words",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "var(--site-space-xs)",
+                          "flex": "1",
+                          "min-width": "0",
+                          "mobile:order": "1"
+                        },
+                        "children": [
+                          {
+                            "id": "date-title",
+                            "kind": "heading",
+                            "props": { "level": 3, "look": "subheading" },
+                            "binding": { "collection": "dates", "field": "title" },
+                            "style": { "margin": "0" }
+                          },
+                          {
+                            "id": "date-text",
+                            "kind": "text",
+                            "props": { "look": "body" },
+                            "binding": { "collection": "dates", "field": "text" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "34em" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "date-time",
+                        "kind": "text",
+                        "props": { "look": "body" },
+                        "binding": { "collection": "dates", "field": "time" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "come",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 5fr) minmax(0, 6fr)",
+              "gap": "var(--site-space-xxl)",
+              "align-items": "center",
+              "tablet:gap": "var(--site-space-xl)",
+              "mobile:grid-template-columns": "minmax(0, 1fr)"
+            },
+            "children": [
+              {
+                "id": "come-picture",
+                "kind": "image",
+                "props": { "src": "picture:harvest", "alt": "A wooden crate full of carrots, a tomato, a cabbage and an aubergine." },
+                "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1", "border-radius": "40px", "mobile:border-radius": "24px" }
+              },
+              {
+                "id": "come-words",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "gap": "var(--site-space-l)",
+                  "justify-content": "center",
+                  "align-items": "flex-start"
+                },
+                "children": [
+                  { "id": "come-title", "kind": "heading", "text": "Come by", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" } },
+                  {
+                    "id": "come-facts",
+                    "kind": "list",
+                    "props": { "marks": "ticks", "repeats": "detail" },
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "come-when",
+                        "kind": "text",
+                        "text": "Every Saturday, 10:00 to 13:00",
+                        "props": { "look": "lead" },
+                        "style": { "margin": "0", "color": "var(--site-ink)" }
+                      },
+                      {
+                        "id": "come-where",
+                        "kind": "text",
+                        "text": "Railway Path 3",
+                        "props": { "look": "lead" },
+                        "style": { "margin": "0", "color": "var(--site-ink)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "come-text",
+                    "kind": "text",
+                    "text": "Send us a line. We show you the garden, and you decide after that.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0", "max-width": "30em" }
+                  },
+                  { "id": "come-button", "kind": "button", "props": { "label": "Say hello", "href": "/join", "look": "second" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "dates",
+      "title": "Dates",
+      "seo": { "description": "What is coming up at {site}." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "dates",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              { "id": "title", "kind": "heading", "text": "Dates", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+              {
+                "id": "dates-list",
+                "kind": "collection-list",
+                "binding": {
+                  "collection": "dates",
+                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 50, "empty": "The next dates will stand here." }
+                },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+                "children": [
+                  {
+                    "id": "date",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "gap": "var(--site-space-l)",
+                      "align-items": "baseline",
+                      "padding": "var(--site-space-l) 0",
+                      "border-bottom": "1px solid var(--site-line)",
+                      "mobile:flex-direction": "column",
+                      "mobile:gap": "var(--site-space-xs)"
+                    },
+                    "children": [
+                      {
+                        "id": "date-day",
+                        "kind": "text",
+                        "props": { "look": "body", "format": "date:medium" },
+                        "binding": { "collection": "dates", "field": "day" },
+                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-accent)", "flex": "0 0 9rem", "mobile:flex": "none" }
+                      },
+                      {
+                        "id": "date-words",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "var(--site-space-xs)",
+                          "flex": "1",
+                          "min-width": "0",
+                          "mobile:order": "1"
+                        },
+                        "children": [
+                          {
+                            "id": "date-title",
+                            "kind": "heading",
+                            "props": { "level": 2, "look": "subheading" },
+                            "binding": { "collection": "dates", "field": "title" },
+                            "style": { "margin": "0" }
+                          },
+                          {
+                            "id": "date-text",
+                            "kind": "text",
+                            "props": { "look": "body" },
+                            "binding": { "collection": "dates", "field": "text" },
+                            "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "34em" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "date-time",
+                        "kind": "text",
+                        "props": { "look": "body" },
+                        "binding": { "collection": "dates", "field": "time" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "join",
+      "title": "Become a member",
+      "seo": { "description": "What membership of {site} costs, and how to join." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "join",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              { "id": "title", "kind": "heading", "text": "Become a member", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+              {
+                "id": "join-both",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-xxl)",
+                  "align-items": "start",
+                  "tablet:grid-template-columns": "minmax(0, 1fr)",
+                  "tablet:gap": "var(--site-space-xl)"
+                },
+                "children": [
+                  {
+                    "id": "fees",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "fees-title",
+                        "kind": "heading",
+                        "text": "What a year costs",
+                        "props": { "level": 2, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "fees-table",
+                        "kind": "table",
+                        "props": { "head": true, "side": true, "repeats": "price" },
+                        "children": [
+                          {
+                            "id": "fee-0",
+                            "kind": "container",
+                            "children": [
+                              { "id": "fee-0-0", "kind": "text", "text": "Who", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              { "id": "fee-0-1", "kind": "text", "text": "A year", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              { "id": "fee-0-2", "kind": "text", "text": "What you get", "props": { "look": "body" }, "style": { "margin": "0" } }
+                            ]
+                          },
+                          {
+                            "id": "fee-1",
+                            "kind": "container",
+                            "children": [
+                              { "id": "fee-1-0", "kind": "text", "text": "One person", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              { "id": "fee-1-1", "kind": "text", "text": "€40", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              {
+                                "id": "fee-1-2",
+                                "kind": "text",
+                                "text": "A bed of your own and a key to the shed",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "fee-2",
+                            "kind": "container",
+                            "children": [
+                              { "id": "fee-2-0", "kind": "text", "text": "Household", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              { "id": "fee-2-1", "kind": "text", "text": "€60", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              {
+                                "id": "fee-2-2",
+                                "kind": "text",
+                                "text": "Two beds, for everybody who lives with you",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "fee-3",
+                            "kind": "container",
+                            "children": [
+                              {
+                                "id": "fee-3-0",
+                                "kind": "text",
+                                "text": "Friend of the club",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              },
+                              { "id": "fee-3-1", "kind": "text", "text": "€15", "props": { "look": "body" }, "style": { "margin": "0" } },
+                              {
+                                "id": "fee-3-2",
+                                "kind": "text",
+                                "text": "The newsletter, and a place at the summer table",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "fees-note",
+                        "kind": "text",
+                        "text": "Send us a line. We show you the garden, and you decide after that.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "max-width": "30em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "join-form-box",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-xl)",
+                      "mobile:padding": "var(--site-space-l)",
+                      "background-color": "var(--site-surface)",
+                      "border-radius": "40px",
+                      "mobile:border-radius": "24px"
+                    },
+                    "children": [{ "id": "join-form", "kind": "form", "props": { "form": "form:member" } }]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "About us",
+      "seo": { "description": "How {site} began, and who runs it." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "about",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              { "id": "title", "kind": "heading", "text": "About us", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" } },
+              {
+                "id": "about-text",
+                "kind": "text",
+                "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbour lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
+                "props": { "look": "lead" },
+                "style": { "margin": "0", "color": "var(--site-ink)", "max-width": "36em", "white-space": "pre-line" }
+              }
+            ]
+          },
+          {
+            "id": "board",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "background-color": "var(--site-surface)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "board-title",
+                "kind": "heading",
+                "text": "Who is on the board",
+                "props": { "level": 2, "look": "heading" },
+                "style": { "margin": "0" }
+              },
+              {
+                "id": "board-list",
+                "kind": "container",
+                "props": { "repeats": "person" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-m)",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)"
+                },
+                "children": [
+                  {
+                    "id": "board-1",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-l)",
+                      "background-color": "var(--site-paper)",
+                      "border-radius": "var(--site-radius-l)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-xs)"
+                    },
+                    "children": [
+                      {
+                        "id": "board-1-name",
+                        "kind": "heading",
+                        "text": "Rosa Lind",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "board-1-role",
+                        "kind": "text",
+                        "text": "Chair",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "board-2",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-l)",
+                      "background-color": "var(--site-paper)",
+                      "border-radius": "var(--site-radius-l)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-xs)"
+                    },
+                    "children": [
+                      {
+                        "id": "board-2-name",
+                        "kind": "heading",
+                        "text": "Karim Haddad",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "board-2-role",
+                        "kind": "text",
+                        "text": "Treasurer",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "board-3",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-l)",
+                      "background-color": "var(--site-paper)",
+                      "border-radius": "var(--site-radius-l)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-xs)"
+                    },
+                    "children": [
+                      {
+                        "id": "board-3-name",
+                        "kind": "heading",
+                        "text": "Eva Brandt",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "board-3-role",
+                        "kind": "text",
+                        "text": "Garden and tools",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "color": "var(--site-muted)" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -425,6 +425,8 @@ async fn only_the_words_of_the_chosen_trade_go_online_by_themselves() {
         // An empty page, and one that only says "What is new in Casa Lume".
         let none: &[&str] = match &**id {
             "blank" | "changelog" => &[""],
+            // Only a heading above a list. Its dates are checked one by one.
+            "club" => &["dates"],
             _ => &[],
         };
         assert_eq!(free(&start), none, "{id} with the facts of the example");

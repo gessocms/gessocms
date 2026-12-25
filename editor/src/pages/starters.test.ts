@@ -17,7 +17,7 @@ const files = Object.values(import.meta.glob<File>('../../../templates/*.json', 
 it('describes every starter in the words of its file', () => {
   const shipped = files.map(({ id, name, description }) => ({ id, name, detail: description }));
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
-  expect(shipped).toHaveLength(8);
+  expect(shipped).toHaveLength(12);
   expect([...starters].sort(byId)).toEqual(shipped.sort(byId));
 });
 
@@ -30,7 +30,7 @@ it('offers the shop in the words of every trade it has', () => {
 
 it('ships only pages and layouts that the editor can open', () => {
   // As the server sends them.
-  const words: Record<string, string> = { heading: 'text', text: 'text', link: 'text', embed: 'text', accordion: 'text', button: 'label' };
+  const words: Record<string, string> = { heading: 'text', text: 'text', link: 'text', embed: 'text', accordion: 'text', table: 'text', code: 'text', button: 'label' };
   const own = (value: unknown) => (typeof value === 'string' && value.startsWith('picture:') ? '/media/shop.jpg' : value);
   const sent = ({ text = '', props, children = [], ...node }: Tree): object => ({
     ...node,

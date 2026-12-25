@@ -16,9 +16,14 @@ There is no release yet. This is what the first one will contain.
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison.
-- Ready-made sections, shared parts, and names for colors, sizes and styles
+- 48 ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.
+- Lists, quotes, tables, tabs, code, recordings, empty space, breadcrumbs, a
+  table of contents and a search box as blocks. Maps, films and calendars of
+  other websites can wait until a visitor asks for them.
+- Twelve starters, among them a shop in the words of five trades, a restaurant,
+  a club, an event and a handbook.
 - Home and the bell list what waits for you, comments of guests included. The
   menu holds what your role can use.
 - Every page says what visitors see and what is only in the draft. A page that

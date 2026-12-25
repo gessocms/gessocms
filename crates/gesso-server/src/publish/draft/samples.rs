@@ -27,10 +27,13 @@ const SHORT: usize = 12;
 /// Characters of a text in the list of what was found.
 const SHOWN: usize = 200;
 
+/// One bit for each starter and each ready-made section.
+type Bits = u128;
+
 struct Known {
     sample: Sample,
     /// Bits of the starters and sections that it comes with.
-    from: u64,
+    from: Bits,
 }
 
 struct Book {
@@ -39,18 +42,18 @@ struct Book {
     by_text: HashMap<String, usize>,
     named: Vec<usize>,
     /// Hashes of the longer texts of each starter and section.
-    around: HashMap<u64, u64>,
+    around: HashMap<u64, Bits>,
     /// Address of a picture in the library → its place in `known`.
     pictures: HashMap<String, usize>,
     /// Telephone numbers, hours and addresses. Whoever writes a sentence around
     /// one has still not given the real one.
     facts: Vec<Sample>,
     /// Id of a starter → its bit, and whether it is for one trade.
-    starters: HashMap<String, (u64, bool)>,
+    starters: HashMap<String, (Bits, bool)>,
     /// The bits of the ready-made sections, which any site can have.
-    sections: u64,
+    sections: Bits,
     /// Short titles of the entries of each starter, such as the name of a person.
-    titles: HashMap<String, u64>,
+    titles: HashMap<String, Bits>,
 }
 
 /// The starter that somebody chose for their own trade. Its words and pictures
@@ -58,9 +61,9 @@ struct Book {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Trade {
     /// The bit of that starter. None for a starter that is for no trade.
-    words: u64,
+    words: Bits,
     /// The bit of the starter that the site was made from, whichever it is.
-    from: u64,
+    from: Bits,
 }
 
 impl Trade {
@@ -84,7 +87,7 @@ impl Trade {
     /// Whether a short text can have come with the examples in `from`. The
     /// trades share sentences, so `around` alone would name the price that
     /// somebody asks themselves when another trade has the same one.
-    fn may_hold(self, from: u64, around: u64) -> bool {
+    fn may_hold(self, from: Bits, around: Bits) -> bool {
         let near = match self.from {
             0 => around,
             own => around & (own | BOOK.sections),
@@ -94,7 +97,7 @@ impl Trade {
 
     /// Whether a page with this waits until somebody says that it is right as
     /// it is. A fact that is made up always does.
-    fn holds(self, what: Fact, from: u64) -> bool {
+    fn holds(self, what: Fact, from: Bits) -> bool {
         !matches!(what, Fact::Text | Fact::Picture) || from & self.words == 0
     }
 }
@@ -111,7 +114,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         sections: 0,
         titles: HashMap::new(),
     };
-    let mut bit = 1;
+    let mut bit: Bits = 1;
     for starter in crate::templates::list().unwrap_or_default() {
         (book.starters).insert(starter.id.clone(), (bit, starter.trade));
         for collection in &starter.collections {
@@ -166,7 +169,7 @@ fn is_long(text: &str) -> bool {
 }
 
 impl Book {
-    fn add(&mut self, samples: &[Sample], bit: u64) {
+    fn add(&mut self, samples: &[Sample], bit: Bits) {
         // The check for sample addresses finds these wherever they stand.
         for sample in samples.iter().filter(|s| s.what != Fact::Mail) {
             if let Some(at) = self.by_text.get(&sample.text) {
@@ -187,7 +190,7 @@ impl Book {
     }
 
     /// Everything else that a starter says and shows.
-    fn read(&mut self, starter: &Template, bit: u64) {
+    fn read(&mut self, starter: &Template, bit: Bits) {
         fn walk(node: &TemplateNode, texts: &mut Vec<String>) {
             // What stands on a button says what it does, and that stays true.
             if !matches!(node.kind.as_str(), "button" | "link") {
@@ -244,14 +247,14 @@ impl Book {
         }
     }
 
-    fn hear(&mut self, text: &str, bit: u64) {
+    fn hear(&mut self, text: &str, bit: Bits) {
         if is_long(text) && !text.contains(SITE) {
             *self.around.entry(mark(text)).or_default() |= bit;
         }
     }
 
     /// Every text below `value`.
-    fn surround(&mut self, value: &Value, bit: u64) {
+    fn surround(&mut self, value: &Value, bit: Bits) {
         match value {
             Value::Object(map) => {
                 for (key, value) in map {
@@ -537,7 +540,17 @@ mod tests {
             Some("Still from the example: 1 text.")
         );
         let section = ["$20", "Say what comes on top, for example delivery or tax."];
-        assert!(message(&section).unwrap().contains("1 price"));
+        let said = message(&section).unwrap();
+        assert!(said.contains("1 price"), "{said}");
+    }
+
+    /// Each needs a bit of its own, or what it made up is forgotten.
+    #[test]
+    fn every_starter_and_section_has_its_own_bit() {
+        let starters = BOOK.starters.values().map(|(bit, _)| *bit);
+        let bits = starters.fold(BOOK.sections, |all, bit| all | bit);
+        let count = BOOK.starters.len() + sections::all().len();
+        assert_eq!(bits.count_ones() as usize, count);
     }
 
     /// The trades share sentences. A price that another one of them has is still

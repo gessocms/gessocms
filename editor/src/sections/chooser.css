@@ -6,6 +6,7 @@
 .section-chooser header input { grid-column: 1 / -1; width: 100%; min-height: 40px; }
 .section-chooser header p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--text-ui); }
 .section-chooser > p { margin: 24px; }
+.section-chooser h3 { margin: 24px 24px 0; font-size: 16px; }
 .section-chooser ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 20px; margin: 0; padding: 20px 24px 32px; list-style: none; }
 .section-chooser li { min-width: 0; }
 .section-chooser li button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

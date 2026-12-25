@@ -5,7 +5,7 @@ import type { BlockKind } from './registry';
 export interface Start {
   props?: Record<string, unknown>;
   style?: Record<string, string>;
-  children?: ({ kind: BlockKind } & Omit<Start, 'children'>)[];
+  children?: ({ kind: BlockKind } & Start)[];
 }
 
 /** An entry of the menus: a block, or one of the things that a block can be. */

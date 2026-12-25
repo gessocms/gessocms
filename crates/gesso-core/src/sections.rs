@@ -21,6 +21,8 @@ const MAX_BLOCKS: usize = 512;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
+    /// Heading it stands under in the menu it is chosen from.
+    pub group: String,
     /// What people call it.
     pub name: String,
     /// One sentence for the menu it is chosen from, and for agents.
@@ -360,12 +362,22 @@ impl<'de> Deserialize<'de> for Drafted {
     }
 }
 
-/// What an agent needs to choose one and fill it in.
+/// What an agent needs to choose one and fill it in: what each text is for, and
+/// the parts of an entry where a text is a list. The examples would make this
+/// four times as long, and each request to a model carries it.
 #[must_use]
 pub fn told() -> Value {
     let told = SECTIONS.iter().map(|(id, section)| {
         let texts = section.texts.iter().map(|(name, text)| {
-            let about = serde_json::json!({ "name": text.name, "example": text.default });
+            let about = match &text.default {
+                Said::Words(_) => Value::from(&*text.name),
+                Said::Entries(entries) => {
+                    let parts = entries.first().into_iter().flat_map(BTreeMap::keys);
+                    let one: Map<String, Value> =
+                        parts.map(|part| (part.clone(), "".into())).collect();
+                    serde_json::json!([one])
+                }
+            };
             (name.clone(), about)
         });
         let about = serde_json::json!({
@@ -401,10 +413,12 @@ mod tests {
     #[test]
     fn every_section_can_be_stored_and_names_what_the_theme_has() {
         let sections: BTreeMap<String, Section> = serde_json::from_str(SOURCE).unwrap();
-        assert_eq!(sections.len(), 15);
+        assert_eq!(sections.len(), 48);
         for (id, section) in &sections {
             assert!(
-                !section.name.is_empty() && !section.about.is_empty(),
+                ![&section.name, &section.about, &section.group]
+                    .iter()
+                    .any(|words| words.is_empty()),
                 "{id}"
             );
             let node = section.build(&Texts::new(), std::iter::empty()).unwrap();

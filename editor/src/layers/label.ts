@@ -31,6 +31,9 @@ export function extraText(node: Node): string {
     case 'accordion':
     case 'icon':
     case 'video':
+    case 'table':
+    case 'code':
+    case 'audio':
       return clip(ownString(node.props, 'text'));
     case 'button':
       return clip(ownString(node.props, 'label'));
@@ -49,6 +52,13 @@ export function extraText(node: Node): string {
     case 'form':
     case 'logo':
     case 'menu':
+    case 'list':
+    case 'quote':
+    case 'tabs':
+    case 'spacer':
+    case 'breadcrumbs':
+    case 'contents':
+    case 'search':
     case 'part':
       return '';
     default: {

@@ -19,7 +19,7 @@ pub use manifest::{Category, Manifest, Permission, CATEGORIES};
 pub use runtime::ExtensionRuntime;
 
 pub(crate) use html::{
-    contact_form_action, count_words, external_rel, heading_id, heading_place, outline,
-    own_content, stylesheet, write_end, write_head_extras, write_start, write_under_heading,
-    Heading,
+    contact_form_action, count_words, external_rel, heading_id, heading_place, ids_in, outline,
+    own_content, stylesheet, write_contents, write_end, write_head_extras, write_start,
+    write_under_heading, Heading,
 };

@@ -106,6 +106,8 @@ pub struct Seed {
     pub props: Map<String, Value>,
     #[serde(default)]
     pub style: Map<String, Value>,
+    #[serde(default)]
+    pub children: Vec<Seed>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -322,9 +324,7 @@ mod tests {
             for start in choices.chain([&block.start]) {
                 can_start(kind, &start.props, &start.style);
                 assert!(start.children.is_empty() || block.holds, "{kind}");
-                for child in &start.children {
-                    can_start(&child.kind, &child.props, &child.style);
-                }
+                seeds_can_start(&start.children);
             }
             for choice in &block.choices {
                 assert!(
@@ -333,6 +333,14 @@ mod tests {
                 );
                 assert!(choice.id == kind || super::block(&choice.id).is_none());
             }
+        }
+    }
+
+    fn seeds_can_start(seeds: &[Seed]) {
+        for seed in seeds {
+            can_start(&seed.kind, &seed.props, &seed.style);
+            assert!(seed.children.is_empty() || block(&seed.kind).unwrap().holds);
+            seeds_can_start(&seed.children);
         }
     }
 

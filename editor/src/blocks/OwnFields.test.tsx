@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { findNode, type Node } from '../state';
 import { createStore } from '../state/edits';
@@ -147,4 +147,37 @@ it('reads the place from a link of Google Maps', () => {
   ]) expect(placeOf(mapOf(link)), link).toBe('12 Garden Street');
   // A film has no place.
   expect(placeOf('https://vimeo.com/1')).toBeNull();
+});
+
+describe('for somebody who may change the design', () => {
+  beforeEach(() => void Object.assign(globalThis.__gesso!, { permissions: ['edit', 'design'] }));
+  afterEach(() => void Object.assign(globalThis.__gesso!, { permissions: [] }));
+
+  it('gives every row of a table one more cell, and takes it back', async () => {
+    const cell = (id: string) => ({ id, kind: 'text', props: { text: id }, children: [] });
+    const rows = [['a', 'b'], ['c', 'd']].map((ids, i) => ({ id: `row${i}`, kind: 'container', props: {}, children: ids.map(cell) }));
+    s.apply([{ op: 'insert', parent: 'hero', index: 0, node: { id: 'own', kind: 'table', props: { repeats: 'row' }, children: rows } as unknown as Node }]);
+    await draw();
+    await vi.waitFor(() => expect(button('Add a column')).toBeTruthy());
+    await act(() => button('Add a column').click());
+    const sizes = () => node().children.map((row) => row.children.length);
+    expect(sizes()).toEqual([3, 3]);
+    await draw();
+    await act(() => button('Remove the last column').click());
+    expect(node().children.map((row) => row.children.map((each) => each.id))).toEqual([['a', 'b'], ['c', 'd']]);
+    await act(() => field('First row').click());
+    expect(node().props).toMatchObject({ head: true });
+  });
+
+  it('says what stands in front of a list, and how deep a table of contents goes', async () => {
+    await show('list', {});
+    await vi.waitFor(() => expect(field('In front')).toBeTruthy());
+    await type('In front', 'ticks');
+    expect(node().props).toEqual({ marks: 'ticks' });
+    s.undo();
+    s.undo();
+    await show('contents', {});
+    await type('Down to', '2');
+    expect(node().props).toEqual({ depth: 2 });
+  });
 });

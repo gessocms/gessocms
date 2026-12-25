@@ -19,11 +19,15 @@ import { t } from '../words';
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
   { id: 'local-business', name: t('pages.Dashboard.local_business'), detail: t('pages.Dashboard.a_shop_a_cafe_or') },
+  { id: 'restaurant', name: t('pages.Dashboard.restaurant'), detail: t('pages.Dashboard.an_evening_place_with_its') },
+  { id: 'club', name: t('pages.Dashboard.club_or_association'), detail: t('pages.Dashboard.what_you_do_together_what') },
+  { id: 'event', name: t('pages.Dashboard.event'), detail: t('pages.Dashboard.a_conference_festival_or_party') },
   { id: 'north-studio', name: t('pages.Dashboard.north_studio'), detail: t('pages.Dashboard.architecture_or_design_practice_selected') },
   { id: 'product-launch', name: t('pages.Dashboard.product_launch'), detail: t('pages.Dashboard.one_page_for_a_product') },
   { id: 'blog', name: t('pages.Dashboard.blog'), detail: t('pages.Dashboard.posts_with_authors_and_tags') },
   { id: 'journal', name: t('pages.Dashboard.journal'), detail: t('pages.Dashboard.essays_and_notes_by_one') },
   { id: 'portfolio', name: t('pages.Dashboard.portfolio'), detail: t('pages.Dashboard.selected_work_for_one_person') },
+  { id: 'handbook', name: t('pages.Dashboard.handbook'), detail: t('pages.Dashboard.instructions_people_can_search_articles') },
   { id: 'changelog', name: t('pages.Dashboard.changelog'), detail: t('pages.Dashboard.release_notes_and_a_short') },
   { id: 'blank', name: t('pages.Dashboard.blank'), detail: t('pages.Dashboard.one_heading_nothing_else') },
 ];

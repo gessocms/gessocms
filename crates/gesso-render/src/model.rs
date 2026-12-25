@@ -103,6 +103,9 @@ pub struct HeadAssets {
     pub analytics: Vec<crate::AnalyticsTag>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<crate::MetricsTag>,
+    /// Address of the script behind a search box, for the pages that have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
 }
 
 /// `@font-face` rules whose files are part of the site.
@@ -535,6 +538,20 @@ pub enum RenderNodeKind {
     Form,
     Logo,
     Menu,
+    List,
+    /// The words come first and who said them last.
+    Quote,
+    /// Its children are the rows, and theirs the cells.
+    Table,
+    /// Its children are texts that fold out.
+    Tabs,
+    Code,
+    Audio,
+    /// The way from the home page to this one.
+    Breadcrumbs,
+    /// The headings of the page, down to its `level`.
+    Contents,
+    Search,
     /// Drawn from [`RenderSite::shell`]. The site puts them around a page;
     /// they are never part of a stored one.
     SiteHeader,

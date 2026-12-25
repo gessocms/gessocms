@@ -1,0 +1,975 @@
+{
+  "id": "event",
+  "name": "Event",
+  "description": "A conference, festival or party: the days hour by hour, who speaks, tickets and practical answers.",
+  "look": {
+    "theme": { "font": "geometric", "ink": "#1b1464", "paper": "#ffdf3d", "accent": "#b0103c" },
+    "links": [{ "label": "Program", "href": "/#program" }, { "label": "Speakers", "href": "/#speakers" }, { "label": "Good to know", "href": "/practical" }],
+    "header": { "button": { "label": "Tickets", "href": "/#tickets" } },
+    "footer": { "text": "See you there.", "menu": true }
+  },
+  "samples": [
+    { "text": "7 Harbour Lane", "what": "address" },
+    { "text": "€45", "what": "price" },
+    { "text": "€75", "what": "price" },
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "Two days about streets, and the people who use them.", "what": "claim" },
+    { "text": "Saturday and Sunday, 12 and 13 June", "what": "claim" },
+    { "text": "Old Tram Depot", "what": "claim" },
+    { "text": "Doors, coffee and name badges", "what": "claim" },
+    { "text": "What a street remembers", "what": "claim" },
+    { "text": "Maps for people on foot", "what": "claim" },
+    { "text": "Benches: a short history", "what": "claim" },
+    { "text": "Trees that survive a city", "what": "claim" },
+    { "text": "The slowest bus in town", "what": "claim" },
+    { "text": "Walk with everybody", "what": "claim" },
+    { "text": "Long table, short speeches", "what": "claim" },
+    { "text": "Ada Lindqvist", "what": "claim" },
+    { "text": "Tomás Reyes", "what": "claim" },
+    { "text": "Mina Okafor", "what": "claim" },
+    { "text": "Jonas Weber", "what": "claim" },
+    { "text": "All speakers", "what": "claim" },
+    { "text": "Paints lines on roads, and sometimes takes them away again.", "what": "claim" },
+    { "text": "Draws maps in which stairs count double.", "what": "claim" },
+    { "text": "Has sat on every bench between two harbours.", "what": "claim" },
+    { "text": "Plants trees where there is only gravel.", "what": "claim" },
+    { "text": "Saturday or Sunday, with lunch.", "what": "claim" },
+    { "text": "Both days, both lunches, and the long table on Sunday.", "what": "claim" },
+    { "text": "Lunch and coffee are in the price, on both days.", "what": "claim" },
+    { "text": "Yes. Under fourteen they pay nothing, and there is a room to play in.", "what": "claim" },
+    { "text": "Yes, until the day before. Write to us with the new name.", "what": "claim" },
+    { "text": "Yes, all of it. Write to us when you need a seat in front or a person beside you.", "what": "claim" }
+  ],
+  "fits": [
+    "Program",
+    "Saturday",
+    "Sunday",
+    "Speakers",
+    "Tickets",
+    "One day",
+    "Both days",
+    "Good to know",
+    "Where it is",
+    "See you there.",
+    "How to get to {site}, what to bring, and whom to ask."
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "{site}: the program, the speakers and the tickets." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "hero",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xxl)"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "{site}",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0",
+                  "font-size": "clamp(3.5rem, 15vw, 14rem)",
+                  "line-height": "0.88",
+                  "letter-spacing": "-0.055em",
+                  "font-weight": "800",
+                  "overflow-wrap": "anywhere"
+                }
+              },
+              {
+                "id": "hero-foot",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "gap": "var(--site-space-l)",
+                  "flex-wrap": "wrap",
+                  "align-items": "flex-end",
+                  "mobile:align-items": "flex-start"
+                },
+                "children": [
+                  {
+                    "id": "hero-text",
+                    "kind": "text",
+                    "text": "Two days about streets, and the people who use them.",
+                    "props": { "look": "subheading" },
+                    "style": { "margin": "0", "flex": "1 1 18rem", "max-width": "22em" }
+                  },
+                  {
+                    "id": "hero-facts",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "flex": "1 1 16rem" },
+                    "children": [
+                      {
+                        "id": "hero-when",
+                        "kind": "text",
+                        "text": "Saturday and Sunday, 12 and 13 June",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "font-weight": "700" }
+                      },
+                      { "id": "hero-where", "kind": "text", "text": "Old Tram Depot", "props": { "look": "body" }, "style": { "margin": "0" } },
+                      { "id": "hero-street", "kind": "text", "text": "7 Harbour Lane", "props": { "look": "body" }, "style": { "margin": "0" } }
+                    ]
+                  },
+                  {
+                    "id": "hero-button",
+                    "kind": "button",
+                    "props": { "label": "Get a ticket", "href": "#tickets", "look": "main" },
+                    "style": { "align-self": "flex-end", "mobile:align-self": "flex-start" }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "art",
+            "kind": "section",
+            "style": { "padding": "0", "display": "flex" },
+            "children": [
+              {
+                "id": "art-1",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-accent)", "border-radius": "50%" }
+              },
+              {
+                "id": "art-2",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-ink)", "border-radius": "0 100% 0 0" }
+              },
+              { "id": "art-3", "kind": "container", "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-accent)" } },
+              {
+                "id": "art-4",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-ink)", "border-radius": "50%" }
+              },
+              {
+                "id": "art-5",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-accent)", "border-radius": "100% 0 0 0" }
+              },
+              { "id": "art-6", "kind": "container", "style": { "flex": "1 1 0", "aspect-ratio": "1 / 1", "background-color": "var(--site-ink)" } }
+            ]
+          },
+          {
+            "id": "program",
+            "kind": "section",
+            "props": { "anchor": "program" },
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "program-title",
+                "kind": "heading",
+                "text": "Program",
+                "props": { "level": 2 },
+                "style": { "margin": "0", "font-size": "clamp(2.5rem, 7vw, 6rem)", "line-height": "0.95", "letter-spacing": "-0.04em", "font-weight": "800" }
+              },
+              {
+                "id": "days",
+                "kind": "tabs",
+                "props": { "repeats": "day" },
+                "children": [
+                  {
+                    "id": "day-one",
+                    "kind": "accordion",
+                    "text": "Saturday",
+                    "children": [
+                      {
+                        "id": "day-one-list",
+                        "kind": "container",
+                        "props": { "repeats": "line" },
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "0", "margin": "0 0 var(--site-space-l)" },
+                        "children": [
+                          {
+                            "id": "talk-one-1",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-one-1-time",
+                                "kind": "text",
+                                "text": "09:30",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-one-1-title",
+                                "kind": "heading",
+                                "text": "Doors, coffee and name badges",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-one-2",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-one-2-time",
+                                "kind": "text",
+                                "text": "10:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-one-2-title",
+                                "kind": "heading",
+                                "text": "What a street remembers",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-one-2-who",
+                                "kind": "text",
+                                "text": "Ada Lindqvist",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-one-3",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-one-3-time",
+                                "kind": "text",
+                                "text": "11:30",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-one-3-title",
+                                "kind": "heading",
+                                "text": "Maps for people on foot",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-one-3-who",
+                                "kind": "text",
+                                "text": "Tomás Reyes",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-one-4",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-one-4-time",
+                                "kind": "text",
+                                "text": "14:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-one-4-title",
+                                "kind": "heading",
+                                "text": "Benches: a short history",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-one-4-who",
+                                "kind": "text",
+                                "text": "Mina Okafor",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "day-two",
+                    "kind": "accordion",
+                    "text": "Sunday",
+                    "children": [
+                      {
+                        "id": "day-two-list",
+                        "kind": "container",
+                        "props": { "repeats": "line" },
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "0", "margin": "0 0 var(--site-space-l)" },
+                        "children": [
+                          {
+                            "id": "talk-two-1",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-two-1-time",
+                                "kind": "text",
+                                "text": "10:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-two-1-title",
+                                "kind": "heading",
+                                "text": "Trees that survive a city",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-two-1-who",
+                                "kind": "text",
+                                "text": "Jonas Weber",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-two-2",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-two-2-time",
+                                "kind": "text",
+                                "text": "11:30",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-two-2-title",
+                                "kind": "heading",
+                                "text": "The slowest bus in town",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-two-2-who",
+                                "kind": "text",
+                                "text": "Ada Lindqvist",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-two-3",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-two-3-time",
+                                "kind": "text",
+                                "text": "14:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-two-3-title",
+                                "kind": "heading",
+                                "text": "Walk with everybody",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              },
+                              {
+                                "id": "talk-two-3-who",
+                                "kind": "text",
+                                "text": "All speakers",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "flex": "0 1 12rem" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "talk-two-4",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "gap": "var(--site-space-m)",
+                              "align-items": "baseline",
+                              "flex-wrap": "wrap",
+                              "padding": "var(--site-space-m) 0",
+                              "border-bottom": "2px solid var(--site-ink)",
+                              "mobile:gap": "var(--site-space-xs)"
+                            },
+                            "children": [
+                              {
+                                "id": "talk-two-4-time",
+                                "kind": "text",
+                                "text": "17:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0", "font-weight": "700", "flex": "0 0 5rem", "mobile:flex": "1 0 100%" }
+                              },
+                              {
+                                "id": "talk-two-4-title",
+                                "kind": "heading",
+                                "text": "Long table, short speeches",
+                                "props": { "level": 3, "look": "subheading" },
+                                "style": { "margin": "0", "flex": "1 1 14rem" }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "speakers",
+            "kind": "section",
+            "props": { "anchor": "speakers" },
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "background-color": "var(--site-ink)",
+              "color": "var(--site-paper)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "speakers-title",
+                "kind": "heading",
+                "text": "Speakers",
+                "props": { "level": 2 },
+                "style": { "margin": "0", "font-size": "clamp(2.5rem, 7vw, 6rem)", "line-height": "0.95", "letter-spacing": "-0.04em", "font-weight": "800" }
+              },
+              {
+                "id": "speakers-list",
+                "kind": "container",
+                "props": { "repeats": "person" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-l)",
+                  "tablet:grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                  "mobile:gap": "var(--site-space-m)"
+                },
+                "children": [
+                  {
+                    "id": "speaker-1",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+                    "children": [
+                      {
+                        "id": "speaker-1-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "1 / 1",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-paper)"
+                        },
+                        "children": [
+                          {
+                            "id": "speaker-1-shape",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "0",
+                              "top": "0",
+                              "width": "100%",
+                              "height": "100%",
+                              "border-radius": "0 50% 50% 0",
+                              "background-color": "var(--site-accent)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "speaker-1-name",
+                        "kind": "heading",
+                        "text": "Ada Lindqvist",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "speaker-1-about",
+                        "kind": "text",
+                        "text": "Paints lines on roads, and sometimes takes them away again.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "speaker-2",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+                    "children": [
+                      {
+                        "id": "speaker-2-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "1 / 1",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-paper)"
+                        },
+                        "children": [
+                          {
+                            "id": "speaker-2-shape",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "0",
+                              "bottom": "0",
+                              "width": "100%",
+                              "height": "50%",
+                              "border-radius": "999px 999px 0 0",
+                              "background-color": "var(--site-accent)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "speaker-2-name",
+                        "kind": "heading",
+                        "text": "Tomás Reyes",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "speaker-2-about",
+                        "kind": "text",
+                        "text": "Draws maps in which stairs count double.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "speaker-3",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+                    "children": [
+                      {
+                        "id": "speaker-3-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "1 / 1",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-paper)"
+                        },
+                        "children": [
+                          {
+                            "id": "speaker-3-shape",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "25%",
+                              "top": "25%",
+                              "width": "50%",
+                              "height": "50%",
+                              "border-radius": "50%",
+                              "background-color": "var(--site-accent)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "speaker-3-name",
+                        "kind": "heading",
+                        "text": "Mina Okafor",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "speaker-3-about",
+                        "kind": "text",
+                        "text": "Has sat on every bench between two harbours.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "speaker-4",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+                    "children": [
+                      {
+                        "id": "speaker-4-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "1 / 1",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-paper)"
+                        },
+                        "children": [
+                          {
+                            "id": "speaker-4-shape",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "50%",
+                              "top": "0",
+                              "width": "50%",
+                              "height": "100%",
+                              "background-color": "var(--site-accent)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "speaker-4-name",
+                        "kind": "heading",
+                        "text": "Jonas Weber",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "speaker-4-about",
+                        "kind": "text",
+                        "text": "Plants trees where there is only gravel.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "tickets",
+            "kind": "section",
+            "props": { "anchor": "tickets" },
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "tickets-title",
+                "kind": "heading",
+                "text": "Tickets",
+                "props": { "level": 2 },
+                "style": { "margin": "0", "font-size": "clamp(2.5rem, 7vw, 6rem)", "line-height": "0.95", "letter-spacing": "-0.04em", "font-weight": "800" }
+              },
+              {
+                "id": "tickets-list",
+                "kind": "container",
+                "props": { "repeats": "price" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                  "gap": "var(--site-space-l)",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)"
+                },
+                "children": [
+                  {
+                    "id": "ticket-1",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-xl)",
+                      "mobile:padding": "var(--site-space-l)",
+                      "border-radius": "var(--site-radius-l)",
+                      "border": "3px dashed var(--site-ink)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-m)"
+                    },
+                    "children": [
+                      {
+                        "id": "ticket-1-name",
+                        "kind": "heading",
+                        "text": "One day",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "ticket-1-price",
+                        "kind": "text",
+                        "text": "€45",
+                        "props": { "look": "title" },
+                        "style": { "margin": "0", "font-size": "clamp(3rem, 7vw, 5.5rem)" }
+                      },
+                      {
+                        "id": "ticket-1-text",
+                        "kind": "text",
+                        "text": "Saturday or Sunday, with lunch.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ticket-2",
+                    "kind": "container",
+                    "style": {
+                      "padding": "var(--site-space-xl)",
+                      "mobile:padding": "var(--site-space-l)",
+                      "border-radius": "var(--site-radius-l)",
+                      "background-color": "var(--site-ink)",
+                      "color": "var(--site-paper)",
+                      "border": "3px solid var(--site-ink)",
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "var(--site-space-m)"
+                    },
+                    "children": [
+                      {
+                        "id": "ticket-2-name",
+                        "kind": "heading",
+                        "text": "Both days",
+                        "props": { "level": 3, "look": "subheading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "ticket-2-price",
+                        "kind": "text",
+                        "text": "€75",
+                        "props": { "look": "title" },
+                        "style": { "margin": "0", "font-size": "clamp(3rem, 7vw, 5.5rem)" }
+                      },
+                      {
+                        "id": "ticket-2-text",
+                        "kind": "text",
+                        "text": "Both days, both lunches, and the long table on Sunday.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0" }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "tickets-button",
+                "kind": "button",
+                "props": { "label": "Write to us for a ticket", "href": "mailto:hello@example.com", "look": "main" }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "practical",
+      "title": "Good to know",
+      "seo": { "description": "How to get to {site}, what to bring, and whom to ask." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "practical",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-section) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Good to know",
+                "props": { "level": 1 },
+                "style": { "margin": "0", "font-size": "clamp(2.5rem, 7vw, 6rem)", "line-height": "0.95", "letter-spacing": "-0.04em", "font-weight": "800" }
+              },
+              {
+                "id": "answers",
+                "kind": "container",
+                "props": { "repeats": "question" },
+                "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+                "children": [
+                  {
+                    "id": "answer-1",
+                    "kind": "accordion",
+                    "text": "Is there something to eat?",
+                    "children": [
+                      {
+                        "id": "answer-1-text",
+                        "kind": "text",
+                        "text": "Lunch and coffee are in the price, on both days.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0 0 var(--site-space-l)", "max-width": "38em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "answer-2",
+                    "kind": "accordion",
+                    "text": "Can I bring my children?",
+                    "children": [
+                      {
+                        "id": "answer-2-text",
+                        "kind": "text",
+                        "text": "Yes. Under fourteen they pay nothing, and there is a room to play in.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0 0 var(--site-space-l)", "max-width": "38em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "answer-3",
+                    "kind": "accordion",
+                    "text": "Can I give my ticket to somebody else?",
+                    "children": [
+                      {
+                        "id": "answer-3-text",
+                        "kind": "text",
+                        "text": "Yes, until the day before. Write to us with the new name.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0 0 var(--site-space-l)", "max-width": "38em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "answer-4",
+                    "kind": "accordion",
+                    "text": "Is the depot step-free?",
+                    "children": [
+                      {
+                        "id": "answer-4-text",
+                        "kind": "text",
+                        "text": "Yes, all of it. Write to us when you need a seat in front or a person beside you.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0 0 var(--site-space-l)", "max-width": "38em" }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "place",
+                "kind": "container",
+                "style": {
+                  "padding": "var(--site-space-xl)",
+                  "mobile:padding": "var(--site-space-l)",
+                  "background-color": "var(--site-accent)",
+                  "color": "var(--site-on-accent)",
+                  "border-radius": "var(--site-radius-l)",
+                  "display": "flex",
+                  "gap": "var(--site-space-l)",
+                  "align-items": "flex-start"
+                },
+                "children": [
+                  { "id": "place-icon", "kind": "icon", "props": { "icon": "map-pin" }, "style": { "font-size": "32px", "flex-shrink": "0" } },
+                  {
+                    "id": "place-words",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+                    "children": [
+                      {
+                        "id": "place-title",
+                        "kind": "heading",
+                        "text": "Where it is",
+                        "props": { "level": 2, "look": "heading" },
+                        "style": { "margin": "0" }
+                      },
+                      {
+                        "id": "place-address",
+                        "kind": "text",
+                        "text": "7 Harbour Lane",
+                        "props": { "look": "lead" },
+                        "style": { "margin": "0", "color": "inherit" }
+                      },
+                      {
+                        "id": "place-mail",
+                        "kind": "link",
+                        "text": "hello@example.com",
+                        "props": { "href": "mailto:hello@example.com", "look": "body" },
+                        "style": { "color": "inherit" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

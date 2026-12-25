@@ -23,8 +23,8 @@ use gesso_core::zone::Zone;
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
-    draw_block, page_links, sanitize_rich_text, At, Bound, CollectionItem, Current, FileAsset,
-    ImageAsset, PageLinks, RenderNode, RenderNodeKind, Resolver, Special, View,
+    page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
+    ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -242,6 +242,11 @@ pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
             | RenderNodeKind::Form
             | RenderNodeKind::Logo
             | RenderNodeKind::Menu
+            | RenderNodeKind::Code
+            | RenderNodeKind::Audio
+            | RenderNodeKind::Breadcrumbs
+            | RenderNodeKind::Contents
+            | RenderNodeKind::Search
     )
 }
 
@@ -257,6 +262,32 @@ fn drawn_in(tree: &mut RenderNode, out: &mut Vec<RenderNode>) {
     for child in &mut tree.children {
         drawn_in(child, out);
     }
+}
+
+fn has(tree: &RenderNode, kind: RenderNodeKind) -> bool {
+    tree.kind == kind || tree.children.iter().any(|c| has(c, kind))
+}
+
+/// The pages above `page` as people see them in the editor, and its own title
+/// unless it is known.
+async fn find_way(state: &AppState, site_id: &str, page: &mut RenderPage) -> Result<(), DbError> {
+    let above = page.slug.match_indices('/').map(|(at, _)| &page.slug[..at]);
+    let paths: Vec<&str> = above.chain([page.slug.as_str()]).collect();
+    let found: Vec<(String, String)> = sqlx::query_as(
+        "SELECT slug, title FROM pages WHERE site_id=? AND slug IN (SELECT value FROM json_each(?)) ORDER BY length(slug)",
+    )
+    .bind(site_id)
+    .bind(serde_json::to_string(&paths)?)
+    .fetch_all(&state.pool)
+    .await?;
+    for (slug, title) in found {
+        if slug != page.slug {
+            page.crumbs.push(Crumb { title, slug });
+        } else if page.title.is_empty() {
+            page.title = title;
+        }
+    }
+    Ok(())
 }
 
 /// A collection that is read, and its live items; its drafts while it has none.
@@ -390,10 +421,16 @@ impl<'s> Shelf<'s> {
         };
         let mut nodes = Vec::with_capacity(trees.len());
         let mut blocks = Vec::with_capacity(trees.len());
+        // With their values in place, for a list of the headings.
+        let mut whole = Vec::with_capacity(trees.len());
         for tree in trees {
             let mut root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone())
                 .ok_or_else(|| ApiError::bad_request("invalid tree"))?;
             nodes.push(resolver.view(&root, at));
+            let lists = has(&root, RenderNodeKind::Contents);
+            let filled = lists.then(|| resolver.resolve(&root, at)).transpose();
+            let filled = filled.map_err(|_| ApiError::bad_request("invalid tree"))?;
+            whole.push(filled.map(|filled| filled.tree));
             let mut drawn = Vec::new();
             drawn_in(&mut root, &mut drawn);
             blocks.push(drawn);
@@ -427,7 +464,16 @@ impl<'s> Shelf<'s> {
                 .as_ref()
                 .map(|(shape, item, _)| shape.collection.path_of(&item.slug));
             let slug = own.flatten().unwrap_or_else(|| slug.to_owned());
-            for (blocks, drawn) in blocks.iter_mut().zip(&mut drawn) {
+            let mut around = RenderPage::new("", slug, title.clone().unwrap_or_default(), {
+                RenderNode::new("", RenderNodeKind::Unknown)
+            });
+            let ways = |b: &RenderNode| b.kind == RenderNodeKind::Breadcrumbs;
+            if blocks.iter().flatten().any(ways) {
+                find_way(state, site_id, &mut around).await?;
+            }
+            for ((blocks, drawn), whole) in blocks.iter_mut().zip(&mut drawn).zip(whole) {
+                around.tree = whole.unwrap_or_else(|| around.tree.clone());
+                let drawing = Drawing::new(&site, &around, &runtime);
                 for block in blocks {
                     for image in files_of(block) {
                         if let Some(found) = media.resolve(&image.src) {
@@ -440,7 +486,7 @@ impl<'s> Shelf<'s> {
                             image.src.clear();
                         }
                     }
-                    let html = draw_block(&site, &slug, block, &runtime);
+                    let html = drawing.block(block);
                     if !html.is_empty() {
                         drawn.insert(std::mem::take(&mut block.id), html);
                     }
