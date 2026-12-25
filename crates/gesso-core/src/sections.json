@@ -562,7 +562,7 @@
     "group": "Where and when",
     "name": "Contact with form",
     "about": "How to reach you, next to a form that people can fill in.",
-    "search": "message write email phone telephone form",
+    "search": "message write email phone telephone form newsletter sign up booking appointment",
     "texts": {
       "title": { "name": "Title", "default": "Write to us" },
       "text": { "name": "Text", "default": "Say how soon you answer, and what to write." },
@@ -808,7 +808,7 @@
     "group": "More",
     "name": "Call to action",
     "about": "One sentence and one button, on the accent color.",
-    "search": "cta banner button next step order book",
+    "search": "cta banner button next step order book booking",
     "texts": {
       "title": { "name": "Title", "default": "Say what to do next" },
       "text": { "name": "Text", "default": "And what happens after that." },
@@ -1203,7 +1203,7 @@
     "group": "Openings",
     "name": "Opening with form",
     "about": "What people get, next to a form they fill in at once.",
-    "search": "hero top lead sign up quote request appointment message",
+    "search": "hero top lead sign up quote request appointment message newsletter subscribe booking form",
     "texts": {
       "title": { "name": "Title", "default": "Say what people get when they write to you" },
       "points": { "name": "Points", "default": [{ "point": "What it costs to ask" }, { "point": "How soon you answer" }, { "point": "What happens next" }] },
@@ -1682,7 +1682,7 @@
     "group": "What you offer",
     "name": "Offers with pictures",
     "about": "A picture, a name and a price for each thing, without a frame.",
-    "search": "products shop cards photos items catalogue price",
+    "search": "products shop cards photos items catalogue price prices",
     "texts": {
       "title": { "name": "Title", "default": "What we make" },
       "button": { "name": "Link beside the title", "default": "See everything" },
@@ -1914,7 +1914,7 @@
     "group": "What you offer",
     "name": "Compare offers",
     "about": "Your offers side by side in a table, line by line.",
-    "search": "table comparison plans packages differences pricing",
+    "search": "table comparison plans packages differences pricing prices",
     "texts": {
       "title": { "name": "Title", "default": "Which one fits you" },
       "rows": {
@@ -1973,7 +1973,7 @@
     "group": "What you offer",
     "name": "One offer in full",
     "about": "The price on one side, everything that is in it on the other.",
-    "search": "package all inclusive single price contents what you get",
+    "search": "package all inclusive single price contents what you get prices plan",
     "texts": {
       "title": { "name": "Name of the offer", "default": "The whole package" },
       "price": { "name": "Price", "default": "$90" },
@@ -2521,7 +2521,7 @@
     "group": "Where and when",
     "name": "Call or write",
     "about": "Your telephone number and mail address in very large type.",
-    "search": "contact phone mail large simple reach",
+    "search": "contact phone mail large simple reach telephone email booking",
     "texts": {
       "title": { "name": "Title", "default": "Talk to us" },
       "phone": { "name": "Telephone number", "default": "Your telephone number" },

@@ -15,6 +15,14 @@
     "Close",
     "Cerrar"
   ],
+  "Chooser.header_and_footer_are_on": [
+    "The header and the footer are the same on every page. You change them under Menu and footer.",
+    "El encabezado y el pie de página son los mismos en todas las páginas. Los cambias en Menú y pie de página."
+  ],
+  "Chooser.make_a_list_of_posts": [
+    "Make a list of posts",
+    "Crear una lista de entradas"
+  ],
   "Chooser.no_section_fits_these_words": [
     "No section fits these words.",
     "Ninguna sección coincide con esas palabras."
@@ -34,6 +42,10 @@
   "Chooser.this_section_could_not_be": [
     "This section could not be added here.",
     "No se pudo añadir esta sección aquí."
+  ],
+  "Chooser.words_for_header_and_footer": [
+    "header footer menu navigation logo copyright",
+    "encabezado cabecera pie menú navegación logo copyright"
   ],
   "Chooser.you_need_a_list_of": [
     "You need a list of posts for this one.",

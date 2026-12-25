@@ -212,7 +212,8 @@ declare -A ON_DEMAND=(
   # With the look the page wears, and what it leaves out (0.9 KB).
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-9984}"
   # The names of the 48 ready-made sections with the way to find one. Finds the first words of a new one.
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13312}"
+  # Makes the posts that three of them list, and says where the footer is (0.3 KB).
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13568}"
   # The blocks of all ready-made sections with the registry, to put one on the page. Loads when the
   # list of sections opens. It was a part of sections.js while there were fifteen.
   ["${DIST}/assets/sectionTrees.js"]="${SECTION_TREES_BUDGET_BYTES:-20480}"

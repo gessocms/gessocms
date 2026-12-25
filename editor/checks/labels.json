@@ -1073,6 +1073,10 @@
       "means": "A ready-made section: questions and answers that can all be read at once."
     },
     {
+      "label": "Make a list of posts",
+      "means": "Adds the content type for posts with its pages, for a section that shows them."
+    },
+    {
       "label": "Page templates",
       "means": "Add-ons that bring a page to start from."
     },

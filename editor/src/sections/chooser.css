@@ -9,9 +9,10 @@
 .section-chooser h3 { margin: 24px 24px 0; font-size: 16px; }
 .section-chooser ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 20px; margin: 0; padding: 20px 24px 32px; list-style: none; }
 .section-chooser li { min-width: 0; }
-.section-chooser li button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.section-chooser li button:disabled { cursor: default; opacity: .55; }
+.section-chooser li button:not(.g-button) { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.section-chooser li button:disabled:not(.g-button) { cursor: default; opacity: .55; }
 .section-chooser li strong { display: block; margin-top: 10px; font-weight: 600; }
+.section-chooser li .g-button { margin-top: 10px; }
 .section-chooser li small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-ui); line-height: 1.4; }
 /* As wide as a tablet on its side, so that the words can be read. */
 .section-shown { display: block; position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--wash); }

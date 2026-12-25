@@ -8,17 +8,18 @@ use super::nearby::Nearby;
 use super::site::{Ask, Row, Shown, Site, Which};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, Turn};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderName, HeaderValue};
 use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_stored, Node};
 use gesso_core::content::Shape;
+use gesso_core::design::Dark;
 use gesso_core::sections::{self, Said, Section, Texts};
 use gesso_db::published::{self, PublishedRow};
 use gesso_db::DbError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -101,10 +102,18 @@ async fn own_texts(State(state): State<AppState>, Path(site): Path<String>) -> R
     Ok(Json(own))
 }
 
+#[derive(Deserialize)]
+struct Look {
+    /// The canvas beside it shows dark mode.
+    #[serde(default)]
+    dark: bool,
+}
+
 async fn preview(
     State(state): State<AppState>,
     _turn: Turn,
     Path((site, name)): Path<(String, String)>,
+    Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
     let section = sections::section(&name).ok_or_else(ApiError::not_found)?;
     let pool = &state.pool;
@@ -147,6 +156,10 @@ async fn preview(
         .await
         .map_err(broken)?;
     let mut site = site.without_shell();
+    // As the canvas beside it, whatever the device of whoever looks prefers.
+    let design = &mut site.render.shell.design;
+    design.dark = design.dark.filter(|_| look.dark).map(|_| Dark::Choice);
+    let script = gesso_render::modes_script(&site.render.shell);
     let form = crate::forms::sample(SAMPLE_FORM, &site.render.lang);
     site.media.forms.insert(SAMPLE_FORM.to_owned(), form);
     let shown = Shown {
@@ -157,7 +170,13 @@ async fn preview(
     let (site, mut filled) = site.fill(vec![shown], Vec::new()).await.map_err(broken)?;
     let page = filled.pop().flatten().ok_or_else(ApiError::not_found)?.page;
     let shown = blocking(move || Ok((site.html(&page)?, site.preview_policy(&page))));
-    let (html, policy) = shown.await.map_err(broken)?;
+    let (mut html, policy) = shown.await.map_err(broken)?;
+    if let Some(src) = script {
+        // It runs no script, so the choice is made here.
+        html = html
+            .replacen("<html ", "<html data-mode=\"dark\" ", 1)
+            .replacen(&format!("<script src=\"{src}\"></script>"), "", 1);
+    }
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
     let headers = [
         (header::CONTENT_SECURITY_POLICY, policy),
@@ -263,6 +282,24 @@ mod tests {
         }
         let form = person.get("/sites/s/sections/contact/preview").await;
         assert!(form.text.contains(SAMPLE_FORM));
+
+        // Light or dark as the canvas is, and not as the device of whoever looks.
+        let url = "/sites/s/appearance";
+        let mut look = person.get(url).await.expect(200).json();
+        look.as_object_mut().unwrap().remove("offline");
+        look["theme"] =
+            json!({ "ink": "#20304a", "paper": "#fdfaf3", "spacing": 24, "font": "serif" });
+        person.put(url, look).await.expect(200);
+        let url = "/sites/s/design";
+        let was = person.get(url).await.expect(200).json();
+        let own = json!({ "revision": was["revision"], "own": { "dark": "choice" } });
+        person.put(url, own).await.expect(200);
+        let light = person.get("/sites/s/sections/opening/preview").await.text;
+        assert!(!light.contains("prefers-color-scheme") && !light.contains("data-mode"));
+        let dark = "/sites/s/sections/opening/preview?dark=true";
+        let dark = person.get(dark).await.expect(200).text;
+        assert!(dark.contains("<html data-mode=\"dark\" lang="), "{dark}");
+        assert!(dark.contains("[data-mode=dark]") && !dark.contains("<script"));
         let latest = person.get("/sites/s/sections/latest/preview").await;
         assert_eq!(latest.text.matches("The title of a post").count(), 3);
         person

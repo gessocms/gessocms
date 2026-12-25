@@ -15,6 +15,14 @@
     "Close",
     "Fechar"
   ],
+  "Chooser.header_and_footer_are_on": [
+    "The header and the footer are the same on every page. You change them under Menu and footer.",
+    "O cabeçalho e o rodapé são os mesmos em todas as páginas. Você os altera em Menu e rodapé."
+  ],
+  "Chooser.make_a_list_of_posts": [
+    "Make a list of posts",
+    "Criar uma lista de posts"
+  ],
   "Chooser.no_section_fits_these_words": [
     "No section fits these words.",
     "Nenhuma seção combina com essas palavras."
@@ -34,6 +42,10 @@
   "Chooser.this_section_could_not_be": [
     "This section could not be added here.",
     "Não foi possível adicionar esta seção aqui."
+  ],
+  "Chooser.words_for_header_and_footer": [
+    "header footer menu navigation logo copyright",
+    "cabeçalho rodapé menu navegação logo copyright"
   ],
   "Chooser.you_need_a_list_of": [
     "You need a list of posts for this one.",

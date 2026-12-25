@@ -20,6 +20,7 @@ beforeEach(async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private readonly seen: (entries: { isIntersecting: boolean }[]) => void) {}
     observe(box: Element) { inSight.push(() => box.isConnected && this.seen([{ isIntersecting: true }])); }
@@ -29,7 +30,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => own }));
   box = document.body.appendChild(document.createElement('div'));
   s.load(structuredClone(fixturePage));
-  globalThis.__gesso = { store: s } as unknown as typeof globalThis.__gesso;
+  globalThis.__gesso = { store: s, permissions: ['design'] } as unknown as typeof globalThis.__gesso;
 });
 afterEach(() => {
   render(null, box);
@@ -57,7 +58,31 @@ it('shows every section as it would look on this site', async () => {
   expect([...box.querySelectorAll('h3')].map((n) => n.textContent)).toContain('What you offer');
   expect(shown[0].getAttribute('src')).toBe('/api/editor/sites/site/sections/opening/preview');
   expect(shown.every((frame) => frame.tabIndex === -1)).toBe(true);
+  expect(document.activeElement).toBe(box.querySelector('input'));
   expect(box.textContent).toContain('You need a list of posts for this one.');
+  // What fits nowhere else comes last.
+  expect(box.querySelectorAll('h3')[0].textContent).toBe('Openings');
+  expect([...box.querySelectorAll('h3')].at(-1)!.textContent).toBe('More');
+});
+
+it('shows them dark while the canvas is dark', async () => {
+  s.set({ shown: { dark: true } });
+  await open();
+  await act(() => inSight[0]());
+  s.set({ shown: undefined });
+  expect(box.querySelector('iframe')!.getAttribute('src')).toMatch(/preview\?dark=true$/);
+});
+
+it('makes the posts that a section lists', async () => {
+  const asked = vi.mocked(fetch);
+  await open();
+  const make = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Make a list of posts');
+  expect(make).toHaveLength(1);
+  asked.mockImplementation(async (_, init) => ({ ok: true, status: 200, json: async () => (init?.method === 'POST' ? { id: 'P' } : { texts: {}, missing: [] }) }) as Response);
+  await act(() => make[0].click());
+  await vi.waitFor(() => expect(card('Latest posts')!.disabled).toBe(false));
+  const [, init] = asked.mock.calls.find(([, one]) => one?.method === 'POST')!;
+  expect(JSON.parse(String(init!.body))).toMatchObject({ kit: 'posts', pages: true });
 });
 
 it('finds a section by other words than its name', async () => {
@@ -70,6 +95,12 @@ it('finds a section by other words than its name', async () => {
   await type('testimonials');
   expect([...box.querySelectorAll('li strong')].map((n) => n.textContent)).toEqual(['Words from customers']);
   expect(box.querySelector('h3')).toBeNull();
+  for (const [word, section] of [['newsletter', 'Contact with form'], ['booking', 'Opening with form'], ['prices', 'Compare offers'], ['prices', 'One offer in full']]) {
+    await type(word);
+    expect([...box.querySelectorAll('li strong')].map((n) => n.textContent), word).toContain(section);
+  }
+  await type('footer');
+  expect(box.querySelector('[role=status]')!.textContent).toContain('under Menu and footer');
   await type('spaceship');
   expect(box.querySelector('[role=status]')!.textContent).toBe('No section fits these words.');
 });

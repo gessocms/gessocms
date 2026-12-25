@@ -10,10 +10,16 @@ import { newItemUrl } from './newItem';
  * none of it before the first post is published.
  */
 export async function startPosts(siteId: string): Promise<void> {
+  const id = await makePosts(siteId);
+  if (id) go(newItemUrl(id));
+}
+
+/** The posts alone, for whoever stays where they are. What went wrong is said here. */
+export async function makePosts(siteId: string): Promise<string | undefined> {
   try {
     const made = await createCollection(siteId, { name: t('collections.posts.name'), kit: 'posts', related: false, pages: true });
     collectionsChanged();
-    go(newItemUrl(made.id));
+    return made.id;
   } catch (cause) {
     announce(messageOf(cause));
   }
