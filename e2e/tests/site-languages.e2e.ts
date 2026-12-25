@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { translateSite } from '../support/site-languages.ts';
+import { compareMirrored, translateSite } from '../support/site-languages.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -25,3 +25,14 @@ test('a site gets another language, and a translated page is found by visitors a
     errors: [],
   });
 });
+
+for (const name of ['local-business', 'every block'] as const) {
+  test(`the canvas turns a page around as the published one does: ${name}`, { timeout: 180_000 }, async ({ app }) => {
+    await app.open('/healthz');
+    const browser = surfaceOf(engine)?.context().browser();
+    if (!browser) throw new Error('no live browser');
+    const { compared, problems } = await compareMirrored(browser, BIN, name);
+    expect(problems).toEqual([]);
+    expect(compared).toBeGreaterThan(0);
+  });
+}

@@ -10,7 +10,7 @@
 .settings-card h2, .settings-secret h2, .settings-row h2 { margin: 0; font-size: var(--text-lead); overflow-wrap: anywhere; }
 .settings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
 .settings-row { justify-content: space-between; align-items: flex-start; }
-.settings-list > .settings-row:not(:has(p, h2, h3)) { align-items: center; }
+.settings-list > .settings-row:not(:has(p, h2, h3)) { flex-flow: row; align-items: center; }
 .settings-row > :first-child { flex: 1 1 260px; min-width: 0; }
 .dashboard :is(.settings-panel, .settings-screen) :is(div, header) > :is(h2, h3) + p, .dashboard .settings-row p + p { margin-top: var(--space-2); }
 .settings-card .settings-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; padding: 0; border: 0; }

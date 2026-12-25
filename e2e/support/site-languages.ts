@@ -1,7 +1,7 @@
 // A site in more than one language: from the settings to a translated page that visitors read.
 import type { Browser, Page } from 'playwright-core';
 import { siteId } from './hands.ts';
-import { call, publishAndVisit, withSite } from './parity.ts';
+import { call, compareOpen, publishAndVisit, withSite, type SITES } from './parity.ts';
 import { checkScreen } from './screen-check.ts';
 import { button } from './screens.ts';
 
@@ -90,5 +90,41 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
       await look(part);
     }
     return { ...steps, problems, errors };
+  });
+}
+
+/** Every page of a site read from right to left: what the canvas draws, beside what visitors get. */
+export function compareMirrored(browser: Browser, bin: string, name: (typeof SITES)[number]) {
+  return withSite(browser, bin, name, async (site) => {
+    const { base, editor, pages } = site;
+    const at = `/api/editor/sites/${await siteId(editor)}`;
+    await call(editor, 'PATCH', at, { languages: ['ar'] });
+    const { appearance: _, ...look } = await call<{ appearance?: unknown; header: object | null }>(editor, 'GET', `${at}/appearance`);
+    if (look.header) await call(editor, 'PUT', `${at}/appearance`, { ...look, header: { ...look.header, languages: true } });
+    // A list shows what is in the language of its page, and the canvas samples while there is nothing.
+    const { collections } = await call<{ collections: { id: string }[] }>(editor, 'GET', `${at}/collections`);
+    for (const { id } of collections) {
+      const { rows } = await call<{ rows: { id: string }[] }>(editor, 'GET', `${at}/languages/ar?of=${id}`);
+      for (const row of rows) {
+        const { own } = await call<{ own: { id: string } }>(editor, 'POST', `/api/editor/items/${row.id}/languages/ar`, { texts: {} });
+        await call(editor, 'POST', `/api/editor/items/${own.id}/publish`);
+      }
+    }
+    const mirrored: { id: string; slug: string }[] = [];
+    for (const page of pages) {
+      const { own } = await call<{ own: { id: string; slug: string } }>(editor, 'POST', `/api/editor/pages/${page.id}/languages/ar`, { texts: {} });
+      const { drafts } = await call<{ drafts?: { id: string }[] }>(editor, 'GET', `/api/editor/pages/${own.id}/checks`);
+      await call(editor, 'POST', `/api/editor/pages/${own.id}/publish`, { with: (drafts ?? []).map((draft) => draft.id) });
+      mirrored.push({ id: own.id, slug: ['ar', own.slug].filter(Boolean).join('/') });
+    }
+    const found: Parameters<typeof compareOpen>[2] = { compared: 0, problems: [] };
+    for (const page of mirrored) await publishAndVisit(site, page);
+    for (const page of mirrored) {
+      await publishAndVisit(site, page);
+      if ((await site.visitor.evaluate(() => getComputedStyle(document.body).direction)) !== 'rtl') found.problems.push(`${page.slug} runs from the left`);
+      await editor.goto(`${base}/editor/?page=${page.id}#design`);
+      await compareOpen(site, `/${page.slug}`, found);
+    }
+    return found;
   });
 }

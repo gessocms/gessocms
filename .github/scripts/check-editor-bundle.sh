@@ -295,7 +295,8 @@ declare -A ON_DEMAND=(
   # used to load as a file of their own (6 KB).
   # What screens share about saved templates and template files (0.2 KB).
   # Says what became of a suggestion, with a way there (0.2 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-34432}"
+  # Previews ask for shared parts in the language of their page.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-34560}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-13824}"
   # Pages that others can start from: the list of them, and saving one.
