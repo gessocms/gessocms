@@ -373,6 +373,38 @@
     "Publishing…",
     "Publicando…"
   ],
+  "review.approvePublish": [
+    "Approve and publish",
+    "Aprovar e publicar"
+  ],
+  "review.asks": [
+    "{name} asks you to look at this.",
+    "{name} pede que você olhe isto."
+  ],
+  "review.close": [
+    "Close the review",
+    "Fechar a revisão"
+  ],
+  "review.compare": [
+    "See what changed",
+    "Ver o que mudou"
+  ],
+  "review.edits": [
+    "You can correct the text here. Then somebody else has to approve it.",
+    "Você pode corrigir o texto aqui. Depois outra pessoa precisa aprovar."
+  ],
+  "review.needsNote": [
+    "Write what should change.",
+    "Escreva o que deve mudar."
+  ],
+  "review.note": [
+    "Your note",
+    "Sua nota"
+  ],
+  "review.title": [
+    "Review",
+    "Revisão"
+  ],
   "said.addAddress": [
     "Add the address",
     "Adicionar o endereço"

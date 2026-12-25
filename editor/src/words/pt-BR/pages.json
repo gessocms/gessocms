@@ -211,6 +211,10 @@
     "post",
     "post"
   ],
+  "Approval.summary": [
+    "Summarize the changes with AI",
+    "Resumir as alterações com IA"
+  ],
   "Approval.this_was_changed_after_it": [
     "This was changed after it was approved, so somebody else has to look at it once more.",
     "Isto mudou depois de aprovado, então outra pessoa precisa olhar mais uma vez."
@@ -4413,9 +4417,41 @@
     "Change declined",
     "Alteração recusada"
   ],
+  "auditLogic.change_discarded": [
+    "Suggested change discarded",
+    "Sugestão de alteração descartada"
+  ],
+  "auditLogic.change_expired": [
+    "Suggested change expired",
+    "Sugestão de alteração expirada"
+  ],
+  "auditLogic.change_kept": [
+    "Suggested change kept",
+    "Sugestão de alteração mantida"
+  ],
+  "auditLogic.change_picture": [
+    "Picture of a suggestion loaded",
+    "Imagem de uma sugestão carregada"
+  ],
+  "auditLogic.change_published": [
+    "Suggested change published",
+    "Sugestão de alteração publicada"
+  ],
+  "auditLogic.change_reopened": [
+    "Discarded change brought back",
+    "Alteração descartada trazida de volta"
+  ],
   "auditLogic.change_sent_for_review": [
     "Change sent for review",
     "Alteração enviada para revisão"
+  ],
+  "auditLogic.change_suggested": [
+    "Change suggested",
+    "Alteração sugerida"
+  ],
+  "auditLogic.change_taken_back": [
+    "Suggested change taken back",
+    "Sugestão de alteração revertida"
   ],
   "auditLogic.changed": [
     "Changed: {fields}",
@@ -5073,6 +5109,14 @@
     "Recovery failed",
     "A recuperação falhou"
   ],
+  "auditLogic.redirect_added": [
+    "Redirect added",
+    "Redirecionamento adicionado"
+  ],
+  "auditLogic.redirect_removed": [
+    "Redirect removed",
+    "Redirecionamento removido"
+  ],
   "auditLogic.removed_person_let_in_again": [
     "Removed person let in again",
     "Pessoa removida liberada de novo"
@@ -5625,6 +5669,10 @@
     "Done",
     "Concluir"
   ],
+  "entry.draft_with_ai": [
+    "Describe the page, and AI drafts it",
+    "Descreva a página, e a IA escreve o rascunho"
+  ],
   "entry.editing_mode": [
     "Editing mode",
     "Modo de edição"
@@ -5964,6 +6012,10 @@
   "home.calendar": [
     "Calendar",
     "Calendário"
+  ],
+  "home.draft_one": [
+    "Draft a {one}",
+    "Novo rascunho: {one}"
   ],
   "home.drafts": [
     "Your drafts",
@@ -7770,6 +7822,16 @@
   "waiting.somebody": [
     "Somebody",
     "Alguém"
+  ],
+  "waiting.suggestion": [
+    {
+      "one": "suggests 1 change",
+      "other": "suggests {count} changes"
+    },
+    {
+      "one": "sugere 1 alteração",
+      "other": "sugere {count} alterações"
+    }
   ],
   "waiting.title": [
     "Waiting for you",

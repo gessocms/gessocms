@@ -11,10 +11,6 @@
     "Base URL",
     "URL base"
   ],
-  "ai.AiPanel.browser_storage_is_unavailable_enter": [
-    "Browser storage is unavailable. Enter your prompt here.",
-    "O armazenamento do navegador não está disponível. Escreva seu pedido aqui."
-  ],
   "ai.AiPanel.connection_succeeded": [
     "Connection succeeded.",
     "A conexão deu certo."
@@ -59,9 +55,9 @@
     "no API key",
     "sem chave de API"
   ],
-  "ai.AiPanel.no_page_is_open": [
-    "No page is open.",
-    "Nenhuma página aberta."
+  "ai.AiPanel.only_you": [
+    "This key is only for you. Everybody else enters their own, under Account.",
+    "Esta chave é só para você. As outras pessoas informam a sua própria em Conta."
   ],
   "ai.AiPanel.optional": [
     " (optional)",
@@ -111,9 +107,43 @@
     "Unexpected response from the server.",
     "Resposta inesperada do servidor."
   ],
+  "ai.AiPanel.used": [
+    {
+      "one": "One question this month, with {tokens} tokens.",
+      "other": "{asked} questions this month, with {tokens} tokens."
+    },
+    {
+      "one": "Uma pergunta neste mês, com {tokens} tokens.",
+      "other": "{asked} perguntas neste mês, com {tokens} tokens."
+    }
+  ],
   "ai.AiPanel.what_it_is_for": [
-    "Only needed for the AI tab beside a page, where you describe a change and Gesso shows it to you first. It works with a key of a provider such as OpenAI, which charges you for each request.",
-    "Só é necessária para a aba IA ao lado de uma página, onde você descreve uma alteração e o Gesso a mostra antes para você. Funciona com a chave de um provedor como a OpenAI, que cobra por cada pedido."
+    "With a key of a provider such as OpenAI, Gesso suggests texts, descriptions of pictures, pages and changes where you write. You see every suggestion before it is used. The provider charges you for each request.",
+    "Com a chave de um provedor como a OpenAI, o Gesso sugere textos, descrições de imagens, páginas e alterações onde você escreve. Você vê cada sugestão antes que ela seja usada. O provedor cobra de você por pedido."
+  ],
+  "ai.AiPanel.where": [
+    "Gesso now offers help where you write: in the tools above a text, beside pictures, for a new page or post, and in the AI tab next to a page.",
+    "O Gesso agora oferece ajuda onde você escreve: nas ferramentas acima de um texto, ao lado das imagens, para uma página ou um post novo e na aba IA ao lado de uma página."
+  ],
+  "ai.AiPanel.wish.about": [
+    "The selected block:",
+    "O bloco selecionado:"
+  ],
+  "ai.AiPanel.wish.fix": [
+    "Correct mistakes",
+    "Corrija os erros"
+  ],
+  "ai.AiPanel.wish.friendly": [
+    "Make it friendlier",
+    "Deixe mais simpático"
+  ],
+  "ai.AiPanel.wish.into": [
+    "Translate it into ",
+    "Traduza para "
+  ],
+  "ai.AiPanel.wish.shorten": [
+    "Shorten the text",
+    "Encurte o texto"
   ],
   "ai.AiSlot.ai": [
     "AI",
@@ -2093,6 +2123,14 @@
     "Empty",
     "Vazio"
   ],
+  "suggestion.first": [
+    "The suggestion of the AI is not kept yet",
+    "A sugestão da IA ainda não foi mantida"
+  ],
+  "suggestion.firstWhy": [
+    "You see it on the page, but it is not part of it. Visitors read the page without it.",
+    "Você a vê na página, mas ela não faz parte dela. Os visitantes leem a página sem ela."
+  ],
   "suggestion.gone": [
     "Not on the page any more",
     "Não está mais na página"
@@ -2112,6 +2150,10 @@
   "suggestion.moved": [
     "Moved",
     "Movido"
+  ],
+  "suggestion.notKept": [
+    "The suggestion was not kept, so nothing was published. The AI panel says why.",
+    "A sugestão não foi mantida, então nada foi publicado. O painel de IA diz por quê."
   ],
   "suggestion.now": [
     "Now",
@@ -2136,5 +2178,9 @@
   "suggestion.useAnyway": [
     "Use the suggestion",
     "Usar a sugestão"
+  ],
+  "suggestion.without": [
+    "Publish without it",
+    "Publicar sem ela"
   ]
 }

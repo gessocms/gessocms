@@ -707,7 +707,7 @@ fn stale(error: &str, message: String, of: &[&Theirs]) -> Fail {
 fn still_open(set: &ChangeSet) -> Res<()> {
     match set.state {
         Is::Open => Ok(()),
-        state => Err(stale("decided", whole::over(state), &[])),
+        state => Err(stale("decided", whole::over(state).to_owned(), &[])),
     }
 }
 

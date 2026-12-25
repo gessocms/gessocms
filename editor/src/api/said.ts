@@ -13,7 +13,7 @@ export const remember = (words: string, said: string): unknown => english.set(wo
 
 /** Where the server names something itself. Anywhere else a name is somebody's own. */
 export const NAMES = /\/(?:templates|versions|imports?|extensions|connect|presence|kits|backups|ai\/key)\b/;
-const SAYS = /"(?:message|detail|why|reason|error|lastError|problem|hint)":"\S+ |"title":"\w+ \\"|"problems":\["/;
+const SAYS = /"(?:message|detail|why|reason|error|lastError|problem|hint)":"\S+ |"title":"\w+ \\"|"problems":\["|"note":"(?:New|Add) /;
 
 function own(res: Response, path: string): Response {
   res.json = async () => {
@@ -37,5 +37,5 @@ export const answered =
     return says ? own(res, input) : res;
   };
 
-/** The same for an answer to a form, which does not come in through `fetch`. */
+/** The same for an answer to a form or a line of a stream, which do not come in through `fetch`. */
 export const ofForm = (res: Response, path: string): Response => (import.meta.env.LANGUAGE === 'en' ? res : own(res, path));

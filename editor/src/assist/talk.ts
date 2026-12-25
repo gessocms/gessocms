@@ -1,4 +1,5 @@
 import { csrfFromCookie } from '../api/csrf';
+import { ofForm } from '../api/said';
 import { isRecord } from '../state/guards';
 import { t } from '../words';
 
@@ -56,7 +57,11 @@ export async function talk(siteId: string, ask: Record<string, unknown>, { signa
       if (typeof event.text === 'string') text(event.text);
       if (event.again) again();
       if (isRecord(event.done)) return { done: event.done, used };
-      if (isRecord(event.error)) throw new NoAnswer(said(event.error.message), said(event.error.code), used);
+      if (isRecord(event.error)) {
+        // A line of a stream does not come in the way that `answered` knows.
+        const { message, code } = (await ofForm(new Response(JSON.stringify(event.error)), '/ai/ask').json()) as Record<string, unknown>;
+        throw new NoAnswer(said(message), said(code), used);
+      }
     }
   }
 }

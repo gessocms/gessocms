@@ -346,6 +346,8 @@ pub(crate) mod whole {
     pub(crate) const ADDED: &str = "added:";
     pub(crate) const TO_TRASH: &str = "goes to the trash";
     /// What leads to a page that goes to the trash.
+    /// In the middle of a sentence, in the place of an address.
+    pub(crate) const THE_MENU: &str = "the menu";
     pub(crate) fn leading(all: &[String]) -> Option<String> {
         const SOME: usize = 8;
         let mut some: Vec<String> = all.iter().take(SOME).cloned().collect();
@@ -353,9 +355,12 @@ pub(crate) mod whole {
             some.push(format!("{} more", all.len() - SOME));
         }
         let some: Vec<&str> = some.iter().map(String::as_str).collect();
-        let lead = if all.len() == 1 { "leads" } else { "lead" };
         let named = super::list(&some);
-        (!all.is_empty()).then(|| format!("{named} {lead} here."))
+        match all.len() {
+            0 => None,
+            1 => Some(format!("This still leads here: {named}.")),
+            _ => Some(format!("These still lead here: {named}.")),
+        }
     }
     pub(crate) const DESCRIPTION: &str = "A description has up to 160 characters.";
     pub(crate) const SLUG: &str = "A slug is made of lower-case letters, digits and hyphens, with / between the parts of a path.";
@@ -521,10 +526,14 @@ pub(crate) mod whole {
     pub(crate) const STANDS: &str = "read_change says how it stands.";
     /// For the person who decides.
     pub(crate) const NOT_DECIDED: &str = "Nobody has decided about this yet.";
-    pub(crate) fn over(state: State) -> String {
+    pub(crate) fn over(state: State) -> &'static str {
         match state {
-            State::Expired => "This suggestion has expired.".to_owned(),
-            other => format!("This suggestion is {} already.", self::state(other)),
+            State::Open => "This suggestion is open already.",
+            State::Kept => "This suggestion is kept already.",
+            State::PartlyKept => "This suggestion is kept in part already.",
+            State::Discarded => "This suggestion is discarded already.",
+            State::Published => "This suggestion is published already.",
+            State::Expired => "This suggestion has expired.",
         }
     }
     pub(crate) fn added_to(app: &str) -> String {
@@ -564,19 +573,15 @@ pub(crate) mod unsaid {
             .map(|(count, one)| gesso_db::audit::counted(*count, one))
             .collect();
         let counted: Vec<&str> = counted.iter().map(String::as_str).collect();
-        let is = if texts + prices + pictures == 1 {
-            "is"
-        } else {
-            "are"
-        };
         let named = match all {
             [] => String::new(),
             all => format!(": {}", named(all).replace('\n', " ")),
         };
-        format!(
-            "{} {is} still from an example{named}.",
-            super::list(&counted)
-        )
+        let counted = super::list(&counted);
+        match texts + prices + pictures {
+            1 => format!("{counted} is still from an example{named}."),
+            _ => format!("{counted} are still from an example{named}."),
+        }
     }
 
     pub(crate) fn open(all: &[String]) -> String {
@@ -751,7 +756,7 @@ pub(crate) mod site {
     }
     pub(crate) fn trash_first(from: &str, title: &str) -> String {
         format!(
-            "/{from} is the address of {} until that is in the trash. Keep both, or the redirect waits.",
+            "The address /{from} belongs to {} until that is in the trash. Keep both, or the redirect waits.",
             quoted(title)
         )
     }
@@ -867,9 +872,11 @@ pub(crate) mod files {
             quoted(name)
         )
     }
-    pub(crate) fn other_kind(name: &str, is: &str, wanted: &str) -> String {
-        let a = super::a(is).to_lowercase();
-        format!("{} is {a} file, and its name says {wanted}.", quoted(name))
+    pub(crate) fn other_kind(name: &str) -> String {
+        format!(
+            "The file {} is of another kind than its name says.",
+            quoted(name)
+        )
     }
 }
 

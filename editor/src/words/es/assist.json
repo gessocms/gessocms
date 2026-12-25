@@ -1,0 +1,184 @@
+{
+  "Assist.add": [
+    "Add it at the cursor",
+    "Añadir en el cursor"
+  ],
+  "Assist.again": [
+    "The first answer did not fit. The AI writes another one.",
+    "La primera respuesta no servía. La IA escribe otra."
+  ],
+  "Assist.another": [
+    "Another one",
+    "Otra"
+  ],
+  "Assist.answer": [
+    "Suggestion",
+    "Sugerencia"
+  ],
+  "Assist.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Assist.discard": [
+    "Discard",
+    "Descartar"
+  ],
+  "Assist.done": [
+    "Done",
+    "Listo"
+  ],
+  "Assist.draft": [
+    "Draft it",
+    "Escribir el borrador"
+  ],
+  "Assist.entry": [
+    "Draft a {one} with AI",
+    "Borrador con IA: {one}"
+  ],
+  "Assist.entryAbout": [
+    "What is it about?",
+    "¿De qué trata?"
+  ],
+  "Assist.facts": [
+    "Give every fact that has to be in it. What the AI does not know, it leaves in square brackets for you, such as [price].",
+    "Indica todos los datos que deben aparecer. Lo que la IA no sabe lo deja entre corchetes para ti, como [precio]."
+  ],
+  "Assist.fix": [
+    "Correct mistakes",
+    "Corregir errores"
+  ],
+  "Assist.forReviewer": [
+    "For the reviewer",
+    "Para quien revisa"
+  ],
+  "Assist.isDraft": [
+    "It is a draft. Read it before you publish it.",
+    "Es un borrador. Léelo antes de publicarlo."
+  ],
+  "Assist.language": [
+    "Into which language?",
+    "¿A qué idioma?"
+  ],
+  "Assist.open": [
+    "Open it",
+    "Abrir"
+  ],
+  "Assist.page": [
+    "Draft a page with AI",
+    "Borrador de una página con IA"
+  ],
+  "Assist.pageAbout": [
+    "What is the page for, and what must be on it?",
+    "¿Para qué es la página y qué tiene que haber en ella?"
+  ],
+  "Assist.part": [
+    "Change the selected text with AI",
+    "Cambiar el texto seleccionado con IA"
+  ],
+  "Assist.picture": [
+    "Describe the picture with AI",
+    "Describir la imagen con IA"
+  ],
+  "Assist.ready": [
+    "“{title}” is ready.",
+    "“{title}” está listo."
+  ],
+  "Assist.shorten": [
+    "Shorten",
+    "Acortar"
+  ],
+  "Assist.shows": [
+    "What the picture shows",
+    "Qué muestra la imagen"
+  ],
+  "Assist.suggest": [
+    "Suggest",
+    "Sugerir"
+  ],
+  "Assist.summary": [
+    "What changes, in short",
+    "Qué cambia, en resumen"
+  ],
+  "Assist.text": [
+    "Change this text with AI",
+    "Cambiar este texto con IA"
+  ],
+  "Assist.tone": [
+    "Another tone",
+    "Otro tono"
+  ],
+  "Assist.tone.factual": [
+    "Matter-of-fact",
+    "Objetivo"
+  ],
+  "Assist.tone.formal": [
+    "Formal",
+    "Formal"
+  ],
+  "Assist.tone.friendly": [
+    "Friendly",
+    "Cercano"
+  ],
+  "Assist.tone.simple": [
+    "Simple words",
+    "Palabras sencillas"
+  ],
+  "Assist.tone.warm": [
+    "Warm and personal",
+    "Cálido y personal"
+  ],
+  "Assist.translate": [
+    "Translate",
+    "Traducir"
+  ],
+  "Assist.use": [
+    "Use it",
+    "Usar"
+  ],
+  "Assist.what": [
+    "What should the AI do?",
+    "¿Qué debe hacer la IA?"
+  ],
+  "Assist.which": [
+    "Which tone?",
+    "¿Qué tono?"
+  ],
+  "Assist.wish": [
+    "What should the text say?",
+    "¿Qué debe decir el texto?"
+  ],
+  "Assist.write": [
+    "Write something new",
+    "Escribir algo nuevo"
+  ],
+  "Assist.writing": [
+    "The AI is writing…",
+    "La IA está escribiendo…"
+  ],
+  "Trouble.settings": [
+    "Open AI settings",
+    "Abrir los ajustes de IA"
+  ],
+  "offer.describe": [
+    "Describe it with AI",
+    "Describir con IA"
+  ],
+  "offer.withAi": [
+    "Uses the AI key from your settings",
+    "Usa la clave de IA de tus ajustes"
+  ],
+  "talk.brokeOff": [
+    "The connection broke off. Nothing was changed. Try again.",
+    "Se cortó la conexión. No se cambió nada. Inténtalo de nuevo."
+  ],
+  "talk.used": [
+    {
+      "one": "This answer took {tokens} tokens, the unit that your provider charges by. {month} this month, in one question.",
+      "other": "This answer took {tokens} tokens, the unit that your provider charges by. {month} this month, in {asked} questions."
+    },
+    {
+      "one": "Esta respuesta usó {tokens} tokens, la unidad que cobra tu proveedor. {month} este mes, en una pregunta.",
+      "other": "Esta respuesta usó {tokens} tokens, la unidad que cobra tu proveedor. {month} este mes, en {asked} preguntas."
+    }
+  ]
+}

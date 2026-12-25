@@ -725,10 +725,6 @@
       "means": "The blocks of a page as a tree."
     },
     {
-      "label": "layout",
-      "means": "What lays out the entries of a kind."
-    },
-    {
       "label": "Layouts",
       "means": "The page that shows one item of a kind of content."
     },

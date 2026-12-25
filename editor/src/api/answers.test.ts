@@ -36,6 +36,17 @@ describe('what the server says', () => {
     return answered(async () => answer({ problems: [known] }))('/api/editor/plans/1').then(async (res) => expect(await res.json()).toEqual({ problems: [read] }));
   });
 
+  it('says what stands under “Look at this first”, and a note that no app gave', async () => {
+    const said = (await answered(async () => answer({
+      note: 'New page: Pricing',
+      docs: [{ problems: ['6 texts and 3 prices are still from an example: “Ana”, “Bo”.', '/jobs is no page of this site yet.', 'There is no "whisper" in the design of this site.'] }],
+    }))('/api/editor/sites/s/changes/ch_1').then((res) => res.json())) as { note: string; docs: { problems: string[] }[] };
+    expect(said.note).toBe('Página nova: Pricing');
+    expect(said.docs[0]!.problems).toEqual(['Ainda vêm de um exemplo: 6 texts and 3 prices: “Ana”, “Bo”.', '/jobs ainda não é uma página deste site.', 'Não existe “whisper” no design deste site.']);
+    // What an app wrote for the person stays as it is.
+    expect(inWords({ note: 'The file is empty.' }, '/api/editor/sites/s/changes/ch_1')).toEqual({ note: 'The file is empty.' });
+  });
+
   it('leaves the words of people alone', () => {
     for (const text of ['Salt and pepper', 'Hello', 'Is this one still open? I would like to book a table for two.']) expect(inOwnWords(text)).toBe(text);
     expect(inOwnWords('Research and development changed “Salt and pepper” in the meantime.')).toBe('Research and development mudou “Salt and pepper” enquanto isso.');

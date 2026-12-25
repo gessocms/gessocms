@@ -254,14 +254,22 @@ impl From<DbError> for Stop {
 
 impl Stop {
     fn told(self) -> Value {
+        let mut detail = None;
         let (code, message) = match self {
             Self::Gone => ("gone", String::new()),
             Self::Provider(error) => (error.code(), error.message().to_owned()),
-            Self::Unfit(refusal) => ("unfit", format!("{DID_NOT_FIT} {}", refusal.plain())),
+            // What was wrong is said to the model. A person can do nothing about it.
+            Self::Unfit(refusal) => {
+                detail = Some(refusal.plain());
+                ("unfit", DID_NOT_FIT.to_owned())
+            }
             Self::Said(code, message) => (code, message),
             Self::Broken(error) => ("server", ApiError::from(error).message().to_owned()),
         };
-        json!({ "code": code, "message": message })
+        match detail {
+            Some(detail) => json!({ "code": code, "message": message, "detail": detail }),
+            None => json!({ "code": code, "message": message }),
+        }
     }
 }
 

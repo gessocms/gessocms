@@ -251,6 +251,10 @@
     "Disconnect {app}",
     "Desconectar {app}"
   ],
+  "words.edits_in_one_call": [
+    "Edits in one call",
+    "Ediciones en una llamada"
+  ],
   "words.ends_after": [
     "Ends after",
     "Termina después de"
@@ -292,12 +296,12 @@
     "También puede publicar cambios que una persona haya conservado. No se publica nada que nadie haya mirado."
   ],
   "words.it_can_also_suggest_changes": [
-    "It can also suggest changes. Nothing changes until a person keeps them.",
-    "También puede sugerir cambios. No cambia nada hasta que una persona los conserve."
+    "It can also suggest changes. Nothing changes until a person keeps them. A text is then in the draft, and visitors read it once somebody publishes it. A menu, a design or a page for the trash changes your site as soon as somebody keeps it.",
+    "También puede sugerir cambios. No cambia nada hasta que una persona los conserve. El texto queda entonces en el borrador, y los visitantes lo leen cuando alguien lo publique. Un menú, un diseño o una página para la papelera cambia tu sitio en cuanto alguien conserva la sugerencia."
   ],
-  "words.it_can_read_about_your": [
-    "It can read about your site, drafts too. It cannot change anything.",
-    "Puede leer sobre tu sitio, también los borradores. No puede cambiar nada."
+  "words.it_can_read_your_site": [
+    "It can read your site, drafts too. It cannot change anything.",
+    "Puede leer tu sitio, también los borradores. No puede cambiar nada."
   ],
   "words.it_may_have_ended_or": [
     "It may have ended, or belong to another name. Ask the person who set up this site to renew it.",
@@ -423,6 +427,10 @@
     "Person",
     "Persona"
   ],
+  "words.recommended": [
+    "Recommended",
+    "Recomendado"
+  ],
   "words.replace_my_connection_from": [
     "Replace my connection from {since}",
     "Reemplazar mi conexión de {since}"
@@ -479,10 +487,6 @@
     "Suggest changes",
     "Sugerir cambios"
   ],
-  "words.suggested": [
-    "Suggested",
-    "Sugerido"
-  ],
   "words.the_app_calls_itself_its": [
     "The app calls itself {app}. Its description comes from",
     "La aplicación se llama a sí misma {app}. Su descripción viene de"
@@ -500,8 +504,8 @@
     "de la persona"
   ],
   "words.they_keep_a_busy_app": [
-    "They keep a busy app from slowing down your site. An app that reaches a limit is told to wait.",
-    "Evitan que una aplicación muy activa ralentice tu sitio. A la que llega a un límite se le pide que espere."
+    "They keep a busy app from slowing down your site. An app that reaches a limit is told so.",
+    "Evitan que una aplicación muy activa ralentice tu sitio. A la que llega a un límite se le avisa."
   ],
   "words.this_address_does_not_start": [
     "This address does not start with https.",
@@ -543,9 +547,9 @@
     "What it may do",
     "Qué puede hacer"
   ],
-  "words.which_pages_does_my_site": [
-    "Which pages does my site have, and which of them can visitors see?",
-    "¿Qué páginas tiene mi sitio y cuáles pueden ver los visitantes?"
+  "words.which_pages_have_pictures_without": [
+    "Which pages have pictures without a description?",
+    "¿Qué páginas tienen imágenes sin descripción?"
   ],
   "words.you": [
     "You",

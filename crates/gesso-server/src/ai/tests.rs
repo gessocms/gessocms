@@ -664,12 +664,14 @@ async fn invalid_model_output_writes_nothing() {
         )
         .await;
     assert_eq!(bad.body["error"]["code"], "unfit", "{}", bad.body);
-    let message = bad.body["error"]["message"].as_str().unwrap();
+    // A person reads one sentence. What was wrong stands beside it.
+    let error = &bad.body["error"];
+    let message = "The answer of the AI does not fit. Nothing was changed.";
+    assert_eq!(error["message"], message);
+    let detail = error["detail"].as_str().unwrap();
     assert!(
-        message
-            .starts_with("The answer of the AI does not fit. Nothing was changed. Edit 1 of 1: ")
-            && message.contains("javascript:"),
-        "{message}"
+        detail.starts_with("Edit 1 of 1: ") && detail.contains("javascript:"),
+        "{detail}"
     );
     no_key(&bad.body);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
@@ -704,8 +706,8 @@ async fn invalid_model_output_writes_nothing() {
             json!({"do": "edit", "page": page.id, "prompt": "Again."}),
         )
         .await;
-    let message = malformed.body["error"]["message"].as_str().unwrap();
-    assert!(message.contains("something that is no edit."), "{message}");
+    let detail = malformed.body["error"]["detail"].as_str().unwrap();
+    assert!(detail.contains("something that is no edit."), "{detail}");
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
         .fetch_one(&pool)
         .await
@@ -1382,8 +1384,10 @@ async fn an_answer_that_does_not_fit_says_why_and_leaves_nothing() {
     for (answer, says) in table {
         let (env, client) = editor_with_key(mock(&answer, 2).await).await;
         let reply = client.post(&env.ask(), env.edit("Do it.")).await;
-        let message = reply.body["error"]["message"].as_str().unwrap();
-        assert!(message.contains(says), "{message}");
+        // What was wrong with it stands beside the sentence for the person.
+        let error = &reply.body["error"];
+        let said = format!("{} {}", error["message"], error["detail"]).replace('\\', "");
+        assert!(said.contains(says), "{said}");
         for table in ["changes", "change_sets", "change_parts", "ai_prompts"] {
             let count = format!("SELECT count(*) FROM {table}");
             let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count))

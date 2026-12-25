@@ -1,0 +1,590 @@
+{
+  "also_yours": [
+    "Goes online too: what you changed yourself, {when}.",
+    "También se publica lo que cambiaste tú: {when}"
+  ],
+  "at_once.and": [
+    "{one} and {other}",
+    "{one} y {other}"
+  ],
+  "at_once.gone": [
+    {
+      "one": "1 page goes offline",
+      "other": "{count} pages go offline"
+    },
+    {
+      "one": "1 página se retira del sitio",
+      "other": "{count} páginas se retiran del sitio"
+    }
+  ],
+  "at_once.keep": [
+    "Keep, {what}",
+    "Conservar: {what}"
+  ],
+  "at_once.keep_all": [
+    "Keep all, {what}",
+    "Conservar todo: {what}"
+  ],
+  "at_once.names": [
+    {
+      "one": "{names} goes online",
+      "other": "{names} go online"
+    },
+    {
+      "one": "{names} se publica",
+      "other": "{names} se publican"
+    }
+  ],
+  "at_once.online": [
+    "Visitors see this as soon as you keep it.",
+    "Los visitantes ven esto en cuanto lo conserves."
+  ],
+  "at_once.reason": [
+    "This site asks for approvals, and this cannot wait for one. An owner can keep it with a reason.",
+    "Este sitio pide aprobación, y esto no puede esperar por una. Un propietario puede conservarlo indicando un motivo."
+  ],
+  "at_once.review": [
+    "This site asks for approvals. When you keep this, somebody else approves it before visitors see it.",
+    "Este sitio pide aprobación. Cuando conserves esto, otra persona lo aprueba antes de que los visitantes lo vean."
+  ],
+  "at_once.title": [
+    "As soon as you keep this, {what}.",
+    "En cuanto conserves esto: {what}."
+  ],
+  "at_once.title_rest": [
+    "As soon as you keep all, {what}. The pages stay drafts until you publish them.",
+    "En cuanto lo conserves todo: {what}. Las páginas siguen como borrador hasta que las publiques."
+  ],
+  "by": [
+    "Suggested by {app}, {when}.",
+    "Sugerencia de {app} · {when}"
+  ],
+  "changes": [
+    {
+      "one": "1 change",
+      "other": "{count} changes"
+    },
+    {
+      "one": "1 cambio",
+      "other": "{count} cambios"
+    }
+  ],
+  "did.kept": [
+    "Kept",
+    "Conservada"
+  ],
+  "did.not": [
+    "Not kept",
+    "No conservada"
+  ],
+  "did.online": [
+    "Online",
+    "En línea"
+  ],
+  "did.still": [
+    "Taken back in the draft",
+    "Revertida en el borrador"
+  ],
+  "discard": [
+    "Discard",
+    "Descartar"
+  ],
+  "discard_all": [
+    "Discard all",
+    "Descartar todo"
+  ],
+  "expires": [
+    "What nobody keeps expires on {day}.",
+    "Lo que nadie conserve caduca el {day}."
+  ],
+  "file.awaited": [
+    "{app} has not sent this file yet.",
+    "{app} todavía no ha enviado este archivo."
+  ],
+  "file.box": [
+    "This picture comes with the suggestion and is loaded when you keep it: {url}",
+    "Esta imagen viene con la sugerencia y se carga cuando la conserves: {url}"
+  ],
+  "file.box_awaited": [
+    "This picture comes with the suggestion. The app has not sent it yet.",
+    "Esta imagen viene con la sugerencia. La aplicación todavía no la ha enviado."
+  ],
+  "file.loading": [
+    "Loading the files from other sites. This can take a moment…",
+    "Cargando los archivos de otros sitios. Puede tardar un momento…"
+  ],
+  "file.loads": [
+    "The server loads it from the address above when you keep it, and not before.",
+    "El servidor lo carga desde la dirección de arriba cuando conserves la sugerencia, y no antes."
+  ],
+  "file.open": [
+    "Open the file",
+    "Abrir el archivo"
+  ],
+  "in_places": [
+    {
+      "one": "{changes} in 1 place.",
+      "other": "{changes} in {count} places."
+    },
+    {
+      "one": "{changes} en 1 lugar.",
+      "other": "{changes} en {count} lugares."
+    }
+  ],
+  "keep": [
+    "Keep",
+    "Conservar"
+  ],
+  "keep_all": [
+    "Keep all",
+    "Conservar todo"
+  ],
+  "keep_publish": [
+    "Keep and publish",
+    "Conservar y publicar"
+  ],
+  "lacks.approval": [
+    "This site asks for approvals, and this cannot wait for one. Only an owner can keep it, with a reason.",
+    "Este sitio pide aprobación, y esto no puede esperar por una. Solo un propietario puede conservarlo, indicando un motivo."
+  ],
+  "lacks.delete": [
+    "Only people who may move pages to the trash can keep this.",
+    "Solo quien puede mover páginas a la papelera puede conservar esto."
+  ],
+  "lacks.design": [
+    "Only people who may change the design can keep this.",
+    "Solo quien puede cambiar el diseño puede conservar esto."
+  ],
+  "lacks.publish": [
+    "Only people who may publish can keep this, because visitors see it at once.",
+    "Solo quien puede publicar puede conservar esto, porque los visitantes lo ven al momento."
+  ],
+  "loading": [
+    "Loading the suggestion…",
+    "Cargando la sugerencia…"
+  ],
+  "new": [
+    "new draft",
+    "borrador nuevo"
+  ],
+  "now": [
+    "Now",
+    "Ahora"
+  ],
+  "on_pages": [
+    {
+      "one": "{changes} on 1 page.",
+      "other": "{changes} on {count} pages."
+    },
+    {
+      "one": "{changes} en 1 página.",
+      "other": "{changes} en {count} páginas."
+    }
+  ],
+  "open_page": [
+    "Open the draft",
+    "Abrir el borrador"
+  ],
+  "outside.box": [
+    "Picture from another site, not loaded: {url}",
+    "Imagen de otro sitio, sin cargar: {url}"
+  ],
+  "outside.embed": [
+    "Embed",
+    "Contenido incrustado"
+  ],
+  "outside.failed": [
+    "The picture did not load.",
+    "No se pudo cargar la imagen."
+  ],
+  "outside.link": [
+    "Link",
+    "Enlace"
+  ],
+  "outside.load": [
+    "Load picture",
+    "Cargar la imagen"
+  ],
+  "outside.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "outside.many": [
+    {
+      "one": "1 address",
+      "other": "{count} addresses"
+    },
+    {
+      "one": "1 dirección",
+      "other": "{count} direcciones"
+    }
+  ],
+  "outside.missing": [
+    {
+      "one": "1 picture is on another site. Nothing was loaded from there.",
+      "other": "{count} pictures are on other sites. Nothing was loaded from there."
+    },
+    {
+      "one": "1 imagen está en otro sitio. No se cargó nada de allí.",
+      "other": "{count} imágenes están en otros sitios. No se cargó nada de allí."
+    }
+  ],
+  "outside.none": [
+    "No new links to other sites",
+    "Ningún enlace nuevo a otros sitios"
+  ],
+  "outside.open": [
+    "Open in a new tab",
+    "Abrir en una pestaña nueva"
+  ],
+  "outside.picture": [
+    "Picture",
+    "Imagen"
+  ],
+  "outside.redirect": [
+    "Redirect",
+    "Redirección"
+  ],
+  "outside.title": [
+    {
+      "one": "Leads to 1 new address outside your site",
+      "other": "Leads to {count} new addresses outside your site"
+    },
+    {
+      "one": "Lleva a 1 dirección nueva fuera de tu sitio",
+      "other": "Lleva a {count} direcciones nuevas fuera de tu sitio"
+    }
+  ],
+  "outside.title_look": [
+    {
+      "one": "1 new address to look at",
+      "other": "{count} new addresses to look at"
+    },
+    {
+      "one": "1 dirección nueva que mirar",
+      "other": "{count} direcciones nuevas que mirar"
+    }
+  ],
+  "over.all": [
+    "This was kept.",
+    "Esto se conservó."
+  ],
+  "over.changed": [
+    "This was kept, and somebody has changed it again since.",
+    "Esto se conservó, y alguien lo ha cambiado de nuevo desde entonces."
+  ],
+  "over.discarded": [
+    "This was discarded or taken back.",
+    "Esto se descartó o se revirtió."
+  ],
+  "over.entry": [
+    "The new entry of the menu appears once its page is online.",
+    "La opción nueva del menú aparece cuando su página está en línea."
+  ],
+  "over.expired": [
+    "This has expired, because nobody kept it in time. Your site stays as it is.",
+    "Esto caducó, porque nadie lo conservó a tiempo. Tu sitio sigue como está."
+  ],
+  "over.is_draft": [
+    {
+      "one": "{what} is in the draft now, and visitors see it once you publish.",
+      "other": "{what} are in the draft now, and visitors see them once you publish."
+    },
+    {
+      "one": "Ahora está en el borrador: {what}. Los visitantes lo ven cuando publiques.",
+      "other": "Ahora están en el borrador: {what}. Los visitantes lo ven cuando publiques."
+    }
+  ],
+  "over.is_online": [
+    {
+      "one": "{what} is online.",
+      "other": "{what} are online."
+    },
+    {
+      "one": "Está en línea: {what}.",
+      "other": "Están en línea: {what}."
+    }
+  ],
+  "over.is_waiting": [
+    {
+      "one": "{what} waits for an approval, and visitors see it after that.",
+      "other": "{what} wait for an approval, and visitors see them after that."
+    },
+    {
+      "one": "Espera una aprobación: {what}. Los visitantes lo ven después.",
+      "other": "Esperan una aprobación: {what}. Los visitantes lo ven después."
+    }
+  ],
+  "over.kept": [
+    "This was kept. It is in the draft now, and visitors see it once you publish.",
+    "Esto se conservó. Ahora está en el borrador, y los visitantes lo ven cuando publiques."
+  ],
+  "over.partly": [
+    "A part of this was kept.",
+    "Una parte de esto se conservó."
+  ],
+  "over.partly_kept": [
+    "A part of this was kept. It is in the draft now, and visitors see it once you publish.",
+    "Una parte de esto se conservó. Ahora está en el borrador, y los visitantes la ven cuando publiques."
+  ],
+  "over.partly_online": [
+    "A part of this was kept, and it is online.",
+    "Una parte de esto se conservó y está en línea."
+  ],
+  "over.published": [
+    "This was kept, and it is online.",
+    "Esto se conservó y está en línea."
+  ],
+  "over.reopen": [
+    "Discarded. Nothing of it is on your site.",
+    "Descartado. Nada de esto está en tu sitio."
+  ],
+  "over.still": [
+    "This was taken back in the draft. Visitors still read it until you publish.",
+    "Esto se revirtió en el borrador. Los visitantes todavía lo leen hasta que publiques."
+  ],
+  "part.alt": [
+    "Description of the picture",
+    "Descripción de la imagen"
+  ],
+  "part.design": [
+    "Look of the site",
+    "Apariencia del sitio"
+  ],
+  "part.file": [
+    "File",
+    "Archivo"
+  ],
+  "part.menu": [
+    "Menu",
+    "Menú"
+  ],
+  "part.redirect": [
+    "Redirect",
+    "Redirección"
+  ],
+  "part.site": [
+    "Menu and design",
+    "Menú y diseño"
+  ],
+  "part.whole_site": [
+    "Whole site",
+    "Todo el sitio"
+  ],
+  "partly": [
+    "A part of it is decided already.",
+    "Una parte de esto ya está decidida."
+  ],
+  "problems": [
+    "Look at this first",
+    "Mira esto primero"
+  ],
+  "publish.all": [
+    "What you kept is online.",
+    "Lo que conservaste está en línea."
+  ],
+  "publish.ask": [
+    "There is something to decide about first.",
+    "Hay algo que decidir primero."
+  ],
+  "publish.button": [
+    "Publish…",
+    "Publicar…"
+  ],
+  "publish.failed": [
+    "Publishing did not work.",
+    "No se pudo publicar."
+  ],
+  "publish.first": [
+    "Visitors have not seen this page yet, so you decide about its first day online.",
+    "Los visitantes no han visto esta página todavía, así que tú decides cuándo se publica por primera vez."
+  ],
+  "publish.look": [
+    "Look and publish",
+    "Mirar y publicar"
+  ],
+  "publish.not": [
+    "Kept, but not online yet: {why}",
+    "Conservado, pero todavía sin publicar: {why}"
+  ],
+  "publish.planned": [
+    "It is planned for a later day.",
+    "Está programado para otro día."
+  ],
+  "publish.review": [
+    "Somebody else has to approve it first.",
+    "Primero lo tiene que aprobar otra persona."
+  ],
+  "publish.some": [
+    "{count} of {all} went online. The rest is kept as a draft.",
+    "{count} de {all} se publicaron. El resto queda como borrador."
+  ],
+  "publish.yours": [
+    "You have changed more of it in the meantime.",
+    "Entretanto cambiaste algo más."
+  ],
+  "reopen": [
+    "Bring it back",
+    "Recuperar"
+  ],
+  "reply.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "reply.help": [
+    "{app} reads this the next time it looks at the suggestion.",
+    "{app} lee esto la próxima vez que mire la sugerencia."
+  ],
+  "reply.send": [
+    "Send",
+    "Enviar"
+  ],
+  "reply.title": [
+    "Replies",
+    "Respuestas"
+  ],
+  "reply.to": [
+    "Reply to {app}",
+    "Responder a {app}"
+  ],
+  "see": [
+    "See it",
+    "Ver"
+  ],
+  "sides.hide": [
+    "Hide the page",
+    "Ocultar la página"
+  ],
+  "sides.loading": [
+    "Loading the page…",
+    "Cargando la página…"
+  ],
+  "sides.show": [
+    "Show it on the page",
+    "Mostrarlo en la página"
+  ],
+  "since.gone": [
+    "{who} has removed the place that this was for.",
+    "{who} quitó el lugar al que se refería esto."
+  ],
+  "since.only": [
+    "Nothing else is suggested here, so the text of {who} stays unless you replace it.",
+    "Aquí no se sugiere nada más, así que el texto de {who} se queda, a no ser que lo sustituyas."
+  ],
+  "since.replace": [
+    "Use the text of {app} here",
+    "Usar aquí el texto de {app}"
+  ],
+  "since.rest": [
+    "The text of {who} stays when you keep the rest.",
+    "El texto de {who} se queda cuando conserves el resto."
+  ],
+  "since.stays": [
+    "Somebody changed this since, so it stays as it is now: {now}",
+    "Alguien cambió esto después, así que se queda como está ahora: {now}"
+  ],
+  "since.suggested": [
+    "Suggested by {app}",
+    "Sugerencia de {app}"
+  ],
+  "since.theirs": [
+    "Now, by {who}",
+    "Ahora, de {who}"
+  ],
+  "since.title": [
+    "{who} changed this after {app} had read it.",
+    "{who} cambió esto después de que {app} lo leyera."
+  ],
+  "site.alt": [
+    "the description of a picture",
+    "la descripción de una imagen"
+  ],
+  "site.design": [
+    "the design",
+    "el diseño"
+  ],
+  "site.menu": [
+    "the menu",
+    "el menú"
+  ],
+  "site.redirects": [
+    "the redirects",
+    "las redirecciones"
+  ],
+  "stays_draft": [
+    "This stays as a draft. Move it to the trash if you do not want it.",
+    "Esto se queda como borrador. Muévelo a la papelera si no lo quieres."
+  ],
+  "still": [
+    "Visitors still read it, until this page is published again.",
+    "Los visitantes todavía lo leen, hasta que esta página se publique de nuevo."
+  ],
+  "stops.new": [
+    "A new page goes online with its own Publish button, after you keep it.",
+    "Una página nueva se publica con su propio botón Publicar, después de que la conserves."
+  ],
+  "stops.problems": [
+    "What is named under “Look at this first” has to be settled.",
+    "Hay que resolver lo que está en “Mira esto primero”."
+  ],
+  "stops.title": [
+    "This stays a draft when you keep it: {why}",
+    "Esto se queda como borrador cuando lo conserves: {why}"
+  ],
+  "theirs": [
+    "{who} asked for this in {app}.",
+    "{who} pidió esto en {app}."
+  ],
+  "then": [
+    "With the suggestion",
+    "Con la sugerencia"
+  ],
+  "title": [
+    "Suggestion",
+    "Sugerencia"
+  ],
+  "trash": [
+    "This would go to the trash. You can restore it from there.",
+    "Esto iría a la papelera. Puedes restaurarlo desde allí."
+  ],
+  "undo.ask": [
+    "Take back what was kept? What was there before comes back. What is new stays: pages, posts and files.",
+    "¿Revertir lo que se conservó? Vuelve lo que había antes. Lo nuevo se queda: páginas, entradas y archivos."
+  ],
+  "undo.ask_online": [
+    {
+      "one": "{titles} is online with this. Taking it back changes the draft, and visitors see it until you publish. Take it back?",
+      "other": "{titles} are online with this. Taking it back changes the drafts, and visitors see it until you publish. Take it back?"
+    },
+    {
+      "one": "{titles} está en línea con esto. Revertirlo cambia el borrador, y los visitantes lo ven hasta que publiques. ¿Revertirlo?",
+      "other": "{titles} están en línea con esto. Revertirlo cambia los borradores, y los visitantes lo ven hasta que publiques. ¿Revertirlo?"
+    }
+  ],
+  "undo.ask_publish": [
+    {
+      "one": "Take back what was kept, and publish {titles} without it?",
+      "other": "Take back what was kept, and publish {titles} without it?"
+    },
+    {
+      "one": "¿Revertir lo que se conservó y publicar {titles} sin ello?",
+      "other": "¿Revertir lo que se conservó y publicar {titles} sin ello?"
+    }
+  ],
+  "undo.button": [
+    "Take it back",
+    "Revertir"
+  ],
+  "undo.publish": [
+    "Take it back and publish",
+    "Revertir y publicar"
+  ],
+  "untouched": [
+    "Nothing has changed on your site yet.",
+    "Todavía no ha cambiado nada en tu sitio."
+  ],
+  "yours": [
+    "You asked for this in {app}.",
+    "Pediste esto en {app}."
+  ]
+}

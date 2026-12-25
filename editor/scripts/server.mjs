@@ -11,7 +11,7 @@ import { ROOT } from './texts.mjs';
 
 const CRATES = join(ROOT, '../crates');
 const LISTS = JSON.parse(readFileSync(join(ROOT, 'checks/server-texts.json'), 'utf8'));
-const SQL = /^(?:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|PRAGMA|FROM|EXISTS|WHERE|AND|DROP|ALTER|VALUES|Basic \{|Bearer )\b|\bWHERE \w/;
+const SQL = /^(?:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|PRAGMA|FROM|EXISTS|WHERE|AND|DROP|ALTER|VALUES|ORDER|Basic \{|Bearer )\b|\bWHERE \w/;
 const SENTENCE = /^[\p{Lu}“{][^]*\p{Ll}[^]*(?:[.?!]”?|\{\w*\})$/u;
 
 /** A text of `format!` with a name for each hole: `{}` becomes `{1}`, `{2}` … */

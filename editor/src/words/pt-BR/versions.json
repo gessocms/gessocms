@@ -171,13 +171,29 @@
     "{said}, and {count} more",
     "{said} e mais {count}"
   ],
+  "describe.another_shared_part": [
+    "Another shared part",
+    "Outra parte compartilhada"
+  ],
   "describe.as_it_was": [
     "As it was",
     "Como era"
   ],
+  "describe.ask_visitors_first": [
+    "Ask visitors first",
+    "Perguntar antes aos visitantes"
+  ],
+  "describe.before_it_comes_into_view": [
+    " before it comes into view",
+    " antes de aparecer na tela"
+  ],
   "describe.block": [
     "block",
     "bloco"
+  ],
+  "describe.block_styles": [
+    "Block styles",
+    "Estilos de bloco"
   ],
   "describe.blocks": [
     "blocks",
@@ -187,6 +203,10 @@
     "Original address",
     "Endereço original"
   ],
+  "describe.changed": [
+    "Changed",
+    "Alterado"
+  ],
   "describe.changed_one": [
     "Changed: {what}",
     "Alterado: {what}"
@@ -194,6 +214,18 @@
   "describe.changed_with_the_same_words": [
     "Changed, with the same words",
     "Alterado, com as mesmas palavras"
+  ],
+  "describe.down_to_which_heading": [
+    "Down to which heading",
+    "Até qual nível de título"
+  ],
+  "describe.first_column_is_a_heading": [
+    "First column is a heading",
+    "A primeira coluna é um título"
+  ],
+  "describe.first_row_is_a_heading": [
+    "First row is a heading",
+    "A primeira linha é um título"
   ],
   "describe.form": [
     "Form",
@@ -215,6 +247,10 @@
     "Hidden from search engines",
     "Oculto dos buscadores"
   ],
+  "describe.hidden_while_empty": [
+    "Hidden while empty",
+    "Oculto enquanto estiver vazio"
+  ],
   "describe.icon": [
     "Icon",
     "Ícone"
@@ -222,6 +258,10 @@
   "describe.image": [
     "Picture",
     "Imagem"
+  ],
+  "describe.in_dark_mode": [
+    " in dark mode",
+    " no modo escuro"
   ],
   "describe.is_now": [
     "“{before}” is now “{after}”",
@@ -234,6 +274,10 @@
   "describe.label": [
     "Label",
     "Texto"
+  ],
+  "describe.left_out": [
+    "Left out",
+    "Deixado de fora"
   ],
   "describe.link": [
     "Link",
@@ -263,6 +307,10 @@
     "No",
     "Não"
   ],
+  "describe.none": [
+    "None",
+    "Nenhum"
+  ],
   "describe.old_addresses_that_lead_here": [
     "Old addresses that lead here",
     "Endereços antigos que levam para cá"
@@ -274,6 +322,22 @@
   "describe.on_tablets": [
     " on tablets",
     " em tablets"
+  ],
+  "describe.on_the_page_it_leads": [
+    " on the page it leads to",
+    " na página para a qual leva"
+  ],
+  "describe.once_visited": [
+    " once visited",
+    " depois de visitado"
+  ],
+  "describe.only_for_decoration": [
+    "Only for decoration",
+    "Só para decoração"
+  ],
+  "describe.only_what_stands_in_its": [
+    "Only what stands in its section",
+    "Só o que está na sua seção"
   ],
   "describe.open_from_the_start": [
     "Open from the start",
@@ -298,6 +362,10 @@
   "describe.search_title": [
     "Name in search results",
     "Nome nos resultados de pesquisa"
+  ],
+  "describe.settings": [
+    "Settings",
+    "Configurações"
   ],
   "describe.shared_part": [
     "Shared part",
@@ -339,6 +407,10 @@
     "Video",
     "Vídeo"
   ],
+  "describe.what_it_shows": [
+    "What it shows",
+    "O que mostra"
+  ],
   "describe.what_its_pages_may_change": [
     "What its pages may change",
     "O que as páginas dela podem mudar"
@@ -347,9 +419,21 @@
     "What this page says itself",
     "O que esta própria página diz"
   ],
+  "describe.while_its_box_is_pointed": [
+    " while its box is pointed at",
+    " com o mouse em cima da caixa"
+  ],
+  "describe.while_open": [
+    " while open",
+    " enquanto está aberto"
+  ],
   "describe.while_pointed_at": [
     " while pointed at",
     " com o mouse em cima"
+  ],
+  "describe.while_pressed": [
+    " while pressed",
+    " enquanto é pressionado"
   ],
   "describe.with_inside": [
     ", with {count} {value} inside",

@@ -502,7 +502,7 @@ pub(super) async fn leading_to(
             continue;
         };
         let place = match place {
-            text::MENU => super::say::site::MENU,
+            text::MENU => super::say::whole::THE_MENU,
             place => place.split('#').next().unwrap_or(place),
         };
         if place != address && !out.iter().any(|known| known == place) {

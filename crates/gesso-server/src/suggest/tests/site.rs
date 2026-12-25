@@ -423,14 +423,15 @@ async fn the_trash_names_what_leads_to_the_page() {
     let trash = json!([{ "at": "/about", "do": "trash" }]);
     let done = bench.edit(trash).await.unwrap();
     let notes = done.notes.join("\n");
-    assert!(notes.starts_with("/about: The menu"), "{notes}");
-    assert!(
-        notes.contains("lead here") || notes.contains("leads here"),
-        "{notes}"
-    );
+    let one = notes.starts_with("/about: This still leads here: the menu");
+    let some = notes.starts_with("/about: These still lead here: the menu");
+    assert!(one || some, "{notes}");
     assert!(!notes[7..].contains("/about"), "{notes}");
     let told = bench.told(&done.set.id).await;
-    assert!(told.contains("to fix: The menu"), "{told}");
+    assert!(
+        told.contains("lead here: the menu") || told.contains("leads here: the menu"),
+        "{told}"
+    );
 }
 
 #[tokio::test]

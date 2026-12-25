@@ -101,6 +101,10 @@
     "Link",
     "Enlace"
   ],
+  "Canvas.load_pictures": [
+    "Load pictures",
+    "Cargar las imágenes"
+  ],
   "Canvas.page_canvas": [
     "Page canvas",
     "Lienzo de la página"
@@ -112,6 +116,10 @@
   "Canvas.this_could_not_be_opened": [
     "This could not be opened. Check your connection and try again.",
     "No se pudo abrir esto. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "Canvas.unread": [
+    "{app} wrote this and nobody has read it yet. Its pictures from other sites are not loaded.",
+    "{app} escribió esto y nadie lo ha leído todavía. Las imágenes de otros sitios no se han cargado."
   ],
   "TemplateBar.and_more": [
     "{names} and {count} more",

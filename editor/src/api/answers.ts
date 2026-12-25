@@ -111,6 +111,8 @@ function part(value: string): string {
 }
 
 const SENTENCES = new Set(['message', 'detail', 'why', 'reason', 'error', 'lastError', 'problem', 'hint']);
+/** What the server says for an app that gave no note. Any other is somebody's own. */
+const OWN_NOTE = /^(?:New page: |New in [^:]+: |Add the file ")/;
 /** Several sentences in a list. */
 const LISTED = new Set(['problems']);
 const NAMED = new Set(['title', 'name', 'singular_name', 'label', 'description', 'summary', 'stop']);
@@ -128,7 +130,7 @@ export function inWords(answer: unknown, path: string): unknown {
     for (const [key, one] of Object.entries(bag)) {
       if (LISTED.has(key) && Array.isArray(one)) bag[key] = one.map((said) => (typeof said === 'string' ? inOwnWords(said) : (change(said), said)));
       else if (typeof one !== 'string') change(one);
-      else if (SENTENCES.has(key) || (made && key === 'title')) bag[key] = inOwnWords(one);
+      else if (SENTENCES.has(key) || (key === 'note' && OWN_NOTE.test(one)) || (made && key === 'title')) bag[key] = inOwnWords(one);
       else if (names && NAMED.has(key) && Object.hasOwn(server, one)) bag[key] = server[one];
     }
   };

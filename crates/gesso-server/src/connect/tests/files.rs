@@ -102,7 +102,7 @@ async fn the_address_ends_with_its_reason() {
     let (_, _, path) = expect_file(&desk, "price-list.pdf").await;
     let other = app.send(put(&path, png(9))).await.expect(409);
     assert!(
-        other.text.contains("its name says document"),
+        other.text.contains("is of another kind than its name says"),
         "{}",
         other.text
     );

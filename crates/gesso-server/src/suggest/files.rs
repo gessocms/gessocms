@@ -625,7 +625,7 @@ pub(crate) async fn arrive(
     settle: bool,
 ) -> Res<()> {
     if got.row.kind != file.kind {
-        let what = say::other_kind(&file.name, &got.row.kind, &file.kind);
+        let what = say::other_kind(&file.name);
         media::rollback_ingested(state, vec![got]).await;
         return Err(stopped(file, what));
     }
