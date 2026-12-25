@@ -4,6 +4,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { keepTheRules, letAnAppWork } from '../support/app-path.ts';
 import { engine } from '../support/engine.ts';
+import { reviewALook } from '../support/suggestion-look.ts';
 import { openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -90,5 +91,21 @@ test('an app gets past no approval, and changes no design for somebody who may n
     publish: 'needs_person: /prices needs an approval before it goes online, and has none',
     waits: true,
     price: true,
+  });
+});
+
+test('a person sees dark mode, tables, tabs and looks in a suggestion, and takes it back around their own words', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { says, ...seen } = await reviewALook(browser, BIN);
+  for (const words of ['dark mode', '#ffd9a0', '€4', '€5', 'We close at', 'Look of the shared part\n\nNight', '#7fd6b4']) expect(says).toContain(words);
+  expect(seen).toEqual({
+    open: [true, true],
+    light: 'rgb(51, 51, 51)',
+    dark: 'rgb(255, 217, 160)',
+    wide: 390,
+    away: [],
+    left: { theirs: true, price: true, dark: false, look: false, design: false },
   });
 });

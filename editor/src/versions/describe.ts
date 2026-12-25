@@ -176,6 +176,7 @@ function details(before: Node, after: Node, looks: Map<string, string>): Detail[
       const [was, is] = [a, b].map((side) => new Map(ofParts(side.shared as Shared | undefined, looks))) as [Map<string, string>, Map<string, string>];
       for (const what of new Set([...was.keys(), ...is.keys()])) add(what, was.get(what), is.get(what));
     }
+    else if (key === 'variant') add(PROPS.variant!, ...([a, b].map(({ variant }) => looks.get(String(variant)) ?? variant) as [unknown, unknown]));
     // An id says nothing to a reader.
     else if (key === 'part') { if (a.part !== b.part) out.push({ what: PROPS.part!, before: t('versions.describe.as_it_was'), after: t('versions.describe.another_shared_part') }); }
     else if (key === 'src' && after.kind === 'video') add(t('versions.describe.video'), a.src, b.src);
@@ -214,15 +215,16 @@ const more = (node: Node) => {
 
 /**
  * What a visitor, or the next editor, would notice between two trees. A block
- * that came or went stands for everything inside it.
+ * that came or went stands for everything inside it. `named` are the looks of
+ * the shared parts on them, by id.
  */
-export function describeBlocks(live: Node, draft: Node): BlockChange[] {
+export function describeBlocks(live: Node, draft: Node, named: Record<string, string> = {}): BlockChange[] {
   const found = diffTrees(live, draft);
   const whole = new Set(
     found.filter(({ kind }) => kind === 'added' || kind === 'removed').map(({ before, after }) => (after ?? before)!.id),
   );
   const blocks = new Map<string, BlockChange>();
-  const looks = new Map([live, draft].flatMap(({ props }) => ('variants' in props && props.variants) || []).map(({ id, name }) => [id, name]));
+  const looks = new Map([...Object.entries(named), ...[live, draft].flatMap(({ props }) => ('variants' in props && props.variants) || []).map(({ id, name }): [string, string] => [id, name])]);
   const boxes = new Map([...everyNode(live), ...everyNode(draft)].map((node) => [node.id, node]));
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;

@@ -583,6 +583,10 @@ async fn a_page_says_something_of_its_own_in_a_shared_part() {
     let page = with_change(&bench, "/", &done.set.id).await;
     let new = node_in(&page, &block).unwrap();
     assert_eq!(new.props["variant"], "night");
+    let of = (&bench.site, &done.set.id, &bench.target("/").await.id);
+    let sides = format!("/sites/{}/changes/{}/of/{}", of.0, of.1, of.2);
+    let sides = bench.owner.get(&sides).await.expect(200).json();
+    assert_eq!(sides["looks"], json!({ "night": "Night" }), "for the review");
     let stored = new.props["own"].as_object().unwrap();
     assert_eq!(stored.len(), 3);
     assert!(stored.keys().all(|id| id.len() == 26), "{stored:?}");

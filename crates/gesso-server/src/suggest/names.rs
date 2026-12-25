@@ -315,6 +315,12 @@ impl Names {
         Ok(self.part(id).cloned().unwrap_or_default())
     }
 
+    /// The looks of all shared parts that were looked up, by id, with their names.
+    pub(crate) fn looks(&self) -> BTreeMap<&str, &str> {
+        let all = self.parts.values().flat_map(|part| &part.looks);
+        all.map(|(id, name)| (id.as_str(), name.as_str())).collect()
+    }
+
     pub(crate) fn part(&self, id: &str) -> Option<&Arc<Part>> {
         self.parts.get(id)
     }

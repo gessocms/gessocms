@@ -9,7 +9,7 @@ import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { Problem, useLoaded } from '../ui/loaded';
 import { describeBlocks } from '../versions/describe';
-import { dyeTree } from '../versions/dye';
+import { dyeTree, unfold } from '../versions/dye';
 import { withoutOutside, type Brought } from './model';
 import { t } from '../words';
 
@@ -55,8 +55,8 @@ export function Sides({ siteId, pageId, before, after, pictures, files, load }: 
     const clean = (node: Node) => withoutOutside(node, pictures, missing, files);
     const [now, was] = [clean(placed[0]!), placed[1] && clean(placed[1])];
     const dyed = was && dyeTree(was, now);
-    const old = was && describeBlocks(was, now).filter(({ kind }) => kind !== 'added').map(({ id }) => id);
-    return { now: dyed?.root ?? now, marks: dyed?.marks ?? [], was, old: old ?? [], missing: [...missing] };
+    const old = was ? describeBlocks(was, now).filter(({ kind }) => kind !== 'added').map(({ id }) => id) : [];
+    return { now: dyed?.root ?? now, marks: dyed?.marks ?? [], was: was && unfold(was, (id) => old.includes(id)), old, missing: [...missing] };
   }, [placed, pictures, files]);
   if (error) return <Problem>{error}</Problem>;
   if (!drawn) return <Skeleton label={t('suggest.sides.loading')} lines={8} />;

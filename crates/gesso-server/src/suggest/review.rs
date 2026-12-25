@@ -631,7 +631,10 @@ async fn page(
     let target = target.ok_or_else(ApiError::not_found)?;
     let sides = sides(&mut conn, &set, &target).await?;
     let (before, after) = sides.ok_or_else(ApiError::not_found)?;
-    let names = Names::load(&mut conn, &set.site_id).await?;
+    let mut names = Names::load(&mut conn, &set.site_id).await?;
+    for doc in before.iter().chain([&after]) {
+        super::read::learn(&mut conn, &mut names, doc, &doc.node()).await?;
+    }
     let fields = json!(fields_of(&names, &after));
     let items = before.iter().chain([&after]);
     let items: Vec<_> = items
@@ -650,6 +653,7 @@ async fn page(
         "before": before.as_ref().map(side),
         "after": side(&after),
         "fields": fields,
+        "looks": names.looks(),
         "refs": refs,
         "media": media,
         "revision": revision,

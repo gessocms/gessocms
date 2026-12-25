@@ -23,6 +23,13 @@ describe('what a reviewer reads', () => {
     ]);
   });
 
+  it('calls the look of a shared part by its name where that is known', () => {
+    const part = (variant?: string): Node => ({ id: 'p', kind: 'part', props: { part: 'x', ...(variant && { variant }) } as never, children: [] });
+    const said = (names?: Record<string, string>) => describeBlocks(page(part()), page(part('night')), names)[0].details;
+    expect(said({ night: 'After dark' })).toEqual([{ what: 'Look of the shared part', before: '', after: 'After dark' }]);
+    expect(said()).toEqual([{ what: 'Look of the shared part', before: '', after: 'night' }]);
+  });
+
   it('strips markup from the words and still mentions new formatting', () => {
     const rich = (value: string) => page(text('t', value, { props: { text: value, rich: true } } as Partial<Node>));
     expect(describeBlocks(rich('A <b>calm</b> room &amp; view'), rich('A calm house &amp; view'))[0].details).toEqual([

@@ -67,7 +67,7 @@ function rowsOf(doc: Doc, both: Both | undefined, collections: Collection[]): Ro
   if (both && 'root' in both.after) {
     const before = both.before as { root: Node } | null;
     const root = both.after.root;
-    for (const { title, kind, details } of describeBlocks(before?.root ?? { ...root, children: [] }, root)) {
+    for (const { title, kind, details } of describeBlocks(before?.root ?? { ...root, children: [] }, root, both.looks)) {
       if (!details.length) rows.push({ what: '', before: '', after: '', block: title, kind });
       details.forEach((detail) => rows.push(WORDS.includes(detail.what) ? { ...detail, what: '', block: title.split(' · ')[0], kind } : { ...detail, block: title, kind }));
     }

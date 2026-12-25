@@ -116,6 +116,8 @@ export interface Sides {
   after: Side;
   refs: Choice[];
   media: MediaItem[];
+  /** Names of the looks of the shared parts on it, by id. */
+  looks?: Record<string, string>;
 }
 
 const path = (site: string, id: string) => `/sites/${encodeURIComponent(site)}/changes/${encodeURIComponent(id)}`;
