@@ -80,13 +80,14 @@ function EndDate({ path, standing, changed }: { path: string; standing: Standing
 }
 
 /** Put something into a release that is not online yet, or into a new one. */
-export function PutIn({ siteId, entries, put, before }: {
+export function PutIn({ siteId, entries, put, before, about }: {
   siteId: string;
   /** What the server is sent. */
   entries: () => unknown;
   /** It is in. */
   put: () => void;
   before?: () => Promise<void>;
+  about?: string;
 }) {
   const { value, error, reload } = useLoaded((signal) => listReleases(siteId, signal), [siteId]);
   const [into, choose] = useState<string>();
@@ -120,6 +121,7 @@ export function PutIn({ siteId, entries, put, before }: {
         wait(false);
       });
     }}>
+      {about && <p>{about}</p>}
       {open.length > 0 && (
         <label>{t('publish.Later.release')}
           <Select value={at} disabled={busy} onChange={(event) => choose(event.currentTarget.value)}>
@@ -166,8 +168,7 @@ export function Later({ kind, id, siteId, standing, flush, changed }: {
               <label><input type="radio" name="later" checked={what === 'offline'} onChange={() => choose('offline')} /> {t('publish.Later.taking_it_offline')}</label>
             </div>
           )}
-          {standing.public && !waits && <p>{t('publish.Later.it_is_online_the_release')}</p>}
-          <PutIn siteId={siteId} before={flush} put={changed}
+          <PutIn siteId={siteId} before={flush} put={changed} about={standing.public && !waits ? t('publish.Later.it_is_online_the_release') : undefined}
             entries={() => (standing.public && (what === 'offline' || !waits) ? { change: { kind: 'unpublish', id } } : { drafts: [id] })} />
         </>}
       </section>}

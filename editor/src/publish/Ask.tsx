@@ -1,6 +1,6 @@
 import type { FieldErrors } from '../ui/fieldErrors';
 import { Input } from '../ui/controls';
-import { dayOf } from '../ui/time';
+import { plainDay } from '../ui/time';
 import './ask.css';
 import { t } from '../words';
 
@@ -15,9 +15,6 @@ export interface Asked {
   due: string;
 }
 export const NOBODY: Asked = { reviewers: [], due: '' };
-
-/** `2027-03-20` as people read it. */
-export const plainDay = (day: string): string => dayOf(Date.parse(day) / 864e5);
 
 /** Whom to ask, and by when. Closed until somebody wants it. */
 export function Ask({ people, value, set, disabled, errors }: {

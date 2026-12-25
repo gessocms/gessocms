@@ -41,6 +41,10 @@
       "means": "Puts one more thing to answer into a form."
     },
     {
+      "label": "Add a redirect",
+      "means": "An old address that leads to something of the release once it is online."
+    },
+    {
       "label": "Add a section",
       "means": "Opens the ready-made sections"
     },
@@ -51,6 +55,10 @@
     {
       "label": "Add another shadow",
       "means": "Put one more shadow over the others."
+    },
+    {
+      "label": "Add drafts",
+      "means": "Opens the list of drafts that can go into a release."
     },
     {
       "label": "Add it",
@@ -257,6 +265,10 @@
       "means": "Close this and change nothing."
     },
     {
+      "label": "Change the day",
+      "means": "Another day on which a page or an entry goes offline."
+    },
+    {
       "label": "Change the logo",
       "means": "Pick another picture for the header."
     },
@@ -285,12 +297,20 @@
       "means": "Live, with a draft that is newer."
     },
     {
+      "label": "changes since it was approved",
+      "means": "How much is new in a draft since its last approval."
+    },
+    {
       "label": "changes since it was published",
       "means": "Opens what is new in the draft."
     },
     {
       "label": "Changing",
       "means": "The new details are being written into every place that has them."
+    },
+    {
+      "label": "Check whether it could go online",
+      "means": "Look for what is in the way of a release, and publish nothing."
     },
     {
       "label": "Checking",
@@ -319,6 +339,10 @@
     {
       "label": "Choose another day",
       "means": "Move something planned to another time."
+    },
+    {
+      "label": "Choose who looks at it, and by when",
+      "means": "Opens the choice of reviewers and of the day a review is needed by."
     },
     {
       "label": "Close",
@@ -441,6 +465,10 @@
       "means": "The question before messages are deleted."
     },
     {
+      "label": "Delete this release?",
+      "means": "The title of the question before a release goes. Its drafts stay."
+    },
+    {
       "label": "Delete this template?",
       "means": "Asks before a saved template is gone for good."
     },
@@ -509,6 +537,10 @@
       "means": "What was read already."
     },
     {
+      "label": "Earlier releases",
+      "means": "Opens the releases that are online or were taken back."
+    },
+    {
       "label": "Edit",
       "means": "Change what is there: texts, links and pictures."
     },
@@ -519,6 +551,10 @@
     {
       "label": "Empty this cell",
       "means": "Takes out what stands in one cell of a table. The cell stays."
+    },
+    {
+      "label": "End date",
+      "means": "The day on which visitors stop seeing a page or an entry."
     },
     {
       "label": "equal ones",
@@ -745,6 +781,10 @@
       "means": "Do not do what was just asked about."
     },
     {
+      "label": "Leave it online",
+      "means": "No day on which a page or an entry goes offline by itself."
+    },
+    {
       "label": "Leave my changes and reload",
       "means": "Drop what was typed here and show what is stored."
     },
@@ -881,6 +921,10 @@
       "means": "The other starters."
     },
     {
+      "label": "Move",
+      "means": "Opens the form with another day for something planned."
+    },
+    {
       "label": "Move back",
       "means": "One place further to the back."
     },
@@ -893,8 +937,16 @@
       "means": "One place further to the front."
     },
     {
+      "label": "Move it",
+      "means": "Give something planned the day and time that were typed."
+    },
+    {
       "label": "Move out from under it",
       "means": "Make a link in the menu stand on its own again."
+    },
+    {
+      "label": "Move to another day:",
+      "means": "The name of the button that opens the form with another day, for a screen reader."
     },
     {
       "label": "Move to trash",
@@ -927,6 +979,10 @@
     {
       "label": "New page",
       "means": "Start a page."
+    },
+    {
+      "label": "New release",
+      "means": "Make a group of drafts and changes that go online together."
     },
     {
       "label": "New shared part",
@@ -1097,6 +1153,10 @@
       "means": "A ready-made section: the newest posts as lines with their day."
     },
     {
+      "label": "Prepare it again",
+      "means": "A new release with what is in one that was taken back."
+    },
+    {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
     },
@@ -1115,6 +1175,10 @@
     {
       "label": "Publish",
       "means": "Visitors see what is saved now."
+    },
+    {
+      "label": "Publish all of it now",
+      "means": "Everything of a release goes online now, and not at a planned time."
     },
     {
       "label": "Publish changes",
@@ -1165,8 +1229,24 @@
       "means": "Choose blocks or fields of an earlier state, and leave the rest as it is now."
     },
     {
+      "label": "Put back what was there before",
+      "means": "Asks whether everything of a published release goes back to the versions before it."
+    },
+    {
+      "label": "Put back what was there before?",
+      "means": "The title of the question before a published release goes back."
+    },
+    {
       "label": "Put in dark mode back",
       "means": "Give a color the dark value that Gesso works out for it."
+    },
+    {
+      "label": "Put it back",
+      "means": "Everything of a published release goes back to the versions before it."
+    },
+    {
+      "label": "Put it in",
+      "means": "Put a draft or a change into the chosen release."
     },
     {
       "label": "Put it in the menu",
@@ -1225,6 +1305,14 @@
       "means": "A field that points at several things that were written, such as tags."
     },
     {
+      "label": "Release",
+      "means": "A group of drafts and changes that go online together."
+    },
+    {
+      "label": "Releases",
+      "means": "Groups of drafts and changes that go online together."
+    },
+    {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
     },
@@ -1257,6 +1345,10 @@
       "means": "Give it another name."
     },
     {
+      "label": "Rename the release",
+      "means": "The title of the form with the name of a release."
+    },
+    {
       "label": "Replace",
       "means": "Put something else in its place."
     },
@@ -1267,6 +1359,10 @@
     {
       "label": "Reset sign-in for",
       "means": "Make a link with which a member signs in again, read out with their name."
+    },
+    {
+      "label": "Reviewers",
+      "means": "The colleagues who are asked for a review."
     },
     {
       "label": "Rulers",
@@ -1457,6 +1553,10 @@
       "means": "Ask the AI for a text."
     },
     {
+      "label": "Suggest another text",
+      "means": "Write in a comment what a block or field should say instead."
+    },
+    {
       "label": "Table",
       "means": "A block with rows and columns."
     },
@@ -1485,8 +1585,24 @@
       "means": "It does not go live by itself any more."
     },
     {
+      "label": "Take it offline then",
+      "means": "A page or an entry goes offline by itself on that day."
+    },
+    {
       "label": "Take off",
       "means": "Remove a block style from a block."
+    },
+    {
+      "label": "Take out",
+      "means": "Remove something from a release. The draft stays."
+    },
+    {
+      "label": "Take out:",
+      "means": "The name of the button that takes something out of a release, for a screen reader."
+    },
+    {
+      "label": "Take the day back",
+      "means": "A planned release does not go online by itself any more."
     },
     {
       "label": "Take the picture away",
@@ -1649,6 +1765,10 @@
       "means": "A font from a font service, which replaces the font of the site."
     },
     {
+      "label": "What approved",
+      "means": "Compare the draft with what a colleague approved last."
+    },
+    {
       "label": "What changed since",
       "means": "What changed from then until now."
     },
@@ -1667,6 +1787,14 @@
     {
       "label": "What happened so far",
       "means": "Who sent, approved or sent back a draft, and when."
+    },
+    {
+      "label": "What is in it",
+      "means": "The drafts and changes of a release."
+    },
+    {
+      "label": "What is online",
+      "means": "Compare the draft with the version that visitors see."
     },
     {
       "label": "What is your site for?",

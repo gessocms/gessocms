@@ -1,4 +1,468 @@
 {
+  "Ask.asked": [
+    "Asked:",
+    "Quem foi chamado:"
+  ],
+  "Ask.choose_who_looks_at_it": [
+    "Choose who looks at it, and by when",
+    "Escolha quem vai olhar e até quando"
+  ],
+  "Ask.needed_by": [
+    "Needed by",
+    "Necessário até"
+  ],
+  "Ask.needed_by_2": [
+    "Needed by {due}",
+    "Necessário até {due}"
+  ],
+  "Ask.reviewers": [
+    "Reviewers",
+    "Revisores"
+  ],
+  "Ask.without_a_choice_everybody_who": [
+    "Without a choice, everybody who can approve it finds it on Home.",
+    "Sem uma escolha, todos que podem aprovar encontram no Início."
+  ],
+  "Later.a_new_one": [
+    "A new one",
+    "Um novo"
+  ],
+  "Later.change_the_day": [
+    "Change the day",
+    "Mudar o dia"
+  ],
+  "Later.choose_a_time_that_is": [
+    "Choose a time that is still to come.",
+    "Escolha um horário que ainda não passou."
+  ],
+  "Later.chosen_by": [
+    ", chosen by",
+    ", escolhido por"
+  ],
+  "Later.end_date": [
+    "End date",
+    "Data final"
+  ],
+  "Later.everything_in_a_release_is": [
+    "Everything in a release is reviewed, planned and published together.",
+    "Tudo em um lançamento é revisado, planejado e publicado junto."
+  ],
+  "Later.goes_offline": [
+    "Goes offline {endAt}{by}.",
+    "Sai do ar em {endAt}{by}."
+  ],
+  "Later.goes_offline_2": [
+    "Goes offline ({zone})",
+    "Sai do ar em ({zone})"
+  ],
+  "Later.it_did_not_go_offline": [
+    "It did not go offline {endAt}. {reason}",
+    "Não saiu do ar em {endAt}. {reason}"
+  ],
+  "Later.it_goes_online_with_a": [
+    "It goes online with a release.",
+    "Entra no ar com um lançamento."
+  ],
+  "Later.it_is_in_now_visitors": [
+    "It is in {a} now. Visitors see nothing of it until that goes online.",
+    "Agora está em {a}. Os visitantes não veem nada disso até que o lançamento entre no ar."
+  ],
+  "Later.it_is_online_the_release": [
+    "It is online. The release can take it offline.",
+    "Está no ar. O lançamento pode tirar do ar."
+  ],
+  "Later.leave_it_online": [
+    "Leave it online",
+    "Deixar no ar"
+  ],
+  "Later.loading": [
+    "Loading",
+    "Carregando"
+  ],
+  "Later.name_of_the_new_release": [
+    "Name of the new release",
+    "Nome do novo lançamento"
+  ],
+  "Later.open_the_release": [
+    "Open the release",
+    "Abrir o lançamento"
+  ],
+  "Later.put_it_in": [
+    "Put it in",
+    "Colocar"
+  ],
+  "Later.release": [
+    "Release",
+    "Lançamento"
+  ],
+  "Later.spring_campaign": [
+    "Spring campaign",
+    "Campanha de primavera"
+  ],
+  "Later.take_it_offline_then": [
+    "Take it offline then",
+    "Tirar do ar nesse dia"
+  ],
+  "Later.taking_it_offline": [
+    "Taking it offline",
+    "Tirar do ar"
+  ],
+  "Later.the_changes_in_the_draft": [
+    "The changes in the draft",
+    "As alterações do rascunho"
+  ],
+  "Later.what_goes_into_the_release": [
+    "What goes into the release",
+    "O que entra no lançamento"
+  ],
+  "More.loading": [
+    "Loading",
+    "Carregando"
+  ],
+  "Panel.end_date_and_release": [
+    "End date and release",
+    "Data final e lançamento"
+  ],
+  "Release.add": [
+    "Add",
+    "Adicionar"
+  ],
+  "Release.add_a_redirect": [
+    "Add a redirect",
+    "Adicionar um redirecionamento"
+  ],
+  "Release.add_drafts": [
+    "Add drafts",
+    "Adicionar rascunhos"
+  ],
+  "Release.add_the_drafts_that_belong": [
+    "Add the drafts that belong together. The publish panel of a page or a post can put one in too, and so can the screen for colors and fonts.",
+    "Adicione os rascunhos que vão juntos. O painel de publicação de uma página ou de um post também pode colocar um aqui, e a tela de cores e fontes também."
+  ],
+  "Release.all_of_it_could_go": [
+    "All of it could go online now.",
+    "Tudo poderia entrar no ar agora."
+  ],
+  "Release.all_of_it_is_online": [
+    "All of it is online.",
+    "Tudo está no ar."
+  ],
+  "Release.also_goes_online": [
+    "Also goes online: {waiting}.",
+    "Também entra no ar: {waiting}."
+  ],
+  "Release.approve": [
+    "Approve",
+    "Aprovar"
+  ],
+  "Release.approved": [
+    "Approved",
+    "Aprovado"
+  ],
+  "Release.ask_for_changes": [
+    "Ask for changes",
+    "Pedir alterações"
+  ],
+  "Release.calendar": [
+    "Calendar",
+    "Calendário"
+  ],
+  "Release.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Release.changes_asked_for": [
+    "Changes asked for",
+    "Alterações pedidas"
+  ],
+  "Release.check_whether_it_could_go": [
+    "Check whether it could go online",
+    "Verificar se pode entrar no ar"
+  ],
+  "Release.choose_a_time_that_is": [
+    "Choose a time that is still to come.",
+    "Escolha um horário que ainda não passou."
+  ],
+  "Release.day_and_time": [
+    "Day and time ({zone})",
+    "Dia e horário ({zone})"
+  ],
+  "Release.delete": [
+    "Delete",
+    "Excluir"
+  ],
+  "Release.delete_this_release": [
+    "Delete this release?",
+    "Excluir este lançamento?"
+  ],
+  "Release.drafts": [
+    "Drafts",
+    "Rascunhos"
+  ],
+  "Release.everything_of_this_release_goes": [
+    "Everything of this release goes back to what visitors saw before it. When something of it was published again since, nothing is put back, and you read what it is.",
+    "Tudo deste lançamento volta ao que os visitantes viam antes. Se algo dele foi publicado de novo depois, nada volta, e você lê o que é."
+  ],
+  "Release.find_a_draft": [
+    "Find a draft",
+    "Pesquisar um rascunho"
+  ],
+  "Release.goes_online": [
+    "Goes online {publishAt}{plannedBy}.",
+    "Entra no ar em {publishAt}{plannedBy}."
+  ],
+  "Release.it_can_go_online_once": [
+    "It can go online once somebody else has approved it.",
+    "Pode entrar no ar quando outra pessoa aprovar."
+  ],
+  "Release.it_did_not_go_online": [
+    "It did not go online: {reason}",
+    "Não entrou no ar: {reason}"
+  ],
+  "Release.it_goes_offline": [
+    "It goes offline.",
+    "Sai do ar."
+  ],
+  "Release.it_is_in_the_trash": [
+    "It is in the trash. Take it out, or restore it.",
+    "Está na lixeira. Tire daqui ou restaure."
+  ],
+  "Release.it_is_online_already_as": [
+    "It is online as it is.",
+    "Já está no ar como está."
+  ],
+  "Release.it_is_planned": [
+    "It is planned.",
+    "Está planejado."
+  ],
+  "Release.it_needs_an_approval": [
+    "It needs an approval.",
+    "Precisa de uma aprovação."
+  ],
+  "Release.it_was_online_what_was": [
+    "It was online. What was there before is back, and the drafts are as they were.",
+    "Esteve no ar. O que havia antes voltou, e os rascunhos continuam como estavam."
+  ],
+  "Release.it_was_sent_for_review": [
+    "It was sent for review.",
+    "Foi enviado para revisão."
+  ],
+  "Release.leads_to": [
+    "Leads to",
+    "Leva a"
+  ],
+  "Release.leave_it": [
+    "Leave it",
+    "Deixar como está"
+  ],
+  "Release.loading_the_drafts": [
+    "Loading the drafts",
+    "Carregando os rascunhos"
+  ],
+  "Release.loading_the_release": [
+    "Loading the release",
+    "Carregando o lançamento"
+  ],
+  "Release.looked_at_by": [
+    "Looked at by",
+    "Olhado por"
+  ],
+  "Release.name": [
+    "Name",
+    "Nome"
+  ],
+  "Release.no_draft_has_this_in": [
+    "No draft has this in its title.",
+    "Nenhum rascunho tem isto no título."
+  ],
+  "Release.no_draft_waits_that_is": [
+    "No draft waits that is not in a release.",
+    "Nenhum rascunho espera fora de um lançamento."
+  ],
+  "Release.nobody_has_looked_at_it": [
+    "Nobody has looked at it yet.",
+    "Ninguém olhou ainda."
+  ],
+  "Release.not_yet_what_is_in": [
+    "Not yet. What is in the way stands beside it.",
+    "Ainda não. O que impede está ao lado de cada item."
+  ],
+  "Release.note": [
+    "Note",
+    "Nota"
+  ],
+  "Release.nothing_is_in_it_yet": [
+    "Nothing is in it yet",
+    "Ainda não há nada aqui"
+  ],
+  "Release.nothing_of_it_is_online": [
+    "Nothing of it is online yet. It is reviewed, planned and published together.",
+    "Nada disto está no ar ainda. Tudo é revisado, planejado e publicado junto."
+  ],
+  "Release.old_address": [
+    "Old address",
+    "Endereço antigo"
+  ],
+  "Release.on_that_day_what_is": [
+    "On that day, what is in the drafts now goes online.",
+    "Nesse dia entra no ar o que está nos rascunhos agora."
+  ],
+  "Release.online_since": [
+    "Online since {publishedAt}{publishedBy}.",
+    "No ar desde {publishedAt}{publishedBy}."
+  ],
+  "Release.planned_by": [
+    ", planned by",
+    ", planejado por"
+  ],
+  "Release.prepare_it_again": [
+    "Prepare it again",
+    "Preparar de novo"
+  ],
+  "Release.publish_all_of_it_now": [
+    "Publish all of it now",
+    "Publicar tudo agora"
+  ],
+  "Release.publish_now": [
+    "Publish now",
+    "Publicar agora"
+  ],
+  "Release.published_by": [
+    ", published by",
+    ", publicado por"
+  ],
+  "Release.put_back_what_was_there": [
+    "Put back what was there before",
+    "Voltar ao que havia antes"
+  ],
+  "Release.put_back_what_was_there_2": [
+    "Put back what was there before?",
+    "Voltar ao que havia antes?"
+  ],
+  "Release.put_it_back": [
+    "Put it back",
+    "Voltar"
+  ],
+  "Release.reason_to_go_ahead_without": [
+    "Reason to go ahead without the approval",
+    "Motivo para seguir sem a aprovação"
+  ],
+  "Release.release": [
+    "Release",
+    "Lançamento"
+  ],
+  "Release.rename": [
+    "Rename",
+    "Renomear"
+  ],
+  "Release.rename_the_release": [
+    "Rename the release",
+    "Renomear o lançamento"
+  ],
+  "Release.review": [
+    "Review",
+    "Revisão"
+  ],
+  "Release.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Release.say_what_should_change": [
+    "Say what should change.",
+    "Diga o que deve mudar."
+  ],
+  "Release.schedule": [
+    "Schedule",
+    "Agendar"
+  ],
+  "Release.send_for_review": [
+    "Send for review",
+    "Enviar para revisão"
+  ],
+  "Release.sent_by": [
+    "Sent by",
+    "Enviado por"
+  ],
+  "Release.some_of_it_is_yours": [
+    "Some of it is yours, so somebody else has to approve it.",
+    "Uma parte é sua, então outra pessoa precisa aprovar."
+  ],
+  "Release.something_was_changed_after_it": [
+    "Something was changed after it was sent, so somebody has to look again.",
+    "Algo mudou depois do envio, então alguém precisa olhar de novo."
+  ],
+  "Release.take_out": [
+    "Take out: {title}",
+    "Tirar: {title}"
+  ],
+  "Release.take_out_2": [
+    "Take out",
+    "Tirar"
+  ],
+  "Release.take_the_day_back": [
+    "Take the day back",
+    "Cancelar o dia"
+  ],
+  "Release.the_day_is_taken_back": [
+    "The day is taken back.",
+    "O dia foi cancelado."
+  ],
+  "Release.the_drafts_did_not_load": [
+    "The drafts did not load.",
+    "Os rascunhos não carregaram."
+  ],
+  "Release.the_drafts_in_it_stay": [
+    "The drafts in it stay as they are. Only the release and its plan go.",
+    "Os rascunhos continuam como estão. Só o lançamento e o plano dele são excluídos."
+  ],
+  "Release.the_look_of_the_site": [
+    "The look of the site changes.",
+    "A aparência do site muda."
+  ],
+  "Release.the_reason_is_kept_in": [
+    "The reason is kept in the audit log.",
+    "O motivo fica no registro de auditoria."
+  ],
+  "Release.there_are_more_search_for": [
+    "There are more. Search for the title.",
+    "Há mais. Pesquise pelo título."
+  ],
+  "Release.this_old_address_leads_there": [
+    "This old address leads there.",
+    "Este endereço antigo leva até lá."
+  ],
+  "Release.untitled": [
+    "Untitled",
+    "Sem título"
+  ],
+  "Release.waiting_for_review": [
+    "Waiting for review",
+    "Esperando revisão"
+  ],
+  "Release.what_is_in_it": [
+    "What is in it",
+    "O que há aqui"
+  ],
+  "Release.what_was_there_before_is": [
+    "What was there before is back.",
+    "O que havia antes voltou."
+  ],
+  "Release.when": [
+    "When",
+    "Quando"
+  ],
+  "Release.you_approved_everything_in_it": [
+    "You approved everything in it.",
+    "Você aprovou tudo o que há aqui."
+  ],
+  "Release.you_asked_for_changes_whoever": [
+    "You asked for changes. Whoever sent it finds your note here and on Home.",
+    "Você pediu alterações. Quem enviou encontra sua nota aqui e no Início."
+  ],
+  "Release.you_sent_it_so_somebody": [
+    "You sent it, so somebody else has to approve it.",
+    "Você enviou, então outra pessoa precisa aprovar."
+  ],
   "When.untitled": [
     "Untitled",
     "Sem título"
@@ -502,6 +966,14 @@
   "scheduling": [
     "Scheduling…",
     "Agendando…"
+  ],
+  "standing.in_a_release": [
+    "In a release",
+    "Em um lançamento"
+  ],
+  "standing.offline_from": [
+    "Offline from {endsAt}",
+    "Fora do ar a partir de {endsAt}"
   ],
   "states.changes": [
     "Changes not published",

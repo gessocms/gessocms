@@ -139,6 +139,10 @@
     "Code for the head of every page",
     "Código para o head de todas as páginas"
   ],
+  "Appearance.it_is_in_the_release": [
+    "It is in the release now. Visitors see the site as before until that goes online.",
+    "Está no lançamento. Os visitantes veem o site como antes até que ele entre no ar."
+  ],
   "Appearance.link_destination": [
     "Link destination",
     "Destino do link"
@@ -162,6 +166,10 @@
   "Appearance.pick_an_image_from_the": [
     "Browsers show it beside the name of your page. A square picture works best.",
     "Os navegadores a mostram ao lado do nome da página. O melhor é uma imagem quadrada."
+  ],
+  "Appearance.put_it_in_a_release": [
+    "Put it in a release",
+    "Colocar em um lançamento"
   ],
   "Appearance.remove": [
     "Remove",
@@ -475,13 +483,121 @@
     "Working…",
     "Trabalhando…"
   ],
+  "Calendar.approved": [
+    "Approved",
+    "Aprovado"
+  ],
+  "Calendar.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Calendar.changes_asked_for": [
+    "Changes asked for",
+    "Alterações pedidas"
+  ],
+  "Calendar.create": [
+    "Create",
+    "Criar"
+  ],
+  "Calendar.did_not_go_offline": [
+    "Did not go offline",
+    "Não saiu do ar"
+  ],
+  "Calendar.drafts_and_changes_that_are": [
+    "Drafts and changes that are reviewed, planned and published together.",
+    "Rascunhos e alterações que são revisados, planejados e publicados juntos."
+  ],
+  "Calendar.drag_something_to_another_day": [
+    "Drag something to another day, or open its day and choose Move. It keeps its time.",
+    "Arraste algo para outro dia, ou abra o dia e escolha Mover. O horário continua o mesmo."
+  ],
+  "Calendar.earlier_releases": [
+    "Earlier releases",
+    "Lançamentos anteriores"
+  ],
+  "Calendar.goes_offline": [
+    "Goes offline",
+    "Sai do ar"
+  ],
+  "Calendar.goes_offline_2": [
+    "“{title}” goes offline {when}.",
+    "“{title}” sai do ar em {when}."
+  ],
+  "Calendar.goes_online": [
+    "“{title}” goes online {when}.",
+    "“{title}” entra no ar em {when}."
+  ],
+  "Calendar.move": [
+    "Move",
+    "Mover"
+  ],
+  "Calendar.move_it": [
+    "Move it",
+    "Mover"
+  ],
+  "Calendar.move_to_another_day": [
+    "Move to another day: {title}",
+    "Mover para outro dia: {title}"
+  ],
+  "Calendar.name": [
+    "Name",
+    "Nome"
+  ],
+  "Calendar.new_day_and_time": [
+    "New day and time ({zone})",
+    "Novo dia e horário ({zone})"
+  ],
+  "Calendar.new_release": [
+    "New release",
+    "Novo lançamento"
+  ],
+  "Calendar.not_reviewed_yet": [
+    "Not reviewed yet",
+    "Ainda não revisado"
+  ],
+  "Calendar.put_back": [
+    "Put back",
+    "Desfeito"
+  ],
+  "Calendar.releases": [
+    "Releases",
+    "Lançamentos"
+  ],
+  "Calendar.spring_campaign": [
+    "Spring campaign",
+    "Campanha de primavera"
+  ],
+  "Calendar.the_releases_did_not_load": [
+    "The releases did not load.",
+    "Os lançamentos não carregaram."
+  ],
+  "Calendar.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "Calendar.waiting_for_review": [
+    "Waiting for review",
+    "Esperando revisão"
+  ],
+  "Calendar.went_offline": [
+    "Went offline",
+    "Saiu do ar"
+  ],
   "Changes.added": [
     "Added",
     "Adicionado"
   ],
+  "Changes.approved": [
+    "Approved",
+    "Aprovado"
+  ],
   "Changes.changed": [
     "Changed",
     "Alterado"
+  ],
+  "Changes.compare_the_draft_with": [
+    "Compare the draft with",
+    "Comparar o rascunho com"
   ],
   "Changes.moved": [
     "Moved",
@@ -491,6 +607,10 @@
     "Nothing",
     "Nada"
   ],
+  "Changes.nothing_was_changed_since_it": [
+    "Nothing was changed since it was approved.",
+    "Nada mudou desde a aprovação."
+  ],
   "Changes.removed": [
     "Removed",
     "Removido"
@@ -498,6 +618,18 @@
   "Changes.show_more": [
     "Show {value} more",
     "Mostrar mais {value}"
+  ],
+  "Changes.somebody": [
+    "somebody",
+    "alguém"
+  ],
+  "Changes.what_approved": [
+    "What {by} approved",
+    "O que {by} aprovou"
+  ],
+  "Changes.what_is_online": [
+    "What is online",
+    "O que está no ar"
   ],
   "Comments.save_the_page_before_commenting": [
     "Save the page before commenting on this block.",
@@ -3555,6 +3687,10 @@
     "Use these colors and fonts on {count}",
     "Usar estas cores e fontes em {count}"
   ],
+  "Threads.a_part_of_it_was": [
+    "A part of it was kept.",
+    "Uma parte foi mantida."
+  ],
   "Threads.all_comments": [
     "‹ All comments",
     "‹ Todos os comentários"
@@ -3562,6 +3698,14 @@
   "Threads.all_on_this": [
     "All on this {noun}",
     "Todos aqui ({noun})"
+  ],
+  "Threads.another_text_cannot_be_suggested": [
+    "Another text cannot be suggested for this {part}. Say in the comment what should change.",
+    "Não é possível sugerir outro texto aqui ({part}). Diga no comentário o que deve mudar."
+  ],
+  "Threads.another_text_is_suggested_here": [
+    "Another text is suggested here. {BECAME}",
+    "Há outro texto sugerido aqui. {BECAME}"
   ],
   "Threads.close_comments": [
     "Close comments",
@@ -3611,6 +3755,22 @@
     " (guest)",
     " (convidado)"
   ],
+  "Threads.it_expired": [
+    "It expired.",
+    "Expirou."
+  ],
+  "Threads.it_was_discarded": [
+    "It was discarded.",
+    "Foi descartado."
+  ],
+  "Threads.it_was_kept": [
+    "It was kept.",
+    "Foi mantido."
+  ],
+  "Threads.it_was_kept_and_is": [
+    "It was kept and is online.",
+    "Foi mantido e está no ar."
+  ],
   "Threads.keep_it": [
     "Keep it",
     "Manter"
@@ -3646,6 +3806,14 @@
   "Threads.no_resolved_comments_on_this": [
     "No resolved comments on this {value}.",
     "Nenhum comentário resolvido aqui: {value}."
+  ],
+  "Threads.nobody_has_decided_about_it": [
+    "Nobody has decided about it yet.",
+    "Ninguém decidiu ainda."
+  ],
+  "Threads.nothing_changes_until_somebody_keeps": [
+    "Nothing changes until somebody keeps it.",
+    "Nada muda até que alguém mantenha a sugestão."
   ],
   "Threads.open": [
     "Open",
@@ -3683,9 +3851,25 @@
     "Retry",
     "Tentar de novo"
   ],
+  "Threads.review": [
+    "Review",
+    "Revisar"
+  ],
+  "Threads.see_it": [
+    "See it",
+    "Ver"
+  ],
   "Threads.selected": [
     "Selected {part}",
     "Selecionado: {part}"
+  ],
+  "Threads.suggest_another_text": [
+    "Suggest another text",
+    "Sugerir outro texto"
+  ],
+  "Threads.suggested_text": [
+    "Suggested text",
+    "Texto sugerido"
   ],
   "Threads.this_comment_thread_is_unavailable": [
     "This comment thread is unavailable.",
@@ -4485,6 +4669,18 @@
     "Changed: {fields}",
     "Alterado: {fields}"
   ],
+  "auditLogic.changes_asked_for_in_a": [
+    "Changes asked for in a release",
+    "Alterações pedidas em um lançamento"
+  ],
+  "auditLogic.chose_the_day_a_page": [
+    "Chose the day a page goes offline",
+    "Escolheu o dia em que uma página sai do ar"
+  ],
+  "auditLogic.chose_the_day_an_entry": [
+    "Chose the day an entry goes offline",
+    "Escolheu o dia em que um item sai do ar"
+  ],
   "auditLogic.comment_of_a_guest_deleted": [
     "Comment of a guest deleted",
     "Comentário de um convidado excluído"
@@ -5137,6 +5333,10 @@
     "Preview link withdrawn",
     "Link de prévia cancelado"
   ],
+  "auditLogic.put_into_a_release": [
+    "Put into a release",
+    "Colocado em um lançamento"
+  ],
   "auditLogic.recovery_failed": [
     "Recovery failed",
     "A recuperação falhou"
@@ -5148,6 +5348,42 @@
   "auditLogic.redirect_removed": [
     "Redirect removed",
     "Redirecionamento removido"
+  ],
+  "auditLogic.release_approved": [
+    "Release approved",
+    "Lançamento aprovado"
+  ],
+  "auditLogic.release_could_not_go_online": [
+    "Release could not go online as planned",
+    "O lançamento não conseguiu entrar no ar como planejado"
+  ],
+  "auditLogic.release_created": [
+    "Release created",
+    "Lançamento criado"
+  ],
+  "auditLogic.release_deleted": [
+    "Release deleted",
+    "Lançamento excluído"
+  ],
+  "auditLogic.release_planned": [
+    "Release planned",
+    "Lançamento planejado"
+  ],
+  "auditLogic.release_published": [
+    "Release published",
+    "Lançamento publicado"
+  ],
+  "auditLogic.release_put_back": [
+    "Release put back",
+    "Lançamento desfeito"
+  ],
+  "auditLogic.release_renamed": [
+    "Release renamed",
+    "Lançamento renomeado"
+  ],
+  "auditLogic.release_sent_for_review": [
+    "Release sent for review",
+    "Lançamento enviado para revisão"
   ],
   "auditLogic.removed_person_let_in_again": [
     "Removed person let in again",
@@ -5229,9 +5465,25 @@
     "suggestion by {app}",
     "sugestão de {app}"
   ],
+  "auditLogic.taken_out_of_a_release": [
+    "Taken out of a release",
+    "Tirado de um lançamento"
+  ],
   "auditLogic.times_since": [
     "{text}, {edits} times since {since}",
     "{text}, {edits} vezes desde {since}"
+  ],
+  "auditLogic.took_back_the_day_a": [
+    "Took back the day a page goes offline",
+    "Cancelou o dia em que uma página sai do ar"
+  ],
+  "auditLogic.took_back_the_day_an": [
+    "Took back the day an entry goes offline",
+    "Cancelou o dia em que um item sai do ar"
+  ],
+  "auditLogic.took_back_the_day_of": [
+    "Took back the day of a release",
+    "Cancelou o dia de um lançamento"
   ],
   "auditLogic.two_step_sign_in_requirement": [
     "Two-step sign-in requirement changed",
@@ -5573,6 +5825,16 @@
     "Next month",
     "Próximo mês"
   ],
+  "calendar.along": [
+    {
+      "one": "One other moved along, because both were planned together.",
+      "other": "{count} others moved along, because they were planned together."
+    },
+    {
+      "one": "Outro mudou junto, porque os dois foram planejados juntos.",
+      "other": "Outros {count} mudaram junto, porque foram planejados juntos."
+    }
+  ],
   "calendar.before": [
     "Previous month",
     "Mês anterior"
@@ -5586,8 +5848,8 @@
     "Não foi possível carregar o calendário."
   ],
   "calendar.hint": [
-    "What goes online by itself, and what waits for a review. Days and times are in {place}.",
-    "O que entra no ar por conta própria e o que espera uma revisão. Dias e horários: {place}."
+    "What goes online or offline by itself, and what waits for a review. Days and times are in {place}.",
+    "O que entra ou sai do ar por conta própria e o que espera uma revisão. Dias e horários: {place}."
   ],
   "calendar.loading": [
     "Loading…",
@@ -5604,6 +5866,26 @@
   "calendar.noneWaiting": [
     "Nothing waits for a review.",
     "Nada espera uma revisão."
+  ],
+  "calendar.release": [
+    {
+      "one": "One change",
+      "other": "{count} changes"
+    },
+    {
+      "one": "Uma alteração",
+      "other": "{count} alterações"
+    }
+  ],
+  "calendar.released": [
+    {
+      "one": "Went online with one change",
+      "other": "Went online with {count} changes"
+    },
+    {
+      "one": "Entrou no ar com uma alteração",
+      "other": "Entrou no ar com {count} alterações"
+    }
   ],
   "calendar.status.failed": [
     "Did not go online",
@@ -7689,6 +7971,10 @@
     "Answer",
     "Responder"
   ],
+  "waiting.by_day": [
+    "needed by {day}",
+    "necessário até {day}"
+  ],
   "waiting.changed": [
     "changed this",
     "mudou isto"
@@ -7720,6 +8006,18 @@
   "waiting.earlier_failed": [
     "What came earlier did not load.",
     "O que veio antes não carregou."
+  ],
+  "waiting.end_cancelled": [
+    "took back the day on which it goes offline",
+    "cancelou o dia em que isto sai do ar"
+  ],
+  "waiting.end_done": [
+    "Went offline as planned",
+    "Saiu do ar como planejado"
+  ],
+  "waiting.end_failed": [
+    "Could not go offline as planned",
+    "Não conseguiu sair do ar como planejado"
   ],
   "waiting.failed": [
     "What waits for you did not load.",
@@ -7806,6 +8104,10 @@
       "one": "Ler",
       "other": "Ler"
     }
+  ],
+  "waiting.release_published": [
+    "put this online",
+    "colocou isto no ar"
   ],
   "waiting.reopened": [
     "opened a comment again",
