@@ -125,14 +125,15 @@ async fn a_monitor_with_the_key_hears_what_is_wrong_and_nobody_else_does() {
         .unwrap();
     for sql in [
         "INSERT INTO mail_outbox (site_id, recipient, subject, body, status, next_attempt_at, created_at)
-         SELECT id, 'a@b.test', 'S', 'B', 'failed', 1, 1 FROM sites",
+         SELECT id, 'a@b.test', 'S', 'B', 'failed', unixepoch() * 1000, 1 FROM sites",
         "INSERT INTO deploy_targets (kind, config, auto_deploy, last_status, last_error, updated_at)
          VALUES ('netlify', '{}', 1, 'failed', 'no', 1)",
     ] {
         sqlx::query(sql).execute(&app.pool).await.unwrap();
     }
+    // The server itself is well, so that is what the status says.
     let (status, ill) = details(&app, key).await;
-    assert_eq!(status, 503);
+    assert_eq!((status.as_u16(), &ill["ok"]), (200, &json!(false)));
     assert_eq!(
         ill["problems"],
         json!(["deploy", "backup", "mail"]),
@@ -322,4 +323,111 @@ fn the_command_writes_the_file_and_takes_it_away() {
     assert!(!flags.read_only && flags.offline);
     run(&["--offline", "off"]);
     assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn who_has_access_can_lose_it_while_it_is_read_only() {
+    let app = App::with(|c| c.rate_limit_burst = 100_000).await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let bob = app.person("bob", "editor").await;
+    let page = format!("/pages/{}", app.page("about").await);
+    let link = json!({ "days": 30 });
+    let mut links = Vec::new();
+    for _ in 0..2 {
+        let made = ann
+            .post(&format!("{page}/preview-links"), link.clone())
+            .await;
+        let made = made.expect(201).json();
+        links.push(format!("/preview-links/{}", made["id"].as_str().unwrap()));
+    }
+    let made = owner
+        .post("/api/auth/invites", json!({ "role": "editor" }))
+        .await;
+    made.expect(200);
+    let invites = owner.get("/api/auth/invites").await.expect(200).json();
+    let invite = invites["invites"][0]["id"].as_str().unwrap().to_owned();
+    let on = json!({ "readOnly": true, "offline": false });
+    owner.put("/switch", on).await.expect(200);
+
+    ann.get(&page).await.expect(200);
+    let out = format!("/api/auth/users/{}/logout", ann.id);
+    let out = owner.post(&out, json!({})).await;
+    assert!(out.status.is_success(), "{}", out.text);
+    ann.get(&page).await.expect(401);
+    owner.delete(&links[0]).await.expect(204);
+    // This also deletes what guests wrote.
+    let more = format!("{}?comments=true", links[1]);
+    owner.delete(&more).await.expect(503);
+    let invite = format!("/api/auth/invites/{invite}");
+    assert!(owner.delete(&invite).await.status.is_success());
+    let reset = format!("/api/auth/users/{}/reset", bob.id);
+    assert_ne!(owner.delete(&reset).await.status, 503);
+    owner.post(&reset, json!({})).await.expect(503);
+    let gone = format!("/api/auth/users/{}", bob.id);
+    let raise = json!({ "role": "owner" });
+    owner.patch(&gone, raise).await.expect(503);
+    assert!(owner.delete(&gone).await.status.is_success());
+    bob.get(&page).await.expect(401);
+    // Known, and nothing more than that.
+    for (method, path) in [
+        (Method::DELETE, "/connect/x"),
+        (Method::DELETE, "/api/auth/support/x"),
+    ] {
+        assert_ne!(owner.call(method, path, json!({})).await.status, 503);
+    }
+    for (method, path) in [
+        (Method::DELETE, "/connect/x/more"),
+        (Method::PUT, "/connect/x"),
+        (Method::DELETE, "/api/auth/support/x/y"),
+        (Method::DELETE, "/api/auth/sso"),
+        (Method::POST, "/api/auth/support/x/logout"),
+    ] {
+        let answer = owner.call(method, path, json!({})).await;
+        assert_eq!(answer.status, 503, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn one_mail_that_cannot_be_delivered_does_not_make_a_server_ill_for_long() {
+    let app = App::with(|c| {
+        c.metrics_token = Some(crate::config::Secret::new("monitor-token-123456"));
+    })
+    .await;
+    std::fs::create_dir_all(&app.state.config.data_dir).unwrap();
+    let key = Some((
+        header::AUTHORIZATION.as_str(),
+        "Bearer monitor-token-123456",
+    ));
+    // It was refused for good at this time.
+    let refused = async |ago: i64| {
+        sqlx::query("DELETE FROM mail_outbox")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO mail_outbox (site_id, recipient, subject, body, status, next_attempt_at, created_at)
+             SELECT id, 'a@b.test', 'S', 'B', 'failed', ?, 1 FROM sites",
+        )
+        .bind(gesso_db::now_ms() - ago)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    };
+    refused(3_600_000).await;
+    let (status, ill) = details(&app, key).await;
+    assert_eq!((status.as_u16(), &ill["ok"]), (200, &json!(false)), "{ill}");
+    assert_eq!(ill["problems"], json!(["mail"]));
+    refused(25 * 3_600_000).await;
+    let (status, well) = details(&app, key).await;
+    assert_eq!(
+        (status.as_u16(), &well["ok"]),
+        (200, &json!(true)),
+        "{well}"
+    );
+
+    app.pool.close().await;
+    let (status, gone) = details(&app, key).await;
+    assert_eq!(status, 503);
+    assert_eq!(gone["problems"], json!(["database"]));
 }

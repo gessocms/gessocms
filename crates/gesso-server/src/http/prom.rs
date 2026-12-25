@@ -38,21 +38,19 @@ pub async fn metrics(State(state): State<AppState>, req: Request) -> Response {
     }
 }
 
-/// `GET /healthz/details`: one look at everything, for a monitor. 503 when
-/// something needs somebody.
+/// `GET /healthz/details`: one look at everything, for a monitor. The answer
+/// says what needs somebody. The status is about the server: 503 only when it
+/// cannot read its database, because a full mailbox somewhere is no reason to
+/// restart it or to send nobody here.
 pub async fn details(State(state): State<AppState>, req: Request) -> Response {
     let headers = req.headers().clone();
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().cloned();
     if let Err(err) = authorize(&state, &headers, peer).await {
         return err.into_response();
     }
-    let (ok, body) = match health::look(&state).await {
-        Ok(health) => (health.ok, json!(health)),
-        Err(error) => (false, health::unknown(&error)),
-    };
-    let status = match ok {
-        true => StatusCode::OK,
-        false => StatusCode::SERVICE_UNAVAILABLE,
+    let (status, body) = match health::look(&state).await {
+        Ok(health) => (StatusCode::OK, json!(health)),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, health::unknown(&error)),
     };
     (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }

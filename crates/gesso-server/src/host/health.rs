@@ -17,6 +17,9 @@ const LEAST_FREE: u64 = 256 << 20;
 /// Mail that waits this long does not go out.
 const MAIL_LATE_MS: i64 = 6 * 3_600_000;
 const HOUR_MS: i64 = 3_600_000;
+/// A mail that could not be sent is a problem of this server for so long. One
+/// wrong address is none for the whole month its row is kept.
+const MAIL_FAILED_MS: i64 = 24 * HOUR_MS;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +95,7 @@ pub(crate) struct Backup {
 pub(crate) struct Mail {
     ok: bool,
     pub waiting: i64,
+    /// Given up in the last [`MAIL_FAILED_MS`].
     pub failed: i64,
     oldest_waiting_at: Option<i64>,
 }
@@ -104,11 +108,13 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
         sqlx::query_as(
             "SELECT (SELECT value FROM meta WHERE key = ?),
                  count(*) FILTER (WHERE status = 'pending' AND after_message IS NULL),
-                 count(*) FILTER (WHERE status = 'failed'),
+                 -- When it failed for good is when it would have gone next.
+                 count(*) FILTER (WHERE status = 'failed' AND next_attempt_at > ?),
                  min(created_at) FILTER (WHERE status = 'pending' AND after_message IS NULL)
              FROM mail_outbox",
         )
         .bind(LAST_BACKUP)
+        .bind(now - MAIL_FAILED_MS)
         .fetch_one(&state.pool)
         .await?;
     let deploy: Vec<Deploy> = sqlx::query_as(
@@ -194,7 +200,7 @@ fn judge_backup(host: &HostConfig, last: Option<i64>, started: i64, now: i64) ->
 
 /// Free and total bytes of the disk that holds `folder`, for this user.
 #[cfg(unix)]
-fn disk(folder: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk(folder: &Path) -> Option<(u64, u64)> {
     let stat = rustix::fs::statvfs(folder).ok()?;
     let unit = stat.f_frsize;
     Some((
@@ -204,7 +210,7 @@ fn disk(folder: &Path) -> Option<(u64, u64)> {
 }
 
 #[cfg(not(unix))]
-fn disk(_folder: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk(_folder: &Path) -> Option<(u64, u64)> {
     None
 }
 
@@ -283,7 +289,7 @@ pub(crate) fn gauges(health: &Health) -> String {
     );
     gauge(
         "gesso_mail_failed",
-        "Mails of the last days that could not be sent.",
+        "Mails of the last day that could not be sent.",
         &one(Some(health.mail.failed.to_string())),
     );
     out
