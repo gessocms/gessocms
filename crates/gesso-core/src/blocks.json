@@ -458,6 +458,18 @@
     "drawn": true,
     "props": {}
   },
+  "addon": {
+    "name": "Block from an add-on",
+    "about": "A block that an add-on of your site brings.",
+    "drawn": true,
+    "agent": false,
+    "props": {
+      "block": { "type": "addon", "required": true },
+      "fields": { "type": "fields", "name": "Words and pictures", "content": true, "agent": true },
+      "options": { "type": "options", "name": "Look of the block", "agent": true },
+      "anchor": { "type": "anchor", "name": "Name for links to this place" }
+    }
+  },
   "part": {
     "name": "Shared part",
     "about": "A section that is the same on several pages.",

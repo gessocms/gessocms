@@ -194,6 +194,12 @@ pub enum PropType {
     Variants,
     /// What a block of a shared part leaves to its pages, and its other looks.
     Shared,
+    /// Name of a block that an add-on brings.
+    Addon,
+    /// What somebody wrote into it.
+    Fields,
+    /// The look that was chosen for it.
+    Options,
 }
 
 impl Prop {
@@ -222,6 +228,11 @@ impl Prop {
             PropType::Own => crate::parts::is_own(value),
             PropType::Variants => crate::parts::is_variants(value),
             PropType::Shared => crate::parts::is_shared(value),
+            PropType::Addon => {
+                text.is_some_and(|name| crate::addons::split_name(name).is_some())
+            }
+            PropType::Fields => crate::addons::is_fields(value),
+            PropType::Options => crate::addons::is_options(value),
         }
     }
 
