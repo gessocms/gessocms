@@ -115,11 +115,11 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 
 ## Ready-made sections
 
-**Add a section**, in **Edit** and in **Build**, shows fifteen of them in the colors and type of your site: openings, services, prices, opening hours, team, questions, words from customers, a contact form, pictures, latest posts, logos, a call to action and an address with a map. Type a word to find one, for example `faq` or `parking`.
+**Add a section**, in **Edit** and in **Build**, shows 48 of them in the colors and type of your site, under what they are for: openings, about you, what you offer, what others say, pictures and films, where and when, news and dates, and more. Type a word to find one, for example `faq` or `parking`.
 
 - After you add a section or a text, its first words are selected: start typing and yours take their place.
 - The words in a section say what belongs there. Until you replace them, the check before publishing [names them](@/publish.md).
-- **Latest posts** needs a list of posts. **Contact with form** takes the first of your forms that is open.
+- **Latest posts**, **Posts line by line** and **Newest post and others** need a list of posts. **Contact with form** and **Opening with form** take the first of your forms that is open.
 - Pictures, the map and a form that you have not chosen yet are only visible in the editor.
 
 ## Blocks
@@ -133,15 +133,25 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 | Columns, Box, Section, Gallery | Columns and a gallery go below each other or closer together on a phone. |
 | Icon, Social links | Choose the drawing by name. Say what it means when no words stand beside it: people who cannot see it hear that. |
 | Video | A film from your library. It loads when a visitor plays it. |
+| List | Lines with points, numbers or ticks in front. Each line is a block of its own, so a line can be a heading with a text. For lists within a text, **Formatted text** is quicker. |
+| Quote | First the words, below them who said it. |
+| Table | Choose under **Design** whether the first row and the first column are headings, and add or remove columns there. A table that is too wide for a phone is moved with the finger, and the page stays where it is. |
+| Tabs | Several texts in one place. On a phone they fold out below each other. |
+| Code | Lines of a program, exactly as they are written. |
+| Recording | Sound from your library, with its title. |
+| Empty space | Drag its edge or type a height. |
+| Breadcrumbs | The way from the home page to this one, by the address of the page: `/guide/start` stands below `/guide`. The home page shows none. |
+| Table of contents | The headings of the page as links. It follows the page by itself. |
+| Search box | Visitors type a word and get the pages that have it. A page that is kept out of search results is not found. |
 | Map | Write street and town under **Place**, or paste a link from Google Maps. Short links such as `maps.app.goo.gl` do not name a place, so write it instead. Google learns who opens the page. |
-| YouTube or Vimeo, Booking calendar | The address of the film or the calendar. |
+| YouTube or Vimeo, Booking calendar | The address of the film or the calendar. With **Load it only after a click**, which maps have too, visitors see a button first, and the other website learns nothing before they press it. |
 | Fold-out text | A line that opens on a click, for questions and answers. Search in the browser finds the text inside. |
 | Form | One of your [forms](@/first-site.md#collect-responses). What visitors send arrives in **Messages**. When you close the form, every page that shows it says so. |
 | Logo, Menu | The name or picture of the site, and the links of its menu. Both follow the site. |
 | Dividing line | |
 | List of posts | Shows posts by themselves. |
 
-None of them adds a script to the published page. A form with the bot check asks its question on the page after **Send**.
+Only the search box adds a script to the published page: a small one of your own site, on the pages that have the box. All others work without. A form with the bot check asks its question on the page after **Send**.
 
 ## New page
 

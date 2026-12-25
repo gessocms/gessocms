@@ -52,9 +52,10 @@ function drawn(surface: Surface, root: string): Promise<Drawn[]> {
       'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
     ] as const;
     const out = [];
+    // The canvas shows a card in place of what other websites play, and of the button that asks before it does.
     for (const el of document.querySelectorAll(selector + ' *')) {
       const style = getComputedStyle(el);
-      if (style.display === 'contents' || el.matches('main#site-content, .site-skip') || el.closest('script, style, [data-card], iframe, source')) continue;
+      if (style.display === 'contents' || el.matches('main#site-content, .site-skip') || el.closest('script, style, [data-card], iframe, source, .gesso-ask > details')) continue;
       const r = el.getBoundingClientRect();
       const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
       // Published markup may be indented. Space between blocks is not text.
@@ -175,6 +176,7 @@ function everything(files: Files, shared?: Shared): Block {
     block('tabs', { repeats: 'tab' }, {}, ['Bread', 'Cake'].map((text) => block('accordion', { text }, {}, [block('text', { text: `About ${text}` })]))),
     block('code', { text: 'npm install\n  --save-dev a-package-with-a-name-that-is-wider-than-a-phone-and-scrolls' }),
     block('audio', { src: sound, text: 'The bell of the shop' }),
+    block('embed', { href: 'https://vimeo.com/76979871', ask: true }, { 'background-color': '#222222' }),
     block('spacer', {}, { height: '40px' }),
     block('contents', { depth: 3 }),
     block('search', {}),

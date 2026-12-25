@@ -134,7 +134,7 @@ Turn on the feed in the settings of a content type to publish `/blog/feed.xml` (
 
 ## Search file
 
-**Settings → Publish a search file** writes `/search.json`, a compact list of the text of every page and item, for a search box that runs in the browser. It is off at first. Pages excluded from search, and content types kept out of the public API, are not in it.
+**Settings → Publish a search file** writes `/search.json`, a compact list of the text of every page and item, for a search box that runs in the browser. It is off at first, and is there by itself while a published page has a **Search box**. Pages excluded from search, and content types kept out of the public API, are not in it.
 
 `fields` names the columns: `{ "fields": ["url", "title", "section", "description", "text"], "language": "en", "pages": [["/blog/my-first-post/", "My first post", "Posts", "…", "…"]] }`.
 
