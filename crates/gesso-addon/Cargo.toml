@@ -1,0 +1,14 @@
+[package]
+name = "gesso-addon"
+description = "Write the program of an add-on for GessoCMS in Rust."
+version.workspace = true
+# Programs of every edition can use `export!`.
+edition = "2021"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

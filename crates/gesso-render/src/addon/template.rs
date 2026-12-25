@@ -641,7 +641,7 @@ impl<'s> Reader<'s> {
             // What the link itself stands in decides.
             Words if parent == "a" => {
                 let line = |tag: &&&str| matches!(model(tag), Line | Words) && **tag != "a";
-                !scope.around.iter().any(|tag| line(&&tag)) || matches!(own, Words | Empty)
+                !scope.around.iter().any(|tag| line(&tag)) || matches!(own, Words | Empty)
             }
             Line | Words => matches!(own, Words | Empty),
             Empty | Rule => false,

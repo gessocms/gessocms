@@ -1,0 +1,17 @@
+{
+  "gesso": 1,
+  "id": "entry-notes",
+  "name": "Entry notes",
+  "version": "1.0.0",
+  "author": "The Gesso project",
+  "license": "AGPL-3.0-only",
+  "about": "Points out long titles, and writes and reads a list of titles in Markdown.",
+  "blocks": [],
+  "program": {
+    "uses": ["entries.check", "entries.export", "entries.import"],
+    "settings": [
+      { "id": "longest", "name": "Longest title", "type": "number", "start": 60, "min": 10, "max": 200 }
+    ],
+    "formats": [{ "id": "markdown", "name": "List in Markdown", "ending": "md" }]
+  }
+}

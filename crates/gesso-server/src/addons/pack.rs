@@ -33,6 +33,7 @@ pub(crate) fn run_cli(args: &PackArgs) -> Result<(), Box<dyn std::error::Error>>
         false => std::fs::read(&args.from).map_err(|e| unread(&args.from, &e))?,
     };
     let addon = Addon::read(&file).map_err(|problem| problem.to_string())?;
+    super::program_of(&addon)?;
     let mut out = io::stdout().lock();
     writeln!(out, "{} {} by {}", addon.name, addon.version, addon.author)?;
     for block in &addon.blocks {

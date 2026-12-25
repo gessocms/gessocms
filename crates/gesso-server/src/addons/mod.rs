@@ -9,6 +9,17 @@ pub(crate) mod hooks;
 mod pack;
 mod page;
 pub(crate) mod program;
+/// Whether the program of an add-on can run here, if it has one.
+fn program_of(addon: &gesso_render::addon::Addon) -> Result<(), String> {
+    let Some(program) = &addon.program else {
+        return Ok(());
+    };
+    let wasm = program.bytes().map_err(|why| why.to_string())?;
+    let functions: Vec<&str> = program.uses.iter().map(|what| what.function()).collect();
+    let read = program::Machine::read(&wasm, &functions);
+    read.map(drop).map_err(|why| why.to_string())
+}
+
 #[cfg(test)]
 mod program_tests;
 mod routes;

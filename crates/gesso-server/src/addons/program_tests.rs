@@ -336,3 +336,45 @@ async fn a_file_with_a_program_that_cannot_run_is_refused() {
     let message = seen["message"].as_str().unwrap();
     assert!(message.contains("does not export run"), "{message}");
 }
+
+/// The example in `examples/addons/entry-notes` as `build.sh` there makes it,
+/// which needs a target that not every computer has: `GESSO_EXAMPLE_PROGRAM` is
+/// the path of its `program.wasm`.
+#[tokio::test]
+#[ignore = "needs the example built for wasm32-unknown-unknown"]
+async fn the_example_in_rust_does_what_it_says() {
+    let wasm = std::fs::read(std::env::var("GESSO_EXAMPLE_PROGRAM").unwrap()).unwrap();
+    let wasm = base64::engine::general_purpose::STANDARD.encode(wasm);
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let (id, item) = menu(&owner).await;
+    let file = example("entry-notes", |all| {
+        all["program"]["wasm"] = json!(wasm);
+        all["id"] = json!("helper");
+        all["program"]["settings"][0]["start"] = json!(10);
+        all["program"]["settings"][0]["min"] = json!(1);
+    });
+    install(&owner, &file).await;
+    let body = json!({ "isOn": true, "allowed": ["entries.check", "entries.export", "entries.import"],
+                       "settings": { "longest": 3 } });
+    owner.put(PROGRAM, body).await.expect(200);
+    let checks = owner
+        .get(&format!("/items/{item}/checks"))
+        .await
+        .expect(200)
+        .text;
+    assert!(
+        checks.contains("The title has 4 characters. 3 fit."),
+        "{checks}"
+    );
+    let files = format!("/collections/{id}/addon-files/helper/markdown");
+    let list = owner.get(&files).await.expect(200).text;
+    assert_eq!(list, "# Menu\n\n- [Soup](/menu/soup)\n");
+    let uri = format!("/api/editor{files}");
+    let kind = "application/octet-stream";
+    let body = "- Tea\n- Cake\n".into();
+    let made = owner
+        .send_body(axum::http::Method::POST, &uri, kind, body)
+        .await;
+    assert_eq!(made.expect(201).json()["entries"], 2);
+}

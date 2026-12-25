@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/gesso-addon",
     "crates/gesso-core",
     "crates/gesso-db",
     "crates/gesso-render",

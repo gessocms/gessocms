@@ -719,8 +719,8 @@ mod tests {
         ] {
             let done = scope(css, "ga");
             // What an open comment swallows is no rule.
-            if css.contains("open ") && done.is_ok() {
-                assert_eq!(done.unwrap(), ".ga .x-a{color:red}");
+            if let (true, Ok(done)) = (css.contains("open "), &done) {
+                assert_eq!(done, ".ga .x-a{color:red}");
                 continue;
             }
             assert!(done.is_err(), "{css}: {done:?}");

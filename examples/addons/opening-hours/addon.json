@@ -4,7 +4,7 @@
   "name": "Opening hours",
   "version": "1.0.0",
   "author": "The Gesso project",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "about": "A list of days with the hours you are open.",
   "blocks": [
     {

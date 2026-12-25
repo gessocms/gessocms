@@ -1181,6 +1181,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gesso-addon"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gesso-core"
 version = "0.0.1"
 dependencies = [

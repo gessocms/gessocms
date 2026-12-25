@@ -1,6 +1,6 @@
 // Compares published pages with the editor canvas, element by element.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -241,6 +241,34 @@ function everything(files: Files, shared?: Shared): Block {
   ]);
 }
 
+/** The add-on that comes as an example, as one file. */
+const EXAMPLE = (() => {
+  const folder = join(import.meta.dirname, '..', '..', 'examples', 'addons', 'opening-hours');
+  const read = (path: string) => readFileSync(join(folder, path), 'utf8');
+  const addon = JSON.parse(read('addon.json'));
+  for (const block of addon.blocks) Object.assign(block, { html: read(`blocks/${block.id}.html`), css: read(`blocks/${block.id}.css`) });
+  return JSON.stringify(addon);
+})();
+
+/** Install it, and put its block below everything else, in both of its looks. */
+async function addFromAddon(page: Page, site: string, home: string, src: string): Promise<void> {
+  const { file } = await call<{ file: string }>(page, 'POST', `${site}/addon-file`, JSON.parse(EXAMPLE));
+  await call(page, 'POST', `${site}/addons`, { file });
+  const days = { list: [{ day: { text: 'Monday to Friday' }, hours: { text: '9:00 to 17:00' } }, { day: { text: 'Saturday' }, hours: { text: '' } }] };
+  const more = { photo: { src, alt: 'The shop' }, note: { text: 'Closed in August.\nAsk us.' }, label: { text: 'Find us' }, more: { href: '/contact' } };
+  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home}`);
+  let n = 0;
+  const block = (kind: string, props: Json, children: Block[] = []): Block => ({ id: `addon-${++n}`, kind, props, style: {}, children });
+  const both = [
+    block('addon', { block: 'opening-hours/week', fields: { title: { text: 'Opening hours' }, days } }),
+    block('addon', { block: 'opening-hours/week', fields: { days, ...more }, options: { look: 'card', lines: false } }),
+  ];
+  await call(page, 'POST', `${site}/pages/${home}/changes`, {
+    keep: true,
+    patch: [{ op: 'insert', parent: root.id, index: root.children.length, node: block('section', { padding: 24 }, both) }],
+  });
+}
+
 /** What an item page can have besides its fields: text of its own, and the other items. */
 function besides(files: Files): Block {
   const own = everything(files);
@@ -394,6 +422,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
       { op: 'insert', parent: root.id, index: 0, node: everything(await filesOf(page, photo.src), shared) },
     ],
   });
+  await addFromAddon(page, site, home.id, photo.src);
   const look = await call(page, 'GET', `${site}/appearance`);
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
   await addGuide(page, site);

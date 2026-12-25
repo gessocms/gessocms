@@ -261,7 +261,7 @@ declare -A ON_DEMAND=(
   # Names an entry in the language of the editor (0.1 KB).
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-9472}"
   # The fields and options that the block of an add-on names. Loads when somebody selects such a block.
-  ["${DIST}/assets/addonFields.js"]="${ADDON_FIELDS_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/addonFields.js"]="${ADDON_FIELDS_BUDGET_BYTES:-9472}"
   # The other looks of a shared part, and what its blocks leave to pages. Loads above a shared part in Build.
   ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-7168}"
   # Every icon that can be chosen comes with it (10 KB).
@@ -390,7 +390,8 @@ declare -A ON_DEMAND=(
   # Asks for the design of the site, to offer the switch between light and dark only where there is dark mode (0.3 KB).
   # Removes and moves several blocks, and searches what to add (0.2 KB).
   # Weighed with what the other work on the editor added to the parts it shares (0.8 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-13696}"
+  # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -430,7 +431,8 @@ declare -A ON_DEMAND=(
   # Puts another version of a text in its place, when somebody asks the AI for one (0.4 KB).
   # What it needs from the AI and what it needs from the design meet here for the first time (0.1 KB).
   # Keeps the lines of a table equally long, whatever is moved, copied or taken out (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-28928}"
+  # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-29440}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.

@@ -1,7 +1,7 @@
 //! `/sites/{site}/addons`: look at a file, install it, and what belongs to that.
 
 use super::hooks::{self, Failed};
-use super::program::{may_run, Machine};
+use super::program::may_run;
 use super::source::{self, Newest};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -217,15 +217,14 @@ async fn look(
 
 async fn looked(state: &AppState, user: &AuthUser, site: &str, file: &[u8]) -> Res<Json<Value>> {
     let addon = Addon::read(file).map_err(|why| Fail::field("file", why.to_string()))?;
-    if let Some(program) = &addon.program {
-        // One that cannot run would only be found out later.
-        let wasm = program.bytes();
-        let wasm = wasm.map_err(|why| Fail::field("file", why.to_string()))?;
-        let functions: Vec<&str> = program.uses.iter().map(|what| what.function()).collect();
-        let read = tokio::task::spawn_blocking(move || Machine::read(&wasm, &functions).map(drop));
-        let read = read.await.map_err(|_| ApiError::internal())?;
-        read.map_err(|why| Fail::field("file", why.to_string()))?;
-    }
+    // A program that cannot run would only be found out later.
+    let (addon, read) = tokio::task::spawn_blocking(move || {
+        let read = super::program_of(&addon);
+        (addon, read)
+    })
+    .await
+    .map_err(|_| ApiError::internal())?;
+    read.map_err(|why| Fail::field("file", why))?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     site_in(&mut conn, site).await?;
     let have = addons::get_in(&mut conn, site, &addon.id).await?;
