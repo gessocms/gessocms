@@ -54,10 +54,7 @@ fn main() {
         write_placeholder(&dest).expect("write editor placeholder");
     }
     compress_tree(&dest).expect("precompress editor assets");
-    for language in languages {
-        let name = language.file_name().expect("a folder has a name");
-        keep_compressed(&dest.join(name)).expect("keep the compressed files of a language");
-    }
+    keep_compressed(&dest).expect("keep the compressed files");
 }
 
 /// The editor in other languages: folders with a page of their own.
@@ -75,11 +72,11 @@ fn languages(dist: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Every browser takes compressed files, so a language does not need the plain
+/// Every browser takes compressed files, so the program does not need the plain
 /// ones as well. `editor_assets.rs` unpacks one for a client that asks for it.
-fn keep_compressed(language: &Path) -> io::Result<()> {
+fn keep_compressed(root: &Path) -> io::Result<()> {
     let mut plain = Vec::new();
-    collect_compressible(language, &mut plain)?;
+    collect_compressible(root, &mut plain)?;
     plain.iter().try_for_each(fs::remove_file)
 }
 

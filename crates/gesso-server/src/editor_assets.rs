@@ -233,9 +233,14 @@ impl Whole {
     }
 }
 
+/// A script that goes into published sites.
+fn script(path: &str) -> Option<Vec<u8>> {
+    Some(Whole::get(path)?.data().ok()?.into_owned())
+}
+
 /// The page-view script visitors run when a site measures its own traffic.
 pub(crate) fn metrics_script() -> Option<Vec<u8>> {
-    let script = Assets::get("assets/metrics.js").map(|file| file.data.into_owned());
+    let script = script("assets/metrics.js");
     // Rust tests run without an editor build.
     #[cfg(test)]
     let script = script.or_else(|| Some(b"/* page views */".to_vec()));
@@ -244,7 +249,7 @@ pub(crate) fn metrics_script() -> Option<Vec<u8>> {
 
 /// What makes a search box find something.
 pub(crate) fn search_script() -> Option<Vec<u8>> {
-    let script = Assets::get("assets/search.js").map(|file| file.data.into_owned());
+    let script = script("assets/search.js");
     #[cfg(test)]
     let script = script.or_else(|| Some(b"/* search */".to_vec()));
     script
@@ -321,8 +326,10 @@ mod tests {
         }
         let copies = Coding::ALL.map(|coding| format!(".{}", coding.suffix()));
         let old: Vec<_> = Assets::iter()
-            .filter(|name| !copies.iter().any(|copy| name.ends_with(copy)))
-            .filter(|name| !dist.join(name.as_ref()).is_file())
+            .filter(|name| {
+                let copy = copies.iter().find_map(|copy| name.strip_suffix(copy));
+                !dist.join(copy.unwrap_or(name)).is_file()
+            })
             .collect();
         assert!(old.is_empty(), "{} files, such as {}", old.len(), old[0]);
     }
