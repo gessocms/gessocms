@@ -1,32 +1,49 @@
 //! AI key status and prompt proposals.
 //!
-//! A prompt stores `source = ai`, `status = proposed`. Nothing is written to
+//! A prompt stores a change of [`crate::suggest`]. Nothing is written to
 //! the page until the editor calls the change-log keep endpoint.
 
 use super::crypto::{self, Sealed};
-use super::prompt::{self, PromptError};
+use super::prompt::{self, Said};
 use super::provider::{self, model_ok, normalize_base_url, Call, Provider, CATALOG};
-use super::validate::{self, ProposalError};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::suggest::change::{self, Edits, Who, MAX_NOTE};
+use crate::suggest::names::Names;
+use crate::suggest::outline::View;
+use crate::suggest::read::{self, Read};
+use crate::suggest::refs::Refs;
+use crate::suggest::refusal::{Code, Problem, Refusal};
+use crate::suggest::{address, told};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{ChangeSource, Patch};
-use gesso_core::content::{validate_id, Page, Schema, Target};
+use gesso_core::changes::Patch;
+use gesso_core::content::{validate_id, Page, Target};
+use gesso_core::roles::Permission;
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
-use gesso_db::changes::NewChange;
+use gesso_db::changes::Change;
 use gesso_db::sessions::Asked;
-use gesso_db::Right;
-use gesso_db::{pages, DbError};
+use gesso_db::targets::Doc;
+use gesso_db::{change_sets, pages, revisions, DbError};
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
+use serde_json::{json, Map, Value};
+use sqlx::SqliteConnection;
+use zeroize::{Zeroize, Zeroizing};
 
 const KEY_BODY: usize = 2048;
 const PROMPT_BODY: usize = 8 * 1024;
 const NO_KEY_HINT: &str = "none";
+/// Most edits in one answer.
+const MAX_EDITS: i64 = 100;
+/// What the activity list calls the AI of the editor.
+const APP: &str = "AI";
+const NO_EDITS: &str = "The AI answered something that is no edit. Nothing was changed.";
+const NOTHING_TO_DO: &str = "The AI found nothing to change.";
+const DID_NOT_FIT: &str = "The answer of the AI does not fit. Nothing was changed.";
+const ONLY_THIS_PAGE: &str = "It may only change the blocks of the page that is open.";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -475,115 +492,145 @@ async fn list_prompts(
     }))
 }
 
-/// What bindings can name, and the collection when the page is an item template.
-async fn known(pool: &sqlx::SqlitePool, page: &Page) -> Result<(Schema, Option<String>), DbError> {
-    let mut conn = pool.acquire().await?;
-    let schema = gesso_db::bindings::schema_in(&mut conn, &page.site_id).await?;
-    let template = gesso_db::bindings::template_of(&mut conn, &page.id).await?;
-    Ok((schema, template))
+/// The page as an outline, and what is selected on it with its styles.
+async fn question(
+    state: &AppState,
+    user: &AuthUser,
+    target: &Target,
+    body: &CreatePrompt,
+) -> Result<Question, Problem> {
+    // One moment of the site, whatever people do meanwhile.
+    let mut tx = state.pool.begin().await?;
+    let doc = Doc::get_in(&mut tx, target).await?;
+    let doc = doc.ok_or(DbError::NotFound)?;
+    let mut names = Names::load(&mut tx, doc.site_id()).await?;
+    let address = address::of(&mut tx, &doc).await?;
+    let revision = revisions::current_in(&mut tx, target).await?;
+    let design = user.can(Permission::Design);
+    let read = |at, view| Read {
+        at,
+        view,
+        live: false,
+    };
+    let page = read::read(&mut tx, &mut names, read(&address, View::Outline)).await?;
+    let selection = body.selection.as_deref().filter(|id| !id.is_empty());
+    let selected = selection
+        .and_then(|id| gesso_core::changes::find(&doc.node(), id).map(|_| id))
+        .map(|id| format!("{address}#{}", Refs::of(&doc.node()).short(id)));
+    let selected = match &selected {
+        Some(at) => Some(read::read(&mut tx, &mut names, read(at, View::Design)).await?),
+        None => None,
+    };
+    let collections = told::collections(&names.schema);
+    let asked = prompt::user(body.prompt.trim(), &page, selected.as_deref(), &collections);
+    Ok(Question {
+        system: prompt::system(design),
+        user: asked,
+        rev: Map::from_iter([(address, revision.into())]),
+    })
+}
+
+/// A question for the model.
+struct Question {
+    system: &'static str,
+    user: String,
+    /// What was read, for [`Edits::rev`].
+    rev: Map<String, Value>,
+}
+
+/// The edits that a model answered with, as a change that waits.
+async fn suggest(
+    conn: &mut SqliteConnection,
+    who: Who<'_>,
+    page: &Page,
+    rev: &Map<String, Value>,
+    said: &Said,
+    asked: &str,
+) -> Result<Change, Problem> {
+    let only_blocks = || Refusal::new(Code::ValueRefused, ONLY_THIS_PAGE);
+    let note = said.note.as_deref().map(str::trim);
+    let note = note.filter(|note| !note.is_empty()).unwrap_or(asked);
+    let note: String = note.chars().take(MAX_NOTE).collect();
+    let edits = Edits {
+        edits: &said.edits,
+        rev: Some(rev),
+        note: &note,
+        change: None,
+        most: MAX_EDITS,
+    };
+    let done = change::edit(conn, &page.site_id, who, edits).await?;
+    // The panel shows the page that is open, and keeps what it shows.
+    let here = done.docs.iter().all(|doc| doc.target.id == page.id);
+    let parts = change_sets::parts_in(conn, &done.set.id).await?;
+    if !here || !parts.is_empty() {
+        return Err(only_blocks().into());
+    }
+    let edits = change_sets::edits_in(conn, &done.set.id).await?;
+    Ok(edits.into_iter().next().ok_or_else(only_blocks)?)
 }
 
 async fn create_prompt(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path((site_id, page_id)): Path<(String, String)>,
     Wire(body): Wire<CreatePrompt>,
 ) -> Res<(StatusCode, Json<ProposalBody>)> {
-    if !state.ai_limit.allow(&user.user_id) {
+    let me = user.0.user_id.as_str();
+    if !state.ai_limit.allow(me) {
         return Err(ApiError::rate_limited().into());
     }
     let page = require_page(&state.pool, &site_id, &page_id).await?;
-    let stored = ai::get_credential(&state.pool, &user.user_id)
+    let stored = ai::get_credential(&state.pool, me)
         .await?
         .ok_or_else(|| Fail::from(ApiError::unprocessable("add an API key first")))?;
     let provider = Provider::parse(&stored.provider).ok_or_else(ApiError::internal)?;
-    let mut key = open_key(&state, &user.user_id, provider, &stored)?;
-    let selection = body.selection.as_deref().filter(|s| !s.is_empty());
-    let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    let (schema, template) = match known(&state.pool, &page).await {
-        Ok(known) => known,
-        Err(err) => {
-            key.zeroize();
-            return Err(err.into());
-        }
-    };
-    let built = match prompt::build(&tree, selection, &schema.collections, &body.prompt) {
-        Ok(built) => built,
-        Err(err) => {
-            key.zeroize();
-            return Err(prompt_fail(err));
-        }
-    };
+    // Before anything is read: a wrong secret is said first.
+    let key = Zeroizing::new(open_key(&state, me, provider, &stored)?);
     let target = Target::page(&page_id);
-    let at_cap = match gesso_db::changes::proposed_cap_reached(&state.pool, &site_id, &target).await
-    {
-        Ok(full) => full,
-        Err(err) => {
-            key.zeroize();
-            return Err(err.into());
-        }
-    };
-    if at_cap {
-        key.zeroize();
+    let question = question(&state, &user, &target, &body).await;
+    let question = question.map_err(broken)?;
+    if gesso_db::changes::proposed_cap_reached(&state.pool, &site_id, &target).await? {
         return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
     }
-    let model_text = match provider::complete(Call {
-        person: &user.user_id,
+    let answer = provider::complete(Call {
+        person: me,
         provider,
         key: &key,
         model: &stored.model,
         base_url: stored.base_url.as_deref(),
-        system: &built.system,
-        user: &built.user,
+        system: question.system,
+        user: &question.user,
         test_base: state.ai_test.as_ref(),
         allow_local: state.allow_local_ai,
     })
-    .await
-    {
-        Ok(text) => {
-            key.zeroize();
-            text
-        }
-        Err(err) => {
-            key.zeroize();
-            return Err(provider_fail(err));
-        }
-    };
-    let patch = match validate::parse_and_check(&page, &schema, template.as_deref(), &model_text) {
-        Ok(patch) => patch,
-        Err(err) => return Err(proposal_fail(err)),
-    };
-    let ip = ip.to_string();
-    let instruction = body.prompt.trim();
-    let (change, saved) = ai::save_proposal(
-        &state.pool,
-        Asked::By(&user),
-        NewChange {
-            site_id: &site_id,
-            target: &target,
-            source: ChangeSource::Ai,
-            patch,
-            built: &[],
-            created_by: Some(&user.user_id),
-            ip: Some(&ip),
-            keep: false,
-            right: Right::of(user.access()),
-        },
-        NewPrompt {
-            user_id: &user.user_id,
-            site_id: &site_id,
-            page_id: &page_id,
-            body: instruction,
-            ip: Some(&ip),
-        },
-    )
-    .await?;
-    if change.source != ChangeSource::Ai
-        || change.status != gesso_core::changes::ChangeStatus::Proposed
-    {
-        return Err(ApiError::internal().into());
+    .await;
+    drop(key);
+    let answer = answer.map_err(provider_fail)?;
+    let said = prompt::read(&answer).ok_or_else(|| ApiError::unprocessable(NO_EDITS))?;
+    if said.edits.is_empty() {
+        return Err(ApiError::unprocessable(NOTHING_TO_DO).into());
     }
+    let ip = ip.to_string();
+    let who = Who {
+        user: &user,
+        app: APP,
+        connection: None,
+        ip: Some(&ip),
+    };
+    let asked = body.prompt.trim();
+    let mut tx = user.begin(&state.pool).await?;
+    let change = suggest(&mut tx, who, &page, &question.rev, &said, asked).await;
+    let change = change.map_err(broken)?;
+    let new = NewPrompt {
+        user_id: me,
+        site_id: &site_id,
+        page_id: &page_id,
+        body: asked,
+        ip: Some(&ip),
+    };
+    let saved = ai::save_prompt_in(&mut tx, new).await?;
+    tx.commit().await.map_err(DbError::from)?;
     Ok((
         StatusCode::CREATED,
         Json(ProposalBody {
@@ -602,6 +649,21 @@ async fn create_prompt(
     ))
 }
 
+/// What was wrong with the edits of a model, for the person who asked.
+fn broken(problem: Problem) -> Fail {
+    match problem {
+        Problem::Refused(refusal) => Fail::Body(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Box::new(json!({
+                "error": "validation",
+                "code": refusal.code.as_str(),
+                "message": format!("{DID_NOT_FIT} {}", refusal.plain()),
+            })),
+        ),
+        Problem::Broken(error) => error.into(),
+    }
+}
+
 fn provider_fail(err: provider::ProviderError) -> Fail {
     match err {
         provider::ProviderError::RejectedKey => ApiError::unprocessable(err.message()).into(),
@@ -615,16 +677,4 @@ fn provider_fail(err: provider::ProviderError) -> Fail {
         provider::ProviderError::Busy => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Failed => ApiError::bad_gateway().into(),
     }
-}
-
-fn prompt_fail(err: PromptError) -> Fail {
-    match err {
-        PromptError::Empty => Fail::field("prompt", "required"),
-        PromptError::TooLong => Fail::field("prompt", "too long"),
-        PromptError::PageTooLarge => ApiError::unprocessable("page is too large").into(),
-    }
-}
-
-fn proposal_fail(err: ProposalError) -> Fail {
-    ApiError::unprocessable(err.message()).into()
 }

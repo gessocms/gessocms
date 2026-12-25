@@ -55,6 +55,12 @@ struct Allowlist {
     max_depth: usize,
 }
 
+/// Whether this tag may stand in rich text, by itself or by the name it gets.
+pub(crate) fn knows(tag: &str) -> bool {
+    let list = allowlist();
+    list.elements.contains_key(tag) || list.rename.contains_key(tag)
+}
+
 /// What an attribute value must be to stay.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

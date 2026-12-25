@@ -93,7 +93,7 @@ fn settable(kind: &str, name: &str) -> Option<&'static Prop> {
     (prop.agent || prop.kind == PropType::Anchor).then_some(prop)
 }
 
-fn names_of(kind: &str) -> Vec<&'static str> {
+pub(crate) fn names_of(kind: &str) -> Vec<&'static str> {
     let block = blocks::block(kind);
     let props = block.into_iter().flat_map(|block| block.props.keys());
     props
@@ -257,9 +257,14 @@ pub(crate) async fn formatted(
     if !rich {
         // Plain words that look like Markdown were never meant as such, and
         // what takes their place is not either.
+        let read = |text: &str| from_markdown(text, "", form, &|_| None);
         let looks = |text: &str| {
-            let read = from_markdown(text, "", form, &|_| None);
-            read.map_or(true, |html| !is_plain(&html))
+            let html = match read(text) {
+                // Words about HTML, unless something else is formatted.
+                Err(MarkdownError::Html(_)) => read(&text.replace('<', "\\<")),
+                read => read,
+            };
+            html.map_or(true, |html| !is_plain(&html))
         };
         if !text.contains("{{keep") && (looks(&old) || !looks(text)) {
             return Ok((text.trim_end().to_owned(), false));
@@ -296,7 +301,7 @@ pub(crate) async fn rich_text(
         })
     };
     let refused = match from_markdown(text, old, form, &find) {
-        Ok(html) => return Ok(html),
+        Ok(html) => return led(conn, names, html, old).await,
         Err(error) => error,
     };
     Err(match refused {
@@ -312,9 +317,45 @@ pub(crate) async fn rich_text(
         MarkdownError::Picture(what) => refuse(Code::ValueRefused, say::picture(&what))
             .allowed(say::PICTURE)
             .next(say::ADD_MEDIA),
+        MarkdownError::Link(what) => {
+            refuse(Code::ValueRefused, say::bad_link(&what)).allowed(say::LINK)
+        }
+        MarkdownError::Html(what) => {
+            refuse(Code::ValueRefused, say::html(&what)).allowed(say::NO_HTML)
+        }
         MarkdownError::Lines => refuse(Code::ValueRefused, say::ONE_LINE),
     }
     .into())
+}
+
+/// Addresses of links in rich text.
+fn hrefs_in(html: &str) -> impl Iterator<Item = &str> {
+    let after = html.split("<a href=\"").skip(1);
+    after.filter_map(|rest| rest.split_once('"').map(|(href, _)| href))
+}
+
+/// Links to entries lead to their pages, as they do on a button.
+async fn led(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    mut html: String,
+    old: &str,
+) -> Result<String, Problem> {
+    let known: Vec<&str> = hrefs_in(old).collect();
+    let named =
+        |href: &&str| !href.starts_with(['/', '#']) && !href.contains(':') && href.contains('/');
+    let mut entries: Vec<String> = hrefs_in(&html)
+        .filter(|href| named(href) && !known.contains(href))
+        .map(str::to_owned)
+        .collect();
+    entries.sort();
+    entries.dedup();
+    for entry in entries {
+        let path = Box::pin(link(conn, names, &entry)).await?;
+        let to = |href: &str| format!("<a href=\"{href}\"");
+        html = html.replace(&to(&entry), &to(&path));
+    }
+    Ok(html)
 }
 
 /// Where a link leads, as it is stored.
@@ -362,20 +403,22 @@ pub(crate) async fn dead_links(
     ops: &[Op],
 ) -> Result<Vec<String>, Problem> {
     fn hrefs(node: &Node, out: &mut Vec<String>) {
-        out.extend(
-            node.props
-                .get("href")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        );
+        for (prop, value) in &node.props {
+            said(prop, value, out);
+        }
         node.children.iter().for_each(|child| hrefs(child, out));
+    }
+    fn said(prop: &str, value: &Value, out: &mut Vec<String>) {
+        match value.as_str() {
+            Some(href) if prop == "href" => out.push(href.to_owned()),
+            Some(html) => out.extend(hrefs_in(html).map(str::to_owned)),
+            None => {}
+        }
     }
     let mut all = Vec::new();
     for op in ops {
         match op {
-            Op::Set { prop, value, .. } if prop == "href" => {
-                all.extend(value.as_str().map(str::to_owned));
-            }
+            Op::Set { prop, value, .. } => said(prop, value, &mut all),
             Op::Insert { node, .. } => hrefs(node, &mut all),
             _ => {}
         }

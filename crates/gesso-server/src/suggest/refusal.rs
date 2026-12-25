@@ -82,6 +82,17 @@ impl Refusal {
         self
     }
 
+    /// For somebody who reads it in the editor: what is wrong and what is
+    /// allowed, without what only an app can do about it.
+    pub(crate) fn plain(&self) -> String {
+        let mut text = self.what.clone();
+        if !self.allowed.is_empty() {
+            text = format!("{text} {}", self.allowed);
+        }
+        cut(&mut text, 600, 1_200);
+        text
+    }
+
     /// Within the same size as every answer, whatever a tool put into it.
     pub(crate) fn text(&self) -> String {
         let mut text = format!("{}: {}", self.code.as_str(), self.what);

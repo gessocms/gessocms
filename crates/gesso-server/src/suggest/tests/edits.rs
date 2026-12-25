@@ -328,6 +328,9 @@ async fn plain_words_stay_plain_and_markdown_becomes_formatting() {
         ("Ten *euros*", true, "<p>Ten <em>euros</em></p>"),
         ("Ten euros & more", false, "Ten euros & more"),
         ("[Plans](/)", true, "<p><a href=\"/\">Plans</a></p>"),
+        // Without formatting this is words, and escaped on the page.
+        ("<script>x</script>", false, "<script>x</script>"),
+        ("*a* \\<script>", true, "<p><em>a</em> &lt;script&gt;</p>"),
     ];
     for (value, rich, stored) in table {
         let edit = json!([{ "at": price, "do": "set", "value": value }]);
@@ -340,6 +343,22 @@ async fn plain_words_stay_plain_and_markdown_becomes_formatting() {
             rich,
             "{value}"
         );
+    }
+    for (value, says) in [
+        (
+            "*a* <script>x</script>",
+            "cannot hold the HTML \"<script>\"",
+        ),
+        ("*a* <span>x</span>", "Write Markdown"),
+        (
+            "[a](javascript:alert)",
+            "The link \"javascript:alert\" leads nowhere.",
+        ),
+        ("*a* <a href='data:x'>a</a>", "leads nowhere"),
+        ("[a](posts/nope)", "posts"),
+    ] {
+        let (_, text) = refused(&bench, json!({ "at": price, "do": "set", "value": value })).await;
+        assert!(text.contains(says), "{value}\n{text}");
     }
     let edit = json!([{ "at": "/", "do": "replace_text", "find": "15, and", "with": "15 and" }]);
     let done = bench.edit(edit).await.unwrap();
@@ -479,13 +498,14 @@ async fn entries_are_edited_field_by_field() {
     let before = bench.doc(&target).await;
     let edits = json!([
         { "at": format!("{post}#title"), "do": "set", "value": "A new title" },
-        { "at": format!("{post}#body"), "do": "set", "value": "First.\n\n## Second\n\n- one\n- two" },
+        { "at": format!("{post}#body"), "do": "set", "value": "First.\n\n## Second\n\n- [one](posts/repair-it-or-let-it-go)\n- [two](/nowhere)" },
         { "at": post, "do": "set", "name": "description", "value": "What it is about." },
         { "at": format!("{post}#slug"), "do": "set", "value": "a-new-title" },
         { "at": format!("{post}#author"), "do": "set", "value": "ida-holm" },
     ]);
     let done = bench.edit(edits).await.unwrap();
     assert_eq!(bench.doc(&target).await, before);
+    assert_eq!(done.notes, ["/nowhere is no page of this site yet."]);
     let id = done.set.id;
     bench.keep(&id, &BTreeMap::new()).await;
     let Doc::Item { item, .. } = bench.doc(&target).await else {
@@ -495,7 +515,7 @@ async fn entries_are_edited_field_by_field() {
     assert_eq!(item.seo["description"], "What it is about.");
     assert_eq!(
         item.data["body"],
-        "<p>First.</p><h2>Second</h2><ul><li>one</li><li>two</li></ul>"
+        "<p>First.</p><h2>Second</h2><ul><li><a href=\"/blog/repair-it-or-let-it-go\">one</a></li><li><a href=\"/nowhere\">two</a></li></ul>"
     );
     let table = [
         (

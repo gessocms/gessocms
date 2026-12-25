@@ -434,8 +434,11 @@ impl<'a> Planner<'a> {
                 value,
             }
         };
-        work.put(number, vec![op])?;
+        let ops = vec![op];
+        let dead = value::dead_links(conn, self.names, &ops).await?;
+        work.put(number, ops)?;
         work.tell_value(name, was);
+        self.plan.notes.extend(dead);
         Ok(())
     }
 
@@ -698,7 +701,7 @@ fn place_of<'e>(edit: &'e Map<String, Value>, default: &'e str) -> Result<&'e st
 }
 
 /// `$slug` as an app calls it.
-fn named(key: &str) -> &str {
+pub(crate) fn named(key: &str) -> &str {
     match key {
         "$slug" => "slug",
         "$seo.title" => "search_title",
@@ -755,7 +758,47 @@ pub(crate) async fn check_slug(
     Ok(())
 }
 
-fn line_of(node: &Node, names: &Names) -> String {
+/// What an edit made of a block: its line before and now, and its styles where
+/// only those are others.
+pub(crate) fn looks(was: &Node, now: &Node, names: &Names) -> String {
+    let (before, after) = (line_of(was, names), line_of(now, names));
+    if before != after {
+        return say::whole::from_to(&before, &after);
+    }
+    let keys: BTreeSet<&String> = was.style.keys().chain(now.style.keys()).collect();
+    let shown = |node: &Node, key: &str| match node.style.get(key) {
+        Some(Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
+        None => say::EMPTY.to_owned(),
+    };
+    let mut styles = Vec::new();
+    for key in keys {
+        let (was, now) = (shown(was, key), shown(now, key));
+        if was != now {
+            styles.push(format!("style.{key}: {}", say::whole::from_to(&was, &now)));
+        }
+    }
+    match styles.is_empty() {
+        true => say::whole::from_to(&before, &after),
+        false => format!("{after}  {}", styles.join("; ")),
+    }
+}
+
+/// A field on one line.
+pub(crate) fn shown(node: &Node, fields: &[Field], key: &str, names: &Names) -> String {
+    let value = node.props.get(key).unwrap_or(&Value::Null);
+    let field = fields.iter().find(|field| field.key == key);
+    let kind = field.map_or(FieldType::Text, |field| field.field_type);
+    if value.is_null() {
+        return say::EMPTY.to_owned();
+    }
+    match value::field_text(kind, value, names) {
+        Some(text) => quoted(&say::clip(&text, 200)),
+        None => say::clip(&field_value(kind, value, names), 200),
+    }
+}
+
+pub(crate) fn line_of(node: &Node, names: &Names) -> String {
     let (line, body) = describe(node, names);
     match body.first() {
         Some(first) => format!("{line} | {first} …"),
@@ -968,16 +1011,7 @@ impl Work {
 
     /// A field on one line.
     fn shown(&self, key: &str, names: &Names) -> String {
-        let value = self.node.props.get(key).unwrap_or(&Value::Null);
-        let field = self.fields.iter().find(|field| field.key == key);
-        let kind = field.map_or(FieldType::Text, |field| field.field_type);
-        if value.is_null() {
-            return say::EMPTY.to_owned();
-        }
-        match value::field_text(kind, value, names) {
-            Some(text) => quoted(&say::clip(&text, 200)),
-            None => say::clip(&field_value(kind, value, names), 200),
-        }
+        shown(&self.node, &self.fields, key, names)
     }
 
     fn line(&self, id: &str, names: &Names) -> String {
@@ -1056,14 +1090,19 @@ impl Work {
     pub(crate) fn told(&self, doc: &Doc, names: &Names) -> Vec<String> {
         let node = doc.node();
         let refs = Refs::of(&node);
+        let before = self.desk.draft.node();
         let mut out = Vec::new();
         for told in &self.told {
             match told {
                 Told::Block { id, was } => {
                     let Some(now) = find(&node, id) else { continue };
-                    let now = line_of(now, names);
                     let short = refs.short(id);
-                    out.push(format!("[{short}] {}", say::whole::from_to(was, &now)));
+                    let line = line_of(now, names);
+                    let line = match find(&before, id).filter(|_| line == *was) {
+                        Some(before) => looks(before, now, names),
+                        None => say::whole::from_to(was, &line),
+                    };
+                    out.push(format!("[{short}] {line}"));
                 }
                 Told::Value { name, was } => {
                     let now = match self.beside.get(name.as_str()) {

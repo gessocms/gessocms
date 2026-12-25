@@ -13,6 +13,7 @@ use crate::richtext::{
     decode, is_format, is_heading, parse, picture, reference_len, write_stored, Attrs, Element,
     Piece,
 };
+use crate::sanitize::{sanitize_url, UrlKind};
 use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -45,6 +46,11 @@ pub enum MarkdownError {
     KeepInLine(String),
     /// A picture from somewhere else, or no file of the library.
     Picture(String),
+    /// A link that would lead nowhere on the site.
+    Link(String),
+    /// HTML that rich text does not hold. Leaving it out without a word would
+    /// lose what somebody wrote.
+    Html(String),
     /// More than one line where only one fits.
     Lines,
 }
@@ -1158,6 +1164,9 @@ impl Reader<'_> {
                 }) => {
                     let found = self.file(&dest_url)?;
                     let dest_url = found.map_or(dest_url, |file| file.src.into());
+                    if sanitize_url(dest_url.trim(), UrlKind::Link).is_none() {
+                        return Err(MarkdownError::Link(dest_url.into_string()));
+                    }
                     Event::Start(Tag::Link {
                         link_type,
                         dest_url: dest_url.trim().to_owned().into(),
@@ -1171,6 +1180,7 @@ impl Reader<'_> {
                 Event::SoftBreak => Event::Text(" ".into()),
                 Event::Html(raw) | Event::InlineHtml(raw) => {
                     no_picture(&raw)?;
+                    only_known(&raw)?;
                     Event::InlineHtml(raw)
                 }
                 other => other,
@@ -1279,6 +1289,29 @@ impl Reader<'_> {
 }
 
 /// A picture as a tag goes around the names of the library.
+/// Refuse tags that rich text does not hold, and links without an address.
+fn only_known(raw: &str) -> Result<(), MarkdownError> {
+    for (at, _) in raw.match_indices('<') {
+        let tag = &raw[at + 1..];
+        let name = tag.trim_start_matches('/');
+        let end = name.find(|c: char| !c.is_ascii_alphanumeric());
+        let name = &name[..end.unwrap_or(name.len())];
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let shown = || raw[at..].chars().take(200).collect();
+        if !crate::richtext::knows(&name.to_ascii_lowercase()) {
+            return Err(MarkdownError::Html(shown()));
+        }
+        let link = name.eq_ignore_ascii_case("a") && !tag.starts_with('/');
+        let one = &raw[at..raw[at..].find('>').map_or(raw.len(), |end| at + end + 1)];
+        if link && !crate::sanitize_rich_text(one).contains(" href=") {
+            return Err(MarkdownError::Link(shown()));
+        }
+    }
+    Ok(())
+}
+
 fn no_picture(raw: &str) -> Result<(), MarkdownError> {
     let lower = raw.to_ascii_lowercase();
     match ["<img", "<video", "<audio", "<source"]

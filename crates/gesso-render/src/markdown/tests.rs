@@ -103,19 +103,43 @@ fn markdown_becomes_rich_text() {
             "<ul><li data-checked=\"true\">a</li><li data-checked=\"false\">b</li></ul>".into(),
         ),
         (
-            "<script>alert(1)</script>a <b onclick=x>b</b>",
-            "<p>a <b>b</b></p>".into(),
+            "a <b onclick=x>b</b> \\<script>",
+            "<p>a <b>b</b> &lt;script&gt;</p>".into(),
         ),
         (
-            "[x](javascript:alert(1)) [y](https://a.example/?b=1&c=2)",
-            "<p><a>x</a> <a href=\"https://a.example/?b=1&amp;c=2\">y</a></p>".into(),
+            "[y](https://a.example/?b=1&c=2)",
+            "<p><a href=\"https://a.example/?b=1&amp;c=2\">y</a></p>".into(),
         ),
         ("&eacute; &lt;b&gt;", "<p>é &lt;b&gt;</p>".into()),
     ] {
-        let read = html(from);
-        // A link without an address is only its words.
-        let read = read.replace("<a>x</a>", "x");
-        assert_eq!(read, to.replace("<a>x</a>", "x"), "{from}");
+        assert_eq!(html(from), to, "{from}");
+    }
+}
+
+/// Leaving it out without a word would lose what somebody wrote.
+#[test]
+fn what_rich_text_does_not_hold_is_refused() {
+    let read = |text: &str| from_markdown(text, "", Form::Text, &find).unwrap_err();
+    for tag in [
+        "<script>",
+        "<span class=\"x\">",
+        "<div>",
+        "<iframe src=\"https://a.test\">",
+    ] {
+        let found = read(&format!("a {tag}b"));
+        assert_eq!(found, MarkdownError::Html(tag.into()));
+        assert!(matches!(read(&format!("{tag}b")), MarkdownError::Html(_)));
+    }
+    for link in [
+        "[x](javascript:alert)",
+        "[x](data:text/html,x)",
+        "[x](<a b>)",
+        "[x]()",
+    ] {
+        assert!(matches!(read(link), MarkdownError::Link(_)), "{link}");
+    }
+    for link in ["<a>x</a>", "a <A HREF=\"javascript:x\">x</A>"] {
+        assert!(matches!(read(link), MarkdownError::Link(_)), "{link}");
     }
 }
 

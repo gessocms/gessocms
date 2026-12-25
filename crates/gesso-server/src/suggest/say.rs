@@ -190,6 +190,14 @@ pub(crate) mod value {
     pub(crate) fn keep_in_line(what: &str) -> String {
         format!("{{{{keep {what}}}}} has to stand on a line of its own.")
     }
+    pub(crate) const NO_HTML: &str =
+        "Write Markdown. For the sign itself put a backslash in front: \\<.";
+    pub(crate) fn html(what: &str) -> String {
+        format!("A text cannot hold the HTML \"{}\".", clip(what, 100))
+    }
+    pub(crate) fn bad_link(what: &str) -> String {
+        format!("The link \"{}\" leads nowhere.", clip(what, 200))
+    }
     pub(crate) fn picture(what: &str) -> String {
         format!("\"{}\" is no file of the media library.", clip(what, 200))
     }
@@ -373,6 +381,30 @@ pub(crate) mod whole {
     }
     pub(crate) const REVIEW_NEXT: &str = "Ask a person to send it to review in the editor.";
     pub(crate) const NOTHING_KEPT: &str = "Nothing of this change is waiting to go online.";
+}
+
+/// Of a change that is there.
+pub(crate) mod tell {
+    pub(crate) const WAITING: &str = "waits for a person";
+    pub(crate) const NEW_DRAFT: &str = "a new draft: read it at its address";
+    pub(crate) const NONE_OPEN: &str = "No change of this app waits for a person.";
+    pub(crate) const GONE: &str = "is not there any more";
+
+    pub(crate) fn until(at: &str) -> String {
+        format!("until {at}")
+    }
+    pub(crate) fn review(link: &str) -> String {
+        format!("A person decides about it at {link}")
+    }
+    pub(crate) fn reply(name: &str, said: &str) -> String {
+        format!("{name} answered: {said}")
+    }
+    pub(crate) fn since(name: &str) -> String {
+        format!("Changed by {name} since")
+    }
+    pub(crate) fn now(text: &str) -> String {
+        format!("(now {text})")
+    }
 }
 
 /// Of a page or an entry that is read. The states are those of the editor.

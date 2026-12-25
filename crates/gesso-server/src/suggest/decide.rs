@@ -377,6 +377,11 @@ pub(crate) async fn take_back(
 pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
     const AT_ONCE: i64 = 20;
     loop {
+        // Most of the time there is nothing to write.
+        let (any, due) = change_sets::due(&state.pool).await?;
+        if !due {
+            return Ok(any);
+        }
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
         let due = change_sets::expired_in(&mut tx, AT_ONCE).await?;
         for (site, id) in &due {
@@ -395,16 +400,10 @@ pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
                 .await?;
             }
         }
-        let forgotten = change_sets::prune_in(&mut tx, AT_ONCE).await?;
-        let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM change_sets)")
-            .fetch_one(&mut *tx)
-            .await?;
+        change_sets::prune_in(&mut tx, AT_ONCE).await?;
         tx.commit().await?;
         if !due.is_empty() {
             crate::webhooks::wake(state);
-        }
-        if due.len() < AT_ONCE as usize && forgotten < AT_ONCE as u64 {
-            return Ok(any);
         }
     }
 }

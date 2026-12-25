@@ -6,6 +6,7 @@ use super::address;
 use super::names::Names;
 use super::refusal::{Code, Problem, Refusal};
 use super::say::block as say;
+use super::told::texts_of;
 use super::value::{self, refuse, Around};
 use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::{apply_mut, Node, Op, MAX_OPS};
@@ -281,28 +282,12 @@ async fn section(
         None | Some(Value::Null) => Texts::new(),
         Some(texts) => serde_json::from_value(texts.clone()).map_err(|_| shape())?,
     };
-    let told = || {
-        let told = known.texts.iter().map(|(name, text)| match &text.default {
-            Said::Words(_) => name.clone(),
-            Said::Entries(rows) => {
-                let keys = rows
-                    .first()
-                    .map(|row| row.keys().cloned().collect::<Vec<_>>());
-                format!(
-                    "{name} (a list of {{{}}})",
-                    keys.unwrap_or_default().join(", ")
-                )
-            }
-        });
-        told.collect::<Vec<_>>().join(", ")
-    };
     let mut node = known
         .build(&texts, std::iter::repeat_with(new_id))
         .map_err(|error| match error {
             SectionError::Unknown(name) => refuse(Code::UnknownKind, say::no_section(&name)),
-            SectionError::Text(text) => {
-                refuse(Code::UnknownField, say::no_text(name, &text)).allowed(say::texts(&told()))
-            }
+            SectionError::Text(text) => refuse(Code::UnknownField, say::no_text(name, &text))
+                .allowed(say::texts(&texts_of(known))),
             SectionError::TooLarge => refuse(Code::ValueRefused, say::TOO_MANY),
         })?;
     let mut given = Vec::new();

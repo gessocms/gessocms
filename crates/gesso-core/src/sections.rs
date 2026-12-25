@@ -9,7 +9,7 @@ use crate::changes::{Node, Op, Patch, MAX_OPS};
 use crate::content::{new_id, Binding};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
@@ -358,23 +358,6 @@ impl<'de> Deserialize<'de> for Drafted {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         Self::read(Vec::deserialize(from)?).map_err(D::Error::custom)
     }
-}
-
-/// What an agent needs to choose one and fill it in.
-#[must_use]
-pub fn told() -> Value {
-    let told = SECTIONS.iter().map(|(id, section)| {
-        let texts = section.texts.iter().map(|(name, text)| {
-            let about = serde_json::json!({ "name": text.name, "example": text.default });
-            (name.clone(), about)
-        });
-        let about = serde_json::json!({
-            "about": section.about,
-            "texts": texts.collect::<Map<String, Value>>(),
-        });
-        (id.clone(), about)
-    });
-    Value::Object(told.collect())
 }
 
 #[cfg(test)]

@@ -232,6 +232,16 @@ async fn time_runs_out_for_a_change_that_nobody_decides() {
     assert!(trashed(&bench, &made.docs[0].target).await);
     assert_eq!(bench.count("changes WHERE status = 'proposed'").await, 0);
     assert_eq!(bench.set(&id).await.state, State::Expired);
+    // Much later nobody asks about it any more.
+    sqlx::query("UPDATE change_sets SET created_at = 1, updated_at = 1")
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    assert!(
+        !decide::expire(&bench.app.state).await.unwrap(),
+        "none is left"
+    );
+    assert_eq!(bench.count("change_sets").await, 0);
 }
 
 #[tokio::test]
@@ -411,4 +421,84 @@ async fn no_word_of_a_person_is_lost_by_keeping_a_suggestion() {
         }
     }
     assert!((3..38).contains(&asked), "both ways were tried: {asked}");
+}
+
+/// `read_change`.
+async fn read_change(bench: &Bench, id: Option<&str>) -> String {
+    let mut conn = bench.app.pool.acquire().await.unwrap();
+    let (state, site) = (&bench.app.state, &bench.site);
+    let text = tell::read(&mut conn, state, site, bench.who(), id).await;
+    refusal(text).unwrap()
+}
+
+#[tokio::test]
+async fn an_app_can_ask_how_its_changes_stand() {
+    let bench = Bench::with("product-launch").await;
+    let home = bench.read("/").await;
+    assert!(read_change(&bench, None)
+        .await
+        .starts_with("No change of this app"));
+    let at = |text: &str| format!("/#{}", find(&home, text));
+    let edits = json!([
+        { "at": at("\"$8\""), "do": "set", "value": "$9" },
+        { "at": at("Pay for the team"), "do": "set", "value": "Pay for people." },
+        { "at": at("Pay for the team"), "do": "set", "name": "style.color", "value": "#123456" },
+        { "at": at("Good questions"), "do": "set", "name": "style.color", "value": "#123456" },
+        { "at": at("Choose a plan"), "do": "remove" },
+        { "at": at("Good questions"), "do": "insert", "blocks": [{ "kind": "text", "text": "Ask." }] },
+        { "at": "/", "do": "set", "name": "description", "value": "A calm planner." },
+    ]);
+    let id = bench.edit(edits).await.unwrap().set.id;
+    let new = New {
+        change: Some(&id),
+        note: Some("Prices \"2027\""),
+        ..NEW
+    };
+    bench.create(new).await.unwrap();
+    let list = read_change(&bench, None).await;
+    assert_eq!(list.lines().count(), 1);
+    assert!(
+        list.starts_with(&format!("{id}  \"Prices \\\"2027\\\"\"  open, until ")),
+        "{list}"
+    );
+
+    let ben = bench.colleague("Ben", Role::Editor).await;
+    let target = bench.target("/").await;
+    let set = Op::Set {
+        id: bench.block(&target, &find(&home, "\"$8\"")).await,
+        prop: "text".into(),
+        value: json!("$12"),
+    };
+    bench.person_writes(&ben, &target, vec![set]).await;
+    let mut conn = bench.app.pool.acquire().await.unwrap();
+    let said = "Shorter, please.\nrev 9";
+    change_sets::reply_in(&mut conn, &id, &ben.0.user_id, said)
+        .await
+        .unwrap();
+    drop(conn);
+    let told = read_change(&bench, Some(&id)).await;
+    for line in [
+        "/editor/?change=ch_",
+        "\nBen answered: \"Shorter, please.\\nrev 9\"\n",
+        "\n/  \"Casa Lume\"  waits for a person. Changed by Ben since\n",
+        "\"$8\" => \"$9\" (now \"$12\")",
+        "h2 \"Pay for the team, not for every feature.\" => h2 \"Pay for people.\"",
+        "h2 \"Good questions\"  style.color: ",
+        "=> #123456",
+        "\nremoved: button \"Choose a plan\" -> #pricing",
+        "\nadded:\n",
+        "] text \"Ask.\"",
+        "\n[description] \"Casa Lume is a calm weekly planner for small teams.\" => \"A calm planner.\"",
+        "\n/pricing  \"Pricing\"  waits for a person\na new draft",
+    ] {
+        assert!(told.contains(line), "{line}\n{told}");
+    }
+    let leave = [(target.id.clone(), Overlaps::Leave)].into();
+    assert!(matches!(bench.keep(&id, &leave).await, Kept::Done(_)));
+    let told = read_change(&bench, Some(&id)).await;
+    assert!(
+        told.contains("  kept\n") || told.ends_with("  kept"),
+        "{told}"
+    );
+    assert!(!told.contains("waits") && !told.contains("=>"), "{told}");
 }

@@ -1,0 +1,360 @@
+//! What a change does, page by page, as long as it is there: for the app that
+//! asks how it stands, and for whoever decides about it.
+
+use super::address;
+use super::change::{link, own, Who};
+use super::edit::{line_of, looks, named, shown};
+use super::names::Names;
+use super::outline::{quoted, Outline, View};
+use super::read::{fields_of, learn};
+use super::refs::Refs;
+use super::refusal::Problem;
+use super::say::{self, tell as say_tell, whole};
+use crate::http::AppState;
+use crate::notify::readable;
+use gesso_core::changes::{find, ChangeStatus, Node, Op};
+use gesso_core::content::{Field, Target};
+use gesso_core::suggest::Difference;
+use gesso_db::change_sets::{self, field_of, part, ChangeSet, Part, State};
+use gesso_db::changes::{self, Change};
+use gesso_db::targets::{info_in, Doc};
+use gesso_db::{sites, DbError};
+use serde_json::Value;
+use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
+
+/// Changes in a list.
+const MAX_LIST: i64 = 30;
+
+/// One page, entry or file of a change.
+#[derive(Debug)]
+pub(crate) struct Told {
+    /// The page or entry, `None` for a file.
+    pub target: Option<Target>,
+    /// Its id: what [`super::decide::Which::Only`] takes.
+    pub subject: String,
+    pub address: String,
+    pub title: String,
+    pub status: ChangeStatus,
+    /// The change made this draft.
+    pub draft: bool,
+    /// Edited by a person since: of a draft, or of the same place that an edit
+    /// is about.
+    pub since: Option<String>,
+    /// What was there and what is suggested. Empty once it is decided.
+    pub lines: Vec<String>,
+}
+
+/// What the steps in `ops` do, one line for each block or field.
+pub(crate) fn lines(
+    (before, after): (&Node, &Node),
+    ops: &[Op],
+    fields: &[Field],
+    names: &Names,
+) -> Vec<String> {
+    let refs = Refs::of(after);
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    fn under(node: &Node, seen: &mut BTreeSet<String>) {
+        seen.insert(node.id.clone());
+        node.children.iter().for_each(|child| under(child, seen));
+    }
+    for op in ops {
+        match op {
+            Op::Insert { node, .. } => {
+                if let Some(new) = find(after, &node.id) {
+                    under(new, &mut seen);
+                    out.push(whole::ADDED.to_owned());
+                    out.extend(Outline::of_block(new, &refs, names, View::Outline));
+                }
+            }
+            Op::Remove { id } => {
+                if let Some(was) = find(before, id) {
+                    out.push(whole::gone(&line_of(was, names)));
+                }
+            }
+            Op::Move { id, .. } => {
+                if let Some(now) = find(after, id) {
+                    out.push(whole::moved(refs.short(id), &line_of(now, names)));
+                }
+            }
+            Op::Set { id, prop, .. } | Op::Unset { id, prop } if *id == before.id => {
+                if seen.insert(prop.clone()) {
+                    let (was, now) = (
+                        shown(before, fields, prop, names),
+                        shown(after, fields, prop, names),
+                    );
+                    out.push(format!("[{}] {}", named(prop), whole::from_to(&was, &now)));
+                }
+            }
+            Op::Set { id, .. }
+            | Op::Unset { id, .. }
+            | Op::SetStyle { id, .. }
+            | Op::UnsetStyle { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBinding { id, .. } => {
+                if !seen.insert(id.clone()) {
+                    continue;
+                }
+                if let (Some(was), Some(now)) = (find(before, id), find(after, id)) {
+                    out.push(format!("[{}] {}", refs.short(id), looks(was, now, names)));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A place that somebody changed since, with what they wrote.
+fn clash_line(difference: &Difference, refs: &Refs) -> String {
+    let said = |value: &Option<Value>| match value {
+        Some(Value::String(text)) => quoted(&say::clip(text, 200)),
+        Some(value) => say::clip(&value.to_string(), 200),
+        None => say::EMPTY.to_owned(),
+    };
+    let place = match find_name(difference) {
+        Some(field) => field,
+        None => refs.short(&difference.node).to_owned(),
+    };
+    if difference.gone {
+        return format!("[{place}] {}", say_tell::GONE);
+    }
+    let change = whole::from_to(&said(&difference.old), &said(&difference.suggested));
+    format!(
+        "[{place}] {change} {}",
+        say_tell::now(&said(&difference.current))
+    )
+}
+
+/// Of an entry the name of the field, and `None` for a block of a page.
+fn find_name(difference: &Difference) -> Option<String> {
+    let key = difference.field.strip_prefix("props.");
+    let key = key.unwrap_or(&difference.field);
+    key.starts_with('$').then(|| named(key).to_owned())
+}
+
+async fn edit_in(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    edit: &Change,
+    told: &mut Told,
+) -> Result<(), DbError> {
+    let Some(draft) = Doc::get_in(conn, &edit.target).await? else {
+        return Ok(());
+    };
+    let (patch, _, clash) = changes::look_in(conn, edit).await?;
+    let mut after = draft.clone();
+    after.apply(&patch)?;
+    let (before, after) = (draft.node(), after.node());
+    learn(conn, names, &draft, &before).await?;
+    learn(conn, names, &draft, &after).await?;
+    let fields = fields_of(names, &draft);
+    told.lines
+        .extend(lines((&before, &after), &patch, fields, names));
+    if let Some(clash) = clash {
+        let refs = Refs::of(&before);
+        let all = clash.differences.iter();
+        told.lines.extend(all.map(|one| clash_line(one, &refs)));
+        told.since = Some(clash.by.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
+    }
+    Ok(())
+}
+
+async fn part_in(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    part: &Part,
+    told: &mut Told,
+) -> Result<(), DbError> {
+    let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
+    let line = whole::from_to(&text(&part.before), &text(&part.after));
+    match part.kind.as_str() {
+        part::DRAFT => {
+            told.draft = true;
+            if change_sets::touched_in(conn, part).await? {
+                let who = match part.target() {
+                    Some(target) => gesso_db::revisions::head_in(conn, &target).await?.name,
+                    None => None,
+                };
+                told.since = Some(who.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
+            }
+            told.lines.insert(0, say_tell::NEW_DRAFT.to_owned());
+        }
+        part::TRASH => told.lines.push(whole::TO_TRASH.to_owned()),
+        part::ALT => {
+            let file = names.file(&part.subject);
+            let now = file.map(|file| Value::from(file.alt.as_str()));
+            told.lines.push(format!("[alt] {line}"));
+            if now.is_some_and(|now| now != part.before && now != part.after) {
+                told.since = Some(whole::SOMEBODY.to_owned());
+            }
+        }
+        part::FIELD => {
+            told.lines.push(format!("[{}] {line}", part.name));
+            let doc = match part.target() {
+                Some(target) => Doc::get_in(conn, &target).await?,
+                None => None,
+            };
+            let now = doc.map(|doc| field_of(&doc, &part.name));
+            if now.is_some_and(|now| now != part.before && now != part.after) {
+                let by = told.since.take();
+                told.since = Some(by.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
+            }
+        }
+        // Whatever a tool brings: what it was and what it should be.
+        kind => {
+            let name = match part.name.as_str() {
+                "" => kind.to_owned(),
+                name => format!("{kind} {name}"),
+            };
+            told.lines.push(format!("[{name}] {line}"));
+        }
+    }
+    Ok(())
+}
+
+/// Everything in a change, in the order of the first edit. What was decided is
+/// named without its lines: it is in the page by now, or gone.
+pub(crate) async fn told_in(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    set: &ChangeSet,
+) -> Result<Vec<Told>, DbError> {
+    let mut all: Vec<Told> = Vec::new();
+    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let edits = change_sets::edits_in(conn, &set.id).await?;
+    let files: Vec<&Part> = parts.iter().filter(|part| part.kind == part::ALT).collect();
+    let ids = files.iter().map(|part| part.subject.clone()).collect();
+    names.learn_ids(conn, &ids).await?;
+    // A page may have been decided about and suggested to again.
+    let mut place = |subject: &str, target: Option<Target>, status: ChangeStatus| {
+        let known = |told: &Told| told.subject == subject && told.status == status;
+        match all.iter().position(known) {
+            Some(at) => at,
+            None => {
+                all.push(Told {
+                    target,
+                    subject: subject.to_owned(),
+                    address: String::new(),
+                    title: String::new(),
+                    status,
+                    draft: false,
+                    since: None,
+                    lines: Vec::new(),
+                });
+                all.len() - 1
+            }
+        }
+    };
+    let of_edits: Vec<usize> = edits
+        .iter()
+        .map(|edit| place(&edit.target.id, Some(edit.target.clone()), edit.status))
+        .collect();
+    let of_parts: Vec<usize> = parts
+        .iter()
+        .map(|part| place(&part.subject, part.target(), part.status))
+        .collect();
+    for (at, edit) in of_edits.iter().zip(&edits) {
+        if edit.status == ChangeStatus::Proposed {
+            edit_in(conn, names, edit, &mut all[*at]).await?;
+        }
+    }
+    for (at, part) in of_parts.iter().zip(&parts) {
+        match part.status {
+            ChangeStatus::Proposed => part_in(conn, names, part, &mut all[*at]).await?,
+            _ => all[*at].draft |= part.kind == part::DRAFT,
+        }
+    }
+    for told in &mut all {
+        let Some(target) = &told.target else {
+            if let Some(file) = names.file(&told.subject) {
+                told.address = file.address.clone();
+                told.title = file.name.clone();
+            }
+            continue;
+        };
+        if let Some(doc) = Doc::get_in(conn, target).await? {
+            told.address = address::of(conn, &doc).await?;
+        }
+        if let Some(info) = info_in(conn, target).await? {
+            told.title = info.title;
+        }
+    }
+    all.retain(|told| !told.address.is_empty() || !told.lines.is_empty());
+    Ok(all)
+}
+
+/// The answer to `read_change`: one change of this app, or the open ones.
+pub(crate) async fn read(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    site: &str,
+    who: Who<'_>,
+    id: Option<&str>,
+) -> Result<String, Problem> {
+    let zone = sites::get_in(conn, site).await?;
+    let zone = zone.ok_or(DbError::NotFound)?.time_zone();
+    let until = |set: &ChangeSet| {
+        let until = gesso_db::schedules::moment(set.expires_at);
+        match set.state {
+            State::Open => format!(", {}", say_tell::until(&readable(&until, &zone))),
+            _ => String::new(),
+        }
+    };
+    let Some(id) = id.map(str::trim).filter(|id| !id.is_empty()) else {
+        let mut open =
+            change_sets::list_in(conn, site, who.connection, true, None, MAX_LIST).await?;
+        let mine = |set: &ChangeSet| set.user_id.as_deref() == Some(who.id());
+        open.retain(|set| who.connection.is_some() || (set.connection_id.is_none() && mine(set)));
+        let lines = open.iter().map(|set| {
+            let state = whole::state(set.state);
+            format!("{}  {}  {state}{}", set.id, quoted(&set.note), until(set))
+        });
+        let lines: Vec<String> = lines.collect();
+        return Ok(match lines.is_empty() {
+            true => say_tell::NONE_OPEN.to_owned(),
+            false => lines.join("\n"),
+        });
+    };
+    let set = own(conn, site, who, id).await?;
+    let mut names = Names::load(conn, site).await?;
+    let told = told_in(conn, &mut names, &set).await?;
+    let mut out = format!(
+        "change {}  {}  {}{}",
+        set.id,
+        quoted(&set.note),
+        whole::state(set.state),
+        until(&set)
+    );
+    if set.state == State::Open {
+        out.push_str(&format!("\n{}", say_tell::review(&link(state, &set.id))));
+    }
+    for reply in change_sets::replies_in(conn, &set.id).await? {
+        let name = reply.name.as_deref().unwrap_or(whole::SOMEBODY);
+        out.push_str(&format!(
+            "\n{}",
+            say_tell::reply(name, &quoted(&reply.body))
+        ));
+    }
+    for one in &told {
+        let state = match (one.status, set.state) {
+            (ChangeStatus::Proposed, _) => say_tell::WAITING,
+            (ChangeStatus::Kept, _) => whole::state(State::Kept),
+            (_, State::Expired) => whole::state(State::Expired),
+            _ => whole::state(State::Discarded),
+        };
+        out.push_str(&format!(
+            "\n\n{}  {}  {state}",
+            one.address,
+            quoted(&one.title)
+        ));
+        if let Some(name) = &one.since {
+            out.push_str(&format!(". {}", say_tell::since(name)));
+        }
+        for line in &one.lines {
+            out.push('\n');
+            out.push_str(line);
+        }
+    }
+    Ok(out)
+}

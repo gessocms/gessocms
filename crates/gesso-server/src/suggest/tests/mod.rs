@@ -13,6 +13,7 @@ use super::outline::View;
 use super::read::{self, Read};
 use super::refs::Refs;
 use super::refusal::{Problem, Refusal};
+use super::tell;
 use crate::auth::AuthUser;
 use crate::policy::Bypass;
 use crate::testkit::{App, SITE};

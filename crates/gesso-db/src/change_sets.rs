@@ -18,7 +18,7 @@ use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch};
 use gesso_core::content::{new_id, Target};
 use serde::Serialize;
 use serde_json::{json, Value};
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
 
 pub const OPEN_DAYS: i64 = 30;
 /// Open changes that one app may have at a time.
@@ -833,6 +833,22 @@ pub async fn published_in(conn: &mut SqliteConnection, set: &str) -> Result<(), 
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Whether there are changes at all, and whether one of them is due to be
+/// closed or forgotten.
+pub async fn due(pool: &SqlitePool) -> Result<(bool, bool), DbError> {
+    let now = now_ms();
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM change_sets),
+                EXISTS (SELECT 1 FROM change_sets
+                    WHERE (state = 'open' AND expires_at <= ?1)
+                       OR (state != 'open' AND created_at < ?2 AND updated_at < ?2))",
+    )
+    .bind(now)
+    .bind(now - KEPT_DAYS * DAY_MS)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// Open changes whose time is over, as `(site, change)`, a few at a time.
