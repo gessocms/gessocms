@@ -7,7 +7,7 @@ import { lower, sinceText, singular, type Collection } from '../collections/mode
 import { HERE } from '../collections/zones';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
-import { can, everywhere, addsPages } from '../state/role';
+import { can, everywhere } from '../state/role';
 import type { Standing } from '../state/types';
 import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
@@ -15,7 +15,7 @@ import { LoadError, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
-import { asksIn, waitsIn, type DeskState } from './desk';
+import { addsPages, asksIn, waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';

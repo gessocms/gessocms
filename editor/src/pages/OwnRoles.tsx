@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { Explained } from '../auth/api';
 import { send } from '../auth/send';
@@ -235,7 +235,6 @@ export function OwnRoles({ changed }: { changed: (roles: Roles) => void }) {
   const [gone, setGone] = useState<OwnRole>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const add = useRef<HTMLButtonElement>(null);
   const refresh = async (said = '') => {
     setError('');
     setNotice(said);
@@ -258,11 +257,11 @@ export function OwnRoles({ changed }: { changed: (roles: Roles) => void }) {
           role.reach === 'everywhere' ? t('pages.roleChoice.everywhere') : t('pages.roleChoice.a_part'),
           ...role.holds.map((name) => PERMISSIONS[name]?.[0] ?? name),
         ].join(' · ')}</small>
-          <small>{t('pages.OwnRoles.people', { count: role.people })}</small></span>
+          <small>{role.people ? t('pages.OwnRoles.people', { count: role.people }) : t('pages.OwnRoles.nobody')}</small></span>
         <Button aria-label={t('pages.OwnRoles.change_role', { name: role.name })} onClick={() => { setNotice(''); setOpen(role); }}>{t('pages.OwnRoles.change')}</Button>
         <Button variant="danger" aria-label={t('pages.OwnRoles.delete_role', { name: role.name })} onClick={() => { setNotice(''); setGone(role); }}>{t('pages.OwnRoles.delete')}</Button>
       </div>)}
-      <p><Button ref={add} onClick={() => { setNotice(''); setOpen('new'); }}>{t('pages.OwnRoles.new_role')}</Button></p>
+      <Button class="new-role" onClick={() => { setNotice(''); setOpen('new'); }}>{t('pages.OwnRoles.new_role')}</Button>
     </>}
     {notice && <p role="status">{notice}</p>}
     {all && error && <Problem>{error}</Problem>}

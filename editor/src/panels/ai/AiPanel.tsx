@@ -528,10 +528,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
           </div>
         </form>
       ) : team && !key.configured ? (
-        <div class="ai-hint">
+        <div class="ai-team">
           {settingsOnly && <p>{t('panels.ai.AiPanel.team', { provider: providerLabel(catalog, team.provider ?? ''), model: team.model })}</p>}
           <p>{t('panels.ai.AiPanel.team_left', { count: team.asked, asked: team.asked.toLocaleString(), each: team.each.toLocaleString() })}</p>
-          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.team_own')}</button>
+          <p><button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.team_own')}</button></p>
         </div>
       ) : (
         <p class="ai-hint">

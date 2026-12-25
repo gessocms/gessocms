@@ -24,7 +24,4 @@ export function can(permission: Permission): boolean {
 /** Whether the role is for the whole site. What is about all of it is not shown to others. */
 export const everywhere = () => !globalThis.__gesso?.places;
 
-/** A new page needs a folder that they work on. */
-export const addsPages = () => can('edit') && (everywhere() || !!globalThis.__gesso?.places?.some(({ kind }) => kind === 'folder'));
-
 export const canEdit = () => can('edit');

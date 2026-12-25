@@ -7,8 +7,11 @@
 .own-role .rule-field { display: block; margin-top: 14px; }
 .own-role .rule-field > span:first-child { display: block; margin-bottom: 6px; font-weight: var(--medium); }
 .own-role .rule-field .g-input { width: 100%; box-sizing: border-box; }
+.own-role .confirm-actions { margin-top: 20px; }
 .places ul { margin: 12px 0 0; padding: 0; list-style: none; }
 .places li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--line); }
 .places li > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .places li small { display: block; color: var(--muted); font-size: var(--text-caption); }
 .places-found { max-height: 280px; overflow-y: auto; }
+.access-policy .new-role { margin-top: 16px; }
+.access-policy .new-role + p { margin-top: 12px; }

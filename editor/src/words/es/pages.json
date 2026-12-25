@@ -2043,13 +2043,17 @@
     "Couldn’t load the parts of the site.",
     "No se pudieron cargar las partes del sitio."
   ],
+  "OwnRoles.nobody": [
+    "Nobody has it yet",
+    "Todavía no lo tiene nadie"
+  ],
   "OwnRoles.none_yet": [
     "Nothing chosen yet.",
     "Todavía no hay nada elegido."
   ],
   "OwnRoles.not_limited": [
-    "What is off here is for the whole site.",
-    "Lo que aquí está desactivado vale para todo el sitio."
+    "What cannot be chosen here is about the whole site.",
+    "Lo que aquí no se puede elegir afecta a todo el sitio."
   ],
   "OwnRoles.nothing_found": [
     "Nothing found.",
