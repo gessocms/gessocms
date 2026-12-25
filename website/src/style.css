@@ -45,7 +45,7 @@ img, svg { display: block; }
 .more { display: inline-block; padding: 10px 0; }
 
 /* Top and end */
-.top { display: flex; align-items: center; gap: 12px; padding-block: 14px; }
+.top { position: relative; z-index: 2; display: flex; align-items: center; gap: 12px; padding-block: 14px; }
 .name { display: flex; align-items: center; min-height: 44px; margin-right: auto; }
 .name svg { height: 27px; width: auto; }
 .top nav a, footer nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; text-decoration: none; }
@@ -69,7 +69,9 @@ footer .name svg { height: 22px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .brush { position: relative; align-self: start; width: 100%; max-width: 560px; margin-inline: auto; aspect-ratio: 666 / 430; }
 .brush svg, .brush canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.brush canvas { cursor: crosshair; touch-action: pan-y pinch-zoom; }
+/* Room above and below, so that a brush that moves is not cut off. Its width sets its size, so the drawing stays where it is. */
+.brush .air { position: absolute; inset: calc(var(--air) * -1) 0; --air: 100px; }
+.brush canvas { cursor: crosshair; touch-action: pan-y pinch-zoom; mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
 /* Drawn in dark ink. On a dark page the ink turns light and the dot keeps its color. */
 @media (prefers-color-scheme: dark) { .brush canvas { filter: invert(1) hue-rotate(180deg); } }
 .brush.live svg { display: none; }
@@ -103,7 +105,7 @@ main > section:not(.dark, .hero) { padding-top: var(--gap); }
 .card p { max-width: 400px; font-size: 19px; }
 .orange { background: var(--signal); color: #141513; padding-bottom: 0; }
 .orange :focus-visible { outline-color: #141513; }
-.phone { width: min(100%, 322px); height: 612px; margin-inline: auto; overflow: hidden; border: 10px solid #141513; border-bottom: 0; border-radius: 40px 40px 0 0; background: #141513; }
+.phone { width: min(100%, 322px); aspect-ratio: 322 / 612; margin-inline: auto; overflow: hidden; border: 10px solid #141513; border-bottom: 0; border-radius: 40px 40px 0 0; background: #141513; }
 .phone picture { display: block; border-radius: 30px 30px 0 0; overflow: hidden; }
 .grey { background: light-dark(#e9eae5, #232522); }
 .grey p { color: light-dark(#494a45, #b9bbb3); }
@@ -137,11 +139,11 @@ code { font: inherit; }
   .top .narrow { display: block; }
   .hero, .missing, .split, .cards { grid-template-columns: minmax(0, 1fr); }
   .brush { max-width: 420px; margin-top: 12px; }
+  .brush .air { --air: 24px; }
   .hero figure { margin-top: 0; }
 }
 @media (max-width: 520px) {
   .rows > div { grid-template-columns: minmax(0, 1fr); }
-  .phone { height: 580px; }
   th, td { padding-right: 12px; font-size: 15px; }
   .code pre { font-size: 14px; }
 }

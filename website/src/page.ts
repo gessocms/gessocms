@@ -9,17 +9,20 @@ let live: Live | undefined;
 async function wake() {
   live?.stop();
   live = undefined;
-  box!.querySelector('canvas')?.remove();
+  box!.querySelector('.air')?.remove();
   box!.classList.remove('live');
   if (calm.matches) return;
   const { start } = await import('../../editor/src/auth/brush');
   const canvas = document.createElement('canvas');
-  box!.append(canvas);
+  const air = document.createElement('div');
+  air.className = 'air';
+  air.append(canvas);
+  box!.append(air);
   try {
     live = start(canvas, { intro: true, secret: false });
     box!.classList.add('live');
   } catch {
-    canvas.remove();
+    air.remove();
   }
 }
 if (box) {
