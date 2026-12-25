@@ -150,7 +150,7 @@ it('gives a group of the sign-in provider a role of the site, with where its peo
   await act(async () => box('News').click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('dialog button')].find((b) => b.textContent === 'Save')!.click());
   await vi.waitFor(() => expect(host.textContent).toContain('Works on one part of the site'));
-  await act(async () => void host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  await act(async () => void role.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   await vi.waitFor(() => expect(sent.at(-1)).toMatchObject(['PUT /sso', { rules: { groups: [{ group: 'porto', role: 'custom', roleId: 'r1', places: [{ kind: 'collection', id: 'c1' }] }] } }]));
 });
 
