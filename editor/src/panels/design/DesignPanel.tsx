@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { kindLabel } from '../../canvas/kinds';
+import { blockLabel } from '../../canvas/kinds';
 import type { Node, StateName, StyleKey, StyleName } from '../../state';
 import { shownNode, shownRoot } from '../../state/store';
 import { DEVICES } from '../../state/device';
@@ -186,7 +186,7 @@ export function DesignPanel() {
 
   return (
     <fieldset key={id} class="d" disabled={!canEdit}>
-      <p class="d-kind">{kindLabel(node.kind)}</p>
+      <p class="d-kind">{blockLabel(node)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
       {inPart && can('design') && <Leaves node={node} canEdit={canEdit} />}
       {/* The look of a shared part is that of its blocks. */}

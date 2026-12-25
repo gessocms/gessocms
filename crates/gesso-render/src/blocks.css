@@ -84,7 +84,7 @@
 :where(.gesso-ask summary span){padding:.75em 1.25em;border:1px solid;border-radius:999px;text-align:center}
 :where(.gesso-ask .gesso-embed){position:absolute;inset:0;height:100%;aspect-ratio:auto}
 /* gesso-modes */
-:where(.gesso-modes){display:inline-flex;gap:2px;padding:2px;border:1px solid var(--site-line);border-radius:999px}
+:where(.gesso-modes){display:inline-flex;width:fit-content;gap:2px;padding:2px;border:1px solid var(--site-line);border-radius:999px}
 :where(.gesso-modes[hidden]){display:none}
 :where(.gesso-modes button){display:inline-flex;padding:7px;border:0;border-radius:999px;color:inherit;background:none;cursor:pointer}
 :where(.gesso-modes button[aria-pressed=true]){background:var(--site-line)}

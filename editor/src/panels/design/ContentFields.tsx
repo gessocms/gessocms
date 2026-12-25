@@ -102,6 +102,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
 }
 
+const EXAMPLES = { map: 'https://maps.google.com/…', film: 'https://youtu.be/…', booking: 'https://calendly.com/…' };
+
 function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | EntriesNode | Exclude<OwnNode, { kind: 'embed' }>>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
@@ -324,7 +326,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
                 class="g-input"
                 data-doc-input
                 aria-label={t('panels.design.ContentFields.address')}
-                placeholder={node.kind === 'embed' ? t('panels.design.ContentFields.youtube_vimeo_maps_or_calendly') : undefined}
+                placeholder={node.kind === 'embed' ? (node.props.shows ? EXAMPLES[node.props.shows] : t('panels.design.ContentFields.youtube_vimeo_maps_or_calendly')) : undefined}
                 aria-invalid={problem ? true : undefined}
                 aria-describedby={problem ? problemId : undefined}
                 value={href}

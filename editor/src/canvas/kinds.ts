@@ -1,4 +1,4 @@
-import { blockName, blockOf, isBlockKind } from '../blocks/registry';
+import { blockName, blockOf, isBlockKind, shownName } from '../blocks/registry';
 import type { Node } from '../state/types';
 import { t } from '../words';
 
@@ -16,3 +16,6 @@ export function isContainerKind(kind: NodeKind): boolean {
 export function kindLabel(kind: string): string {
   return kind === 'page' ? t('canvas.kinds.page') : blockName(kind).toLowerCase();
 }
+
+/** The same of a block, which can say more. */
+export const blockLabel = (node: Pick<Node, 'kind' | 'props'>): string => shownName(node) ?? kindLabel(node.kind);

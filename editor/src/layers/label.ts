@@ -1,4 +1,4 @@
-import { kindLabel } from '../canvas/kinds';
+import { blockLabel, kindLabel } from '../canvas/kinds';
 import { mainSource, sourceName } from '../canvas/names';
 import type { Parts } from '../parts/parts';
 import type { Node } from '../state';
@@ -73,7 +73,7 @@ export function extraText(node: Node): string {
 /** `parts` has the names of the shared parts. */
 export function nodeLabel(node: Node, parts?: Parts): string {
   if (node.kind === 'part') return parts?.[node.props.part]?.name ?? kindLabel(node.kind);
-  const kind = kindLabel(node.kind);
+  const kind = blockLabel(node);
   const extra = extraText(node);
   return extra ? `${kind} · ${extra}` : kind;
 }

@@ -178,12 +178,13 @@
     "props": {
       "href": { "type": "url", "name": "Address", "content": true, "agent": true },
       "text": { "type": "text", "name": "Words", "content": true, "agent": true },
-      "ask": { "type": "flag", "name": "Load it only after a click" }
+      "ask": { "type": "flag", "name": "Load it only after a click" },
+      "shows": { "type": "choice", "name": "What it shows", "content": true, "options": ["map", "film", "booking"] }
     },
     "choices": [
-      { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where", "start": { "style": { "background-color": "var(--site-surface)" } } },
-      { "id": "film", "name": "YouTube or Vimeo", "about": "A film that plays from there.", "search": "video film embed" },
-      { "id": "booking", "name": "Booking calendar", "about": "Your Calendly page, where visitors choose a time.", "search": "calendly appointment calendar", "start": { "style": { "background-color": "var(--site-surface)" } } }
+      { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where", "start": { "props": { "shows": "map" }, "style": { "background-color": "var(--site-surface)" } } },
+      { "id": "film", "name": "YouTube or Vimeo", "about": "A film that plays from there.", "search": "video film embed", "start": { "props": { "shows": "film" } } },
+      { "id": "booking", "name": "Booking calendar", "about": "Your Calendly page, where visitors choose a time.", "search": "calendly appointment calendar", "start": { "props": { "shows": "booking" }, "style": { "background-color": "var(--site-surface)" } } }
     ]
   },
   "divider": {

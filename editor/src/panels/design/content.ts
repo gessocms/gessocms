@@ -104,12 +104,17 @@ export function applyContent(ops: Op[]): void {
   host().store.apply(ops);
 }
 
+/** What an address leads to, as a map or video says it. */
+const SHOWN: Record<string, string> = { maps: 'map', youtube: 'film', vimeo: 'film', calendly: 'booking' };
+
 export function applyHref(id: NodeId, href: string): string | null {
   const next = href.trim();
   const err = hrefError(next);
   if (err) return err;
   if (currentProp(id, 'href') === next) return null;
-  applyContent([{ op: 'set', id, prop: 'href', value: next }]);
+  const shows = SHOWN[embedOf(next)?.provider ?? ''];
+  const other = shows && currentProp(id, 'shows') && currentProp(id, 'shows') !== shows;
+  applyContent([{ op: 'set', id, prop: 'href', value: next }, ...(other ? [{ op: 'set', id, prop: 'shows', value: shows } as Op] : [])]);
   return null;
 }
 

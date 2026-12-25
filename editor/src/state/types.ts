@@ -106,7 +106,7 @@ export type Node =
   | NodeBase<'image', { src?: string; alt?: string; decorative?: boolean; optional?: boolean }>
   | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string; optional?: boolean }>
   | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string; optional?: boolean }>
-  | NodeBase<'embed', { href?: string; text?: string; ask?: boolean }>
+  | NodeBase<'embed', { href?: string; text?: string; ask?: boolean; shows?: 'map' | 'film' | 'booking' }>
   | NodeBase<'video', { src?: string; poster?: string; text?: string }>
   | NodeBase<'icon', { icon: string; text?: string; href?: string; optional?: boolean }>
   | NodeBase<'divider', {}>

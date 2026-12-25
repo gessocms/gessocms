@@ -1,6 +1,6 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { kindLabel } from '../canvas/kinds';
+import { blockLabel } from '../canvas/kinds';
 import { can } from '../state/role';
 import { store, useDoc, type Node, type Op } from '../state';
 import { extraText, nodeLabel } from './label';
@@ -233,7 +233,7 @@ export function LayersPanel() {
               ) : (
                 <span class="layer-twist is-leaf" />
               )}
-              <span class="layer-kind" title={kindLabel(node.kind)}>{kindLabel(node.kind)}</span>
+              <span class="layer-kind" title={blockLabel(node)}>{blockLabel(node)}</span>
               {extra ? <span class="layer-extra">{extra}</span> : null}
               {problem && <span class="layer-broken" title={problem}>!</span>}
             </div>

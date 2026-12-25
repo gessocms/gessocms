@@ -604,6 +604,16 @@ describe('blocks that the server draws', () => {
     expect(at('b').dataset.empty).toBe('Choose a form');
     one(node('b', 'form', { form: 'x' }));
     expect(at('b').dataset.empty).toBe('form');
+    for (const [kind, props, says] of [
+      ['audio', {}, 'Choose a recording'],
+      ['code', {}, 'Paste your code'],
+      ['embed', {}, 'Add the address: map or video'],
+      ['embed', { shows: 'booking' }, 'Add the address: Booking calendar'],
+      ['embed', { shows: 'film' }, 'Add the address: YouTube or Vimeo'],
+    ] as const) {
+      one(node('b', kind, props));
+      expect(at('b').dataset.empty).toBe(says);
+    }
     one(node('b', 'form', {}), {}, null, { preview: true });
     expect(at('b')).toBeNull();
   });

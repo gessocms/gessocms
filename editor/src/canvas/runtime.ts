@@ -236,6 +236,8 @@ export function bootCanvas(
     return el(key, 'div', { style: [['display', 'contents']], children, attrs });
   }
 
+  const called = ({ kind, props }: CanvasNode): string => names[str(props.shows) || kind] ?? kind;
+
   /** Stands in for something that publishes as nothing. Never shown in a preview. */
   function missing(v: View, why: string): View | null {
     return preview ? null : { ...v, tag: 'div', attrs: { ...v.attrs, 'data-empty': why } };
@@ -354,7 +356,7 @@ export function bootCanvas(
     if (kind === 'embed') {
       const embed = embedOf(shown?.href ?? props.href);
       v.style = styleOf(node);
-      if (!embed) return missing(v, problem || t('canvas.runtime.add_a_youtube_vimeo_google'));
+      if (!embed) return missing(v, problem || t('canvas.runtime.add_the_address', { kind: called(node) }));
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
     }
@@ -369,9 +371,11 @@ export function bootCanvas(
           video: t('canvas.runtime.choose_a_video'),
           form: t('canvas.runtime.choose_a_form'),
           menu: t('canvas.runtime.the_menu_has_no_links'),
+          audio: t('canvas.runtime.choose_a_recording'),
+          code: t('canvas.runtime.paste_your_code'),
           modes: t('canvas.runtime.visitors_cannot_choose_between_light'),
         };
-        return missing(v, (!set && asks[kind]) || names[kind]);
+        return missing(v, (!set && asks[kind]) || called(node));
       }
       // Without its buttons a click picks the block instead of playing it.
       delete own.attrs.controls;
@@ -489,7 +493,7 @@ export function bootCanvas(
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
     if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
     if (main && !place.region) v.attrs['data-bound'] = '';
-    if (!v.children.length && !v.text && !words && !awaited) v.hollow = t('canvas.runtime.empty', { kind: names[kind] ?? kind });
+    if (!v.children.length && !v.text && !words && !awaited) v.hollow = t('canvas.runtime.empty', { kind: called(node) });
     const day = str(shown?.datetime);
     if (v.text && (day || to || v.children.length)) {
       let run = day
@@ -547,7 +551,7 @@ export function bootCanvas(
       }
     }
     v.attrs.class = `gesso-${name} ${classes}`.trim();
-    if (!v.children.length) v.hollow = t('canvas.runtime.empty') + names[kind];
+    if (!v.children.length) v.hollow = t('canvas.runtime.empty', { kind: names[kind] });
     return v;
   }
 
@@ -732,7 +736,7 @@ export function bootCanvas(
 
   /** An entry of a list is called what it is, such as a price, and not a box. */
   function findKind(n: CanvasNode, id: string, word = ''): string | null {
-    if (n.id === id) return word || (names[n.kind] ?? n.kind);
+    if (n.id === id) return word || called(n);
     for (const c of n.children) {
       const k = findKind(c, id, str(n.props.repeats));
       if (k) return k;

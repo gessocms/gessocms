@@ -55,9 +55,9 @@ export function blockRegistry(say?: (english: string) => string): Plugin {
       json(
         'blocks',
         Object.fromEntries(
-          blocks.map(([kind, { name, box, text, looks, states, opens, plain, drawn, props }]) => [
+          blocks.map(([kind, { name, box, text, looks, states, opens, plain, drawn, props, choices }]) => [
             kind,
-            { name, box, text, looks, states, opens, plain, drawn, props: Object.entries(props).map(([key, { required }]) => key + (required ? '!' : '')).join(' ') },
+            { name, box, text, looks, states, opens, plain, drawn, called: choices && Object.fromEntries(choices.map((one) => [one.id, one.name])), props: Object.entries(props).map(([key, { required }]) => key + (required ? '!' : '')).join(' ') },
           ]),
         ),
       ),

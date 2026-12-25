@@ -130,6 +130,12 @@ describe('apply content through the undo stack', () => {
     expect(applyHref('hero-cta', 'javascript:alert(1)')).not.toBeNull();
     expect(applyHref('hero-cta', '/about')).toBeNull();
     expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ href: '/about' });
+    // A booking calendar with the address of a film is a film.
+    s.apply([{ op: 'insert', parent: 'hero', index: 0, node: { id: 'cal', kind: 'embed', props: { shows: 'booking' }, children: [] } as never }]);
+    expect(applyHref('cal', 'https://calendly.com/maya/intro')).toBeNull();
+    expect(findNode(s.getState().page!.root, 'cal')?.props).toMatchObject({ shows: 'booking' });
+    applyHref('cal', 'https://youtu.be/dQw4w9WgXcQ');
+    expect(findNode(s.getState().page!.root, 'cal')?.props).toMatchObject({ shows: 'film' });
     applyText('hero-cta', 'label', 'Go now');
     expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ label: 'Go now' });
   });

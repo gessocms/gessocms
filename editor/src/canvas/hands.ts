@@ -11,7 +11,7 @@ import type { Node } from '../state/types';
 import tokens from '../tokens.css?inline';
 import { t } from '../words';
 import { ours } from './keys';
-import { kindLabel } from './kinds';
+import { blockLabel } from './kinds';
 import sheet from './hands.css?inline';
 import type { Act, Hands, Stage } from './stage';
 
@@ -246,7 +246,7 @@ export function hands(stage: Stage): Hands {
       return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
     });
     const entry = repeats(at.parent);
-    const word = entry || kindLabel(kind);
+    const word = entry || blockLabel(at.node);
     // In Edit nobody knows of boxes: a price has tools of its own, and every text in it leads to them.
     const whole = direct && !!entry;
     const around = direct ? entryOf(tree!, at.parent.id) : undefined;
@@ -471,7 +471,7 @@ export function hands(stage: Stage): Hands {
     if (!drag.on) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5 * zoom()) return;
       drag.on = true;
-      say(t('canvas.hands.moving', { kind: kindLabel(drag.place.node.kind) }));
+      say(t('canvas.hands.moving', { kind: blockLabel(drag.place.node) }));
       paint();
     }
     drag.frame ||= requestAnimationFrame(step);

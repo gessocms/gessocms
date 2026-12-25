@@ -6,7 +6,7 @@ import rich from '../../../crates/gesso-render/src/richtext.css?raw';
 import richDark from '../../../crates/gesso-render/src/richtext-dark.css?raw';
 import sites from 'virtual:icons/sites';
 import states from 'virtual:styles/states';
-import { BLOCK_KINDS } from '../blocks/registry';
+import { blockOf, BLOCK_KINDS } from '../blocks/registry';
 import { cssOk } from './css';
 import { embedOf } from './embed';
 import { kindLabel } from './kinds';
@@ -79,7 +79,7 @@ export const published = (css: string) =>
 /** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */
 export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + published(richDark) + published(files) + published(pager) + CHROME;
 
-const NAMES = Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, kindLabel(kind)]));
+const NAMES = Object.fromEntries(BLOCK_KINDS.flatMap((kind) => [[kind, kindLabel(kind)], ...Object.entries(blockOf(kind)?.called ?? {})]));
 
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
 export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES), JSON.stringify(sites), JSON.stringify(states)].join(',') + ')';

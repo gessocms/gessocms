@@ -501,13 +501,13 @@
     "number in the list",
     "número na lista"
   ],
-  "runtime.add_a_youtube_vimeo_google": [
-    "Add a YouTube, Vimeo, Google Maps or Calendly address",
-    "Adicione um endereço do YouTube, Vimeo, Google Maps ou Calendly"
-  ],
   "runtime.add_blocks_to_show_for": [
     "Add blocks to show for each item",
     "Adicione os blocos a mostrar em cada item"
+  ],
+  "runtime.add_the_address": [
+    "Add the address: {kind}",
+    "Adicione o endereço: {kind}"
   ],
   "runtime.added_by_a_plugin": [
     "Added by an add-on",
@@ -524,6 +524,10 @@
   "runtime.choose_a_form": [
     "Choose a form",
     "Escolher um formulário"
+  ],
+  "runtime.choose_a_recording": [
+    "Choose a recording",
+    "Escolha uma gravação"
   ],
   "runtime.choose_a_video": [
     "Choose a video",
@@ -588,6 +592,10 @@
   "runtime.page_content": [
     "Page content",
     "Conteúdo da página"
+  ],
+  "runtime.paste_your_code": [
+    "Paste your code",
+    "Cole seu código"
   ],
   "runtime.shown_on_the_published_page": [
     "Shown on the published page",

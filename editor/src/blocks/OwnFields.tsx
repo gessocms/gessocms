@@ -170,7 +170,7 @@ function Place({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
   const [typed, type] = useState(place ?? '');
   useEffect(() => type(place ?? ''), [node.id, place]);
   const id = useId();
-  if (place === null) return null;
+  if (place === null || (!place && node.props.shows && node.props.shows !== 'map')) return null;
   const wrong = !!typed.trim() && !embedOf(mapOf(typed));
   return (
     <details class="d-sec" open>

@@ -50,6 +50,8 @@ export interface Block {
   plain?: boolean;
   /** The server writes its HTML, also for the canvas. */
   drawn?: boolean;
+  /** What it is called by what it shows. */
+  called?: Record<string, string>;
   props: Record<string, Prop>;
 }
 
@@ -82,4 +84,9 @@ export function isBlockKind(kind: string): kind is BlockKind {
 /** What people call it, as at the start of a sentence. */
 export function blockName(kind: string): string {
   return blockOf(kind)?.name ?? kind;
+}
+
+/** The name of what a block shows, where one kind shows several things: a map, a film, a booking calendar. */
+export function shownName({ kind, props }: Pick<Node, 'kind' | 'props'>): string | undefined {
+  return 'shows' in props ? blockOf(kind)?.called?.[String(props.shows)] : undefined;
 }
