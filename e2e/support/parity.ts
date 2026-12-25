@@ -258,7 +258,7 @@ async function addFromAddon(page: Page, site: string, home: string, src: string)
   const more = { photo: { src, alt: 'The shop' }, note: { text: 'Closed in August.\nAsk us.' }, label: { text: 'Find us' }, more: { href: '/contact' } };
   const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home}`);
   let n = 0;
-  const block = (kind: string, props: Json, children: Block[] = []): Block => ({ id: `addon-${++n}`, kind, props, style: {}, children });
+  const block = (kind: string, props: Json, children: Block[] = []): Block => ({ id: String(900 + ++n).padStart(26, '0'), kind, props, style: {}, children });
   const both = [
     block('addon', { block: 'opening-hours/week', fields: { title: { text: 'Opening hours' }, days } }),
     block('addon', { block: 'opening-hours/week', fields: { days, ...more }, options: { look: 'card', lines: false } }),
