@@ -3,7 +3,7 @@ title = "Integrations"
 description = "Nine first-party extensions, signed webhooks, messages to Slack and Discord, zip import, the public content API tester, and AI."
 +++
 
-Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. There is no WASM plugin host yet. Native `.so` plugins will not be added.
+Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. Blocks and small programs that other people made come in as [add-ons](@/addons.md). Native `.so` plugins will not be added.
 
 ## First-party extensions
 
@@ -29,7 +29,7 @@ Owners install, enable, disable, and configure them (`GET /api/editor/sites/{id}
 
 The appearance document says which **shared parts** stand around every page, and holds the **navigation** links and the **theme**. Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
 
-WASM plugins via wasmtime remain <span class="planned">planned</span>. There is no store and no third-party download.
+What other people made is under **From others** beside them, see [Add-ons from others](@/addons.md). There is no store, and nothing is downloaded without your click.
 
 ## Webhooks
 

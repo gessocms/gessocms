@@ -15,7 +15,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true in the tree today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, nine first-party extensions, add-ons of other people, and the public content API are in the binary. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
 
 | Fact | Why it matters |
 | --- | --- |
@@ -70,7 +70,7 @@ The editor, the static publish output, and the public content API are real today
 | Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
-We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
+Whoever writes an [add-on](@/addons.md) is not trusted. Its blocks are data: a template with a checked list of elements and attributes, values that are always escaped, and styles that reach only the block and load nothing. Its program is a WebAssembly module without imports in an interpreter, so it has no files, no network, no clock and no accounts, and each call has a limit for work, time and memory. An owner allows each thing it may do. Native plugins are out of scope. First-party extensions are compiled into the binary.
 
 ### Other websites
 
@@ -178,7 +178,9 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 ### Plugins and releases
 
-**First-party extensions are compiled in.** There is no download, no store, and no native `.so` / `.dll` path. WASM plugins in wasmtime, with capabilities, remain <span class="planned">planned</span>.
+**First-party extensions are compiled in.** There is no store, and no native `.so` / `.dll` path.
+
+**Add-ons are checked twice.** An owner picks a file or gives an address with the SHA-256 the file has to have, sees what it brings, and installs exactly that file. Nothing is loaded without a click, private addresses are refused, and `--addon-hosts` limits where a file may come from. An SHA-256 says that the file is the one its author meant. It does not say that the author means well. What a program gives back is checked as well: it cannot add a script, a form or a frame to a page, and new or changed entries wait for a person. `--no-addon-programs` turns all programs off.
 
 **Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install](@/install.md#check-a-download).
 

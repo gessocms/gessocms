@@ -3,14 +3,14 @@ title = "Architecture"
 description = "Crate layout, module boundaries, and the data model for GessoCMS."
 +++
 
-This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. WASM plugins are still <span class="planned">planned</span>.
+This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
 - **Zero setup.** One SQLite file. No other database is supported or planned: one engine keeps the program small, and every query is tested against the only one there is.
 - **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
-- **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
+- **Safe by default.** Strict headers. Small attack surface. Programs of add-ons run without files or network.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.
 
 ## Layout
@@ -108,7 +108,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `editor_assets`: `/editor`.
 - `alarm`: how a worker sleeps. It asks the database when the next thing is due and waits in `Alarm::wait`, which also ends when one of its tables changes. Once a minute, all workers at the same moment, it asks again, because the clock can be set, the computer can sleep and a script can write to the database. A new worker uses this and never an interval of its own; `scripts/footprint.py` shows when something runs while nothing is due.
 - `room`: how much memory the server or its container has, for defaults that fit a small one.
-- Later: `plugins` (wasmtime). <span class="planned">planned</span>
+- `addons`: add-ons from others. Files and their check, the programs (wasmi), and what they answer.
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.
 

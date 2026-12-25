@@ -21,6 +21,9 @@ There is no release yet. This is what the first one will contain.
 - A page can be saved as a template for new pages. A template file takes pages
   with their pictures, forms and shared parts to another site, which shows what
   is in it before it adds them as drafts. `gallery/` collects such files.
+- Add-ons that other people made: blocks from a checked template, and small
+  programs that do only what an owner allows. An owner installs them from a
+  file. `gesso addon` makes such a file, and there is a guide with two examples.
 - 48 ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.

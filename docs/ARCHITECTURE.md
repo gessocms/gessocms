@@ -2,14 +2,13 @@
 
 This is the map for people building GessoCMS. Change it in a PR when reality disagrees. The public docs site (`docs-site/`) tracks this file for readers; if they disagree, this file wins for implementers.
 
-WASM plugins are still planned.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
 - **Zero setup.** One SQLite file. No other database is supported or planned: one engine keeps the program small, and every query is tested against the only one there is.
 - **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
-- **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
+- **Safe by default.** Strict headers. Small attack surface. Programs of add-ons run without files or network.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.
 
 ## Layout
@@ -121,7 +120,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `room`: how much memory the server or its container has, for defaults that fit a small one.
 - `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
 - `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
-- Later: `plugins` (wasmtime).
+- `addons`: add-ons that other people made. `gesso-render::addon` reads the file and keeps each template as a tree of known elements, so the page, the canvas and the preview are drawn by one function. `source` loads a file somebody asked for and compares its SHA-256, and keeps it apart until it is installed. `program` runs a WebAssembly module without imports in wasmi with fuel, time and memory of its own. `hooks` gives it pages, entries and files, and `page` takes back only what is known to be harmless. New and changed entries go through `suggest`.
+- `crates/gesso-addon` is what authors write such a program with. Nothing here depends on it.
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.
 

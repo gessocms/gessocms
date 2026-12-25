@@ -42,8 +42,15 @@ are yours. The starters that come with Gesso are part of Gesso.
 ### And plugins, or programs that use the API?
 
 A program that talks to Gesso over the REST or GraphQL API or receives its
-webhooks is a separate work with any license you like. There are no plugins yet.
-What holds for them will be written down before they arrive.
+webhooks is a separate work with any license you like.
+
+Add-ons exist now, and each names its license in its file. Which licenses the
+program of an add-on can have is **not decided yet**. It runs inside Gesso, but
+it gets only a text and gives one back. `crates/gesso-addon`, which helps to
+write one in Rust, is under the AGPL like the rest of Gesso.
+
+*For the lawyer: is the program of an add-on a separate work? Should
+`crates/gesso-addon` get a license that lets it be part of any program?*
 
 ### May I sell hosting for Gesso?
 

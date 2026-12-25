@@ -16,7 +16,8 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo and a history with the changes marked sit in the chrome. The workspace holds pages, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Two-step sign-in that owners can require per role, optional WebAuthn passkeys, account recovery, and multi-device session management. Owners invite teammates.
 - **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the workspace and by email, and owners get an audit log.
-- **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
+- **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary.
+- **Add-ons from others.** Blocks and small programs in one file. A program does only what an owner allows, without files or network. There is no store.
 - **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and content types only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
@@ -25,7 +26,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Connect an AI app.** Claude, ChatGPT and other MCP apps can ask about your site, with the rights of the person who connected them. See [AI apps](@/ai-apps.md).
 - **One binary.** Download, run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
-Later: WASM plugins in a sandbox, and multi-site.
+Later: multi-site.
 
 ## Stack
 
@@ -34,7 +35,7 @@ Later: WASM plugins in a sandbox, and multi-site.
 | Server | Rust, axum, tokio |
 | Database | SQLite via sqlx |
 | Editor | Preact + TypeScript + Vite, embedded in the binary |
-| Extensions | Nine first-party exporters in the binary. WASM via wasmtime is <span class="planned">planned</span>. |
+| Extensions | Nine first-party exporters in the binary. Blocks from a template, and WebAssembly programs in [wasmi](https://github.com/wasmi-labs/wasmi), from [others](@/addons.md). |
 | Browser tests | e2e |
 
 ## These docs
@@ -46,6 +47,7 @@ Later: WASM plugins in a sandbox, and multi-site.
 - [Import](@/import.md) — move a site from WordPress, Ghost, Webflow, files or a feed.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [Content types](@/collections.md) — fields, items, lists, history.
+- [Add-ons from others](@/addons.md) — install blocks and small programs that other people made, or make your own.
 - [Template files](@/template-files.md) — save a page to start others from, take pages to another site, the gallery.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.

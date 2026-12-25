@@ -62,6 +62,7 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 
 - the site name, the public address, the language and the time zone
 - installing, enabling, disabling and removing a plugin, and the settings of an enabled one
+- installing, updating and removing an add-on, and what its program may do, while visitors see something of it
 - the bot check, the response limit and the allowed origins of an open form, and deleting an open form
 - the analytics services, and page view counting
 - the description of a picture in the media library, while the live site shows that picture

@@ -824,6 +824,15 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 | `POST` | `/api/editor/sites/{site}/extensions/{id}/enable` | **owner** | |
 | `POST` | `/api/editor/sites/{site}/extensions/{id}/disable` | **owner** | |
 | `PUT` | `/api/editor/sites/{site}/extensions/{id}/config` | **owner** | `{ "config": { … } }` |
+| `GET`/`POST` | `/api/editor/sites/{site}/addons` | session / **owner** | Add-ons from others. POST `{ "file", "source"? }` installs the file with that SHA-256, sent or loaded before. **201** |
+| `POST` | `/api/editor/sites/{site}/addon-file` | **owner** | The bytes of a file. Answers what is in it, and changes nothing. |
+| `POST` | `/api/editor/sites/{site}/addon-file/load` | **owner** | `{ "address", "sha256" }`. The same for a file on the web. |
+| `DELETE` | `/api/editor/sites/{site}/addons/{id}` | **owner** | **409** while a page has one of its blocks. |
+| `GET` | `/api/editor/sites/{site}/addons/{id}/file` | session | Its file, as it came. |
+| `POST` | `/api/editor/sites/{site}/addons/{id}/newest` | **owner** | Asks its author's address for the newest version, once. |
+| `PUT` | `/api/editor/sites/{site}/addons/{id}/version` | **owner** | `{ "sha256" }` of a version that was here before. |
+| `PUT` | `/api/editor/sites/{site}/addons/{id}/program` | **owner** | `{ "isOn", "allowed", "settings" }` |
+| `GET`/`POST` | `/api/editor/collections/{id}/addon-files/{addon}/{format}` | session | Entries as a file, or a file whose entries wait as a suggestion. |
 
 ---
 
