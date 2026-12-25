@@ -1,6 +1,6 @@
-(function () {
-  'use strict';
+import { find, pagesOf } from './find.mjs';
 
+(function () {
   var root = document.getElementById('docs-search');
   if (!root) return;
 
@@ -12,54 +12,20 @@
   var docs = null;
   var timer = 0;
 
-  function load() {
-    if (docs) return Promise.resolve(docs);
-    return fetch(indexUrl, { credentials: 'same-origin' }).then(function (res) {
+  function get(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) throw new Error('index');
-      return res.json();
-    }).then(function (data) {
-      docs = Array.isArray(data) ? data : [];
-      return docs;
+      return res.text();
     });
   }
 
-  function tokens(query) {
-    return query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  }
-
-  function score(item, toks) {
-    var title = String(item.title || '').toLowerCase();
-    var desc = String(item.description || '').toLowerCase();
-    var body = String(item.body || '').toLowerCase();
-    var path = String(item.path || '').toLowerCase();
-    var total = 0;
-    for (var i = 0; i < toks.length; i++) {
-      var token = toks[i];
-      if (title.indexOf(token) !== -1) total += 8;
-      else if (path.indexOf(token) !== -1) total += 5;
-      else if (desc.indexOf(token) !== -1) total += 4;
-      else if (body.indexOf(token) !== -1) total += 1;
-      else return 0;
-    }
-    if (title === toks.join(' ')) total += 12;
-    return total;
-  }
-
-  function snippet(body, toks) {
-    var text = String(body || '').replace(/\s+/g, ' ').trim();
-    if (!text) return '';
-    var lower = text.toLowerCase();
-    var idx = -1;
-    for (var i = 0; i < toks.length; i++) {
-      idx = lower.indexOf(toks[i]);
-      if (idx !== -1) break;
-    }
-    if (idx < 0) idx = 0;
-    var start = Math.max(0, idx - 40);
-    var slice = text.slice(start, start + 140);
-    if (start > 0) slice = '\u2026' + slice;
-    if (start + 140 < text.length) slice += '\u2026';
-    return slice;
+  /* Once: the box is entered, and somebody types, while it still loads. */
+  function load() {
+    docs = docs || Promise.all([get(indexUrl), get(root.getAttribute('data-topics'))]).then(function (got) {
+      return pagesOf(JSON.parse(got[0]), got[1]);
+    });
+    docs.catch(function () { docs = null; });
+    return docs;
   }
 
   function safeHref(url) {
@@ -92,7 +58,7 @@
       var a = document.createElement('a');
       a.href = href;
       var title = document.createElement('strong');
-      title.textContent = hit.title;
+      title.textContent = hit.section ? hit.title + ' › ' + hit.section : hit.title;
       a.appendChild(title);
       if (hit.snippet) {
         var excerpt = document.createElement('span');
@@ -107,26 +73,14 @@
   }
 
   function search(query) {
-    var toks = tokens(query);
-    if (!toks.length) {
+    if (!query.trim()) {
       list.hidden = true;
       list.textContent = '';
       return;
     }
-    load().then(function (data) {
-      render(data.map(function (item) {
-        return { item: item, s: score(item, toks) };
-      }).filter(function (row) {
-        return row.s > 0;
-      }).sort(function (a, b) {
-        return b.s - a.s;
-      }).slice(0, 8).map(function (row) {
-        return {
-          url: row.item.url,
-          title: row.item.title || row.item.path || 'Untitled',
-          snippet: snippet(row.item.body || row.item.description || '', toks)
-        };
-      }));
+    load().then(function (pages) {
+      /* Somebody typed on while the index was loading. */
+      if (input.value === query) render(find(pages, query));
     }).catch(function () {
       list.textContent = '';
       var err = document.createElement('p');
@@ -145,7 +99,7 @@
 
   input.addEventListener('focus', function () {
     if (input.value.trim()) search(input.value);
-    else load();
+    else load().catch(function () {});
   });
 
   document.addEventListener('keydown', function (event) {

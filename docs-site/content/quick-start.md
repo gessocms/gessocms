@@ -53,4 +53,4 @@ Until the first tagged image exists, `docker build -t gesso .` from a clone. The
 
 - [First site](@/first-site.md) — the menu, teammates, optional passkeys.
 - [Editor](@/editor.md) — canvas, publishing, history, review, comments.
-- [AI](@/ai.md) — start the server with `--secret` (at least 16 characters) to store a provider key.
+- [AI](@/ai.md) — enter your own key of a provider. Gesso encrypts it with a key that it makes itself on the first start: `secret.key` in the data directory. It is not in backups, so [keep a copy](@/security.md#secrets-at-rest).

@@ -23,7 +23,6 @@ include_title = true
 include_description = true
 include_path = true
 include_content = true
-truncate_content_length = 4000
 index_format = "fuse_json"
 
 [link_checker]
@@ -42,6 +41,7 @@ links = [
   { title = "Install", path = "/install/" },
   { title = "Deploy", path = "/deploy/" },
   { title = "First site", path = "/first-site/" },
+  { title = "Import", path = "/import/" },
 ]
 
 [[extra.nav_groups]]
@@ -73,4 +73,5 @@ links = [
   { title = "Operations", path = "/operations/" },
   { title = "Architecture", path = "/architecture/" },
   { title = "Contributing", path = "/contributing/" },
+  { title = "All topics", path = "/topics/" },
 ]

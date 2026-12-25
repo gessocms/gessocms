@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{# Every heading of the docs. The search reads from here which section a word is in. #}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
+{% block description %}{{ page.description }}{% endblock %}
+{% block content %}
+  <h1>{{ page.title }}</h1>
+  {% set root = get_section(path="_index.md") %}
+  {% for group in config.extra.nav_groups %}
+    {% for item in group.links %}
+      {% for one in [root, ...root.pages] %}
+      {% if one.path == item.path and one.path != current_path %}
+        <h2><a href="{{ one.permalink }}">{{ one.title }}</a></h2>
+        <ul>
+          {% for heading in one.toc %}
+            <li><a href="{{ heading.permalink }}">{{ heading.title }}</a>
+              {% if heading.children %}
+                <ul>
+                  {% for below in heading.children %}
+                    <li><a href="{{ below.permalink }}">{{ below.title }}</a></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      {% endfor %}
+    {% endfor %}
+  {% endfor %}
+{% endblock %}

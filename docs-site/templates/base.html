@@ -35,7 +35,7 @@
   <meta name="twitter:image" content="{{ get_url(path='og.png') }}">
   <link rel="preload" href="{{ get_url(path='geist.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ get_url(path='style.css') }}">
-  <script src="{{ get_url(path='search.js') }}" defer></script>
+  <script type="module" src="{{ get_url(path='search.js') }}"></script>
 </head>
 <body>
   {% set path = current_path | default(value="") %}
@@ -43,7 +43,7 @@
   <header class="top">
     <a class="wordmark" href="{{ get_url(path='/') }}"><img src="{{ get_url(path='wordmark.svg') }}" alt="gesso." width="81" height="22"></a>
     <a class="site" href="{{ config.extra.site }}">gessocms.com</a>
-    <div id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}">
+    <div id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}" data-topics="{{ get_url(path='topics', trailing_slash=true) }}">
       <label>
         <span>Search the docs</span>
         <input type="search" placeholder="Search docs" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="search-results">

@@ -17,6 +17,9 @@
 /*.js
   Cache-Control: public, max-age=86400
 
+/*.mjs
+  Cache-Control: public, max-age=86400
+
 /*.json
   Cache-Control: public, max-age=86400
 

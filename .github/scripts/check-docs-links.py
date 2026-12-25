@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that every link inside docs-site leads to a page and a heading that exist.
+"""Check that every link inside docs-site leads to a page and a heading that exist,
+and that the menu leads to every page.
 
     python3 .github/scripts/check-docs-links.py
 
@@ -51,10 +52,9 @@ for name, text in pages.items():
         count += 1
         if not ok:
             wrong.append(f"docs-site/content/{name}: {target}")
-menu = (root / "docs-site/zola.toml").read_text()
-for path in re.findall(r'path = "([^"]+)"', menu):
-    count += 1
-    if path.startswith("/") and path not in paths:
-        wrong.append(f"docs-site/zola.toml: {path}")
+menu = set(re.findall(r'path = "([^"]+)"', (root / "docs-site/zola.toml").read_text()))
+count += len(menu)
+wrong += [f"docs-site/zola.toml: {path}" for path in sorted(menu - paths)]
+wrong += [f"docs-site/zola.toml: the menu does not lead to {path}" for path in sorted(paths - menu)]
 print(*wrong, f"{count} links, {len(wrong)} wrong", sep="\n")
 sys.exit(bool(wrong))

@@ -1,6 +1,6 @@
 # Docs site
 
-Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`) over Zola's `fuse_json` index. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`). `favicon.*`, `wordmark.svg` and `og.png` are written by `assets/brand/make.mjs`; change them there.
+Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`, `find.mjs`) over the whole text in Zola's `fuse_json` index. Which section a word is in, it reads from [All topics](content/topics.md), which lists every heading. Look for words as it does with `zola build && node ../.github/scripts/check-docs-search.mjs public`. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`). `favicon.*`, `wordmark.svg` and `og.png` are written by `assets/brand/make.mjs`; change them there.
 
 `public/` is gitignored. CI's `docs` job in `.github/workflows/ci.yml` installs the pinned Zola tarball, runs `zola build`, and treats broken internal links as errors (`[link_checker] internal_level = "error"`).
 
@@ -12,7 +12,7 @@ Zola is a single binary that turns Markdown and a handful of templates into HTML
 
 VitePress and Docusaurus would ship a large client runtime. Eleventy can emit HTML, but then we would maintain a Node toolchain next to the editor's. Zola is one pinned binary in CI.
 
-Search fetches `search_index.en.json` from the same origin. CSP allows `'self'` scripts, fonts, and connect; Cloudflare Web Analytics is the only third-party script host.
+Search fetches `search_index.en.json` (about 135 KB compressed) and `/topics/` from the same origin when somebody enters its box. CSP allows `'self'` scripts, fonts, and connect; Cloudflare Web Analytics is the only third-party script host.
 
 ## Preview
 

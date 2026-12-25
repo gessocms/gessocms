@@ -3,7 +3,7 @@ title = "AI"
 description = "With your own key, the AI drafts pages and posts, changes texts and describes pictures. You decide what stays."
 +++
 
-To let Claude or ChatGPT read about your site from their own app, see [AI apps](@/ai-apps.md).
+To let Claude or ChatGPT read your site and suggest changes from their own app, see [AI apps](@/ai-apps.md).
 
 The editor can ask an AI for help. You bring your own API key, and the provider charges you for each request. Owners open **Settings → AI → AI settings**, everybody else **AI settings** under **Account**, and save the provider, the model and the key there. The key is only for whoever enters it: nobody else on the team can use it or see it, and each person enters their own. Until you have entered a key, the rest of the editor does not mention AI and loads nothing for it.
 

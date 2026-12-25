@@ -229,6 +229,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: zola --version
       - run: zola build
+      - run: node ../.github/scripts/check-docs-search.mjs public
 
   image:
     runs-on: ubuntu-latest

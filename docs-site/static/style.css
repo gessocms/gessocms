@@ -50,7 +50,8 @@ input:focus-visible {
   color: #fff;
   text-decoration: none;
   border-radius: 6px;
-  transform: translateY(-120%);
+  /* As far up as it is high, and past its distance from the edge. */
+  transform: translateY(calc(-100% - 16px));
 }
 .skip:focus { transform: none; }
 

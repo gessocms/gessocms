@@ -3,7 +3,7 @@ title = "Introduction"
 description = "GessoCMS is a visual CMS you host yourself. Design on a canvas, publish static HTML."
 +++
 
-GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary, SQLite by default.
+GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary and one SQLite file.
 
 You can run the binary, create an owner account, edit, publish, serve the static site at `/`, export a zip or folder, deploy to a host, and read the public API. Items that are not in the tree yet are marked <span class="planned">planned</span>.
 
@@ -13,7 +13,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 
 ## What it does
 
-- **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo and a history with the changes marked sit in the chrome. The workspace holds pages, a publishing calendar, forms, analytics, and team settings.
+- **Visual editor.** Click a text on the page and type. Under **Build** you see the layers of the page and change how each block looks. Undo, and a history with the changes marked. The workspace holds pages, posts, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Two-step sign-in that owners can require per role, optional WebAuthn passkeys, account recovery, and multi-device session management. Owners invite teammates.
 - **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the workspace and by email, and owners get an audit log.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
@@ -22,7 +22,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure. It is encrypted on your server.
-- **Connect an AI app.** Claude, ChatGPT and other MCP apps can ask about your site, with the rights of the person who connected them. See [AI apps](@/ai-apps.md).
+- **Connect an AI app.** Claude, ChatGPT and other MCP apps can read your site and suggest changes, with the rights of the person who connected them. Nothing changes until somebody keeps it. See [AI apps](@/ai-apps.md).
 - **One binary.** Download, run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
 Later: WASM plugins in a sandbox, and multi-site.
