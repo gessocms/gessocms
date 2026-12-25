@@ -12,7 +12,25 @@
 .history-body [role=option] > span:not(.g-badge) { display: block; margin: 1px 0; font-size: var(--text-caption); line-height: 1.45; overflow-wrap: anywhere; }
 .history-body [role=option] small { display: block; color: var(--muted); font-size: var(--text-caption); }
 .history-body .history-hint.history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
-.history-body .view-toggle { display: inline-flex; margin-bottom: var(--space-3); }
+.history-against { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
+.history-body .view-toggle { display: inline-flex; flex-wrap: wrap; }
+.history-against .g-select { width: auto; max-width: 100%; flex: 0 1 auto; }
+.history-shown .version-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.history-shown figure { margin: 0; }
+.history-shown figcaption { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--text-caption); }
+.history-both { margin-bottom: var(--space-2); }
+.history-picks { margin-top: var(--space-4); }
+.history-picks summary { width: fit-content; padding: var(--space-1) 0; font-size: var(--text-ui); font-weight: var(--medium); cursor: pointer; }
+.history-picks fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.history-picks fieldset > p { margin: 0 0 var(--space-2); font-size: var(--text-ui); }
+.history-picks ul { max-height: 38vh; margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.history-picks li + li { border-top: 1px solid var(--line); }
+.history-picks label { display: flex; gap: var(--space-3); align-items: flex-start; padding: 10px var(--space-3); cursor: pointer; }
+.history-picks label:hover { background: var(--wash); }
+.history-picks input { flex: none; margin: 2px 0 0; }
+.history-picks label > span { display: grid; gap: 1px; min-width: 0; font-size: var(--text-ui); overflow-wrap: anywhere; }
+.history-picks strong { font-weight: var(--medium); }
+.history-picks small { color: var(--muted); font-size: var(--text-caption); }
 .history-body .history-shown.history-shown > p { margin: 0 0 var(--space-3); color: inherit; font-size: var(--text-ui); }
 .history-shown iframe { display: block; width: 100%; height: 56vh; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
 .history-body .confirm-actions { flex-wrap: wrap; margin-top: var(--space-4); }
@@ -26,6 +44,8 @@
   .history-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .history-body [role=listbox] { max-height: 26vh; border-bottom: 1px solid var(--line); border-radius: 0; }
   .history-shown iframe { height: 46vh; }
+  .history-shown .version-previews { grid-template-columns: minmax(0, 1fr); }
+  .history-against > * { flex: 1 1 100%; }
   /* What to do with a version stays in reach while the page scrolls. */
   .history-dialog > .g-dialog__body { overflow: visible; }
   .history-body .confirm-actions { position: sticky; bottom: 0; padding: var(--space-3) 0; background: var(--surface); }

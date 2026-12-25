@@ -34,11 +34,11 @@ describe('versions api', () => {
           }),
         ),
     );
-    const page = await restoreVersion('site', 'page', '2', { base: 4, client: 'tab', user: 'ana' }, 'gesso_csrf=tok', restore);
+    const page = await restoreVersion('site', 'page', '2', { base: 4, client: 'tab', user: 'ana' }, ['b1'], 'gesso_csrf=tok', restore);
     expect(page.siteId).toBe('site');
     expect(restore).toHaveBeenCalledWith(
       `${versionsUrl('site', 'page')}/2/restore`,
-      expect.objectContaining({ body: JSON.stringify({ base: 4, client: 'tab', user: 'ana' }) }),
+      expect.objectContaining({ body: JSON.stringify({ base: 4, client: 'tab', user: 'ana', only: ['b1'] }) }),
     );
 
     const del = vi.fn(async () => new Response(null, { status: 200 }));

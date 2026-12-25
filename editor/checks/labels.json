@@ -101,6 +101,10 @@
       "means": "Type where the link leads: a web address, a mail address or a telephone number."
     },
     {
+      "label": "Another version",
+      "means": "Compare with a version you choose from the history."
+    },
+    {
       "label": "Approve",
       "means": "Say that a draft may go online."
     },
@@ -729,6 +733,10 @@
       "means": "Give something that every site has its first value again."
     },
     {
+      "label": "Put back some of it",
+      "means": "Choose blocks or fields of an earlier state, and leave the rest as it is now."
+    },
+    {
       "label": "Put it in the menu",
       "means": "Lead to the list of the posts from the menu of the site."
     },
@@ -867,6 +875,10 @@
     {
       "label": "Show more comments",
       "means": "The next open comments of the site."
+    },
+    {
+      "label": "Show older",
+      "means": "Show more of a list, further back."
     },
     {
       "label": "Show the panels",
@@ -1079,6 +1091,10 @@
     {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "While editing",
+      "means": "A page or an item as an hour of editing left it."
     },
     {
       "label": "Words from customers",

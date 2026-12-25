@@ -121,7 +121,8 @@ declare -A ON_DEMAND=(
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
   # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-36864}"
+  # Any two versions can be compared, and single fields put back (1.4 KB, shared with versions.js).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-38912}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -349,7 +350,8 @@ declare -A ON_DEMAND=(
   # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-7168}"
   # Says in one line what changed in each version (2.8 KB, shared with items).
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-20480}"
+  # Any two can be compared, side by side too, and single blocks put back (1.7 KB).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-22528}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

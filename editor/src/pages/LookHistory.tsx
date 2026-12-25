@@ -1,5 +1,5 @@
 import { request } from '../api/request';
-import { History, type VersionRow } from '../versions/History';
+import { History, type Rows, type VersionRow } from '../versions/History';
 import { PagePreview } from '../canvas/PagePreview';
 import type { Own } from '../look/names';
 import { listPages, mainPage, tryLook } from '../look/shown';
@@ -89,7 +89,7 @@ export function LookHistory({ siteId, now, restored, close }: {
     <History<Data>
       live hint={t('versions.history.look.restoreLive')}
       title={t('versions.history.look.title')} empty={t('versions.history.look.empty')} now={now} close={close}
-      rows={(signal) => request<{ versions: VersionRow[] }>(path, { signal }).then((found) => found.versions)}
+      rows={(signal) => request<Rows>(path, { signal })}
       read={(row, signal) => request<Data>(at(row), { signal })}
       view={(before, after) => {
         const parts = before ? partsThatDiffer(before, after) : [];

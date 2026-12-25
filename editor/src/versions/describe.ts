@@ -4,6 +4,7 @@ import { ownText } from '../parts/ownText';
 import type { Node, OwnWords } from '../state/types';
 import { bindingFacts } from './bindings';
 import { diffTrees } from './compareTrees';
+import type { Pick } from './Picks';
 import { t } from '../words';
 
 /** One thing that differs, as a reader sees it. An empty side means there was nothing. */
@@ -245,6 +246,27 @@ export function gistOf(before: Node, after: Node): string {
     : block.kind === 'added' ? t('versions.describe.new_one', { what })
     : block.kind === 'removed' ? t('versions.describe.gone', { what })
     : t('versions.describe.changed_one', { what }), all.length - 1);
+}
+
+const SINCE = { added: t('versions.history.picks.added'), removed: t('versions.history.picks.removed'), moved: t('versions.history.picks.moved') };
+
+/** What can be put back by itself, in the order of the page: the section it is in, and what became of it. */
+export function picksOf(then: Node, now: Node): Pick[] {
+  const top = new Map<string, Node>();
+  const inside = (node: Node, section: Node) => {
+    top.set(node.id, section);
+    node.children.forEach((child) => inside(child, section));
+  };
+  for (const { children } of [then, now]) children.forEach((section) => inside(section, section));
+  return describeBlocks(then, now).map(({ id, title, kind, details }) => {
+    const section = top.get(id);
+    return {
+      id,
+      title,
+      said: kind === 'edited' ? gistOfDetails(details) : SINCE[kind],
+      ...(section && section.id !== id && { inside: sentence(short(nodeLabel(section))) }),
+    };
+  });
 }
 
 /** Title, address and search settings that differ. */

@@ -412,8 +412,8 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && writer && !placeless && <button type="button" onClick={() => {
               sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: 'page', save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
             }}>{SHARE}</button>}
-            <VersionsButton onRestored={(undoable) => page && tellReplaced(h, pageSubject(page), {
-              title: t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),
+            <VersionsButton onRestored={(undoable, some) => page && tellReplaced(h, pageSubject(page), {
+              title: some ? t('versions.history.picks.done') : t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),
             }, undoable)} />
             <hr />
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
