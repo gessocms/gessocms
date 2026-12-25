@@ -94,7 +94,7 @@
     "When the last backup was made.",
     "When this host last got a copy of the site.",
     "Mails that are still to be sent.",
-    "Mails of the last days that could not be sent.",
+    "Mails of the last day that could not be sent.",
     "This site is not available right now. Try again later."
   ],
   "more": [

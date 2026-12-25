@@ -751,8 +751,6 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes a download that begins right away",
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
-    ("import/jobs/mod.rs", "read", "the server's own work"),
-    ("import/jobs/mod.rs", "tidy", "the server's own work"),
     (
         "import/jobs/mod.rs",
         "wait_for_turn",
