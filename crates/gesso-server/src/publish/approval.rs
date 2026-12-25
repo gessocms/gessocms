@@ -170,9 +170,7 @@ async fn outside_in(
     let of = |doc: &Doc| outside::of_node(&doc.node(), own.as_deref());
     let live = doc.live_in(conn).await?;
     let before = live.as_ref().map_or_else(BTreeSet::new, of);
-    let mut new = outside::new(&before, of(&doc));
-    new.truncate(outside::MOST);
-    Ok(new)
+    Ok(outside::new(&before, of(&doc)))
 }
 
 /// Names of the others who may approve the draft: whoever changed it may not.

@@ -106,6 +106,14 @@ pub(super) mod done {
     use crate::suggest::decide::Back;
     use crate::suggest::say::whole::SOMEBODY;
 
+    pub(crate) fn picture(number: usize) -> String {
+        format!("(picture {number} below)")
+    }
+    pub(crate) const NEXT_CALL: &str =
+        "(its picture is too much for this answer: read it in the next call)";
+    pub(crate) fn many_files(count: usize, most: usize) -> String {
+        format!("These are {count} files. One call shows at most {most}.")
+    }
     pub(crate) const NO_PREVIEW: &str = "(no small picture of it to show here)";
     pub(crate) const WHEN: &str = "\"when\" has to be a time to come, with its zone.";
     pub(crate) const WHEN_ALLOWED: &str =

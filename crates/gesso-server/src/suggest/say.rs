@@ -72,6 +72,9 @@ pub(crate) fn list(names: &[&str]) -> String {
 
 /// Of one edit.
 pub(crate) mod edit {
+    pub(crate) fn plain_beside(like: &str) -> String {
+        format!("What was added does not have the style of {like} beside it. For one more like that, use do repeat with it in \"at\": it copies the style.")
+    }
     use super::{clip, list};
 
     pub(crate) fn which(at: usize, of: usize) -> String {

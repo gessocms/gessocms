@@ -814,3 +814,18 @@ async fn a_refusal_leads_to_the_next_step() {
         "{text}"
     );
 }
+
+/// A card that is written by hand is plain between two that have a style.
+#[tokio::test]
+async fn a_plain_card_in_a_row_leads_to_repeat() {
+    let bench = Bench::with("product-launch").await;
+    let card = around(&bench.read("/").await, "\"$8\"");
+    let own = json!([{ "at": format!("/#{card}"), "do": "insert",
+        "blocks": [{ "kind": "container", "blocks": [{ "kind": "text", "text": "Studio" }] }] }]);
+    let notes = bench.edit(own).await.unwrap().notes.join("\n");
+    assert!(notes.contains(&format!("the style of /#{card}")), "{notes}");
+    assert!(notes.contains("do repeat"), "{notes}");
+    let copy = json!([{ "at": format!("/#{card}"), "do": "repeat", "texts": ["Studio"] }]);
+    let notes = bench.edit(copy).await.unwrap().notes.join("\n");
+    assert!(!notes.contains("do repeat"), "{notes}");
+}

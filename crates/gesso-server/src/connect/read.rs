@@ -5,6 +5,7 @@ use super::words::done as say;
 use crate::suggest::names::Names;
 use crate::suggest::outline::View;
 use crate::suggest::read::{self, Read};
+use crate::suggest::refusal::{Code, Refusal};
 use crate::suggest::{address, find, tell};
 use gesso_db::connections::Level;
 use gesso_db::search;
@@ -89,28 +90,61 @@ struct Content {
     live: bool,
 }
 
+/// Files that one call shows.
+const FILES: usize = 12;
+/// Bytes of all pictures in one answer.
+const PICTURES: usize = 1024 * 1024;
+
 async fn content(call: Call<'_>) -> Result<Answer, Problem> {
     let args: Content = call.args()?;
+    let several = |at: &str| at.contains(',') && at.trim_start().starts_with("media/");
+    let all: Vec<&str> = match several(&args.at) {
+        true => (args.at.split(',').map(str::trim))
+            .filter(|at| !at.is_empty())
+            .collect(),
+        false => vec![args.at.as_str()],
+    };
+    if all.len() > FILES {
+        return Err(Refusal::new(Code::ValueRefused, say::many_files(all.len(), FILES)).into());
+    }
     // One moment of the site, whatever people do meanwhile.
     let mut tx = call.state.pool.begin().await?;
     let names = Names::load(&mut tx, &call.caller.site).await?;
     let mut names = names.of(Some(&call.caller.connection), None);
-    let ask = Read {
-        at: &args.at,
-        view: args.view,
-        live: args.live,
-    };
-    let mut answer = Answer::text(read::read(&mut tx, &mut names, ask).await?);
+    let mut texts = Vec::with_capacity(all.len());
+    for at in &all {
+        let ask = Read {
+            at,
+            view: args.view,
+            live: args.live,
+        };
+        texts.push(read::read(&mut tx, &mut names, ask).await?);
+    }
     tx.commit().await?;
-    let file = names.named(address::parse(&args.at).thing);
-    let file = file.filter(|file| answer.text.starts_with(&file.address));
-    if let Some(file) = file.filter(|file| file.kind == "image") {
-        let small = crate::media::small(&call.state.media.dir, &file.path).await;
-        match small {
-            Some((mime, bytes)) => answer.picture = Some(Picture { mime, bytes }),
-            None => answer.text = format!("{}\n{}", answer.text, say::NO_PREVIEW),
+    let mut pictures = Vec::new();
+    let mut bytes = 0;
+    for (at, text) in all.iter().zip(&mut texts) {
+        let file = names.named(address::parse(at).thing);
+        let file = file.filter(|file| file.kind == "image" && text.starts_with(&file.address));
+        let Some(file) = file else {
+            continue;
+        };
+        match crate::media::small(&call.state.media.dir, &file.path).await {
+            Some((_, more)) if bytes + more.len() > PICTURES => {
+                text.push_str(&format!("\n{}", say::NEXT_CALL));
+            }
+            Some((mime, more)) => {
+                bytes += more.len();
+                pictures.push(Picture { mime, bytes: more });
+                if all.len() > 1 {
+                    text.push_str(&format!("\n{}", say::picture(pictures.len())));
+                }
+            }
+            None => text.push_str(&format!("\n{}", say::NO_PREVIEW)),
         }
     }
+    let mut answer = Answer::text(texts.join("\n\n"));
+    answer.pictures = pictures;
     Ok(answer)
 }
 

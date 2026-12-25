@@ -60,7 +60,8 @@ async fn a_review_says_who_asked_and_what_would_change() {
         (&docs[0]["edited"], &docs[0]["draft"]),
         (&json!(true), &json!(false))
     );
-    let can = json!({ "decide": true, "publish": true, "reply": true, "undo": false });
+    let can =
+        json!({ "decide": true, "publish": true, "reply": true, "undo": false, "reopen": false });
     assert_eq!(view["can"], can);
 
     let of = docs[0]["id"].as_str().unwrap();
@@ -117,7 +118,8 @@ async fn keeping_needs_what_was_seen_and_can_be_taken_back() {
     assert!(table.bench.read("/").await.contains("\"$10\""));
     let again = table.post("keep", json!({ "seen": kept["seen"] })).await;
     assert_eq!(again.expect(409).json()["error"], "decided");
-    table.post("discard", json!({})).await.expect(409);
+    let late = json!({ "seen": kept["seen"] });
+    table.post("discard", late).await.expect(409);
 
     let back = table.post("undo", json!({})).await.expect(200).json();
     assert_eq!(back["state"], "discarded");
@@ -282,7 +284,7 @@ async fn everything_that_leads_away_is_named_in_full() {
             .clone()
     };
     assert_eq!(of("kept")["standing"].get("unreadBy"), None);
-    let rest = json!({ "only": [of("proposed")["id"]] });
+    let rest = json!({ "seen": kept["seen"], "only": [of("proposed")["id"]] });
     let done = table.post("discard", rest).await.expect(200).json();
     assert_eq!(done["state"], "partly_kept");
     assert_eq!(done["outside"], json!([]));
@@ -316,7 +318,8 @@ async fn an_answer_reaches_the_app_and_time_ends_all_of_it() {
         late.expect(409).json()["message"],
         "This suggestion has expired."
     );
-    table.post("discard", json!({})).await.expect(409);
+    let late = json!({ "seen": view["seen"] });
+    table.post("discard", late).await.expect(409);
     table
         .post("reply", json!({ "text": "Late" }))
         .await
@@ -696,4 +699,136 @@ async fn keeping_loads_the_file_that_the_review_named() {
             .await
             .unwrap();
     assert_eq!(files, 1);
+}
+
+/// Nobody discards words that they have not read, and a press too many can be
+/// taken back.
+#[tokio::test]
+async fn discarding_needs_what_was_seen_and_can_be_taken_back() {
+    let table = Table::with(|home| price(home, "$9")).await;
+    let new = New {
+        change: Some(&table.id),
+        ..NEW
+    };
+    table.bench.create(new).await.unwrap();
+    let view = table.view().await;
+    table.post("discard", json!({})).await.expect(422);
+    let home = table.bench.read("/").await;
+    let more = table
+        .bench
+        .edit_in(Some(&table.id), price(&home, "$10"), Map::new());
+    more.await.unwrap();
+    let seen = |view: &Value| json!({ "seen": view["seen"] });
+    let refused = table.post("discard", seen(&view)).await.expect(409).json();
+    assert_eq!(refused["error"], "moved");
+
+    // One part of it, which comes back while the rest is still open.
+    let view = table.view().await;
+    let draft = view["docs"][1]["id"].clone();
+    let only = json!({ "seen": view["seen"], "only": [draft] });
+    let view = table.post("discard", only).await.expect(200).json();
+    assert_eq!(
+        (&view["state"], &view["can"]["reopen"]),
+        (&json!("open"), &json!(true))
+    );
+    let trashed = "SELECT count(*) FROM pages WHERE deleted_at IS NOT NULL";
+    let trashed = || async {
+        let count: i64 = sqlx::query_scalar(trashed)
+            .fetch_one(&table.bench.app.pool)
+            .await
+            .unwrap();
+        count
+    };
+    assert_eq!(trashed().await, 1);
+    let view = table
+        .post("reopen", json!({ "only": [draft] }))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(trashed().await, 0);
+    assert_eq!(view["docs"].as_array().unwrap().len(), 2, "{view}");
+    assert!(
+        view["docs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|doc| doc["status"] == "proposed" && doc["since"].is_null()),
+        "{view}"
+    );
+
+    // All of it, after which it can be kept as if nothing had happened.
+    let view = table.post("discard", seen(&view)).await.expect(200).json();
+    assert_eq!(
+        (&view["state"], &view["can"]["reopen"]),
+        (&json!("discarded"), &json!(true))
+    );
+    let view = table.post("reopen", json!({})).await.expect(200).json();
+    assert_eq!(
+        (&view["state"], &view["can"]["decide"]),
+        (&json!("open"), &json!(true))
+    );
+    let kept = table.post("keep", seen(&view)).await.expect(200).json();
+    assert_eq!(kept["state"], "kept");
+    assert!(table.bench.read("/").await.contains("\"$10\""));
+
+    // What was kept and taken back is another matter.
+    let back = table.post("undo", json!({})).await.expect(200).json();
+    assert_eq!(back["can"]["reopen"], false);
+    table.post("reopen", json!({})).await.expect(404);
+}
+
+/// "Keep and publish" would put words of the same person online too.
+#[tokio::test]
+async fn a_review_names_what_else_waits_and_what_is_still_online() {
+    let table = Table::with(|home| price(home, "$9")).await;
+    let bench = &table.bench;
+    bench.go_live("/").await;
+    let doc = |view: &Value| view["docs"][0].clone();
+    assert_eq!(doc(&table.view().await)["others"], json!([]));
+    let target = bench.target("/").await;
+    let home = bench.read("/").await;
+    let block = bench.block(&target, &find(&home, "h1 ")).await;
+    let set = Op::Set {
+        id: block,
+        prop: "text".into(),
+        value: json!("Not finished"),
+    };
+    bench.person_writes(&bench.user, &target, vec![set]).await;
+    let others = doc(&table.view().await)["others"].clone();
+    assert_eq!(
+        (&others[0]["name"], &others[0]["you"]),
+        (&json!("Ana"), &json!(false))
+    );
+    let mine = bench.owner.get(&table.path).await.expect(200).json();
+    assert_eq!(doc(&mine)["others"][0]["you"], true);
+
+    let view = table.view().await;
+    assert_eq!(doc(&view)["changes"], 1);
+    table
+        .post("keep", json!({ "seen": view["seen"] }))
+        .await
+        .expect(200);
+    bench.go_live("/").await;
+    let back = table.post("undo", json!({})).await.expect(200).json();
+    assert_eq!(doc(&back)["still"], true, "{back}");
+    bench.go_live("/").await;
+    assert_eq!(doc(&table.view().await)["still"], false);
+}
+
+/// Whoever wrote the page does not choose which address nobody reads.
+#[tokio::test]
+async fn every_address_is_named_however_many_there_are() {
+    let links: Vec<String> = (0..231)
+        .map(|n| format!("[a](https://ok{n:03}.test/)"))
+        .collect();
+    let words = format!("{} [b](https://zz-last.test/)", links.join(" "));
+    let table = Table::with(|home| {
+        let at = format!("/#{}", find(home, "A short note"));
+        json!([{ "at": at, "do": "set", "value": words }])
+    })
+    .await;
+    let view = table.view().await;
+    let outside = view["outside"].as_array().unwrap();
+    assert_eq!(outside.len(), 232);
+    assert_eq!(outside[231]["url"], "https://zz-last.test/");
 }

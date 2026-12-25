@@ -151,3 +151,33 @@ async fn the_address_ends_with_its_reason() {
     app.send(put(&path, png(9))).await.expect(404);
     assert_eq!(count(app).await, 0);
 }
+
+/// Describing the pictures of a page takes two calls and not one for each.
+#[tokio::test]
+async fn one_call_shows_several_pictures() {
+    let desk = Desk::new("product-launch").await;
+    let mut all = Vec::new();
+    for shade in 1..=12 {
+        let id = desk.owner.upload(shade).await["id"].clone();
+        all.push(format!("media/{}", id.as_str().unwrap()));
+    }
+    let ask = json!({ "at": all.join(", ") });
+    let result = desk.result("read_content", ask).await;
+    let content = result["content"].as_array().unwrap();
+    let pictures = content.iter().filter(|one| one["type"] == "image");
+    assert_eq!(pictures.count(), 12);
+    let text = Desk::text(&result);
+    for (at, file) in all.iter().enumerate() {
+        // Which picture is which.
+        let of = text.split("\n\n").nth(at).unwrap();
+        let named = of.split("  ").next().unwrap();
+        assert!(file.starts_with(named), "{text}");
+        assert!(
+            of.ends_with(&format!("(picture {} below)", at + 1)),
+            "{text}"
+        );
+    }
+    let many = [all.join(","), all[0].clone()].join(",");
+    let refused = desk.refused("read_content", json!({ "at": many })).await;
+    assert!(refused.contains("at most 12"), "{refused}");
+}

@@ -51,6 +51,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{site}/changes/{change}/of/{subject}", get(page))
         .route("/sites/{site}/changes/{change}/keep", post(keep))
         .route("/sites/{site}/changes/{change}/discard", post(discard))
+        .route("/sites/{site}/changes/{change}/reopen", post(reopen))
         .route("/sites/{site}/changes/{change}/undo", post(undo))
         .route("/sites/{site}/changes/{change}/reply", post(reply))
         .route(
@@ -104,6 +105,26 @@ struct Shown {
     file: Option<FileOut>,
     /// What somebody should look at first, in words.
     problems: Vec<String>,
+    /// How many blocks, fields and values change.
+    changes: usize,
+    /// It was taken back, and visitors read it until somebody publishes.
+    still: bool,
+    /// What goes online with this page and is not of this change.
+    others: Vec<Beside>,
+    /// The site asks for an approval before this page goes online.
+    approval: bool,
+}
+
+/// Changes of a page that wait beside the suggestion.
+#[derive(Debug, Serialize)]
+struct Beside {
+    /// Absent for an account that is gone.
+    name: Option<String>,
+    /// The one who looks.
+    you: bool,
+    edits: i64,
+    /// Milliseconds of the first of them that is still there.
+    at: i64,
 }
 
 /// Most of a suggestion ends in a draft. Some of it has none.
@@ -150,8 +171,6 @@ struct View {
     docs: Vec<Shown>,
     /// Every new address that leads away from the site.
     outside: Vec<Leads>,
-    /// How many more there are.
-    more_outside: usize,
     replies: Vec<Reply>,
     can: Can,
 }
@@ -163,6 +182,7 @@ struct Can {
     publish: bool,
     reply: bool,
     undo: bool,
+    reopen: bool,
 }
 
 /// What a change says right now. It is another one after every edit of the app
@@ -336,6 +356,10 @@ async fn open_doc(
         stands: None,
         file: None,
         problems: told.problems.clone(),
+        changes: told.lines.len(),
+        still: told.still,
+        others: Vec::new(),
+        approval: false,
     };
     let is_open = told.status == ChangeStatus::Proposed;
     let mine = |one: &&Part| one.subject == told.subject && one.status == told.status;
@@ -352,6 +376,18 @@ async fn open_doc(
             shown.collection_id = info.collection_id;
         }
         shown.standing = standing::of(conn, target).await?;
+        shown.approval = around.review;
+        for other in change_sets::others_in(conn, &set.id, target).await? {
+            shown.others.push(Beside {
+                name: match other.agent.as_str() {
+                    "" => crate::notify::name_of(conn, &other.user_id).await?,
+                    agent => Some(agent.to_owned()),
+                },
+                you: other.agent.is_empty() && other.user_id == around.user.0.user_id,
+                edits: other.edits.max(1),
+                at: other.at,
+            });
+        }
         if is_open {
             for edit in change_sets::edits_in(conn, &set.id).await? {
                 if edit.status == ChangeStatus::Proposed && edit.target == *target {
@@ -487,23 +523,22 @@ async fn view(
         leads.extend(more.into_iter().map(of));
         docs.push(shown);
     }
-    let more_outside = leads.len().saturating_sub(outside::MOST);
-    leads.truncate(outside::MOST);
     let open = set.state == Is::Open;
     let edits = user.can(Permission::Edit);
     let edits_kept = change_sets::edits_in(conn, &set.id).await?;
+    let discarded = decide::discarded_in(conn, &set, Which::All).await?;
     Ok(View {
         yours: set.user_id.as_ref() == Some(&user.0.user_id),
         seen,
         docs,
         outside: leads,
-        more_outside,
         replies: change_sets::replies_in(conn, &set.id).await?,
         can: Can {
             decide: open && edits,
             publish: edits && user.can(Permission::Publish),
             reply: open && user.can(Permission::Comment),
             undo: edits && !open && decide::can_undo(&edits_kept, &parts),
+            reopen: edits && !(discarded.0.is_empty() && discarded.1.is_empty()),
         },
         set,
     })
@@ -735,6 +770,7 @@ async fn answer(state: &AppState, user: &AuthUser, at: &At) -> Res<Json<View>> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Discarding {
+    seen: String,
     only: Option<Vec<String>>,
 }
 
@@ -754,8 +790,7 @@ async fn discard(
 ) -> Res<Json<View>> {
     user.require(Permission::Edit)?;
     let mut tx = user.begin(&state.pool).await?;
-    let set = found(&mut tx, &at).await?;
-    still_open(&set)?;
+    let set = as_seen(&mut tx, &at, &body.seen).await?;
     let ip = ip.to_string();
     let me = Some(user.0.user_id.as_str());
     let which = which(body.only.as_ref());
@@ -763,6 +798,38 @@ async fn discard(
     let detail = whole::by(&set.app);
     let id = Some(set.id.as_str());
     audit::record(&mut *tx, "change.discard", me, id, Some(&ip), Some(&detail)).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    answer(&state, &user, &at).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reopening {
+    only: Option<Vec<String>>,
+}
+
+impl WireBody for Reopening {
+    const MAX_BYTES: usize = 64 * 1024;
+    fn validate(&self) -> Res<()> {
+        check_ids(self.only.as_ref())
+    }
+}
+
+/// Bring back what somebody discarded.
+async fn reopen(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(at): Path<At>,
+    Wire(body): Wire<Reopening>,
+) -> Res<Json<View>> {
+    user.require(Permission::Edit)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let set = found(&mut tx, &at).await?;
+    let ip = ip.to_string();
+    let which = which(body.only.as_ref());
+    decide::bring_back(&mut tx, (&user, Some(&ip)), &set, which).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     answer(&state, &user, &at).await

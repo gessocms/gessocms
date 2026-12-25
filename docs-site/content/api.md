@@ -670,10 +670,11 @@ What the review of a suggestion uses. `{change}` is its id, such as `ch_4k2p`. R
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| `GET` | `/sites/{site}/changes/{change}` | `{ "id", "note", "app", "state", "createdAt", "expiresAt", "seen", "docs", "outside", "moreOutside", "replies", "can" }`. `state` is `open`, `kept`, `partly_kept`, `discarded`, `published` or `expired`. A doc is a page, an item, a file or a value of the site, with `clashes`: the places that somebody changed since. `outside` names each new address that leads away, `[{ "what", "url", "of" }]`. `seen` names this answer for `keep`. |
+| `GET` | `/sites/{site}/changes/{change}` | `{ "id", "note", "app", "state", "createdAt", "expiresAt", "seen", "docs", "outside", "replies", "can" }`. `state` is `open`, `kept`, `partly_kept`, `discarded`, `published` or `expired`. A doc is a page, an item, a file or a value of the site, with `clashes`: the places that somebody changed since. `outside` names each new address that leads away, `[{ "what", "url", "of" }]`. `others` of a doc names changes that are not of the suggestion and wait in the same draft. `still` says that it was taken back in the draft and visitors go on reading it. `seen` names this answer for `keep` and `discard`. |
 | `GET` | `/sites/{site}/changes/{change}/of/{subject}` | One page or item `{ "before", "after", "fields", "refs", "media", "revision" }`. `before` is `null` for a draft that the app made. |
 | `POST` | `/sites/{site}/changes/{change}/keep` | `{ "seen", "only"?, "clashes"? }`. `only` lists ids of docs. `clashes` says for an id `"leave"`, or `{ "replace": revision }` to put the suggestion in the place of what somebody wrote. **409** `moved`, `decided` or `look_first`, and nothing is kept. |
-| `POST` | `/sites/{site}/changes/{change}/discard` | `{ "only"? }`. New drafts that nobody edited go to the trash. |
+| `POST` | `/sites/{site}/changes/{change}/discard` | `{ "seen", "only"? }`. New drafts that nobody edited go to the trash. **409** as for `keep`. |
+| `POST` | `/sites/{site}/changes/{change}/reopen` | `{ "only"? }`. Brings back what was discarded, with its drafts. **404** when nothing can come back: it was kept once, came with a file, or the app withdrew it. |
 | `POST` | `/sites/{site}/changes/{change}/undo` | Takes back what was kept. |
 | `POST` | `/sites/{site}/changes/{change}/reply` | `{ "text" }`, for the app to read. |
 | `POST` | `/sites/{site}/changes/{change}/picture` | `{ "url" }`: a picture that the suggestion names. The server gets it and answers with its bytes, up to 10 MB. **404** for every other address. |

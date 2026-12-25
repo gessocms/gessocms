@@ -909,6 +909,36 @@ pub async fn others_in(
     Ok(waiting)
 }
 
+/// Open edits and parts again that somebody discarded. What was kept once is
+/// not one of them. There is a day at least to decide.
+pub async fn reopen_in(
+    conn: &mut SqliteConnection,
+    set: &str,
+    (edits, parts): (&[&Change], &[&Part]),
+) -> Result<(), DbError> {
+    let now = now_ms();
+    sqlx::query("UPDATE change_sets SET expires_at = max(expires_at, ?) WHERE id = ?")
+        .bind(now + DAY_MS)
+        .bind(set)
+        .execute(&mut *conn)
+        .await?;
+    for edit in edits {
+        sqlx::query(
+            "UPDATE changes SET status = 'proposed', updated_at = ?
+             WHERE id = ? AND set_id = ? AND status = 'undone' AND kept_seq IS NULL",
+        )
+        .bind(now)
+        .bind(&edit.id)
+        .bind(set)
+        .execute(&mut *conn)
+        .await?;
+    }
+    for part in parts {
+        decided_in(conn, &part.id, ChangeStatus::Proposed).await?;
+    }
+    Ok(())
+}
+
 /// Everything in the change is online.
 pub async fn published_in(conn: &mut SqliteConnection, set: &str) -> Result<(), DbError> {
     sqlx::query("UPDATE change_sets SET state = 'published', updated_at = ? WHERE id = ?")

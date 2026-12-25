@@ -219,8 +219,8 @@ pub(crate) struct Answer {
     pub text: String,
     /// A few small facts for programs, such as an id. Not the text again.
     pub data: Option<Map<String, Value>>,
-    /// A small picture, for `read_content` of one.
-    pub picture: Option<Picture>,
+    /// Small pictures, for `read_content` of files.
+    pub pictures: Vec<Picture>,
 }
 
 pub(crate) struct Picture {
@@ -233,7 +233,7 @@ impl Answer {
         Self {
             text: text.into(),
             data: None,
-            picture: None,
+            pictures: Vec::new(),
         }
     }
 }

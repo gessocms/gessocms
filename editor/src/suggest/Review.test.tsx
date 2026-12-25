@@ -13,7 +13,7 @@ const doc = (id: string, more: Partial<Doc> = {}): Doc => ({
 const clash = { node: 'h', field: 'text', gone: false, old: 'old', suggested: 'by the app', current: 'by Ana' };
 const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
   id: 'ch_1', app: 'Claude', note: 'New prices', state: 'open', yours: true, seen: 'v1', docs: [doc('prices'), doc('contact', { clashes: [clash], since: 'Ana', rest: false })],
-  outside: [{ what: 'picture', url: 'https://pics.test/a.png?w=draft', of: 'prices' }], moreOutside: 0, replies: [], can: { decide: true, publish: true, reply: true, undo: false },
+  outside: [{ what: 'picture', url: 'https://pics.test/a.png?w=draft', of: 'prices' }], replies: [], can: { decide: true, publish: true, reply: true, undo: false },
   createdAt: Date.now(), updatedAt: Date.now(), expiresAt: Date.now() + 1e9, ...more,
 } as Suggestion);
 

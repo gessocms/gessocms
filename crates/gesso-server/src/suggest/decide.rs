@@ -411,6 +411,69 @@ pub(crate) fn can_undo(edits: &[Change], parts: &[Part]) -> bool {
         || parts.iter().any(|one| kept(one.status) && !stays(one))
 }
 
+/// What of a change somebody discarded and can bring back. What was kept and
+/// taken back is not in it, and neither is a change that brought files: those
+/// are gone.
+pub(crate) async fn discarded_in(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    which: Which<'_>,
+) -> Result<(Vec<Change>, Vec<Part>), DbError> {
+    let none = (Vec::new(), Vec::new());
+    if !matches!(set.state, State::Open | State::Discarded)
+        || audit::has_in(conn, "change.undo", &set.id).await?
+    {
+        return Ok(none);
+    }
+    let undone = |status: ChangeStatus| status == ChangeStatus::Undone;
+    let mut parts = change_sets::parts_in(conn, &set.id).await?;
+    if parts.iter().any(|one| one.kind == part::FILE) {
+        return Ok(none);
+    }
+    parts.retain(|one| undone(one.status) && which.has(&one.subject));
+    let mut edits = change_sets::edits_in(conn, &set.id).await?;
+    edits.retain(|edit| {
+        undone(edit.status) && edit.kept_seq.is_none() && which.has(&edit.target.id)
+    });
+    Ok((edits, parts))
+}
+
+/// Suggest again what somebody discarded. Its drafts come out of the trash.
+pub(crate) async fn bring_back(
+    conn: &mut SqliteConnection,
+    (user, ip): (&AuthUser, Option<&str>),
+    set: &ChangeSet,
+    which: Which<'_>,
+) -> Res<()> {
+    user.require(Permission::Edit)?;
+    let me = user.0.user_id.as_str();
+    let (edits, mut parts) = discarded_in(conn, set, which).await?;
+    let mut gone = BTreeSet::new();
+    for one in parts.iter().filter(|one| one.kind == part::DRAFT) {
+        let Some(target) = one.target() else {
+            continue;
+        };
+        match info_in(conn, &target).await? {
+            Some(info) if info.deleted => {
+                crate::content::trash::take_out(conn, Actor { user: me, ip }, &target).await?;
+            }
+            Some(_) => {}
+            // Deleted for good since.
+            None => drop(gone.insert(one.subject.clone())),
+        }
+    }
+    parts.retain(|one| !gone.contains(&one.subject));
+    if edits.is_empty() && parts.is_empty() {
+        return Err(DbError::NotFound.into());
+    }
+    let (edits, parts): (Vec<_>, Vec<_>) = (edits.iter().collect(), parts.iter().collect());
+    change_sets::reopen_in(conn, &set.id, (&edits, &parts)).await?;
+    let detail = whole::by(&set.app);
+    let id = Some(set.id.as_str());
+    audit::record(&mut *conn, "change.reopen", Some(me), id, ip, Some(&detail)).await?;
+    Ok(())
+}
+
 /// Undo what a person kept of a change: every value goes back to what it was,
 /// where nobody wrote something else since. Drafts and files that came with it
 /// stay, like any others, and pages that are online stay online.

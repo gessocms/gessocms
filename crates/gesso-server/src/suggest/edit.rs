@@ -633,6 +633,10 @@ impl<'a> Planner<'a> {
                 work.built.push(node.clone());
             } else {
                 let parent = find(&work.node, &parent).ok_or(DbError::NotFound)?;
+                if let Some(like) = plain_beside(parent, at as usize, &node) {
+                    let like = format!("{}#{}", work.address, work.refs.short(&like.id));
+                    self.plan.notes.push(text::plain_beside(&like));
+                }
                 node = spaced(parent, at as usize, node);
             }
             let id = node.id.clone();
@@ -711,6 +715,20 @@ impl<'a> Planner<'a> {
         work.told.push(Told::Moved { id });
         Ok(())
     }
+}
+
+/// The block beside the place of a new one that is of the same kind and has a
+/// look of its own, which the new one lacks: one more card of a row, say.
+fn plain_beside<'n>(parent: &'n Node, at: usize, new: &Node) -> Option<&'n Node> {
+    fn styled(node: &Node) -> usize {
+        node.style.len() + node.children.iter().map(styled).sum::<usize>()
+    }
+    let before = at.checked_sub(1).and_then(|at| parent.children.get(at));
+    let beside = before.into_iter().chain(parent.children.get(at));
+    let same = |one: &&Node| one.kind == new.kind && !one.children.is_empty();
+    // A row and not a page, whose parts are all different.
+    let mut beside = beside.filter(same).filter(|_| parent.kind != "page");
+    beside.find(|one| styled(one) > styled(new) + 1)
 }
 
 /// Somebody else was faster.

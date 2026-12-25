@@ -83,14 +83,14 @@
     },
     {
       "name": "read_content",
-      "title": "Read a page or item",
+      "title": "Read a page or post",
       "description": "Read one page or item as an outline: one line per block with a [ref] that edit_content accepts. Shows the draft. Long content comes in parts; pass a ref to read one block with everything inside. For media it returns a small picture and its alt text.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "at": {
             "type": "string",
-            "description": "Address, such as /pricing, posts/my-post or media/4k2p. Add #ref for one block."
+            "description": "Address, such as /pricing, posts/my-post or media/4k2p. Add #ref for one block. Up to 12 media with commas."
           },
           "view": {
             "type": "string",
@@ -117,7 +117,7 @@
     },
     {
       "name": "read_change",
-      "title": "Read a change",
+      "title": "Read a suggestion",
       "description": "Status of a change: what it does before and after, problems to fix, comments from people, and the link where a person reviews it. Without an id it lists open changes.",
       "inputSchema": {
         "type": "object",
@@ -137,7 +137,7 @@
     },
     {
       "name": "create_content",
-      "title": "Create a page or item",
+      "title": "Create a page or post",
       "description": "Create a new page or collection item as an unread draft. Nothing goes live. Text is Markdown; pictures only from media/ addresses. Items take fields, pages take blocks.",
       "inputSchema": {
         "type": "object",
@@ -187,7 +187,7 @@
     },
     {
       "name": "edit_content",
-      "title": "Edit pages and items",
+      "title": "Edit pages and posts",
       "description": "Suggest edits to one or many pages and items. Only drafts you created that no person has touched are changed directly. All edits are applied or none. Send only what changes. Nothing goes live.",
       "inputSchema": {
         "type": "object",
@@ -402,7 +402,7 @@
     },
     {
       "name": "undo_change",
-      "title": "Take back a change",
+      "title": "Take back a suggestion",
       "description": "Withdraw your own change while nobody has decided on it, with its untouched drafts. What a person kept stays: suggest the reverse with edit_content.",
       "inputSchema": {
         "type": "object",
@@ -424,7 +424,7 @@
     },
     {
       "name": "publish_change",
-      "title": "Publish a kept change",
+      "title": "Publish a kept suggestion",
       "description": "Put online, now or at a time, a change that a person has kept. Refused if it is not kept, lacks a review, or its pages hold other unpublished edits.",
       "inputSchema": {
         "type": "object",

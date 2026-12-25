@@ -232,9 +232,9 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
 
 /** Every new address that leads away from the site, in full. */
 function Outside({ set, pictures, load }: { set: Suggestion; pictures: Readonly<Record<string, string>>; load: (url: string) => Promise<void> }) {
-  const { outside, moreOutside, docs } = set;
+  const { outside, docs } = set;
   if (!outside.length) return <p class="review-inside"><Icon path={CHECK} /> {t('suggest.outside.none')}</p>;
-  const count = outside.length + moreOutside;
+  const count = outside.length;
   const title = (id: string) => docs.find((doc) => doc.id === id)?.title;
   return (
     <section class="review-outside" aria-labelledby="outside">
@@ -249,7 +249,6 @@ function Outside({ set, pictures, load }: { set: Suggestion; pictures: Readonly<
           </li>
         ))}
       </ul>
-      {moreOutside > 0 && <p>{t('suggest.outside.more', { count: moreOutside })}</p>}
     </section>
   );
 }
@@ -339,7 +338,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
     return (await withApproval('edit', null, (headers) => keep(siteId, set, docs, clashes, headers)))?.value;
   };
   const decide: Decide = (what, docs) => void run(what, async () => {
-    const next = what === 'discard' ? await discard(siteId, id, docs.map((doc) => doc.id)) : await kept(docs, what === 'replace');
+    const next = what === 'discard' ? await discard(siteId, set, docs) : await kept(docs, what === 'replace');
     if (next) take(next);
   });
   const load = async (url: string) => {
@@ -353,7 +352,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
   const decides = set.state === 'open' && set.can.decide;
   const publishes = decides && set.can.publish && can('publish') && mayGoOnline(set.docs);
   const actions: ComponentChildren = decides ? <>
-    <Button variant="ghost" disabled={!!busy} onClick={() => void run('discard', async () => take(await discard(siteId, id)))}>{alone ? t('suggest.discard') : t('suggest.discard_all')}</Button>
+    <Button variant="ghost" disabled={!!busy} onClick={() => void run('discard', async () => take(await discard(siteId, set)))}>{alone ? t('suggest.discard') : t('suggest.discard_all')}</Button>
     {good.length > 0 && <Button variant={publishes ? 'secondary' : 'primary'} aria-busy={busy === 'keep'} disabled={!!busy} onClick={() => decide('keep', good)}>{alone ? t('suggest.keep') : t('suggest.keep_all')}</Button>}
     {publishes && <Button variant="primary" aria-busy={busy === 'publish'} disabled={!!busy} onClick={() => void run('publish', async () => {
       const next = await kept(good);

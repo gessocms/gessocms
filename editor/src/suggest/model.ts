@@ -96,7 +96,6 @@ export interface Suggestion {
   seen: string;
   docs: Doc[];
   outside: Lead[];
-  moreOutside: number;
   replies: { id: string; name: string | null; body: string; createdAt: number }[];
   can: { decide: boolean; publish: boolean; reply: boolean; undo: boolean };
 }
@@ -125,7 +124,9 @@ const post = (site: string, id: string, verb: string, body: unknown, headers?: H
 
 export const keep = (site: string, { id, seen }: Suggestion, only: Doc[], clashes: Record<string, Clashing>, headers?: Headers) =>
   post(site, id, 'keep', { seen, only: only.map((doc) => doc.id), clashes }, headers);
-export const discard = (site: string, id: string, only?: string[]) => post(site, id, 'discard', { only });
+export const discard = (site: string, { id, seen }: Suggestion, only?: Doc[]) => post(site, id, 'discard', { seen, only: only?.map((doc) => doc.id) });
+/** Suggest again what somebody discarded. */
+export const reopen = (site: string, id: string, only?: Doc[]) => post(site, id, 'reopen', { only: only?.map((doc) => doc.id) });
 export const takeBack = (site: string, id: string, headers?: Headers) => post(site, id, 'undo', {}, headers);
 export const answer = (site: string, id: string, text: string) => post(site, id, 'reply', { text });
 

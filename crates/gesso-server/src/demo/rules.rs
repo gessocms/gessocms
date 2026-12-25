@@ -227,6 +227,7 @@ const OPEN: &[(&str, &str)] = &[
         "/api/editor/sites/{site}/changes/{change}/of/{subject}",
     ),
     ("POST", "/api/editor/sites/{site}/changes/{change}/picture"),
+    ("POST", "/api/editor/sites/{site}/changes/{change}/reopen"),
     ("POST", "/api/editor/sites/{site}/changes/{change}/reply"),
     ("POST", "/api/editor/sites/{site}/changes/{change}/undo"),
     ("GET", "/api/editor/sites/{site}/desk"),

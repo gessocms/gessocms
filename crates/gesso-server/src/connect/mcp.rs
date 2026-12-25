@@ -333,7 +333,7 @@ async fn call_tool(
     match run_counted(state, caller, tool, args, now).await {
         Ok(answer) => {
             let mut content = vec![json!({ "type": "text", "text": answer.text })];
-            if let Some(picture) = answer.picture {
+            for picture in answer.pictures {
                 let data = base64::engine::general_purpose::STANDARD.encode(picture.bytes);
                 content.push(json!({ "type": "image", "data": data, "mimeType": picture.mime }));
             }
