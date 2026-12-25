@@ -813,7 +813,8 @@ mod tests {
                 }
             }
         }
-        for path in ["/api/x", "/", "/metrics/x"] {
+        // Not `/metrics/x`: the site can be on another host and report from there.
+        for path in ["/api/x", "/"] {
             let req = Request::post(path).header("sec-fetch-site", "cross-site");
             let res = send(app.clone(), req.body(Body::empty()).unwrap()).await;
             assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path}");

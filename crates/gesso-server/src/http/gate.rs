@@ -134,7 +134,7 @@ pub(super) fn decide(
         Budget::Site
     } else if *method == Method::POST && one_below(path, "/forms/") {
         Budget::Forms
-    } else if *method == Method::POST && one_below(path, "/metrics/") {
+    } else if matches!(*method, Method::POST | Method::OPTIONS) && one_below(path, "/metrics/") {
         Budget::Views
     } else {
         Budget::Editor
@@ -156,8 +156,9 @@ pub(super) fn decide(
             Source::Link => !(reads && page(path)),
             Source::Here | Source::Unsaid => false,
         },
-        // Only pages on the same host send these.
-        Budget::Views => foreign,
+        // The site may be on another host. The handler knows which one that is,
+        // and what comes from elsewhere is counted apart. Nobody opens these.
+        Budget::Views => source == Source::Link,
         // The page of a draft can take long to put together.
         Budget::Site if share::is_path(path) => source == Source::Elsewhere,
         Budget::Site | Budget::Assets | Budget::Forms | Budget::Public => false,
