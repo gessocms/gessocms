@@ -77,7 +77,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
         Some(config::Command::Erase(args)) => backup::erase::run_cli(&config, &args),
-        Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args),
+        Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args).await,
         Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
         None => serve(config).await,
     }
@@ -184,7 +184,7 @@ async fn serve_once(
     result?;
     let next = state.leaving.take();
     if next.is_some() {
-        state.pool.close().await;
+        host::leave::close(&state).await;
     }
     Ok(next)
 }

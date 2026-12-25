@@ -63,8 +63,18 @@ fn awake() -> Duration {
     START.get_or_init(Instant::now).elapsed()
 }
 
+/// Until the next full `look` that this process has run. Everybody who waits
+/// for one wakes at the same moment.
+pub(crate) fn until_next(look: Duration) -> Duration {
+    rest_of(awake(), look)
+}
+
+fn rest_of(awake: Duration, look: Duration) -> Duration {
+    look - Duration::from_nanos((awake.as_nanos() % look.as_nanos()) as u64)
+}
+
 fn nap(now: i64, due: Option<i64>, awake: Duration, look: Duration) -> Duration {
-    let to_look = look - Duration::from_nanos((awake.as_nanos() % look.as_nanos()) as u64);
+    let to_look = rest_of(awake, look);
     let to_due = due.map(|due| match u64::try_from(due.saturating_sub(now)) {
         Ok(ms) if ms > 0 => Duration::from_millis(ms),
         _ => AGAIN,

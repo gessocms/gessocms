@@ -25,6 +25,7 @@ pub(super) struct Env {
     pub(super) pool: SqlitePool,
     pub(super) site_id: String,
     pub(super) page_id: String,
+    pub(super) leaving: std::sync::Arc<crate::host::leave::Leaving>,
     csrf: String,
     csrf_cookie: String,
     /// Holds the files of the library as long as the test runs.
@@ -141,11 +142,14 @@ pub(super) async fn env_with(base: Option<String>) -> Env {
     let mut cfg = test_config();
     cfg.data_dir = dir.path().to_path_buf();
     cfg.ai_test_base_url = base;
-    let app = app(&cfg, pool.clone());
+    let state = crate::http::AppState::new(&cfg, pool.clone());
+    let leaving = state.leaving.clone();
+    let app = crate::http::app_for_test(state);
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     Env {
         _dir: dir,
         app,
+        leaving,
         pool,
         site_id: site.id,
         page_id: page.id,
@@ -509,6 +513,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        leaving: std::sync::Arc::default(),
         _dir: tempfile::tempdir().unwrap(),
         app,
         pool: pool.clone(),
@@ -1135,6 +1140,7 @@ async fn custom_local_endpoint_can_be_tested_when_opted_in() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        leaving: std::sync::Arc::default(),
         _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
@@ -1217,6 +1223,7 @@ async fn blank_key_is_not_reused_when_custom_base_url_changes() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        leaving: std::sync::Arc::default(),
         _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
@@ -1290,6 +1297,7 @@ async fn metadata_stays_blocked_with_allow_local_ai() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        leaving: std::sync::Arc::default(),
         _dir: tempfile::tempdir().unwrap(),
         app,
         pool,

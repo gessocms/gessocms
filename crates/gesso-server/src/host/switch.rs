@@ -6,6 +6,7 @@
 //! and which no owner can turn back. Neither is part of a backup that is put in
 //! place: a site that was closed to be moved is open where it arrives.
 
+use crate::api_rest::{is_public_path, with_public_headers};
 use crate::auth::AuthUser;
 use crate::config::Config;
 use crate::http::wire::{Res, Wire, WireBody};
@@ -24,12 +25,16 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 
 /// `meta` key of what the owners chose.
 pub(crate) const KEY: &str = "switch";
 pub(crate) const FILE: &str = "switch.json";
 /// The file is looked for at most this often.
 const LOOK: Duration = Duration::from_secs(1);
+/// How often it is looked for when nobody asks for anything and work waits for
+/// it to say something else. All that waits looks at the same moment.
+const SELDOM: Duration = Duration::from_secs(30);
 const MAX_MESSAGE: usize = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +56,8 @@ pub(crate) struct Switch {
     file: PathBuf,
     owners: RwLock<Flags>,
     host: Mutex<(Option<Instant>, Flags)>,
+    /// Rings when something may be changed again.
+    opened: Notify,
 }
 
 /// What holds now.
@@ -95,6 +102,7 @@ impl Switch {
             file: config.data_dir.join(FILE),
             owners: RwLock::default(),
             host: Mutex::default(),
+            opened: Notify::new(),
         }
     }
 
@@ -107,6 +115,7 @@ impl Switch {
 
     fn set(&self, flags: Option<Flags>) {
         *self.owners.write().unwrap_or_else(|e| e.into_inner()) = flags.unwrap_or_default();
+        self.opened.notify_waiters();
     }
 
     fn host(&self) -> MutexGuard<'_, (Option<Instant>, Flags)> {
@@ -118,7 +127,11 @@ impl Switch {
         let owners = owners.clone();
         let mut host = self.host();
         if host.0.is_none_or(|at| at.elapsed() >= LOOK) {
+            let was = host.1.read_only;
             *host = (Some(Instant::now()), read(&self.file));
+            if was && !host.1.read_only {
+                self.opened.notify_waiters();
+            }
         }
         Now {
             owners,
@@ -126,10 +139,28 @@ impl Switch {
         }
     }
 
-    /// Work of the server itself waits here while nothing may change.
+    /// Work of the server itself waits here while nothing may change. A site can
+    /// stay closed for months, so this does nothing until somebody opens it.
+    /// Nobody tells the server about `gesso switch`: the next request finds out,
+    /// or one look at the file every half minute.
     pub(crate) async fn writable(&self) {
-        while self.now().read_only() {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+        loop {
+            let mut opened = std::pin::pin!(self.opened.notified());
+            // From here on nothing is missed.
+            opened.as_mut().enable();
+            let now = self.now();
+            if !now.read_only() {
+                return;
+            }
+            // While the owners have it closed, the file changes nothing.
+            if now.owners.read_only {
+                opened.await;
+                continue;
+            }
+            tokio::select! {
+                () = opened => {}
+                () = tokio::time::sleep(crate::alarm::until_next(SELDOM)) => {}
+            }
         }
     }
 
@@ -196,7 +227,7 @@ fn on_or_off(text: &str) -> Result<bool, String> {
 }
 
 /// `gesso switch`: works while the server runs, and tells what holds.
-pub fn run_cli(config: &Config, args: SwitchArgs) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run_cli(config: &Config, args: SwitchArgs) -> Result<(), Box<dyn std::error::Error>> {
     if !config.data_dir.is_dir() {
         return Err(format!("there is no folder {}", config.data_dir.display()).into());
     }
@@ -214,13 +245,42 @@ pub fn run_cli(config: &Config, args: SwitchArgs) -> Result<(), Box<dyn std::err
     if changed {
         write(&file, &flags)?;
     }
-    let word = |on| if on { "on" } else { "off" };
-    println!("read-only  {}", word(flags.read_only));
-    println!("offline    {}", word(flags.offline));
-    if !flags.message.is_empty() {
-        println!("message    {}", flags.message);
-    }
+    let owners = match config.database().file() {
+        Some(database) => gesso_db::open::peek(&database, KEY).await,
+        None => None,
+    };
+    let owners = owners.and_then(|text| serde_json::from_str(&text).ok());
+    print!("{}", report(&flags, &owners.unwrap_or_default()));
     Ok(())
+}
+
+/// What was switched here, and what the owners have on beside it: this command
+/// does not end that, so whoever says `off` has to hear that it goes on.
+pub(super) fn report(here: &Flags, owners: &Flags) -> String {
+    let line = |here, owners| match (here, owners) {
+        (true, _) => "on",
+        (false, true) => "on, by an owner",
+        (false, false) => "off",
+    };
+    let mut out = format!(
+        "read-only  {}\noffline    {}\n",
+        line(here.read_only, owners.read_only),
+        line(here.offline, owners.offline)
+    );
+    if !here.message.is_empty() {
+        out.push_str(&format!("message    {}\n", here.message));
+    }
+    if owners.is_on() {
+        let what = match (owners.read_only, owners.offline) {
+            (true, true) => "closed the site to changes and to visitors",
+            (true, false) => "closed the site to changes",
+            _ => "closed the site to visitors",
+        };
+        out.push_str(&format!(
+            "An owner {what} in the editor, under Settings, Site. That stays until an owner opens it there.\n"
+        ));
+    }
+    out
 }
 
 fn write(file: &Path, flags: &Flags) -> std::io::Result<()> {
@@ -390,6 +450,11 @@ const HELPS: &[(Method, &str)] = &[
     (Method::POST, "/api/auth/support/look"),
     (Method::POST, "/api/auth/support/enter"),
 ];
+/// "Delete everything". It changes no content, asks for the name of the site
+/// and a proof, and is the last step of moving away from a closed server.
+/// What is on it belongs to the owners, so whoever runs the server does not
+/// hold it back either. Their switch stays, and so nothing new begins here.
+const ENDS: &[(Method, &str)] = &[(Method::POST, "/api/editor/erase")];
 
 fn is_one_of(list: &[(Method, &str)], method: &Method, path: &str) -> bool {
     list.iter().any(|(way, known)| {
@@ -408,6 +473,7 @@ pub(super) fn only_asks(method: &Method, path: &str) -> bool {
     method.is_safe()
         || is_one_of(SHUTS, method, path)
         || is_one_of(HELPS, method, path)
+        || is_one_of(ENDS, method, path)
         || is_one_of(APPS, method, path)
         || ASKS.iter().any(|start| path.starts_with(start))
         || (path.starts_with("/api/editor/") && ASKS_AT_THE_END.iter().any(|e| path.ends_with(e)))
@@ -445,6 +511,10 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
     }
     let path = request.uri().path();
     let visitor = !for_the_team(path);
+    // What a script on another website asks before its question.
+    if request.method() == Method::OPTIONS && is_public_path(path) {
+        return next.run(request).await;
+    }
     if now.offline() && visitor {
         return away(&state, path, &now).await;
     }
@@ -464,11 +534,16 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
     next.run(request).await
 }
 
+fn not_available() -> Response {
+    ApiError::unavailable("This site is not available right now. Try again later.").into_response()
+}
+
 /// What a visitor gets instead of the site, or of an answer to a form.
 async fn away(state: &AppState, path: &str, now: &Now) -> Response {
-    let mut response = if path.starts_with("/api/") || path == "/graphql" {
-        ApiError::unavailable("This site is not available right now. Try again later.")
-            .into_response()
+    let mut response = if is_public_path(path) {
+        with_public_headers(not_available())
+    } else if path.starts_with("/api/") {
+        not_available()
     } else {
         let sites = gesso_db::sites::list(&state.pool).await.unwrap_or_default();
         let (name, lang) = match sites.first() {

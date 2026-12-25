@@ -574,6 +574,7 @@
   "The server has no random numbers.": "El servidor no tiene números aleatorios.",
   "The server is busy. Nothing was changed. Try again in a moment.": "El servidor está ocupado. No se cambió nada. Inténtalo de nuevo en un momento.",
   "The server is not allowed to write to the folder of the published site.": "El servidor no tiene permiso para escribir en la carpeta del sitio publicado.",
+  "The server is starting again. Nothing was changed. Ask again in a minute.": "El servidor se está reiniciando. No se cambió nada. Vuelve a preguntar en un minuto.",
   "The server stopped {MAX_TRIES} times while it worked on this. The file may be damaged, or too large for the memory of the server.": "El servidor se detuvo {MAX_TRIES} veces mientras trabajaba en esto. El archivo puede estar dañado o ser demasiado grande para la memoria del servidor.",
   "The server took too long.": "El servidor tardó demasiado.",
   "The settings at the top have a mistake. They were read line by line, please check them.": "Los ajustes del principio tienen un error. Se leyeron línea por línea; revísalos.",

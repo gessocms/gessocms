@@ -7,8 +7,9 @@ use super::moving::Arrived;
 use crate::backup::restore::{self, Installed};
 use crate::backup::{erase, BackupError};
 use crate::config::{Config, Secret};
+use crate::http::AppState;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 
 pub(crate) enum Next {
     /// Put the site that arrived in place.
@@ -30,6 +31,7 @@ pub struct Handed {
 pub(crate) struct Leaving {
     next: Mutex<Option<Next>>,
     bell: Notify,
+    going: watch::Sender<bool>,
 }
 
 impl Leaving {
@@ -54,6 +56,18 @@ impl Leaving {
         while self.next().is_none() {
             self.bell.notified().await;
         }
+    }
+
+    /// Nobody new gets in from now on.
+    pub fn go(&self) {
+        self.going.send_replace(true);
+    }
+
+    /// Until the server stops, whatever for. An answer that somebody else is
+    /// still writing ends with it, or everybody would wait for that one.
+    pub async fn going(&self) {
+        // The sender is `self`, so there is an answer.
+        let _ = self.going.subscribe().wait_for(|going| *going).await;
     }
 
     pub fn take(&self) -> Option<Next> {
@@ -108,6 +122,14 @@ pub(crate) async fn take_back(
         setup_token: None,
         problem: Some(AS_IT_WAS),
     })
+}
+
+/// Close the database, also for work that is still under way and has a copy of
+/// `state`.
+pub(crate) async fn close(state: &AppState) {
+    state.pool.close().await;
+    // It has a connection of its own.
+    state.public.close().await;
 }
 
 /// Work that was under way notices that the database is closed.

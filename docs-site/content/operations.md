@@ -7,9 +7,7 @@ Back up before every upgrade. Prefer a tagged GitHub release (or the matching GH
 
 ## Upgrades and migrations
 
-sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
-
-Migrations on `main` today: `0001` init through `0031` review fixes (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery, encrypted webhook addresses).
+Stop the process, replace the binary (or rebuild the image), start it again. On start, Gesso brings the database to the version it needs, with the files in `crates/gesso-db/migrations/`. Do not skip versions if you maintain a fork that deletes migration files.
 
 Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start. A copy made before secrets were encrypted holds them as plain text, see [Secrets at rest](@/security.md#secrets-at-rest).
 
@@ -54,9 +52,12 @@ Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f 
   "publish": { "ok": true, "lastAt": 1782900100000, "error": null },
   "deploy": [{ "kind": "workers", "ok": true, "lastAt": 1782900110000, "error": null }],
   "backup": { "ok": false, "lastAt": 1782700000000, "maxAgeHours": 24 },
-  "mail": { "ok": true, "waiting": 0, "failed": 0, "oldestWaitingAt": null }
+  "mail": { "ok": true, "waiting": 0, "failed": 0, "oldestWaitingAt": null },
+  "switch": { "readOnly": true, "offline": false, "message": "We are moving to a new server.", "byHost": true }
 }
 ```
+
+`switch` is there only while the site is [closed](@/publish.md#close-the-site-for-a-while), which is no problem by itself. `byHost` says that it was closed with `gesso switch`, and not only by an owner.
 
 The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS`, or when a mail could not be sent in the last 24 hours or has waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
 
@@ -139,7 +140,8 @@ A site moves whole, in either direction: from your computer to a server, from on
 2. Open **Settings → Backups** and choose **Make a backup for another server**. It asks for your password or passkey, because the file has the key to the saved passwords in it. Keep it like a password, and delete it afterwards.
 3. Start Gesso on the new server with an empty data directory. On its first screen, choose **Move a site here from another server** and pick the file. Gesso checks it and shows what is in it before anything happens.
 4. Choose **Move it here**. Gesso puts the site in place and starts again, which takes a moment. Sign in with the password you had.
-5. Under **Settings → Site**, correct the public address if it has changed. Then [delete everything](#delete-everything) on the old server, or leave it closed.
+5. Under **Settings → Site**, correct the public address if it has changed.
+6. On the old server, [delete everything](#delete-everything). That works while it is closed. Or leave it closed, which costs next to nothing. Do not open it again: what was planned there would go live there too, and it would send the site to the same hosts and webhooks as the new one.
 
 | Comes along | Does not |
 | --- | --- |
@@ -162,6 +164,8 @@ If something goes wrong while the site is put in place, or Gesso does not start 
 ## Delete everything
 
 **Settings → Backups → Delete everything** asks for the name of the site and your password or passkey. It deletes the database, pictures and files, the published site, the key, and every backup and copy in the data directory. Gesso then starts again as on the first day and shows a new setup token once. `gesso erase` does the same while Gesso is stopped, for when nobody can sign in. It also ends what was switched on with `gesso switch`; an owner who deletes everything in the editor does not.
+
+Owners can delete everything also while the site is [closed](@/publish.md#close-the-site-for-a-while), whoever closed it: what is on the server is theirs. If you run servers for others and have to keep something, keep a copy of the data directory. After that, a server that you closed with `gesso switch` takes no new site until you open it.
 
 What is somewhere else stays there: copies at hosts such as Cloudflare or a bucket, backups you downloaded, snapshots of the disk, and files outside the data directory. Delete those there. On an SSD or a copy-on-write disk, deleted files can stay readable to whoever has the disk itself; only an encrypted disk helps against that.
 

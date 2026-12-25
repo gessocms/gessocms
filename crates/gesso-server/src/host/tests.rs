@@ -46,6 +46,45 @@ async fn uploads_stop_at_the_limit_and_go_on_when_there_is_room_again() {
     again.expect(201);
 }
 
+/// Each is counted before it is written, so the last bit of room is not given
+/// to several of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn uploads_at_the_same_time_stop_at_the_limit_too() {
+    let app = App::with(|c| {
+        c.host.storage_limit_mib = Some(1);
+        c.media_max_uploads = 16;
+        c.rate_limit_burst = 1000;
+    })
+    .await;
+    let owner = std::sync::Arc::new(app.person("olga", "owner").await);
+    // Refused ones, and a file that goes meanwhile, change nothing about it.
+    let first = owner.send_file("/media", "a.png", &noise(200), &[]).await;
+    let first = first.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let sent = (0..24).map(|n| {
+        let owner = owner.clone();
+        tokio::spawn(async move {
+            let name = format!("{n}.png");
+            owner
+                .send_file("/media", &name, &noise(n), &[])
+                .await
+                .status
+        })
+    });
+    let sent: Vec<_> = sent.collect();
+    owner.delete(&format!("/media/{first}")).await.expect(204);
+    let mut kept = 0;
+    for one in sent {
+        let status = one.await.unwrap();
+        assert!([201, 507, 503].contains(&status.as_u16()), "{status}");
+        kept += u32::from(status == 201);
+    }
+    assert!(kept >= 2, "{kept}");
+    let folder = &app.state.media.dir;
+    let there = crate::media::space::size_of(folder);
+    assert!(there <= 1 << 20, "{there}");
+    assert_eq!(app.state.media.space.used().await, there);
+}
+
 #[tokio::test]
 async fn as_many_backups_stay_as_somebody_chose() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,6 +189,64 @@ async fn a_monitor_with_the_key_hears_what_is_wrong_and_nobody_else_does() {
     ] {
         assert!(gauges.contains(line), "{gauges}");
     }
+}
+
+fn guide(page: &str) -> String {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs-site/content/");
+    std::fs::read_to_string(format!("{dir}{page}")).unwrap()
+}
+
+#[tokio::test]
+async fn the_example_in_the_docs_has_what_a_monitor_gets() {
+    let app = App::with(|c| c.metrics_token = Some(crate::config::Secret::new("monitor-token-1")));
+    let app = app.await;
+    std::fs::create_dir_all(&app.state.config.data_dir).unwrap();
+    sqlx::query(
+        "INSERT INTO deploy_targets (kind, config, auto_deploy, updated_at) VALUES ('workers', '{}', 1, 1)",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let owner = app.person("olga", "owner").await;
+    let on = json!({ "readOnly": true, "offline": false });
+    owner.put("/switch", on).await.expect(200);
+    let key = (header::AUTHORIZATION.as_str(), "Bearer monitor-token-1");
+    let (_, real) = details(&app, Some(key)).await;
+    /// Every name in it, with what it is in.
+    fn names(of: &Value, at: &str, out: &mut Vec<String>) {
+        match of {
+            Value::Object(map) => map.iter().for_each(|(name, value)| {
+                out.push(format!("{at}{name}"));
+                names(value, &format!("{at}{name}."), out);
+            }),
+            Value::Array(list) => list.iter().take(1).for_each(|one| names(one, at, out)),
+            _ => {}
+        }
+    }
+    let page = guide("operations.md");
+    let example = page.split("```json\n").nth(1).unwrap();
+    let example: Value = serde_json::from_str(example.split("```").next().unwrap()).unwrap();
+    let (mut said, mut given) = (Vec::new(), Vec::new());
+    names(&example, "", &mut said);
+    names(&real, "", &mut given);
+    said.sort();
+    given.sort();
+    assert_eq!(said, given);
+}
+
+#[test]
+fn the_docs_name_every_command() {
+    use clap::CommandFactory;
+    let page = guide("install.md");
+    let mut said: Vec<&str> = (page.lines())
+        .filter_map(|line| line.strip_prefix("| `gesso "))
+        .filter_map(|line| line.split([' ', '`']).next())
+        .collect();
+    let cli = crate::Config::command();
+    let mut real: Vec<&str> = cli.get_subcommands().map(|one| one.get_name()).collect();
+    said.sort_unstable();
+    real.sort_unstable();
+    assert_eq!(said, real);
 }
 
 #[tokio::test]
@@ -270,6 +367,73 @@ async fn visitors_get_a_page_in_their_language_while_it_is_offline() {
         .expect(201);
 }
 
+/// A script on another website reads why it gets nothing, and when to come back.
+#[tokio::test]
+async fn other_websites_can_read_that_a_site_is_offline() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let from = "https://shop.example";
+    let open = app.visit(Method::GET, "/api/v1/pages", "", from).await;
+    let on = json!({ "readOnly": false, "offline": true });
+    owner.put("/switch", on).await.expect(200);
+    for (method, path, status) in [
+        (Method::GET, "/api/v1/pages", 503),
+        (Method::GET, "/api/v1/nothing", 503),
+        (Method::POST, "/graphql", 503),
+        (Method::OPTIONS, "/api/v1/pages", 204),
+        (Method::OPTIONS, "/graphql", 204),
+    ] {
+        let answer = app.visit(method, path, "", from).await;
+        assert_eq!(answer.status, status, "{path}");
+        for name in [
+            "access-control-allow-origin",
+            "access-control-expose-headers",
+            "x-robots-tag",
+        ] {
+            assert_eq!(answer.headers.get(name), open.headers.get(name), "{name}");
+        }
+        assert!(status == 204 || answer.headers.contains_key("retry-after"));
+    }
+}
+
+/// A closed site can stay so for months: nothing asks again and again.
+#[tokio::test]
+async fn work_waits_for_the_switch_without_asking_and_goes_on_at_once() {
+    use std::time::Duration;
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let state = &app.state;
+    let on = |on: bool| json!({ "readOnly": on, "offline": false });
+    owner.put("/switch", on(true)).await.expect(200);
+    let waits = || {
+        tokio::spawn({
+            let state = state.clone();
+            async move { state.switch.writable().await }
+        })
+    };
+    let work = waits();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!work.is_finished());
+    owner.put("/switch", on(false)).await.expect(200);
+    let soon = Duration::from_millis(500);
+    tokio::time::timeout(soon, work).await.unwrap().unwrap();
+
+    // Opened with the command: the next request finds out for everybody.
+    let closed = Flags {
+        read_only: true,
+        ..Flags::default()
+    };
+    host_switch(&app, &closed);
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let work = waits();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!work.is_finished());
+    std::fs::remove_file(state.config.data_dir.join("switch.json")).unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    owner.get("/sites").await.expect(200);
+    tokio::time::timeout(soon, work).await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn what_the_host_switched_no_owner_turns_back() {
     let app = App::new().await;
@@ -297,8 +461,8 @@ async fn what_the_host_switched_no_owner_turns_back() {
     assert!(page.text.contains("Closed by the host"));
 }
 
-#[test]
-fn the_command_writes_the_file_and_takes_it_away() {
+#[tokio::test]
+async fn the_command_writes_the_file_and_takes_it_away() {
     use super::switch::{run_cli, SwitchArgs};
     use clap::Parser;
     #[derive(Parser)]
@@ -310,19 +474,47 @@ fn the_command_writes_the_file_and_takes_it_away() {
     let mut config = crate::config::test_config();
     config.data_dir = dir.path().to_owned();
     let file: &Path = &dir.path().join("switch.json");
-    let run = |line: &[&str]| {
+    let run = async |line: &[&str]| {
         let line = Line::parse_from([&["x"], line].concat());
-        run_cli(&config, line.args).unwrap();
+        run_cli(&config, line.args).await.unwrap();
     };
-    run(&["--read-only", "on", "--message", " We\nmove "]);
+    run(&["--read-only", "on", "--message", " We\nmove "]).await;
     let flags: Flags = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     assert!(flags.read_only && !flags.offline && flags.message == "We move");
-    run(&["--offline", "on"]);
-    run(&["--read-only", "off"]);
+    run(&["--offline", "on"]).await;
+    run(&["--read-only", "off"]).await;
     let flags: Flags = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     assert!(!flags.read_only && flags.offline);
-    run(&["--offline", "off"]);
+    run(&["--offline", "off"]).await;
     assert!(!file.exists());
+}
+
+/// `off` ends only what was switched with the command, and says so.
+#[tokio::test]
+async fn the_command_tells_what_an_owner_has_closed() {
+    use super::switch::{report, KEY};
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let file = dir.path().join("gesso.db");
+    assert_eq!(gesso_db::open::peek(&file, KEY).await, None);
+    assert_eq!(
+        gesso_db::open::peek(&dir.path().join("x.db"), KEY).await,
+        None
+    );
+    let owner = app.person("olga", "owner").await;
+    let on = json!({ "readOnly": true, "offline": false });
+    owner.put("/switch", on).await.expect(200);
+    // While the server has it open.
+    let owners = gesso_db::open::peek(&file, KEY).await.unwrap();
+    let owners: Flags = serde_json::from_str(&owners).unwrap();
+    let off = Flags::default();
+    let said = report(&off, &owners);
+    assert!(said.starts_with("read-only  on, by an owner\noffline    off\n"));
+    assert!(
+        said.contains("closed the site to changes in the editor"),
+        "{said}"
+    );
+    assert_eq!(report(&off, &off), "read-only  off\noffline    off\n");
 }
 
 #[tokio::test]

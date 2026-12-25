@@ -283,6 +283,25 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
     Ok(())
 }
 
+/// One value of `meta` in a file that a server may have open. `None` also when
+/// there is no such file, or it is from before that table.
+pub async fn peek(file: &Path, key: &str) -> Option<String> {
+    let mut conn = SqliteConnectOptions::new()
+        .filename(file)
+        .read_only(true)
+        .busy_timeout(Duration::from_secs(5))
+        .disable_statement_logging()
+        .connect()
+        .await
+        .ok()?;
+    let value = sqlx::query_scalar("SELECT value FROM meta WHERE key = ?")
+        .bind(key)
+        .fetch_optional(&mut conn)
+        .await;
+    let _ = conn.close().await;
+    value.ok().flatten()
+}
+
 /// Whether another connection has the database file open. A connection in WAL
 /// mode keeps a shared lock for as long as it lives, so an exclusive lock can
 /// only be taken when there is none. A file SQLite cannot read counts as not

@@ -8,7 +8,7 @@
 //! of now.
 
 use crate::DbError;
-use sqlx::{ConnectOptions, SqliteConnection, SqlitePool};
+use sqlx::{ConnectOptions, Connection, SqliteConnection, SqlitePool};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Arc;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -61,9 +61,12 @@ impl Stamps {
     }
 
     /// Close the connection until somebody asks again. No stamp from before is
-    /// equal to one from after.
+    /// equal to one from after. When the pool is closed too, it stays closed.
     pub async fn rest(&self) {
-        self.last.lock().await.conn = None;
+        let conn = self.last.lock().await.conn.take();
+        if let Some(conn) = conn {
+            let _ = conn.close().await;
+        }
     }
 }
 
@@ -74,6 +77,10 @@ async fn once(
     look: u64,
     pool: SqlitePool,
 ) -> Result<Stamp, DbError> {
+    // Whoever closes the pool wants the file for something else.
+    if pool.is_closed() {
+        return Err(sqlx::Error::PoolClosed.into());
+    }
     let mut conn = match last.conn.take() {
         Some(conn) => conn,
         None => {
@@ -142,10 +149,15 @@ mod tests {
         write(4).execute(&mut other).await.unwrap();
         let fourth = now().await;
         assert_ne!(fourth, third);
+        other.close().await.unwrap();
 
         stamps.rest().await;
         assert_ne!(now().await, fourth, "nobody listened meanwhile");
+        // Closed for good, also when somebody still asks.
         pool.close().await;
+        stamps.rest().await;
+        assert!(stamps.now(&pool).await.is_err());
+        assert!(!crate::open::in_use(&dir.join("gesso.db")).await);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

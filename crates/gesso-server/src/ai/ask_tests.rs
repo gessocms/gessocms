@@ -277,6 +277,28 @@ async fn whoever_stops_it_ends_the_request_to_the_provider() {
     panic!("not counted");
 }
 
+/// Everybody would wait until the model is done.
+#[tokio::test]
+async fn a_server_that_stops_ends_the_answer_and_says_so() {
+    let (base, heard) = provider(vec![Turn::Hangs("Once upon a time".into())]).await;
+    let (env, client) = editor_with_key(base).await;
+    let ask = json!({ "do": "text", "how": "write", "form": "plain", "prompt": "A story." });
+    let stops = async {
+        while heard.asked().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        env.leaving.go();
+    };
+    let uri = env.ask();
+    let both = async { tokio::join!(client.post(&uri, ask), stops) };
+    let (reply, ()) = tokio::time::timeout(Duration::from_secs(5), both)
+        .await
+        .expect("it goes on");
+    let last = lines(&reply.text).pop().unwrap();
+    assert_eq!(last["error"]["code"], "stopping", "{}", reply.text);
+    assert_eq!(count(&env, "ai_use").await, 1);
+}
+
 #[tokio::test]
 async fn without_a_key_the_answer_says_where_to_enter_one() {
     let env = env_with(None).await;

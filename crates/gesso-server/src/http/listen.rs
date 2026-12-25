@@ -87,6 +87,7 @@ pub async fn serve(
 
     // Nobody new gets in, and connections wait in the queue of the port.
     tracing::info!("shutting down");
+    leaving.go();
     tokio::select! {
         _ = graceful.shutdown() => {}
         _ = tokio::time::sleep(SHUTDOWN_DRAIN) => {

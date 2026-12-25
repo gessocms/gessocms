@@ -75,6 +75,7 @@ const NO_KEY: &str = "Enter the key of an AI provider in the AI settings first."
 const SLOWER: &str = "That was a lot of questions within a minute. Wait a moment and ask again.";
 const NO_EDITS: &str = "The AI answered something that is no edit.";
 const NO_DRAFT: &str = "The AI answered something that is no draft.";
+const STOPPING: &str = "The server is starting again. Nothing was changed. Ask again in a minute.";
 const NOTHING_TO_DO: &str = "The AI found nothing to change.";
 const NO_WORDS: &str = "The AI answered nothing.";
 const DID_NOT_FIT: &str = "The answer of the AI does not fit. Nothing was changed.";
@@ -812,6 +813,15 @@ impl Asking {
         }
     }
 
+    /// Until nobody wants the answer any more, or the server stops: a model can
+    /// write for a minute, and everybody would wait for that.
+    async fn stopped(&self, tell: &Sender<Value>) -> Stop {
+        tokio::select! {
+            () = tell.closed() => Stop::Gone,
+            () = self.state.leaving.going() => Stop::Said("stopping", STOPPING.to_owned()),
+        }
+    }
+
     /// One answer of the model, handed on while it is written.
     async fn listen(
         &self,
@@ -835,7 +845,7 @@ impl Asking {
         };
         let mut talk = tokio::select! {
             biased;
-            () = tell.closed() => return Err(Stop::Gone),
+            stop = self.stopped(tell) => return Err(stop),
             talk = provider::open(call) => talk?,
         };
         *asked += 1;
@@ -844,7 +854,7 @@ impl Asking {
         let end = loop {
             let piece = tokio::select! {
                 biased;
-                () = tell.closed() => break Err(Stop::Gone),
+                stop = self.stopped(tell) => break Err(stop),
                 piece = talk.next() => piece,
             };
             let piece = match piece {
@@ -858,7 +868,10 @@ impl Asking {
                 false => piece,
             };
             if !shown.is_empty() {
-                let _ = tell.send(json!({ "text": shown })).await;
+                tokio::select! {
+                    stop = self.stopped(tell) => break Err(stop),
+                    _ = tell.send(json!({ "text": shown })) => {}
+                }
             }
         };
         used.read += talk.used.read;

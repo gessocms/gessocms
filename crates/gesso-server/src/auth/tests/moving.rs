@@ -63,7 +63,7 @@ impl Server {
         let next = state.leaving.take().expect("nobody asked for anything");
         spoil(&next);
         drop(app);
-        state.pool.close().await;
+        leave::close(&state).await;
         drop(state);
         let mut config = self.config;
         let installed;
@@ -564,6 +564,42 @@ async fn a_server_that_was_closed_is_open_after_the_command_deleted_everything()
     let mut owner = server.browser().await;
     owner.setup_token = Some(TOKEN.into());
     owner.set_up(OWNER, &test_secret()).await;
+}
+
+/// The last step of moving away from a server that was closed for it. An answer
+/// that is still being written has the database open for the content API too,
+/// and nobody waits for that.
+#[tokio::test]
+async fn everything_can_be_deleted_on_a_closed_site_and_at_once() {
+    for by_host in [false, true] {
+        let one = tempfile::tempdir().unwrap();
+        let a = Server::open(one.path(), |_| {}).await;
+        let (site, mut owner) = Site::make(&a).await;
+        if by_host {
+            let switch = a.data().join("switch.json");
+            std::fs::write(&switch, br#"{"readOnly":true}"#).unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        } else {
+            let on = json!({ "readOnly": true, "offline": false });
+            assert_eq!(owner.put("/api/editor/switch", on).await.status, 200);
+        }
+        assert_eq!(owner.get("/api/v1/pages").await.status, 200);
+        let busy = a.env.state.clone();
+        let refused = owner.post("/api/editor/pages", json!({})).await;
+        assert_eq!(refused.status, 503, "{:?}", refused.body);
+        let all = json!({ "name": "Studio", "proof": site.proof() });
+        let done = owner.post("/api/editor/erase", all).await;
+        assert_eq!(done.status, 202, "{:?}", done.body);
+        let since = std::time::Instant::now();
+        let a = a.next().await;
+        // It took ten seconds and more.
+        assert!(since.elapsed().as_secs() < 5, "{:?}", since.elapsed());
+        let status = a.browser().await.get("/api/auth/status").await.body;
+        assert_eq!(status["setupRequired"], true);
+        // Only whoever runs the server opens what they closed.
+        assert_eq!(a.data().join("switch.json").exists(), by_host);
+        drop(busy);
+    }
 }
 
 #[tokio::test]
