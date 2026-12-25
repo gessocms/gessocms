@@ -55,6 +55,7 @@ pub mod site;
 mod start;
 pub mod startup;
 mod subject;
+mod suggest;
 mod template_files;
 pub mod templates;
 #[cfg(test)]

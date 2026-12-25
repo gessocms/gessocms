@@ -44,7 +44,7 @@ async fn index(headers: HeaderMap) -> Response {
         || "index.html".to_owned(),
         |language| format!("{language}/index.html"),
     );
-    let mut res = serve(&page, &headers);
+    let mut res = serve(&page, &headers, false);
     res.headers_mut()
         .append(header::VARY, HeaderValue::from_static("Cookie"));
     res
@@ -52,6 +52,7 @@ async fn index(headers: HeaderMap) -> Response {
 
 async fn file(
     axum::extract::Path(path): axum::extract::Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let Some(path) = safe_path(&path) else {
@@ -60,7 +61,7 @@ async fn file(
     if path.is_empty() || path.ends_with('/') {
         return index(headers).await;
     }
-    serve(path, &headers)
+    serve(path, &headers, query.as_deref() == Some(CLOSED))
 }
 
 /// The language this browser asked for, when the editor has it.
@@ -116,7 +117,11 @@ fn safe_path(path: &str) -> Option<&str> {
     Some(path)
 }
 
-fn serve(asked: &str, req_headers: &HeaderMap) -> Response {
+/// `canvas.html?closed` is the same document under the tighter policy. Another
+/// address is another entry in the cache of a browser.
+const CLOSED: &str = "closed";
+
+fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
     let path = plain(asked);
     let file = if stored(asked) { asked } else { path };
     let encoded = encoded(file, req_headers);
@@ -125,7 +130,7 @@ fn serve(asked: &str, req_headers: &HeaderMap) -> Response {
     };
     let etag = etag_for(&whole.hash(), encoded.as_ref().map(|(coding, _)| *coding));
     if none_match(req_headers, etag.to_str().unwrap_or("")) {
-        return not_modified_response(path, etag);
+        return not_modified_response(path, etag, closed);
     }
     let (encoding, data) = match encoded {
         Some((coding, file)) => (Some(coding.token()), file.data),
@@ -157,14 +162,14 @@ fn serve(asked: &str, req_headers: &HeaderMap) -> Response {
     if let Some(coding) = encoding {
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
     }
-    frame_headers(path, headers);
+    frame_headers(path, headers, closed);
     res
 }
 
 /// Only the editor may frame the canvas document, and nothing else at all. The
 /// canvas has an origin of its own, so the scripts and styles it loads need a
 /// header. They are the same public files for everybody.
-fn frame_headers(path: &str, headers: &mut HeaderMap) {
+fn frame_headers(path: &str, headers: &mut HeaderMap, closed: bool) {
     if path.starts_with("assets/") {
         headers.insert(
             header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -174,7 +179,7 @@ fn frame_headers(path: &str, headers: &mut HeaderMap) {
     if path == "canvas.html" {
         headers.insert(
             header::CONTENT_SECURITY_POLICY,
-            crate::http::canvas_policy(),
+            crate::http::canvas_policy(closed),
         );
         headers.insert(
             header::X_FRAME_OPTIONS,
@@ -183,7 +188,7 @@ fn frame_headers(path: &str, headers: &mut HeaderMap) {
     }
 }
 
-fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
+fn not_modified_response(path: &str, etag: HeaderValue, closed: bool) -> Response {
     let mut res = Response::new(Body::empty());
     *res.status_mut() = StatusCode::NOT_MODIFIED;
     let headers = res.headers_mut();
@@ -193,7 +198,7 @@ fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
     );
     headers.insert(header::ETAG, etag);
     headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-    frame_headers(path, headers);
+    frame_headers(path, headers, closed);
     res
 }
 
@@ -397,7 +402,7 @@ mod tests {
     #[tokio::test]
     async fn only_the_canvas_document_may_be_framed_or_load_from_elsewhere() {
         let mut headers = HeaderMap::new();
-        frame_headers("canvas.html", &mut headers);
+        frame_headers("canvas.html", &mut headers, false);
         let csp = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         for part in [
             "default-src 'none'",
@@ -414,12 +419,21 @@ mod tests {
         assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
         assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
 
+        // What nobody has read yet is drawn with what this site has.
+        let mut closed = HeaderMap::new();
+        frame_headers("canvas.html", &mut closed, true);
+        let csp = closed[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(
+            !csp.contains("http") && csp.contains("img-src 'self' data:"),
+            "{csp}"
+        );
+
         // The canvas has another origin than the files it loads.
         let mut headers = HeaderMap::new();
-        frame_headers("assets/write.js", &mut headers);
+        frame_headers("assets/write.js", &mut headers, false);
         assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
         let mut headers = HeaderMap::new();
-        frame_headers("index.html", &mut headers);
+        frame_headers("index.html", &mut headers, false);
         assert!(headers.is_empty());
 
         let editor = test_app()

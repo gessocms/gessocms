@@ -4,3 +4,8 @@
 .ai-clash dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .ai-clash small { display: block; color: var(--muted); }
 .ai-proposal .ai-actions { flex-wrap: wrap; }
+.ai-first { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-block-start: 16px; }
+.ai-wishes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.ai-wishes span { flex-basis: 100%; color: var(--muted); font-size: var(--text-caption); }
+.ai-coming p { margin: 0; color: var(--muted); }
+.ai-coming .ai-words { max-height: 180px; margin-block-start: 6px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

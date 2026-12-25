@@ -632,21 +632,27 @@ async fn erase(
 }
 
 /// Apply retention periods at start and then every hour, for as long as a form
-/// has one.
+/// has one. Suggestions that nobody decided about go the same way.
 pub(crate) async fn run_retention(state: AppState) {
-    let alarm = Alarm::new(&state.pool, &["forms"]);
+    let alarm = Alarm::new(&state.pool, &["forms", "change_sets"]);
     keep_to_retention(&state, &alarm).await;
 }
 
 async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
     loop {
-        match sweep(state, gesso_db::now_ms()).await {
-            Ok(false) => {
-                alarm.wait(None).await;
-                continue;
-            }
-            Ok(true) => {}
-            Err(error) => tracing::error!(%error, "deleting expired form responses failed"),
+        let answers = sweep(state, gesso_db::now_ms()).await;
+        let answers = answers.unwrap_or_else(|error| {
+            tracing::error!(%error, "deleting expired form responses failed");
+            true
+        });
+        let changes = crate::suggest::decide::expire(state).await;
+        let changes = changes.unwrap_or_else(|error| {
+            tracing::error!(%error, "closing changes that nobody decided about failed");
+            true
+        });
+        if !answers && !changes {
+            alarm.wait(None).await;
+            continue;
         }
         tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
     }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { pageName } from '../pages/pageName';
-import type { Node } from '../state/types';
+import type { Page } from '../state/types';
 import { Select } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
@@ -26,7 +26,7 @@ export function LookPreview({ page, choose, canvas, tries, names, changed, offli
   const [phone, setPhone] = useState(() => innerWidth < 640);
   const [dark, setDark] = useState(false);
   const pages = useLoaded(listPages, []);
-  const tree = useLoaded(async (signal) => (page ? (await request<{ root: Node }>('/pages/' + encodeURIComponent(page), { signal })).root : null), [page]);
+  const tree = useLoaded(async (signal) => (page ? request<Pick<Page, 'root' | 'standing'>>('/pages/' + encodeURIComponent(page), { signal }) : null), [page]);
   useEffect(() => {
     const main = pages.value && mainPage(pages.value);
     if (!page && main) choose(main);
@@ -54,7 +54,7 @@ export function LookPreview({ page, choose, canvas, tries, names, changed, offli
       {failed ? <LoadError retry={failed.reload}>{t('look.LookPreview.could_not_load_this_page')}</LoadError>
         : tree.value && page && (canvas || !tries) ? (
           <div class={phone ? 'look-page is-phone' : 'look-page'}>
-            <PagePreview key={page} pageId={page} root={tree.value} around={tries ? canvas : undefined} night={dark ? names : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />
+            <PagePreview key={page} pageId={page} root={tree.value.root} closed={!!tree.value.standing?.unreadBy} around={tries ? canvas : undefined} night={dark ? names : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />
           </div>
         ) : <Skeleton label={t('look.LookPreview.loading_the_preview')} lines={8} />}
       <small>{offline ? t('look.LookPreview.visitors_see_it_once_your') : changed ? t('look.LookPreview.this_is_how_it_looks') : t('look.LookPreview.visitors_see_this_look_now')}</small>

@@ -68,17 +68,19 @@ function Row({ detail }: { detail: Detail }) {
   );
 }
 
-function Pages({ id, live, draft }: { id: string; live: Node; draft: Node }) {
+function Pages({ id, live, draft, closed }: { id: string; live: Node; draft: Node; closed: boolean }) {
   const { value, error } = useLoaded(async (signal) => placeParts(String((await loadSite(id, signal))?.siteId), [live, draft], signal), [live, draft]);
   if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
   if (!value) return <Skeleton label={t('versions.history.loading')} />;
-  return <Both pageId={id} roots={[value[0]!, value[1]!]} titles={[t('versions.history.now'), t('versions.history.draft')]} />;
+  return <Both pageId={id} closed={closed} roots={[value[0]!, value[1]!]} titles={[t('versions.history.now'), t('versions.history.draft')]} />;
 }
 
 /** What this draft would change on the page that visitors see now. */
-export function Changes({ id, revision, children }: {
+export function Changes({ id, revision, closed, children }: {
   id: string;
   revision: string;
+  /** Nobody has read this draft of an app yet. */
+  closed?: boolean;
   /** What to do about them. */
   children?: ComponentChildren;
 }) {
@@ -148,7 +150,7 @@ export function Changes({ id, revision, children }: {
         </Button>
         {children}
       </div>
-      {pages && <Pages id={id} live={live.root} draft={draft.root} />}
+      {pages && <Pages id={id} live={live.root} draft={draft.root} closed={!!closed} />}
     </div>
   );
 }

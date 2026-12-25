@@ -16,6 +16,7 @@ You need to be an owner or an editor. If you may not publish, or the site asks f
 | Webflow | **Export** in each CMS content type gives a `.csv`. For the pages, export the code as a `.zip`. |
 | Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. |
 | Web pages | Pack the folder with the `.html` files, styles and pictures into a `.zip`. It does not matter if they all sit in one folder inside it. |
+| A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
 | A spreadsheet or a script | `.csv` with the names of the columns in the first row, or `.json` with a list of objects. |
 | A feed | Enter the address of the site or of its RSS or Atom feed. Feeds usually hold only the newest posts. |
 
@@ -79,3 +80,20 @@ Taking back needs the right to delete. When visitors see something of the import
 - A file you uploaded but did not start is removed after 30 days. After an import only its report stays, unless files are missing or drafts wait: then the export is kept for 30 days.
 - An upload that waits is not part of a [backup](@/operations.md#backups). What was imported is.
 - Gesso fetches files only from public addresses, never from your own network.
+
+## Pages from an AI builder
+
+Export the site as HTML, with its styles and pictures, and pack the folder into a `.zip`. A single `.html` file from a chat is enough too, in a `.zip` of its own.
+
+Gesso works out what each block looks like on a computer, a tablet and a phone, from the styles in the archive, and turns the page into blocks that you can edit. That includes variables, nested and layered rules, and pages that load Tailwind CSS with a script: the names of the classes are read, the script is not run. Questions that open, tables, lists, known icons, buttons and pictures behind a section get blocks of their own.
+
+What needs another look afterwards:
+
+- **Empty pages.** Some builders export a page that is empty until a program writes it in the browser. The import refuses it and says so. Ask the builder for finished HTML pages, or open the site, save the page with your browser and import that file.
+- **Forms.** A form becomes a form block that is empty. Choose one of your forms for it; until then visitors do not see it.
+- **The menu on phones.** If a script opened it, the button is left out and the links stay hidden on phones. The header of your site has a [menu](@/editor.md) of its own.
+- **Movement.** Animations, sliders and effects while scrolling are gone. What they would have shown at the end is there.
+- **Drawings and fonts.** A drawing in the code that is none of the icons in Gesso is left out, and so are fonts from other servers. Letters filled with a gradient get one color.
+- **Exact places.** Something that is moved with `transform` stands where it would without it.
+
+The report of the import lists what was left out on each page.

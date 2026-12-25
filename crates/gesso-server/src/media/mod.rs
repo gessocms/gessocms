@@ -52,11 +52,17 @@ mod file_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use handlers::Item;
+/// A picture for tests of other parts.
+#[cfg(test)]
+pub(crate) fn test_png(width: u32, height: u32) -> Vec<u8> {
+    raster::testkit::encode_as(sniff::Kind::Png, &raster::testkit::gradient(width, height))
+}
+
 pub use handlers::{editor_router, public_router};
+pub(crate) use handlers::{remove_files, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
-    content_hash, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
+    content_hash, ingest_body, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
 };
 
 use crate::config::Config;
@@ -163,6 +169,39 @@ impl Drop for HashGuard<'_> {
             map.remove(&self.key);
         }
     }
+}
+
+/// Most bytes of [`small`]. It travels as text, a third longer.
+const MAX_SMALL: u64 = 150 * 1024;
+
+/// A picture of the library in its smallest stored size, for somebody who only
+/// has to see what is on it. `None` when there is none that is small enough, or
+/// it is a drawing, which is code. Nothing is computed.
+pub(crate) async fn small(dir: &std::path::Path, path: &str) -> Option<(&'static str, Vec<u8>)> {
+    let name = store::parse_name(path.strip_prefix("/media/")?)?;
+    let kind = name.kind;
+    let webp = sniff::Kind::Webp;
+    let sizes = [
+        (Some(VARIANT_WIDTHS[0]), webp),
+        (Some(VARIANT_WIDTHS[0]), kind),
+        (None, webp),
+        (None, kind),
+    ];
+    for (width, kind) in sizes.into_iter().filter(|_| kind.is_raster()) {
+        let file = store::FileName {
+            hash: name.hash.clone(),
+            width,
+            kind,
+        };
+        let path = file.path(dir);
+        let small = tokio::fs::metadata(&path).await;
+        if small.is_ok_and(|file| file.len() <= MAX_SMALL) {
+            if let Ok(bytes) = tokio::fs::read(&path).await {
+                return Some((kind.mime(), bytes));
+            }
+        }
+    }
+    None
 }
 
 /// Widths of the generated variants. Never upscaled.

@@ -1,63 +1,84 @@
 //! What a tool is, and which there are.
 //!
-//! To add one, write a [`Tool`] next to its code and put it into [`TOOLS`] at
-//! its place in the order. The rest follows from its level: who sees it in the
-//! list, who may call it, and what the consent page says a level can do.
+//! To add one, write a [`Tool`] next to its code, put it into [`TOOLS`] at its
+//! place in the order, and say in `tools.json` what apps are told about it.
+//! The rest follows from its level: who sees it in the list, who may call it,
+//! and what the consent page says a level can do.
 //!
 //! The dispatcher has checked these things before `run` is called: the token,
 //! the limits, the level of the connection, the permissions of the person, the
 //! names of the arguments, and that the required ones are there. A tool still
 //! asks [`Caller::can`] for what depends on its arguments.
 
-use super::{get_site, words};
+use super::{files, get_site, read, words, write};
 use crate::auth::AuthUser;
 use crate::http::AppState;
+use crate::suggest::change::Who;
+use crate::suggest::refusal::cut;
+pub(crate) use crate::suggest::refusal::{Code, Problem, Refusal, MAX_BYTES, MAX_CHARS};
 use gesso_core::roles::Permission;
-use gesso_db::connections::{Level, Limits};
-use gesso_db::DbError;
+use gesso_db::connections::{self, Level, Limits};
+use gesso_db::{DbError, Tx};
 use serde::de::DeserializeOwned;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::LazyLock;
 
-/// In the order every list has: get_site, find_content, read_content,
-/// read_change, create_content, edit_content, edit_site, add_media,
-/// undo_change, publish_change.
-pub(super) const TOOLS: &[&Tool] = &[&get_site::TOOL];
+/// In the order of `tools.json`, which is the order every list has.
+pub(super) const TOOLS: &[&Tool] = &[
+    &get_site::TOOL,
+    &read::FIND,
+    &read::CONTENT,
+    &read::CHANGE,
+    &write::CREATE,
+    &write::EDIT,
+    &write::SITE,
+    &files::ADD,
+    &write::UNDO,
+    &write::PUBLISH,
+];
 
-/// Most characters and bytes of the text of an answer. Apps cut longer ones,
-/// or refuse them.
-pub(crate) const MAX_CHARS: usize = 40_000;
-pub(crate) const MAX_BYTES: usize = 48_000;
+/// What apps are told about the tools, word for word. Apps keep it, and it is
+/// in the context of the model all the time: a change of this file is a change
+/// for everybody who has connected one.
+static TOLD: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("tools.json")).expect("tools.json"));
+
+/// The entry of a tool in `tools.json`.
+pub(super) fn told(name: &str) -> &'static Value {
+    let all = TOLD["tools"].as_array().into_iter().flatten();
+    all.into_iter()
+        .find(|tool| tool["name"] == name)
+        .unwrap_or(&Value::Null)
+}
+
 /// Data beside the text goes into the context of the model a second time.
 const MAX_DATA: usize = 4_000;
 
 pub(crate) struct Tool {
     pub name: &'static str,
-    /// For people, in the lists of their apps.
-    pub title: &'static str,
-    /// For the model: what it does, and when to use it.
-    pub description: &'static str,
+    /// What an app is told about the tool of this name: its title, for people;
+    /// what it does and when to use it, for the model; the JSON Schema of its
+    /// arguments; and whether it changes anything.
+    pub told: fn(&str) -> &'static Value,
     /// Lowest level of a connection that has this tool.
     pub level: Level,
     /// What the person needs beside what [`Level::needs`] asks for.
     pub needs: &'static [Permission],
-    /// JSON Schema of the arguments, an object with `properties`.
-    pub input: fn() -> Value,
-    pub hints: Hints,
     pub run: for<'a> fn(Call<'a>) -> Running<'a>,
 }
 
-/// Apps ask people less often about tools that only read.
-#[derive(Clone, Copy)]
-pub(crate) struct Hints {
-    /// Changes nothing at all.
-    pub read_only: bool,
-    /// Changes or deletes something that is there.
-    pub destructive: bool,
-    /// Reaches other computers than this one.
-    pub open_world: bool,
+impl Tool {
+    /// As `tools/list` shows it.
+    pub(super) fn listed(&self) -> &'static Value {
+        (self.told)(self.name)
+    }
+
+    fn title(&self) -> &'static str {
+        self.listed()["title"].as_str().unwrap_or(self.name)
+    }
 }
 
 pub(crate) type Running<'a> = Pin<Box<dyn Future<Output = Result<Answer, Problem>> + Send + 'a>>;
@@ -108,9 +129,33 @@ impl Caller {
         self.user.can(permission)
     }
 
+    /// The same person and app, as the service for suggestions knows them.
+    pub(crate) fn who(&self) -> Who<'_> {
+        Who {
+            user: &self.user,
+            app: &self.app,
+            connection: Some(&self.connection),
+            ip: self.ip.as_deref(),
+        }
+    }
+
+    /// Take the turn to write. Somebody may have ended the connection since the
+    /// call came in, or given its person other rights.
+    pub(crate) async fn begin(&self, state: &AppState) -> Result<Tx, Problem> {
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let person = &self.user.0;
+        let rights = (person.role, person.design);
+        let id = &self.connection;
+        match connections::unchanged_in(&mut tx, id, &person.user_id, rights).await? {
+            true => Ok(tx),
+            false => Err(Refusal::new(Code::NeedsPerson, words::refused::MEANWHILE)
+                .next(words::refused::AGAIN)
+                .into()),
+        }
+    }
+
     /// Record a change with the person and the app. Belongs into the
     /// transaction of the change.
-    #[allow(dead_code)] // For the tools that change something.
     pub(crate) async fn audit(
         &self,
         conn: &mut SqliteConnection,
@@ -174,6 +219,13 @@ pub(crate) struct Answer {
     pub text: String,
     /// A few small facts for programs, such as an id. Not the text again.
     pub data: Option<Map<String, Value>>,
+    /// Small pictures, for `read_content` of files.
+    pub pictures: Vec<Picture>,
+}
+
+pub(crate) struct Picture {
+    pub mime: &'static str,
+    pub bytes: Vec<u8>,
 }
 
 impl Answer {
@@ -181,117 +233,8 @@ impl Answer {
         Self {
             text: text.into(),
             data: None,
+            pictures: Vec::new(),
         }
-    }
-}
-
-/// Why a call was refused, as a word that never changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // The tools that find and change content use the rest.
-pub(crate) enum Code {
-    RefNotFound,
-    ChangedSince,
-    TextNotFound,
-    UnknownKind,
-    ValueRefused,
-    UnknownField,
-    WouldLose,
-    NeedsDesign,
-    NeedsPerson,
-    NotPublic,
-    SlowDown,
-}
-
-impl Code {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Code::RefNotFound => "ref_not_found",
-            Code::ChangedSince => "changed_since",
-            Code::TextNotFound => "text_not_found",
-            Code::UnknownKind => "unknown_kind",
-            Code::ValueRefused => "value_refused",
-            Code::UnknownField => "unknown_field",
-            Code::WouldLose => "would_lose",
-            Code::NeedsDesign => "needs_design",
-            Code::NeedsPerson => "needs_person",
-            Code::NotPublic => "not_public",
-            Code::SlowDown => "slow_down",
-        }
-    }
-}
-
-/// A refused call. The app reads: what is wrong, what is allowed, what to do
-/// next, and that nothing was changed. So a tool that returns one must not
-/// have written anything.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Refusal {
-    pub code: Code,
-    what: String,
-    allowed: String,
-    next: String,
-}
-
-impl Refusal {
-    pub(crate) fn new(code: Code, what: impl Into<String>) -> Self {
-        Self {
-            code,
-            what: what.into(),
-            allowed: String::new(),
-            next: String::new(),
-        }
-    }
-
-    pub(crate) fn allowed(mut self, allowed: impl Into<String>) -> Self {
-        self.allowed = allowed.into();
-        self
-    }
-
-    pub(crate) fn next(mut self, next: impl Into<String>) -> Self {
-        self.next = next.into();
-        self
-    }
-
-    /// Within the same size as every answer, whatever a tool put into it.
-    pub(super) fn text(&self) -> String {
-        let mut text = format!("{}: {}", self.code.as_str(), self.what);
-        for part in [&self.allowed, &self.next] {
-            if !part.is_empty() {
-                text.push(' ');
-                text.push_str(part);
-            }
-        }
-        let end = words::refused::NOTHING.len() + 1;
-        cut(&mut text, MAX_CHARS - end, MAX_BYTES - end);
-        text.push(' ');
-        text.push_str(words::refused::NOTHING);
-        text
-    }
-}
-
-/// How a call can fail.
-#[derive(Debug)]
-pub(crate) enum Problem {
-    /// The app can do something about it.
-    Refused(Refusal),
-    /// It cannot. The reason goes to the log of the server.
-    Broken(DbError),
-}
-
-impl From<Refusal> for Problem {
-    fn from(refusal: Refusal) -> Self {
-        Self::Refused(refusal)
-    }
-}
-
-impl From<DbError> for Problem {
-    fn from(error: DbError) -> Self {
-        Self::Broken(error)
-    }
-}
-
-impl From<sqlx::Error> for Problem {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Broken(error.into())
     }
 }
 
@@ -318,7 +261,7 @@ pub(super) async fn run(
 
 fn check_names(tool: &Tool, args: &Map<String, Value>) -> Result<(), Refusal> {
     use words::refused as say;
-    let schema = (tool.input)();
+    let schema = &tool.listed()["inputSchema"];
     let known: Vec<&str> = schema["properties"]
         .as_object()
         .into_iter()
@@ -357,41 +300,6 @@ fn short(why: &str) -> String {
     head.chain(['…']).chain(tail).collect()
 }
 
-/// A tool that forgets to page must not cost the app its whole context.
-fn cut(text: &mut String, chars: usize, bytes: usize) {
-    if text.len() <= bytes && text.chars().count() <= chars {
-        return;
-    }
-    let room = bytes - words::CUT.len();
-    let most = chars - words::CUT.chars().count();
-    let end = text
-        .char_indices()
-        .take(most + 1)
-        .map(|(at, _)| at)
-        .take_while(|at| *at <= room)
-        .last()
-        .unwrap_or(0);
-    let end = text[..end].rfind('\n').unwrap_or(end);
-    text.truncate(end);
-    text.push_str(words::CUT);
-}
-
-/// A tool as `tools/list` shows it.
-pub(super) fn listed(tool: &Tool) -> Value {
-    json!({
-        "name": tool.name,
-        "title": tool.title,
-        "description": tool.description,
-        "inputSchema": (tool.input)(),
-        "annotations": {
-            "title": tool.title,
-            "readOnlyHint": tool.hints.read_only,
-            "destructiveHint": tool.hints.destructive,
-            "openWorldHint": tool.hints.open_world,
-        },
-    })
-}
-
 /// Levels that add at least one tool, with the titles of what each adds. A
 /// level nothing uses is not offered to anybody.
 pub(super) fn levels(tools: &[&Tool]) -> Vec<(Level, Vec<&'static str>)> {
@@ -399,7 +307,7 @@ pub(super) fn levels(tools: &[&Tool]) -> Vec<(Level, Vec<&'static str>)> {
         .into_iter()
         .map(|level| {
             let adds = tools.iter().filter(|tool| tool.level == level);
-            (level, adds.map(|tool| tool.title).collect::<Vec<_>>())
+            (level, adds.map(|tool| tool.title()).collect::<Vec<_>>())
         })
         .filter(|(_, adds)| !adds.is_empty())
         .collect()
@@ -410,71 +318,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_answer_is_cut_at_a_line_and_says_so() {
-        let mut short = "a line\n".repeat(10);
-        cut(&mut short, MAX_CHARS, MAX_BYTES);
-        assert_eq!(short, "a line\n".repeat(10));
-        for line in ["a line\n", "zwölf Äpfel\n", "日本語\n"] {
-            let mut long = line.repeat(20_000);
-            cut(&mut long, MAX_CHARS, MAX_BYTES);
-            assert!(long.len() <= MAX_BYTES && long.chars().count() <= MAX_CHARS);
-            assert!(long.len() > MAX_BYTES / 2, "{line}");
-            let kept = long.strip_suffix(words::CUT).expect("it says so");
-            assert!(kept.ends_with(line.trim_end()));
-        }
-    }
-
-    #[test]
-    fn a_refusal_says_what_is_allowed_and_that_nothing_changed() {
-        let refusal = Refusal::new(Code::UnknownField, "There is no x.")
-            .allowed("Use y.")
-            .next("Try again.");
-        assert_eq!(
-            refusal.text(),
-            "unknown_field: There is no x. Use y. Try again. Nothing was changed."
-        );
-        for part in ["a line\n", "日本語\n"] {
-            let long = part.repeat(20_000);
-            let text = Refusal::new(Code::WouldLose, long.clone())
-                .allowed(long.clone())
-                .next(long)
-                .text();
-            assert!(text.len() <= MAX_BYTES && text.chars().count() <= MAX_CHARS);
-            assert!(text.starts_with("would_lose: ") && text.ends_with("Nothing was changed."));
-        }
-    }
-
-    #[test]
     fn every_tool_has_a_place_in_the_order_and_a_complete_description() {
-        const ORDER: [&str; 10] = [
-            "get_site",
-            "find_content",
-            "read_content",
-            "read_change",
-            "create_content",
-            "edit_content",
-            "edit_site",
-            "add_media",
-            "undo_change",
-            "publish_change",
-        ];
-        let places: Vec<usize> = TOOLS
-            .iter()
-            .map(|tool| ORDER.iter().position(|name| *name == tool.name).unwrap())
-            .collect();
-        assert!(places.windows(2).all(|pair| pair[0] < pair[1]));
+        let all = TOLD["tools"].as_array().unwrap();
+        let order: Vec<&str> = all.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let names: Vec<&str> = TOOLS.iter().map(|tool| tool.name).collect();
+        assert_eq!(names, order);
         for tool in TOOLS {
-            let schema = (tool.input)();
-            assert_eq!(schema["type"], "object", "{}", tool.name);
-            assert_eq!(schema["additionalProperties"], false, "{}", tool.name);
-            assert!(schema["properties"].is_object(), "{}", tool.name);
-            assert!(!tool.title.is_empty() && !tool.description.is_empty());
+            let (name, told) = (tool.name, tool.listed());
+            let schema = &told["inputSchema"];
+            assert_eq!(schema["type"], "object", "{name}");
+            assert_eq!(schema["additionalProperties"], false, "{name}");
+            assert!(schema["properties"].is_object() && schema["required"].is_array());
+            assert!(!tool.title().is_empty() && told["description"].is_string());
+            let hints = &told["annotations"];
             assert_eq!(
-                tool.hints.read_only,
+                hints["readOnlyHint"],
                 tool.level == Level::Look,
-                "{}: looking changes nothing, and everything else does",
-                tool.name
+                "{name}: looking changes nothing, and everything else does"
             );
+            assert!(hints["openWorldHint"].is_boolean(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_list_fits_into_every_context() {
+        // About 2,000 tokens, in every conversation of everybody.
+        let size = TOLD.to_string().len();
+        assert!(size <= 9_000, "{size} bytes");
     }
 }

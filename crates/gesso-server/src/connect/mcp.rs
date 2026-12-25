@@ -288,7 +288,7 @@ async fn dispatch(
             let tools = state.connect.tools.iter();
             let open: Vec<Value> = tools
                 .filter(|tool| caller.has(tool))
-                .map(|tool| tools::listed(tool))
+                .map(|tool| tool.listed().clone())
                 .collect();
             let mut result = json!({ "tools": open });
             if modern {
@@ -332,10 +332,12 @@ async fn call_tool(
     };
     match run_counted(state, caller, tool, args, now).await {
         Ok(answer) => {
-            let mut result = json!({
-                "content": [{ "type": "text", "text": answer.text }],
-                "isError": false,
-            });
+            let mut content = vec![json!({ "type": "text", "text": answer.text })];
+            for picture in answer.pictures {
+                let data = base64::engine::general_purpose::STANDARD.encode(picture.bytes);
+                content.push(json!({ "type": "image", "data": data, "mimeType": picture.mime }));
+            }
+            let mut result = json!({ "content": content, "isError": false });
             if let Some(data) = answer.data {
                 result["structuredContent"] = Value::Object(data);
             }

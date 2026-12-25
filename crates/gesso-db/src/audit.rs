@@ -60,6 +60,7 @@ where
             (SELECT url FROM webhooks WHERE id = ?4),
             (SELECT original_name FROM media WHERE id = ?4),
             (SELECT title FROM review_requests WHERE id = ?4),
+            (SELECT NULLIF(note, '') FROM change_sets WHERE id = ?4),
             (SELECT COALESCE(display_name, name) FROM users WHERE id = ?4),
             (SELECT name FROM sites WHERE id = ?4)))"
     ))
@@ -277,6 +278,17 @@ pub async fn list(
 }
 
 /// Newest first.
+/// Whether this has happened to `subject`.
+pub async fn has_in(
+    conn: &mut SqliteConnection,
+    event: &str,
+    subject: &str,
+) -> Result<bool, DbError> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM audit_log WHERE subject = ? AND event = ?)";
+    let has = sqlx::query_scalar(sql).bind(subject).bind(event);
+    Ok(has.fetch_one(conn).await?)
+}
+
 pub async fn recent(pool: &SqlitePool, limit: i64) -> Result<Vec<AuditEntry>, DbError> {
     list(
         pool,

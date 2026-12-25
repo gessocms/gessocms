@@ -26,9 +26,11 @@
   "Canvas.connect": "Connect",
   "Canvas.gesso_not_booted": "gesso not booted",
   "Canvas.link": "Link",
+  "Canvas.load_pictures": "Load pictures",
   "Canvas.page_canvas": "Page canvas",
   "Canvas.the_tools_for_formatted_text": "The tools for formatted text did not load. Select the text again, or edit it in the panel.",
   "Canvas.this_could_not_be_opened": "This could not be opened. Check your connection and try again.",
+  "Canvas.unread": "{app} wrote this and nobody has read it yet. Its pictures from other sites are not loaded.",
   "TemplateBar.and_more": "{names} and {count} more",
   "TemplateBar.changes_on_pages": {
     "one": "Changes on one page",

@@ -346,6 +346,9 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
     const row = reviewer.locator('.home .rows li').filter({ hasText: 'Studio' }).first();
     steps.waiting = (await row.innerText()).replace(/\s+/g, ' ');
     await row.getByRole('link').first().click();
+    // The review is a bar below the text now. The comparison is one click away from it.
+    await reviewer.getByRole('region', { name: 'Review' }).getByText('is now “A new first line”').waitFor();
+    await button(reviewer, 'See what changed').click();
     const changes = reviewer.locator('.page-changes');
     // Only the words that differ are marked.
     await changes.locator('ins', { hasText: 'new first line' }).waitFor();

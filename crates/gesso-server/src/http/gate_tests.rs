@@ -353,11 +353,13 @@ fn an_old_browser_is_known_by_the_cookie_only_our_pages_send() {
 fn apps_and_previews_are_open_to_whom_they_are_for() {
     use Budget::{Editor, Site};
     let (get, head, post) = (Method::GET, Method::HEAD, Method::POST);
+    let put = Method::PUT;
     let known = addresses();
     let mut named = BTreeSet::new();
     // By a link on another website, and by anything else it can do.
     for (method, path, budget, by_link, by_others) in [
         (&post, "/mcp", Editor, false, false),
+        (&put, "/mcp/files/token", Editor, false, false),
         (&post, "/oauth/token", Editor, false, false),
         (&post, "/oauth/revoke", Editor, false, false),
         // The way in from an app, for a person who sees where it goes.
@@ -385,6 +387,7 @@ fn apps_and_previews_are_open_to_whom_they_are_for() {
         ),
         // Reading these gets the page of the site, like any other page.
         (&get, "/mcp", Site, true, true),
+        (&get, "/mcp/files/token", Site, true, true),
         (&get, "/oauth/token", Site, true, true),
         (&get, "/oauth/revoke", Site, true, true),
         // People follow a link from a message or a ticket.

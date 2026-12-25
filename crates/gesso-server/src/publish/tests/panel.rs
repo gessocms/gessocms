@@ -496,6 +496,79 @@ async fn a_draft_of_an_agent_is_never_chosen_in_advance() {
     assert!(done["standing"].get("unreadBy").is_none(), "{done}");
 }
 
+/// The AI had no number for it. The page that leads there may not take it along.
+#[tokio::test]
+async fn a_linked_draft_with_a_place_left_open_is_not_chosen_in_advance() {
+    let desk = Desk::new().await;
+    let made = desk.app.page("workshops").await;
+    let link = json!({ "id": new_id(), "kind": "link", "children": [],
+        "props": { "text": "Workshops", "href": "/workshops/" } });
+    desk.add(link).await;
+    let offer = async || desk.checks(&desk.ana).await["drafts"][0].clone();
+    assert_eq!(offer().await["ready"], true);
+    let mut conn = desk.app.pool.acquire().await.unwrap();
+    let mut page = pages::get_in(&mut conn, &made).await.unwrap().unwrap();
+    page.title = "Workshops for [price]".into();
+    pages::update_by(
+        &mut conn,
+        &page,
+        &Author::user(&desk.ana.id),
+        gesso_db::Right::Design,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    // A person may write in brackets.
+    assert_eq!(offer().await["ready"], true);
+    let mut conn = desk.app.pool.acquire().await.unwrap();
+    sqlx::query(
+        "INSERT INTO change_sets (id, site_id, app, state, note, created_at, updated_at, expires_at)
+         SELECT 'ch_1', site_id, 'AI', 'kept', '', 1, 1, 1 FROM pages WHERE id = ?",
+    )
+    .bind(&made)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO change_parts (id, set_id, kind, subject_kind, subject, name, status, created_at, updated_at)
+         VALUES ('1', 'ch_1', 'draft', 'page', ?, '', 'kept', 1, 1)",
+    )
+    .bind(&made)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    drop(conn);
+    let offer = offer().await;
+    assert_eq!(offer["ready"], false, "{offer}");
+    let found = offer["findings"].as_array().unwrap();
+    assert!(found.iter().any(|one| one["code"] == "open_place"));
+}
+
+/// A policy stops the frame of a video, but the browser has asked for its
+/// computer by then.
+#[tokio::test]
+async fn a_draft_that_nobody_has_read_names_a_video_and_opens_none() {
+    let desk = Desk::new().await;
+    let video = json!({ "id": new_id(), "kind": "embed", "children": [],
+        "props": { "href": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+    desk.add(video).await;
+    let path = format!("/pages/{}/preview", desk.page);
+    let read = desk.ana.get(&path).await.expect(200).text;
+    assert!(read.contains("<iframe src=\"https://www.youtube-nocookie.com/"));
+    let mut conn = desk.app.pool.acquire().await.unwrap();
+    let target = Target::page(&desk.page);
+    pending::mark_unread_in(&mut conn, &target, "Claude", &new_id())
+        .await
+        .unwrap();
+    drop(conn);
+    let unread = desk.ana.get(&path).await.expect(200).text;
+    assert!(!unread.contains("<iframe") && !unread.contains("preconnect"));
+    assert!(unread.contains(">https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"));
+    // A person who asks for it gets the draft as visitors would.
+    let whole = desk.ana.get(&format!("{path}?outside=true")).await;
+    assert!(whole.expect(200).text.contains("<iframe"));
+}
+
 #[tokio::test]
 async fn a_new_page_goes_into_the_menu_with_the_same_step() {
     let desk = Desk::new().await;

@@ -1,0 +1,28 @@
+body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;color:#23302a;background:#fffdf5}
+h1,h2{font-family:Georgia,serif;font-weight:400}
+.hero{min-height:560px;color:#fff;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),url("room.png") center/cover no-repeat;display:flex;flex-direction:column}
+.hero nav{display:flex;justify-content:space-between;padding:1.5rem 3rem}
+.hero nav ul{display:flex;gap:2rem;margin:0;padding:0;list-style:none}
+.hero nav a{color:#fff;text-decoration:none}
+.hero-text{margin:auto;text-align:center;padding:2rem}
+.hero-text h1{font-size:4rem;margin:0 0 .5rem}
+.cta{display:inline-block;margin-top:1rem;padding:.8rem 2rem;background:#f2c230;color:#23302a;text-decoration:none;border-radius:4px}
+main>section{max-width:960px;margin:0 auto;padding:4rem 1.5rem}
+main>section>h2{font-size:2.4rem;margin:0 0 1.5rem;color:#2f6b4f}
+.menu{width:100%;border-collapse:collapse}
+.menu th,.menu td{text-align:left;padding:.9rem .5rem;border-bottom:1px solid #e3dcc6}
+.menu td:last-child,.menu th:last-child{text-align:right}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center}
+.split figure{margin:0}
+.split img{width:100%;height:auto;border-radius:8px}
+blockquote{margin:1.5rem 0;padding-left:1rem;border-left:4px solid #f2c230;font-style:italic}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2rem}
+address{font-style:normal;line-height:1.8}
+dt{font-weight:700}dd{margin:0 0 .75rem}
+details{border-bottom:1px solid #e3dcc6;padding:1rem 0}
+summary{font-weight:600;cursor:pointer}
+form{display:grid;gap:.5rem;max-width:420px}
+input,select{padding:.6rem;border:1px solid #c9c2aa;border-radius:4px;font:inherit}
+form button{margin-top:1rem;padding:.8rem;background:#2f6b4f;color:#fff;border:0;border-radius:4px}
+footer{padding:2rem;text-align:center}
+@media only screen and (max-width:700px){.split,.cols{grid-template-columns:1fr}.hero nav{padding:1rem}.hero-text h1{font-size:2.6rem}}

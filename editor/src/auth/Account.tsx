@@ -6,6 +6,7 @@ import type { AccountInfo } from './Devices';
 import { useUnsavedInside } from '../ui/unsaved';
 import { follow } from '../ui/route';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
+import { can } from '../state/role';
 import { isRecord } from './webauthn';
 import { Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
@@ -125,6 +126,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               setTwoStep(() => mod.TwoFactor);
             }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>}
             {user.connections !== undefined && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
+            {!user.demo && can('edit') && <a class="security-link" href="?tab=AI%20settings" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_settings')} <span aria-hidden="true">›</span></a>}
             <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')} <span aria-hidden="true">›</span></button>
             <label>{t('auth.Account.colours_of_the_editor')}
               <select value={theme} onChange={(e) => {

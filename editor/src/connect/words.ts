@@ -3,7 +3,7 @@ import type { Level, Reach } from './logic';
 import { t } from '../words';
 
 export const LEVELS: Record<Level, { name: string; detail: string }> = {
-  look: { name: t('connect.words.look'), detail: t('connect.words.it_can_read_about_your') },
+  look: { name: t('connect.words.look'), detail: t('connect.words.it_can_read_your_site') },
   suggest: { name: t('connect.words.suggest_changes'), detail: t('connect.words.it_can_also_suggest_changes') },
   publish: {
     name: t('connect.words.suggest_and_publish_what_people'),
@@ -104,10 +104,10 @@ export const screen = {
   command: t('connect.words.command_for_claude_code'),
   sentence: t('connect.words.try_this_sentence'),
   /** Has to be something the tools can answer. */
-  example: t('connect.words.which_pages_does_my_site'),
+  example: t('connect.words.which_pages_have_pictures_without'),
   may: t('connect.words.what_it_may_do'),
   mayIntro: t('connect.words.you_choose_this_when_the'),
-  suggested: t('connect.words.suggested'),
+  recommended: t('connect.words.recommended'),
   tools: (names: string[]) => t('connect.words.now', { names: names.join(', ') }),
   notYours: t('connect.words.your_role_does_not_allow'),
   connected: t('connect.words.connected'),
@@ -163,6 +163,7 @@ export const limits = {
   intro: t('connect.words.they_keep_a_busy_app'),
   perMinute: t('connect.words.calls_in_a_minute'),
   perDay: t('connect.words.calls_in_a_day'),
+  edits: t('connect.words.edits_in_one_call'),
   kilobytes: t('connect.words.largest_request_in_kb'),
   save: t('connect.words.save_limits'),
   saving: t('connect.words.saving'),

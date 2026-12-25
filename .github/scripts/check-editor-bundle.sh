@@ -11,6 +11,8 @@
 # assets/publish.js, loaded when publishing needs a decision, and assets/changes.js,
 # loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
+# assets/review.js, loaded to read what an app suggests;
+# assets/reviewBar.js, loaded to decide about the draft of a colleague;
 # assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
@@ -38,7 +40,8 @@
 # loaded there and for the changes of a draft to show two states beside each other;
 # assets/share.js, loaded by "Share a preview" in the menus of pages and items,
 # and assets/links.js, loaded by Settings for every link of the site;
-# assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
+# assets/ai.js, loaded by the AI tab, and assets/assist.js, loaded by every button that
+# asks the AI of the editor for something; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab, and assets/designMore.js, loaded for
@@ -107,11 +110,21 @@ INDEX="${DIST}/index.html"
 # the first load does without. AI apps, preview links, sessions and the identity provider
 # have that frame too.
 declare -A ON_DEMAND=(
+  # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
+  # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
+  # whose words name where a link in a text leads (0.1 KB).
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14592}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10752}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
-  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
+  # Shows the words of a suggestion as they come, can stop, and says what was used (0.7 KB).
+  # Asks before a page is published without the suggestion on its canvas (0.4 KB, and 1.2 KB of the
+  # shared dialog, which the page editor has).
+  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-10752}"
+  # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
+  # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
+  ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
   # Each of these counts what the content screens share (rows, fields, pickers and
   # saving, about 30 KB), which a browser loads once.
@@ -124,29 +137,30 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-53248}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
-  # the way to a preview link (0.3 KB),
+  # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
   # Links for calls and mail follow what they say (0.9 KB).
-  # the way to a preview link (0.3 KB). What it shares with a page also makes one from a
-  # saved template (0.1 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-64640}"
+  # What it shares with a page also makes one from a saved template (0.1 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65408}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
-  # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
+  # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB),
+  # and where a link in a text leads (0.1 KB).
   # Any two versions can be compared, and single fields put back (1.4 KB, shared with versions.js).
   # Marks what differs in both of two versions and scrolls them together (0.1 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-39552}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-39680}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
   # The same links (0.9 KB).
-  # The parts it shares with the other screens (0.1 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-50048}"
+  # The parts it shares with the other screens (0.1 KB), with the button that asks the AI (0.3 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-50304}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
   # Shares all but 5 KB with the frame below.
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-18944}"
+  # Offers to draft a post with AI (0.3 KB), and on a phone two states stand below a title.
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19456}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"
@@ -173,6 +187,14 @@ declare -A ON_DEMAND=(
   # One review request with everything it would change, whose waiting text goes online
   # with it, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-9984}"
+  # What an app suggests: each page before and after in words, on request drawn, the addresses that lead
+  # away, and the decision. Loads with the address of a suggestion. 8 KB are its own: the words for what
+  # differs between two pages, the frames and saving are what the history and the page editor have too. Files that come with it, the
+  # menu and the look, which are online at once, and what somebody lacks the right to keep (0.8 KB).
+  # The review says before anybody presses what goes online at once or stays a draft and why, what else waits
+  # in the same draft, that visitors still read what was taken back, and brings back what was discarded
+  # (1.5 KB, most of it words).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-38656}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
@@ -229,7 +251,7 @@ declare -A ON_DEMAND=(
   # them the forms with their menu, their settings and the way to a new one (10 KB more than the list of forms alone).
   # Answers a message by mail or telephone, and says whether a mail comes for new ones (0.4 KB).
   # The registry of blocks has two more fields (0.1 KB, shared).
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23424}"
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23680}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -269,8 +291,9 @@ declare -A ON_DEMAND=(
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
   # goes into the menu (0.2 KB). Names four more starters (0.1 KB).
-  # goes into the menu (0.2 KB). A new page can start from a saved template (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27776}"
+  # A new page can start from a saved template (0.1 KB).
+  # Opens the review of what an app suggests (0.1 KB) and offers to draft a post with AI (0.3 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-28544}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -319,7 +342,8 @@ declare -A ON_DEMAND=(
   # The registry of blocks has block styles and the switch between light and dark (0.2 KB).
   # Says the fields a shared part gives a name to, and the same sums (0.6 KB).
   # Keeps that name when the address changes, and names the contents of one section (0.1 KB).
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20352}"
+  # Has the button that asks the AI (0.3 KB).
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20736}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -352,7 +376,8 @@ declare -A ON_DEMAND=(
   # Passes on what the tools at a block ask for, and says where a block is (0.3 KB).
   # Tells the page which moment or mode to show (0.2 KB).
   # Has the zoom, a width of the page that is dragged, several selected blocks, and the keys of the canvas in the panels (1.2 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-8448}"
+  # Leaves out pictures of other sites in a draft that nobody has read, and offers to load them (0.2 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-8704}"
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
@@ -362,7 +387,8 @@ declare -A ON_DEMAND=(
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
   # Knows ten more kinds of blocks (0.3 KB), and the switch between light and dark (0.1 KB).
   # Has the bar of Build with a menu, the bar of several blocks, the keys, "/", and a place along the lower edge of a phone (1.8 KB). What needs a pointer in Build is in craft.js.
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-17152}"
+  # Has a tool that asks the AI about a text (0.1 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-17280}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
@@ -372,7 +398,8 @@ declare -A ON_DEMAND=(
   # Offers lists, quotes, tables, tabs and six more kinds of blocks (1 KB).
   # Pastes and moves several blocks, copies looks, adds above or in place of a block, and says what was done (1.8 KB).
   # Keeps the name a map, a film or a calendar was chosen by, and Tab in a table (0.1 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-27392}"
+  # Puts another version of a text in its place, when somebody asks the AI for one (0.4 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-28032}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.
@@ -384,13 +411,13 @@ declare -A ON_DEMAND=(
   # 7 KB are its own, the rest is shared with act.js.
   # It also says which moments a kind of block has, and shares the grammar of styles (3 KB), which is no part of the first load any more.
   ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-30208}"
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9472}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9984}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-125184}"
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118272}"
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-125824}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118784}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
@@ -398,10 +425,11 @@ declare -A ON_DEMAND=(
   # Opens one file by its address, which search leads to (0.3 KB).
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-17664}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11520}"
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11776}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
-  # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18688}"
+  # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
+  # drafted by the AI (0.3 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19200}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9984}"
   # Pages in the trash: restore, delete forever, and the way there.

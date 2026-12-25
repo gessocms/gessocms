@@ -19,17 +19,24 @@ const CSP: HeaderValue = HeaderValue::from_static(
 /// may use pictures and a web font from other hosts, so the document has its
 /// own policy and a sandboxed origin instead of a wider one for the editor.
 /// Its script may load the writing editor, which works on the text in place.
-pub(crate) fn canvas_policy() -> HeaderValue {
+///
+/// `closed` is for what an app suggests or made and no person has read: it
+/// draws only what this site has, so that looking at it tells nobody.
+pub(crate) fn canvas_policy(closed: bool) -> HeaderValue {
     use std::sync::OnceLock;
-    static VALUE: OnceLock<HeaderValue> = OnceLock::new();
-    VALUE
+    static VALUES: [OnceLock<HeaderValue>; 2] = [const { OnceLock::new() }; 2];
+    VALUES[usize::from(closed)]
         .get_or_init(|| {
             // The hashes are the editor build's `canvas-csp.json`: the canvas
             // document's one style, and its script in each language.
             let script = hash_source(option_env!("GESSO_CANVAS_SCRIPT_HASH"));
             let style = hash_source(option_env!("GESSO_CANVAS_STYLE_HASH"));
+            let (pages, pictures) = match closed {
+                true => ("", ""),
+                false => (" https:", " https: http:"),
+            };
             let policy = format!(
-                "default-src 'none'; script-src {script} 'strict-dynamic'; style-src {style} 'self' https:; img-src 'self' https: http: data:; media-src 'self'; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+                "default-src 'none'; script-src {script} 'strict-dynamic'; style-src {style} 'self'{pages}; img-src 'self'{pictures} data:; media-src 'self'; font-src 'self'{pages} data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
             );
             HeaderValue::from_str(&policy).expect("content security policy is a valid header")
         })

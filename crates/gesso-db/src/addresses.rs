@@ -76,6 +76,8 @@ pub enum Look {
     Everywhere,
     /// Only what visitors can reach: for a draft that goes live now.
     Live,
+    /// Drafts and what is live. What is in the trash gives way.
+    Open,
 }
 
 /// What keeps `path` from being used by something new. `but` is the page or
@@ -96,7 +98,20 @@ pub(crate) async fn look(
     but: Option<&Target>,
     look: Look,
 ) -> Result<Option<InTheWay>, DbError> {
-    let drafts = look == Look::Everywhere;
+    let but = but.map_or(Vec::new(), |target| vec![target.id.as_str()]);
+    look_past(conn, site_id, path, &but, look).await
+}
+
+/// [`look`] for an address that several pages and items may give up.
+async fn look_past(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    but: &[&str],
+    look: Look,
+) -> Result<Option<InTheWay>, DbError> {
+    let drafts = look != Look::Live;
+    let trash = look == Look::Everywhere;
     let url = address::url_path(path);
     if let Some(name) = address::reserved_name(path) {
         return Ok(Some(InTheWay {
@@ -107,7 +122,7 @@ pub(crate) async fn look(
             trashed: false,
         }));
     }
-    let but = but.map_or("", |t| t.id.as_str());
+    let past = serde_json::to_string(but)?;
     let found = |kind| {
         let path = url.clone();
         move |h: Holder| InTheWay {
@@ -120,17 +135,19 @@ pub(crate) async fn look(
     };
     let page: Option<Holder> = sqlx::query_as(
         "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
-         WHERE ?4 AND site_id = ?1 AND id <> ?3 AND page_kind = 'page' AND slug = ?2
+         WHERE ?4 AND site_id = ?1 AND id NOT IN (SELECT value FROM json_each(?3))
+           AND page_kind = 'page' AND slug = ?2 AND (?5 OR deleted_at IS NULL)
          UNION ALL
          SELECT id, title, 0 FROM pages
-         WHERE site_id = ?1 AND id <> ?3 AND published_at IS NOT NULL AND page_kind = 'page'
+         WHERE site_id = ?1 AND id NOT IN (SELECT value FROM json_each(?3)) AND published_at IS NOT NULL AND page_kind = 'page'
            AND published_slug = ?2
          LIMIT 1",
     )
     .bind(site_id)
     .bind(path)
-    .bind(but)
+    .bind(&past)
     .bind(drafts)
+    .bind(trash)
     .fetch_optional(&mut *conn)
     .await?;
     if page.is_some() {
@@ -142,22 +159,24 @@ pub(crate) async fn look(
             item_title!(),
             " AS title, i.deleted_at IS NOT NULL AS trashed
              FROM items i JOIN collections c ON c.id = i.collection_id
-             WHERE c.site_id = ?1 AND c.route = ?2 AND i.id <> ?4
-               AND ((?5 AND i.slug = ?3) OR (i.published_at IS NOT NULL AND i.published_slug = ?3))
+             WHERE c.site_id = ?1 AND c.route = ?2
+               AND i.id NOT IN (SELECT value FROM json_each(?4))
+               AND ((?5 AND i.slug = ?3 AND (?6 OR i.deleted_at IS NULL)) OR (i.published_at IS NOT NULL AND i.published_slug = ?3))
              LIMIT 1"
         ))
         .bind(site_id)
         .bind(route)
         .bind(slug)
-        .bind(but)
+        .bind(&past)
         .bind(drafts)
+        .bind(trash)
         .fetch_optional(&mut *conn)
         .await?;
         if item.is_some() {
             return Ok(item.map(found("item")));
         }
     }
-    Ok(alias(conn, site_id, path, but, drafts)
+    Ok(alias(conn, site_id, path, &past, look)
         .await?
         .map(found("redirect")))
 }
@@ -198,12 +217,13 @@ async fn alias(
     conn: &mut SqliteConnection,
     site_id: &str,
     path: &str,
-    but: &str,
-    drafts: bool,
+    past: &str,
+    look: Look,
 ) -> Result<Option<Holder>, DbError> {
     Ok(sqlx::query_as(
         "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
-         WHERE site_id = ?1 AND id <> ?3
+         WHERE site_id = ?1 AND id NOT IN (SELECT value FROM json_each(?3))
+           AND (?5 OR deleted_at IS NULL)
            AND (instr(seo_json, '\"gesso_redirects\"') > 0
                 OR instr(published_seo_json, '\"gesso_redirects\"') > 0)
            AND (
@@ -215,8 +235,9 @@ async fn alias(
     )
     .bind(site_id)
     .bind(path)
-    .bind(but)
-    .bind(drafts)
+    .bind(past)
+    .bind(look != Look::Live)
+    .bind(look == Look::Everywhere)
     .fetch_optional(conn)
     .await?)
 }
@@ -250,6 +271,19 @@ pub async fn source_in_the_way(
     look_source(conn, site_id, source, owner, Look::Everywhere).await
 }
 
+/// The same once the pages and items `going` are in the trash. What is there
+/// already gives way too: its draft keeps the address, and gets it back when
+/// it is published again.
+pub async fn source_in_the_way_past(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &Source,
+    owner: &Target,
+    going: &[&str],
+) -> Result<Option<InTheWay>, DbError> {
+    look_source_past(conn, site_id, source, owner, going, Look::Open).await
+}
+
 pub(crate) async fn look_source(
     conn: &mut SqliteConnection,
     site_id: &str,
@@ -257,11 +291,46 @@ pub(crate) async fn look_source(
     owner: &Target,
     at: Look,
 ) -> Result<Option<InTheWay>, DbError> {
+    look_source_past(conn, site_id, source, owner, &[], at).await
+}
+
+/// The page or item that `source` leads to because it was there before, or
+/// because somebody said so. An address that a page lists itself is none: that
+/// list says where it leads.
+pub async fn led_from(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &Source,
+    going: &[&str],
+) -> Result<Option<Target>, DbError> {
     let text = source.text();
+    let past = serde_json::to_string(going)?;
+    if alias(conn, site_id, &text, &past, Look::Open)
+        .await?
+        .is_some()
+    {
+        return Ok(None);
+    }
+    let asked = serde_json::to_string(&[&text])?;
+    let found = redirects::from_in(conn, site_id, &asked).await?;
+    Ok(found.into_iter().find_map(|redirect| redirect.target))
+}
+
+async fn look_source_past(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &Source,
+    owner: &Target,
+    going: &[&str],
+    at: Look,
+) -> Result<Option<InTheWay>, DbError> {
+    let text = source.text();
+    let mut with_owner = going.to_vec();
+    with_owner.push(&owner.id);
     if let Some(path) = source.hides().filter(|p| validate_path(p, true).is_ok()) {
         // The other address of the owner too: it cannot lead to itself.
-        for but in [Some(owner), None] {
-            if let Some(found) = look(conn, site_id, path, but, at).await? {
+        for but in [&with_owner[..], going] {
+            if let Some(found) = look_past(conn, site_id, path, but, at).await? {
                 let own = found.id.as_ref() == Some(&owner.id);
                 if !(own && found.kind == "redirect") {
                     return Ok(Some(found));
@@ -269,10 +338,10 @@ pub(crate) async fn look_source(
             }
         }
     }
-    let drafts = at == Look::Everywhere;
-    let holder = match alias(conn, site_id, &text, &owner.id, drafts).await? {
+    let past = serde_json::to_string(&with_owner)?;
+    let holder = match alias(conn, site_id, &text, &past, at).await? {
         Some(holder) => Some(holder),
-        None if !drafts => None,
+        None if at == Look::Live => None,
         None => {
             sqlx::query_as(concat!(
                 "SELECT coalesce(r.target_id, '') AS id, coalesce(p.title, ",
@@ -283,12 +352,13 @@ pub(crate) async fn look_source(
                  LEFT JOIN items i ON i.id = r.target_id
                  LEFT JOIN collections c ON c.id = i.collection_id
                  LEFT JOIN collections f ON f.id = r.collection_id
-                 WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?
+                 WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') NOT IN
+                       (SELECT value FROM json_each(?))
                    AND p.deleted_at IS NULL AND i.deleted_at IS NULL"
             ))
             .bind(site_id)
             .bind(&text)
-            .bind(&owner.id)
+            .bind(&past)
             .fetch_optional(&mut *conn)
             .await?
         }

@@ -17,7 +17,8 @@ test('a person connects an AI app, sees it in the list and disconnects it', { ti
   expect(title).toContain('Connect Test App to ');
   expect(seen).toEqual({
     sent: true,
-    levels: 1,
+    // Look, suggest, and publish what people kept: there are tools for each of them now.
+    levels: 3,
     denied: 'access_denied',
     stayed: true,
     mistake: 'unsupported_response_type',

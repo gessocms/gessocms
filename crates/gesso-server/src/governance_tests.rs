@@ -252,6 +252,42 @@ async fn a_reviewer_comments_and_decides_but_changes_nothing() {
 }
 
 #[tokio::test]
+async fn whoever_decides_reads_where_the_draft_leads() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let cat = app.person("cat", "editor").await;
+    let page = app.page("prices").await;
+    let read = format!("/pages/{page}/approval");
+    let root: String = sqlx::query_scalar("SELECT tree_json ->> 'id' FROM pages WHERE id = ?")
+        .bind(&page)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let button = |to: &str| {
+        json!({ "keep": true, "patch": [{ "op": "insert", "parent": root, "index": 0, "node": {
+            "id": new_id(), "kind": "button", "props": { "label": "Order", "href": to },
+            "children": [] } }] })
+    };
+    let changes = format!("/sites/s/pages/{page}/changes");
+    let known = button("https://known.test/");
+    ann.post(&changes, known).await.expect(201);
+    let publish = format!("/pages/{page}/publish");
+    ann.post(&publish, json!({})).await.expect(200);
+
+    let new = button("https://shop.test/?from=us");
+    ann.post(&changes, new).await.expect(201);
+    review(&ann, &page, "submit").await.expect(200);
+    assert_eq!(
+        cat.get(&read).await.json()["outside"],
+        json!([{ "what": "link", "url": "https://shop.test/?from=us" }])
+    );
+    // Nobody else needs it.
+    assert!(ann.get(&read).await.json().get("outside").is_none());
+    review(&cat, &page, "approve").await.expect(200);
+    assert!(cat.get(&read).await.json().get("outside").is_none());
+}
+
+#[tokio::test]
 async fn nobody_approves_a_draft_they_changed_themselves() {
     let app = App::new().await;
     let ann = app.person("ann", "editor").await;
@@ -274,6 +310,12 @@ async fn nobody_approves_a_draft_they_changed_themselves() {
     // The approval covers that draft and no other.
     let publish = format!("/pages/{page}/publish");
     rename(&ben, &page, "Free").await.expect(200);
+    // Somebody still had the review on screen.
+    let gone = review(&cat, &page, "approve").await.expect(409);
+    assert_eq!(
+        gone.json()["message"],
+        "ben changed this after it was sent for a review. It has to be sent again."
+    );
     let late = ben.post(&publish, json!({})).await.expect(409);
     assert_eq!(late.json()["error"], "approval_required");
     // Told who can help: whoever approves and has not changed it.

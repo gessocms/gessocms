@@ -33,6 +33,7 @@ const CALLS: &[&str] = &[
     "gesso-server/src/import/jobs/run/fill.rs complete_in",
     "gesso-server/src/media/replace.rs update_by",
     "gesso-server/src/seo.rs update_by",
+    "gesso-server/src/suggest/change.rs create_in",
     "gesso-server/src/template_files/place.rs create_template_in",
     "gesso-server/src/template_files/place.rs parts::store_in",
     "gesso-server/src/template_files/place.rs templates::create_page_in",

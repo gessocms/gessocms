@@ -5,7 +5,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(60);
-const MAX_CALLS: usize = 8;
+/// Room for one short question after the other, such as a text in three versions.
+const MAX_CALLS: usize = 20;
 const MAX_USERS: usize = 4096;
 
 #[derive(Default)]

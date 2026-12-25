@@ -104,6 +104,7 @@
   "RichText.write_paste_or_type_to": "Write, paste, or type / to add a block",
   "RichText.writing": "Writing: {label}",
   "Toolbar.add_a_block": "Add a block",
+  "Toolbar.ai": "Write with AI",
   "Toolbar.alt": "Alt",
   "Toolbar.bold": "Bold",
   "Toolbar.bulleted_list": "Bulleted list",

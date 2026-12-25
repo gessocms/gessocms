@@ -81,6 +81,7 @@ export function bootCanvas(
   let reached = false;
   /** This person may change the design, so any block may go anywhere. */
   let design = false;
+  let ai = false;
   /** What stands around the page and this person may change somewhere else. */
   let opens: unknown[] = [];
   /** To be written in as soon as it is on the page. */
@@ -448,7 +449,10 @@ export function bootCanvas(
       if (href) v.attrs.href = href;
       else if (kind === 'button') v.attrs.type = 'button';
     }
+    // Around blocks that say it, as on a card of a page that was brought here.
+    const isSaid = kind === 'link' && props.label === '' && v.children.length > 0;
     if (words) v.text = str(shown?.text);
+    else if (isSaid) v.text = own;
     else if (kind === 'button') v.text = (!named && str(props.label)) || own || t('canvas.runtime.button');
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
@@ -1003,7 +1007,7 @@ export function bootCanvas(
       hands = loaded.gessoHands?.({
         page,
         ui: byId('ui')!,
-        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: locked ? null : selId, direct, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
+        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: locked ? null : selId, direct, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design, ai }),
         find: (id) => (id === selId ? selected() : find(id)),
         at: (target) => nodeAt(target),
         box,
@@ -1059,6 +1063,7 @@ export function bootCanvas(
       },
       change: report,
       undo,
+      ai,
       leave: () => (stopEdit(), hands?.focus()),
       ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
@@ -1207,6 +1212,7 @@ export function bootCanvas(
       preview = msg.preview === true;
       dyed = preview && msg.dyed === true;
       design = d.design === true;
+      ai = d.ai === true;
       opens = Array.isArray(d.opens) ? d.opens : [];
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;

@@ -1,7 +1,9 @@
 import { useEffect, useId, useState } from 'preact/hooks';
+import { AskAi } from '../../assist/offer';
 import { pageName } from '../../pages/pageName';
 import { canPlug } from '../../canvas/bound';
 import { loadMediaPicker } from '../../media/load';
+import { mediaId } from '../../media/id';
 import { RichTextField } from '../../richtext/Lazy';
 import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
@@ -282,6 +284,9 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | Entries
                 onInput={(e) => applyAlt(id, e.currentTarget.value)}
               />
             </label>
+            {canEdit && !node.props.decorative && !partSource(node, 'image') && mediaId(node.props.src) && (
+              <AskAi want={() => ({ what: 'picture', media: mediaId(node.props.src)! })} done={(alt) => applyAlt(id, alt)}>{t('assist.offer.describe')}</AskAi>
+            )}
             {!partSource(node, 'image') && (
               <label class="d-check">
                 <input type="checkbox" checked={!!node.props.decorative} disabled={!canEdit} onChange={(e) => applyDecoration(id, e.currentTarget.checked)} />

@@ -29,12 +29,24 @@ describe('what a reviewer reads', () => {
     expect(describeBlocks(rich('A calm room'), rich('A <b>calm</b> room'))[0].details[0].what).toBe('Text formatting');
   });
 
-  it('counts a new or removed block once, with everything inside it', () => {
+  it('says where a link in a text leads, when that changes and when it is new', () => {
+    const rich = (value: string) => page(text('t', value, { props: { text: value, rich: true } } as Partial<Node>));
+    const link = (href: string) => `<p>See <a class="x" href="${href}">our prices</a>.</p>`;
+    expect(describeBlocks(rich(link('/prices')), rich(link('/shop?a=1&amp;b=2')))[0].details).toEqual([
+      { what: 'Text', before: 'See our prices (/prices).', after: 'See our prices (/shop?a=1&b=2).' },
+    ]);
+    const added = page(section('s', text('t', link('/prices')), { id: 'b', kind: 'button', props: { label: 'Buy', href: '/shop' }, children: [] } as Node));
+    expect(describeBlocks(page(), added)[0].details[0].after).toBe('See our prices (/prices).\nBuy (/shop)');
+    expect(describeBlocks(page(), page(text('t', '<p><a href="https://a.test">https://a.test</a></p>')))[0].details[0].after).toBe('https://a.test');
+  });
+
+  // How many blocks are inside says nothing to a reader: the first words do.
+  it('names a new or removed block once, with everything inside it', () => {
     const before = page(section('old', text('o1', 'Old words')));
     const after = page(section('new', text('n1', 'First'), section('inner', text('n2', 'Second'))));
     expect(describeBlocks(before, after)).toEqual([
-      { id: 'new', kind: 'added', title: 'Section, with 3 blocks inside', details: [{ what: 'Text', before: '', after: 'First\nSecond' }] },
-      { id: 'old', kind: 'removed', title: 'Section, with 1 block inside', details: [{ what: 'Text', before: 'Old words', after: '' }] },
+      { id: 'new', kind: 'added', title: 'Section · First', details: [{ what: 'Text', before: '', after: 'First\nSecond' }] },
+      { id: 'old', kind: 'removed', title: 'Section · Old words', details: [{ what: 'Text', before: 'Old words', after: '' }] },
     ]);
   });
 

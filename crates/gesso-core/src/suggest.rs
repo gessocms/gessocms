@@ -184,6 +184,25 @@ pub fn fit(
     log: Option<&[Touched]>,
     insist: bool,
 ) -> Result<Result<Patch, Vec<Difference>>, ChangeError> {
+    if suggestion.inverse.len() != suggestion.patch.len() {
+        let patch = suggestion.patch.iter().map(stored_op).collect();
+        return Ok(if insist { Ok(patch) } else { Err(Vec::new()) });
+    }
+    let (patch, differences) = fit_rest(current, suggestion, log, insist)?;
+    Ok(match differences.is_empty() {
+        true => Ok(patch),
+        false => Err(differences),
+    })
+}
+
+/// [`fit`], but what somebody changed since then stays theirs and the rest of
+/// the suggestion still fits: the patch for that, and what it leaves out.
+pub fn fit_rest(
+    current: &Node,
+    suggestion: Suggestion<'_>,
+    log: Option<&[Touched]>,
+    insist: bool,
+) -> Result<(Patch, Vec<Difference>), ChangeError> {
     let Suggestion {
         patch,
         inverse,
@@ -192,7 +211,7 @@ pub fn fit(
     let item = current.kind == ITEM_KIND;
     let patch: Patch = patch.iter().map(stored_op).collect();
     if inverse.len() != patch.len() {
-        return Ok(if insist { Ok(patch) } else { Err(Vec::new()) });
+        return Err(ChangeError::NodeNotFound);
     }
     let steps = || patch.iter().zip(inverse.iter().rev());
     // A field that is written twice counts with its last value.
@@ -268,10 +287,7 @@ pub fn fit(
             _ => {}
         }
     }
-    Ok(match desk.differences.is_empty() {
-        true => Ok(desk.out),
-        false => Err(desk.differences),
-    })
+    Ok((desk.out, desk.differences))
 }
 
 fn collect(node: &Node, out: &mut HashSet<String>) {

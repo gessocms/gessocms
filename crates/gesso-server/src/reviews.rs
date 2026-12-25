@@ -760,10 +760,8 @@ async fn create(
     Wire(mut input): Wire<NewRequest>,
 ) -> Res<(StatusCode, Json<Value>)> {
     user.require(Permission::Edit)?;
-    let me = user.0.user_id.as_str();
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
-    let message = input.message.trim().to_owned();
     if input.kind == Kind::AppearanceUpdate {
         // Not in the transaction: this may fetch a web font.
         let mut next: Appearance = parsed(input.change.take())?;
@@ -774,11 +772,27 @@ async fn create(
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let id = file_in(&mut tx, &state, actor, &site, input).await?;
+    let view = view(&mut tx, &id, &user).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+/// Store a request that waits for somebody who may approve, and tell them.
+async fn file_in(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    site: &str,
+    input: NewRequest,
+) -> Res<String> {
+    let message = input.message.trim().to_owned();
     let waiting: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM review_requests WHERE site_id = ? AND status = 'pending'",
     )
-    .bind(&site)
-    .fetch_one(&mut *tx)
+    .bind(site)
+    .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)?;
     if waiting >= MAX_PENDING {
@@ -787,11 +801,11 @@ async fn create(
         )
         .into());
     }
-    let mut proposal = proposal(&mut tx, &site, input).await?;
+    let mut proposal = proposal(conn, site, input).await?;
     // Try it and take it back, so that a change which cannot work is refused
     // now and not when somebody approves it.
-    let mut trial = tx.begin().await.map_err(DbError::from)?;
-    apply(&mut trial, &state, actor, None, &proposal).await?;
+    let mut trial = conn.begin().await.map_err(DbError::from)?;
+    apply(&mut trial, state, actor, None, &proposal).await?;
     if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
         // Rich text is cleaned on the way in. The reviewer sees what is saved.
         let item = items::get_in(&mut trial, &proposal.target).await?;
@@ -808,8 +822,8 @@ async fn create(
     .bind(gesso_db::now_ms())
     .bind(&proposal.target)
     .bind(proposal.kind.as_str())
-    .bind(me)
-    .execute(&mut *tx)
+    .bind(actor.user)
+    .execute(&mut *conn)
     .await
     .map_err(DbError::from)?;
     let id = new_id();
@@ -821,7 +835,7 @@ async fn create(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
-    .bind(&site)
+    .bind(site)
     .bind(proposal.kind.as_str())
     .bind(&proposal.target)
     .bind(&proposal.title)
@@ -829,9 +843,9 @@ async fn create(
     .bind(&proposal.base)
     .bind(digest_of(&proposal))
     .bind(&message)
-    .bind(me)
+    .bind(actor.user)
     .bind(gesso_db::now_ms())
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(DbError::from)?;
     let step = Step {
@@ -841,11 +855,84 @@ async fn create(
         note: &message,
     };
     let to = To::Holding(Permission::Approve, &[]);
-    announce(&mut tx, &state, actor, &id, &proposal, &step, to).await?;
-    let view = view(&mut tx, &id, &user).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    Ok((StatusCode::CREATED, Json(view)))
+    announce(conn, state, actor, &id, &proposal, &step, to).await?;
+    Ok(id)
+}
+
+/// Ask for an approval of another menu or look, which has been checked. For
+/// somebody who may make the change on a site that asks for none.
+pub(crate) async fn ask_for_look(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    site: &str,
+    look: &Appearance,
+    message: &str,
+) -> Res<()> {
+    let input = NewRequest {
+        kind: Kind::AppearanceUpdate,
+        target_id: None,
+        change: json!(look),
+        message: message.to_owned(),
+    };
+    file_in(conn, state, actor, site, input).await.map(drop)
+}
+
+/// The request that waits with this message and with a look that `says` what
+/// somebody asks about.
+pub(crate) async fn look_waiting_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    message: &str,
+    says: impl Fn(&Appearance) -> bool,
+) -> Result<Option<String>, DbError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, payload FROM review_requests
+         WHERE site_id = ? AND kind = ? AND status = 'pending' AND message = ?",
+    )
+    .bind(site)
+    .bind(Kind::AppearanceUpdate.as_str())
+    .bind(message.trim())
+    .fetch_all(conn)
+    .await?;
+    for (id, payload) in rows {
+        let mut payload: Value = serde_json::from_str(&payload)?;
+        if says(&serde_json::from_value(payload["after"].take())?) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether another menu or look that this person asked for waits.
+pub(crate) async fn asks_for_look_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM review_requests
+                        WHERE site_id = ? AND kind = ? AND requested_by = ?
+                          AND status = 'pending')",
+    )
+    .bind(site)
+    .bind(Kind::AppearanceUpdate.as_str())
+    .bind(user)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Take a request back with the suggestion that it came from.
+pub(crate) async fn withdraw_look_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    id: &str,
+    note: &str,
+) -> Result<(), DbError> {
+    let me = Some(actor.user);
+    settle(conn, id, "withdrawn", me, note).await?;
+    let kind = Some(Kind::AppearanceUpdate.as_str());
+    audit::record(conn, "review.withdraw", me, Some(id), actor.ip, kind).await
 }
 
 struct Step<'a> {

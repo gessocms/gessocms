@@ -38,7 +38,7 @@ export async function restoreInto(h: GessoHost, siteId: string, pageId: string, 
 }
 
 /** The page as it was, with what became of its words, or both states of it. */
-function Shown({ siteId, pageId, before, after, both, showBoth }: { siteId: string; pageId: string; before?: Node; after: Node; both: boolean; showBoth: (on: boolean) => void }) {
+function Shown({ siteId, pageId, closed, before, after, both, showBoth }: { siteId: string; pageId: string; closed: boolean; before?: Node; after: Node; both: boolean; showBoth: (on: boolean) => void }) {
   // The words that a page says itself in a shared part stand in the blocks of the part.
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const dyed = useMemo(() => placed?.[1] && dyeTree(placed[1], placed[0]!), [placed]);
@@ -54,8 +54,8 @@ function Shown({ siteId, pageId, before, after, both, showBoth }: { siteId: stri
         </Button>
       )}
       {both && dyed?.changed ? (
-        <Both pageId={pageId} roots={[placed[1]!, placed[0]!]} titles={[t('versions.history.earlier'), t('versions.history.later')]} />
-      ) : <PagePreview pageId={pageId} root={dyed?.root ?? placed[0]!} marks={dyed?.marks ?? []} title={t('versions.history.title')} />}
+        <Both pageId={pageId} closed={closed} roots={[placed[1]!, placed[0]!]} titles={[t('versions.history.earlier'), t('versions.history.later')]} />
+      ) : <PagePreview pageId={pageId} root={dyed?.root ?? placed[0]!} marks={dyed?.marks ?? []} closed={closed} title={t('versions.history.title')} />}
     </>
   );
 }
@@ -82,7 +82,7 @@ export function VersionsDialog({ onClose, onRestored }: VersionsProps) {
         if (!h.isNode(root)) throw new Error(t('versions.history.versionFailed'));
         return root;
       })}
-      view={(before, after) => <Shown siteId={siteId} pageId={page.id} before={before} after={after} both={both} showBoth={showBoth} />}
+      view={(before, after) => <Shown siteId={siteId} pageId={page.id} closed={!!page.standing?.unreadBy} before={before} after={after} both={both} showBoth={showBoth} />}
       gist={gistOf}
       now={page.root}
       live={page.standing?.public}

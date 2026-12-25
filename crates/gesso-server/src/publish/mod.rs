@@ -744,7 +744,7 @@ async fn address_of(
 }
 
 /// The public address of a site, without a slash at its end.
-async fn address_of_site(
+pub(crate) async fn address_of_site(
     state: &AppState,
     conn: &mut sqlx::SqliteConnection,
     site: &str,

@@ -1,19 +1,23 @@
 //! Sending the draft of a page or an item for review, and deciding it.
 
 use crate::auth::AuthUser;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::subject::{Facts, Subject};
+use crate::suggest::outside::{self, Outside};
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
+use gesso_db::targets::Doc;
 use gesso_db::{approvals, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
 
 /// Steps shown with a draft.
 const HISTORY: i64 = 20;
@@ -69,6 +73,10 @@ struct ApprovalView {
     /// Who else can approve it, once it changed after somebody had looked at it.
     reviewers: Vec<String>,
     history: Vec<Step>,
+    /// Where the draft leads that the live version does not. Only for whoever
+    /// decides about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outside: Option<Vec<Outside>>,
 }
 
 async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> Res<ApprovalView> {
@@ -148,7 +156,22 @@ async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> 
             .collect(),
         revision,
         about,
+        outside: None,
     })
+}
+
+/// New links, embeds and pictures of other sites in a draft.
+async fn outside_in(
+    state: &AppState,
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Res<Vec<Outside>> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    let own = super::address_of_site(state, conn, doc.site_id()).await?;
+    let of = |doc: &Doc| outside::of_node(&doc.node(), own.as_deref());
+    let live = doc.live_in(conn).await?;
+    let before = live.as_ref().map_or_else(BTreeSet::new, of);
+    Ok(outside::new(&before, of(&doc)))
 }
 
 /// Names of the others who may approve the draft: whoever changed it may not.
@@ -178,7 +201,10 @@ async fn read(
 ) -> Res<Json<ApprovalView>> {
     let Extension(user) = user.ok_or_else(ApiError::unauthorized)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let result = view(&mut tx, &target, &user).await?;
+    let mut result = view(&mut tx, &target, &user).await?;
+    if result.can_approve || result.can_request_changes {
+        result.outside = Some(outside_in(&state, &mut tx, &target).await?);
+    }
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(result))
 }
@@ -221,7 +247,29 @@ impl WireBody for Change {
 }
 
 /// Permission first, then the state of the review.
-fn check_allowed(user: &AuthUser, action: &Action, current: &ApprovalView) -> Res<()> {
+/// What has happened to a draft whose review somebody still had on screen.
+fn moved_on(status: &str, writer: Option<&str>) -> String {
+    match status {
+        "draft" => {
+            let who = writer.unwrap_or("Somebody");
+            format!("{who} changed this after it was sent for a review. It has to be sent again.")
+        }
+        "in_review" => "This was sent for a review already.".into(),
+        "changes_requested" => {
+            "Somebody has already asked for changes. It has to be sent again after that.".into()
+        }
+        "approved" => "This is approved already.".into(),
+        _ => "Nobody has sent this for a review.".into(),
+    }
+}
+
+/// `writer` is who wrote in the draft last.
+fn check_allowed(
+    user: &AuthUser,
+    action: &Action,
+    current: &ApprovalView,
+    writer: Option<&str>,
+) -> Res<()> {
     let (permission, possible) = match action {
         Action::Submit => (Permission::Edit, current.can_submit),
         Action::Approve => (Permission::Approve, current.can_approve),
@@ -244,7 +292,11 @@ fn check_allowed(user: &AuthUser, action: &Action, current: &ApprovalView) -> Re
         (Action::Approve | Action::RequestChanges, Some(_)) => {
             ApiError::forbidden("A different editor must review this submission.")
         }
-        _ => ApiError::conflict("This action is unavailable for the current approval status."),
+        _ => {
+            let message = moved_on(&current.status, writer);
+            let body = json!({ "error": "conflict", "message": message });
+            return Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)));
+        }
     }
     .into())
 }
@@ -258,7 +310,8 @@ async fn change(
 ) -> Res<Json<ApprovalView>> {
     let mut tx = user.begin(&state.pool).await?;
     let current = view(&mut tx, &target, &user).await?;
-    check_allowed(&user, &input.action, &current)?;
+    let writer = gesso_db::revisions::head_in(&mut tx, &target).await?.name;
+    check_allowed(&user, &input.action, &current, writer.as_deref())?;
     if input.revision != current.revision {
         return Err(
             ApiError::conflict("Draft changed. Reload before updating the approval.").into(),

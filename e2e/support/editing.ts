@@ -142,12 +142,13 @@ export function approveDraft(browser: Browser, bin: string): Promise<Record<stri
     const reviewer = await join(browser, site, 'reviewer', 'Rita Reviewer', 390);
     await button(reviewer, 'I’ve saved my key').click();
     await openPage(reviewer, base, pages.find((page) => page.slug === 'studio')!.id, '&review=1');
-    const dialog = reviewer.getByRole('dialog');
-    await button(dialog, 'Approve').click();
-    const said = dialog.getByText('You approved it.');
+    // The review stands below the text since it no longer opens a dialog over it.
+    const bar = reviewer.getByRole('region', { name: 'Review' });
+    await button(bar, 'Approve').click();
+    const said = bar.getByText('You approved it.');
     await said.waitFor();
-    const footer = await dialog.locator('.panel-foot').getByRole('button').allInnerTexts();
-    const steps = { focused: await focused(said), seen: await inView(said), footer };
+    const left = await bar.getByRole('button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.textContent));
+    const steps = { focused: await focused(said), seen: await inView(said), left, dialogs: await reviewer.getByRole('dialog').count() };
     await reviewer.context().close();
     return steps;
   });

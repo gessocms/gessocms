@@ -1,11 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { assisted } from '../assist/offer';
 import { tabFromHash } from './hash';
 import { TABS, type TabId } from './tabDefinitions';
 import { t } from '../words';
 
 export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
   const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
+  // AI is no part of the tools for whoever has not set it up, except where a link leads to it.
+  const tabs = TABS.filter(({ id }) => id !== 'ai' || tab === 'ai' || assisted());
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash(location.hash));
@@ -20,21 +23,21 @@ export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const i = TABS.findIndex((t) => t.id === tab);
+    const i = tabs.findIndex((t) => t.id === tab);
     let next = -1;
-    if (e.key === 'ArrowRight') next = (i + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') next = (i - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
     else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = TABS.length - 1;
+    else if (e.key === 'End') next = tabs.length - 1;
     if (next < 0) return;
     e.preventDefault();
-    select(TABS[next].id, true);
+    select(tabs[next].id, true);
   };
 
   return (
     <>
       <div role="tablist" aria-label={t('shell.Tabs.inspector')} class="tabs" onKeyDown={onKeyDown}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             id={`tab-${t.id}`}
@@ -50,7 +53,7 @@ export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
           </button>
         ))}
       </div>
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <section
           key={t.id}
           id={`panel-${t.id}`}

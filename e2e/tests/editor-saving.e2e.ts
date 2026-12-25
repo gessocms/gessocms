@@ -25,9 +25,12 @@ async function newPage(page: Live, title: string, slug: string) {
   await heading(page, title);
 }
 
+/** On the first word, where a person double-clicks. Whoever has a key for the AI has one tool more beside the words. */
+const ON_THE_WORDS = { position: { x: 24, y: 24 } };
+
 /** Replace the heading, and leave the cursor in it. Escape leaves the text. */
 async function type(page: Live, from: string, to: string) {
-  await canvas(page).getByRole('heading', { name: from, exact: true }).dblclick();
+  await canvas(page).getByRole('heading', { name: from, exact: true }).dblclick(ON_THE_WORDS);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(to, { delay: 20 });
 }
@@ -145,7 +148,7 @@ test('a click on Use theirs shows their text at once, and what follows is typed 
     await two.getByRole('button', { name: 'Use theirs' }).click();
     await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).waitFor({ timeout: 1500 });
 
-    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).dblclick();
+    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).dblclick(ON_THE_WORDS);
     await two.keyboard.press('End');
     await two.keyboard.type(' and mine', { delay: 20 });
     await heading(one, 'Their words and mine');

@@ -44,6 +44,10 @@ const loadHome = () => {
   const url = './home.js';
   return (import.meta.env.DEV ? import('./Home') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Home')>)).then((mod) => mod.Home);
 };
+const loadReview = () => {
+  const url = './review.js';
+  return (import.meta.env.DEV ? import('../suggest/Review') : (import(/* @vite-ignore */ url) as Promise<typeof import('../suggest/Review')>)).then((mod) => mod.Review);
+};
 const loadCalendar = () => {
   const url = './calendar.js';
   return (import.meta.env.DEV ? import('./Calendar') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Calendar')>)).then((mod) => mod.Calendar);
@@ -153,6 +157,8 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
     : tabLabel(tab);
 
   function screen(): ComponentChildren {
+    const change = link.get('change');
+    if (change) return <Fetched key={change} load={loadReview} siteId={site.id} id={change} collections={collections ?? []} />;
     if (tab === 'Overview') {
       return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main[0]} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }

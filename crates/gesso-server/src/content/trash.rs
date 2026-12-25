@@ -132,7 +132,7 @@ pub(crate) async fn trash(
 }
 
 /// Bring a draft back from the trash.
-pub(super) async fn take_out(
+pub(crate) async fn take_out(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
     target: &Target,

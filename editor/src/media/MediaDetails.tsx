@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { AskAi } from '../assist/offer';
 import { withApproval } from '../pages/approvals';
 import { Close } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -176,6 +177,7 @@ function Words({ item, saved, leave }: FormProps) {
             />
           </label>
           {errors.note('alt')}
+          <AskAi class="asset-action" disabled={busy} want={() => ({ what: 'picture', media: item.id })} done={describe}>{t('assist.offer.describe')}</AskAi>
           <small id="asset-alt-hint">{t('media.MediaDetails.pages_that_gave_this_image')}</small>
         </>
       )}

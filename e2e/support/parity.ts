@@ -482,10 +482,12 @@ export interface Site {
   /** Anyone else. */
   visitor: Page;
   pages: { id: string; slug: string }[];
+  /** Where the server keeps its files. */
+  dir: string;
 }
 
 /** Run `use` against a server of its own where nobody has an account yet. It is gone afterwards. */
-export async function withServer<T>(bin: string, use: (base: string) => Promise<T>, more: string[] = []): Promise<T> {
+export async function withServer<T>(bin: string, use: (base: string, dir: string) => Promise<T>, more: string[] = []): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
@@ -499,7 +501,7 @@ export async function withServer<T>(bin: string, use: (base: string) => Promise<
       if (i > 300) throw new Error('the server did not start');
       await new Promise((done) => setTimeout(done, 100));
     }
-    return await use(base);
+    return await use(base, dir);
   } finally {
     server.kill('SIGTERM');
     await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
@@ -509,10 +511,10 @@ export async function withServer<T>(bin: string, use: (base: string) => Promise<
 
 /** Run `use` against a new site on a server of its own. */
 export function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>, more: string[] = []): Promise<T> {
-  return withServer(bin, (base) => onSite(browser, base, name, use), more);
+  return withServer(bin, (base, dir) => onSite(browser, base, dir, name, use), more);
 }
 
-async function onSite<T>(browser: Browser, base: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
+async function onSite<T>(browser: Browser, base: string, dir: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
   const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
   // The published files are compared as any host would serve them. The canvas keeps its own policy.
   const outside = await browser.newContext({ bypassCSP: true });
@@ -533,7 +535,7 @@ async function onSite<T>(browser: Browser, base: string, name: (typeof SITES)[nu
     await editor.goto(`${base}/editor/`);
     await makeSite(editor, name);
     const { pages } = await call<Pick<Site, 'pages'>>(editor, 'GET', '/api/editor/pages');
-    return await use({ base, editor, visitor, pages });
+    return await use({ base, editor, visitor, pages, dir });
   } finally {
     await inside.close();
     await outside.close();
@@ -580,7 +582,7 @@ interface Found {
 }
 
 /** Compare what a visitor and the editor have open. */
-async function compareOpen({ editor, visitor }: Site, path: string, found: Found): Promise<void> {
+export async function compareOpen({ editor, visitor }: Pick<Site, 'editor' | 'visitor'>, path: string, found: Found): Promise<void> {
   const { problems } = found;
   const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
   const canvas = await handle.contentFrame();

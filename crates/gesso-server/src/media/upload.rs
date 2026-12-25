@@ -13,6 +13,7 @@ use super::{clean_alt, clean_name, svg, Item, MediaError, BODY_OVERHEAD, MAX_ALT
 use crate::auth::AuthUser;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, ClientIp};
+use axum::body::{Body, BodyDataStream, Bytes};
 use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{self, HeaderMap};
@@ -27,6 +28,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::sync::OwnedSemaphorePermit;
+use tokio_stream::StreamExt;
 
 /// A body that stops coming for this long is given up. There is no limit on
 /// the whole upload but the one of the router: a video takes minutes on a slow
@@ -125,20 +127,136 @@ fn multipart_err(e: &MultipartError) -> ApiError {
 }
 
 /// The next piece of a field, unless the client went silent.
-async fn next_chunk(field: &mut Field<'_>) -> Result<Option<axum::body::Bytes>, ApiError> {
+async fn next_chunk(field: &mut Field<'_>) -> Result<Option<Bytes>, ApiError> {
     match tokio::time::timeout(IDLE, field.chunk()).await {
         Ok(chunk) => chunk.map_err(|e| multipart_err(&e)),
         Err(_) => Err(ApiError::bad_request("the upload stopped before its end")),
     }
 }
 
-/// Stream the multipart body: the file part is hashed and spooled to disk up
-/// to the cap of its type, and the request is refused the moment it goes over.
-/// A file that does not even start like an accepted one is refused after the
-/// first 512 bytes.
-async fn read_upload(mut mp: Multipart, limits: &super::Limits, spool_dir: &Path) -> Res<Upload> {
+/// Where a file comes from while it arrives.
+enum Pieces<'a> {
+    /// A part of a form.
+    Part(Field<'a>),
+    /// The whole body.
+    Body(BodyDataStream),
+}
+
+impl Pieces<'_> {
+    async fn next(&mut self) -> Result<Option<Bytes>, ApiError> {
+        let body = match self {
+            Self::Part(field) => return next_chunk(field).await,
+            Self::Body(body) => body,
+        };
+        match tokio::time::timeout(IDLE, body.next()).await {
+            Ok(None) => Ok(None),
+            Ok(Some(Ok(chunk))) => Ok(Some(chunk)),
+            _ => Err(ApiError::bad_request("the upload stopped before its end")),
+        }
+    }
+}
+
+/// A file that has arrived, before anything looked into it.
+struct Received {
+    spool: Spool,
+    len: u64,
+    hash: String,
+    family: Family,
+}
+
+/// Write the pieces of a file to disk and hash them on the way, up to the cap
+/// of its type. It is refused the moment it goes over. A file that does not
+/// even start like an accepted one is refused after the first 512 bytes.
+async fn receive(limits: &super::Limits, spool_dir: &Path, mut from: Pieces<'_>) -> Res<Received> {
     use tokio::io::AsyncWriteExt;
-    let mut file: Option<(Spool, u64, String, Family, String)> = None;
+    let (spool, mut out) = create_spool(spool_dir).await.map_err(spool_io)?;
+    // Only the first bytes stay in memory, for type sniffing.
+    let mut head: Vec<u8> = Vec::with_capacity(SNIFF_LEN);
+    let mut len = 0usize;
+    let mut max = limits.largest();
+    let mut hasher = Sha256::new();
+    let mut found = None;
+    while let Some(chunk) = from.next().await? {
+        len += chunk.len();
+        if len > max {
+            return Err(limits.refuse(MediaError::TooLarge));
+        }
+        hasher.update(&chunk);
+        if head.len() < SNIFF_LEN {
+            let take = (SNIFF_LEN - head.len()).min(chunk.len());
+            head.extend_from_slice(&chunk[..take]);
+        }
+        if found.is_none() && head.len() >= SNIFF_LEN {
+            let family = family(&head).ok_or(MediaError::Unsupported)?;
+            max = limits.of(family.group());
+            found = Some(family);
+        }
+        out.write_all(&chunk).await.map_err(spool_io)?;
+    }
+    // The file is renamed into the library, so it has to be whole.
+    out.sync_all().await.map_err(spool_io)?;
+    drop(out);
+    let family = match found {
+        Some(family) => family,
+        None if len == 0 => return Err(MediaError::Invalid("the file is empty").into()),
+        None => family(&head).ok_or(MediaError::Unsupported)?,
+    };
+    if len > limits.of(family.group()) {
+        return Err(limits.refuse(MediaError::TooLarge));
+    }
+    Ok(Received {
+        spool,
+        len: len as u64,
+        hash: hex(&hasher.finalize()),
+        family,
+    })
+}
+
+/// Refuse an honest oversized upload before reading a byte of it, and take an
+/// upload slot before reading any of the body; if the server is saturated,
+/// answer 503 and leave the body unread. Films have their own slots, so a few
+/// of them never keep somebody from adding a photo.
+async fn admit(state: &AppState, headers: &HeaderMap) -> Res<OwnedSemaphorePermit> {
+    let media = &state.media;
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok());
+    let over = |max: usize| declared.is_some_and(|n| n > max.saturating_add(BODY_OVERHEAD));
+    if over(media.limits.largest()) {
+        return Err(media.limits.refuse(MediaError::TooLarge));
+    }
+    let slots = if over(media.limits.of(Group::Image)) {
+        &media.large_uploads
+    } else {
+        &media.uploads
+    };
+    let slot = tokio::time::timeout(super::UPLOAD_WAIT, slots.clone().acquire_owned()).await;
+    let slot = slot.map_err(|_| ApiError::busy())?;
+    Ok(slot.map_err(|_| ApiError::internal())?)
+}
+
+/// Like [`ingest_bytes`], for a body that is the file and nothing else.
+pub(crate) async fn ingest_body<'a>(
+    state: &'a AppState,
+    headers: &HeaderMap,
+    body: Body,
+    (name, alt): (&str, &str),
+    user_id: &str,
+) -> Res<Ingested<'a>> {
+    let limits = state.media.limits;
+    let _slot = admit(state, headers).await?;
+    let body = Pieces::Body(body.into_data_stream());
+    let file = receive(&limits, &state.media.spool_dir, body).await?;
+    let source = Source::Spool(file.spool);
+    let about = (file.hash, file.len);
+    let done = ingest(state, source, file.family, about, (name, alt), user_id).await;
+    done.map_err(|error| limits.refuse(error))
+}
+
+/// Read the multipart body: one file, and what it shows.
+async fn read_upload(mut mp: Multipart, limits: &super::Limits, spool_dir: &Path) -> Res<Upload> {
+    let mut file: Option<(Received, String)> = None;
     let mut alt = String::new();
     let mut fields = 0;
     while let Some(mut field) = mp.next_field().await.map_err(|e| multipart_err(&e))? {
@@ -152,42 +270,7 @@ async fn read_upload(mut mp: Multipart, limits: &super::Limits, spool_dir: &Path
                     return Err(ApiError::bad_request("send exactly one file").into());
                 }
                 let name = clean_name(field.file_name().unwrap_or(""));
-                let (spool, mut out) = create_spool(spool_dir).await.map_err(spool_io)?;
-                // Only the first bytes stay in memory, for type sniffing.
-                let mut head: Vec<u8> = Vec::with_capacity(SNIFF_LEN);
-                let mut len = 0usize;
-                let mut max = limits.largest();
-                let mut hasher = Sha256::new();
-                let mut found = None;
-                while let Some(chunk) = next_chunk(&mut field).await? {
-                    len += chunk.len();
-                    if len > max {
-                        return Err(limits.refuse(MediaError::TooLarge));
-                    }
-                    hasher.update(&chunk);
-                    if head.len() < SNIFF_LEN {
-                        let take = (SNIFF_LEN - head.len()).min(chunk.len());
-                        head.extend_from_slice(&chunk[..take]);
-                    }
-                    if found.is_none() && head.len() >= SNIFF_LEN {
-                        let family = family(&head).ok_or(MediaError::Unsupported)?;
-                        max = limits.of(family.group());
-                        found = Some(family);
-                    }
-                    out.write_all(&chunk).await.map_err(spool_io)?;
-                }
-                // The file is renamed into the library, so it has to be whole.
-                out.sync_all().await.map_err(spool_io)?;
-                drop(out);
-                let family = match found {
-                    Some(family) => family,
-                    None if len == 0 => return Err(MediaError::Invalid("the file is empty").into()),
-                    None => family(&head).ok_or(MediaError::Unsupported)?,
-                };
-                if len > limits.of(family.group()) {
-                    return Err(limits.refuse(MediaError::TooLarge));
-                }
-                file = Some((spool, len as u64, hex(&hasher.finalize()), family, name));
+                file = Some((receive(limits, spool_dir, Pieces::Part(field)).await?, name));
             }
             Some("alt") => {
                 let mut raw = Vec::new();
@@ -208,12 +291,12 @@ async fn read_upload(mut mp: Multipart, limits: &super::Limits, spool_dir: &Path
             }
         }
     }
-    let (spool, len, hash, family, name) =
-        file.ok_or(ApiError::bad_request("a `file` part is required"))?;
+    let (file, name) = file.ok_or(ApiError::bad_request("a `file` part is required"))?;
+    let hash = file.hash;
     Ok(Upload {
-        spool,
-        len,
-        family,
+        spool: file.spool,
+        len: file.len,
+        family: file.family,
         meta: UploadMeta { hash, name, alt },
     })
 }
@@ -567,28 +650,8 @@ async fn upload(
 ) -> Res<Response> {
     let media = &state.media;
     let limits = media.limits;
-    // Refuse an honest oversized upload before reading a byte of it.
-    let declared = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<usize>().ok());
-    let over = |max: usize| declared.is_some_and(|n| n > max.saturating_add(BODY_OVERHEAD));
-    if over(limits.largest()) {
-        return Err(limits.refuse(MediaError::TooLarge));
-    }
+    let slot = admit(&state, &headers).await?;
     let multipart = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
-    // Take an upload slot before reading any of the body; if the server is
-    // saturated, answer 503 and leave the body unread. Films have their own
-    // slots, so a few of them never keep somebody from adding a photo.
-    let slots = if over(limits.of(Group::Image)) {
-        &media.large_uploads
-    } else {
-        &media.uploads
-    };
-    let slot = tokio::time::timeout(super::UPLOAD_WAIT, slots.clone().acquire_owned())
-        .await
-        .map_err(|_| ApiError::busy())?
-        .map_err(|_| ApiError::internal())?;
     let up = read_upload(multipart, &limits, &media.spool_dir).await?;
 
     // Same bytes as before: nothing to decode, and the answer is idempotent.

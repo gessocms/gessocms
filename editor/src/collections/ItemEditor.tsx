@@ -60,6 +60,12 @@ const loadPublish = async (): Promise<PanelView> => {
   const mod: typeof import('../publish/PagePanel') = import.meta.env.DEV ? await import('../publish/PagePanel') : await import(/* @vite-ignore */ url);
   return mod.PublishPanel;
 };
+type BarView = typeof import('../publish/ReviewBar').ReviewBar;
+const loadReviewBar = async (): Promise<BarView> => {
+  const url = './reviewBar.js';
+  const mod: typeof import('../publish/ReviewBar') = import.meta.env.DEV ? await import('../publish/ReviewBar') : await import(/* @vite-ignore */ url);
+  return mod.ReviewBar;
+};
 type Shown = 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
@@ -142,7 +148,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
 
   const link = new URLSearchParams(location.search);
   const [panel, show] = useState<{ what: Shown; thread?: string; checks?: Checks; start?: 'day' | 'changes' } | undefined>(() =>
-    link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') ? { what: 'publish' } : undefined,
+    link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') && !can('approve') ? { what: 'publish' } : undefined,
   );
   const [Panels, load] = useState<Panels>();
   const [PublishPanel, loadPanel] = useState<PanelView>();
@@ -157,6 +163,12 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       });
     }
   }, [panel]);
+  /** The review of a colleague, below the text. */
+  const [Bar, setBar] = useState<BarView>();
+  const decide = () => void loadReviewBar().then((view) => setBar(() => view), () => announce(t('collections.ItemEditor.couldnt_open_this_check_your')));
+  useEffect(() => {
+    if (link.has('review') && !link.get('comment') && can('approve')) decide();
+  }, []);
   const { standing } = item;
 
   const [round, again] = useState(0);
@@ -296,7 +308,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     },
   };
   /** At once when there is nothing to decide. */
-  async function publish(start?: 'day') {
+  async function publish(start?: 'day', approved = false) {
     if (busy) return;
     insist(true);
     if (item.untouched) return void reveal(named?.key ?? '');
@@ -305,7 +317,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.flush();
       if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
       if (start) return show({ what: 'publish', start });
-      const checks = await begin(subject, (known) => show({ what: 'publish', checks: known }));
+      const checks = await begin(subject, (known) => show({ what: 'publish', checks: known }), approved);
       if (checks !== null) show({ what: 'publish', checks });
     } catch (cause) {
       refuse(cause);
@@ -408,7 +420,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }, [clean, item.id, !panel]);
   const main = item.gone ? null
     : publisher && ready ? clean ? null : { label: busy ? t('publish.checking') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: false }
-    : deciding ? { label: t('pages.review.look'), run: look, off: false }
+    : deciding ? Bar ? null : { label: t('pages.review.look'), run: decide, off: false }
     : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
     : null;
@@ -572,14 +584,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         <p class="item-note is-warning" role="status">{t('publish.when.stopped')} {plan.reason}{' '}
           <Button variant="ghost" onClick={look}>{t('publish.when.look')}</Button></p>
       )}
-      {approval && ['in_review', 'changes_requested'].includes(approval.status) && (
+      {approval && ['in_review', 'changes_requested'].includes(approval.status) && !(Bar && deciding) && (
         <p class="item-note" role="status">
           <span>
             <strong>{STATE[approval.status]}</strong>
             {approval.status === 'in_review' ? approval.submitted_by && t('collections.ItemEditor.sent_by', { submitted_by: approval.submitted_by }) : approval.reviewed_by && t('collections.ItemEditor.by', { reviewed_by: approval.reviewed_by })}
             {approval.note && <> · “{approval.note}”</>}
           </span>{' '}
-          <Button variant="ghost" onClick={look}>{deciding ? t('pages.review.look') : t('pages.review.open')}</Button>
+          <Button variant="ghost" onClick={deciding ? decide : look}>{deciding ? t('pages.review.look') : t('pages.review.open')}</Button>
         </p>
       )}
       {approval?.status === 'draft' && !clean && !item.gone && <p class="item-note" role="status">{lookAgain(approval)}</p>}
@@ -656,6 +668,19 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </aside>
       </div>
 
+      {Bar && !item.gone && (
+        <Bar
+          subject={subject} stamp={`${doc.revision} ${!!panel}`} compare={() => show({ what: 'publish', start: 'changes' })}
+          gist={async () => (await loadPanels()).gistOfItem(item)}
+          otherwise={() => { setBar(undefined); look(); }} changed={() => again((n) => n + 1)}
+          publish={publisher ? () => publish(undefined, true) : undefined}
+          close={() => {
+            setBar(undefined);
+            again((n) => n + 1);
+            if (/[?&]review=/.test(location.search)) stay(itemUrl(item.id));
+          }}
+        />
+      )}
       {panel?.what === 'publish' && Panels && PublishPanel && (
         <PublishPanel
           subject={subject} mend={mend} known={panel.checks} start={panel.start} close={closePanel}

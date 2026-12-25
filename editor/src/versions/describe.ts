@@ -98,6 +98,10 @@ const plain = (html: string) =>
     .replace(/[^\S\n]+/g, ' ')
     .trim();
 
+const LINK = /<a\b[^>]*?\shref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+/** Words with the address of each link behind them, so that a link that leads somewhere else is seen. */
+const withAddresses = (html: string) => plain(html.replace(LINK, (_, href: string, words: string) => (plain(words) === plain(href) ? words : `${words} (${href})`)));
+
 function shown(value: unknown): string {
   if (value === undefined || value === null || value === '') return '';
   if (typeof value === 'boolean') return value ? t('versions.describe.yes') : t('versions.describe.no');
@@ -106,15 +110,17 @@ function shown(value: unknown): string {
 }
 
 /** Text of a node, whichever way it is stored. */
-function wording(node: Node): string {
+function wording(node: Node, read = plain): string {
   const props: Record<string, unknown> = node.props;
   const text = node.kind === 'button' ? props.label : props.text;
-  return plain(node.content ?? (typeof text === 'string' ? text : ''));
+  return read(node.content ?? (typeof text === 'string' ? text : ''));
 }
 
-/** All the text inside a block, to say what came or went with it. */
+/** All the text inside a block, and where it leads, to say what came or went with it. */
 function allText(node: Node): string {
-  return [wording(node), ...node.children.map(allText)].filter(Boolean).join('\n');
+  const { href } = node.props as Record<string, unknown>;
+  const words = wording(node, withAddresses);
+  return [typeof href === 'string' && href ? [words, `(${href})`].filter(Boolean).join(' ') : words, ...node.children.map(allText)].filter(Boolean).join('\n');
 }
 
 const size = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + size(child), 0);
@@ -128,7 +134,7 @@ function details(before: Node, after: Node): Detail[] {
   if (before.kind !== after.kind) add(t('versions.describe.kind_of_block'), before.kind, after.kind);
   const [a, b]: Record<string, unknown>[] = [before.props, after.props];
   const words = before.kind === 'button' ? 'label' : 'text';
-  add(PROPS[words], wording(before), wording(after));
+  add(PROPS[words], wording(before, withAddresses), wording(after, withAddresses));
   if (!out.length && (before.content !== after.content || a[words] !== b[words] || a.rich !== b.rich)) {
     out.push({ what: t('versions.describe.text_formatting'), before: t('versions.describe.as_it_was'), after: t('versions.describe.changed_with_the_same_words') });
   }
@@ -148,14 +154,22 @@ function details(before: Node, after: Node): Detail[] {
 
 const everyNode = (node: Node): Node[] => [node, ...node.children.flatMap(everyNode)];
 
+const firstWords = (node: Node) => {
+  const words = everyNode(node).map((one) => wording(one)).find(Boolean) ?? '';
+  return words && ` · ${words.replace(/\s+/g, ' ')}`;
+};
+
 /** A price is known as `Price · Balayage` and not as a box. */
 function called(node: Node, box?: Node): string {
   if (!box || !repeats(box)) return nodeLabel(node);
-  const words = everyNode(node).map(wording).find(Boolean) ?? '';
-  return calledIn({ node, parent: box }) + (words && ` · ${words.replace(/\s+/g, ' ')}`);
+  return calledIn({ node, parent: box }) + firstWords(node);
 }
 
+/** A section is known by its first words, and one without any by how much is in it. */
 const more = (node: Node) => {
+  if (!node.children.length || wording(node)) return '';
+  const words = firstWords(node);
+  if (words) return short(words);
   const count = size(node);
   return count ? t('versions.describe.with_inside', { count, value: count === 1 ? t('versions.describe.block') : t('versions.describe.blocks') }) : '';
 };
@@ -266,7 +280,7 @@ export function picksOf(then: Node, now: Node): Pick[] {
   return describeBlocks(then, now).map(({ id, title, kind, details }) => {
     const section = top.get(id);
     // A section is known by its first words.
-    const first = section?.id !== id && everyNode(section ?? now).find(wording);
+    const first = section?.id !== id && everyNode(section ?? now).find((node) => wording(node));
     return {
       id,
       title,

@@ -1,6 +1,7 @@
 import type { JSX, Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { AskAi } from '../assist/offer';
 import { describeMedia, uploadMedia, type MediaItem } from '../media/api';
 import { formatName, kindOfFile, lengthOf, sizeOf } from '../media/formats';
 import { loadMediaPicker } from '../media/load';
@@ -45,8 +46,13 @@ function AltText({ item, learn, readOnly }: { item: MediaItem; learn: (item: Med
   const open = text !== undefined;
   useLayoutEffect(() => input.current?.focus(), [open]);
   if (readOnly) return <em class="media-alt">{t('collections.MediaField.no_alt_text')}</em>;
-  if (!open) return <Button variant="ghost" class="media-alt" aria-label={t('collections.MediaField.describe', { name: item.name })} onClick={() => type('')}>{t('collections.MediaField.add_alt_text')}</Button>;
-  async function save() {
+  if (!open) return (
+    <span class="media-alt">
+      <Button variant="ghost" class="media-alt" aria-label={t('collections.MediaField.describe', { name: item.name })} onClick={() => type('')}>{t('collections.MediaField.add_alt_text')}</Button>
+      <AskAi class="g-button g-button--ghost" want={() => ({ what: 'picture', media: item.id })} done={(alt) => (type(alt), void save(alt))}>{t('assist.offer.describe')}</AskAi>
+    </span>
+  );
+  async function save(text?: string) {
     if (!text?.trim()) return type(undefined);
     fail('');
     try {
@@ -58,7 +64,7 @@ function AltText({ item, learn, readOnly }: { item: MediaItem; learn: (item: Med
   return (
     <span class="media-alt">
       <Input ref={input} aria-label={t('collections.MediaField.alt_text_of', { name: item.name })} placeholder={t('collections.MediaField.what_it_shows')} maxLength={300} value={text} onInput={(e) => type(e.currentTarget.value)}
-        onBlur={() => void save()}
+        onBlur={() => void save(text)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') type(undefined);
           if (e.key !== 'Enter' || e.isComposing) return;

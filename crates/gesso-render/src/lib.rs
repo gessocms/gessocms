@@ -34,6 +34,7 @@
 
 mod analytics;
 mod blocks;
+mod closed;
 mod csp;
 mod css;
 mod dark;
@@ -46,6 +47,7 @@ mod feeds;
 mod format;
 mod head;
 mod html;
+mod markdown;
 mod model;
 mod modes;
 mod pager;
@@ -66,6 +68,7 @@ mod writer;
 
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
 pub use blocks::{Drawing, Marks, Place, Special};
+pub use closed::closed;
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
@@ -82,6 +85,7 @@ pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
 };
+pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
 pub use model::{
     CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset,
     FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
@@ -108,7 +112,8 @@ pub use shell::{
 };
 pub use sitemap::render_sitemap;
 pub use theme::{
-    contrast_between, dark_colors, theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast,
+    contrast_between, dark_colors, theme_colors, theme_font, theme_fonts, weak_contrast, SiteTheme,
+    WeakContrast,
 };
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,

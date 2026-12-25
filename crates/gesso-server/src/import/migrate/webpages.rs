@@ -102,6 +102,7 @@ pub fn read<R: Read + Seek>(
     parts.site.url = assets
         .site()
         .map(|u| u.as_str().trim_end_matches('/').to_owned());
+    let (mut blank, all) = (0, pages.len());
     for (position, (key, file, path, html)) in pages.into_iter().enumerate() {
         budget.item()?;
         let root = html::parse_document(&html);
@@ -116,6 +117,15 @@ pub fn read<R: Read + Seek>(
         let old_address = old_address(&file.path);
         assets.begin(origin.clone(), Some(&old_address));
         note(&mut assets.notes, warnings, &origin);
+        if mapped.is_blank {
+            let detail =
+                "The page is empty until a program writes it in the browser. It was left out.";
+            assets
+                .notes
+                .add(NoteKind::File, &file.path, detail, Some(&origin));
+            blank += 1;
+            continue;
+        }
         let mut layout = Layout {
             tree: mapped.tree,
             extras: mapped.extras,
@@ -143,6 +153,9 @@ pub fn read<R: Read + Seek>(
             position: position as i64,
             ..BundlePage::default()
         });
+    }
+    if blank == all && tables.is_none() {
+        return Err(ParseError::Blank);
     }
     let mut bundle = match tables {
         Some(tables) => {
@@ -300,6 +313,10 @@ fn note(notes: &mut Notes, warnings: Warnings, origin: &Origin) {
             WarningKind::Link => (
                 NoteKind::Reference,
                 "The link leads to a page that is not in the archive.",
+            ),
+            WarningKind::Script => (
+                NoteKind::Element,
+                "Only a program in the browser shows this. It was left out.",
             ),
             WarningKind::Collection => (NoteKind::File, "Not everything could be read."),
         };

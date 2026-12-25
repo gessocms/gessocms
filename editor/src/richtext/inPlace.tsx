@@ -9,6 +9,7 @@ import { RichText } from './RichText';
 import tools from './richtext.css?inline';
 import text from './text.css?inline';
 import type { Picture } from './uploads';
+import type { Answer } from '../assist/offer';
 import { t } from '../words';
 
 /**
@@ -28,10 +29,12 @@ export interface Place {
   frame(url: string): HTMLElement | null;
   change(html: string, words: number): void;
   undo(redo: boolean): void;
+  /** This person has set up an AI. */
+  ai?: boolean;
   /** The person is done, by Escape. */
   leave(): void;
   /** Ask the editor around the canvas for a file of one kind from the library, or for a page. */
-  ask(what: MediaKind | 'link', words?: string): Promise<unknown>;
+  ask(what: MediaKind | 'link' | 'ai' | 'ai-part', words?: string): Promise<unknown>;
   upload(file: File): Promise<Picture>;
   /** Nothing holds the text any more: the last file has arrived. */
   settled(): void;
@@ -130,6 +133,7 @@ export function write(place: Place): Writing {
           if (over) place.settled();
         }}
         onUpload={place.upload}
+        askAi={place.ai ? (html, part) => place.ask(part ? 'ai-part' : 'ai', html) as Promise<Answer | undefined> : undefined}
         pickMedia={(kind) => place.ask(kind) as Promise<Picture | null>}
         pickLink={(words) => place.ask('link', words) as Promise<{ href: string; label: string } | null>}
       />,

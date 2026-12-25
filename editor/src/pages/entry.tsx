@@ -1,5 +1,6 @@
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
+import { AskAi, assisted } from '../assist/offer';
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
@@ -119,6 +120,20 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setNote(t('publish.panel.failed'));
     }
   }
+  const [review, setReview] = useState<{ id: string; View: typeof import('../publish/ReviewBar').ReviewBar }>();
+  /** Decide about the draft of a colleague, beside its text. */
+  async function decide() {
+    if (!page) return;
+    // Only whoever may approve has something to decide.
+    if (!approver) return void look();
+    try {
+      const url = './reviewBar.js';
+      const m: typeof import('../publish/ReviewBar') = import.meta.env.DEV ? await import('../publish/ReviewBar') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id === page.id) setReview({ id: page.id, View: m.ReviewBar });
+    } catch {
+      setNote(t('publish.panel.failed'));
+    }
+  }
   async function openGoogle() {
     if (!page) return;
     try {
@@ -135,7 +150,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('review');
     history.replaceState(history.state, '', url);
-    void look();
+    void decide();
   }, [page?.id, dashboard, writer]);
   // The search, and the list of what is left to do, lead to the block that has
   // the words, or to what search engines read.
@@ -260,13 +275,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const busy = note === 'publish' || note === 'unpublish' || note === 'back';
   const err = busy ? '' : note;
   /** Publish at once, or say what there is to decide. */
-  const go = async () => {
+  const go = async (approved = false) => {
     if (!page || busy) return;
-    if (!publisher) return void look();
+    if (!publisher) return void (approver && !writer ? decide() : look());
     setNote('publish');
     tell(undefined);
     try {
-      const checks = await begin(pageSubject(page), (known) => void look(undefined, known));
+      if (h.undecided && !(await h.undecided())) return setNote('');
+      const checks = await begin(pageSubject(page), (known) => void look(undefined, known), approved);
       setNote('');
       if (checks !== null) await look(undefined, checks);
     } catch (e) {
@@ -318,11 +334,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const unpublishing = busy && note === 'unpublish';
   const designer = can('design');
   // Suggestions need a key. Without one there is nothing to offer beside the page: it is entered in the settings.
-  const [suggests, suggest] = useState(false);
-  useEffect(() => {
-    if (dashboard || designer || !writer) return;
-    void request<{ configured?: boolean }>('/ai/key').then((key) => suggest(!!key.configured), () => {});
-  }, [dashboard, designer, writer]);
+  const suggests = writer && !designer && assisted();
   const other = build ? 'edit' : designer ? 'build' : suggests ? 'ai' : undefined;
   return (
     <>
@@ -359,6 +371,17 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           mend={mending(page.root, () => setSection('Canvas'), placeless ? undefined : () => void openGoogle())}
           backToLive={async () => { await backToLive(); show(undefined); }}
           close={() => show(undefined)}
+        />
+      )}
+      {review && page?.id === review.id && (
+        <review.View
+          key={'review' + page.id} subject={pageSubject(page)} stamp={`${standing.review} ${standing.pending} ${!!panel}`}
+          otherwise={() => { setReview(undefined); void look(); }} compare={() => void look('changes')}
+          publish={publisher ? () => go(true) : undefined}
+          close={() => {
+            setReview(undefined);
+            requestAnimationFrame(() => document.activeElement === document.body && toMenu());
+          }}
         />
       )}
       {google && page?.id === google.id && (
@@ -644,6 +667,7 @@ export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'bla
           {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
             {slugProblem ?? (shown ? '/' + shown : title.trim() || edited ? t('pages.entry.homepage') : t('pages.entry.follows_the_title'))}
           </small>}
+          <AskAi want={() => ({ what: 'page' })}>{t('pages.entry.draft_with_ai')}</AskAi>
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>

@@ -40,6 +40,14 @@ There is no release yet. This is what the first one will contain.
   went online can be put back.
 - Content types with layouts, a page for each item, paged lists, feeds, saved
   views, and an item editor that saves while you type.
+- With your own key, the AI drafts pages and posts, writes and changes texts,
+  translates them, describes pictures and sums up a draft for its reviewer. You
+  see the words as they come, can cancel, and see what you used. Everything is
+  a suggestion or a draft. Without a key nothing in the editor mentions it.
+- Import of pages from AI builders: their look on computers, tablets and
+  phones, questions that open, tables, lists, icons and pictures behind
+  sections. A page that is empty until a script writes it is refused with
+  advice.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
 - Reviews, required approval, scheduled publishing, comments and mentions.
@@ -47,11 +55,21 @@ There is no release yet. This is what the first one will contain.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
 - Forms, opt-in page views, webhooks, a REST and a GraphQL API for published
-  content, and an AI tab that uses your own key.
+  content, and an AI tab that uses your own key and says what was wrong when
+  an answer does not fit.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
-  connects them may go. For now they read an overview of the site.
+  connects them may go. They read the site, suggest changes that a person
+  keeps or discards, and publish what was kept when they are allowed to.
+- What an app suggests waits on **Home**. One screen shows who asked, each page
+  before and after, and every new address outside your site. You keep or discard
+  it page by page. Looking at it asks no other computer for anything.
+  The menu and the design are online as soon as you keep them, or wait for an
+  approval where your site asks for one. What you kept can be taken back, and
+  what you discarded can be brought back.
+- The draft of a colleague is approved in a bar below its text, which stays open
+  for corrections. **Approve and publish** is one step.
 - Links to a draft for people without an account, who can comment if you want.
 - `gesso backup` and `gesso restore`.
 - `gesso --demo`: a site anybody can try, which starts over every hour and

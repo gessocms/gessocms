@@ -28,11 +28,21 @@ pub(crate) async fn shown(
     let Some(filled) = filled.filter(|filled| number <= filled.pages.max(1)) else {
         return Ok(None);
     };
+    let closed = is_unread(state, target).await?;
     blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
         let at = draft.path.as_deref().unwrap_or_default();
-        let policy = draft.site.preview_policy(&filled.page);
+        let (html, policy) = match closed {
+            true => (
+                gesso_render::closed(&html),
+                gesso_render::SitePolicy::unread_preview(),
+            ),
+            false => {
+                let policy = draft.site.preview_policy(&filled.page);
+                (html, policy)
+            }
+        };
         Ok(Some(Shown {
             html: lead(&html, &draft.site.render.base_url, at, &root),
             // A link to somewhere else opens in a tab of its own, and that page

@@ -1,7 +1,8 @@
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
-import { history } from 'prosemirror-history';
+import { closeHistory, history } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
+import { Slice } from 'prosemirror-model';
 import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
@@ -170,6 +171,15 @@ export function showValue(view: EditorView, html: string) {
     b += overlap;
   }
   view.dispatch(tr.replace(start, a, next.slice(start, b)).setMeta('addToHistory', false).setMeta('fromOutside', true));
+}
+
+/** Put a text in the place of the selection, or of everything. It is one step for undo. */
+export function putIn(view: EditorView, html: string, here = false) {
+  const { doc, selection, tr } = view.state;
+  const next = parse(html).content;
+  if (here) tr.replaceRange(selection.from, selection.to, Slice.maxOpen(next));
+  else tr.replaceWith(0, doc.content.size, next);
+  view.dispatch(closeHistory(tr).scrollIntoView());
 }
 
 /** Type a text at the cursor key by key, so that the shortcuts for headings and lists work as if somebody did. */

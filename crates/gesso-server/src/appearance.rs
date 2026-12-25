@@ -35,9 +35,11 @@ mod around;
 mod design;
 mod history;
 mod menu;
+mod named;
 mod overrides;
 
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
+pub(crate) use named::{Wrong, TO as BUTTON_TO};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -477,6 +479,11 @@ impl Appearance {
         self.revision
     }
 
+    /// The names that the site changed or added.
+    pub(crate) fn names(&self) -> &Design {
+        &self.design
+    }
+
     /// Whether the pages stand alone: no menu, header or footer.
     pub(crate) fn has_no_frame(&self) -> bool {
         self.links.is_empty() && self.header.is_none() && self.footer.is_none()
@@ -913,10 +920,6 @@ pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
 }
 
 impl Appearance {
-    pub(crate) fn into_design(self) -> Design {
-        self.design
-    }
-
     /// The words of the menu, the header and the footer, for a search.
     pub(crate) fn texts(&self) -> Vec<gesso_db::search::Entry> {
         let entry = |id: String, text: &str, href: &str| gesso_db::search::Entry {

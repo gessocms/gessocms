@@ -26,6 +26,7 @@ const ICONS = {
   right: 'M3 8h10M9 4l4 4-4 4',
   remove: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9',
   picture: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 3 3 2-2 3 3M10.5 6h.01',
+  ai: 'M7 2.5l1.3 3.7L12 7.5 8.3 8.8 7 12.5 5.7 8.8 2 7.5l3.7-1.3zM12.5 10.5v4M10.5 12.5h4',
   open: 'M6 3H3v10h10v-3M9 3h4v4M13 3 7 9',
   tools: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   turn: 'M3 4.5v-1.5h10v1.5M8 3v10M6 13h4',
@@ -223,7 +224,7 @@ export function hands(stage: Stage): Hands {
 
   /** What can be done with the selected block, drawn again only when that changes. */
   function fill(at: Place, design: boolean, folded: boolean): void {
-    const { tree, direct } = stage.now();
+    const { tree, direct, ai } = stage.now();
     const { id, kind } = at.node;
     const wide = innerWidth;
     const from = stage.from();
@@ -250,7 +251,9 @@ export function hands(stage: Stage): Hands {
     // In Edit nobody knows of boxes: a price has tools of its own, and every text in it leads to them.
     const whole = direct && !!entry;
     const around = direct ? entryOf(tree!, at.parent.id) : undefined;
-    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from, build, wide < 640 * zoom(), also.length]);
+    // Words that stand in the block itself. Those of an entry are changed there.
+    const writes = ai && !from && !at.node.binding && (kind === 'heading' || kind === 'text') && !!at.node.props.text;
+    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, writes, kind === 'image' && !!at.node.props.src, from, build, wide < 640 * zoom(), also.length]);
     if (key === drawn) return;
     drawn = key;
     const focused = bar.contains(root.activeElement) && root.activeElement!.className;
@@ -289,6 +292,7 @@ export function hands(stage: Stage): Hands {
       ...(kind === 'image'
         ? [button('picture', t('canvas.hands.change_picture'), 'picture', () => send({ what: 'picture', id }), at.node.props.src ? t('canvas.hands.change') : t('canvas.hands.choose'))]
         : []),
+      ...(writes ? [button('ai', t('richtext.Toolbar.ai'), 'ai', () => send({ what: 'ai', id }))] : []),
       ...(up ? [button('up', beside ? t('canvas.hands.move_left') : t('canvas.hands.move_up'), beside ? 'left' : 'up', () => send({ what: 'up', id }))] : []),
       ...(down ? [button('down', beside ? t('canvas.hands.move_right') : t('canvas.hands.move_down'), beside ? 'right' : 'down', () => send({ what: 'down', id }))] : []),
       ...(whole

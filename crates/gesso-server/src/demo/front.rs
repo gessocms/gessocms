@@ -347,7 +347,7 @@ mod tests {
             closed_policy(published, host),
             "default-src 'self'; script-src demo.example.com/metrics/s; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src https://player.vimeo.com; form-action 'self'; frame-ancestors 'none'"
         );
-        let canvas = closed_policy(canvas_policy().to_str().unwrap(), host);
+        let canvas = closed_policy(canvas_policy(false).to_str().unwrap(), host);
         assert!(!canvas.contains("http"), "{canvas}");
         assert!(canvas.contains("img-src 'self' data:; "), "{canvas}");
         assert!(canvas.ends_with("sandbox allow-scripts"), "{canvas}");

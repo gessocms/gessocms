@@ -5,11 +5,13 @@
 //! pages, media and collections in one request.
 //!
 //! Remote assets are not fetched (fail closed against SSRF). Local images go
-//! through the media pipeline. CSS is filtered through `normalize_prop` and
-//! `CSS_PROPS`. Writes are one `BEGIN IMMEDIATE` transaction after a slug check.
+//! through the media pipeline. `css`, `select` and `looks` work out what every
+//! element looks like, as a browser does, and only what `gesso_core::css` lets
+//! through reaches a block. Writes are one `BEGIN IMMEDIATE` transaction after a slug check.
 
 mod apply;
 mod collections;
+mod color;
 mod create_page;
 mod css;
 mod editor_pages;
@@ -17,8 +19,12 @@ mod entities;
 mod handlers;
 mod html;
 pub(crate) mod jobs;
+mod looks;
 pub mod migrate;
 mod report;
+mod select;
+mod utilities;
+mod values;
 pub(crate) mod zip;
 
 #[cfg(test)]

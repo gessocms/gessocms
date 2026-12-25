@@ -73,10 +73,10 @@ The server enforces the rule, so it also covers templates, AI proposals, imports
 ### How an approval works
 
 1. Anyone who can edit chooses **Send for review**. For a page it opens the publish panel, with room for a note. An item is sent at once. To tell the reviewer something, open the arrow beside the button and choose **Send with a note…**.
-2. Someone else with the approve permission sees what the draft changes on the live page, before and after, and chooses **Approve** or **Ask for changes**.
+2. Someone else with the approve permission opens the draft from **Home**. A bar below the text says what changes and names every new address outside the site. **See what changed** shows it before and after. They choose **Approve**, **Approve and publish** or **Ask for changes**.
 3. A person who can publish publishes or schedules the approved draft.
 
-An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The panel says why.
+An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The bar and the panel say why.
 
 If the site does not ask for approval every time, a review is about one version: when that is published, it is over.
 

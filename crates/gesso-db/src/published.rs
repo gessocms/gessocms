@@ -2032,7 +2032,9 @@ mod tests {
             ),
         ] {
             let item = Item {
-                id: new_id(),
+                // Two have the same title, and the id decides between them. Of
+                // two that are made in the same millisecond, either is first.
+                id: format!("01{:0>24}", slug.to_uppercase()),
                 collection_id: c.id.clone(),
                 slug: slug.into(),
                 data: data.as_object().unwrap().clone(),

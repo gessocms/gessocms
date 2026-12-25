@@ -633,7 +633,7 @@ fn restore(tree: &mut Node, parent: &str, index: u32, node: Node) {
     }
 }
 
-pub(crate) fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+pub fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
     if node.id == id {
         return Some(node);
     }
@@ -1167,7 +1167,7 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
     }
 }
 
-pub(crate) fn node_text(node: &Node) -> Option<String> {
+pub fn node_text(node: &Node) -> Option<String> {
     let key = blocks::text_prop(&node.kind);
     [key, "text", "label"]
         .iter()

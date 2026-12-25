@@ -114,10 +114,12 @@ fn links_and_files_follow_their_page() {
     );
     let text = &home.iter().find(|n| n.1.contains("team")).unwrap().1;
     let new = p.text(text, &|key| Change::To(format!("/media/{}", key.len())));
+    // In a paragraph of its own, so that the links do not turn the browser's blue
+    // on a page that has a design.
     assert_eq!(
         new,
-        "See <a href=\"/docs/about-us-2/#team\">the team</a>, the <a href=\"/media/30\">menu</a> \
-         or <a href=\"/docs/\">all pages</a>."
+        "<p>See <a href=\"/docs/about-us-2/#team\">the team</a>, the <a href=\"/media/30\">menu</a> \
+         or <a href=\"/docs/\">all pages</a>.</p>"
     );
     let shop = b.media.iter().find(|m| m.file_name == "Shop.png").unwrap();
     assert_eq!(shop.alt, "The shop");
@@ -158,4 +160,20 @@ fn files_of_one_name_get_their_own_address() {
     paths.sort_unstable();
     assert_eq!(paths, ["", "a-b", "a-b-2", "home", "latin", "page"]);
     assert!(b.pages.iter().any(|p| p.title == "Caf\u{e9}"));
+}
+
+#[test]
+fn pages_that_only_a_script_writes_are_named_and_left_out() {
+    let shell = b"<title>App</title><div id=root></div><script src=app.js></script>";
+    let b = parse_site(&zip(&[("index.html", shell), ("about.html", b"<p>a")]));
+    assert_eq!(b.pages.len(), 1);
+    assert!(
+        b.notes.iter().any(|n| n.name == "index.html"),
+        "{:?}",
+        b.notes
+    );
+    let alone = zip(&[("index.html", shell)]);
+    let refused = parse("site.zip", Cursor::new(&alone), &ParseOptions::default());
+    let said = refused.err().unwrap().to_string();
+    assert!(said.contains("until a program writes them"), "{said}");
 }

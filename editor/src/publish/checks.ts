@@ -161,6 +161,11 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 /** Whether the button publishes without a question. */
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
 
+/** The same for whoever has just approved the draft: what others wrote in it was read. */
+export const approvedGoes = (checks: Checks) =>
+  checks.standing.public && !checks.review && !checks.plan && !checks.waiting.some(({ agent }) => agent)
+  && !checks.findings.some(({ level, known }) => level === 'stop' || (level === 'warn' && !known)) && !asks(checks.drafts);
+
 /** "Still our suggestions: 2 texts · 1 older problem on this page". Words of the example are no problem of their own. */
 export function olderText(older: readonly Finding[]): string {
   const rest = older.filter(({ samples }) => !samples).length;

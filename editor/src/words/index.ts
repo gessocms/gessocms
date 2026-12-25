@@ -5,6 +5,7 @@ interface Files {
   actions: typeof import('./en/actions.json');
   api: typeof import('./en/api.json');
   app: typeof import('./en/app.json');
+  assist: typeof import('./en/assist.json');
   auth: typeof import('./en/auth.json');
   blocks: typeof import('./en/blocks.json');
   canvas: typeof import('./en/canvas.json');
@@ -23,6 +24,7 @@ interface Files {
   share: typeof import('./en/share.json');
   shell: typeof import('./en/shell.json');
   state: typeof import('./en/state.json');
+  suggest: typeof import('./en/suggest.json');
   ui: typeof import('./en/ui.json');
   versions: typeof import('./en/versions.json');
 }

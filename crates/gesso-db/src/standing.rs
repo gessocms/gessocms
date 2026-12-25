@@ -121,6 +121,35 @@ pub struct Standing {
     pub unread_by: Option<String>,
 }
 
+/// The first pages of a site by address, with their title and where they stand.
+pub async fn pages_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    limit: i64,
+) -> Result<Vec<(String, String, Standing)>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        slug: String,
+        title: String,
+        #[sqlx(flatten)]
+        standing: Standing,
+    }
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "SELECT p.slug, p.title, ",
+        standing_columns!("p", page_changed!()),
+        " FROM pages p",
+        standing_joins!("p"),
+        "WHERE p.site_id = ? AND p.deleted_at IS NULL AND p.page_kind = 'page'
+         ORDER BY p.slug, p.id LIMIT ?"
+    ))
+    .bind(site_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows.map(|r| (r.slug, r.title, r.standing)).collect())
+}
+
 /// `None` when it does not exist.
 pub async fn of(conn: &mut SqliteConnection, target: &Target) -> Result<Option<Standing>, DbError> {
     let sql = match target.kind {

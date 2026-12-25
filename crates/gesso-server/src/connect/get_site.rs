@@ -1,56 +1,42 @@
 //! `get_site`: the first thing an app asks.
 
-use super::tools::{Answer, Call, Hints, Problem, Tool};
+use super::tools::{told as in_list, Answer, Call, Problem, Tool};
 use super::words::site as say;
 use crate::publish;
+use crate::suggest::read::state;
+use crate::suggest::told;
+use gesso_core::blocks::Looks;
+use gesso_core::content::Field;
 use gesso_db::connections::Level;
-use gesso_db::{collections, sites, DbError};
+use gesso_db::{collections, redirects, sites, standing, DbError};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::fmt::Write;
 
 /// Pages and collections that are listed by name.
 const PAGES: i64 = 100;
 const COLLECTIONS: usize = 50;
+const REDIRECTS: i64 = 30;
 const FIELDS: usize = 30;
 /// Characters of a name or title.
 const NAME: usize = 120;
 
 pub(super) const TOOL: Tool = Tool {
     name: "get_site",
-    title: "Site overview",
-    description: "What this site is: name, menu, pages, collections with their fields, and what this connection may do. Use it once at the start.",
+    told: in_list,
     level: Level::Look,
     needs: &[],
-    input,
-    hints: Hints {
-        read_only: true,
-        destructive: false,
-        open_world: false,
-    },
     run: |call| Box::pin(run(call)),
 };
-
-fn input() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "part": {
-                "type": "string",
-                "enum": ["overview"],
-                "description": "overview (default).",
-            },
-        },
-        "required": [],
-        "additionalProperties": false,
-    })
-}
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Part {
     #[default]
     Overview,
+    Collections,
+    Blocks,
+    Design,
 }
 
 #[derive(Deserialize)]
@@ -62,9 +48,120 @@ struct Args {
 
 async fn run(call: Call<'_>) -> Result<Answer, Problem> {
     let args: Args = call.args()?;
-    match args.part {
-        Part::Overview => Ok(Answer::text(overview(&call).await?)),
+    Ok(Answer::text(match args.part {
+        Part::Overview => overview(&call).await?,
+        Part::Collections => fields(&call).await?,
+        Part::Blocks => format!(
+            "{}\n\n{}\n{}\n\n{}\n{}\n{}",
+            say::BLOCKS_HEAD,
+            told::blocks(),
+            say::SECTIONS_HEAD,
+            told::sections(),
+            say::STYLES_HEAD,
+            told::styles()
+        ),
+        Part::Design => design(&call).await?,
+    }))
+}
+
+/// Every field with what it takes.
+async fn fields(call: &Call<'_>) -> Result<String, DbError> {
+    let mut conn = call.state.pool.acquire().await?;
+    let schema = gesso_db::bindings::schema_in(&mut conn, &call.caller.site).await?;
+    let mut out = say::FIELDS_HEAD.to_owned();
+    if schema.collections.is_empty() {
+        let _ = write!(out, "\n\n{}", say::NO_COLLECTIONS);
     }
+    for shape in &schema.collections {
+        let kind = &shape.collection;
+        let _ = write!(out, "\n\n{} {}", kind.slug, quoted(&kind.name));
+        match &kind.route {
+            Some(route) => {
+                let _ = write!(out, ", at /{route}/...");
+            }
+            None => out.push_str(say::PRIVATE),
+        }
+        for field in &shape.fields {
+            let title = kind.title_field.as_deref() == Some(&*field.key);
+            let _ = write!(out, "\n  {}: {}", field.key, rules(field, title));
+        }
+    }
+    Ok(out)
+}
+
+/// `select, required, one of news, event`.
+fn rules(field: &Field, title: bool) -> String {
+    let options = &field.options;
+    let mut out = vec![field.field_type.as_str().to_owned()];
+    let mut add = |rule: String| out.push(rule);
+    if title {
+        add("the title".into());
+    }
+    if field.required {
+        add("required".into());
+    }
+    if options.unique {
+        add("unique".into());
+    }
+    if let Some(of) = &options.collection {
+        add(format!("of {of}"));
+    }
+    if !options.options.is_empty() {
+        let all: Vec<&str> = options.options.iter().map(|one| &*one.value).collect();
+        let many = if options.multiple { "any" } else { "one" };
+        add(format!("{many} of {}", all.join(" | ")));
+    }
+    for (name, value) in [("from", &options.min), ("up to", &options.max)] {
+        if let Some(value) = value {
+            add(format!("{name} {value}"));
+        }
+    }
+    if let Some(pattern) = &options.pattern {
+        add(format!("like {pattern}"));
+    }
+    if !options.fields.is_empty() {
+        let rows: Vec<String> = options
+            .fields
+            .iter()
+            .map(|field| format!("{} ({})", field.key, field.field_type.as_str()))
+            .collect();
+        add(format!("rows of {{{}}}", rows.join(", ")));
+    }
+    if field.name.to_lowercase() != field.key {
+        add(quoted(&field.name));
+    }
+    if !field.help.is_empty() {
+        add(format!("help {}", quoted(&field.help)));
+    }
+    out.join(", ")
+}
+
+/// The names of the look with their values.
+async fn design(call: &Call<'_>) -> Result<String, DbError> {
+    let mut conn = call.state.pool.acquire().await?;
+    let look = crate::appearance::load_in(&mut conn, &call.caller.site).await?;
+    let mut out = say::DESIGN_HEAD.to_owned();
+    out.push('\n');
+    for one in look.settings() {
+        let value = match &one.value {
+            Some(value) => quoted(value),
+            None => say::NO_VALUE.to_owned(),
+        };
+        let _ = write!(out, "\n{} {} = {value}", one.name, quoted(&one.title));
+    }
+    out.push('\n');
+    for (family, head) in [
+        (Looks::Text, say::TEXT_STYLES),
+        (Looks::Button, say::BUTTON_STYLES),
+        (Looks::Block, say::BLOCK_STYLES),
+    ] {
+        let all = look.design().all_looks(family).into_iter();
+        let all: Vec<&str> = all.map(|one| &*one.id).collect();
+        if !all.is_empty() {
+            let _ = write!(out, "\n{head} {}", all.join(", "));
+        }
+    }
+    Ok(out)
 }
 
 /// A text of the site on one line, in quotes, so that nothing in it can look
@@ -77,14 +174,6 @@ fn quoted(text: &str) -> String {
     Value::String(short).to_string()
 }
 
-#[derive(sqlx::FromRow)]
-struct PageRow {
-    slug: String,
-    title: String,
-    live: bool,
-    changed: bool,
-}
-
 async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     let site_id = &call.caller.site;
     // One moment of the site, whatever people do meanwhile.
@@ -93,16 +182,7 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
         .await?
         .ok_or(DbError::NotFound)?;
     let menu = crate::appearance::load_in(&mut tx, site_id).await?;
-    let pages: Vec<PageRow> = sqlx::query_as(
-        "SELECT slug, title, published_at IS NOT NULL AS live,
-                coalesce(updated_at > published_at, 0) AS changed
-         FROM pages WHERE site_id = ? AND deleted_at IS NULL AND page_kind = 'page'
-         ORDER BY slug, id LIMIT ?",
-    )
-    .bind(site_id)
-    .bind(PAGES)
-    .fetch_all(&mut *tx)
-    .await?;
+    let pages = standing::pages_in(&mut tx, site_id, PAGES).await?;
     let all_pages: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pages
          WHERE site_id = ? AND deleted_at IS NULL AND page_kind = 'page'",
@@ -113,7 +193,9 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     let kinds = collections::list_in(&mut tx, site_id).await?;
     let counts = collections::item_counts_in(&mut tx, site_id).await?;
     let fields = collections::list_site_fields_in(&mut tx, site_id).await?;
+    let (redirects, all_redirects) = redirects::first_in(&mut tx, site_id, REDIRECTS).await?;
     tx.commit().await?;
+    let zone = site.time_zone();
 
     let address = publish::public_url(&site, None, call.state.config.site_url.as_deref());
     let address = match address.as_str() {
@@ -142,26 +224,17 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     }
 
     let _ = writeln!(out, "\npages ({all_pages}):");
-    for page in &pages {
-        let home = if page.slug.is_empty() { say::HOME } else { "" };
-        let state = match (page.live, page.changed) {
-            (false, _) => say::DRAFT,
-            (true, false) => say::LIVE,
-            (true, true) => say::CHANGED,
-        };
-        let _ = writeln!(
-            out,
-            "  /{}{home} {}: {state}",
-            page.slug,
-            quoted(&page.title)
-        );
+    for (slug, title, standing) in &pages {
+        let home = if slug.is_empty() { say::HOME } else { "" };
+        let state = state(standing, &zone);
+        let _ = writeln!(out, "  /{slug}{home} {}: {state}", quoted(title));
     }
     if pages.is_empty() {
         let _ = writeln!(out, "  {}", say::NO_PAGES);
     }
     let rest = all_pages - pages.len() as i64;
     if rest > 0 {
-        let _ = writeln!(out, "  {}", say::more(rest));
+        let _ = writeln!(out, "  {}, {}", say::more(rest), say::FIND_REST);
     }
 
     let _ = writeln!(out, "\ncollections ({}):", kinds.len());
@@ -203,5 +276,19 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     } else if kinds.len() > COLLECTIONS {
         let _ = writeln!(out, "  {}", say::more((kinds.len() - COLLECTIONS) as i64));
     }
+
+    if !redirects.is_empty() {
+        let _ = writeln!(out, "\nredirects ({all_redirects}):");
+    }
+    for one in &redirects {
+        let to = one.to.as_deref().map(|to| format!("/{to}"));
+        let to = to.as_deref().unwrap_or(say::NOWHERE);
+        let _ = writeln!(out, "  /{} -> {to}", one.source);
+    }
+    let rest = all_redirects - redirects.len() as i64;
+    if rest > 0 {
+        let _ = writeln!(out, "  {}", say::more(rest));
+    }
+    out.truncate(out.trim_end().len());
     Ok(out)
 }

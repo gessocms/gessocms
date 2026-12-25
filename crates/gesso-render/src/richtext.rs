@@ -60,6 +60,12 @@ struct Allowlist {
     max_depth: usize,
 }
 
+/// Whether this tag may stand in rich text, by itself or by the name it gets.
+pub(crate) fn knows(tag: &str) -> bool {
+    let list = allowlist();
+    list.elements.contains_key(tag) || list.rename.contains_key(tag)
+}
+
 /// What an attribute value must be to stay.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -87,24 +93,24 @@ fn allowlist() -> &'static Allowlist {
     })
 }
 
-type Attrs = Vec<(&'static str, String)>;
+pub(crate) type Attrs = Vec<(&'static str, String)>;
 
 /// Attribute values and text are kept escaped, ready to write.
 #[derive(Debug, Clone)]
-struct Element {
-    tag: &'static str,
-    attrs: Attrs,
-    children: Vec<Piece>,
+pub(crate) struct Element {
+    pub(crate) tag: &'static str,
+    pub(crate) attrs: Attrs,
+    pub(crate) children: Vec<Piece>,
 }
 
 #[derive(Debug, Clone)]
-enum Piece {
+pub(crate) enum Piece {
     Text(String),
     Element(Element),
 }
 
 impl Element {
-    fn new(tag: &'static str, attrs: Attrs) -> Self {
+    pub(crate) fn new(tag: &'static str, attrs: Attrs) -> Self {
         Self {
             tag,
             attrs,
@@ -112,7 +118,7 @@ impl Element {
         }
     }
 
-    fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
             .find(|(n, _)| *n == name)
@@ -121,7 +127,7 @@ impl Element {
 }
 
 impl Piece {
-    fn is_blank(&self) -> bool {
+    pub(crate) fn is_blank(&self) -> bool {
         matches!(self, Self::Text(t) if is_blank(t))
     }
 
@@ -133,7 +139,7 @@ impl Piece {
         }
     }
 
-    fn is_inline(&self) -> bool {
+    pub(crate) fn is_inline(&self) -> bool {
         match self {
             Self::Text(_) => true,
             Self::Element(e) => is_format(e.tag) || matches!(e.tag, "br" | "img"),
@@ -141,12 +147,12 @@ impl Piece {
     }
 }
 
-fn is_blank(s: &str) -> bool {
+pub(crate) fn is_blank(s: &str) -> bool {
     s.bytes().all(|b| b.is_ascii_whitespace())
 }
 
 /// Inline elements that wrap text.
-fn is_format(tag: &str) -> bool {
+pub(crate) fn is_format(tag: &str) -> bool {
     matches!(
         tag,
         "a" | "b" | "code" | "em" | "i" | "mark" | "s" | "strong" | "sub" | "sup" | "u"
@@ -158,7 +164,7 @@ fn is_text_block(tag: &str) -> bool {
     matches!(tag, "p" | "pre" | "figcaption") || is_heading(tag)
 }
 
-fn is_heading(tag: &str) -> bool {
+pub(crate) fn is_heading(tag: &str) -> bool {
     matches!(tag, "h2" | "h3" | "h4" | "h5" | "h6")
 }
 
@@ -327,7 +333,7 @@ impl<'a> Iterator for Tokens<'a> {
 }
 
 /// Length of the character reference `s` starts with, or 0.
-fn reference_len(s: &str) -> usize {
+pub(crate) fn reference_len(s: &str) -> usize {
     // No name is longer; looking no further keeps a run of `&` cheap.
     let Some(end) = s.bytes().take(40).position(|b| b == b';') else {
         return 0;
@@ -364,7 +370,7 @@ fn escape_html_into(mut s: &str, out: &mut String, escape: fn(&str, &mut String)
 }
 
 /// Replace character references. Names that cannot matter in an address stay.
-fn decode(s: &str) -> String {
+pub(crate) fn decode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(at) = rest.find('&') {
@@ -491,7 +497,10 @@ fn accepted(check: Check, value: &str) -> Option<String> {
             })
             .map(str::to_owned),
         Check::Link => sanitize_url(value, UrlKind::Link),
-        Check::Media => media_id(value).map(|_| value.to_owned()),
+        // Or what stands for a picture that a suggestion brings along.
+        Check::Media => {
+            (media_id(value).is_some() || is_file_of(value, &["file"])).then(|| value.to_owned())
+        }
         Check::Number => number(99_999),
         Check::Pixels => number(20_000),
         Check::Rel => {
@@ -918,7 +927,7 @@ fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
 }
 
 /// The picture in `piece`: an image, or a link around one.
-fn picture(piece: &Piece) -> Option<Element> {
+pub(crate) fn picture(piece: &Piece) -> Option<Element> {
     let Piece::Element(el) = piece else {
         return None;
     };
@@ -1031,7 +1040,7 @@ fn finish_figure(mut el: Element) -> Vec<Piece> {
     rest
 }
 
-fn parse(input: &str) -> Vec<Piece> {
+pub(crate) fn parse(input: &str) -> Vec<Piece> {
     if input.contains('\0') {
         return parse(&input.replace('\0', ""));
     }
@@ -1122,7 +1131,7 @@ fn close_tag(tag: &str, out: &mut String) {
     let _ = write!(out, "</{tag}>");
 }
 
-fn write_stored(pieces: &[Piece], out: &mut String) {
+pub(crate) fn write_stored(pieces: &[Piece], out: &mut String) {
     for piece in pieces {
         match piece {
             Piece::Text(text) => out.push_str(text),

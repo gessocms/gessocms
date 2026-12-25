@@ -441,6 +441,24 @@ async fn empty_html_archive_is_422() {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+#[tokio::test]
+async fn pages_that_only_a_script_writes_are_not_imported_empty() {
+    let env = env().await;
+    let shell = b"<div id=root></div><script src=app.js></script>";
+    let zip = pack(&[("index.html", shell)]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(res.body.to_string().contains("until a program writes them"));
+
+    let zip = pack(&[("index.html", shell), ("about.html", b"<h1>About</h1>")]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.body["pages"].as_array().unwrap().len(), 1);
+    let kinds: Vec<_> = res.body["warnings"].as_array().unwrap().iter().collect();
+    assert!(kinds
+        .iter()
+        .any(|w| w["kind"] == "script" && w["path"] == "index.html"));
+}
+
 fn media_file_count(dir: &Path) -> usize {
     fn walk(p: &Path) -> usize {
         let Ok(rd) = std::fs::read_dir(p) else {

@@ -29,7 +29,7 @@ export interface PanelProps {
   /** Somebody came to choose a day, or to see what changed. */
   start?: 'day' | 'changes';
   /** What the draft would change for visitors. `revision` names the draft that is shown. */
-  changes: (about: { revision: string; close: () => void; busy: boolean }) => ComponentChildren;
+  changes: (about: { revision: string; close: () => void; busy: boolean; unread: boolean }) => ComponentChildren;
   /** A design has no place in the menu, and an item goes into lists. */
   close: () => void;
   /** It went online, is planned, or was sent. */
@@ -196,7 +196,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
       )}</div>
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
-      {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
+      {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy, unread: !!standing.unreadBy })}</section>}
       {!ready && planned && open && (
         <p role="status">{t('publish.when.planned', { when: plannedText(planned.publish_at, true) })} {follows(planned, approval)}</p>
       )}

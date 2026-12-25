@@ -49,6 +49,10 @@ pub(super) struct Look {
     item: Option<String>,
     /// Page of the list that is spread over pages.
     page: Option<u32>,
+    /// Somebody asked for the pictures that a draft of an app takes from other
+    /// sites. Until then the browser may not load them.
+    #[serde(default)]
+    outside: bool,
 }
 
 /// What is around a draft, and who looks at it.
@@ -281,6 +285,14 @@ impl Draft {
     }
 }
 
+/// Whether an app made this draft and no person has read it.
+async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    Ok(gesso_db::pending::unread_in(&mut conn, target)
+        .await?
+        .is_some())
+}
+
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
@@ -302,10 +314,20 @@ pub(super) async fn preview(
     let filled = draft.filled.take();
     let filled = filled.filter(|filled| number <= filled.pages.max(1));
     let filled = filled.ok_or_else(ApiError::not_found)?;
+    let closed = !look.outside && is_unread(&state, &target).await?;
     let shown = blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
-        Ok((html, draft.site.preview_policy(&filled.page)))
+        Ok(match closed {
+            true => (
+                gesso_render::closed(&html),
+                gesso_render::SitePolicy::unread_preview(),
+            ),
+            false => {
+                let policy = draft.site.preview_policy(&filled.page);
+                (html, policy)
+            }
+        })
     });
     let (html, policy) = shown.await.map_err(broken)?;
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
@@ -556,6 +578,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     let near = draft.site.near.as_ref();
     let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    findings.extend(left_open(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
     let mut hidden = linked.check(&near, &mut findings);
     hidden.around.extend(draft.site.menu_drafts);
@@ -632,10 +655,54 @@ fn hidden_parts(hidden: Vec<(String, String)>) -> Option<Finding> {
     Some(found.drafts(hidden.into_iter().map(|(id, _)| id).collect()))
 }
 
+/// Places in square brackets that the AI left to a person.
+async fn left_open(conn: &mut SqliteConnection, doc: &Doc) -> Result<Option<Finding>, DbError> {
+    use crate::suggest::{say, unsaid};
+    let open = unsaid::open_in(doc);
+    if open.is_empty() || !unsaid::from_ai_in(conn, &doc.target()).await? {
+        return Ok(None);
+    }
+    let mut places: Vec<String> = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
+    for (at, text) in open {
+        if !places.contains(&at) {
+            places.push(at);
+        }
+        if !texts.contains(&text) {
+            texts.push(text);
+        }
+    }
+    let message = say::unsaid::open(&texts);
+    let found = Finding::new(Level::Warn, "open_place", "Left open by the AI", message);
+    Ok(Some(match doc {
+        Doc::Page(_) => {
+            // The title and what search engines read stand in no block.
+            places.retain(|at| !matches!(at.as_str(), "title" | "description"));
+            found.nodes(places)
+        }
+        Doc::Item { .. } => found.fields(places),
+    }))
+}
+
 /// Files of the library that a draft still shows, but nobody gets.
 async fn deleted_files(state: &AppState, doc: &Doc) -> Res<Option<Finding>> {
-    let message = match super::media::missing_images(state, doc).await? {
-        0 => return Ok(None),
+    let missing = super::media::missing_images(state, doc).await?;
+    if missing == 0 {
+        return Ok(None);
+    }
+    // Not deleted, but not here yet: it comes with a suggestion.
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    if let Some(app) = crate::suggest::files::awaited_in(&mut conn, doc).await? {
+        let message = crate::suggest::say::files::awaited(&app);
+        let title = "Pictures and files";
+        return Ok(Some(Finding::new(
+            Level::Warn,
+            "awaited_file",
+            title,
+            message,
+        )));
+    }
+    let message = match missing {
         1 => "1 file was deleted from the media library. Visitors do not get it.".into(),
         n => format!("{n} files were deleted from the media library. Visitors do not get them."),
     };

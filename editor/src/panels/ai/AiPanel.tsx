@@ -1,9 +1,13 @@
 import { messageOf as whyNot } from '../../api/message';
-import { useEffect, useState } from 'preact/hooks';
+import { render } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { inSettings, NoAnswer, talk, usedText, type Use } from '../../assist/talk';
+import { Trouble } from '../../assist/Trouble';
 import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
+import { Button, Dialog } from '../../ui/controls';
 import { useFieldErrors } from '../../ui/fieldErrors';
 import { differs, useUnsaved } from '../../ui/unsaved';
 import {
@@ -39,6 +43,8 @@ interface KeyStatus {
   base_url?: string;
   hint?: string;
   providers?: ProviderInfo[];
+  /** What was used this month, when there was something. */
+  used?: { asked: number; read: number; written: number };
   /** Set in the demo: why there is no AI, as a sentence. */
   demo?: string;
 }
@@ -109,6 +115,27 @@ function payloadOf(provider: string, model: string, secret: string, baseUrl: str
   return body;
 }
 
+type Choice = 'keep' | 'without' | undefined;
+/** Publishing sends the page without the suggestion that the canvas shows. Lies over the page: on a phone the panel is not on screen. */
+function askFirst(): Promise<Choice> {
+  const box = document.body.appendChild(document.createElement('div'));
+  return new Promise((settle) => {
+    const done = (choice?: Choice) => {
+      render(null, box);
+      box.remove();
+      settle(choice);
+    };
+    render(
+      <Dialog title={t('panels.suggestion.first')} onDismiss={() => done()}>
+        <p>{t('panels.suggestion.firstWhy')}</p>
+        <div class="ai-first">
+          <Button onClick={() => done('without')}>{t('panels.suggestion.without')}</Button>
+          <Button variant="primary" onClick={() => done('keep')}>{t('suggest.keep_publish')}</Button>
+        </div>
+      </Dialog>, box);
+  });
+}
+
 export function AiPanel({ settingsOnly = false } = {}) {
   const page = host().useDoc((s) => s.page);
   const selection = host().useDoc((s) => s.selection);
@@ -128,6 +155,14 @@ export function AiPanel({ settingsOnly = false } = {}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  /** What the model is writing, while it does. */
+  const [coming, come] = useState<{ text: string; again?: boolean }>();
+  const [refused, refuse] = useState<NoAnswer>();
+  const [use, tellUse] = useState<Use>();
+  const [note, say] = useState('');
+  const running = useRef<AbortController | undefined>(undefined);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => () => running.current?.abort(), [page?.id]);
 
   const errors = useFieldErrors();
   const asSaved = { provider: key.provider ?? 'openai', model: key.model ?? 'gpt-6.1-terra', baseUrl: key.base_url ?? '' };
@@ -147,25 +182,12 @@ export function AiPanel({ settingsOnly = false } = {}) {
     (!needsKey || secret.trim().length >= 8);
 
   useEffect(() => {
-    if (!pageId || settingsOnly || !editable || !new URLSearchParams(location.search).has('assist')) return;
-    const key = 'gesso:prompt:' + pageId;
-    try {
-      const pending = sessionStorage.getItem(key);
-      if (pending) {
-        setPrompt(pending);
-        sessionStorage.removeItem(key);
-      }
-    } catch {
-      setError(t('panels.ai.AiPanel.browser_storage_is_unavailable_enter'));
-    }
-  }, [pageId, settingsOnly, editable]);
-
-  useEffect(() => {
     let live = true;
     send('/api/editor/ai/key', 'GET')
       .then((data) => {
         if (!live || !isKey(data)) return;
         setKey(data);
+        host().ai = data.configured;
         if (Array.isArray(data.providers) && data.providers.length) setCatalog(data.providers);
         if (data.provider) setProvider(data.provider);
         if (data.model) setModel(data.model);
@@ -230,6 +252,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       const data = await send('/api/editor/ai/key', 'PUT', payloadOf(provider, model, secret, baseUrl));
       if (!isKey(data)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       setKey(data);
+      host().ai = true;
       setSecret('');
       setEditing(false);
     } catch (err) {
@@ -265,6 +288,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       const data = await send('/api/editor/ai/key', 'DELETE');
       if (!isKey(data)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       setKey(data);
+      host().ai = false;
       setEditing(true);
       host().clearPreview();
       setProposal(null);
@@ -276,36 +300,57 @@ export function AiPanel({ settingsOnly = false } = {}) {
     }
   };
 
-  const ask = async (e: Event) => {
-    e.preventDefault();
-    if (!editable || !siteId || !pageId || !key.configured) return;
-    const text = prompt.trim();
-    if (!text) return;
+  const ask = async (wish: string) => {
+    const text = wish.trim();
+    if (!editable || busy || !siteId || !pageId || !key.configured || !text) return;
+    const { signal } = (running.current = new AbortController());
     setBusy(true);
     setError('');
+    refuse(undefined);
+    say('');
+    come({ text: '' });
     try {
       // The model reads the saved draft.
       await host().flushPersist();
-      const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/ai/prompts`;
-      const data = await send(path, 'POST', { prompt: text, selection });
-      if (!isRecord(data) || !isRecord(data.change)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
-      const change = data.change;
-      if (typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error(t('panels.ai.AiPanel.the_model_returned_an_invalid'));
-      if (!pageRoot) throw new Error(t('panels.ai.AiPanel.no_page_is_open'));
+      const { done, used } = await talk(siteId, { do: 'edit', page: pageId, prompt: text, selection }, {
+        signal,
+        text: (piece) => signal.aborted || come((now) => ({ ...now, text: (now?.text ?? '') + piece })),
+        again: () => signal.aborted || come({ text: '', again: true }),
+      });
+      if (signal.aborted) return;
+      tellUse(used);
+      const change = done.change;
+      if (!isRecord(change) || typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error(t('panels.ai.AiPanel.the_model_returned_an_invalid'));
       setProposal({ id: change.id, pageId, patch: change.patch });
-      if (isRecord(data.prompt) && typeof data.prompt.id === 'string' && typeof data.prompt.body === 'string') {
-        const row = { id: data.prompt.id, body: data.prompt.body };
+      if (typeof done.note === 'string') say(done.note);
+      const { prompt } = done;
+      if (isRecord(prompt) && typeof prompt.id === 'string' && typeof prompt.body === 'string') {
+        const row = { id: prompt.id, body: prompt.body };
         setHistory((old) => [row, ...old.filter((item) => item.id !== row.id)].slice(0, 20));
       }
     } catch (err) {
+      if (signal.aborted) return;
       host().clearPreview();
       setProposal(null);
       setConflict(false);
-      setError(whyNot(err));
+      if (!(err instanceof NoAnswer)) return setError(whyNot(err));
+      refuse(err);
+      tellUse(err.used);
     } finally {
-      setBusy(false);
+      if (running.current?.signal === signal) {
+        setBusy(false);
+        come(undefined);
+      }
     }
   };
+  const cancel = () => {
+    running.current?.abort();
+    running.current = undefined;
+    setBusy(false);
+    come(undefined);
+  };
+  /** What people want most often, for the block that is selected. */
+  const wishes = [t('panels.ai.AiPanel.wish.shorten'), t('panels.ai.AiPanel.wish.fix'), t('panels.ai.AiPanel.wish.friendly')];
 
   /** `accept` is the revision that somebody has compared it with. */
   const finish = async (action: 'keep' | 'undo', accept?: number) => {
@@ -313,7 +358,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     const sticky = host().saveError();
     if (sticky) {
       setError(sticky);
-      return;
+      return false;
     }
     setBusy(true);
     setError('');
@@ -338,16 +383,30 @@ export function AiPanel({ settingsOnly = false } = {}) {
       host().clearPreview();
       setProposal(null);
       setConflict(false);
+      return true;
     } catch (err) {
       const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
       if (found) setClash(found);
       else setError(whyNot(err));
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const settled = useRef(finish);
+  settled.current = finish;
+  const onCanvas = !!proposal && proposal.pageId === pageId && !conflict;
+  useEffect(() => {
+    if (!onCanvas) return;
+    host().undecided = async () => {
+      const choice = await askFirst();
+      if (choice === 'keep' && !(await settled.current('keep'))) throw new Error(t('panels.suggestion.notKept'));
+      return !!choice;
+    };
+    return () => void (host().undecided = undefined);
+  }, [onCanvas]);
 
   if (key.demo) return <div class="ai-panel"><p class="ai-note"><strong>{key.demo}</strong></p></div>;
 
@@ -359,6 +418,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       {showSetup ? (
         <form class="ai-setup" onSubmit={saveKey}>
           {settingsOnly && <p>{t('panels.ai.AiPanel.what_it_is_for')} <a href="?tab=AI%20apps">{t('panels.ai.AiPanel.rather_connect')}</a></p>}
+          {settingsOnly && <p>{t('panels.ai.AiPanel.only_you')}</p>}
           <label class="field">
             {t('panels.ai.AiPanel.provider')}
             <select
@@ -456,22 +516,45 @@ export function AiPanel({ settingsOnly = false } = {}) {
         </p>
       )}
 
-      {!settingsOnly && <form class="ai-form" onSubmit={ask}>
+      {settingsOnly && key.configured && !showSetup && <p class="ai-note">{t('panels.ai.AiPanel.where')} {t('panels.ai.AiPanel.only_you')}</p>}
+      {settingsOnly && key.used && <p class="ai-note">{t('panels.ai.AiPanel.used', { count: key.used.asked, asked: key.used.asked.toLocaleString(), tokens: (key.used.read + key.used.written).toLocaleString() })}</p>}
+
+      {!settingsOnly && key.configured && <form class="ai-form" onSubmit={(e) => {
+        e.preventDefault();
+        void ask(prompt);
+      }}>
+        {selection && selection !== pageRoot?.id && !proposal && <div class="ai-wishes" role="group" aria-label={t('panels.ai.AiPanel.wish.about')}>
+          <span>{t('panels.ai.AiPanel.wish.about')}</span>
+          {wishes.map((wish) => <button type="button" class="content-link" key={wish} disabled={!editable || busy} onClick={() => void ask(wish)}>{wish}</button>)}
+          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => {
+            setPrompt(t('panels.ai.AiPanel.wish.into'));
+            field.current?.focus();
+          }}>{t('assist.Assist.translate')}</button>
+        </div>}
         <label class="sr-only" for="ai-prompt">{t('panels.ai.AiPanel.ask_ai')}</label>
         <textarea
+          ref={field}
           id="ai-prompt"
           rows={4}
           placeholder={t('panels.ai.AiPanel.describe_a_change')}
           value={prompt}
-          disabled={!editable || busy || !key.configured}
+          maxLength={3000}
+          disabled={!editable || busy}
           onInput={(e) => setPrompt(e.currentTarget.value)}
         />
-        <button class="btn-ai" type="submit" disabled={!editable || busy || !key.configured || !prompt.trim()}>{t('panels.ai.AiPanel.send')}</button>
+        {coming
+          ? <button class="btn-ai" type="button" onClick={cancel}>{t('assist.Assist.cancel')}</button>
+          : <button class="btn-ai" type="submit" disabled={!editable || busy || !prompt.trim()}>{t('panels.ai.AiPanel.send')}</button>}
       </form>}
+
+      {coming && <div class="ai-coming">
+        <p role="status">{coming.again ? t('assist.Assist.again') : t('assist.Assist.writing')}</p>
+        {coming.text && <p class="ai-words" aria-hidden="true">{coming.text}</p>}
+      </div>}
 
       {proposal && pageRoot && (
         <section class="ai-proposal" aria-label={t('panels.suggestion.title')}>
-          <p>{t('panels.suggestion.title')}</p>
+          <p>{note || t('panels.suggestion.title')}</p>
           {clash ? (
             <div class="ai-clash" role="alert">
               <p>{clash.message || t('panels.suggestion.compare')}</p>
@@ -497,6 +580,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
       {notice && <p class="ai-note" role="status">{notice}</p>}
       {error && <p class="ai-error" role="alert">{error}</p>}
+      {refused && (inSettings(refused.code)
+        ? <p class="load-problem" role="alert"><span>{refused.message}</span> <button type="button" class="g-button g-button--secondary" onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.edit')}</button></p>
+        : <Trouble cause={refused} />)}
+      {use && use.read + use.written > 0 && !settingsOnly && <p class="ai-note">{usedText(use)}</p>}
 
       {history.length > 0 && (
         <div class="ai-history">

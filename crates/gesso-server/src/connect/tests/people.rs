@@ -22,6 +22,7 @@ async fn an_owner_sees_every_connection_and_others_their_own() {
     assert_eq!(list["address"], "http://localhost:4848/mcp");
     assert_eq!(list["limits"]["perMinute"], 60);
     assert_eq!(list["limits"]["perDay"], 1000);
+    assert_eq!(list["limits"]["edits"], 100);
     assert_eq!(list["limits"]["kilobytes"], 256);
     assert_eq!(
         names(&list),
@@ -101,12 +102,13 @@ async fn only_an_owner_sets_the_limits() {
     let app = app().await;
     let owner = app.person("Olga", "owner").await;
     let ed = app.person("Ed", "editor").await;
-    let body = |minute: i64| json!({ "perMinute": minute, "perDay": 50, "kilobytes": 64 });
+    let body =
+        |minute: i64| json!({ "perMinute": minute, "perDay": 50, "edits": 20, "kilobytes": 64 });
     ed.put("/connect/limits", body(10)).await.expect(403);
     owner.put("/connect/limits", body(10)).await.expect(200);
     let list = owner.get("/connect").await.expect(200).json();
     assert_eq!(list["limits"]["perMinute"], 10);
-    assert_eq!(list["limits"]["edits"], 100);
+    assert_eq!(list["limits"]["edits"], 20);
     let reply = owner.put("/connect/limits", body(0)).await.expect(422);
     assert_eq!(reply.json()["field"], "perMinute");
     assert_eq!(app.events("connection.limits").await.len(), 1);

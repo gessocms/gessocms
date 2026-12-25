@@ -457,7 +457,9 @@ pub(crate) fn node(
             out.href = href.map(str::to_owned);
         }
         RenderNodeKind::Link => {
-            out.text = text.or(href).map(str::to_owned);
+            // Around blocks that say it, as on a card of an imported page.
+            let is_said = attr(n, "label") == Some(&Value::from("")) && !children(n).is_empty();
+            out.text = text.or(href.filter(|_| !is_said)).map(str::to_owned);
             out.href = href.map(str::to_owned);
         }
         RenderNodeKind::Image => {

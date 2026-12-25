@@ -1,0 +1,679 @@
+>>> get_site {}
+<<< ok
+site "Casa Lume"
+public address: not set
+language: en
+this connection may: Read, suggest changes, and publish changes that a person has kept.
+
+menu:
+  "Blog" -> "/blog"
+  "About" -> "/about"
+
+pages (3):
+  / (home page) "Casa Lume": Draft
+  /about "About": Draft
+  /blog "Blog": Draft
+
+collections (3):
+  authors "Authors": 2 entries, 0 live, at /authors/...
+    fields: name, role, bio, photo
+  posts "Posts": 3 entries, 0 live, at /blog/...
+    fields: title, summary, cover, author, tags, body
+  tags "Tags": 3 entries, 0 live, at /tags/...
+    fields: name, description
+
+>>> get_site {"part":"collections"}
+<<< ok
+Collections, their fields and rules. An entry is at name/slug, such as posts/my-post. Create one with create_content and "fields".
+
+authors "Authors", at /authors/...
+  name: text, the title, required
+  role: text, help "A few words under the name."
+  bio: longtext, "About"
+  photo: image
+
+posts "Posts", at /blog/...
+  title: text, the title, required
+  summary: longtext, help "Shown in lists, search results and shared links."
+  cover: image
+  author: ref, of authors
+  tags: multiref, of tags
+  body: richtext, "Text"
+
+tags "Tags", at /tags/...
+  name: text, the title, required
+  description: longtext
+
+>>> get_site {"part":"blocks"}
+<<< ok
+Kinds of block, for create_content and insert of edit_content. Text is in "text", blocks inside a box in "blocks".
+
+accordion: A line that opens when visitors click it, for example a question with its answer. Takes open, text. Holds other blocks.
+button: A link that stands out, for the one thing visitors should do next. Takes href, label.
+button-group: Two or more buttons in a row. Takes anchor. Holds other blocks.
+collection-list: Shows posts by themselves, for example the newest three. Holds other blocks.
+columns: Boxes next to each other, and below each other on a phone. Takes anchor. Holds other blocks.
+container: Holds other blocks, side by side or below each other. Takes anchor, gap (pixels), padding (pixels). Holds other blocks.
+divider: A thin line between two things.
+embed: Something from YouTube, Vimeo, Google Maps or Calendly. Takes href, text.
+form: One of your forms. What visitors send arrives in Messages. Takes form.
+gallery: Several pictures in a grid. Takes anchor. Holds other blocks.
+heading: A title for the page or for a part of it. Takes level (1 to 6), text.
+icon: A small drawing, such as a telephone or a clock. Takes href, icon (one of arrow-right, award, bike, bluesky, book-open, briefcase, cake, calendar, camera, car, check, clock, coffee, credit-card, download, dumbbell, euro, facebook, flower, gift, github, globe, graduation-cap, hammer, heart, house, info, instagram, key, leaf, lightbulb, linkedin, mail, map-pin, mastodon, message-circle, music, paintbrush, paw-print, phone, pinterest, rss, scissors, shield-check, shopping-bag, spotify, star, stethoscope, store, sun, telegram, threads, tiktok, truck, user, users, utensils, vimeo, whatsapp, wheat, wrench, x, youtube), text.
+image: A photo or drawing from your library. Takes alt, src (a media/ address).
+link: Words that lead to another page. Takes href, text.
+logo: The name of your site or a picture of it. It leads to the home page. Takes src (a media/ address).
+menu: The links of the site menu. Takes stacked.
+section: A part of the page, as wide as the window. Takes anchor, padding (pixels). Holds other blocks.
+social-links: Icons that lead to your pages on other sites. Takes anchor. Holds other blocks.
+text: One or more paragraphs. Takes text.
+video: A film from your library. Takes poster (a media/ address), src (a media/ address), text.
+
+Ready-made sections, as {"section":"…","texts":{…}}. They have the look of the site.
+
+action: One sentence and one button, on the accent color. Texts: button, link, text, title. Such as "Get in touch".
+address: Where you are, how to get there, and a map. Texts: address, map, title, way. Such as "Street and number, town".
+contact: How to reach you, next to a form that people can fill in. Texts: form, mail, mail_link, phone, phone_link, text, title. Such as "Your mail address".
+hours: The days of the week and when you are open. Texts: days (a list of {day, time}), note, title. Such as "Say when you are closed for a holiday.".
+latest: Your three newest posts. They change by themselves. Texts: posts, title. Such as "posts".
+logos: The marks of customers, partners or newspapers in one row. Texts: logos (a list of {picture, shows}), title. Such as "We work with".
+opening: The first thing visitors see: what you do, for whom, and what to do next. Texts: button, lead, link, title. Such as "Get in touch".
+opening-picture: The same, next to a large picture. Texts: button, lead, link, picture, second, second_link, shows, title. Such as "Get in touch".
+pictures: A large picture with small ones around it. Texts: large, large_shows, pictures (a list of {picture, shows}), title. Such as "A look inside".
+prices: What it costs, as cards next to each other. Texts: note, prices (a list of {name, price, text}), title. Such as "Say what comes on top, for example delivery or tax.".
+questions: Questions that fold out to show the answer. Texts: questions (a list of {answer, question}), title. Such as "Questions we hear often".
+quotes: What people said about you, in their own words. Texts: quotes (a list of {quote, who}), title. Such as "What customers say".
+services: What you offer, one below the other, with a short text each. Texts: intro, services (a list of {name, text}), title. Such as "Say in one sentence what people come to you for.".
+team: The people behind it, with a picture, a name and what they do. Texts: people (a list of {name, picture, role, shows}), title. Such as "Who you will meet".
+text-picture: A picture with a few paragraphs next to it, for example who you are. Texts: link, link_text, picture, shows, text, title. Such as "/about".
+
+Styles, as style.<name>, only for people who may change the design:
+align-items, background-color, border-color, border-radius, border-style, border-width, box-shadow, color, column-gap, display, flex-direction, flex-wrap, font-family, font-size, font-weight, gap, height, justify-content, letter-spacing, line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-height, max-width, min-height, min-width, opacity, padding, padding-bottom, padding-left, padding-right, padding-top, row-gap, text-align, width
+
+>>> get_site {"part":"design"}
+<<< ok
+Names and values that every page uses. Suggest others with "design" of edit_site. A style of a block refers to one, as in var(--site-accent) or var(--site-space-m).
+
+font "Font" = "humanist"
+color.ink "Text" = "#22201f"
+color.paper "Background" = "#fdfbf8"
+color.surface "Second background" = "#f2f0ed"
+color.line "Lines" = "#dad8d5"
+color.muted "Quiet text" = "#6e6c6a"
+color.accent "Accent" = "#7a2e5d"
+color.on-accent "Text on accent" = "#fdfbf8"
+color.link "Links" = "#7a2e5d"
+type.small "Small" = "14px"
+type.normal "Normal" = "17px"
+type.lead "Large" = "21px"
+type.heading-s "Small heading" = "25px"
+type.heading-m "Heading" = "36px"
+type.heading-l "Page title" = "56px"
+space.xs "Tiny" = "4px"
+space.s "Small" = "8px"
+space.m "Medium" = "16px"
+space.l "Large" = "24px"
+space.xl "Extra large" = "40px"
+space.xxl "Huge" = "64px"
+space.section "Between sections" = "96px"
+radius.s "Slightly round" = "4px"
+radius.m "Round" = "8px"
+radius.l "Very round" = "16px"
+radius.full "Pill" = "999px"
+header.button.label "Button in the header" = (none)
+header.button.to "Where the button leads" = (none)
+footer.text "Text of the footer" = "Repairs, habits and honest advice."
+
+Styles of headings and texts, as "look": title, heading, subheading, lead, body, small
+Styles of buttons and links, as "look": main, second, quiet
+
+>>> read_content {"at":"/"}
+<<< ok
+/  page "Casa Lume"  Draft  rev 1  lang en
+description: "Casa Lume: how to repair things, keep them, and know when not to."
+[r1] section
+  [r2] container
+    [r3] h1 "Look after what you have."
+    [r4] text "Casa Lume is about repairing things, keeping them, and knowing when not to. It is written by people who do it at home, with ordinary tools."
+[r5] section
+  [r6] container
+    [r7] h2 "Latest posts"
+    [r8] list of posts, at most 3 (its blocks repeat for each entry)
+      [r9] container
+        [r10] text = posts.$published_at
+        [r11] container
+          [r12] h3 = posts.$title -> = $url
+          [r13] text = posts.summary
+          [r14] text = posts.author
+    [r15] link "All posts" -> /blog
+[r16] section
+  [r17] container
+    [r18] h2 "Browse by tag"
+    [r19] list of tags (its blocks repeat for each entry)
+      [r20] container
+        [r21] h3 = tags.$title -> = $url
+        [r22] text = tags.description
+
+>>> read_content {"at":"/about"}
+<<< ok
+/about  page "About"  Draft  rev 1  lang en
+description: "Who writes Casa Lume, and how to reach them."
+[r23] section
+  [r24] container
+    [r25] h1 "Who writes here"
+    [r26] text "We are not professionals. We repair our own things, make mistakes, and write down what worked so that you can skip the mistakes."
+[r27] section
+  [r28] container
+    [r29] list of authors (its blocks repeat for each entry)
+      [r30] container
+        [r31] h2 = authors.$title -> = $url
+        [r32] text = authors.role
+        [r33] text = authors.bio
+[r34] section
+  [r35] container
+    [r36] h2 "Write to us"
+    [r37] text "Questions, corrections and photos of repaired chairs are all welcome."
+    [r38] link "hello@example.com" -> mailto:hello@example.com
+
+>>> read_content {"at":"posts/the-list-on-the-fridge"}
+<<< ok
+posts/the-list-on-the-fridge  entry of "Posts" "The list on the fridge"  Draft  rev 1  lang en  at /blog/the-list-on-the-fridge
+description: (missing)
+[title] text "The list on the fridge"
+[summary] longtext "How a sheet of paper got more done in our house than any free weekend ever has."
+[cover] image (empty)
+[author] ref authors/tomas-reyes
+[tags] multiref [tags/habits]
+[body] richtext
+  | Nobody forgets a burst pipe. What we forget is the drawer that sticks, the light in the hall, the hinge that needs one screw. None of them is worth a Saturday. Together they are the reason a house starts to feel tired.
+  |
+  | For a year now there has been a sheet of paper on our fridge. Whoever notices something writes it down, and that is all they have to do.
+  |
+  | ## Three rules
+  |
+  | - **Write what you see, not what to do.** “Tap drips at night” is a good line. “New tap” is a decision, and it may be the wrong one.
+  | - **Add what is missing.** If a job waits for a screw or a tube of filler, say so. Half of our list turned out to be one trip to the shop.
+  | - **Cross out, never erase.** In December the crossed-out lines are the best part.
+  |
+  | ## One line a week
+  |
+  | On Sundays we pick one line, and it is always the smallest. Small jobs get done because they are small, and every one of them makes the next look possible. The large ones stay on the paper until somebody has a free day, or admits that it is time to call a professional.
+  |
+  | By the end of the year we had crossed out thirty-one lines. I could not tell you which of them mattered most. I can tell you that there is light in the hall.
+
+>>> read_content {"at":"/about#r34"}
+<<< ok
+/about  page "About"  Draft  rev 1  lang en
+description: "Who writes Casa Lume, and how to reach them."
+[r34] section
+  [r35] container
+    [r36] h2 "Write to us"
+    [r37] text "Questions, corrections and photos of repaired chairs are all welcome."
+    [r38] link "hello@example.com" -> mailto:hello@example.com
+
+>>> read_content {"at":"/about#r36","view":"design"}
+<<< ok
+/about  page "About"  Draft  rev 1  lang en
+description: "Who writes Casa Lume, and how to reach them."
+[r36] h2 "Write to us"
+  style: font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; margin: 0
+
+>>> read_content {"at":"/about","live":true}
+<<< refused {"error":"not_public"}
+not_public: Visitors do not see /about: it was never published, or is offline. Leave out "live" to read the draft. Nothing was changed.
+
+>>> read_content {"at":"/abuot"}
+<<< refused {"error":"ref_not_found"}
+ref_not_found: Nothing is at "/abuot". Close to it: /about. Look for it with find_content. Nothing was changed.
+
+>>> read_content {"at":"/about#zzzz"}
+<<< refused {"error":"ref_not_found"}
+ref_not_found: /about has no "zzzz". Read /about again: blocks may have been removed since. Nothing was changed.
+
+>>> read_content {"at":"news/one"}
+<<< refused {"error":"ref_not_found"}
+ref_not_found: Nothing is at "news/one". Look for it with find_content. Nothing was changed.
+
+>>> find_content {"in":"posts"}
+<<< ok
+posts/*  "Post page"  Live
+posts/how-to-stop-a-chair-from-wobbling  "How to stop a chair from wobbling"  Draft
+posts/repair-it-or-let-it-go  "Repair it or let it go?"  Draft
+posts/the-list-on-the-fridge  "The list on the fridge"  Draft
+Not searched: menu, header and footer, form answers, comments, older versions and the trash.
+
+>>> find_content {"text":"questions, corrections"}
+<<< ok
+/about#r37  text "Questions, corrections and photos of repaired chairs are all welcome."  Draft
+Not searched: form answers, comments, older versions, the trash, and words inside pictures and files.
+
+>>> find_content {"text":"FRIDGE","in":"posts","limit":1}
+<<< ok
+posts/the-list-on-the-fridge  slug "the-list-on-the-fridge"  Draft
+[There may be more. Go on with after: CURSOR]
+Not searched: menu, header and footer, form answers, comments, older versions and the trash.
+
+>>> find_content {"links_to":"/blog"}
+<<< ok
+/#r15  link "All posts" -> /blog  Draft
+menu  "Blog" -> /blog
+Not searched: form answers, comments, older versions, the trash, and words inside pictures and files.
+
+>>> find_content {"missing":"description"}
+<<< ok
+authors/ida-holm  "Ida Holm"  Draft
+authors/tomas-reyes  "Tomas Reyes"  Draft
+posts/how-to-stop-a-chair-from-wobbling  "How to stop a chair from wobbling"  Draft
+posts/repair-it-or-let-it-go  "Repair it or let it go?"  Draft
+posts/the-list-on-the-fridge  "The list on the fridge"  Draft
+tags/choosing  "Choosing"  Draft
+tags/habits  "Habits"  Draft
+tags/how-to  "How-to"  Draft
+Not searched: form answers, comments, older versions, the trash, and words inside pictures and files.
+
+>>> find_content {"status":"scheduled"}
+<<< ok
+No match.
+Not searched: menu, header and footer, form answers, comments, older versions and the trash.
+
+>>> find_content {"in":"/nowhere/"}
+<<< ok
+No match.
+Not searched: menu, header and footer, form answers, comments, older versions and the trash.
+
+>>> a person uploads chair.png
+
+>>> find_content {"missing":"alt"}
+<<< ok
+media/f1  image "chair.png"  (alt missing)
+Not searched: form answers, comments, older versions, the trash, and words inside pictures and files.
+
+>>> read_content {"at":"media/f1"}
+<<< ok
+media/f1  image "chair.png"  40x40
+[alt] "" (alt missing)
+
+>>> read_change {}
+<<< ok
+No change of this app waits for a person.
+
+>>> read_change {"change":"ch_none"}
+<<< refused {"error":"ref_not_found"}
+ref_not_found: There is no change "ch_none" of this app. Leave "change" out to start a new one. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/about#r25","do":"set","value":"The people behind this"},{"at":"/about#r37","do":"replace_text","find":"repaired chairs","with":"mended chairs"}],"note":"Say more clearly who writes"}
+<<< ok {"change":"ch_1","edits":2,"problems":0,"review":"http://localhost:4848/editor/?change=ch_1","state":"open"}
+change ch_1 "Say more clearly who writes" waits for a person to decide: http://localhost:4848/editor/?change=ch_1
+
+/about  rev 1  (suggested: the page itself is as it was)
+[r25] h1 "Who writes here" => h1 "The people behind this"
+[r37] text "Questions, corrections and photos of repaired chairs are all welcome." => text "Questions, corrections and photos of mended chairs are all welcome."
+
+>>> edit_content {"edits":[{"at":"/about#r37","do":"insert","place":"after","blocks":[{"kind":"text","text":"We answer **within a week**."}]},{"at":"/about#r38","do":"repeat","texts":["Write to the editors"]}],"note":"Say more clearly who writes","change":"ch_1"}
+<<< ok {"change":"ch_1","edits":2,"problems":0,"review":"http://localhost:4848/editor/?change=ch_1","state":"open"}
+change ch_1 "Say more clearly who writes" waits for a person to decide: http://localhost:4848/editor/?change=ch_1
+
+/about  rev 1  (suggested: the page itself is as it was)
+added:
+[r39] text | We answer **within a week**.
+added:
+[r40] link "Write to the editors" (leads nowhere)
+
+>>> read_change {"change":"ch_1"}
+<<< ok {"change":"ch_1","edits":4,"problems":0,"review":"http://localhost:4848/editor/?change=ch_1","state":"open"}
+change ch_1  "Say more clearly who writes"  open, until DATE UTC
+A person decides about it at http://localhost:4848/editor/?change=ch_1
+
+/about  "About"  waits for a person
+[r25] h1 "Who writes here" => h1 "The people behind this"
+[r37] text "Questions, corrections and photos of repaired chairs are all welcome." => text "Questions, corrections and photos of mended chairs are all welcome."
+added:
+[r39] text | We answer **within a week**.
+added:
+[r40] link "Write to the editors" (leads nowhere)
+
+>>> read_change {}
+<<< ok
+ch_1  "Say more clearly who writes"  open, until DATE UTC
+
+>>> publish_change {"change":"ch_1"}
+<<< refused {"error":"needs_person"}
+needs_person: No person has kept the change ch_1 yet. Ask the person to look at the change and keep it. Nothing was changed.
+
+>>> a person writes /about#r32 Mending since 2019
+
+>>> edit_content {"edits":[{"at":"/about#r32","do":"set","value":"Repairs, mostly"}],"note":"A shorter role","rev":{"/about":1}}
+<<< refused {"error":"changed_since"}
+changed_since: Ben changed the same part of /about since. Read it again and suggest it for what is there now. Nothing was changed.
+
+>>> a person keeps ch_1
+
+>>> read_change {"change":"ch_1"}
+<<< ok {"change":"ch_1","edits":4,"problems":0,"review":"http://localhost:4848/editor/?change=ch_1","state":"kept"}
+change ch_1  "Say more clearly who writes"  kept
+
+/about  "About"  kept: it is in the draft
+[r25] h1 "Who writes here" => h1 "The people behind this"
+[r37] text "Questions, corrections and photos of repaired chairs are all welcome." => text "Questions, corrections and photos of mended chairs are all welcome."
+added:
+[r39] text | We answer **within a week**.
+added:
+[r40] link "Write to the editors" (leads nowhere)
+
+>>> publish_change {"change":"ch_1"}
+<<< refused {"error":"needs_person"}
+needs_person: /about also holds 1 change by Ben that nobody has published. A person can publish the page with everything in it. Nothing was changed.
+
+>>> undo_change {"change":"ch_1"}
+<<< refused {"error":"value_refused"}
+value_refused: The change ch_1 is kept, so there is nothing to take back. Suggest the reverse with edit_content. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/about#r37","do":"replace_text","find":"broken chairs","with":"mended chairs"}],"note":"A word"}
+<<< refused {"error":"text_not_found"}
+text_not_found: Edit 1 of 1: "broken chairs" is not there. The closest text there is "Questions, corrections and photos of mended chairs are all welcome.". Read the block again, and send the text exactly as it is there. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/#r3","do":"set","value":"Fine"},{"at":"/#r3","do":"set","name":"colour","value":"red"}],"note":"One of two is wrong"}
+<<< refused {"error":"unknown_field"}
+unknown_field: Edit 2 of 2: A heading has no "colour". It has level and text, and style.<name>. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/#r15","do":"set","name":"href","value":"not a link"}],"note":"A wrong link"}
+<<< refused {"error":"value_refused"}
+value_refused: Edit 1 of 1: "href" cannot be "not a link". A link is a page such as /pricing, an entry such as posts/my-post, a file such as media/4k2p6x, #name of a place on the page, or an address that starts with https://, mailto: or tel:. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/#r3","do":"insert","place":"after","blocks":[{"kind":"carousel"}]}],"note":"A block that does not exist"}
+<<< refused {"error":"unknown_kind"}
+unknown_kind: Edit 1 of 1: Block 1: There is no kind of block "carousel". Kinds: accordion, button, button-group, collection-list, columns, container, divider, embed, form, gallery, heading, icon, image, link, logo, menu, section, social-links, text, video. get_site with part blocks lists all of them. Nothing was changed.
+
+>>> edit_content {"edits":[],"note":"Nothing"}
+<<< refused {"error":"value_refused"}
+value_refused: One call takes 1 to 100 edits, and this one has 0. Split them into several calls with the same change. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"media/f1","do":"set","name":"alt","value":"A chair with a new leg"}],"note":"Describe the chair"}
+<<< ok {"change":"ch_2","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_2","state":"open"}
+change ch_2 "Describe the chair" waits for a person to decide: http://localhost:4848/editor/?change=ch_2
+
+[media/f1#alt] "" => "A chair with a new leg"
+
+>>> edit_content {"edits":[{"at":"posts/the-list-on-the-fridge#cover","do":"set","value":"media/f1"},{"at":"posts/the-list-on-the-fridge#summary","do":"set","value":"A sheet of paper and what it changed."},{"at":"posts/the-list-on-the-fridge#tags","do":"set","value":["tags/habits","tags/how-to"]}],"note":"A picture for the list","change":"ch_2"}
+<<< ok {"change":"ch_2","edits":3,"problems":0,"review":"http://localhost:4848/editor/?change=ch_2","state":"open"}
+change ch_2 "A picture for the list" waits for a person to decide: http://localhost:4848/editor/?change=ch_2
+
+posts/the-list-on-the-fridge  rev 1  (suggested: the page itself is as it was)
+[cover] (empty) => media/f1
+[summary] "How a sheet of paper got more done in our house than any free weekend ever has." => "A sheet of paper and what it changed."
+[tags] [tags/habits] => [tags/habits, tags/how-to]
+
+>>> read_content {"at":"posts/the-list-on-the-fridge"}
+<<< ok
+posts/the-list-on-the-fridge  entry of "Posts" "The list on the fridge"  Draft  rev 1  lang en  at /blog/the-list-on-the-fridge
+description: (missing)
+[title] text "The list on the fridge"
+[summary] longtext "How a sheet of paper got more done in our house than any free weekend ever has."
+[cover] image (empty)
+[author] ref authors/tomas-reyes
+[tags] multiref [tags/habits]
+[body] richtext
+  | Nobody forgets a burst pipe. What we forget is the drawer that sticks, the light in the hall, the hinge that needs one screw. None of them is worth a Saturday. Together they are the reason a house starts to feel tired.
+  |
+  | For a year now there has been a sheet of paper on our fridge. Whoever notices something writes it down, and that is all they have to do.
+  |
+  | ## Three rules
+  |
+  | - **Write what you see, not what to do.** “Tap drips at night” is a good line. “New tap” is a decision, and it may be the wrong one.
+  | - **Add what is missing.** If a job waits for a screw or a tube of filler, say so. Half of our list turned out to be one trip to the shop.
+  | - **Cross out, never erase.** In December the crossed-out lines are the best part.
+  |
+  | ## One line a week
+  |
+  | On Sundays we pick one line, and it is always the smallest. Small jobs get done because they are small, and every one of them makes the next look possible. The large ones stay on the paper until somebody has a free day, or admits that it is time to call a professional.
+  |
+  | By the end of the year we had crossed out thirty-one lines. I could not tell you which of them mattered most. I can tell you that there is light in the hall.
+
+>>> read_change {"change":"ch_2"}
+<<< ok {"change":"ch_2","edits":4,"problems":0,"review":"http://localhost:4848/editor/?change=ch_2","state":"open"}
+change ch_2  "A picture for the list"  open, until DATE UTC
+A person decides about it at http://localhost:4848/editor/?change=ch_2
+
+posts/the-list-on-the-fridge  "The list on the fridge"  waits for a person
+[cover] (empty) => media/f1
+[summary] "How a sheet of paper got more done in our house than any free weekend ever has." => "A sheet of paper and what it changed."
+[tags] [tags/habits] => [tags/habits, tags/how-to]
+
+media/f1  "chair.png"  waits for a person
+[alt] "" => "A chair with a new leg"
+
+>>> a person keeps ch_2
+
+>>> publish_change {"change":"ch_2"}
+<<< ok {"change":"ch_2","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_2","state":"published"}
+The change ch_2 is online:
+posts/the-list-on-the-fridge  "The list on the fridge"  Live
+
+>>> find_content {"status":"live"}
+<<< ok
+authors/*  "Author page"  Live
+posts/*  "Post page"  Live
+posts/the-list-on-the-fridge  "The list on the fridge"  Live
+tags/*  "Tag page"  Live
+Not searched: menu, header and footer, form answers, comments, older versions and the trash.
+
+>>> create_content {"kind":"page","title":"How to help","blocks":[{"kind":"heading","level":1,"text":"How to help"},{"kind":"text","text":"Three things that cost nothing."},{"kind":"text","text":"- Tell a friend\n- Send a photo"}],"description":"Three ways to help."}
+<<< ok {"change":"ch_3","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_3","state":"open"}
+change ch_3 "New page: How to help" waits for a person to decide: http://localhost:4848/editor/?change=ch_3
+
+/how-to-help  rev 2  (a new draft of this change, with these edits in it)
+description: "Three ways to help."
+[r41] section
+  [r42] h1 "How to help"
+  [r43] text "Three things that cost nothing."
+  [r44] text
+    | - Tell a friend
+    | - Send a photo
+
+>>> read_content {"at":"/how-to-help"}
+<<< ok
+/how-to-help  page "How to help"  Draft, made by Claude, not read yet  rev 2  lang en
+description: "Three ways to help."
+[r41] section
+  [r42] h1 "How to help"
+  [r43] text "Three things that cost nothing."
+  [r44] text
+    | - Tell a friend
+    | - Send a photo
+
+>>> create_content {"kind":"page","title":"Points","blocks":[{"kind":"list","items":["One","Two"]}]}
+<<< refused {"error":"unknown_field"}
+unknown_field: Block 1: A list has no "items". It shows entries of a collection. A list of points is Markdown in a text: {"kind":"text","text":"- One\n- Two"}. Nothing was changed.
+
+>>> create_content {"kind":"posts","title":"A good glue","fields":{"summary":"Wood, paper and stone.","author":"authors/tomas-reyes","body":"## Which one\n\nIt depends on the *wood*."}}
+<<< ok {"change":"ch_4","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_4","state":"open"}
+change ch_4 "New in posts: A good glue" waits for a person to decide: http://localhost:4848/editor/?change=ch_4
+
+posts/a-good-glue  rev 1  (a new draft of this change, with these edits in it)
+description: (missing)
+[title] text "A good glue"
+[summary] longtext "Wood, paper and stone."
+[cover] image (empty)
+[author] ref authors/tomas-reyes
+[tags] multiref (empty)
+[body] richtext
+  | ## Which one
+  |
+  | It depends on the *wood*.
+
+>>> create_content {"kind":"posts","title":"Bad","fields":{"price":12}}
+<<< refused {"error":"unknown_field"}
+unknown_field: An entry of posts has no field "price". It has title, summary, cover, author, tags, body, and slug and description. Nothing was changed.
+
+>>> create_content {"kind":"news","title":"One"}
+<<< refused {"error":"unknown_kind"}
+unknown_kind: There is no collection "news". "kind" is page, or one of authors, posts, tags. Nothing was changed.
+
+>>> undo_change {"change":"ch_3"}
+<<< ok {"change":"ch_3","edits":0,"problems":0,"review":"http://localhost:4848/editor/?change=ch_3","state":"discarded"}
+The change ch_3 is taken back. One new draft of it is in the trash. Everything else is as it was.
+
+>>> read_content {"at":"/how-to-help"}
+<<< refused {"error":"ref_not_found"}
+ref_not_found: Nothing is at "/how-to-help". Look for it with find_content. Nothing was changed.
+
+>>> edit_site {"menu":[{"label":"Blog","to":"/blog"},{"label":"About","to":"/about"},{"label":"Write to us","to":"https://example.com/write","under":"About"}],"note":"A way to write to us"}
+<<< ok {"change":"ch_5","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_5","state":"open"}
+change ch_5 "A way to write to us" waits for a person to decide: http://localhost:4848/editor/?change=ch_5
+
+whole site  visitors see it as soon as a person keeps it
+[menu] "Blog" /blog, "About" /about => "Blog" /blog, "About" /about, "Write to us" https://example.com/write (under "About")
+
+>>> edit_site {"design":{"color.accent":"#1f6f5c"},"redirects":[{"from":"/who","to":"/about"}],"note":"Greener, and an old address","change":"ch_5"}
+<<< ok {"change":"ch_5","edits":2,"problems":1,"review":"http://localhost:4848/editor/?change=ch_5","state":"open"}
+change ch_5 "Greener, and an old address" waits for a person to decide: http://localhost:4848/editor/?change=ch_5
+
+whole site  visitors see it as soon as a person keeps it
+[color.accent] "#7a2e5d" => "#1f6f5c"
+[redirect] /who leads to /about
+
+/about is not online, so /who leads nowhere until it is.
+
+>>> read_change {"change":"ch_5"}
+<<< ok {"change":"ch_5","edits":3,"problems":0,"review":"http://localhost:4848/editor/?change=ch_5","state":"open"}
+change ch_5  "Greener, and an old address"  open, until DATE UTC
+A person decides about it at http://localhost:4848/editor/?change=ch_5
+
+whole site  waits for a person
+[menu] "Blog" /blog, "About" /about => "Blog" /blog, "About" /about, "Write to us" https://example.com/write (under "About")
+[color.accent] "#7a2e5d" => "#1f6f5c"
+[redirect] /who leads to /about
+
+>>> edit_site {"design":{"color.acent":"#1f6f5c"},"note":"A name that does not exist"}
+<<< refused {"error":"unknown_field"}
+unknown_field: The design has no "color.acent". There is color.accent, color.ink, color.line, color.link and color.on-accent. get_site with part design lists every name with its value. Nothing was changed.
+
+>>> edit_site {"note":"Nothing"}
+<<< refused {"error":"value_refused"}
+value_refused: There is nothing to change in this call. Pass at least one of menu, design and redirects. Nothing was changed.
+
+>>> a person keeps ch_5
+
+>>> get_site {}
+<<< ok
+site "Casa Lume"
+public address: not set
+language: en
+this connection may: Read, suggest changes, and publish changes that a person has kept.
+
+menu:
+  "Blog" -> "/blog"
+  "About" -> "/about"
+    "Write to us" -> "https://example.com/write"
+
+pages (3):
+  / (home page) "Casa Lume": Draft
+  /about "About": Draft
+  /blog "Blog": Draft
+
+collections (3):
+  authors "Authors": 2 entries, 0 live, at /authors/...
+    fields: name, role, bio, photo
+  posts "Posts": 4 entries, 1 live, at /blog/...
+    fields: title, summary, cover, author, tags, body
+  tags "Tags": 3 entries, 0 live, at /tags/...
+    fields: name, description
+
+redirects (1):
+  /who -> (leads nowhere: not published)
+
+>>> publish_change {"change":"ch_5"}
+<<< refused {"error":"value_refused"}
+value_refused: The menu, the design and redirects are online since a person kept them, and nothing else of this change is waiting. read_change says how it stands. Nothing was changed.
+
+>>> add_media {"name":"workshop.jpg","alt":"The workshop in spring","url":"https://pictures.example/workshop.jpg"}
+<<< ok {"change":"ch_6","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_6","state":"open"}
+change ch_6 "Add the file \"workshop.jpg\"" waits for a person to decide: http://localhost:4848/editor/?change=ch_6
+
+media/f2  image "workshop.jpg"  (not loaded yet)
+It is loaded from https://pictures.example/workshop.jpg when a person keeps the change, and not before.
+Show it with media/f2 as src of an image, or as the value of a field, in calls with "change": "ch_6".
+
+>>> read_change {"change":"ch_6"}
+<<< ok {"change":"ch_6","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_6","state":"open"}
+change ch_6  "Add the file \"workshop.jpg\""  open, until DATE UTC
+A person decides about it at http://localhost:4848/editor/?change=ch_6
+
+media/f2  "workshop.jpg"  waits for a person
+It is loaded from https://pictures.example/workshop.jpg when a person keeps the change, and not before.
+
+>>> add_media {"name":"workshop.jpg","alt":"","url":"ftp://pictures.example/workshop.jpg"}
+<<< refused {"error":"value_refused"}
+value_refused: "url" is not an address that a file can be loaded from. A whole address of up to 2,000 characters that starts with https:// and has no password in it. Nothing was changed.
+
+>>> undo_change {"change":"ch_6"}
+<<< ok {"change":"ch_6","edits":0,"problems":0,"review":"http://localhost:4848/editor/?change=ch_6","state":"discarded"}
+The change ch_6 is taken back. Everything else is as it was.
+
+>>> undo_change {"change":"ch_4"}
+<<< ok {"change":"ch_4","edits":0,"problems":0,"review":"http://localhost:4848/editor/?change=ch_4","state":"discarded"}
+The change ch_4 is taken back. One new draft of it is in the trash. Everything else is as it was.
+
+>>> publish_change {"change":"ch_4","when":"tomorrow"}
+<<< refused {"error":"value_refused"}
+value_refused: "when" has to be a time to come, with its zone. Such as 2027-01-31T09:00:00+01:00 or 2027-01-31T08:00:00Z. Leave it out to publish now. Nothing was changed.
+
+>>> a person publishes posts/repair-it-or-let-it-go
+
+>>> read_content {"at":"posts/repair-it-or-let-it-go","live":true}
+<<< ok
+posts/repair-it-or-let-it-go  entry of "Posts" "Repair it or let it go?"  Live  (as visitors see it)  lang en  at /blog/repair-it-or-let-it-go
+description: (missing)
+[title] text "Repair it or let it go?"
+[summary] longtext "Four questions to ask before you fix something, and what to do when the honest answer is no."
+[cover] image (empty)
+[author] ref authors/ida-holm
+[tags] multiref [tags/choosing, tags/habits]
+[body] richtext
+  | I like repairing things, which makes me a poor judge of what to repair. So I ask four questions first, before the screwdriver is out.
+  |
+  | 1. Do I still use it, or do I only feel bad about it?
+  | 2. Do I know what is broken?
+  | 3. Can I get the part?
+  | 4. Would I choose it again today?
+  |
+  | Three times yes is enough to start. With less than that I tend to end up with a box of parts and the same broken thing.
+  |
+  | ## What tends to be worth it
+  |
+  | | Thing | Usually worth it | Often not |
+  | |---|---|---|
+  | | Wooden furniture | Loose joints, scratches | Boards swollen with water |
+  | | Clothes | Seams, buttons, small holes | Cloth worn thin all over |
+  | | Bicycles | Tyres, brakes, chain | A cracked frame |
+  | | Pots and pans | Loose handles and lids | A coating that comes off |
+  |
+  | Anything that plugs into the wall belongs to somebody who has learned it. That is not modesty. It is the one kind of mistake you do not get to correct.
+  |
+  | ## Letting go is an answer too
+  |
+  | Some things have done their work. Give them to a person who wants the parts, or take them to the recycling yard. But keep the screws. You will need the screws.
+
+>>> a person formats /#r4 <p>Hours</p><table><tbody><tr><td colspan="2">Never on Sundays</td></tr></tbody></table>
+
+>>> read_content {"at":"/#r4"}
+<<< ok
+/  page "Casa Lume"  Draft  rev 2  lang en
+description: "Casa Lume: how to repair things, keep them, and know when not to."
+[r4] text
+  | Hours
+  |
+  | {{keep x1sf: table 1x1}}
+
+>>> edit_content {"edits":[{"at":"/#r4","do":"set","value":"Hours: never on Sundays"}],"note":"Shorter"}
+<<< refused {"error":"would_lose"}
+would_lose: Edit 1 of 1: The new text leaves out {{keep x1sf: table 1x1}}. Every {{keep …}} line stands for something that Markdown cannot say. Put it back, on a line of its own. To take it away, use do remove with that id in "at", such as posts/my-post#k3f9. Nothing was changed.
+
+>>> edit_content {"edits":[{"at":"/#r4","do":"remove"},{"at":"/#r16","do":"move","place":"before","from":"r5"}],"note":"Tags before posts"}
+<<< ok {"change":"ch_7","edits":2,"problems":0,"review":"http://localhost:4848/editor/?change=ch_7","state":"open"}
+change ch_7 "Tags before posts" waits for a person to decide: http://localhost:4848/editor/?change=ch_7
+
+/  rev 2  (suggested: the page itself is as it was)
+removed: text | Hours\n\n{{keep x1sf: table 1x1}}
+moved: [r5] section
+

@@ -57,6 +57,10 @@
       "means": "Adds what was just described."
     },
     {
+      "label": "Add it at the cursor",
+      "means": "Put what the AI wrote into the text, beside what is there."
+    },
+    {
       "label": "Add something here",
       "means": "Put one more thing into this section, from the list."
     },
@@ -101,6 +105,10 @@
       "means": "Leads to everything that was done on the site."
     },
     {
+      "label": "All answers open",
+      "means": "A ready-made section: questions and answers that can all be read at once."
+    },
+    {
       "label": "All content types",
       "means": "The way back to the list of all kinds of content."
     },
@@ -129,6 +137,10 @@
       "means": "Type where the link leads: a web address, a mail address or a telephone number."
     },
     {
+      "label": "Another one",
+      "means": "Ask the AI the same thing again."
+    },
+    {
       "label": "Another version",
       "means": "Compare with a version you choose from the history."
     },
@@ -145,12 +157,16 @@
       "means": "Agree to a change, which is made at once."
     },
     {
-      "label": "Arrange",
-      "means": "a heading: moving blocks and putting boxes around them."
+      "label": "Approve and publish",
+      "means": "Approve the draft of a colleague and put it online in one step."
     },
     {
       "label": "around it, outside",
       "means": "A line around a block that takes no room."
+    },
+    {
+      "label": "Arrange",
+      "means": "a heading: moving blocks and putting boxes around them."
     },
     {
       "label": "as many as fit",
@@ -181,12 +197,12 @@
       "means": "Kept by itself before something large was changed."
     },
     {
-      "label": "Block styles",
-      "means": "The part of the look with styles that every kind of block can have."
-    },
-    {
       "label": "Before and after",
       "means": "A ready-made section: two pictures of the same thing."
+    },
+    {
+      "label": "Block styles",
+      "means": "The part of the look with styles that every kind of block can have."
     },
     {
       "label": "Booking calendar",
@@ -199,6 +215,10 @@
     {
       "label": "Breadcrumbs",
       "means": "The way from the home page to this one, as links."
+    },
+    {
+      "label": "Bring it back",
+      "means": "Suggests again what somebody has just discarded."
     },
     {
       "label": "Bring this look back",
@@ -249,8 +269,16 @@
       "means": "Choose another picture that fills a box."
     },
     {
+      "label": "Change the selected text with AI",
+      "means": "Heading of the window that asks the AI about the selected part of a text."
+    },
+    {
       "label": "Change them everywhere",
       "means": "Write the new details into every place of the site that has them, as drafts."
+    },
+    {
+      "label": "Change this text with AI",
+      "means": "Heading of the window that asks the AI about a whole text."
     },
     {
       "label": "Changes not published",
@@ -301,16 +329,16 @@
       "means": "A block with lines of a program, exactly as they are written."
     },
     {
+      "label": "Code for the head of every page",
+      "means": "Tags for browsers and search engines, which visitors do not see."
+    },
+    {
       "label": "Colors and fonts",
       "means": "The screen for the look of the whole site."
     },
     {
       "label": "Columns",
       "means": "Boxes next to each other."
-    },
-    {
-      "label": "Commands",
-      "means": "opens the search and everything that can be done with the page."
     },
     {
       "label": "comes from the left",
@@ -323,6 +351,10 @@
     {
       "label": "Coming dates",
       "means": "A ready-made section: days with what happens on them."
+    },
+    {
+      "label": "Commands",
+      "means": "opens the search and everything that can be done with the page."
     },
     {
       "label": "Comments",
@@ -421,6 +453,10 @@
       "means": "Say what somebody would miss who cannot see it."
     },
     {
+      "label": "Description of the picture",
+      "means": "What a picture shows, as a suggestion would change it."
+    },
+    {
       "label": "Description:",
       "means": "What was written about a picture for people who cannot see it."
     },
@@ -433,6 +469,10 @@
       "means": "Throw a suggestion away."
     },
     {
+      "label": "Discard all",
+      "means": "Turns down everything of a suggestion that is not decided."
+    },
+    {
       "label": "Dividing line",
       "means": "A thin line between two things."
     },
@@ -443,6 +483,18 @@
     {
       "label": "Don’t remind me",
       "means": "Leave out this line about what is still open, in this browser."
+    },
+    {
+      "label": "Draft a page with AI",
+      "means": "Heading of the window where the AI drafts a page."
+    },
+    {
+      "label": "Draft a with AI",
+      "means": "Heading of the window where the AI drafts a post."
+    },
+    {
+      "label": "Draft it",
+      "means": "Have the AI make the draft that was described."
     },
     {
       "label": "Duplicate",
@@ -461,36 +513,36 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
-      "label": "equal ones",
-      "means": "A grid with this many equal columns."
-    },
-    {
       "label": "Empty space",
       "means": "A block that leaves room between two others."
+    },
+    {
+      "label": "equal ones",
+      "means": "A grid with this many equal columns."
     },
     {
       "label": "Every day as a number",
       "means": "Opens the table with the counts of each day."
     },
     {
-      "label": "Fit",
-      "means": "shows the whole width of the page."
+      "label": "Facts in numbers",
+      "means": "A ready-made section: figures in very large type."
     },
     {
       "label": "fades in",
       "means": "A block appears slowly when it comes into view."
     },
     {
-      "label": "fixed to the window",
-      "means": "A block stays at one place of the window."
-    },
-    {
-      "label": "Facts in numbers",
-      "means": "A ready-made section: figures in very large type."
-    },
-    {
       "label": "Files to download",
       "means": "A ready-made section: links to files."
+    },
+    {
+      "label": "Fit",
+      "means": "shows the whole width of the page."
+    },
+    {
+      "label": "fixed to the window",
+      "means": "A block stays at one place of the window."
     },
     {
       "label": "Fold-out text",
@@ -565,6 +617,10 @@
       "means": "Close what somebody else changed."
     },
     {
+      "label": "Hide the page",
+      "means": "Takes the drawn page off the review again."
+    },
+    {
       "label": "Hide them",
       "means": "Close the list of what is still from the example."
     },
@@ -613,6 +669,18 @@
       "means": "Texts of the site that have what was searched for."
     },
     {
+      "label": "Keep all",
+      "means": "Takes everything of a suggestion into the drafts."
+    },
+    {
+      "label": "Keep all,",
+      "means": "Keeps everything of a suggestion, and names what of it goes online at once."
+    },
+    {
+      "label": "Keep and publish",
+      "means": "Takes a suggestion into the drafts and puts online what needs no question."
+    },
+    {
       "label": "Keep the text as it is now",
       "means": "Your text stays and the suggestion goes."
     },
@@ -625,6 +693,10 @@
       "means": "Do not use the time zone of this browser."
     },
     {
+      "label": "Keep,",
+      "means": "Keeps what is on screen, and names what of it goes online at once."
+    },
+    {
       "label": "Kept by hand",
       "means": "Somebody kept it and gave it a name."
     },
@@ -633,12 +705,12 @@
       "means": "the list of every key of the page editor."
     },
     {
-      "label": "Larger",
-      "means": "shows the page larger, without changing it."
-    },
-    {
       "label": "Large film",
       "means": "A ready-made section: a film as wide as the page."
+    },
+    {
+      "label": "Larger",
+      "means": "shows the page larger, without changing it."
     },
     {
       "label": "Last edited",
@@ -653,8 +725,16 @@
       "means": "The blocks of a page as a tree."
     },
     {
+      "label": "layout",
+      "means": "What lays out the entries of a kind."
+    },
+    {
       "label": "Layouts",
       "means": "The page that shows one item of a kind of content."
+    },
+    {
+      "label": "Leads to new addresses outside your site",
+      "means": "The title above every address that a suggestion would add."
     },
     {
       "label": "Leave it",
@@ -665,16 +745,16 @@
       "means": "Drop what was typed here and show what is stored."
     },
     {
-      "label": "Line between column and",
-      "means": "the line between two columns, to drag."
-    },
-    {
       "label": "Light",
       "means": "Show the page of the preview the way it is in light mode."
     },
     {
       "label": "Light and dark",
       "means": "Buttons on a page with which visitors choose light or dark colors."
+    },
+    {
+      "label": "Line between column and",
+      "means": "the line between two columns, to drag."
     },
     {
       "label": "Line of news",
@@ -697,6 +777,14 @@
       "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
+      "label": "Load picture",
+      "means": "Lets the server fetch one picture from another site, to look at it."
+    },
+    {
+      "label": "Load pictures",
+      "means": "Shows the pictures of other sites in a draft that nobody has read."
+    },
+    {
       "label": "Logo",
       "means": "The name or the picture of the site, which leads to the home page."
     },
@@ -705,20 +793,32 @@
       "means": "A ready-made section: marks of customers and partners"
     },
     {
+      "label": "Long text with contents",
+      "means": "A ready-made section: a long text with its headings beside it."
+    },
+    {
       "label": "Look",
       "means": "how a block or a shared part looks."
     },
     {
-      "label": "Long text with contents",
-      "means": "A ready-made section: a long text with its headings beside it."
+      "label": "Look at this first",
+      "means": "What has to be put right before a suggestion can be kept or published."
     },
     {
       "label": "Look in the trash",
       "means": "Show what is in the trash of this list."
     },
     {
+      "label": "Look of the site",
+      "means": "Colours, sizes and styles, as a suggestion would change them."
+    },
+    {
       "label": "Make a block style from this block",
       "means": "Move what a block says into a block style that others can have too."
+    },
+    {
+      "label": "Make a list of posts",
+      "means": "Adds the content type for posts with its pages, for a section that shows them."
     },
     {
       "label": "Make a shared part",
@@ -755,6 +855,10 @@
     {
       "label": "Media library",
       "means": "The window to choose or add a file in."
+    },
+    {
+      "label": "Menu and design",
+      "means": "What a suggestion changes for the whole site: the menu, the design and redirects."
     },
     {
       "label": "Menu and footer",
@@ -809,6 +913,10 @@
       "means": "What the list of a field holds."
     },
     {
+      "label": "new addresses to look at",
+      "means": "After a number, above the addresses of a suggestion when a redirect of the site is one of them."
+    },
+    {
       "label": "New content type",
       "means": "Starts a new kind of content, such as posts, products or people."
     },
@@ -837,12 +945,12 @@
       "means": "Imported dates are moments, so visitors may read another day in the time zone of the site."
     },
     {
-      "label": "Not included",
-      "means": "What a template file leaves out."
-    },
-    {
       "label": "None",
       "means": "Nothing is chosen, such as no style or no shadow."
+    },
+    {
+      "label": "Not included",
+      "means": "What a template file leaves out."
     },
     {
       "label": "Not yet",
@@ -901,6 +1009,10 @@
       "means": "Go to the place where a finding is solved."
     },
     {
+      "label": "Open it",
+      "means": "Go to the draft that the AI made."
+    },
+    {
       "label": "Open the page that visitors see",
       "means": "Opens the live page in a new tab."
     },
@@ -929,10 +1041,6 @@
       "means": "A ready-made section: title next to a picture"
     },
     {
-      "label": "over its box",
-      "means": "A block lies over the box it is in."
-    },
-    {
       "label": "Opening with three pictures",
       "means": "A ready-made section: a sentence above three pictures of different heights."
     },
@@ -945,8 +1053,16 @@
       "means": "A ready-made section: a sentence above a picture as wide as the window."
     },
     {
+      "label": "over its box",
+      "means": "A block lies over the box it is in."
+    },
+    {
       "label": "Page",
       "means": "On a phone: shows the page itself."
+    },
+    {
+      "label": "Page templates",
+      "means": "Add-ons that bring a page to start from."
     },
     {
       "label": "Pages",
@@ -967,6 +1083,10 @@
     {
       "label": "Pictures and texts by turns",
       "means": "A ready-made section: pictures and texts that change sides."
+    },
+    {
+      "label": "Post",
+      "means": "One entry of the site, where its kind has no name of its own."
     },
     {
       "label": "Posts line by line",
@@ -1011,6 +1131,10 @@
     {
       "label": "Publish without a review",
       "means": "Go on without the review somebody asked for."
+    },
+    {
+      "label": "Publish without it",
+      "means": "Publishes the page as it is, and leaves the suggestion on the canvas for later."
     },
     {
       "label": "Publish without the approval",
@@ -1069,22 +1193,6 @@
       "means": "A ready-made section: questions with answers"
     },
     {
-      "label": "All answers open",
-      "means": "A ready-made section: questions and answers that can all be read at once."
-    },
-    {
-      "label": "Code for the head of every page",
-      "means": "Tags for browsers and search engines, which visitors do not see."
-    },
-    {
-      "label": "Make a list of posts",
-      "means": "Adds the content type for posts with its pages, for a section that shows them."
-    },
-    {
-      "label": "Page templates",
-      "means": "Add-ons that bring a page to start from."
-    },
-    {
       "label": "Read and change them",
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
@@ -1095,6 +1203,10 @@
     {
       "label": "Recording",
       "means": "A sound file of the library that visitors play."
+    },
+    {
+      "label": "Redirect",
+      "means": "An old address that leads to another place."
     },
     {
       "label": "Redo",
@@ -1143,6 +1255,10 @@
     {
       "label": "Replace",
       "means": "Put something else in its place."
+    },
+    {
+      "label": "Reply to",
+      "means": "Opens the answer to the app that suggested something."
     },
     {
       "label": "Reset sign-in for",
@@ -1197,6 +1313,10 @@
       "means": "Opens the draft in a new tab, drawn like the live page."
     },
     {
+      "label": "See what changed",
+      "means": "Show what a draft changes on the live page, before and after."
+    },
+    {
       "label": "Select",
       "means": "a heading: choosing blocks."
     },
@@ -1237,6 +1357,10 @@
       "means": "Show what was read and what was decided before."
     },
     {
+      "label": "Show it on the page",
+      "means": "Draws the page as it is and as an app suggests it."
+    },
+    {
       "label": "Show more comments",
       "means": "The next open comments of the site."
     },
@@ -1265,12 +1389,12 @@
       "means": "Read the password while typing it."
     },
     {
-      "label": "Shown at %. Show it in its real size",
-      "means": "shows the page in its real size, and says how large it is now."
-    },
-    {
       "label": "Show where",
       "means": "List the pages that use a style."
+    },
+    {
+      "label": "Shown at %. Show it in its real size",
+      "means": "shows the page in its real size, and says how large it is now."
     },
     {
       "label": "Sign in",
@@ -1325,6 +1449,10 @@
       "means": "Ends the counting and removes what was counted."
     },
     {
+      "label": "Suggest",
+      "means": "Ask the AI for a text."
+    },
+    {
       "label": "Table",
       "means": "A block with rows and columns."
     },
@@ -1343,6 +1471,10 @@
     {
       "label": "Take it back",
       "means": "The author takes a draft out of review."
+    },
+    {
+      "label": "Take it back and publish",
+      "means": "Undoes what was kept of a suggestion, and publishes the pages that visitors read without it."
     },
     {
       "label": "Take it off the schedule",
@@ -1385,6 +1517,10 @@
       "means": "Which pages go online together."
     },
     {
+      "label": "The suggestion of the AI is not kept yet",
+      "means": "Asks, before a page is published, what to do with the suggestion that the canvas shows."
+    },
+    {
       "label": "This block",
       "means": "a heading: what can be done with the chosen block."
     },
@@ -1397,16 +1533,20 @@
       "means": "The title above the colors that the others follow."
     },
     {
-      "label": "to the right",
-      "means": "A gradient runs from left to right."
-    },
-    {
       "label": "Tiles",
       "means": "A ready-made section: boxes of different sizes."
     },
     {
+      "label": "to the right",
+      "means": "A gradient runs from left to right."
+    },
+    {
       "label": "Tools",
       "means": "The add-ons that give the site something it could not do before."
+    },
+    {
+      "label": "Translate",
+      "means": "Have the AI put a text into another language."
     },
     {
       "label": "Trash",
@@ -1453,6 +1593,10 @@
       "means": "A file from this device goes up and stands on the page at once."
     },
     {
+      "label": "Use it",
+      "means": "Take over what the AI suggests."
+    },
+    {
       "label": "Use template",
       "means": "Makes a page from a template that an add-on brings."
     },
@@ -1461,12 +1605,20 @@
       "means": "Put the suggested text in place of yours."
     },
     {
+      "label": "Use the text of here",
+      "means": "Puts the text of an app in the place of one that a person wrote since."
+    },
+    {
       "label": "Use the value it has otherwise",
       "means": "Take a value of the block away, so that of its style shows."
     },
     {
       "label": "Use what the part says",
       "means": "Take back what this page says itself."
+    },
+    {
+      "label": "Uses the AI key from your settings",
+      "means": "Hint on what asks the AI: whose key pays for it."
     },
     {
       "label": "Video",
@@ -1573,6 +1725,14 @@
       "means": "Makes a place for posts on a site that has none, and opens the first one."
     },
     {
+      "label": "Write something new",
+      "means": "Have the AI write a text that is not there yet."
+    },
+    {
+      "label": "Write with AI",
+      "means": "Open the window that asks the AI about a text, from the tools of the text."
+    },
+    {
       "label": "Year by year",
       "means": "A ready-made section: what happened in which year."
     },
@@ -1601,12 +1761,12 @@
       "means": "Visitors can see the site from now on."
     },
     {
-      "label": "Your templates",
-      "means": "The list of pages that new pages can start from."
-    },
-    {
       "label": "Your story",
       "means": "A ready-made section: how it began, as a text to read."
+    },
+    {
+      "label": "Your templates",
+      "means": "The list of pages that new pages can start from."
     },
     {
       "label": "Your work",
@@ -1619,60 +1779,60 @@
   ],
   "retired": [
     {
-      "words": "inspector",
-      "say": "Design"
-    },
-    {
-      "words": "container",
-      "say": "Box"
-    },
-    {
-      "words": "page layouts?",
-      "say": "Page templates"
-    },
-    {
-      "words": "restore|revert|roll back",
-      "say": "Back to what is live"
-    },
-    {
-      "words": "versions",
-      "say": "History"
+      "words": "(un)?nest",
+      "say": "Put under the entry above"
     },
     {
       "words": "alt text",
       "say": "Describe the picture"
     },
     {
-      "words": "seo",
-      "say": "Google and sharing"
+      "words": "collections?|items?|collection lists?",
+      "say": "Content type, or post"
     },
     {
-      "words": "request(ed)? changes|changes requested",
-      "say": "Ask for changes"
+      "words": "components?|globals?|synced",
+      "say": "Shared part"
     },
     {
-      "words": "overview|dashboard",
-      "say": "Home"
+      "words": "container",
+      "say": "Box"
     },
     {
-      "words": "submissions?",
-      "say": "Messages"
+      "words": "image assets?",
+      "say": "Picture"
     },
     {
-      "words": "themes?|appearance",
-      "say": "Colors and fonts, or Design in the menu"
+      "words": "inspector",
+      "say": "Design"
     },
     {
-      "words": "request (editorial )?review|submit for review",
-      "say": "Send for review"
+      "words": "integrations?",
+      "say": "Connections"
+    },
+    {
+      "words": "item templates?",
+      "say": "Post layout"
+    },
+    {
+      "words": "marketplace|plugins?|extensions?",
+      "say": "Add-ons"
     },
     {
       "words": "meta description",
       "say": "Short description"
     },
     {
-      "words": "image assets?",
-      "say": "Picture"
+      "words": "navigation",
+      "say": "Menu"
+    },
+    {
+      "words": "overview|dashboard",
+      "say": "Home"
+    },
+    {
+      "words": "page layouts?",
+      "say": "Page templates"
     },
     {
       "words": "patterns?|kits?",
@@ -1683,36 +1843,36 @@
       "say": "Suggestion"
     },
     {
-      "words": "(un)?nest",
-      "say": "Put under the entry above"
+      "words": "request (editorial )?review|submit for review",
+      "say": "Send for review"
     },
     {
-      "words": "item templates?",
-      "say": "Post layout"
+      "words": "request(ed)? changes|changes requested",
+      "say": "Ask for changes"
     },
     {
-      "words": "components?|globals?|synced",
-      "say": "Shared part"
+      "words": "restore|revert|roll back",
+      "say": "Back to what is live"
     },
     {
-      "words": "collections?|items?|collection lists?",
-      "say": "Content type, or post"
-    },
-    {
-      "words": "navigation",
-      "say": "Menu"
-    },
-    {
-      "words": "integrations?",
-      "say": "Connections"
-    },
-    {
-      "words": "marketplace|plugins?|extensions?",
-      "say": "Add-ons"
+      "words": "seo",
+      "say": "Google and sharing"
     },
     {
       "words": "slug|path",
       "say": "Web address"
+    },
+    {
+      "words": "submissions?",
+      "say": "Messages"
+    },
+    {
+      "words": "themes?|appearance",
+      "say": "Colors and fonts, or Design in the menu"
+    },
+    {
+      "words": "versions",
+      "say": "History"
     }
   ],
   "old": [

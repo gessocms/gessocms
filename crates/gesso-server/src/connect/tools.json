@@ -1,0 +1,452 @@
+{
+  "tools": [
+    {
+      "name": "get_site",
+      "title": "Site overview",
+      "description": "What this site is: name, menu, pages, collections with their fields, and what this connection may do. Use it once at the start. Ask for one part when you need detail.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "collections",
+              "blocks",
+              "design"
+            ],
+            "description": "overview (default); collections: fields and rules; blocks: block kinds and ready-made sections; design: names and values for edit_site."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_content",
+      "title": "Find content",
+      "description": "Search drafts and live content of pages, items, media and the menu. Returns one line per match with its address, ready for read_content or edit_content. Combine filters; all must match.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Exact words to look for, ignoring case."
+          },
+          "links_to": {
+            "type": "string",
+            "description": "Page, item, file or URL. Finds everything that links to it or uses it."
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "alt",
+              "description"
+            ]
+          },
+          "in": {
+            "type": "string",
+            "description": "Limit to a collection (posts), a path (/docs/) or media."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "live",
+              "changed",
+              "scheduled"
+            ],
+            "description": "live: all that visitors see. changed: live with unpublished edits. scheduled: planned, live or not. draft: neither live nor planned."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 30
+          },
+          "after": {
+            "type": "string",
+            "description": "Cursor of the last answer."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read_content",
+      "title": "Read a page or post",
+      "description": "Read one page or item as an outline: one line per block with a [ref] that edit_content accepts. Shows the draft. Long content comes in parts; pass a ref to read one block with everything inside. For media it returns a small picture and its alt text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Address, such as /pricing, posts/my-post or media/4k2p. Add #ref for one block. Up to 12 media with commas."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "outline",
+              "design"
+            ],
+            "description": "outline (default): text and links. design: also styles; about four times longer."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Read what visitors see instead of the draft."
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read_change",
+      "title": "Read a suggestion",
+      "description": "Status of a change: what it does before and after, problems to fix, comments from people, and the link where a person reviews it. Without an id it lists open changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "type": "string",
+            "description": "Such as ch_7k2m."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_content",
+      "title": "Create a page or post",
+      "description": "Create a new page or collection item as an unread draft. Nothing goes live. Text is Markdown; pictures only from media/ addresses. Items take fields, pages take blocks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "page, or the name of a collection such as posts."
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Leave out to make it from the title."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Values by field key, see get_site part collections. References take addresses such as authors/ana."
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Pages only. Blocks in order: {\"kind\":\"heading\",\"level\":2,\"text\":\"…\"} or a ready-made section {\"section\":\"pricing-3\",\"texts\":{…}}."
+          },
+          "description": {
+            "type": "string",
+            "description": "For search engines, up to 160 characters."
+          },
+          "change": {
+            "type": "string",
+            "description": "Change to add to, such as ch_7k2m. Leave out to start a new one."
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "edit_content",
+      "title": "Edit pages and posts",
+      "description": "Suggest edits to one or many pages and items. Only drafts you created that no person has touched are changed directly. All edits are applied or none. Send only what changes. Nothing goes live.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "Address with a block ref or field, such as /pricing#0aww, posts/my-post#body or media/4k2p#alt."
+                },
+                "do": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "replace_text",
+                    "repeat",
+                    "insert",
+                    "move",
+                    "remove",
+                    "trash"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "description": "set: what to set, such as text, href, alt, level, style.gap. Leave out to set the text."
+                },
+                "value": {
+                  "description": "set: the new value. Rich text is Markdown."
+                },
+                "find": {
+                  "type": "string",
+                  "description": "replace_text: exact old text."
+                },
+                "with": {
+                  "type": "string",
+                  "description": "replace_text: new text."
+                },
+                "place": {
+                  "type": "string",
+                  "enum": [
+                    "before",
+                    "after",
+                    "inside"
+                  ],
+                  "description": "insert and move, relative to at."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "description": "insert: as in create_content."
+                },
+                "from": {
+                  "type": "string",
+                  "description": "move: ref of the block to move."
+                },
+                "texts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "repeat: adds a copy of the block after it, in the same style, with these texts in reading order. For one more price, question or card."
+                }
+              },
+              "required": [
+                "at",
+                "do"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "One sentence for the person who reviews this."
+          },
+          "rev": {
+            "type": "object",
+            "description": "Revision you read, by address, such as {\"/pricing\":12}. Protects edits people made since."
+          },
+          "change": {
+            "type": "string",
+            "description": "Change to add to, such as ch_7k2m. Leave out to start a new one."
+          }
+        },
+        "required": [
+          "edits",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "edit_site",
+      "title": "Edit menu and design",
+      "description": "Suggest a change to the menu, the redirects or the design names (colours, type, spacing). Affects every page. Read the current values with get_site first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "menu": {
+            "type": "array",
+            "description": "The whole new menu in order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Address or URL."
+                },
+                "under": {
+                  "type": "string",
+                  "description": "Label of the parent entry, one level deep."
+                }
+              },
+              "required": [
+                "label",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "design": {
+            "type": "object",
+            "description": "Names and new values, such as {\"color.accent\":\"#0c6b4d\"}."
+          },
+          "redirects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Page or item."
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string",
+            "description": "Change to add to, such as ch_7k2m. Leave out to start a new one."
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "add_media",
+      "title": "Add a file",
+      "description": "Add a picture or document to a change, from a url or, without one, through the one-time upload address in the answer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Fetched only when a person agrees in the review."
+          },
+          "alt": {
+            "type": "string",
+            "description": "What the picture shows. Empty text for decoration."
+          },
+          "change": {
+            "type": "string",
+            "description": "Change to add to, such as ch_7k2m. Leave out to start a new one."
+          }
+        },
+        "required": [
+          "name",
+          "alt"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "undo_change",
+      "title": "Take back a suggestion",
+      "description": "Withdraw your own change while nobody has decided on it, with its untouched drafts. What a person kept stays: suggest the reverse with edit_content.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "publish_change",
+      "title": "Publish a kept suggestion",
+      "description": "Put online, now or at a time, a change that a person has kept. Refused if it is not kept, lacks a review, or its pages hold other unpublished edits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string",
+            "description": "ISO 8601 time with zone. Leave out for now."
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true,
+        "destructiveHint": true
+      }
+    }
+  ]
+}
