@@ -130,7 +130,9 @@ impl CssIntern {
             let Entry::Vacant(slot) = self.map.entry(key) else {
                 continue;
             };
-            let class = class_name(self.decls.len() as u32);
+            // Forms call the field that only robots fill in `hp`.
+            let next = self.decls.len() as u32;
+            let class = class_name(next + u32::from(next >= HP));
             let (place, prop, value) = slot.key().clone();
             self.decls.push(Decl {
                 class: class.clone(),
@@ -304,6 +306,9 @@ pub(crate) fn all_looks(design: &Design) -> String {
     intern.emit(false)
 }
 
+/// The number that [`class_name`] calls `hp`.
+const HP: u32 = 223;
+
 fn class_name(mut n: u32) -> String {
     let mut s = String::new();
     loop {
@@ -430,6 +435,14 @@ mod tests {
         assert_eq!(class_name(0), "a");
         assert_eq!(class_name(25), "z");
         assert_eq!(class_name(26), "aa");
+        // The one name that a form of ours has already.
+        assert_eq!(class_name(HP), "hp");
+        let mut intern = CssIntern::default();
+        for n in 0..300 {
+            let style = style(&[("width", &format!("{n}px"))]);
+            intern.add_style(&style);
+            assert_ne!(intern.class_attr(&style), "hp", "{n}");
+        }
     }
 
     #[test]

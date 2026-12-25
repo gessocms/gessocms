@@ -22,7 +22,7 @@ export function writeWithoutDesign(browser: Browser, bin: string, shot: Shot = a
       await addHere(writer);
       const sheet = writer.getByRole('dialog', { name: 'Add content' });
       await sheet.waitFor();
-      const offered = await sheet.locator('p ~ .quick-row').evaluateAll((all) => all.map((row) => row.querySelector('strong')!.textContent));
+      const offered = await sheet.getByRole('group', { name: 'What can be added' }).locator('.quick-row').evaluateAll((all) => all.map((row) => row.querySelector('strong')!.textContent));
       await shot(writer, 'add');
       await sheet.getByRole('button', { name: /^Text/ }).first().click();
       const text = list.locator('.quick-item:has([aria-expanded=true]) textarea').first();
