@@ -200,5 +200,6 @@
   "history.untilNow": "What changed since",
   "history.versionFailed": "Couldn’t load this version.",
   "history.what": "What to mark",
-  "history.yesterday": "Yesterday"
+  "history.yesterday": "Yesterday",
+  "describe.as_in_the_design": "As in the design"
 }

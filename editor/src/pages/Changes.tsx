@@ -1,8 +1,10 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { createContext, type ComponentChildren } from 'preact';
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { loadSite } from '../canvas/site';
+import type { Names } from '../look/names';
+import { useNames } from '../look/site';
 import { placeParts } from '../parts/parts';
 import type { Node } from '../state/types';
 import { Button } from '../ui/controls';
@@ -15,6 +17,7 @@ import {
   type Detail,
   type PageSettings,
 } from '../versions/describe';
+import { StyleValue } from '../versions/StyleValue';
 import './changes.css';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
@@ -32,8 +35,13 @@ const KINDS: Record<BlockChange['kind'], string> = {
 /** Blocks shown before the button that shows the rest. */
 const FIRST = 20;
 
+/** What the site calls its colors and sizes, once a line needs them. */
+const SiteNames = createContext<Names | undefined>(undefined);
+
 function Value({ detail, side }: { detail: Detail; side: 'before' | 'after' }) {
   const value = detail[side];
+  const names = useContext(SiteNames);
+  if (detail.css) return <StyleValue value={value} names={names} />;
   if (!value) return <em>{t('pages.Changes.nothing')}</em>;
   if (detail.image && value.startsWith('/media/')) return <img src={value} alt="" loading="lazy" />;
   if (!detail.before || !detail.after) return <>{value}</>;
@@ -106,6 +114,9 @@ export function Changes({ id, revision, closed, children }: {
     return () => controller.abort();
   }, [id, revision, attempt]);
 
+  const blocks = useMemo(() => (both?.live ? describeBlocks(both.live.root, both.draft.root) : []), [both]);
+  const names = useNames(blocks.some(({ details }) => details.some(({ css }) => css)) ? globalThis.__gesso?.store.getState().page?.siteId : undefined);
+
   if (error) {
     return (
       <LoadError retry={() => retry(attempt + 1)}>{t('versions.history.versionFailed')}</LoadError>
@@ -115,11 +126,10 @@ export function Changes({ id, revision, closed, children }: {
   const { live, draft } = both;
   if (!live) return <p>{t('versions.history.notLive')}</p>;
   const settings = describeSettings(live, draft);
-  const blocks = describeBlocks(live.root, draft.root);
   const count = settings.length + blocks.length;
   if (!count) return <p>{t('versions.history.same')}</p>;
   return (
-    <div class="page-changes">
+    <SiteNames.Provider value={names}><div class="page-changes">
       <h3>{t('versions.history.since', { count })}</h3>
       <ol>
         {settings.length > 0 && (
@@ -151,6 +161,6 @@ export function Changes({ id, revision, closed, children }: {
         {children}
       </div>
       {pages && <Pages id={id} live={live.root} draft={draft.root} closed={!!closed} />}
-    </div>
+    </div></SiteNames.Provider>
   );
 }

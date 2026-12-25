@@ -1,4 +1,5 @@
 import styles from 'virtual:style-words';
+import { blockName } from '../blocks/registry';
 import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
@@ -15,11 +16,15 @@ export interface Detail {
   after: string;
   /** Both sides are addresses of images. */
   image?: boolean;
+  /** Both sides are values of a style, which StyleValue.tsx names. An empty one is as the design has it. */
+  css?: boolean;
 }
 /** Everything that differs about one block. */
 export interface BlockChange {
   id: string;
   title: string;
+  /** Which entry of a list or a table it is in, and which column: `Douro red · Bottle`. */
+  of?: string;
   kind: 'added' | 'removed' | 'edited' | 'moved';
   details: Detail[];
 }
@@ -158,9 +163,9 @@ function ofParts(shared: Shared = {}, looks: Map<string, string>): [what: string
 
 function details(before: Node, after: Node, looks: Map<string, string>): Detail[] {
   const out: Detail[] = [];
-  const add = (what: string, a: unknown, b: unknown, image = false) => {
+  const add = (what: string, a: unknown, b: unknown, image = false, css = false) => {
     const [left, right] = [shown(a), shown(b)];
-    if (left !== right) out.push({ what, before: left, after: right, ...(image && { image }) });
+    if (left !== right) out.push({ what, before: left, after: right, ...(image && { image }), ...(css && { css }) });
   };
   if (before.kind !== after.kind) add(t('versions.describe.kind_of_block'), before.kind, after.kind);
   const [a, b]: Record<string, unknown>[] = [before.props, after.props];
@@ -181,10 +186,10 @@ function details(before: Node, after: Node, looks: Map<string, string>): Detail[
     // An id says nothing to a reader.
     else if (key === 'part') { if (a.part !== b.part) out.push({ what: PROPS.part!, before: t('versions.describe.as_it_was'), after: t('versions.describe.another_shared_part') }); }
     else if (key === 'src' && after.kind === 'video') add(t('versions.describe.video'), a.src, b.src);
-    else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src' || key === 'poster');
+    else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src' || key === 'poster', key === 'padding' || key === 'gap');
   }
   const [from, to]: Record<string, string | undefined>[] = [before.style ?? {}, after.style ?? {}];
-  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key]);
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key], false, true);
   const [was, is] = [new Map(bindingFacts(before)), new Map(bindingFacts(after))];
   for (const what of new Set([...was.keys(), ...is.keys()])) add(what, was.get(what), is.get(what));
   // Nobody decides about something that no line speaks of.
@@ -203,6 +208,30 @@ const firstWords = (node: Node) => {
 function called(node: Node, box?: Node): string {
   if (!box || !repeats(box)) return nodeLabel(node);
   return calledIn({ node, parent: box }) + firstWords(node);
+}
+
+/** For each block in an entry of a list or a table: which entry it is in, and which column. The words that name an entry are not in it. */
+function entriesOf(root: Node, out = new Map<string, string>(), around = ''): Map<string, string> {
+  const table = root.kind === 'table';
+  const head = table && !!root.props.head && root.children.length > 1 ? root.children[0] : undefined;
+  const first = (node: Node) => everyNode(node).find((one) => wording(one));
+  for (const child of root.children) {
+    if (around) out.set(child.id, around);
+    const name = repeats(root) && child !== head ? first(child) : undefined;
+    if (!name) {
+      entriesOf(child, out, child === head ? '' : around);
+      continue;
+    }
+    const entry = short(wording(name).replace(/\s+/g, ' '));
+    entriesOf(child, out, entry);
+    if (head) child.children.forEach((cell, at) => {
+      const column = head.children[at] && first(head.children[at]);
+      if (column) for (const { id } of everyNode(cell)) out.set(id, `${entry} · ${short(wording(column))}`);
+    });
+    if (around) out.set(name.id, around);
+    else out.delete(name.id);
+  }
+  return out;
 }
 
 /** A section is known by its first words, and one without any by how much is in it. */
@@ -227,10 +256,13 @@ export function describeBlocks(live: Node, draft: Node, named: Record<string, st
   const blocks = new Map<string, BlockChange>();
   const looks = new Map([...Object.entries(named), ...[live, draft].flatMap(({ props }) => ('variants' in props && props.variants) || []).map(({ id, name }): [string, string] => [id, name])]);
   const boxes = new Map([...everyNode(live), ...everyNode(draft)].map((node) => [node.id, node]));
+  const entries = new Map([...entriesOf(live), ...entriesOf(draft)]);
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;
     const box = parent === null ? undefined : boxes.get(parent);
-    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(called(node, box)));
+    const of = entries.get(node.id);
+    const title = node.kind === 'page' ? t('versions.describe.the_whole_page')
+      : of && kind === 'edited' ? (/^(heading|text)$/.test(node.kind) ? of : `${of} · ${blockName(node.kind)}`) : sentence(short(called(node, box)));
     if (kind === 'added' || kind === 'removed') {
       if (parent !== null && whole.has(parent)) continue;
       const text = allText(node);
@@ -256,7 +288,7 @@ export function describeBlocks(live: Node, draft: Node, named: Record<string, st
     }
     const known = blocks.get(node.id);
     if (kind === 'edited') {
-      blocks.set(node.id, { id: node.id, kind, title, details: details(before!, after!, looks) });
+      blocks.set(node.id, { id: node.id, kind, title, ...(of && { of }), details: details(before!, after!, looks) });
     } else if (known) {
       known.details.push({ what: t('versions.describe.position'), before: t('versions.describe.as_it_was'), after: t('versions.describe.moved') });
     } else {
@@ -282,8 +314,8 @@ export function apart(before: string, after: string): [string, string] {
   return [side(a), side(b)];
 }
 
-const change = ({ what, before, after, image }: Detail) => {
-  if (image || !(before || after)) return t('versions.describe.changed_one', { what });
+const change = ({ what, before, after, image, css }: Detail) => {
+  if (image || css || !(before || after)) return t('versions.describe.changed_one', { what });
   if (!before) return t('versions.describe.new_one', { what: few([after]) });
   if (!after) return t('versions.describe.gone', { what: few([before]) });
   const [was, is] = apart(before, after);

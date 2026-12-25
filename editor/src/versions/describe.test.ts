@@ -19,8 +19,24 @@ describe('what a reviewer reads', () => {
     expect(change.details).toEqual([
       { what: 'Label', before: 'Buy', after: 'Order' },
       { what: 'Link', before: '/shop', after: '/order' },
-      { what: 'Color', before: '#000', after: '#fff' },
+      { what: 'Color', before: '#000', after: '#fff', css: true },
     ]);
+  });
+
+  it('says of which thing and in which column a price is', () => {
+    const cell = (id: string, value: string, style?: object) => text(id, value, { ...(style && { style }) } as Partial<Node>);
+    const line = (id: string, ...cells: Node[]) => ({ id, kind: 'container', props: {}, children: cells }) as Node;
+    const wine = (bottle: string, name = 'Douro red', style?: object) => page(section('s',
+      { id: 'w', kind: 'table', props: { repeats: 'line', head: true }, children: [
+        line('h', cell('h1', 'Wine'), cell('h2', 'Glass'), cell('h3', 'Bottle')),
+        line('d', cell('d1', name), cell('d2', '7.00', style), cell('d3', bottle)),
+      ] } as Node,
+      { id: 'm', kind: 'container', props: { repeats: 'dish' }, children: [line('l', cell('l1', 'Shoulder of lamb'), cell('l2', bottle))] } as Node));
+    const said = (now: Node) => describeBlocks(wine('26.00'), now).map(({ title, of }) => [title, of]);
+    expect(said(wine('28.00'))).toEqual([['Douro red · Bottle', 'Douro red · Bottle'], ['Shoulder of lamb', 'Shoulder of lamb']]);
+    // The words that name the entry are said in full.
+    expect(said(wine('26.00', 'Douro tinto'))).toEqual([['Text · Douro tinto', undefined]]);
+    expect(said(wine('26.00', 'Douro red', { color: 'red' }))).toEqual([['Douro red · Glass', 'Douro red · Glass']]);
   });
 
   it('calls the look of a shared part by its name where that is known', () => {
