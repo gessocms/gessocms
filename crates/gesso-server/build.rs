@@ -55,6 +55,28 @@ fn main() {
     }
     compress_tree(&dest).expect("precompress editor assets");
     keep_compressed(&dest).expect("keep the compressed files");
+    pack_templates(&manifest).expect("pack the starter templates");
+}
+
+/// The starters are 400 KB of JSON that somebody needs once in a while, and a
+/// fifth of that packed. `templates.rs` unpacks them.
+fn pack_templates(manifest: &Path) -> io::Result<()> {
+    let from = manifest.join("..").join("..").join("templates");
+    println!("cargo:rerun-if-changed={}", from.display());
+    let to = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("templates");
+    match fs::remove_dir_all(&to) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+        _ => {}
+    }
+    fs::create_dir_all(&to)?;
+    for entry in fs::read_dir(from)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|ext| ext == "json") {
+            let name = path.file_name().expect("a file has a name");
+            fs::write(br_path(&to.join(name)), brotli_bytes(&fs::read(&path)?)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// The editor in other languages: folders with a page of their own.

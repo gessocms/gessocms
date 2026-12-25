@@ -46,12 +46,18 @@ use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::Path as FsPath;
+use std::io::Read;
 use std::str::FromStr;
 
+/// `templates/*.json`, packed by `build.rs`.
 #[derive(Embed)]
-#[folder = "$CARGO_MANIFEST_DIR/../../templates"]
+#[folder = "$OUT_DIR/templates"]
 struct Files;
+
+/// `templates/pictures/*.jpg`.
+#[derive(Embed)]
+#[folder = "$CARGO_MANIFEST_DIR/../../templates/pictures"]
+struct Pictures;
 
 /// A starter site loaded from `templates/{id}.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -235,7 +241,7 @@ pub struct Picture {
 impl Picture {
     pub(crate) fn load(spec: &TemplatePicture) -> Result<Self, LoadError> {
         let name = format!("{}.jpg", spec.name);
-        let file = Files::get(&format!("pictures/{name}")).ok_or(LoadError::Invalid("picture"))?;
+        let file = Pictures::get(&name).ok_or(LoadError::Invalid("picture"))?;
         let hash = crate::media::content_hash(&file.data);
         Ok(Self {
             name,
@@ -271,17 +277,17 @@ pub fn router() -> Router<AppState> {
 pub fn list() -> Result<Vec<Template>, LoadError> {
     let mut out = Vec::new();
     for name in Files::iter() {
-        if !name.ends_with(".json") {
+        let Some(stem) = name.strip_suffix(".json.br") else {
             continue;
-        }
-        let file = Files::get(name.as_ref()).ok_or(LoadError::Invalid("missing file"))?;
-        let stem = FsPath::new(name.as_ref())
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or(LoadError::Invalid("file name"))?;
-        let template = parse(&file.data, stem)?;
+        };
+        let file = Files::get(&name).ok_or(LoadError::Invalid("missing file"))?;
+        let mut text = Vec::new();
+        brotli::Decompressor::new(&*file.data, 16 * 1024)
+            .read_to_end(&mut text)
+            .map_err(|_| LoadError::Invalid("file"))?;
+        let template = parse(&text, stem)?;
         for kind in &template.kinds {
-            out.push(of_kind(&file.data, &template, kind)?);
+            out.push(of_kind(&text, &template, kind)?);
         }
         out.push(template);
     }
