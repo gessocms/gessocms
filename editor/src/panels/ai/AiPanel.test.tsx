@@ -94,6 +94,9 @@ it('lists every change, also one that the model does not mention, and puts the f
   const field = box.querySelector('textarea')!;
   await act(async () => { field.value = 'Friendlier'; field.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(async () => { box.querySelector('form.ai-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  // The list loads with the first suggestion. Nobody keeps what they could not see yet.
+  await settle();
+  await vi.waitFor(() => expect(box.querySelector('.change-rows')).toBeTruthy(), { timeout: 5000 });
   await settle();
   const rows = [...box.querySelectorAll('.change-rows > li')].map((one) => one.textContent);
   expect(rows).toHaveLength(2);

@@ -5,15 +5,13 @@ import { inSettings, NoAnswer, talk, usedText, type Use } from '../../assist/tal
 import { Trouble } from '../../assist/Trouble';
 import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
-import { useNames } from '../../look/site';
 import type { GessoHost, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
-import { Rows, rowsOfPage } from '../../suggest/Rows';
 import { Button, Dialog } from '../../ui/controls';
 import { useFieldErrors } from '../../ui/fieldErrors';
+import { Skeleton } from '../../ui/kit';
+import { LoadError, startAgain, useLoaded } from '../../ui/loaded';
 import { differs, useUnsaved } from '../../ui/unsaved';
-import { diffTrees } from '../../versions/compareTrees';
-import { dyeTree } from '../../versions/dye';
 import {
   CUSTOM_MODEL,
   isPreset,
@@ -104,6 +102,11 @@ function payloadOf(provider: string, model: string, secret: string, baseUrl: str
   if (secret.trim()) body.key = secret.trim();
   if (provider === 'custom') body.base_url = baseUrl.trim();
   return body;
+}
+
+async function loadCompared(): Promise<typeof import('./Compared')> {
+  const url = './compared.js';
+  return import.meta.env.DEV ? import('./Compared') : import(/* @vite-ignore */ url);
 }
 
 type Choice = 'keep' | 'without' | undefined;
@@ -226,19 +229,15 @@ export function AiPanel({ settingsOnly = false } = {}) {
     () => (proposal && pageRoot && proposal.pageId === pageId ? previewOutcome(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch)) : undefined),
     [proposal, pageRoot, pageId],
   );
-  /** Every change, whether or not the model says so. */
-  const rows = useMemo(() => (outcome?.ok ? rowsOfPage(pageRoot!, outcome.root) : []), [outcome]);
-  const names = useNames(rows.some(({ css }) => css) ? siteId : undefined);
+  const { value: compare, error: unread } = useLoaded(async () => (proposal ? loadCompared() : undefined), [!!proposal]);
   useEffect(() => {
     if (!outcome) return;
     setConflict(!outcome.ok);
-    if (!outcome.ok) return;
-    const dyed = dyeTree(pageRoot!, outcome.root);
-    const edited = diffTrees(pageRoot!, outcome.root).filter(({ kind }) => kind === 'edited').map(({ after }) => after!.id);
-    host().setPreview(dyed.root, [...new Set([...dyed.marks, ...edited])]);
+    if (!outcome.ok || !compare) return;
+    host().setPreview(...compare.marked(pageRoot!, outcome.root));
     // Runs when the proposal is settled, whatever order that and a page update arrive in.
     return () => host().clearPreview();
-  }, [outcome]);
+  }, [outcome, compare]);
 
   const saveKey = async (e: Event) => {
     e.preventDefault();
@@ -572,12 +571,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
               })}
             </div>
           ) : conflict && <p class="ai-note" role="status">{t('panels.suggestion.stale')}</p>}
-          {rows.length > 0 && !clash && <>
-            <p class="ai-count">{t('suggest.changes', { count: new Set(rows.map(({ key }) => key)).size })}</p>
-            <Rows rows={rows} names={names} />
-          </>}
+          {outcome?.ok && !clash && (compare ? <compare.Compared before={pageRoot} after={outcome.root} siteId={siteId} />
+            : unread ? <LoadError retry={startAgain}>{t('panels.ai.AiPanel.couldnt_load_the_changes')}</LoadError> : <Skeleton label={t('suggest.loading')} lines={2} />)}
           <div class="ai-actions">
-            <button type="button" disabled={busy} onClick={() => void finish('keep', clash?.revision)}>{clash ? t('panels.suggestion.useAnyway') : t('panels.suggestion.keep')}</button>
+            <button type="button" disabled={busy || (!!outcome?.ok && !clash && !compare)} onClick={() => void finish('keep', clash?.revision)}>{clash ? t('panels.suggestion.useAnyway') : t('panels.suggestion.keep')}</button>
             <button type="button" disabled={busy} onClick={() => void finish('undo')}>{clash ? t('panels.suggestion.keepMine') : t('panels.suggestion.discard')}</button>
           </div>
         </section>

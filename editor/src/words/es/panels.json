@@ -15,6 +15,10 @@
     "Connection succeeded.",
     "La conexión funcionó."
   ],
+  "ai.AiPanel.couldnt_load_the_changes": [
+    "Couldn’t load the list of changes.",
+    "No se pudo cargar la lista de cambios."
+  ],
   "ai.AiPanel.custom_model_id": [
     "Custom model ID",
     "ID de un modelo propio"

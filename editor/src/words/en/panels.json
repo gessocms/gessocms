@@ -3,6 +3,7 @@
   "ai.AiPanel.ask_ai": "Ask AI",
   "ai.AiPanel.base_url": "Base URL",
   "ai.AiPanel.connection_succeeded": "Connection succeeded.",
+  "ai.AiPanel.couldnt_load_the_changes": "Couldn’t load the list of changes.",
   "ai.AiPanel.custom_model_id": "Custom model ID",
   "ai.AiPanel.describe_a_change": "Describe a change",
   "ai.AiPanel.edit": "Edit",
