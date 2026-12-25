@@ -101,9 +101,10 @@ strip = true
 [profile.bench]
 lto = "thin"
 
-# Tests hash passwords as strongly as the server does, and work on real pictures.
-# Built without optimization, that took a third of their time.
+# Tests hash passwords as strongly as the server does, work on real pictures and
+# ask a real database. Built without optimization, that took most of their time.
 [profile.dev.package]
+libsqlite3-sys.opt-level = 3
 argon2.opt-level = 3
 blake2.opt-level = 3
 image.opt-level = 3
