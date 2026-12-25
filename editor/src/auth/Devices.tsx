@@ -16,6 +16,8 @@ export interface AccountInfo extends Has {
   /** What runs here, and where its source is. */
   about?: { version: string; license: string; source: string };
   role: string;
+  /** What a role of the site's own is called. */
+  roleName?: string;
   passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];
   devices: (Item & { expires: number; current: boolean; seen?: number; method?: string })[];

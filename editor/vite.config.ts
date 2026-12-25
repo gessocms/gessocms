@@ -72,6 +72,8 @@ const ENTRIES = {
   arrive: 'src/auth/Arrive.tsx',
   host: 'src/pages/Host.tsx',
   signInRules: 'src/pages/SignInRules.tsx',
+  ownRoles: 'src/pages/OwnRoles.tsx',
+  teamKey: 'src/panels/ai/TeamKey.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   namesMenu: 'src/panels/design/NamesMenu.tsx',
   contentFields: 'src/panels/design/ContentFields.tsx',

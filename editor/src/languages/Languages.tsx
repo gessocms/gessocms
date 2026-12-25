@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { allCollections } from '../collections/collectionList';
 import { readSite, type Tongue } from '../pages/liveApi';
 import { tabUrl } from '../pages/settingsTabs';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { Button, Dialog, Select } from '../ui/controls';
 import { Badge, Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
@@ -43,9 +43,9 @@ export function Languages({ siteId }: { siteId: string }) {
   const parts: [string, string][] = [
     ['pages', t('pages.settingsTabs.pages')],
     ...(collections ?? []).map(({ id, name }): [string, string] => [id, name]),
-    ['parts', t('pages.settingsTabs.shared_parts')],
-    ...(collections?.some(({ route }) => route) ? [['templates', t('languages.Languages.designs')] as [string, string]] : []),
-    ...(can('publish') ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
+    ...(everywhere() ? [['parts', t('pages.settingsTabs.shared_parts')] as [string, string]] : []),
+    ...(everywhere() && collections?.some(({ route }) => route) ? [['templates', t('languages.Languages.designs')] as [string, string]] : []),
+    ...(can('publish') && everywhere() ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
   ];
   return (
     <Screen about={t('languages.Languages.about')}>

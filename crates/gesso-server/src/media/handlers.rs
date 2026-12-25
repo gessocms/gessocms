@@ -3,7 +3,7 @@
 use super::sniff::{Group, Kind};
 use super::store;
 use super::{clean_alt, clean_name, marks, serve, ALT_TOO_LONG};
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
@@ -14,9 +14,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
-use gesso_db::approvals;
 use gesso_db::media::{Caption, Cursor, Filter, Media as Row};
+use gesso_db::sessions::SessionUser;
 use gesso_db::usage::{self, Target};
+use gesso_db::{approvals, own_roles};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -145,6 +146,26 @@ fn languages(captions: &[Caption]) -> String {
     all.join(", ")
 }
 
+/// The library belongs to everybody. Somebody who works on a part of the site
+/// changes a file there only while nothing outside that part uses it, and one
+/// that nothing uses only when they uploaded it.
+pub(super) async fn check_theirs_in(
+    conn: &mut sqlx::SqliteConnection,
+    user: &SessionUser,
+    file: &Row,
+) -> Result<(), ApiError> {
+    let reach = user.reach();
+    if !reach.is_limited() {
+        return Ok(());
+    }
+    let used = usage::find(conn, Target::Media(&file.id)).await?;
+    let ids: Vec<String> = used.places.iter().map(|place| place.id.clone()).collect();
+    let own = own_roles::within_in(conn, &reach, &ids).await?;
+    let theirs = file.uploaded_by.as_deref() == Some(user.user_id.as_str());
+    let inside = ids.iter().all(|id| own.contains(id)) && (theirs || !ids.is_empty());
+    inside.then_some(()).ok_or(ApiError::outside())
+}
+
 /// Change what is known about a file. Pages keep the alt text they were given,
 /// but an image that has none of its own, such as one in a collection item,
 /// shows the one from here, and a file field shows the name: for those it is a
@@ -164,6 +185,7 @@ async fn describe(
     let before = gesso_db::media::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    check_theirs_in(&mut tx, &user.0, &before).await?;
     let mut after = before.clone();
     if let Some(alt) = &body.alt {
         after.alt = clean_alt(alt)?;
@@ -485,10 +507,20 @@ struct UsageOut {
     /// Pages and items with a saved version that shows the file.
     versions: usize,
     more: bool,
+    /// How many more places there are outside the part of the site that whoever
+    /// asks works on.
+    #[serde(skip_serializing_if = "is_none")]
+    others: usize,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_none(count: &usize) -> bool {
+    *count == 0
 }
 
 async fn usage(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
 ) -> Result<Json<UsageOut>, ApiError> {
@@ -504,8 +536,12 @@ async fn usage(
         .acquire()
         .await
         .map_err(gesso_db::DbError::from)?;
-    let found = usage::find(&mut conn, Target::Media(&id)).await?;
+    let mut found = usage::find(&mut conn, Target::Media(&id)).await?;
+    let ids: Vec<String> = found.places.iter().map(|place| place.id.clone()).collect();
+    let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
+    found.places.retain(|place| own.contains(&place.id));
     let mut out = UsageOut {
+        others: ids.len() - found.places.len(),
         pages: Vec::new(),
         places: Vec::new(),
         versions: found.versions,
@@ -614,6 +650,7 @@ async fn remove(
         let row = gesso_db::media::get_in(&mut tx, &id)
             .await?
             .ok_or(ApiError::not_found())?;
+        check_theirs_in(&mut tx, &person.0, &row).await?;
         let used = usage::find(&mut tx, Target::Media(&id)).await?;
         if !used.is_empty() && !force {
             let mut message = format!("This file is still used in {}.", used.summary());

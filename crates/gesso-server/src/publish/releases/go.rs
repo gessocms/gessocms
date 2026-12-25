@@ -18,6 +18,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{Item, Target, TargetKind};
 use gesso_core::roles::Permission;
+use gesso_db::own_roles::About as Of;
 use gesso_db::published::{self, Approval};
 use gesso_db::releases::{self, Entry, Release};
 use gesso_db::schedules::{self, Plan};
@@ -651,7 +652,14 @@ async fn fire_in(
     release: &Release,
     now: i64,
 ) -> Res<Option<String>> {
-    let backed = schedules::is_backed(conn, release.actor.as_deref(), release.bypass, now).await?;
+    let backed = schedules::is_backed(
+        conn,
+        release.actor.as_deref(),
+        Of::Site,
+        release.bypass,
+        now,
+    )
+    .await?;
     let access = match &release.actor {
         _ if !backed || release.reason.is_some() => None,
         Some(id) => users::get(&mut *conn, id).await?.map(|user| user.access()),

@@ -275,7 +275,7 @@ async fn report(
         vitals[name] = json!({"n":n,"p75":p75});
     }
     Ok(Json(
-        json!({"owner":user.role.can(Permission::ManageSettings),"enabled":enabled,"today":today,"pages":pages,"days":days,"vitals":vitals}),
+        json!({"owner":user.access().can(Permission::ManageSettings),"enabled":enabled,"today":today,"pages":pages,"days":days,"vitals":vitals}),
     ))
 }
 

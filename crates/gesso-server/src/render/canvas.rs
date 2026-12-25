@@ -7,6 +7,7 @@
 //! collections comes from [`super::bound`].
 
 use crate::appearance::Appearance;
+use crate::auth::Part;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, Turn};
 use crate::import::{convert, EditorNode};
@@ -16,6 +17,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
 use gesso_core::content::{validate_id, Page};
+use gesso_core::reach::Reach;
 use gesso_db::published::PublishedPage;
 use gesso_db::{parts, translations, DbError};
 use gesso_render::{
@@ -84,12 +86,13 @@ pub(crate) struct Canvas {
 
 async fn read(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
 ) -> Res<Json<Canvas>> {
     let page = page(&state, &id).await?;
     let appearance = crate::appearance::load(&state.pool, &page.site_id).await?;
-    Ok(Json(around(&state, &page, &appearance).await?))
+    Ok(Json(around(&state, &reach, &page, &appearance).await?))
 }
 
 /// The same with a look that is not stored, for a page of `site`.
@@ -103,7 +106,7 @@ pub(crate) async fn with_look(
     if page.site_id != site {
         return Err(ApiError::not_found().into());
     }
-    around(state, &page, look).await
+    around(state, &Reach::Everywhere, &page, look).await
 }
 
 async fn page(state: &AppState, id: &str) -> Res<Page> {
@@ -112,7 +115,12 @@ async fn page(state: &AppState, id: &str) -> Res<Page> {
     Ok(page.ok_or_else(ApiError::not_found)?)
 }
 
-async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<Canvas> {
+async fn around(
+    state: &AppState,
+    reach: &Reach,
+    page: &Page,
+    appearance: &Appearance,
+) -> Res<Canvas> {
     let mut draft = as_published(page)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     parts::place_one(&mut conn, &mut draft, parts::Version::Draft).await?;
@@ -129,7 +137,7 @@ async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<C
     let mut after = regions(&globals.1, "footer")?;
     let trees: Vec<&Value> = globals.0.iter().chain(&globals.1).collect();
     if trees.iter().any(|tree| asks(tree)) {
-        let shown = super::bound::around(state, &page.site_id, &path, &trees).await?;
+        let shown = super::bound::around(state, &page.site_id, &path, reach, &trees).await?;
         for (region, (nodes, drawn)) in before.iter_mut().chain(&mut after).zip(shown) {
             region.nodes = nodes;
             region.drawn = drawn;

@@ -149,7 +149,7 @@ A site moves whole, in either direction: from your computer to a server, from on
 | [Suggestions](@/ai-apps.md) that wait, and what was decided about others | A file that an app had not sent yet: discard that part, or connect the app again and ask for a new suggestion |
 | Pictures and files | Passkeys, when the host name of the editor changes. A passkey belongs to one host name. People sign in with their password and add a new one. |
 | People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
-| Saved passwords for mail, hosts and webhooks, everybody's own AI key, and what it used each month | `GESSO_SECRET` and every other variable or flag: set them on the new server |
+| Saved passwords for mail, hosts and webhooks, everybody's own AI key and the one of the team, and what they used each month | `GESSO_SECRET` and every other variable or flag: set them on the new server |
 | The audit log | Backups that are on the old server, and the read-only switch |
 | Planned pages whose time is still to come | Mail and webhooks that were waiting, and plans whose time has passed |
 

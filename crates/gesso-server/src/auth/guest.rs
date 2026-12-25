@@ -6,6 +6,7 @@ use crate::config::Secret;
 use axum::http::HeaderMap;
 use gesso_core::content::new_id;
 use gesso_core::roles::{Access, Role};
+use gesso_db::own_roles::Given;
 use gesso_db::sessions::Asked;
 use gesso_db::users::{self, NewPasswordAccount};
 use gesso_db::DbError;
@@ -54,10 +55,7 @@ pub(crate) async fn demo_guest(
     // The process itself asks, not somebody with a session.
     let by = Asked::Here;
     // Trying the design is half of the visit.
-    let access = Access {
-        role: Role::Editor,
-        design: true,
-    };
+    let access = Given::plain(Access::of(Role::Editor, true));
     users::create_invite(pool, by, &invite, access, owner, now, until, None).await?;
     let id = new_id();
     let account = NewPasswordAccount {

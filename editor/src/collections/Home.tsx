@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { messageOf } from '../api/message';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -123,7 +123,7 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
   const writer = can('edit');
   return (
     <Screen class="collections-home" title={more ? t('pages.menu.more') : undefined} about={!more && t('collections.Home.posts_products_people_content_that')} actions={designer && !!all?.length && <>
-      {!can('manageSettings') && <a class="g-button g-button--ghost" href="?tab=Import" onClick={follow}>{t('pages.settingsTabs.import')}</a>}
+      {!can('manageSettings') && everywhere() && <a class="g-button g-button--ghost" href="?tab=Import" onClick={follow}>{t('pages.settingsTabs.import')}</a>}
       <Button variant="primary" onClick={() => make('')}>
         <Icon path={PLUS} /> {t('collections.Home.new_collection')}
       </Button>

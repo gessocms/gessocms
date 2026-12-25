@@ -7,6 +7,7 @@
 //! - `session`: token generation, hashing and the cookie.
 //! - `arrival`: the cookies of a new session, and the notice of a new browser.
 //! - `guard`: 401/403 middleware.
+//! - `doors`: what every address asks for, and what a limit means there.
 //! - `still_in`: the same question again, once the body is there.
 //! - `setup`: who may create the first owner.
 //! - `oidc`: sign-in with an identity provider.
@@ -16,6 +17,7 @@
 
 mod arrival;
 mod caller;
+pub(crate) mod doors;
 mod guard;
 mod guest;
 mod handlers;
@@ -33,6 +35,9 @@ mod webauthn;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use doors::JustKnocks;
+pub(crate) use doors::Part;
 pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};

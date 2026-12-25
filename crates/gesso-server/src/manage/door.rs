@@ -76,6 +76,11 @@ async fn known(state: &AppState, key: Option<String>, ip: IpAddr) -> Result<ApiK
     let now = gesso_db::now_ms();
     let found = api_keys::lookup(&state.pool, &hash_secret(&key), now).await;
     if let Some(key) = found.map_err(|err| ApiError::from(err).into_response())? {
+        // A key reads and changes the whole site, like an app. So there is
+        // none for people who work on a part of it.
+        if key.user.reach().is_limited() {
+            return Err(ApiError::outside().into_response());
+        }
         return Ok(key);
     }
     // Whoever tries many has the small share of the editor, not the large one

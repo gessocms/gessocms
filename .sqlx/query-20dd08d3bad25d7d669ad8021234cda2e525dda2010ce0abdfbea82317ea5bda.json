@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT i.public_id AS \"id!\", i.role AS \"role!\", i.may_design AS \"design!: bool\", i.created_at AS \"created!\",\n               i.expires_at AS \"expires!\", i.used_at AS \"used?\",\n               coalesce(u.display_name,u.name) AS \"sender?: String\"\n        FROM invites i LEFT JOIN users u ON u.id=i.created_by\n        ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?\n    ",
+  "query": "\n        SELECT i.public_id AS \"id!\", i.role AS \"role!\", i.may_design AS \"design!: bool\",\n               (SELECT name FROM roles r WHERE r.id = i.role_id) AS \"role_name?: String\", i.created_at AS \"created!\",\n               i.expires_at AS \"expires!\", i.used_at AS \"used?\",\n               coalesce(u.display_name,u.name) AS \"sender?: String\"\n        FROM invites i LEFT JOIN users u ON u.id=i.created_by\n        ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?\n    ",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "created!",
+        "name": "role_name?: String",
         "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "created!",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "expires!",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "used?",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "sender?: String",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -83,11 +94,12 @@
       true,
       false,
       false,
+      true,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "fee261c74bb6ce930533a983283032bbc92c211ce67cc99b9b34ae43a0bfb96b"
+  "hash": "20dd08d3bad25d7d669ad8021234cda2e525dda2010ce0abdfbea82317ea5bda"
 }

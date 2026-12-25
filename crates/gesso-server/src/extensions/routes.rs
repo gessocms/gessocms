@@ -165,7 +165,7 @@ async fn list(
     Ok(Json(CatalogBody {
         extensions,
         integrations: integrations(),
-        can_configure: user.role.can(roles::Permission::ManageSettings),
+        can_configure: user.access().can(roles::Permission::ManageSettings),
     }))
 }
 

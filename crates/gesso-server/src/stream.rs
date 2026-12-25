@@ -25,7 +25,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use gesso_core::content::{validate_id, Target};
 use gesso_db::sessions::{Asked, SessionUser};
-use gesso_db::DbError;
+use gesso_db::{own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -230,6 +230,10 @@ async fn open(
         validate_id(&target.id).map_err(|_| ApiError::not_found())?;
         // Refuses what is not there.
         gesso_db::revisions::head(&state.pool, target).await?;
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        if !own_roles::has_in(&mut conn, &user.reach(), target).await? {
+            return Err(ApiError::outside().into());
+        }
     }
     let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
     let place = sit(&state, user, name, target, ask.client)?;
@@ -291,7 +295,11 @@ fn sit(
     };
     seats.all.insert(id, seat);
     if !std::mem::replace(&mut seats.running, true) {
-        tokio::spawn(run(Arc::clone(hub), state.pool.clone(), state.leaving.clone()));
+        tokio::spawn(run(
+            Arc::clone(hub),
+            state.pool.clone(),
+            state.leaving.clone(),
+        ));
     }
     drop(seats);
     hub.moved.notify_one();
@@ -438,6 +446,14 @@ async fn tell(hub: &Hub, pool: &SqlitePool, beats: bool, reads: bool) -> Result<
                 continue;
             }
             Err(err) => return Err(err),
+        }
+        // The page can have left the part of the site they work on.
+        if let (Some(target), true) = (&one.target, told.is_some()) {
+            if !own_roles::has_in(&mut conn, &one.user.reach(), target).await? {
+                let seat = hub.lock().all.remove(&one.id);
+                hub.leave(seat.as_ref());
+                continue;
+            }
         }
         if text.is_empty() {
             // A line that the browser ignores.

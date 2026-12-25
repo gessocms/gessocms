@@ -18,7 +18,7 @@ mod problem;
 mod schema;
 mod site;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use keys::router as key_routes;
 pub(crate) use problem::{busy, shape};
@@ -422,7 +422,11 @@ async fn answer(
     let editor = shared.editor.get_or_init(|| {
         let all = crate::http::editor_api_router(&state)
             .merge(crate::media::upload_router(&state))
-            .layer(DefaultBodyLimit::max(MAX_BODY));
+            .layer(DefaultBodyLimit::max(MAX_BODY))
+            .route_layer(middleware::from_fn_with_state(
+                state.clone(),
+                crate::auth::doors::ask,
+            ));
         Router::new()
             .nest("/api/editor", all)
             .with_state(state.clone())

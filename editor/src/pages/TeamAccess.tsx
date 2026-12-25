@@ -6,9 +6,10 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { MEMBER } from './memberSessionsWords';
 import { Problem } from '../ui/loaded';
+import { loadOwnRoles, type Roles } from './roleChoice';
 import { t } from '../words';
 
-const ROLES = [['owner', t('pages.TeamAccess.owners')], ['editor', t('pages.TeamAccess.editors')], ['contributor', t('pages.TeamAccess.contributors')], ['reviewer', t('pages.TeamAccess.reviewers')], ['viewer', t('pages.TeamAccess.viewers')]] as const;
+const ROLES = [['owner', t('pages.TeamAccess.owners')], ['editor', t('pages.TeamAccess.editors')], ['contributor', t('pages.TeamAccess.contributors')], ['reviewer', t('pages.TeamAccess.reviewers')], ['viewer', t('pages.TeamAccess.viewers')], ['custom', t('pages.TeamAccess.own_roles')]] as const;
 const POLICY = 'two-factor/policy';
 
 /** Errors keep the server's own words when it says what to do. */
@@ -110,7 +111,23 @@ export function MoreRules({ me }: { me: string }) {
   </p>;
 }
 
-export function TwoStepPolicy() {
+type OwnRoles = typeof import('./OwnRoles').OwnRoles;
+
+/** Roles of the site's own: they load when an owner looks. */
+export function SiteRoles({ changed }: { changed: (roles: Roles) => void }) {
+  const [List, setList] = useState<OwnRoles | null>(null);
+  const [error, setError] = useState('');
+  if (List) return <List changed={changed} />;
+  return <p>
+    <Button onClick={() => {
+      setError('');
+      void loadOwnRoles().then((m) => setList(() => m.OwnRoles), () => setError(MEMBER.failed));
+    }}>{t('pages.Team.own_roles')}</Button>
+    {error && <span role="alert"> {error}</span>}
+  </p>;
+}
+
+export function TwoStepPolicy({ own = false }: { own?: boolean }) {
   const [roles, setRoles] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -136,7 +153,7 @@ export function TwoStepPolicy() {
   return <fieldset class="access-policy">
     <legend>{t('pages.TeamAccess.require_two_step_sign_in')}</legend>
     <p>{t('pages.TeamAccess.people_with_these_roles_need')}</p>
-    {roles && ROLES.map(([role, label]) => <label class="access-choice" key={role}>
+    {roles && ROLES.filter(([role]) => role !== 'custom' || own || roles.includes(role)).map(([role, label]) => <label class="access-choice" key={role}>
       <input type="checkbox" checked={roles.includes(role)} disabled={busy} onChange={e => {
         const on = e.currentTarget.checked;
         // The server decides; show its answer, not the click.

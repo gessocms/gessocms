@@ -80,7 +80,7 @@ impl Scope {
             ContentWrite | MediaWrite => Some(Permission::Edit),
             ContentPublish | SiteWrite => Some(Permission::Publish),
             SchemaWrite => Some(Permission::ManageSchema),
-            FormsRead => Some(Permission::ManageSettings),
+            FormsRead => Some(Permission::Messages),
         }
     }
 
@@ -102,7 +102,7 @@ impl Scope {
             ContentPublish => &[Publish],
             MediaWrite => &[Edit, Delete],
             SchemaWrite => &[Edit, ManageSchema],
-            FormsRead => &[ManageSettings],
+            FormsRead => &[Messages],
             SiteWrite => &[Edit, Publish],
         }
     }
@@ -175,7 +175,13 @@ mod tests {
             use Permission::*;
             let never = matches!(
                 permission,
-                Comment | Approve | BypassApproval | Purge | ManageTeam | ManageAppearance
+                Comment
+                    | Approve
+                    | BypassApproval
+                    | Purge
+                    | ManageTeam
+                    | ManageAppearance
+                    | ManageSettings
             );
             assert_eq!(all.open(permission), !never, "{permission:?}");
         }

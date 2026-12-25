@@ -48,6 +48,8 @@ export interface GessoHost {
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
   permissions: Permission[];
+  /** Where somebody works whose role is for a part of the site. Not there: everywhere. */
+  places?: { kind: string }[];
   /** This person has entered a key for the AI of the editor. */
   ai?: boolean;
   /** The canvas shows a suggestion that nobody has kept. Asks what goes online; `false` stops publishing. */

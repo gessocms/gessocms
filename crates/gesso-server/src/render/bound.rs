@@ -8,6 +8,7 @@
 
 use super::canvas::as_published;
 use super::MediaSource;
+use crate::auth::Part;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
 use crate::publish::media::MediaFiles;
@@ -19,6 +20,7 @@ use gesso_core::content::{
     address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
     FieldType, Item, Schema, Shape,
 };
+use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::translations::{self, Twins};
@@ -125,15 +127,17 @@ struct Sample {
 
 async fn stored(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
     Query(ask): Query<Ask>,
 ) -> Res<Json<Shown>> {
-    show(&state, &id, None, ask).await
+    show(&state, &reach, &id, None, ask).await
 }
 
 async fn unsaved(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
     Wire(body): Wire<Unsaved>,
@@ -144,10 +148,17 @@ async fn unsaved(
         page,
         values,
     } = body;
-    show(&state, &id, Some(tree), Ask { item, page, values }).await
+    let ask = Ask { item, page, values };
+    show(&state, &reach, &id, Some(tree), ask).await
 }
 
-async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<Json<Shown>> {
+async fn show(
+    state: &AppState,
+    reach: &Reach,
+    id: &str,
+    tree: Option<Value>,
+    ask: Ask,
+) -> Res<Json<Shown>> {
     validate_id(id).map_err(|_| ApiError::bad_request("invalid id"))?;
     let page = gesso_db::pages::get(&state.pool, id)
         .await?
@@ -175,14 +186,14 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
         .iter()
         .find(|s| Some(&s.collection.slug) == template.as_ref());
     let sample = match (template, ask.item.as_deref()) {
-        (Some(shape), chosen) => sample(&mut conn, &shape.collection, &path, chosen).await?,
+        (Some(shape), chosen) => sample(&mut conn, reach, &shape.collection, &path, chosen).await?,
         (None, Some(_)) => {
             return Err(ApiError::bad_request("This page does not lay out items.").into());
         }
         (None, None) => None,
     };
     let current = template.zip(sample);
-    let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, &[&tree], current).await?;
+    let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, reach, &[&tree], current).await?;
     let shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
     drop(conn);
     let around = (page.site_id.as_str(), path.as_str());
@@ -234,11 +245,12 @@ pub(super) async fn around(
     state: &AppState,
     site_id: &str,
     slug: &str,
+    reach: &Reach,
     trees: &[&Value],
 ) -> Result<Vec<(Nodes, Drawn)>, ApiError> {
     let schema = published::site_schema(&state.pool, site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let shelf = Shelf::fill(&mut conn, &schema, site_id, trees, None).await?;
+    let shelf = Shelf::fill(&mut conn, &schema, site_id, reach, trees, None).await?;
     let shelf = shelf.speaking(&mut conn, site_id, slug).await?;
     drop(conn);
     let done = shelf.show(state, trees, None, None, (site_id, slug));
@@ -283,15 +295,23 @@ fn has(tree: &RenderNode, kind: RenderNodeKind) -> bool {
 }
 
 /// The pages above `page` as people see them in the editor, and its own title
-/// unless it is known.
-async fn find_way(state: &AppState, site_id: &str, page: &mut RenderPage) -> Result<(), DbError> {
+/// unless it is known. `limited`: as visitors see them.
+async fn find_way(
+    state: &AppState,
+    site_id: &str,
+    limited: bool,
+    page: &mut RenderPage,
+) -> Result<(), DbError> {
     let above = page.slug.match_indices('/').map(|(at, _)| &page.slug[..at]);
     let paths: Vec<&str> = above.chain([page.slug.as_str()]).collect();
     let found: Vec<(String, String)> = sqlx::query_as(
-        "SELECT slug, title FROM pages WHERE site_id=? AND slug IN (SELECT value FROM json_each(?)) ORDER BY length(slug)",
+        "SELECT slug, iif(?3, coalesce(published_title, title), title) FROM pages
+         WHERE site_id = ?1 AND slug IN (SELECT value FROM json_each(?2))
+           AND (NOT ?3 OR published_at IS NOT NULL) ORDER BY length(slug)",
     )
     .bind(site_id)
     .bind(serde_json::to_string(&paths)?)
+    .bind(limited)
     .fetch_all(&state.pool)
     .await?;
     for (slug, title) in found {
@@ -317,6 +337,8 @@ struct Shelf<'s> {
     /// On a site with several languages.
     tongue: Option<Tongue>,
     zone: Zone,
+    /// For somebody who works on a part of the site.
+    limited: bool,
 }
 
 struct Done {
@@ -330,6 +352,7 @@ impl<'s> Shelf<'s> {
         conn: &mut SqliteConnection,
         schema: &'s [Shape],
         site_id: &str,
+        reach: &Reach,
         trees: &[&Value],
         current: Option<(&'s Shape, (PublishedItem, bool))>,
     ) -> Result<Self, ApiError> {
@@ -356,6 +379,7 @@ impl<'s> Shelf<'s> {
                 let mut items = published::all_items_with(conn, id, &keep).await?;
                 if items.is_empty() {
                     items = published::stand_ins_with(conn, id, &keep).await?;
+                    items.retain(|item| reach.has_item(&item.id, id));
                     if !items.is_empty() {
                         drafts.push(shape.collection.slug.clone());
                     }
@@ -374,6 +398,7 @@ impl<'s> Shelf<'s> {
             lang,
             tongue: None,
             zone,
+            limited: reach.is_limited(),
         })
     }
 
@@ -514,7 +539,7 @@ impl<'s> Shelf<'s> {
             });
             let ways = |b: &RenderNode| b.kind == RenderNodeKind::Breadcrumbs;
             if blocks.iter().flatten().any(ways) {
-                find_way(state, site_id, &mut around).await?;
+                find_way(state, site_id, self.limited, &mut around).await?;
             }
             for ((blocks, drawn), whole) in blocks.iter_mut().zip(&mut drawn).zip(whole) {
                 around.tree = whole.unwrap_or_else(|| around.tree.clone());
@@ -670,6 +695,7 @@ impl Check<'_> {
 /// The draft of the item a template is shown for, and whether it is online.
 pub(crate) async fn sample(
     conn: &mut SqliteConnection,
+    reach: &Reach,
     collection: &Collection,
     path: &str,
     chosen: Option<&str>,
@@ -677,11 +703,14 @@ pub(crate) async fn sample(
     let id = match chosen {
         Some(id) => {
             validate_id(id).map_err(|_| ApiError::bad_request("invalid item"))?;
+            if !reach.has_item(id, &collection.id) {
+                return Err(ApiError::outside());
+            }
             id.to_owned()
         }
         None => match items::sample_in(conn, &collection.id, path).await? {
-            Some(id) => id,
-            None => return Ok(None),
+            Some(id) if reach.has_item(&id, &collection.id) => id,
+            _ => return Ok(None),
         },
     };
     let item: Item = items::get_in(conn, &id)

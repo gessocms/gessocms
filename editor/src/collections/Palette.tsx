@@ -56,7 +56,7 @@ export function Palette({ siteId, close, newPage, typed, here = [], leave }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const collections = useCollections(siteId);
-  const own = useMemo(() => commands(collections ?? [], can), [collections]);
+  const own = useMemo(() => commands(collections ?? [], can, globalThis.__gesso?.places), [collections]);
   const [text, type] = useState('');
   const [found, find] = useState<Found>();
   const [active, move] = useState(0);

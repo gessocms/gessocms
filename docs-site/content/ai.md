@@ -5,7 +5,17 @@ description = "With your own key, the AI drafts pages and posts, changes texts a
 
 To let Claude or ChatGPT read your site and suggest changes from their own app, see [AI apps](@/ai-apps.md).
 
-The editor can ask an AI for help. You bring your own API key, and the provider charges you for each request. Owners open **Settings → AI → AI settings**, everybody else **AI settings** under **Account**, and save the provider, the model and the key there. The key is only for whoever enters it: nobody else on the team can use it or see it, and each person enters their own. Until you have entered a key, the rest of the editor does not mention AI and loads nothing for it.
+The editor can ask an AI for help. You bring your own API key, and the provider charges you for each request. Owners open **Settings → AI → AI settings**, everybody else **AI settings** under **Account**, and save the provider, the model and the key there. The key is only for whoever enters it: nobody else on the team can use it or see it. Each person enters their own, or an owner [shares one](#one-key-for-the-team). Until you have entered a key, the rest of the editor does not mention AI and loads nothing for it.
+
+### One key for the team
+
+An owner can share one key, so that not everybody needs their own: **Settings → AI → AI settings → A key for the team**. It is off until you share it. You choose who may use it, by role, and how many questions a month one person and all together can ask. The month is the calendar month in UTC.
+
+- Somebody with a key of their own keeps using that one. It has no limit here, and does not count toward those of the team.
+- Nobody can read the key again, and only owners see the last four characters. To use another one, enter it.
+- Everybody sees how often they have asked. Owners see it for each person, with the tokens. Only questions and tokens are counted, not what was asked.
+- At a limit, Gesso says which one it is, before anything is sent to the provider.
+- The audit log says when the key was saved or removed and who may use it, never the key.
 
 ## What it can do
 

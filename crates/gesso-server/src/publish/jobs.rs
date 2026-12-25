@@ -442,6 +442,8 @@ async fn status(
     Extension(user): Extension<AuthUser>,
 ) -> Result<Json<Status>, ApiError> {
     let (live, error) = live(&state);
+    // It can name any page of the site.
+    let error = error.filter(|_| !user.0.reach().is_limited());
     let deploy = crate::deploy::summary(&state, user.can(Permission::ManageSettings)).await?;
     let queue = state.rebuild.queue();
     let last = queue.last.as_ref();

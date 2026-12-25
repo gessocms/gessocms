@@ -420,6 +420,7 @@ const ASKS: &[&str] = &[
     "/api/auth/keys/verify",
     "/api/auth/browsers",
     "/api/auth/devices/revoke",
+    "/api/auth/roles/places",
     "/api/editor/backups",
     "/api/editor/switch",
     "/graphql",
@@ -439,6 +440,7 @@ const SHUTS: &[(Method, &str)] = &[
     (Method::POST, "/api/auth/keys/remove"),
     (Method::DELETE, "/api/editor/connect/*"),
     (Method::DELETE, "/api/editor/ai/key"),
+    (Method::DELETE, "/api/editor/ai/team"),
     (Method::DELETE, "/api/editor/preview-links/*"),
     (Method::POST, "/oauth/revoke"),
 ];

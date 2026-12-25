@@ -11,8 +11,10 @@ use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::reach::Reach;
+use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
+use gesso_db::own_roles::{self, About, Within};
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::targets;
 use gesso_db::{change_sets, connections, translations, DbError};
@@ -73,6 +75,7 @@ async fn find(
     conn: &mut SqliteConnection,
     from: &str,
     order: &str,
+    reach: &Reach,
     (site, person, most): (&str, &str, usize),
 ) -> Result<Vec<Found>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
@@ -80,8 +83,9 @@ async fn find(
          SELECT iif(EXISTS (SELECT 1 FROM pages p WHERE p.id = t.id AND p.page_kind = 'part'),
                     'part', t.kind) AS kind, t.id, t.collection_id, t.title, a.at
          FROM found a JOIN targets t ON t.id = a.target_id
-         WHERE t.site_id = ?1 AND t.deleted_at IS NULL
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND {inside}
          ORDER BY {order}, t.id LIMIT {most}",
+        inside = reach.targets("t.id"),
         targets = targets("SELECT target_id FROM found")
     )))
     .bind(site)
@@ -105,6 +109,7 @@ async fn home(
 ) -> Res<Json<Home>> {
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let reach = user.0.reach();
     // A planned draft has its changes as well, so there can be more rows than
     // are shown. Few people have more than this at a time.
     let edited = find(
@@ -113,6 +118,7 @@ async fn home(
           WHERE a.seen = 0 AND h.value ->> 'user_id' = ?2 AND h.value ->> 'past' IS NULL
           GROUP BY a.target_id",
         "a.at DESC",
+        &reach,
         (&site, &user.0.user_id, 2 * MOST),
     )
     .await?;
@@ -120,6 +126,7 @@ async fn home(
         &mut conn,
         "SELECT target_id, due_at AS at FROM schedules WHERE status = 'pending' AND ?2 <> ''",
         "a.at",
+        &reach,
         (&site, &user.0.user_id, FEW),
     )
     .await?;
@@ -253,8 +260,8 @@ macro_rules! suggested {
 macro_rules! asked {
     ($about:literal) => {
         concat!(
-            "(NOT EXISTS (SELECT 1 FROM asked_reviewers w JOIN users r ON r.id = w.user_id
-                WHERE r.role IN (SELECT value FROM json_each(?7)) AND w.about = ",
+            "(NOT EXISTS (SELECT 1 FROM asked_reviewers w
+                WHERE w.user_id IN (SELECT value FROM json_each(?7)) AND w.about = ",
             $about,
             ") OR EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = ",
             $about,
@@ -271,6 +278,8 @@ async fn waiting(
     user: &AuthUser,
 ) -> Result<Vec<Waiting>, DbError> {
     let person = &user.0.user_id;
+    let reach = user.0.reach();
+    let approve = own_roles::holding_in(conn, Some(Permission::Approve), About::Any).await?;
     let news = format!(
         "SELECT *, rowid AS made FROM editorial_notifications
          WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})"
@@ -293,7 +302,7 @@ async fn waiting(
              AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
          )
          LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
-         WHERE t.site_id = ?1 AND t.deleted_at IS NULL
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND {inside}
            AND a.target_id NOT IN (SELECT e.target_id FROM release_entries e
                JOIN releases r ON r.id = e.release_id
                WHERE r.review IN ('in_review', 'changes_requested') AND r.state IN ('open', 'planned'))
@@ -305,7 +314,7 @@ async fn waiting(
           a.id, a.due_on
          FROM releases a LEFT JOIN users u
           ON u.id = iif(a.review = 'in_review', a.submitted_by, a.reviewed_by)
-         WHERE a.site_id = ?1 AND a.state IN ('open', 'planned')
+         WHERE a.site_id = ?1 AND a.state IN ('open', 'planned') AND {all}
            AND ((a.review = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3 AND {release_asks_me})
              OR (a.review = 'changes_requested' AND a.submitted_by = ?3))
          UNION ALL
@@ -313,11 +322,11 @@ async fn waiting(
           t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0, NULL, NULL
          FROM unread_drafts d JOIN targets t ON t.id = d.target_id
          LEFT JOIN change_sets s ON s.id = d.unread_from
-         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND {inside} AND ?4 AND d.unread_from NOT IN ({suggested})
           AND (s.connection_id IS NOT NULL OR coalesce(s.user_id, ?3) = ?3)
          UNION ALL
          SELECT iif(s.by_person = 1, 'suggested', 'suggestion'), s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0, NULL, NULL
-         FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
+         FROM change_sets s WHERE ?4 AND s.id IN ({suggested}) AND {sets}
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
           t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title, e.name),
@@ -330,10 +339,16 @@ async fn waiting(
          LEFT JOIN users u ON u.id = n.actor_id
          LEFT JOIN comment_threads c ON c.id = n.thread_id
          WHERE coalesce(t.site_id, r.site_id, e.site_id) = ?1 AND t.deleted_at IS NULL
+           AND ({inside} OR (t.id IS NULL AND r.id IS NOT NULL AND {asked})
+                OR (t.id IS NULL AND e.id IS NOT NULL AND {all}))
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
          ORDER BY at DESC, made DESC LIMIT {MOST}",
         me_asked = asked!("a.target_id"),
         release_asks_me = asked!("a.id"),
+        inside = reach.targets("t.id"),
+        sets = reach.change_sets("s"),
+        asked = reach.requests("r"),
+        all = i32::from(!reach.is_limited()),
         said = words!("n.thread_id", "w.author_id = n.actor_id"),
         suggested = suggested!()
     )))
@@ -343,7 +358,7 @@ async fn waiting(
     .bind(user.can(Permission::Edit))
     .bind(user.can(Permission::Comment))
     .bind(gesso_db::now_ms())
-    .bind(json!(Role::with(Permission::Approve)).to_string())
+    .bind(json!(approve).to_string())
     .fetch_all(&mut *conn)
     .await?;
     for row in out
@@ -384,11 +399,12 @@ async fn from_outside(
           CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER) AS at,
           guest, count, count(*) OVER () AS total
          FROM ({}) e WHERE site_id = ?2 AND read_at IS NULL
-          AND id NOT IN (SELECT id FROM targets WHERE deleted_at IS NOT NULL)
+          AND id NOT IN (SELECT id FROM targets WHERE deleted_at IS NOT NULL) AND {}
          ORDER BY created_at DESC LIMIT {}",
         targets(news::ABOUT),
         words!("e.thread_id", "w.guest_name IS NOT NULL"),
         news::ENTRIES,
+        user.0.reach().targets("coalesce(e.page_id, e.item_id)"),
         news::MAX_ENTRIES
     )))
     .bind(member)
@@ -416,12 +432,17 @@ async fn from_outside(
     Ok((more, seen))
 }
 
-async fn open_comments(conn: &mut SqliteConnection, site: &str) -> Result<i64, DbError> {
+async fn open_comments(
+    conn: &mut SqliteConnection,
+    site: &str,
+    reach: &Reach,
+) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(AssertSqlSafe(format!(
         "WITH targets AS ({})
          SELECT count(*) FROM comment_threads c JOIN targets t ON t.id = c.target_id
-         WHERE c.resolved_at IS NULL AND t.site_id = ? AND t.deleted_at IS NULL",
-        targets("SELECT target_id FROM comment_threads WHERE resolved_at IS NULL")
+         WHERE c.resolved_at IS NULL AND t.site_id = ? AND t.deleted_at IS NULL AND {}",
+        targets("SELECT target_id FROM comment_threads WHERE resolved_at IS NULL"),
+        reach.targets("t.id")
     )))
     .bind(site)
     .fetch_one(conn)
@@ -511,7 +532,7 @@ async fn desk(
     let mut waiting = waiting(&mut tx, &site, &user).await?;
     let (more, seen) = from_outside(&mut tx, &site, &user, &mut waiting).await?;
     let comments = match user.can(Permission::Comment) {
-        true => open_comments(&mut tx, &site).await?,
+        true => open_comments(&mut tx, &site, &user.0.reach()).await?,
         false => 0,
     };
     let messages = messages(&mut tx, &site, &user).await?;

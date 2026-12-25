@@ -119,7 +119,7 @@ function Sides({ kind, id, siteId, pair, set, back }: {
     </>}>
       <div class="lang-head">
         <p>
-          {t('languages.Translate.from', { title: <a href={editorOf(original.kind, original.id)}>{original.title}</a>, from: original.name, to: pair.name })}{' '}
+          {t('languages.Translate.from', { title: original.outside ? original.title : <a href={editorOf(original.kind, original.id)}>{original.title}</a>, from: original.name, to: pair.name })}{' '}
           <Badge tone={tone}>{words}</Badge>
         </p>
         <p>{own ? t('languages.Translate.what_happens') : t('languages.Translate.not_there')}</p>

@@ -5,7 +5,7 @@ use super::editor_routes::{check_id, record, require_collection, require_site};
 use super::kits::Language;
 use super::live::{self, Actor};
 use super::{first_pages, kits};
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorPage};
@@ -96,6 +96,14 @@ struct CollectionOut {
     /// Items outside the trash, and how many of them are live.
     items: i64,
     live: i64,
+    /// Whether somebody who works on a part of the site can add entries here.
+    /// Absent for everybody else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    adds: Option<bool>,
+    /// Something of it is in the part of the site that whoever asks works on.
+    /// Only there when it is not.
+    #[serde(skip_serializing_if = "Clone::clone")]
+    mine: bool,
     fields: Vec<FieldOut>,
 }
 
@@ -113,6 +121,8 @@ fn out(collection: Collection, fields: Vec<Field>, (items, live): (i64, i64)) ->
         settings: collection.settings,
         items,
         live,
+        adds: None,
+        mine: true,
         fields: fields.into_iter().map(FieldOut::from).collect(),
     }
 }
@@ -134,6 +144,7 @@ struct CollectionsBody {
 
 async fn list_collections(
     State(state): State<AppState>,
+    Part(reach): Part,
     Path(site_id): Path<String>,
 ) -> Res<Json<CollectionsBody>> {
     require_site(&state.pool, &site_id).await?;
@@ -144,13 +155,17 @@ async fn list_collections(
         let of = field.collection_id.clone();
         fields.entry(of).or_default().push(field);
     }
-    let counts = collections::item_counts_in(&mut tx, &site_id).await?;
+    let counts = collections::counts_within(&mut tx, &site_id, &reach).await?;
     let collections = listed
         .into_iter()
         .map(|c| {
             let fields = fields.remove(&c.id).unwrap_or_default();
             let counts = counts.get(&c.id).copied().unwrap_or_default();
-            out(c, fields, counts)
+            let (has, touches) = (reach.has_collection(&c.id), reach.touches_collection(&c.id));
+            let mut out = out(c, fields, counts);
+            out.adds = reach.is_limited().then_some(has);
+            out.mine = !reach.is_limited() || touches;
+            out
         })
         .collect();
     Ok(Json(CollectionsBody { collections }))
@@ -158,11 +173,19 @@ async fn list_collections(
 
 async fn get_collection(
     State(state): State<AppState>,
+    Part(reach): Part,
     Path(id): Path<String>,
 ) -> Res<Json<CollectionOut>> {
     check_id(&id)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    Ok(Json(body_of(&mut tx, &id).await?))
+    let mut body = body_of(&mut tx, &id).await?;
+    if reach.is_limited() {
+        let counts = collections::counts_within(&mut tx, &body.site_id, &reach).await?;
+        (body.items, body.live) = counts.get(&id).copied().unwrap_or_default();
+        body.adds = Some(reach.has_collection(&id));
+        body.mine = reach.touches_collection(&id);
+    }
+    Ok(Json(body))
 }
 
 #[derive(Deserialize)]

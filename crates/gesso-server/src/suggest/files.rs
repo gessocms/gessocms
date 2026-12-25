@@ -581,7 +581,9 @@ impl By<'_> {
 
 /// Whether an app may send files for a change now.
 pub(crate) fn may_send(of: &Connected) -> bool {
-    !of.needs_two_factor && of.level.within(of.role) >= Level::Suggest
+    !of.needs_two_factor
+        && !of.rights.reach().is_limited()
+        && of.level.within(of.rights.access()) >= Level::Suggest
 }
 
 /// Why another site gave out no file. The words of [`FetchError`] are about an

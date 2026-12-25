@@ -1,6 +1,7 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
 use crate::audit::{self, SITTING_MS};
-use crate::listing::Counts;
+use crate::listing::{counts_of, Counts};
+use crate::own_roles::Within;
 use crate::sessions::Asked;
 use crate::standing::{
     changed_items, changed_pages, page_changed, standing_columns, standing_joins, Standing,
@@ -8,6 +9,7 @@ use crate::standing::{
 use crate::targets::{item_title, targets};
 use crate::users::Audit;
 use crate::DbError;
+use gesso_core::reach::Reach;
 use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
 
 pub struct Card {
@@ -25,8 +27,9 @@ pub async fn pages(
     search: &str,
     filter: &str,
     offset: i64,
+    reach: &Reach,
 ) -> Result<Vec<Card>, DbError> {
-    let rows = sqlx::query(concat!(
+    let sql = concat!(
         "WITH cards AS (
             SELECT p.id, p.title AS name, p.slug, p.updated_at AS updated, ",
         standing_columns!("p", page_changed!()),
@@ -34,7 +37,7 @@ pub async fn pages(
         page_changed!(),
         " AS changed FROM pages p",
         standing_joins!("p"),
-        "WHERE p.deleted_at IS NULL AND p.page_kind = 'page'
+        "WHERE p.deleted_at IS NULL AND p.page_kind = 'page' AND $reach
         )
         SELECT * FROM cards
         WHERE (?1 = '' OR instr(lower(name || ' /' || slug), lower(?1)) > 0)
@@ -43,12 +46,14 @@ pub async fn pages(
                       WHEN 'changed' THEN changed WHEN 'scheduled' THEN pending = 'planned'
                       ELSE 1 END
         ORDER BY updated DESC, slug, id DESC LIMIT 13 OFFSET ?3"
-    ))
-    .bind(search)
-    .bind(filter)
-    .bind(offset)
-    .fetch_all(pool)
-    .await?;
+    )
+    .replacen("$reach", &reach.pages("p"), 1);
+    let rows = sqlx::query(AssertSqlSafe(sql))
+        .bind(search)
+        .bind(filter)
+        .bind(offset)
+        .fetch_all(pool)
+        .await?;
     rows.iter()
         .map(|row| {
             Ok(Card {
@@ -95,8 +100,15 @@ const ITEMS: &str = summary!(
     changed_items!()
 );
 
-/// Every page and every item outside the trash.
-pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
+/// Every page and every item outside the trash that somebody works on.
+pub async fn summary(pool: &SqlitePool, reach: &Reach) -> Result<(Counts, Counts), DbError> {
+    if reach.is_limited() {
+        let count = |sql: String| sqlx::query_as::<_, Counts>(AssertSqlSafe(sql)).fetch_one(pool);
+        let here = |t: &str, which: String| format!("{t}.deleted_at IS NULL AND {which}");
+        let pages = counts_of("pages p", "p", &here("p", reach.pages("p")));
+        let items = counts_of("items i", "i", &here("i", reach.items("i")));
+        return Ok((count(pages).await?, count(items).await?));
+    }
     let pages = summary!(
         "(SELECT * FROM pages WHERE page_kind = 'page') p",
         "p",
@@ -198,11 +210,12 @@ pub async fn activity(
     pool: &SqlitePool,
     page: Option<&str>,
     before: i64,
+    reach: &Reach,
 ) -> Result<Activity, DbError> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut cursor = before;
     for _ in 0..MAX_CHUNKS {
-        let rows = events(pool, page, cursor).await?;
+        let rows = events(pool, page, cursor, reach).await?;
         let last = (rows.len() as i64) < CHUNK;
         for row in rows {
             // The latest entry for this person and page, unless it is too old.
@@ -249,8 +262,13 @@ pub async fn activity(
 /// What was purged keeps its rows under the title it had. Never expose
 /// authentication events, IPs, patch bodies or audit details, of which only the
 /// app of a suggestion is told.
-async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
-    let mut events: Vec<Event> = sqlx::query_as(concat!(
+async fn events(
+    pool: &SqlitePool,
+    page: Option<&str>,
+    before: i64,
+    reach: &Reach,
+) -> Result<Vec<Event>, DbError> {
+    let sql = concat!(
         "SELECT a.id, a.at, a.event AS action, a.subject AS page, i.collection_id AS collection,
                 CASE WHEN a.event GLOB 'change.*' THEN 'suggestion'
                      WHEN i.id IS NOT NULL OR a.event GLOB 'item.*' THEN 'item'
@@ -269,7 +287,7 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
               LEFT JOIN items i ON i.id = a.subject
               LEFT JOIN collections c ON c.id = i.collection_id
               LEFT JOIN users u ON u.id = a.actor
-         WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
+         WHERE a.id < ?1 AND a.subject IS NOT NULL AND $reach AND (?2 IS NULL OR a.subject = ?2)
            AND (a.event IN ('change_keep', 'change_undo', 'version_save', 'version_restore',
                    'version_delete', 'back_to_live')
                 -- What a suggestion does to a page has its own row there.
@@ -282,12 +300,14 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
                     'approval.submit', 'approval.approve', 'approval.request_changes',
                     'approval.withdraw')))
          ORDER BY a.id DESC LIMIT ?3"
-    ))
-    .bind(before)
-    .bind(page)
-    .bind(CHUNK)
-    .fetch_all(pool)
-    .await?;
+    )
+    .replacen("$reach", &reach.targets("a.subject"), 1);
+    let mut events: Vec<Event> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(before)
+        .bind(page)
+        .bind(CHUNK)
+        .fetch_all(pool)
+        .await?;
     events.iter_mut().for_each(Event::read);
     let named: Vec<&String> = events
         .iter()
@@ -340,16 +360,18 @@ pub async fn due(
     site_id: &str,
     start: i64,
     end: i64,
+    reach: &Reach,
 ) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title, s.due_at, s.status
          FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND s.due_at >= ?2 AND s.due_at < ?3
-           AND s.release_id IS NULL
+           AND s.release_id IS NULL AND {within}
          ORDER BY s.due_at, t.id",
         targets = targets("SELECT target_id FROM schedules WHERE due_at >= ?2 AND due_at < ?3"),
-        kind = kind!()
+        kind = kind!(),
+        within = reach.targets("t.id")
     )))
     .bind(site_id)
     .bind(start)
@@ -364,15 +386,18 @@ pub async fn ending(
     site_id: &str,
     start: i64,
     end: i64,
+    reach: &Reach,
 ) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title, e.due_at, e.status
          FROM end_dates e JOIN targets t ON t.kind = e.target_kind AND t.id = e.target_id
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND e.due_at >= ?2 AND e.due_at < ?3
+           AND {within}
          ORDER BY e.due_at, t.id",
         targets = targets("SELECT target_id FROM end_dates WHERE due_at >= ?2 AND due_at < ?3"),
-        kind = kind!()
+        kind = kind!(),
+        within = reach.targets("t.id")
     )))
     .bind(site_id)
     .bind(start)
@@ -391,6 +416,7 @@ pub struct ReleaseDue {
     pub count: i64,
 }
 
+/// For those who work on all of the site: a release is about all of it.
 pub async fn releases_due(
     pool: &SqlitePool,
     site_id: &str,
@@ -421,18 +447,23 @@ pub struct Waits {
 }
 
 /// What waits for a review: what is due first, then by title.
-pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Waits>, DbError> {
+pub async fn in_review(
+    pool: &SqlitePool,
+    site_id: &str,
+    reach: &Reach,
+) -> Result<Vec<Waits>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title, a.due_on
          FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
-         WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
+         WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review' AND {within}
          ORDER BY a.due_on IS NULL, a.due_on, t.title COLLATE NOCASE, t.id",
         // As the index of what waits has it.
         targets = targets(
             "SELECT target_id FROM approvals WHERE status IN ('in_review', 'changes_requested')"
         ),
-        kind = kind!()
+        kind = kind!(),
+        within = reach.targets("t.id")
     )))
     .bind(site_id)
     .fetch_all(pool)
@@ -443,6 +474,8 @@ pub struct Invitation {
     pub id: String,
     pub role: String,
     pub design: bool,
+    /// What the site calls the role, when it is one of its own.
+    pub role_name: Option<String>,
     pub created: i64,
     pub expires: i64,
     pub used: Option<i64>,
@@ -453,7 +486,8 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
     Ok(sqlx::query_as!(
         Invitation,
         r#"
-        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool", i.created_at AS "created!",
+        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool",
+               (SELECT name FROM roles r WHERE r.id = i.role_id) AS "role_name?: String", i.created_at AS "created!",
                i.expires_at AS "expires!", i.used_at AS "used?",
                coalesce(u.display_name,u.name) AS "sender?: String"
         FROM invites i LEFT JOIN users u ON u.id=i.created_by
@@ -473,6 +507,19 @@ pub async fn cancel_invite(
     by: Audit<'_>,
 ) -> Result<Option<String>, DbError> {
     let mut tx = asked.begin(pool).await?;
+    let given: Option<crate::users::GivenRow> = sqlx::query_as(
+        "SELECT role, may_design, role_id, places FROM invites
+         WHERE public_id = ? AND used_at IS NULL AND expires_at > ?",
+    )
+    .bind(id)
+    .bind(crate::now_ms())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(given) = given {
+        let given = crate::own_roles::Given::try_from(given)?;
+        let rights = given.rights_in(&mut tx).await?;
+        asked.may_give(&rights)?;
+    }
     let role: Option<String> = sqlx::query_scalar(
         "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>? RETURNING role",
     )
@@ -500,6 +547,7 @@ mod tests {
     use super::*;
     use crate::{audit, pages, sites, test_pool};
     use gesso_core::content::{new_id, Page, Site};
+    use gesso_core::reach::Place;
     use serde_json::Map;
 
     /// After an import every item was saved and published at the same moment, so
@@ -524,10 +572,39 @@ mod tests {
         let read: i64 = sqlx::query_scalar(read).fetch_one(pool).await.unwrap();
         // Saved at the moment of publishing, and later.
         assert_eq!(read, 2);
-        let (_, all) = summary(pool).await.unwrap();
+        let (_, all) = summary(pool, &Reach::Everywhere).await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
-        let one = crate::listing::counts_in(&mut conn, posts).await.unwrap();
+        let one = crate::listing::counts_in(&mut conn, posts, &Reach::Everywhere)
+            .await
+            .unwrap();
+        // Who is limited to all of it has the same numbers, and to one of its
+        // entries those of one.
+        let whole = Reach::only(vec![Place::Collection { id: posts.into() }]);
+        let sql = "SELECT id FROM items WHERE deleted_at IS NULL AND collection_id = ?";
+        let ids: Vec<String> = sqlx::query_scalar(sql)
+            .bind(posts)
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+        let each = |id: &String| Place::Item {
+            collection: posts.into(),
+            id: id.clone(),
+        };
+        let every = Reach::only(ids.iter().map(each).collect());
+        let counted = crate::listing::counts_in(&mut conn, posts, &every);
+        let counted = counted.await.unwrap();
+        assert_eq!(
+            counted,
+            Counts {
+                trashed: 0,
+                ..one.clone()
+            }
+        );
+        let single = Reach::only(vec![each(&ids[0])]);
+        let counted = crate::listing::counts_in(&mut conn, posts, &single);
+        assert_eq!(counted.await.unwrap().total, 1);
         drop(conn);
+        assert_eq!(summary(pool, &whole).await.unwrap().1, all);
         assert_eq!((all.changed, one.changed), (read, read));
         assert_eq!((all.live, all.published, all.draft), (6, 4, 6));
 
@@ -571,7 +648,9 @@ mod tests {
         }
         let sql = "UPDATE pages SET updated_at = 5";
         sqlx::query(sql).execute(&pool).await.unwrap();
-        let cards = super::pages(&pool, "", "", 0).await.unwrap();
+        let cards = super::pages(&pool, "", "", 0, &Reach::Everywhere)
+            .await
+            .unwrap();
         let order: Vec<&str> = cards.iter().map(|card| card.slug.as_str()).collect();
         assert_eq!(order, ["", "about", "contact"]);
     }
@@ -637,7 +716,9 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let all = activity(&pool, None, i64::MAX).await.unwrap();
+        let all = activity(&pool, None, i64::MAX, &Reach::Everywhere)
+            .await
+            .unwrap();
         let got: Vec<_> = all
             .entries
             .iter()
@@ -669,7 +750,9 @@ mod tests {
                 .unwrap();
         }
         drop(conn);
-        let all = activity(&pool, None, i64::MAX).await.unwrap();
+        let all = activity(&pool, None, i64::MAX, &Reach::Everywhere)
+            .await
+            .unwrap();
         assert_eq!(all.entries[0].count, 203);
 
         for _ in 0..35 {
@@ -684,11 +767,18 @@ mod tests {
             .await
             .unwrap();
         }
-        let first = activity(&pool, Some(&page.id), i64::MAX).await.unwrap();
-        assert_eq!(first.entries.len(), 30);
-        let rest = activity(&pool, Some(&page.id), first.next.unwrap())
+        let first = activity(&pool, Some(&page.id), i64::MAX, &Reach::Everywhere)
             .await
             .unwrap();
+        assert_eq!(first.entries.len(), 30);
+        let rest = activity(
+            &pool,
+            Some(&page.id),
+            first.next.unwrap(),
+            &Reach::Everywhere,
+        )
+        .await
+        .unwrap();
         assert_eq!(rest.entries.len(), 10);
         assert!(rest.entries[0].event.id < first.entries[29].event.id);
     }
@@ -772,13 +862,19 @@ mod tests {
             ..Counts::default()
         };
         let none = Counts::default();
-        assert_eq!(summary(&pool).await.unwrap(), (one, none));
-        let listed = pages(&pool, "", "", 0).await.unwrap();
+        assert_eq!(
+            summary(&pool, &Reach::Everywhere).await.unwrap(),
+            (one, none)
+        );
+        let listed = pages(&pool, "", "", 0, &Reach::Everywhere).await.unwrap();
         assert_eq!(
             listed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
             ["kept"]
         );
-        assert!(pages(&pool, "gone", "draft", 0).await.unwrap().is_empty());
+        assert!(pages(&pool, "gone", "draft", 0, &Reach::Everywhere)
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
@@ -797,13 +893,18 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let before = activity(&pool, Some("p"), i64::MAX).await.unwrap();
+        let before = activity(&pool, Some("p"), i64::MAX, &Reach::Everywhere)
+            .await
+            .unwrap();
         assert!(before.entries[0].event.open);
         sqlx::query("DELETE FROM pages WHERE id = 'p'")
             .execute(&pool)
             .await
             .unwrap();
-        let rows = activity(&pool, Some("p"), i64::MAX).await.unwrap().entries;
+        let rows = activity(&pool, Some("p"), i64::MAX, &Reach::Everywhere)
+            .await
+            .unwrap()
+            .entries;
         assert_eq!(
             rows.iter()
                 .map(|e| e.event.action.as_str())

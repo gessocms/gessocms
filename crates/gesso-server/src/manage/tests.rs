@@ -6,7 +6,7 @@ use gesso_core::scopes::Scope;
 use serde_json::{json, Value};
 
 /// A program with a key.
-pub(super) struct Program<'a> {
+pub(crate) struct Program<'a> {
     pub app: &'a App,
     pub key: String,
 }

@@ -170,6 +170,10 @@ pub async fn create_reset(
         Asked::By(owner) => Some(owner.user_id.as_str()),
         Asked::Here => None,
     };
+    // It opens the account, so it is worth what the account may do.
+    if let Some(rights) = crate::own_roles::rights_in(&mut tx, user).await? {
+        asked.may_give(&rights)?;
+    }
     sqlx::query!(
         "INSERT INTO password_resets
              (token_hash, user_id, remove_two_factor, created_at, expires_at, created_by)

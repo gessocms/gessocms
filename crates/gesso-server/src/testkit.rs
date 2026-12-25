@@ -255,6 +255,22 @@ impl App {
         }
     }
 
+    /// Like [`App::person`], with a role of the site's own that holds this and
+    /// counts in these places, or everywhere.
+    pub async fn with_role(&self, name: &str, holds: Value, places: Option<Value>) -> Person {
+        let person = self.person(name, "viewer").await;
+        let role = json!({ "name": format!("{name}'s"), "holds": holds,
+                           "reach": if places.is_some() { "person" } else { "everywhere" } });
+        let boss = format!("the boss of {name}");
+        let boss = self.person(&boss, "owner").await;
+        let made = boss.post("/api/auth/roles", role).await.expect(200).json();
+        let given = json!({ "role": "custom", "roleId": made["id"], "places": places });
+        let path = format!("/api/auth/users/{}", person.id);
+        boss.patch(&path, given).await.expect(200);
+        boss.delete(&format!("/api/auth/users/{}", boss.id)).await;
+        person
+    }
+
     /// A draft page nobody has edited yet.
     pub async fn page(&self, slug: &str) -> String {
         let id = new_id();
@@ -413,6 +429,24 @@ impl Person {
         let request = request.body(Body::empty()).unwrap();
         let answer = self.router.clone().oneshot(request).await.unwrap();
         (answer.status(), answer.into_body().into_data_stream())
+    }
+
+    /// What the door says to this person, without what is behind it.
+    pub async fn knock(&self, method: Method, uri: &str) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .extension(crate::auth::JustKnocks);
+        self.send(request.body(Body::empty()).unwrap()).await
+    }
+
+    /// Every address of the application with the methods it takes.
+    pub async fn addresses(&self) -> BTreeMap<String, String> {
+        crate::demo::addresses(self.router.clone(), &self.cookie).await
     }
 
     /// Any body, to the whole address `uri`.

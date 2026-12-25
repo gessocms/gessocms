@@ -14,6 +14,7 @@
 use super::prompt::{self, Form, How, Said, Words};
 use super::provider::{self, Picture, Provider, ProviderError, Turn, Used};
 use super::routes::{check_id, open_key, token_ok, PROPOSAL_CAP_MESSAGE};
+use super::team::WHOSE;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -34,13 +35,15 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use gesso_core::blocks::Looks;
 use gesso_core::changes::Patch;
-use gesso_core::content::{Page, Target};
+use gesso_core::content::{Page, PageSummary, Target};
 use gesso_core::design::{Design, Group};
+use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::ai::{self, Credential, NewPrompt, Use};
+use gesso_db::ai_team::{self, Full, Terms};
 use gesso_db::changes::Change;
 use gesso_db::targets::Doc;
-use gesso_db::{audit, change_sets, pages, revisions, sites, targets, DbError};
+use gesso_db::{audit, change_sets, own_roles, pages, revisions, sites, targets, DbError};
 use gesso_render::{to_markdown, Form as Markdown};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -74,6 +77,8 @@ const PICTURE_WIDTH: i64 = 480;
 const MAX_PICTURE: i64 = 4 * 1024 * 1024;
 
 const NO_KEY: &str = "Enter the key of an AI provider in the AI settings first.";
+const EACH_FULL: &str = "You have asked as many questions this month as the team's AI key allows for one person. A key of your own has no such limit.";
+const ALL_FULL: &str = "The team has asked as many questions this month as its AI key allows. A key of your own has no such limit.";
 const SLOWER: &str = "That was a lot of questions within a minute. Wait a moment and ask again.";
 const NO_EDITS: &str = "The AI answered something that is no edit.";
 const NO_TEXTS: &str = "The AI answered something that is no translation.";
@@ -318,8 +323,49 @@ struct Asking {
     ask: Ask,
     question: Question,
     stored: Credential,
+    /// The key is the one of the team.
+    of_team: bool,
     provider: Provider,
     key: Zeroizing<String>,
+}
+
+/// Take one question from what the team's key allows this month.
+async fn take(state: &AppState, user: &AuthUser, terms: &Terms) -> Res<()> {
+    let mut tx = user.begin(&state.pool).await?;
+    let full = ai_team::take_in(&mut tx, &user.0.user_id, terms).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    let message = match full {
+        None => return Ok(()),
+        Some(Full::Each) => EACH_FULL,
+        Some(Full::All) => ALL_FULL,
+    };
+    let body = json!({ "error": "validation", "code": "team_limit", "message": message });
+    Err(Fail::Body(StatusCode::UNPROCESSABLE_ENTITY, Box::new(body)))
+}
+
+/// Whether what it is about is in the part of the site that they work on.
+async fn check_inside(state: &AppState, user: &AuthUser, ask: &Ask) -> Res<()> {
+    let reach = user.0.reach();
+    if !reach.is_limited() {
+        return Ok(());
+    }
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let target = match ask {
+        Ask::Edit { page, .. } => Target::page(page),
+        Ask::Summary { page, item } => match (page, item) {
+            (Some(page), _) => Target::page(page),
+            (_, item) => Target::item(item.as_deref().unwrap_or_default()),
+        },
+        Ask::Entry { collection, .. } if !reach.has_collection(collection) => {
+            return Err(ApiError::outside().into())
+        }
+        Ask::Page { .. } if reach.folder().is_none() => return Err(ApiError::outside().into()),
+        _ => return Ok(()),
+    };
+    match own_roles::has_in(&mut conn, &reach, &target).await? {
+        true => Ok(()),
+        false => Err(ApiError::outside().into()),
+    }
 }
 
 pub(super) async fn ask(
@@ -331,7 +377,17 @@ pub(super) async fn ask(
 ) -> Res<Response> {
     let me = user.0.user_id.clone();
     check_id(&site)?;
-    let stored = ai::get_credential(&state.pool, &me).await?;
+    check_inside(&state, &user, &ask).await?;
+    // Their own key comes first.
+    let own = ai::get_credential(&state.pool, &me).await?;
+    let (stored, team) = match own {
+        Some(own) => (Some(own), None),
+        None => {
+            let team = ai_team::open_for(&state.pool, &user.0).await?;
+            let team = team.map(|team| (team.key, team.terms));
+            team.unzip()
+        }
+    };
     let stored = stored.ok_or_else(|| {
         let body = json!({ "error": "validation", "code": "no_key", "message": NO_KEY });
         Fail::Body(StatusCode::UNPROCESSABLE_ENTITY, Box::new(body))
@@ -340,8 +396,9 @@ pub(super) async fn ask(
         return Err(ApiError::too_many(SLOWER).into());
     }
     let provider = Provider::parse(&stored.provider).ok_or_else(ApiError::internal)?;
+    let whose = if team.is_some() { WHOSE } else { &me };
     // Before anything is read: a wrong secret is said first.
-    let key = Zeroizing::new(open_key(&state, &me, provider, &stored)?);
+    let key = Zeroizing::new(open_key(&state, whose, provider, &stored)?);
     let question = question(&state, &user, &site, &ask).await;
     let question = match question {
         Ok(question) => question,
@@ -352,6 +409,9 @@ pub(super) async fn ask(
             return Err(Fail::Body(StatusCode::UNPROCESSABLE_ENTITY, Box::new(body)));
         }
     };
+    if let Some(terms) = &team {
+        take(&state, &user, terms).await?;
+    }
     let asking = Asking {
         state,
         user,
@@ -360,6 +420,7 @@ pub(super) async fn ask(
         ask,
         question,
         stored,
+        of_team: team.is_some(),
         provider,
         key,
     };
@@ -512,7 +573,10 @@ async fn question(
             };
             let schema = gesso_db::bindings::schema_in(&mut tx, site_id).await?;
             let lists = [
-                ("Pages that are there", pages_of(&mut tx, site_id).await?),
+                (
+                    "Pages that are there",
+                    pages_of(&mut tx, site_id, &user.0.reach()).await?,
+                ),
                 ("Pictures of the library", pictures(&mut tx).await?),
                 ("Collections", told::collections(&schema)),
                 ("Names of the design", look),
@@ -537,7 +601,10 @@ async fn question(
             }
             let lists = [
                 ("Where it goes, with its fields", told::collections(&schema)),
-                ("Pages that are there", pages_of(&mut tx, site_id).await?),
+                (
+                    "Pages that are there",
+                    pages_of(&mut tx, site_id, &user.0.reach()).await?,
+                ),
             ];
             let user = prompt::new(prompt.trim(), &quoted(&site.name), &language, &lists);
             let mut asked = words(prompt::entry(), user.clone(), user);
@@ -581,7 +648,16 @@ fn look(design: &Design) -> String {
     out
 }
 
-async fn pages_of(conn: &mut SqliteConnection, site: &str) -> Result<String, DbError> {
+async fn pages_of(
+    conn: &mut SqliteConnection,
+    site: &str,
+    reach: &Reach,
+) -> Result<String, DbError> {
+    if reach.is_limited() {
+        let rows = pages::list_seen(conn, site, ("", ""), MAX_PAGES, reach, false).await?;
+        let line = |page: &PageSummary| format!("/{} {}\n", page.slug, quoted(&page.title));
+        return Ok(rows.iter().map(line).collect());
+    }
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT slug, title FROM pages
          WHERE site_id = ? AND deleted_at IS NULL AND page_kind = 'page'
@@ -830,7 +906,15 @@ impl Asking {
         };
         let month = async {
             let mut tx = self.user.begin(&self.state.pool).await?;
-            let month = ai::use_in(&mut tx, &self.user.0.user_id, add).await?;
+            let me = &self.user.0.user_id;
+            let month = match self.of_team {
+                // One question was taken before it was asked.
+                true => {
+                    let asked = add.asked - 1;
+                    ai_team::use_in(&mut tx, me, Use { asked, ..add }).await?
+                }
+                false => ai::use_in(&mut tx, me, add).await?,
+            };
             tx.commit().await?;
             Ok::<_, DbError>(month)
         };
@@ -1100,6 +1184,19 @@ impl Asking {
             change: None,
             translation_of: None,
             language: None,
+        };
+        // A new page of theirs goes below the first folder that they work on.
+        let reach = self.user.0.reach();
+        let mut address = None;
+        if let (Some(at), Ask::Page { .. }) = (reach.folder(), &self.ask) {
+            let slug = gesso_core::content::address::slug_or(title, "page");
+            let at = format!("{at}/{slug}");
+            let at = at.trim_start_matches('/');
+            address = Some(gesso_db::addresses::free_path_in(&mut tx, &self.site, at).await?);
+        }
+        let new = New {
+            slug: address.as_deref(),
+            ..new
         };
         let (new, which) = match &self.ask {
             Ask::Entry { collection, .. } => {

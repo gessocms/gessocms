@@ -316,6 +316,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::import::jobs::router())
         .merge(crate::versions::router())
         .merge(crate::ai::router())
+        .merge(crate::ai::team_router())
         .merge(crate::extensions::router())
         .merge(crate::share::router())
         .merge(crate::webhooks::router())

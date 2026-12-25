@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { inSettings, NoAnswer, talk, usedText, type Use } from '../../assist/talk';
 import { Trouble } from '../../assist/Trouble';
-import { can } from '../../state/role';
+import { can, everywhere } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
@@ -47,6 +47,10 @@ interface KeyStatus {
   providers?: ProviderInfo[];
   /** What was used this month, when there was something. */
   used?: { asked: number; read: number; written: number };
+  /** Whether this person sets up the key of the team. */
+  owner?: boolean;
+  /** The key that the team shares with this person. Their own comes first. */
+  team?: { provider: string | null; model: string; asked: number; each: number };
   /** Set in the demo: why there is no AI, as a sentence. */
   demo?: string;
 }
@@ -130,6 +134,19 @@ function askFirst(): Promise<Choice> {
   });
 }
 
+/** One key for everybody, which an owner sets up once. It loads when they look. */
+function ForTeam() {
+  const [open, setOpen] = useState(false);
+  const { value: mod, error } = useLoaded(async (): Promise<typeof import('./TeamKey') | undefined> => {
+    const url = './teamKey.js';
+    return open ? (import.meta.env.DEV ? import('./TeamKey') : import(/* @vite-ignore */ url)) : undefined;
+  }, [open]);
+  return <details class="for-team" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>{t('panels.ai.AiPanel.team_title')}</summary>
+    {mod ? <mod.TeamKey /> : error ? <LoadError retry={startAgain}>{t('panels.ai.TeamKey.not_loaded')}</LoadError> : open && <Skeleton label={t('panels.ai.TeamKey.loading')} lines={2} />}
+  </details>;
+}
+
 export function AiPanel({ settingsOnly = false } = {}) {
   const page = host().useDoc((s) => s.page);
   const selection = host().useDoc((s) => s.selection);
@@ -162,6 +179,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
   const asSaved = { provider: key.provider ?? 'openai', model: key.model ?? 'gpt-6.1-terra', baseUrl: key.base_url ?? '' };
   useUnsaved((!key.configured || editing) && (!!secret || differs({ provider, model, baseUrl }, asSaved)));
 
+  const { team } = key;
+  const ready = key.configured || !!team;
   const siteId = page?.siteId;
   const pageId = page?.id;
   const pageRoot = page?.root ?? null;
@@ -181,12 +200,12 @@ export function AiPanel({ settingsOnly = false } = {}) {
       .then((data) => {
         if (!live || !isKey(data)) return;
         setKey(data);
-        host().ai = data.configured;
+        host().ai = data.configured || !!data.team;
         if (Array.isArray(data.providers) && data.providers.length) setCatalog(data.providers);
         if (data.provider) setProvider(data.provider);
         if (data.model) setModel(data.model);
         if (data.base_url) setBaseUrl(data.base_url);
-        setEditing(!data.configured);
+        setEditing(!data.configured && !data.team);
       })
       .catch((e: unknown) => {
         if (live) setError(whyNot(e));
@@ -286,8 +305,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
       const data = await send('/api/editor/ai/key', 'DELETE');
       if (!isKey(data)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       setKey(data);
-      host().ai = false;
-      setEditing(true);
+      host().ai = !!data.team;
+      setEditing(!data.team);
       host().clearPreview();
       setProposal(null);
       setConflict(false);
@@ -300,7 +319,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
   const ask = async (wish: string) => {
     const text = wish.trim();
-    if (!editable || busy || !siteId || !pageId || !key.configured || !text) return;
+    if (!editable || busy || !siteId || !pageId || !ready || !text) return;
     const { signal } = (running.current = new AbortController());
     setBusy(true);
     setError('');
@@ -317,6 +336,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       });
       if (signal.aborted) return;
       tellUse(used);
+      if (team && !key.configured) setKey((now) => ({ ...now, team: { ...team, asked: used?.month?.asked ?? team.asked } }));
       const change = done.change;
       if (!isRecord(change) || typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error(t('panels.ai.AiPanel.the_model_returned_an_invalid'));
       setProposal({ id: change.id, pageId, patch: change.patch });
@@ -410,14 +430,14 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
   if (key.demo) return <div class="ai-panel"><p class="ai-note"><strong>{key.demo}</strong></p></div>;
 
-  const showSetup = !key.configured || editing;
+  const showSetup = ready ? editing : true;
   const keyLine = key.has_key === false ? t('panels.ai.AiPanel.no_api_key') : key.hint ? t('panels.ai.AiPanel.ends_in', { hint: key.hint }) : '';
 
   return (
     <div class="ai-panel">
       {showSetup ? (
         <form class="ai-setup" onSubmit={saveKey}>
-          {settingsOnly && <p>{t('panels.ai.AiPanel.what_it_is_for')} <a href="?tab=AI%20apps">{t('panels.ai.AiPanel.rather_connect')}</a></p>}
+          {settingsOnly && <p>{t('panels.ai.AiPanel.what_it_is_for')} {everywhere() && <a href="?tab=AI%20apps">{t('panels.ai.AiPanel.rather_connect')}</a>}</p>}
           {settingsOnly && <p>{t('panels.ai.AiPanel.only_you')}</p>}
           <label class="field">
             {t('panels.ai.AiPanel.provider')}
@@ -502,10 +522,17 @@ export function AiPanel({ settingsOnly = false } = {}) {
           )}
           {errors.rest()}
           <div class="ai-setup-actions">
+            {team && !key.configured && <button class="btn-ai" type="button" disabled={busy} onClick={() => setEditing(false)}>{t('assist.Assist.cancel')}</button>}
             <button class="btn-ai" type="button" disabled={!canSubmit} onClick={() => void testKey()}>{t('panels.ai.AiPanel.test_connection')}</button>
             <button class="btn-ai" type="submit" disabled={!canSubmit}>{t('panels.ai.AiPanel.save_key')}</button>
           </div>
         </form>
+      ) : team && !key.configured ? (
+        <div class="ai-team">
+          {settingsOnly && <p>{t('panels.ai.AiPanel.team', { provider: providerLabel(catalog, team.provider ?? ''), model: team.model })}</p>}
+          <p>{t('panels.ai.AiPanel.team_left', { count: team.asked, asked: team.asked.toLocaleString(), each: team.each.toLocaleString() })}</p>
+          <p><button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.team_own')}</button></p>
+        </div>
       ) : (
         <p class="ai-hint">
           {providerLabel(catalog, key.provider)}
@@ -519,7 +546,9 @@ export function AiPanel({ settingsOnly = false } = {}) {
       {settingsOnly && key.configured && !showSetup && <p class="ai-note">{t('panels.ai.AiPanel.where')} {t('panels.ai.AiPanel.only_you')}</p>}
       {settingsOnly && key.used && <p class="ai-note">{t('panels.ai.AiPanel.used', { count: key.used.asked, asked: key.used.asked.toLocaleString(), tokens: (key.used.read + key.used.written).toLocaleString() })}</p>}
 
-      {!settingsOnly && key.configured && <form class="ai-form" onSubmit={(e) => {
+      {settingsOnly && key.owner && <ForTeam />}
+
+      {!settingsOnly && ready && <form class="ai-form" onSubmit={(e) => {
         e.preventDefault();
         void ask(prompt);
       }}>

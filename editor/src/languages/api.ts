@@ -51,7 +51,8 @@ export interface Pair {
   lang: string;
   name: string;
   rtl: boolean;
-  original: { kind: Kind; id: string; title: string; path: string | null; slug: string | null; name: string; rtl: boolean };
+  /** `outside` of the part of the site that whoever asks works on: they read it, and cannot open it. */
+  original: { kind: Kind; id: string; title: string; path: string | null; slug: string | null; name: string; rtl: boolean; outside?: boolean };
   /** What stands in front of its address. */
   before: string;
   own: (Own & { slug: string | null; revision: number; layout: boolean }) | null;

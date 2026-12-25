@@ -3,6 +3,10 @@
     "This page did not open. Nothing is lost.",
     "Esta página não abriu. Nada se perdeu."
   ],
+  "App.outside": [
+    "This page is outside the part of the site you work on.",
+    "Esta página está fora da parte do site em que você trabalha."
+  ],
   "main.gesso_failed_to_load": [
     "Gesso failed to load.",
     "O Gesso não carregou."

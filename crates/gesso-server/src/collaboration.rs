@@ -13,9 +13,11 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Node, Target, TargetKind};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::reach::Reach;
+use gesso_core::roles::Permission;
+use gesso_db::own_roles::Within;
 use gesso_db::targets::{targets, Doc};
-use gesso_db::{audit, collections, connections, links, DbError};
+use gesso_db::{audit, collections, connections, links, own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -212,12 +214,15 @@ async fn people(
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<serde_json::Value>> {
     user.require(Permission::Comment)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let comment = Some(Permission::Comment);
+    let ids = own_roles::holding_in(&mut conn, comment, own_roles::About::Any).await?;
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, COALESCE(display_name, name) FROM users
-         WHERE role IN (SELECT value FROM json_each(?)) ORDER BY 2 COLLATE NOCASE, id",
+         WHERE id IN (SELECT value FROM json_each(?)) ORDER BY 2 COLLATE NOCASE, id",
     )
-    .bind(json!(Role::with(Permission::Comment)).to_string())
-    .fetch_all(&state.pool)
+    .bind(json!(ids).to_string())
+    .fetch_all(&mut *conn)
     .await
     .map_err(DbError::from)?;
     let people: Vec<_> = rows
@@ -238,7 +243,7 @@ async fn announce(
     kind: Kind,
     body: &str,
 ) -> Res<()> {
-    let mentioned = notify::mentioned(conn, body).await?;
+    let mentioned = notify::mentioned(conn, body, &about.target).await?;
     let notice = |kind| Notice {
         kind,
         site: &about.site,
@@ -372,7 +377,7 @@ async fn suggest(
     let author = user.0.user_id.as_str();
     insert_message(&mut tx, &thread, author, &input.body).await?;
     // Whoever is named hears that, everybody who can decide of the suggestion.
-    let mentioned = notify::mentioned(&mut tx, &input.body).await?;
+    let mentioned = notify::mentioned(&mut tx, &input.body, &target).await?;
     let notice = |kind| Notice {
         kind,
         site: &about.site,
@@ -611,10 +616,11 @@ async fn inbox(
     if !exists {
         return Err(ApiError::not_found().into());
     }
-    let comments = open_comments(&mut tx, &site).await?;
-    let reviews = open_reviews(&mut tx, &site).await?;
-    let requests =
-        crate::reviews::list_in(&mut tx, &site, crate::reviews::Status::Pending, None).await?;
+    let reach = user.0.reach();
+    let comments = open_comments(&mut tx, &site, &reach).await?;
+    let reviews = open_reviews(&mut tx, &site, &reach).await?;
+    let pending = crate::reviews::Status::Pending;
+    let requests = crate::reviews::list_in(&mut tx, &site, pending, None, &reach).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(Inbox {
         comments,
@@ -626,6 +632,7 @@ async fn inbox(
 async fn open_comments(
     conn: &mut SqliteConnection,
     site: &str,
+    reach: &Reach,
 ) -> Result<Vec<InboxComment>, DbError> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({targets})
@@ -637,8 +644,9 @@ async fn open_comments(
              SELECT sequence FROM comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
          )
          LEFT JOIN users u ON u.id = m.author_id
-         WHERE p.site_id = ? AND p.deleted_at IS NULL AND t.resolved_at IS NULL
+         WHERE p.site_id = ? AND p.deleted_at IS NULL AND t.resolved_at IS NULL AND {inside}
          ORDER BY t.created_at DESC, t.id DESC",
+        inside = reach.targets("p.id"),
         targets = targets("SELECT target_id FROM comment_threads WHERE resolved_at IS NULL")
     )))
     .bind(site)
@@ -649,6 +657,7 @@ async fn open_comments(
 async fn open_reviews(
     conn: &mut SqliteConnection,
     site: &str,
+    reach: &Reach,
 ) -> Result<Vec<InboxReview>, DbError> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH open AS (SELECT * FROM approvals WHERE status IN ('in_review', 'changes_requested')),
@@ -660,8 +669,9 @@ async fn open_reviews(
              AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
          )
          LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
-         WHERE p.site_id = ? AND p.deleted_at IS NULL
+         WHERE p.site_id = ? AND p.deleted_at IS NULL AND {inside}
          ORDER BY coalesce(h.at, p.updated_at) DESC, p.id DESC",
+        inside = reach.targets("p.id"),
         targets = targets("SELECT target_id FROM open")
     )))
     .bind(site)
@@ -782,12 +792,17 @@ async fn notifications(
     .fetch_one(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    let unread_count = from_team
-        + news::unread(&mut tx, member).await?
-        + connections::unread(&mut tx, member).await?;
+    let mut unread_count = from_team + news::unread(&mut tx, member).await?;
     let apps = connections::notices(&mut tx, member).await?;
     let seen = Seen::now(&mut tx, member, &apps).await?;
     let mut notifications = listed(&mut tx, member).await?;
+    let reach = user.0.reach();
+    if reach.is_limited() {
+        notifications = only_own(&mut tx, &reach, notifications).await?;
+        let new = notifications.iter().filter(|one| one.read_at.is_none());
+        unread_count = i64::try_from(new.count()).unwrap_or(i64::MAX);
+    }
+    unread_count += connections::unread(&mut tx, member).await?;
     tx.commit().await.map_err(DbError::from)?;
     notifications.extend(apps.into_iter().map(Notification::from));
     notifications.sort_by(|a, b| b.created_at.cmp(&a.created_at));
@@ -796,6 +811,29 @@ async fn notifications(
         notifications,
         seen,
     }))
+}
+
+/// What came before somebody got a limit can be about anything.
+async fn only_own(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    all: Vec<Notification>,
+) -> Result<Vec<Notification>, DbError> {
+    let about = |one: &Notification| one.page_id.clone().or_else(|| one.item_id.clone());
+    let ids: Vec<String> = all.iter().filter_map(about).collect();
+    let own = own_roles::within_in(conn, reach, &ids).await?;
+    let mut out = Vec::with_capacity(all.len());
+    for one in all {
+        let inside = match (about(&one), &one.review_id) {
+            (Some(id), _) => own.contains(&id),
+            (None, Some(id)) => own_roles::has_request_in(conn, reach, id).await?,
+            (None, None) => false,
+        };
+        if inside {
+            out.push(one);
+        }
+    }
+    Ok(out)
 }
 
 /// The news of the team and of guests that the bell lists. Unread ones first,

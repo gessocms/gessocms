@@ -4,6 +4,7 @@ import { request } from '../api/request';
 import { hearDesk } from '../api/stream';
 import { onRoute } from '../ui/route';
 import { API_KEY_MADE, APP_CONNECTED, KEY_MADE } from '../connect/notice';
+import { can, everywhere } from '../state/role';
 import { t } from '../words';
 
 const EVERY_MS = 60_000;
@@ -11,6 +12,9 @@ const CHANGED = 'gesso:desk';
 
 /** For screens that settled something: read the list again now. */
 export const deskChanged = () => void dispatchEvent(new Event(CHANGED));
+
+/** A new page needs a folder that they work on. */
+export const addsPages = () => can('edit') && (everywhere() || globalThis.__gesso!.places!.some(({ kind }) => kind === 'folder'));
 
 export interface Waiting {
   /** `review`, `changes`, `request`, `suggestion` of an app, `suggested` by a person, `unread`, or the kind of a notification. */

@@ -1,9 +1,10 @@
 //! Sign-in with an identity provider: its settings, who is who there, and the
 //! rule that at least one owner can always get in without it.
 
+use crate::own_roles::{self, Given};
 use crate::sessions::Asked;
 use crate::two_factor::covers;
-use crate::users::{end_links_by, role_str};
+use crate::users::{end_links_by, give_in, redeem_in, role_str};
 use crate::{audit, begin_immediate, DbError, Tx};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -833,14 +834,21 @@ pub async fn come_back(
 }
 
 /// What the groups of a person say about the role.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ByGroup {
     /// Groups are not used.
     Unused,
     /// In none of the groups that give a role.
     Nothing,
-    Role(Role),
+    Role(Given),
 }
+
+const VIEWER: Given = Given {
+    role: Role::Viewer,
+    design: false,
+    role_id: None,
+    places: None,
+};
 
 /// Somebody the provider vouched for.
 pub struct Person<'a> {
@@ -856,7 +864,7 @@ pub struct Person<'a> {
     pub name: &'a str,
     pub by_group: ByGroup,
     /// What somebody gets who has no account and no invitation.
-    pub newcomer: Option<Role>,
+    pub newcomer: Option<Given>,
     /// Connect an account with the same address the first time.
     pub match_email: bool,
     /// The same, had the provider said that it checked the address.
@@ -1022,7 +1030,7 @@ async fn out_of_every_group(
     .fetch_optional(&mut *e.tx)
     .await?;
     if still.is_some() {
-        e.give_role(user, Role::Viewer).await?;
+        e.give_role(user, &VIEWER).await?;
         sqlx::query("DELETE FROM sessions WHERE user_id = ?")
             .bind(user)
             .execute(&mut *e.tx)
@@ -1085,18 +1093,10 @@ impl Entry<'_> {
                 if self.same_address(self.person.email).await?.is_some() {
                     return Ok(Err(Refusal::KnownAddress));
                 }
-                let role: Option<String> = sqlx::query_scalar(
-                    "UPDATE invites SET used_at = ?1
-                     WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1 RETURNING role",
-                )
-                .bind(self.now)
-                .bind(hash)
-                .fetch_optional(&mut *self.tx)
-                .await?;
-                match role.as_deref().and_then(Role::parse) {
-                    Some(role) => {
+                match redeem_in(&mut self.tx, hash, self.now).await? {
+                    Some(given) => {
                         self.is_back().await?;
-                        self.create(role, "invite_redeemed").await.map(Ok)
+                        self.create(&given, "invite_redeemed").await.map(Ok)
                     }
                     None => Ok(Err(Refusal::Invite)),
                 }
@@ -1126,10 +1126,13 @@ impl Entry<'_> {
         if let Some(refusal) = refused {
             return Ok(Err(refusal));
         }
-        match (person.newcomer, person.by_group) {
-            (Some(role), _) => self.create(role, "user_joined").await.map(Ok),
-            (None, ByGroup::Nothing) => Ok(Err(Refusal::NoGroup)),
-            (None, _) => Ok(Err(Refusal::NoAccount)),
+        match (&person.newcomer, &person.by_group) {
+            // A role that is gone lets nobody in.
+            (Some(given), _) if self.is_there(given).await? => {
+                self.create(given, "user_joined").await.map(Ok)
+            }
+            (_, ByGroup::Nothing | ByGroup::Role(_)) => Ok(Err(Refusal::NoGroup)),
+            _ => Ok(Err(Refusal::NoAccount)),
         }
     }
 
@@ -1286,7 +1289,7 @@ impl Entry<'_> {
         Ok(connected)
     }
 
-    async fn create(&mut self, role: Role, event: &str) -> Result<String, DbError> {
+    async fn create(&mut self, given: &Given, event: &str) -> Result<String, DbError> {
         let id = gesso_core::content::new_id();
         let mut name = self.person.name.to_owned();
         for n in 2.. {
@@ -1306,14 +1309,17 @@ impl Entry<'_> {
         sqlx::query("INSERT INTO users (id, name, role, created_at, email) VALUES (?, ?, ?, ?, ?)")
             .bind(&id)
             .bind(&name)
-            .bind(role_str(role))
+            .bind(role_str(Role::Viewer))
             .bind(self.now)
             .bind(self.person.email)
             .execute(&mut *self.tx)
             .await?;
+        give_in(&mut self.tx, &id, given).await?;
         // Nobody is connected as this person, or there would be an account.
         let _ = self.connect(&id, None).await?;
-        self.note(event, &id, Some(role_str(role))).await?;
+        let (role, own) = (role_str(given.role), given.role_id.as_deref());
+        let name = own_roles::name_in(&mut self.tx, role, own).await?;
+        self.note(event, &id, Some(&name)).await?;
         Ok(id)
     }
 
@@ -1328,13 +1334,16 @@ impl Entry<'_> {
         .fetch_one(&mut *self.tx)
         .await?;
         let kept = self.is_exempt(user).await?;
-        let to = match self.person.by_group {
+        let to = match &self.person.by_group {
             _ if kept => return Ok(Ok(())),
             // Invited, or given a role by hand: the groups never decided.
             ByGroup::Unused | ByGroup::Nothing if !from => return Ok(Ok(())),
             // Also when the last group was taken off the list.
             ByGroup::Unused | ByGroup::Nothing => return Ok(Err(Refusal::NoGroup)),
-            ByGroup::Role(role) => role,
+            ByGroup::Role(given) if !self.is_there(given).await? => {
+                return Ok(Err(Refusal::NoGroup))
+            }
+            ByGroup::Role(given) => given,
         };
         if !self.give_role(user, to).await? {
             return Ok(Ok(()));
@@ -1347,26 +1356,41 @@ impl Entry<'_> {
         Ok(Ok(()))
     }
 
+    /// One of the site's own roles can be gone.
+    async fn is_there(&mut self, given: &Given) -> Result<bool, DbError> {
+        let rights = given.rights_in(&mut self.tx).await?;
+        Ok(rights.role != Role::Custom || rights.own.is_some())
+    }
+
     /// `false` when it cannot be: nobody else could let people in any more.
-    async fn give_role(&mut self, user: &str, to: Role) -> Result<bool, DbError> {
-        let is = self.role(user).await?;
+    async fn give_role(&mut self, user: &str, to: &Given) -> Result<bool, DbError> {
+        let is = own_roles::given_in(&mut self.tx, user).await?;
+        // A group says nothing about the switch for the design.
+        let to = Given {
+            design: is.design && to.role != Role::Custom,
+            ..to.clone()
+        };
         if is == to {
             return Ok(true);
         }
-        self.set_role(user, to).await?;
-        if is == Role::Owner {
+        let before = is.rights_in(&mut self.tx).await?;
+        give_in(&mut self.tx, user, &to).await?;
+        if is.role == Role::Owner && to.role != Role::Owner {
             let owners: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE role = 'owner'")
                 .fetch_one(&mut *self.tx)
                 .await?;
             // There was a way in before, so there has to be one now.
             if owners == 0 || ways_in(&mut self.tx).await? == 0 {
-                self.set_role(user, is).await?;
+                give_in(&mut self.tx, user, &is).await?;
                 return Ok(false);
             }
+        }
+        let after = to.rights_in(&mut self.tx).await?;
+        if !after.access().may_give(before.access()) {
             end_links_by(&mut self.tx, user).await?;
         }
-        crate::schedules::end_of(&mut self.tx, user, Some(to)).await?;
-        let detail = audit::changes(&[("role", role_str(is), role_str(to))]);
+        crate::schedules::end_of(&mut self.tx, user, Some(&after)).await?;
+        let detail = own_roles::told_change(&mut self.tx, &is, &to).await?;
         self.note("role_changed", user, Some(&format!("{detail}, by group")))
             .await?;
         Ok(true)
@@ -1379,14 +1403,5 @@ impl Entry<'_> {
                 .fetch_one(&mut *self.tx)
                 .await?,
         )
-    }
-
-    async fn set_role(&mut self, user: &str, role: Role) -> Result<(), DbError> {
-        sqlx::query("UPDATE users SET role = ? WHERE id = ?")
-            .bind(role_str(role))
-            .bind(user)
-            .execute(&mut *self.tx)
-            .await?;
-        Ok(())
     }
 }

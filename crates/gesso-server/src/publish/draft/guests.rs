@@ -23,7 +23,16 @@ pub(crate) async fn shown(
         true => Around::Drafts,
         false => Around::Live,
     };
-    let mut draft = Draft::within(state, target, None, Of::Draft, around, number).await?;
+    let mut draft = Draft::within(
+        state,
+        &Reach::Everywhere,
+        target,
+        None,
+        Of::Draft,
+        around,
+        number,
+    )
+    .await?;
     let filled = draft.filled.take();
     let Some(filled) = filled.filter(|filled| number <= filled.pages.max(1)) else {
         return Ok(None);

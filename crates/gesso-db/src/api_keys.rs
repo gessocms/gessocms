@@ -5,8 +5,8 @@
 //! and stops while it lacks a second step that the role asks for now.
 
 use crate::connections::{is_stopped, make_room_in, Made};
+use crate::own_roles::{rights_columns, Rights, RightsRow};
 use crate::sessions::{Asked, SessionUser, Token};
-use crate::users::parse_role;
 use crate::{audit, DbError};
 use gesso_core::content::new_id;
 use gesso_core::scopes::Scopes;
@@ -41,8 +41,8 @@ struct Row {
     last_used_at: Option<i64>,
     user_id: String,
     user_name: String,
-    role: String,
-    design: bool,
+    #[sqlx(flatten)]
+    rights: RightsRow,
     strong: bool,
     policy: Option<String>,
 }
@@ -51,10 +51,11 @@ macro_rules! working {
     ($what:literal) => {
         concat!(
             "SELECT c.id, c.name, c.site_id, c.scopes, c.collections_json AS collections,
-                    c.last_used_at, u.id AS user_id, u.name AS user_name, u.role,
-                    u.may_design AS design, c.strong,
-                    (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
+                    c.last_used_at, u.id AS user_id, u.name AS user_name, c.strong, ",
+            rights_columns!(),
+            ", (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
              FROM ai_connections c JOIN users u ON u.id = c.user_id
+                  JOIN person_rights r ON r.user_id = u.id
              WHERE c.scopes IS NOT NULL AND (c.expires_at IS NULL OR c.expires_at > ?2) AND ",
             $what
         )
@@ -62,7 +63,8 @@ macro_rules! working {
 }
 
 fn to_key(row: Row) -> Option<ApiKey> {
-    let role = parse_role(&row.role)?;
+    let rights = Rights::from(row.rights);
+    let role = rights.role;
     if is_stopped(row.strong, row.policy.as_deref(), role) {
         return None;
     }
@@ -77,7 +79,8 @@ fn to_key(row: Row) -> Option<ApiKey> {
             user_id: row.user_id,
             name: row.user_name,
             role,
-            design: row.design,
+            design: rights.design,
+            own: rights.own,
             strong: row.strong,
             needs_two_factor: false,
             // A visitor from support cannot make one.
@@ -218,8 +221,8 @@ struct ListedRow {
     name: String,
     person: String,
     user_id: String,
-    role: String,
-    design: bool,
+    #[sqlx(flatten)]
+    rights: RightsRow,
     strong: bool,
     policy: Option<String>,
     scopes: String,
@@ -232,36 +235,34 @@ struct ListedRow {
 /// The keys of one person, or with `everybody` those of all, their own first.
 /// Those that ended a short time ago are among them, to say so.
 pub async fn list(pool: &SqlitePool, me: &str, everybody: bool) -> Result<Vec<Listed>, DbError> {
-    let rows: Vec<ListedRow> = sqlx::query_as(
-        "SELECT c.id, c.name, coalesce(u.display_name, u.name) AS person, c.user_id, u.role,
-                u.may_design AS design, c.strong, c.scopes, c.created_at, c.last_used_at,
+    let rows: Vec<ListedRow> = sqlx::query_as(concat!(
+        "SELECT c.id, c.name, coalesce(u.display_name, u.name) AS person, c.user_id, ",
+        rights_columns!(),
+        ", c.strong, c.scopes, c.created_at, c.last_used_at,
                 (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy,
                 iif(c.collections_json IS NULL, NULL,
                     (SELECT json_group_array(k.name) FROM json_each(c.collections_json) j
                      JOIN collections k ON k.id = j.value)) AS collections,
                 c.expires_at AS ends_at
          FROM ai_connections c JOIN users u ON u.id = c.user_id
+              JOIN person_rights r ON r.user_id = u.id
          WHERE c.scopes IS NOT NULL AND (?2 OR c.user_id = ?1)
-         ORDER BY c.user_id <> ?1, c.created_at DESC, c.id DESC LIMIT ?3",
-    )
+         ORDER BY c.user_id <> ?1, c.created_at DESC, c.id DESC LIMIT ?3"
+    ))
     .bind(me)
     .bind(everybody)
     .bind(MOST_LISTED)
     .fetch_all(pool)
     .await?;
     let line = |row: ListedRow| {
-        let role = parse_role(&row.role)?;
-        let person = gesso_core::roles::Access {
-            role,
-            design: row.design,
-        };
+        let person = Rights::from(row.rights);
         let scopes = Scopes::read(&row.scopes);
         let lost = |scope: &gesso_core::scopes::Scope| {
             scope.needs().is_some_and(|needed| !person.can(needed))
         };
-        Some(Listed {
+        Listed {
             mine: row.user_id == me,
-            stopped: is_stopped(row.strong, row.policy.as_deref(), role),
+            stopped: is_stopped(row.strong, row.policy.as_deref(), person.role),
             without: scopes.iter().filter(lost).collect(),
             scopes: scopes.iter().collect(),
             collections: (row.collections).map(|c| serde_json::from_str(&c).unwrap_or_default()),
@@ -271,9 +272,9 @@ pub async fn list(pool: &SqlitePool, me: &str, everybody: bool) -> Result<Vec<Li
             created_at: row.created_at,
             last_used_at: row.last_used_at,
             ends_at: row.ends_at,
-        })
+        }
     };
-    Ok(rows.into_iter().filter_map(line).collect())
+    Ok(rows.into_iter().map(line).collect())
 }
 
 /// A call that somebody named, so that it happens once.

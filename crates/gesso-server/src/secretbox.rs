@@ -481,19 +481,26 @@ async fn reseal_ai(
     keys: &Keyring,
     tally: &mut Tally,
 ) -> Result<(), gesso_db::DbError> {
-    let rows: Vec<(String, String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
+    let rows: Vec<(Option<String>, String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
         "SELECT user_id, provider, nonce, ciphertext FROM ai_credentials
+         WHERE nonce IS NOT NULL AND ciphertext IS NOT NULL
+         UNION ALL SELECT NULL, provider, nonce, ciphertext FROM ai_team
          WHERE nonce IS NOT NULL AND ciphertext IS NOT NULL",
     )
     .fetch_all(&mut *conn)
     .await?;
     for (user, provider, nonce, sealed) in rows {
-        let Ok(context) = crate::ai::crypto::aad(&user, &provider) else {
+        let whose = user.as_deref().unwrap_or(crate::ai::team::WHOSE);
+        let Ok(context) = crate::ai::crypto::aad(whose, &provider) else {
             continue;
         };
         let fresh = keys.refresh_parts(Purpose::Ai, &context, &nonce, &sealed, tally);
         if let Some((nonce, sealed)) = fresh {
-            sqlx::query("UPDATE ai_credentials SET nonce = ?, ciphertext = ? WHERE user_id = ?")
+            let update = match &user {
+                Some(_) => "UPDATE ai_credentials SET nonce = ?, ciphertext = ? WHERE user_id = ?",
+                None => "UPDATE ai_team SET nonce = ?, ciphertext = ? WHERE ? IS NULL",
+            };
+            sqlx::query(update)
                 .bind(nonce.to_vec())
                 .bind(sealed)
                 .bind(user)
@@ -694,6 +701,18 @@ mod tests {
         .await
         .unwrap();
 
+        let whose = crate::ai::team::WHOSE;
+        let team = crate::ai::crypto::seal(OTHER, whose, "openai", "sk-team-value").unwrap();
+        sqlx::query(
+            "INSERT INTO ai_team (provider, model, nonce, ciphertext, hint, each_month, all_month,
+                 updated_at) VALUES ('openai', 'm', ?, ?, 'alue', 1, 1, 0)",
+        )
+        .bind(team.nonce.to_vec())
+        .bind(team.ciphertext.clone())
+        .execute(&pool)
+        .await
+        .unwrap();
+
         let (nonce, app) =
             seal_parts(OTHER, Purpose::TwoFactor, b"u", b"JBSWY3DPEHPK3PXP").unwrap();
         gesso_db::two_factor::begin(&pool, gesso_db::sessions::Asked::Here, "u", &nonce, &app, 0)
@@ -744,6 +763,13 @@ mod tests {
                 .await
                 .unwrap();
         let aad = crate::ai::crypto::aad("u", "openai").unwrap();
+        assert!(open_parts(SERVER, Purpose::Ai, &aad, &nonce, &sealed).is_ok());
+        let (nonce, sealed): (Vec<u8>, Vec<u8>) =
+            sqlx::query_as("SELECT nonce, ciphertext FROM ai_team")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let aad = crate::ai::crypto::aad(whose, "openai").unwrap();
         assert!(open_parts(SERVER, Purpose::Ai, &aad, &nonce, &sealed).is_ok());
         let kept: Vec<u8> = sqlx::query_scalar("SELECT ciphertext FROM webhooks WHERE id = 'w2'")
             .fetch_one(&pool)

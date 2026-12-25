@@ -462,7 +462,8 @@ pub async fn put_back_in(conn: &mut SqliteConnection, id: &str) -> Result<(), Db
 /// Ids of those whose moment has come, or whose plan ends before that because
 /// nobody can carry it out any more. Those have a `reason`.
 pub async fn due(db: impl SqliteExecutor<'_>, now: i64) -> Result<Vec<String>, DbError> {
-    let sql = "SELECT id FROM releases WHERE state = 'planned' AND (due_at <= ? OR reason IS NOT NULL)
+    let sql =
+        "SELECT id FROM releases WHERE state = 'planned' AND (due_at <= ? OR reason IS NOT NULL)
                ORDER BY due_at, id LIMIT 25";
     Ok(sqlx::query_scalar(sql).bind(now).fetch_all(db).await?)
 }

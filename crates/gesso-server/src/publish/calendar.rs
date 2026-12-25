@@ -18,7 +18,7 @@ use gesso_core::content::Target;
 use gesso_core::roles::Permission;
 use gesso_db::schedules::{self, Together};
 use gesso_db::targets::Doc;
-use gesso_db::{audit, releases, DbError};
+use gesso_db::{audit, own_roles, releases, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -101,6 +101,7 @@ async fn change(
             if Facts::of(&mut tx, &target).await?.site != site {
                 return Err(ApiError::not_found().into());
             }
+            mover.in_reach(&mut tx, Some(&target)).await?;
             match input.what {
                 What::End => mover.end(&mut tx, &target, input.from, &to).await?,
                 _ => mover.start(&mut tx, &target, input.from, &to).await?,
@@ -127,6 +128,16 @@ impl Mover<'_> {
         Ok(())
     }
 
+    /// A release is about all of the site.
+    async fn in_reach(&self, conn: &mut SqliteConnection, target: Option<&Target>) -> Res<()> {
+        let reach = self.user.0.reach();
+        let has = match target {
+            Some(target) => own_roles::has_in(conn, &reach, target).await?,
+            None => !reach.is_limited(),
+        };
+        has.then_some(()).ok_or_else(|| ApiError::outside().into())
+    }
+
     async fn start(
         &self,
         conn: &mut SqliteConnection,
@@ -138,7 +149,8 @@ impl Mover<'_> {
         if schedules::due_in(conn, target).await? != Some(from) {
             return Err(moved());
         }
-        let mut with = schedules::together_in(conn, target).await?;
+        let reach = self.user.0.reach();
+        let mut with = schedules::together_in(conn, target, &reach).await?;
         let mut all = vec![target.clone()];
         for other in std::mem::take(&mut with) {
             if let Some(also) = gesso_db::targets::find_in(conn, &other.id).await? {
@@ -237,6 +249,7 @@ impl Mover<'_> {
         input: &Move,
         to: &To<'_>,
     ) -> Res<Vec<Together>> {
+        self.in_reach(conn, None).await?;
         let release = releases::get_in(conn, &input.id).await?;
         let release = release.filter(|release| release.site_id == site);
         let release = release.ok_or_else(ApiError::not_found)?;

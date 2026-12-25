@@ -5,7 +5,7 @@ import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
@@ -109,7 +109,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   }
   /** Posts that nothing leads to are found by nobody. Their list has to be online by then. */
   const list = () => found!.checks.list ?? undefined;
-  const placed = () => found!.checks.menu === false && (!list() || list()!.online || chosen.has(list()!.id));
+  const placed = () => everywhere() && found!.checks.menu === false && (!list() || list()!.online || chosen.has(list()!.id));
   const inMenu = () => placed() && (asked ?? !!list());
   const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined });
   /** A list that goes out too and that nothing leads to: nobody would find it. */

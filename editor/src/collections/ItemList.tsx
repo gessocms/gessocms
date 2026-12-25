@@ -4,7 +4,7 @@ import type { JSX } from 'preact';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { thumbnail } from '../media/api';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { withApproval } from '../pages/approvals';
 import { Button } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -88,6 +88,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
   const one = lower(singular(collection));
   const searchBox = useRef<HTMLInputElement>(null);
   const manual = sortOf(query.sort).key === '$position';
+  const writes = can('edit') && collection.adds !== false;
 
   useEffect(() => {
     document.title = `${collection.name} · gesso.`;
@@ -161,9 +162,9 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
             <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.fields')}</a>
             <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>{t('collections.ItemList.settings')}</a>
           </Menu>
-          {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
+          {writes && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
     </>}>
-      {can('publish') && !!collection.route && <StillOpen siteId={siteId} list={collection.route} />}
+      {can('publish') && everywhere() && !!collection.route && <StillOpen siteId={siteId} list={collection.route} />}
       <div class="view-toggle" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
@@ -195,8 +196,8 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
           ) : never ? (
             <>
               <h2>{t('collections.ItemList.no_yet', { collection: plural(collection) })}</h2>
-              <p>{can('edit') ? t('collections.ItemList.write_the_first_it_stays', { one }) : t('collections.ItemList.nobody_has_written_one_yet')}</p>
-              {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}>{t('collections.ItemList.write_the_first', { one })}</Button>}
+              <p>{writes ? t('collections.ItemList.write_the_first_it_stays', { one }) : t('collections.ItemList.nobody_has_written_one_yet')}</p>
+              {writes && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}>{t('collections.ItemList.write_the_first', { one })}</Button>}
               {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.change_the_fields_first')}</a>}
             </>
           ) : nothing ? (

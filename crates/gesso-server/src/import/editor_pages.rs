@@ -4,6 +4,7 @@
 //! and a page whose `root` uses `props` (not the stored `text` field). Every
 //! style the publisher would keep is sent, so the canvas shows the same page.
 
+use crate::auth::Part;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
@@ -15,6 +16,7 @@ use gesso_core::content::{validate_id, validate_path, Binding, Node, Page};
 use gesso_core::css::{normalize_style_key, sanitize_style, Key};
 use gesso_core::parts;
 use gesso_db::standing::{self, Pending, Standing};
+use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -89,6 +91,7 @@ pub struct EditorNode {
 
 pub async fn list_pages(
     State(state): State<AppState>,
+    Part(reach): Part,
     Query(q): Query<ListQuery>,
 ) -> Res<Json<PageList>> {
     if let Some(id) = &q.site_id {
@@ -102,14 +105,25 @@ pub async fn list_pages(
         Some(n) if n > 0 => n.min(LIST_MAX),
         _ => LIST_DEFAULT,
     };
-    let rows = gesso_db::pages::list_all_summaries(
-        &state.pool,
-        q.site_id.as_deref(),
-        after.as_ref().map(|(slug, _)| slug.as_str()),
-        after.as_ref().map(|(_, id)| id.as_str()),
-        limit + 1,
-    )
-    .await?;
+    let after = after
+        .as_ref()
+        .map(|(slug, id)| (slug.as_str(), id.as_str()));
+    let rows = match reach.is_limited() {
+        true => {
+            let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+            let site = match q.site_id {
+                Some(id) => Some(id),
+                None => gesso_db::sites::first_id_in(&mut conn).await?,
+            };
+            let (site, after) = (site.unwrap_or_default(), after.unwrap_or_default());
+            gesso_db::pages::list_seen(&mut conn, &site, after, limit + 1, &reach, false).await?
+        }
+        false => {
+            let (slug, id) = after.unzip();
+            let site = q.site_id.as_deref();
+            gesso_db::pages::list_all_summaries(&state.pool, site, slug, id, limit + 1).await?
+        }
+    };
     let next = if rows.len() as i64 > limit {
         rows.get(limit as usize - 1)
             .map(|p| encode_after(&p.slug, &p.id))

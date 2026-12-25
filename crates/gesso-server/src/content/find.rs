@@ -3,6 +3,7 @@
 
 use super::editor_routes::require_site;
 use crate::appearance;
+use crate::auth::Part;
 use crate::http::wire::{Fail, Res};
 use crate::http::{AppState, Turn};
 use axum::extract::{Path, Query, State};
@@ -41,6 +42,7 @@ enum FoundBody {
 
 async fn find(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(site_id): Path<String>,
     Query(q): Query<FindQuery>,
@@ -57,7 +59,7 @@ async fn find(
     let limit = q.limit.unwrap_or(20).clamp(1, 50);
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let Some(kinds) = kinds else {
-        let items = listing::find_in(&mut conn, &site_id, &q.q, limit).await?;
+        let items = listing::find_in(&mut conn, &site_id, &q.q, limit, &reach).await?;
         return Ok(Json(FoundBody::Titles { items }));
     };
     let menu = match kinds.contains(&Kind::Menu) {
@@ -73,6 +75,7 @@ async fn find(
         after: q.after.as_deref().filter(|after| !after.is_empty()),
         menu: &menu,
         read: search::MAX_READ,
+        reach: &reach,
     };
     Ok(Json(FoundBody::Texts(
         search::search_in(&mut conn, &ask).await?,

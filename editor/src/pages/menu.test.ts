@@ -9,7 +9,7 @@ const kind = (slug: string, route: string | null, fields: SubField[] = []) =>
   ({ id: slug, slug, name: slug[0].toUpperCase() + slug.slice(1), singular_name: '', route, fields }) as unknown as Collection;
 
 /** The permissions of gesso-core/src/roles.rs. */
-const ALL: Permission[] = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete', 'purge', 'manageTeam', 'manageSettings', 'bypassApproval', 'design'];
+const ALL: Permission[] = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete', 'purge', 'manageTeam', 'manageSettings', 'bypassApproval', 'messages', 'design'];
 const EDITOR: Permission[] = ['edit', 'comment', 'publish', 'approve', 'delete'];
 const ROLES: Record<string, Permission[]> = {
   owner: ALL,
@@ -38,6 +38,18 @@ describe('the menu', () => {
 
   it('shows messages once there is a form', () => {
     expect(names('owner', blog, false)).not.toContain('Messages');
+  });
+
+  it('leaves out what is about the whole site for whoever works on a part of it', () => {
+    const part = (may: Permission[]) => entries(sortOut(blog), (one) => may.includes(one), true, false).map(({ label }) => label);
+    expect(part(EDITOR)).toEqual(['Home', 'Posts', 'Pages', 'Media']);
+    expect(part([...EDITOR, 'design'])).toEqual(['Home', 'Posts', 'Pages', 'Media']);
+  });
+
+  it('leads to the team and to messages for a role with nothing more', () => {
+    const own = (may: Permission[]) => entries(sortOut(blog), (one) => may.includes(one), true).map(({ label }) => label);
+    expect(own(['manageTeam'])).toEqual(['Home', 'Posts', 'Pages', 'People']);
+    expect(own(['messages'])).toEqual(['Home', 'Posts', 'Pages', 'Messages']);
   });
 
   it('keeps five kinds of content and puts the rest under one entry', () => {

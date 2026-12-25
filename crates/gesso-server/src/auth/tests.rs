@@ -25,6 +25,7 @@ mod ends;
 mod forgot;
 mod idp;
 mod moving;
+mod own_roles;
 mod removed;
 mod sessions;
 mod shared_browser;

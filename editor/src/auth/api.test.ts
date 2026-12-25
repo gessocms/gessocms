@@ -72,7 +72,7 @@ describe('createInvite', () => {
 
   it('creates a link for the current site with the requested role', async () => {
     const post = mockInvite('editor');
-    expect(await createInvite('editor')).toBe('https://cms.example/editor/?invite=abc-123');
+    expect(await createInvite({ role: 'editor' })).toBe('https://cms.example/editor/?invite=abc-123');
     expect(post).toHaveBeenCalledWith('/api/auth/invites', expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ role: 'editor', design: false }),
@@ -82,7 +82,7 @@ describe('createInvite', () => {
 
   it('rejects a link granting a different role', async () => {
     mockInvite('editor');
-    await expect(createInvite('viewer')).rejects.toThrow('unexpected invite');
+    await expect(createInvite({ role: 'viewer' })).rejects.toThrow('unexpected invite');
   });
 });
 
@@ -192,12 +192,12 @@ describe('password access', () => {
     vi.stubGlobal('document', { cookie: '' });
     const message = 'Sign in as yourself again.';
     vi.stubGlobal('fetch', async () => Response.json({ error: 'other_account', message }, { status: 409 }));
-    await expect(createInvite('editor')).rejects.toEqual(new Explained(message));
+    await expect(createInvite({ role: 'editor' })).rejects.toEqual(new Explained(message));
     // Not a wrong password: the same one works in a moment.
     vi.stubGlobal('fetch', async () => Response.json({ error: 'busy', message: 'Try again in a moment.' }, { status: 503 }));
     await expect(passwordLogin('a@b.test', 'right')).rejects.toEqual(new Explained('Try again in a moment.'));
     vi.stubGlobal('fetch', async () => Response.json({ error: 'conflict', message: 'already set up' }, { status: 409 }));
-    await expect(createInvite('editor')).rejects.toThrow(/^409$/);
+    await expect(createInvite({ role: 'editor' })).rejects.toThrow(/^409$/);
   });
 
   it('accepts an invite with email and password', async () => {

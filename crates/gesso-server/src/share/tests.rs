@@ -554,7 +554,11 @@ async fn a_guest_points_at_a_place_and_the_team_finds_the_block() {
     desk.say(&link, say(&"x".repeat(301))).await.expect(422);
     let threads = desk.owner.get(&format!("/pages/{page}/comments")).await;
     let threads = threads.expect(200).json();
-    assert_eq!(threads["threads"][0]["nodeId"], "two");
-    assert_eq!(threads["threads"][1]["nodeId"], json!(null));
-    assert_eq!(threads["threads"][1]["quote"], "Nowhere at all");
+    // Both can be of the same millisecond, so neither is the first for sure.
+    let of = |quote: &str| {
+        let mut all = threads["threads"].as_array().unwrap().iter();
+        all.find(|one| one["quote"] == quote).unwrap()["nodeId"].clone()
+    };
+    assert_eq!(of("Bread and rolls"), "two");
+    assert_eq!(of("Nowhere at all"), json!(null));
 }

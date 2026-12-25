@@ -55,7 +55,7 @@ use gesso_core::roles::Permission;
 use gesso_core::sections::Sample;
 use gesso_db::published::{self, Approval};
 use gesso_db::versions::{self, Went};
-use gesso_db::{items, revisions::Author, DbError};
+use gesso_db::{items, own_roles, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -373,6 +373,9 @@ pub(crate) async fn publish_with(
     if about.site != site {
         return Err(unknown());
     }
+    if !own_roles::has_in(conn, &user.0.reach(), &target).await? {
+        return Err(ApiError::outside().into());
+    }
     // Somebody was faster.
     if gesso_db::standing::settled_in(conn, &target).await? {
         return Ok(());
@@ -431,6 +434,10 @@ async fn publish(
     };
     if body.with.len() > MAX_WITH {
         return Err(too_many());
+    }
+    // The menu belongs to the whole site.
+    if body.menu && user.0.reach().is_limited() {
+        return Err(ApiError::outside().into());
     }
     let mut tx = user.begin(&state.pool).await?;
     let (draft, about) = Facts::draft(&mut tx, &target).await?;

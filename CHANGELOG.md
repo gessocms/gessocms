@@ -119,7 +119,8 @@ There is no release yet. This is what the first one will contain.
   translates them, describes pictures and sums up a draft for its reviewer. You
   see the words as they come, can cancel, and see what you used. When an answer
   does not fit, it says what was wrong. Without a key nothing in the editor
-  mentions it.
+  mentions it. An owner can share one key with chosen roles, with a monthly limit
+  for each person and for all.
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. They read the site, suggest changes, and publish what
   was kept when they are allowed to.
@@ -138,6 +139,10 @@ There is no release yet. This is what the first one will contain.
 
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
+- Roles of your own: an owner chooses the permissions, and whether a role counts
+  on the whole site or for some pages, content types and items only. The manager
+  of a branch then writes and publishes that branch and nothing else. Groups of
+  the identity provider can give these roles too.
 - **Forgot your password?** on the sign-in page, where the site can send mail.
   The answer does not say who has an account.
 - Access for support: a named person comes in for a limited time, and what they

@@ -13,7 +13,7 @@ use crate::notify::{self, About, Kind, Notice, To};
 use crate::subject::Facts;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::Permission;
 use gesso_db::approvals::{self, Reviewer};
 use gesso_db::releases::{self, Entry, Release};
 use gesso_db::{standing, DbError};
@@ -103,7 +103,7 @@ pub(super) async fn could(
     held: &[Entry],
 ) -> Result<Vec<Reviewer>, DbError> {
     let writers = writers(conn, held).await?;
-    let mut all = approvals::reviewers_in(conn, &Role::with(Permission::Approve)).await?;
+    let mut all = approvals::reviewers_in(conn).await?;
     all.retain(|person| person.id != me && !writers.contains(&person.id));
     Ok(all)
 }

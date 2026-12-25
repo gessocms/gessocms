@@ -17,6 +17,10 @@
       "means": "Make the link lead to a file of the media library, chosen next."
     },
     {
+      "label": "A key for the team",
+      "means": "One AI key that an owner shares with chosen roles."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -339,6 +343,10 @@
     {
       "label": "Choose another day",
       "means": "Move something planned to another time."
+    },
+    {
+      "label": "Choose where they work.",
+      "means": "No part of the site is chosen yet for the people of a group. It opens the choice."
     },
     {
       "label": "Choose who looks at it, and by when",
@@ -997,6 +1005,10 @@
       "means": "Start a page."
     },
     {
+      "label": "New role",
+      "means": "Make a role of the site itself, beside those that every site has."
+    },
+    {
       "label": "New release",
       "means": "Make a group of drafts and changes that go online together."
     },
@@ -1135,6 +1147,10 @@
     {
       "label": "over its box",
       "means": "A block lies over the box it is in."
+    },
+    {
+      "label": "Owner",
+      "means": "The role that may do everything."
     },
     {
       "label": "Page",
@@ -1297,6 +1313,10 @@
       "means": "A ready-made section: questions with answers"
     },
     {
+      "label": "questions this month",
+      "means": "The title above who has asked the AI with the key of the team, and how often."
+    },
+    {
       "label": "Read and change them",
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
@@ -1335,6 +1355,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove key",
+      "means": "Forget the AI key of the team."
     },
     {
       "label": "Remove shadow",
@@ -1379,6 +1403,10 @@
     {
       "label": "Reset sign-in for",
       "means": "Make a link with which a member signs in again, read out with their name."
+    },
+    {
+      "label": "Roles of your own",
+      "means": "The roles that the site made itself."
     },
     {
       "label": "Reviewers",
@@ -1451,6 +1479,10 @@
     {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
+    },
+    {
+      "label": "Set up a key for the team",
+      "means": "Enter the AI key that an owner shares with chosen roles."
     },
     {
       "label": "Setting up your site",
@@ -1737,6 +1769,10 @@
       "means": "The time zone is being stored."
     },
     {
+      "label": "Use a key of my own",
+      "means": "Enter an AI key of your own although the team shares one."
+    },
+    {
       "label": "Use a template file",
       "means": "Look at a file with pages from another site, and add them."
     },
@@ -1841,6 +1877,10 @@
       "means": "Heading of the starters that a new site can begin with."
     },
     {
+      "label": "What it allows",
+      "means": "The title above the permissions of a role."
+    },
+    {
       "label": "What matters to you",
       "means": "A ready-made section: promises with a drawing each."
     },
@@ -1869,8 +1909,20 @@
       "means": "How the link looks in a message or on a social network."
     },
     {
+      "label": "Where it counts",
+      "means": "The title above the choice of the whole site, or a part of it, for a role."
+    },
+    {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Where they work",
+      "means": "Choose the parts of the site that a person works on."
+    },
+    {
+      "label": "Where works",
+      "means": "The title of the choice of the parts of the site one person works on."
     },
     {
       "label": "Which pages",
@@ -1879,6 +1931,14 @@
     {
       "label": "While editing",
       "means": "A page or an item as an hour of editing left it."
+    },
+    {
+      "label": "Who may use it",
+      "means": "The title above the roles that may use the AI key of the team."
+    },
+    {
+      "label": "Whole content types",
+      "means": "The title above the content types that a role is for with all that is in them."
     },
     {
       "label": "Width",
@@ -1891,6 +1951,10 @@
     {
       "label": "Worked out from them",
       "means": "The title above the colors that follow from those three."
+    },
+    {
+      "label": "Works on parts of the site",
+      "means": "How many parts of the site a person works on. It opens the choice."
     },
     {
       "label": "Write news or posts",

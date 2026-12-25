@@ -1,4 +1,5 @@
 //! Signed-in dashboard. Team operations are separate, behind the owner guard.
+use crate::auth::Part;
 use crate::http::{wire::Res, ApiError, AppState, Turn};
 use axum::{
     extract::{Query, State},
@@ -19,8 +20,8 @@ pub fn router() -> Router<AppState> {
         .route("/dashboard/calendar", get(calendar))
 }
 
-async fn summary(State(state): State<AppState>) -> Res<Json<Value>> {
-    let (pages, items) = dashboard::summary(&state.pool).await?;
+async fn summary(State(state): State<AppState>, Part(reach): Part) -> Res<Json<Value>> {
+    let (pages, items) = dashboard::summary(&state.pool, &reach).await?;
     let mut out = json!(pages);
     out["items"] = json!(items);
     Ok(Json(out))
@@ -36,6 +37,7 @@ struct Filter {
 
 async fn pages(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Query(f): Query<Filter>,
 ) -> Res<Json<Value>> {
@@ -43,7 +45,14 @@ async fn pages(
     if f.q.len() > 512 || !states.contains(&f.status.as_str()) {
         return Err(ApiError::bad_request("invalid page filter").into());
     }
-    let rows = dashboard::pages(&state.pool, f.q.trim(), &f.status, i64::from(f.offset)).await?;
+    let rows = dashboard::pages(
+        &state.pool,
+        f.q.trim(),
+        &f.status,
+        i64::from(f.offset),
+        &reach,
+    )
+    .await?;
     let more = rows.len() > 12;
     let mut pages = Vec::new();
     for p in rows.into_iter().take(12) {
@@ -64,14 +73,20 @@ struct History {
 
 async fn activity(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Query(f): Query<History>,
 ) -> Res<Json<Value>> {
     if let Some(id) = &f.page {
         gesso_core::content::validate_id(id).map_err(|_| ApiError::bad_request("invalid page"))?;
     }
-    let found =
-        dashboard::activity(&state.pool, f.page.as_deref(), f.before.unwrap_or(i64::MAX)).await?;
+    let found = dashboard::activity(
+        &state.pool,
+        f.page.as_deref(),
+        f.before.unwrap_or(i64::MAX),
+        &reach,
+    )
+    .await?;
     let events = found
         .entries
         .into_iter()
@@ -120,6 +135,7 @@ async fn entry(conn: &mut sqlx::SqliteConnection, about: &dashboard::Entered) ->
 
 async fn calendar(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Query(window): Query<CalendarWindow>,
 ) -> Res<Json<Value>> {
@@ -128,10 +144,13 @@ async fn calendar(
     }
 
     let at = (window.site.as_str(), window.start, window.end);
-    let due = dashboard::due(&state.pool, at.0, at.1, at.2).await?;
-    let ending = dashboard::ending(&state.pool, at.0, at.1, at.2).await?;
-    let releases = dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?;
-    let waiting = dashboard::in_review(&state.pool, at.0).await?;
+    let due = dashboard::due(&state.pool, at.0, at.1, at.2, &reach).await?;
+    let ending = dashboard::ending(&state.pool, at.0, at.1, at.2, &reach).await?;
+    let releases = match reach.is_limited() {
+        true => Vec::new(),
+        false => dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?,
+    };
+    let waiting = dashboard::in_review(&state.pool, at.0, &reach).await?;
     let mut conn = state
         .pool
         .acquire()

@@ -37,6 +37,20 @@ impl ApiError {
         Self::forbidden("You don’t have permission to do that.")
     }
 
+    /// 403 for somebody who works on a part of the site only.
+    pub const fn outside() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            error: "outside",
+            message: "This is outside the part of the site you work on.",
+        }
+    }
+
+    /// 403: rights that whoever asks does not have.
+    pub const fn more_than_own() -> Self {
+        Self::forbidden("Nobody can give or take away more than they may do themselves.")
+    }
+
     /// The request names a host this server does not answer for.
     pub const fn misdirected(message: &'static str) -> Self {
         Self {
@@ -315,6 +329,8 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::Refused { .. } => Self::unprocessable("validation"),
             gesso_db::DbError::Referenced(_) => Self::conflict("other items point at this one"),
             gesso_db::DbError::Loss(_) => Self::conflict("values would be lost"),
+            gesso_db::DbError::MoreThanOwn => Self::more_than_own(),
+            gesso_db::DbError::Outside => Self::outside(),
             gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
             gesso_db::DbError::LastWayIn => Self::conflict(
                 "This is the last owner who can sign in without the identity provider. Let another owner do that first.",

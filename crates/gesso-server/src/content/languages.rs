@@ -6,7 +6,7 @@
 use super::live::{self, Actor};
 use super::presence::save_fail;
 use crate::appearance::{page_slug, Same};
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::subject::Subject;
@@ -22,6 +22,7 @@ use gesso_core::languages::{
     self, differs, field_in, field_units, follow, has_words, is_rtl, print, state, text_in, units,
     validate_item_slug, Languages, Seen, State as Worth, Unit,
 };
+use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::changes::{NewChange, SaveError};
 use gesso_db::revisions::{self, Author, Base};
@@ -29,7 +30,8 @@ use gesso_db::rights::{Because, Right};
 use gesso_db::targets::Doc;
 use gesso_db::translations::{self, Translation};
 use gesso_db::{
-    addresses, approvals, audit, collections, items, pages, parts, pending, standing, DbError,
+    addresses, approvals, audit, collections, items, own_roles, pages, parts, pending, standing,
+    DbError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -277,10 +279,55 @@ impl Own {
     }
 }
 
+/// Whether somebody who works on `reach` works on this in `lang`: on the
+/// translation that there is, or on the place where a new one goes. They see
+/// the original beside it then, wherever that is. Shared parts and designs are
+/// for the whole site, in every language.
+async fn works_on(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    (all, lang, same): (&Languages, &str, &Same),
+    original: &Text,
+    own: Option<&Target>,
+) -> Res<bool> {
+    if !reach.is_limited() {
+        return Ok(true);
+    }
+    if let Some(own) = own {
+        return Ok(own_roles::has_in(conn, reach, own).await?);
+    }
+    Ok(match &original.doc {
+        Doc::Item { item, .. } => reach.has_collection(&item.collection_id),
+        Doc::Page(page) if page.has_address() => {
+            let to = address_of(conn, (all, lang, same), original, None, None).await?;
+            reach.has_address(&to)
+        }
+        Doc::Page(_) => false,
+    })
+}
+
+/// [`works_on`] for one that somebody names: 403 when it is outside.
+async fn check_reach(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    target: &Target,
+    lang: &str,
+) -> Res<()> {
+    if !reach.is_limited() {
+        return Ok(());
+    }
+    let (all, lang, original, own) = both(conn, target, lang).await?;
+    let same = same_in(conn, &all, original.doc.site_id(), &lang).await?;
+    let own = own.map(|(link, _)| link.target);
+    let is = works_on(conn, reach, (&all, &lang, &same), &original, own.as_ref()).await?;
+    is.then_some(()).ok_or_else(|| ApiError::outside().into())
+}
+
 /// `GET /sites/{site}/languages/{lang}`: the content of the main language, and
 /// what there is of it in this one.
 async fn overview(
     State(app): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path((site, lang)): Path<(String, String)>,
     Query(look): Query<Look>,
@@ -290,22 +337,69 @@ async fn overview(
     let all = translations::languages_in(&mut conn, &site).await?;
     let lang = other(&all, &lang)?;
     let of = look.of.as_deref().unwrap_or("pages");
-    let after = look.after.as_deref().unwrap_or("");
-    let mut found = translations::originals_in(&mut conn, &site, of, after, ROWS + 1).await?;
+    let mut after = look.after.unwrap_or_default();
+    let mut rows = Vec::new();
+    // Whoever works on a part of the site may have nothing among the first.
+    let next = loop {
+        let next = some(
+            &mut conn,
+            &reach,
+            (&all, &lang),
+            (&site, of, &after),
+            &mut rows,
+        )
+        .await?;
+        match next {
+            Some(next) if rows.is_empty() => after = next,
+            next => break next,
+        }
+    };
+    let collections = collections::list_in(&mut conn, &site).await?;
+    let collections = collections
+        .iter()
+        .filter(|c| reach.touches_collection(&c.id))
+        .map(|c| json!({ "id": c.id, "name": c.name }));
+    Ok(Json(json!({
+        "lang": lang,
+        "rows": rows,
+        "next": next,
+        "collections": collections.collect::<Vec<_>>(),
+    })))
+}
+
+/// The next rows of the overview, and after which others follow.
+async fn some(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    (all, lang): (&Languages, &str),
+    (site, of, after): (&str, &str, &str),
+    rows: &mut Vec<Row>,
+) -> Res<Option<String>> {
+    let mut found = translations::originals_in(conn, site, of, after, ROWS + 1).await?;
     let more = found.len() as i64 > ROWS;
     found.truncate(ROWS as usize);
     let next = found.last().filter(|_| more).map(|(_, key)| key.clone());
-    let mut rows = Vec::with_capacity(found.len());
+    let same = match reach.is_limited() {
+        true => Some(same_in(conn, all, site, lang).await?),
+        false => None,
+    };
     for (target, _) in found {
-        let Some(original) = Text::read(&mut conn, &target).await? else {
+        let Some(original) = Text::read(conn, &target).await? else {
             continue;
         };
-        let group = translations::group_in(&mut conn, &target.id).await?;
+        let group = translations::group_in(conn, &target.id).await?;
         let link = group.into_iter().find(|other| other.lang == lang);
         let own = match &link {
-            Some(link) => Text::read(&mut conn, &link.target).await?,
+            Some(link) => Text::read(conn, &link.target).await?,
             None => None,
         };
+        if let Some(same) = &same {
+            let there = link.as_ref().filter(|_| own.is_some());
+            let there = there.map(|link| &link.target);
+            if !works_on(conn, reach, (all, lang, same), &original, there).await? {
+                continue;
+            }
+        }
         let count = match (&own, &link) {
             (Some(own), Some(link)) => Count::of(&original, own, &link.seen),
             _ => Count::nothing_of(&original),
@@ -320,28 +414,20 @@ async fn overview(
                 false => Worth::Missing,
             },
             own: match &own {
-                Some(own) => Some(Own::of(&mut conn, own).await?),
+                Some(own) => Some(Own::of(conn, own).await?),
                 None => None,
             },
             count,
         });
     }
-    let collections = collections::list_in(&mut conn, &site).await?;
-    let collections = collections
-        .iter()
-        .map(|c| json!({ "id": c.id, "name": c.name }));
-    Ok(Json(json!({
-        "lang": lang,
-        "rows": rows,
-        "next": next,
-        "collections": collections.collect::<Vec<_>>(),
-    })))
+    Ok(next)
 }
 
 /// `GET /pages/{id}/languages`: the same page or item in every language of the
-/// site.
+/// site, as far as whoever asks works on it.
 async fn group(
     State(app): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
@@ -363,6 +449,7 @@ async fn group(
         _ => None,
     };
     let first = original.as_deref().unwrap_or(&this);
+    let site = this.doc.site_id();
     let mut out = Vec::new();
     for lang in all.all() {
         let link = group.iter().find(|other| other.lang == lang);
@@ -376,6 +463,21 @@ async fn group(
         } else {
             text.as_ref()
         };
+        if reach.is_limited() && lang != speaks {
+            let same = same_in(&mut conn, &all, site, lang).await?;
+            let there = text.map(|text| text.doc.target());
+            if !works_on(
+                &mut conn,
+                &reach,
+                (&all, lang, &same),
+                first,
+                there.as_ref(),
+            )
+            .await?
+            {
+                continue;
+            }
+        }
         let count = match (text, link) {
             (Some(text), _) if text.doc.id() == first.doc.id() => Count::default(),
             (Some(text), Some(link)) => Count::of(first, text, &link.seen),
@@ -427,7 +529,12 @@ async fn both(
     Ok((all, lang, original, own))
 }
 
-async fn shown(conn: &mut SqliteConnection, target: &Target, lang: &str) -> Res<Json<Value>> {
+async fn shown(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    target: &Target,
+    lang: &str,
+) -> Res<Json<Value>> {
     let (all, lang, original, own) = both(conn, target, lang).await?;
     let node = own.as_ref().map(|(_, text)| text.doc.node());
     let texts = original.units().into_iter().map(|unit| {
@@ -447,7 +554,12 @@ async fn shown(conn: &mut SqliteConnection, target: &Target, lang: &str) -> Res<
     });
     let texts: Vec<Value> = texts.collect();
     let mut shared = Vec::new();
-    if let Doc::Page(page) = &original.doc {
+    // Who translates shared parts works on the whole site.
+    let page = match &original.doc {
+        Doc::Page(page) if !reach.is_limited() => Some(page),
+        _ => None,
+    };
+    if let Some(page) = page {
         for part in gesso_core::parts::used(&page.tree, &page.seo) {
             let Some(text) = Text::read(conn, &Target::page(&part)).await? else {
                 continue;
@@ -495,6 +607,7 @@ async fn shown(conn: &mut SqliteConnection, target: &Target, lang: &str) -> Res<
             "path": original.path().map(|path| address::url_path(&path)),
             "slug": place(original.slug()), "name": all.name(&from), "rtl": is_rtl(&from),
             "collection": original.collection.as_ref().map(|c| &c.id),
+            "outside": !own_roles::has_in(conn, reach, target).await?,
         },
         "before": match route {
             Some(route) => format!("/{folder}/{route}/"),
@@ -508,12 +621,14 @@ async fn shown(conn: &mut SqliteConnection, target: &Target, lang: &str) -> Res<
 
 async fn pair(
     State(app): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Subject(target): Subject,
     Path((_, lang)): Path<(String, String)>,
 ) -> Res<Json<Value>> {
     let mut conn = app.pool.acquire().await.map_err(DbError::from)?;
-    shown(&mut conn, &target, &lang).await
+    check_reach(&mut conn, &reach, &target, &lang).await?;
+    shown(&mut conn, &reach, &target, &lang).await
 }
 
 /// One text that somebody translated.
@@ -883,6 +998,12 @@ pub(crate) async fn heard_in(
     Ok(())
 }
 
+/// The address that somebody chose has to be in their part of the site too.
+async fn still_inside(conn: &mut SqliteConnection, reach: &Reach, made: &Target) -> Res<()> {
+    let has = own_roles::has_in(conn, reach, made).await?;
+    has.then_some(()).ok_or_else(|| ApiError::outside().into())
+}
+
 async fn start(
     State(app): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -895,14 +1016,17 @@ async fn start(
     let ip = ip.to_string();
     let mut tx = user.begin(&app.pool).await?;
     let actor = Actor::of(&user, &ip);
+    let reach = user.0.reach();
+    check_reach(&mut tx, &reach, &target, &lang).await?;
     let made = start_in(&mut tx, &app, actor, &target, &lang, &body).await?;
+    still_inside(&mut tx, &reach, &made).await?;
     let waits = match Doc::get_in(&mut tx, &made).await? {
         Some(Doc::Page(page)) if page.has_address() => {
             crate::appearance::waits_in(&mut tx, &page.site_id, &page.slug).await?
         }
         _ => false,
     };
-    let shown = shown(&mut tx, &target, &lang).await?;
+    let shown = shown(&mut tx, &reach, &target, &lang).await?;
     let owed = crate::publish::owe_if(&app, waits);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&app);
@@ -989,6 +1113,8 @@ async fn save(
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = user.begin(&app.pool).await?;
+    let reach = user.0.reach();
+    check_reach(&mut tx, &reach, &target, &lang).await?;
     let (all, lang, original, own) = both(&mut tx, &target, &lang).await?;
     let (link, before) = own.ok_or_else(ApiError::not_found)?;
     let made = link.target.clone();
@@ -1075,8 +1201,9 @@ async fn save(
         drop(tx);
         return Err(save_fail(&app.pool, &made, me, error).await);
     }
+    still_inside(&mut tx, &reach, &made).await?;
     translations::saw_in(&mut tx, &made.id, &seen).await?;
-    let shown = shown(&mut tx, &target, &lang).await?;
+    let shown = shown(&mut tx, &reach, &target, &lang).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&app);
     Ok(shown)

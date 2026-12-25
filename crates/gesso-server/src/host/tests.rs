@@ -565,6 +565,8 @@ async fn who_has_access_can_lose_it_while_it_is_read_only() {
     for (method, path) in [
         (Method::DELETE, "/connect/x"),
         (Method::DELETE, "/ai/key"),
+        (Method::DELETE, "/ai/team"),
+        (Method::POST, "/api/auth/roles/places"),
         (Method::DELETE, "/api/auth/support/x"),
     ] {
         assert_ne!(owner.call(method, path, json!({})).await.status, 503);
@@ -573,6 +575,8 @@ async fn who_has_access_can_lose_it_while_it_is_read_only() {
         (Method::DELETE, "/connect/x/more"),
         (Method::PUT, "/connect/x"),
         (Method::PUT, "/ai/key"),
+        (Method::PUT, "/ai/team"),
+        (Method::POST, "/api/auth/roles"),
         (Method::POST, "/sites/s/ai/ask"),
         (Method::DELETE, "/sites/s/ai/drafts/x"),
         (Method::POST, "/sites/s/changes/ch_x/discard"),

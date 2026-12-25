@@ -25,6 +25,8 @@
     "gesso-server/src/suggest/refusal.rs"
   ],
   "not": [
+    "{t}.deleted_at IS NULL AND {which}",
+    "{t}.slug = {1} OR substr({t}.slug, 1, {length}) = {below}",
     "A new API key for your site: {name}",
     "The request is not valid JSON.",
     "Send one JSON-RPC 2.0 request with a method and an id.",

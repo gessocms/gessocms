@@ -6,7 +6,7 @@ import type { AccountInfo } from './Devices';
 import { useUnsavedInside } from '../ui/unsaved';
 import { follow } from '../ui/route';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { isRecord } from './webauthn';
 import { Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
@@ -101,7 +101,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
       {user ? <>
         <div class="identity">
           <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
-          <p><strong>{user.displayName}</strong><small>{roleLabel(user.role)}</small></p>
+          <p><strong>{user.displayName}</strong><small>{user.roleName ?? roleLabel(user.role)}</small></p>
           {home && <button disabled={busy} onClick={() => open('profile')}>{t('auth.Account.edit_profile')}</button>}
         </div>
         {user.demo && !Preferences && <p>{user.demo}</p>}
@@ -126,7 +126,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
             }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>}
-            {user.connections !== undefined && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
+            {user.connections !== undefined && everywhere() && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
             {!user.demo && can('edit') && <a class="security-link" href="?tab=AI%20settings" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_settings')} <span aria-hidden="true">›</span></a>}
             <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')} <span aria-hidden="true">›</span></button>
             <label>{t('auth.Account.colours_of_the_editor')}

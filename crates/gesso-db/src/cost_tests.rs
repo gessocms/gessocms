@@ -11,6 +11,7 @@ use crate::{
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
+use gesso_core::reach::Reach;
 use serde_json::{json, Map};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -254,7 +255,9 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
                 for target in [Target::item(&site.item.id), Target::page(&site.page.id)] {
                     schedules::set_bypassed_in(conn, &target, "u", at, 4_039_372_800_000).await?;
                 }
-                let with = schedules::together_in(conn, &Target::page(&site.page.id)).await?;
+                let with =
+                    schedules::together_in(conn, &Target::page(&site.page.id), &Reach::Everywhere)
+                        .await?;
                 assert_eq!(with.len(), 1);
                 Ok(())
             })
@@ -277,7 +280,9 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         ("name items", |conn, site| {
             Box::pin(async move {
                 let ids = ["item1".to_owned()];
-                let named = listing::choices_in(conn, &site.page.site_id, &ids).await?;
+                let named =
+                    listing::choices_in(conn, &site.page.site_id, &ids, &Default::default())
+                        .await?;
                 assert_eq!(named.len(), 1);
                 Ok(())
             })

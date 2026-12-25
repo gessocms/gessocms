@@ -20,7 +20,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_db::ends::{self, End};
-use gesso_db::{approvals, audit, schedules, standing, users, DbError};
+use gesso_db::{approvals, audit, own_roles, schedules, standing, users, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -327,7 +327,14 @@ async fn go(
     now: i64,
 ) -> Result<Option<String>, DbError> {
     let target = &about.target;
-    let backed = schedules::is_backed(conn, end.actor.as_deref(), end.bypass, now).await?;
+    let backed = schedules::is_backed(
+        conn,
+        end.actor.as_deref(),
+        own_roles::About::Target(target),
+        end.bypass,
+        now,
+    )
+    .await?;
     let backed = backed && end.reason.is_none();
     let Some(actor) = end.actor.as_deref().filter(|_| backed) else {
         return Ok(Some(

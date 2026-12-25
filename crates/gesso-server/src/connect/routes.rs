@@ -17,7 +17,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::connections::{self, Level, Limits, Listed, NewKey, OfApp};
 use gesso_db::sessions::Asked;
-use gesso_db::{audit, users, DbError};
+use gesso_db::{audit, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -51,7 +51,7 @@ fn offered(state: &AppState, user: &AuthUser) -> Vec<Offered> {
         .into_iter()
         .map(|(level, tools)| Offered {
             level,
-            allowed: level.within(user.0.role) == level,
+            allowed: !user.0.reach().is_limited() && level.within(user.0.access()) == level,
             tools,
         })
         .collect()
@@ -97,9 +97,8 @@ struct Line {
 
 fn lines(found: Vec<Listed>, me: &str) -> Vec<Line> {
     let line = |connection: Listed| {
-        let role = users::parse_role(&connection.role)?;
         Some(Line {
-            may: Level::parse(&connection.level)?.within(role),
+            may: Level::parse(&connection.level)?.within(connection.rights().access()),
             mine: connection.user_id == me,
             stopped: connection.is_stopped(),
             source: source(&connection.client_id),

@@ -13,6 +13,7 @@
 //! A schedule that ends keeps its row until the outcome is reported to the
 //! person who set it: [`unreported`] lists those, [`mark_reported`] settles one.
 
+use crate::own_roles::{self, About, Rights};
 use crate::pending::{self, Who};
 use crate::published::{self, Approval};
 use crate::revisions;
@@ -20,7 +21,8 @@ use crate::targets::{self, Doc};
 use crate::{approvals, audit, begin_immediate, items, DbError};
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{Target, ValidationError};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::reach::Reach;
+use gesso_core::roles::Permission;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Acquire, SqliteConnection, SqliteExecutor, SqlitePool};
@@ -61,10 +63,11 @@ pub struct Together {
 }
 
 /// What the same person planned for the same moment on the same site. That is
-/// how drafts end up that were scheduled in one step.
+/// how drafts end up that were scheduled in one step. Only those in `reach`.
 pub async fn together_in(
     conn: &mut SqliteConnection,
     target: &Target,
+    reach: &Reach,
 ) -> Result<Vec<Together>, DbError> {
     let Some(own) = targets::info_in(conn, target).await? else {
         return Ok(Vec::new());
@@ -87,8 +90,13 @@ pub async fn together_in(
         })
     })
     .collect::<Result<_, DbError>>()?;
+    let ids: Vec<String> = same.iter().map(|other| other.id.clone()).collect();
+    let inside = own_roles::within_in(conn, reach, &ids).await?;
     let mut out = Vec::new();
     for Target { kind, id } in same {
+        if !inside.contains(&id) {
+            continue;
+        }
         let info = targets::info_in(
             conn,
             &Target {
@@ -348,7 +356,9 @@ pub async fn plan_again_in(
         .flatten();
     let Some(kept) = kept else { return Ok(None) };
     let plan: Plan = serde_json::from_str(&kept)?;
-    if due_in(conn, target).await?.is_some() || !is_backed(conn, plan.actor.as_deref(), plan.bypass, now).await? {
+    let about = About::Target(target);
+    let backed = is_backed(conn, plan.actor.as_deref(), about, plan.bypass, now);
+    if !backed.await? || due_in(conn, target).await?.is_some() {
         return Ok(None);
     }
     if plan.due_at <= now {
@@ -397,9 +407,10 @@ pub async fn cancel_in(
 /// Said when a plan ends with the right of whoever made it.
 pub const NOBODY: &str = "the person who scheduled it can no longer publish";
 
-/// End the plans of somebody who is about to have this `role`, or none, and may
-/// not carry them out with it. Otherwise pages and the calendar would name a
-/// time at which nothing happens. [`unreported`] has them, so people hear of it.
+/// End the plans of somebody who may do no more than this from now on, or
+/// nothing at all, and cannot carry them out with it. Otherwise pages and the
+/// calendar would name a time at which nothing happens. [`unreported`] has
+/// them, so people hear of it.
 ///
 /// The release or the last day that they planned ends in [`crate::releases`]
 /// and [`crate::ends`], with the reason noted here: whoever carries plans out
@@ -407,48 +418,95 @@ pub const NOBODY: &str = "the person who scheduled it can no longer publish";
 pub(crate) async fn end_of(
     conn: &mut SqliteConnection,
     user: &str,
-    role: Option<Role>,
+    rights: Option<&Rights>,
 ) -> Result<(), DbError> {
-    let may = |permission| role.is_some_and(|role| role.can(permission));
-    for end in [
-        "UPDATE schedules SET status = 'stale', reason = ?
-         WHERE actor = ? AND status = 'pending' AND release_id IS NULL
-           AND NOT (? AND (? OR NOT bypass))",
-        "UPDATE releases SET reason = ?
-         WHERE actor = ? AND state = 'planned' AND NOT (? AND (? OR NOT bypass))",
-        "UPDATE end_dates SET reason = ?
-         WHERE actor = ? AND status = 'pending' AND NOT (? AND (? OR NOT bypass))",
-    ] {
-        sqlx::query(end)
-            .bind(NOBODY)
+    // What is planned: a page or an item, or a release, which has no kind.
+    const PLANS: [(&str, &str); 3] = [
+        (
+            "SELECT target_kind, target_id, bypass FROM schedules
+             WHERE actor = ? AND status = 'pending' AND release_id IS NULL",
+            "UPDATE schedules SET status = 'stale', reason = ? WHERE target_id = ?",
+        ),
+        (
+            "SELECT target_kind, target_id, bypass FROM end_dates
+             WHERE actor = ? AND status = 'pending'",
+            "UPDATE end_dates SET reason = ? WHERE target_id = ?",
+        ),
+        (
+            "SELECT NULL, id, bypass FROM releases WHERE actor = ? AND state = 'planned'",
+            "UPDATE releases SET reason = ? WHERE id = ?",
+        ),
+    ];
+    for (planned, end) in PLANS {
+        let all: Vec<(Option<String>, String, bool)> = sqlx::query_as(planned)
             .bind(user)
-            .bind(may(Permission::Publish))
-            .bind(may(Permission::BypassApproval))
-            .execute(&mut *conn)
+            .fetch_all(&mut *conn)
             .await?;
+        for (kind, id, bypass) in all {
+            let target = match kind {
+                Some(kind) => Some(Target {
+                    kind: kind.parse()?,
+                    id: id.clone(),
+                }),
+                None => None,
+            };
+            let about = target.as_ref().map_or(About::Site, About::Target);
+            let still = match rights {
+                Some(rights) => backs_in(conn, rights, about, bypass).await?,
+                None => false,
+            };
+            if !still {
+                let end = sqlx::query(end).bind(NOBODY).bind(id);
+                end.execute(&mut *conn).await?;
+            }
+        }
     }
-    Ok(())
+    crate::approvals::excuse_in(conn, user, rights).await
 }
 
-/// Whether the person who planned something can still carry it out. `bypass`:
-/// without the approval that the site asks for.
+/// Whether somebody with these rights can carry out what is planned for this.
+async fn backs_in(
+    conn: &mut SqliteConnection,
+    rights: &Rights,
+    about: About<'_>,
+    bypass: bool,
+) -> Result<bool, DbError> {
+    let may =
+        rights.can(Permission::Publish) && (!bypass || rights.can(Permission::BypassApproval));
+    let reach = rights.reach();
+    Ok(may
+        && match about {
+            _ if !reach.is_limited() => true,
+            About::Target(target) => own_roles::has_in(conn, &reach, target).await?,
+            _ => false,
+        })
+}
+
+/// Whether the person who planned something can still carry it out, also when
+/// it is no longer in their part of the site. `bypass`: without the approval
+/// that the site asks for.
 pub async fn is_backed(
     conn: &mut SqliteConnection,
     actor: Option<&str>,
+    about: About<'_>,
     bypass: bool,
     now: i64,
 ) -> Result<bool, DbError> {
+    let Some(actor) = actor else {
+        return Ok(false);
+    };
     // The account of a visitor can still be there a moment after their time.
-    let role: Option<String> = sqlx::query_scalar(
-        "SELECT role FROM users WHERE id = ? AND (visits_until IS NULL OR visits_until > ?)",
+    let over: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND visits_until <= ?)",
     )
     .bind(actor)
     .bind(now)
-    .fetch_optional(conn)
+    .fetch_one(&mut *conn)
     .await?;
-    let role = role.as_deref().and_then(Role::parse);
-    let may = |permission| role.is_some_and(|role| role.can(permission));
-    Ok(may(Permission::Publish) && (!bypass || may(Permission::BypassApproval)))
+    match own_roles::rights_in(conn, actor).await? {
+        Some(rights) if !over => backs_in(conn, &rights, about, bypass).await,
+        _ => Ok(false),
+    }
 }
 
 /// A plan that got another moment: who made it for when, and whether it went
@@ -563,7 +621,15 @@ async fn run_one(
     let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
-    let (status, reason) = if !is_backed(&mut tx, plan.actor.as_deref(), plan.bypass, now).await? {
+    let (status, reason) = if !is_backed(
+        &mut tx,
+        plan.actor.as_deref(),
+        About::Target(target),
+        plan.bypass,
+        now,
+    )
+    .await?
+    {
         ("failed", Some(NOBODY.to_owned()))
     } else {
         // A savepoint, so a refusal half way leaves nothing behind.

@@ -4,8 +4,9 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
+use crate::own_roles::Within;
 use crate::standing::{
-    self, changed_items, item_changed, standing_columns, standing_joins, Standing,
+    self, changed_items, item_changed, page_changed, standing_columns, standing_joins, Standing,
 };
 use crate::stop::Watch;
 use crate::targets::item_title;
@@ -16,9 +17,10 @@ use futures_util::TryStreamExt;
 use gesso_core::content::binding::MAX_FILTERS;
 use gesso_core::content::value;
 use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey, Target};
+use gesso_core::reach::Reach;
 use serde::Serialize;
 use serde_json::Value;
-use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
+use sqlx::{AssertSqlSafe, FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 /// Most items on one page of the list.
 pub const MAX_LIMIT: i64 = 200;
@@ -125,6 +127,8 @@ pub struct Query<'a> {
     pub offset: i64,
     pub limit: i64,
     pub want: Want<'a>,
+    /// Only what is in this part of the site.
+    pub reach: Reach,
 }
 
 /// How much of its content each item of a page brings along.
@@ -313,6 +317,9 @@ fn push_where(
 ) -> Result<(), DbError> {
     qb.push(" WHERE i.collection_id = ")
         .push_bind(query.collection_id.to_owned());
+    if query.reach.is_limited() {
+        qb.push(" AND ").push(query.reach.items("i"));
+    }
     match query.state {
         Some(state) => {
             qb.push(" AND ").push(picks(state));
@@ -657,11 +664,22 @@ pub struct Counts {
     pub total: i64,
 }
 
+/// How many somebody with this reach has in a collection.
 pub async fn counts_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
+    reach: &Reach,
 ) -> Result<Counts, DbError> {
     let watch = Watch::over(conn).await?;
+    if !reach.has_collection(collection_id) {
+        let own = format!("i.collection_id = ? AND {}", reach.items("i"));
+        let counts = sqlx::query_as(AssertSqlSafe(counts_of("items i", "i", &own)))
+            .bind(collection_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        watch.done(conn).await?;
+        return Ok(counts);
+    }
     // Everything here comes from an index, so no item is read for it.
     let counts = sqlx::query_as(concat!(
         "SELECT hidden - planned_draft AS draft, live, live - changed AS published, changed,
@@ -683,6 +701,27 @@ pub async fn counts_in(
     .await?;
     watch.done(conn).await?;
     Ok(counts)
+}
+
+/// SQL for [`Counts`] of a few rows of `from`, whose name is `t`.
+pub(crate) fn counts_of(from: &str, t: &str, which: &str) -> String {
+    let changed = match t {
+        "p" => page_changed!(),
+        _ => item_changed!(),
+    };
+    format!(
+        "SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
+                count(*) FILTER (WHERE here AND public) AS live,
+                count(*) FILTER (WHERE here AND public AND NOT changed) AS published,
+                count(*) FILTER (WHERE here AND changed) AS changed,
+                count(*) FILTER (WHERE NOT here) AS trashed,
+                count(*) FILTER (WHERE here AND planned) AS scheduled,
+                count(*) FILTER (WHERE here) AS total
+         FROM (SELECT {t}.deleted_at IS NULL AS here, {t}.published_at IS NOT NULL AS public,
+                      {changed} AS changed,
+                      {t}.id IN (SELECT target_id FROM schedules WHERE status = 'pending') AS planned
+               FROM {from} WHERE {which})"
+    )
 }
 
 /// An item in a picker, or behind a reference.
@@ -720,6 +759,7 @@ pub async fn find_in(
     site_id: &str,
     text: &str,
     limit: i64,
+    reach: &Reach,
 ) -> Result<Vec<Found>, DbError> {
     let text = text.trim();
     if text.len() > MAX_TEXT {
@@ -736,7 +776,8 @@ pub async fn find_in(
         " AS state FROM items i JOIN collections c ON c.id = i.collection_id
           WHERE i.deleted_at IS NULL AND c.site_id = ",
     );
-    qb.push_bind(site_id).push(") f");
+    qb.push_bind(site_id);
+    qb.push(" AND ").push(reach.items("i")).push(") f");
     for (i, word) in words(text).enumerate() {
         qb.push(if i == 0 { " WHERE (" } else { " AND (" });
         push_found(&mut qb, &Text::Sql("title"), word);
@@ -762,28 +803,89 @@ pub async fn find_in(
     Ok(found)
 }
 
+/// The columns `slug`, `title` and `state` of a [`Choice`].
+fn seen(reach: &Reach) -> String {
+    let title = item_title!();
+    if !reach.is_limited() {
+        return format!("i.slug, {title} AS title, {STATE} AS state");
+    }
+    let (inside, live) = (reach.items("i"), crate::targets::live_title!());
+    format!(
+        "iif({inside}, i.slug, i.published_slug) AS slug,
+         iif({inside}, {title}, {live}) AS title,
+         iif({inside}, {STATE}, 'published') AS state"
+    )
+}
+
+/// Which of the items `i` somebody can point at.
+fn shown(reach: &Reach) -> String {
+    if !reach.is_limited() {
+        return String::new();
+    }
+    let inside = reach.items("i");
+    format!(" AND ({inside} OR (i.deleted_at IS NULL AND i.published_at IS NOT NULL))")
+}
+
+/// What somebody who works on a part of the site can point at: their own items,
+/// and what visitors see of the others.
+pub async fn pick_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    text: &str,
+    after: Option<&str>,
+    limit: i64,
+    reach: &Reach,
+) -> Result<(Vec<Choice>, Option<String>), DbError> {
+    let limit = limit.clamp(1, MAX_LIMIT);
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH there AS (SELECT i.id, i.collection_id, ");
+    qb.push(seen(reach))
+        .push(" FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.id = ")
+        .push_bind(collection_id)
+        .push(" AND i.deleted_at IS NULL")
+        .push(shown(reach))
+        .push(") SELECT * FROM there WHERE 1");
+    for word in words(text) {
+        qb.push(" AND (");
+        push_found(&mut qb, &Text::Sql("title"), word);
+        qb.push(" OR ");
+        push_found(&mut qb, &Text::Sql("slug"), word);
+        qb.push(")");
+    }
+    if let Some(after) = after {
+        qb.push(" AND (lower(title), id) > (SELECT lower(title), id FROM there WHERE id = ")
+            .push_bind(after)
+            .push(")");
+    }
+    qb.push(" ORDER BY lower(title), id LIMIT ")
+        .push_bind(limit + 1);
+    let mut found: Vec<Choice> = qb.build_query_as().fetch_all(conn).await?;
+    let more = found.len() as i64 > limit;
+    found.truncate(limit as usize);
+    let next = found.last().filter(|_| more).map(|last| last.id.clone());
+    Ok((found, next))
+}
+
 /// Name these items in the order of `ids`, whatever state they are in. Ids of
-/// other sites and of nothing are left out.
+/// other sites and of nothing are left out. Of what is outside `reach` only
+/// what visitors see.
 pub async fn choices_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     ids: &[String],
+    reach: &Reach,
 ) -> Result<Vec<Choice>, DbError> {
     // CROSS JOIN: the ids first. SQLite would go through all items of the site.
     // Somebody can ask for one twice.
-    let mut qb = QueryBuilder::<Sqlite>::new(concat!(
-        "SELECT i.id, i.collection_id, i.slug, ",
-        item_title!(),
-        " AS title, "
-    ));
-    qb.push(STATE)
-        .push(" AS state FROM (SELECT value AS id, min(key) AS place FROM json_each(")
+    let mut qb = QueryBuilder::<Sqlite>::new("SELECT i.id, i.collection_id, ");
+    qb.push(seen(reach))
+        .push(" FROM (SELECT value AS id, min(key) AS place FROM json_each(")
         .push_bind(serde_json::to_string(ids)?)
         .push(
             ") GROUP BY value) asked CROSS JOIN items i ON i.id = asked.id
              CROSS JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ",
         )
         .push_bind(site_id)
+        .push(shown(reach))
         .push(" ORDER BY asked.place");
     Ok(qb.build_query_as().fetch_all(conn).await?)
 }
@@ -915,7 +1017,9 @@ mod tests {
             };
             assert_eq!(slugs(&posts, query).await.len(), hits, "{text}");
             let mut conn = posts.pool.acquire().await.unwrap();
-            let found = find_in(&mut conn, &site, text, 10).await.unwrap();
+            let found = find_in(&mut conn, &site, text, 10, &Reach::Everywhere)
+                .await
+                .unwrap();
             assert_eq!(found.len(), hits, "{text}");
         }
     }
@@ -1032,14 +1136,25 @@ mod tests {
         items::trash_in(&mut tx, &gone).await.unwrap();
         let mut found = Vec::new();
         for (site, text) in [(&*site, "APPLE"), (&site, "cherry"), ("other", "apple")] {
-            let items = find_in(&mut tx, site, text, 10).await.unwrap();
+            let items = find_in(&mut tx, site, text, 10, &Reach::Everywhere)
+                .await
+                .unwrap();
             found.push(items.into_iter().map(|i| i.title).collect::<Vec<_>>());
         }
         found[0][..2].sort();
         assert_eq!(found[0], ["Apple", "apple pie", "Pineapple"]);
         assert!(found[1].is_empty() && found[2].is_empty());
-        assert_eq!(find_in(&mut tx, &site, "", 2).await.unwrap().len(), 2);
-        for item in find_in(&mut tx, &site, "", 10).await.unwrap() {
+        assert_eq!(
+            find_in(&mut tx, &site, "", 2, &Reach::Everywhere)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+        for item in find_in(&mut tx, &site, "", 10, &Reach::Everywhere)
+            .await
+            .unwrap()
+        {
             assert_eq!(item.standing.public, item.state != "draft", "{item:?}");
         }
     }
@@ -1084,7 +1199,9 @@ mod tests {
             assert_eq!(slugs(&posts, query).await, wanted, "{state:?}");
         }
         let mut conn = posts.pool.acquire().await.unwrap();
-        let counts = counts_in(&mut conn, &posts.collection.id).await.unwrap();
+        let counts = counts_in(&mut conn, &posts.collection.id, &Reach::Everywhere)
+            .await
+            .unwrap();
         let wanted = Counts {
             draft: 1,
             live: 2,
@@ -1101,7 +1218,9 @@ mod tests {
         let mut conn = posts.pool.acquire().await.unwrap();
         let site = &posts.collection.site_id;
         let ids = [one.id.clone(), "nothing".into()];
-        let named = choices_in(&mut conn, site, &ids).await.unwrap();
+        let named = choices_in(&mut conn, site, &ids, &Reach::Everywhere)
+            .await
+            .unwrap();
         assert_eq!(named.len(), 1);
         assert_eq!((&*named[0].title, &*named[0].state), ("Apple", "published"));
 
@@ -1109,7 +1228,9 @@ mod tests {
         for order in [[&three, &one, &two], [&two, &three, &one]] {
             let ids = order.map(|item| item.id.clone());
             let twice = [&ids[..], &ids[..1]].concat();
-            let named = choices_in(&mut conn, site, &twice).await.unwrap();
+            let named = choices_in(&mut conn, site, &twice, &Reach::Everywhere)
+                .await
+                .unwrap();
             let named: Vec<String> = named.into_iter().map(|named| named.id).collect();
             assert_eq!(named, ids);
         }

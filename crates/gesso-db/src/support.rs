@@ -39,14 +39,8 @@ impl Level {
 
     pub fn access(self) -> Access {
         match self {
-            Self::Look => Access {
-                role: Role::Viewer,
-                design: false,
-            },
-            Self::Change => Access {
-                role: Role::Editor,
-                design: true,
-            },
+            Self::Look => Access::of(Role::Viewer, false),
+            Self::Change => Access::of(Role::Editor, true),
         }
     }
 }

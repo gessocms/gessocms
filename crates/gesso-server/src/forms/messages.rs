@@ -34,7 +34,7 @@ pub(super) async fn list(
     Path(site): Path<String>,
     Query(asked): Query<Asked>,
 ) -> Res<Json<Value>> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     // Read backwards from the newest: over all of them, or over those of the form.
@@ -81,7 +81,7 @@ pub(crate) async fn unread(
     site: &str,
     user: &AuthUser,
 ) -> Result<i64, DbError> {
-    if !user.can(Permission::ManageSettings) {
+    if !user.can(Permission::Messages) {
         return Ok(0);
     }
     Ok(sqlx::query_scalar(
@@ -128,7 +128,7 @@ pub(super) async fn read(
     Path(site): Path<String>,
     Wire(body): Wire<Read>,
 ) -> Res<StatusCode> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let person = &user.0.user_id;
     let mut tx = user.begin(&state.pool).await?;

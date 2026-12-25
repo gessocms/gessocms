@@ -73,7 +73,7 @@ export function sortOut(all: Collection[]): Sorted {
 }
 
 /** The entries of the menu, without the one of the person. */
-export function entries(sorted: Sorted, may: May, forms: boolean): Entry[] {
+export function entries(sorted: Sorted, may: May, forms: boolean, whole = true): Entry[] {
   const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
   return [
     screen('Overview'),
@@ -81,9 +81,9 @@ export function entries(sorted: Sorted, may: May, forms: boolean): Entry[] {
     ...(sorted.more.length ? [screen('More')] : []),
     screen('Pages'),
     ...(may('edit') ? [screen('Media')] : []),
-    ...(forms && may('publish') ? [screen('Forms')] : []),
-    ...(may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
-    ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : []),
+    ...(forms && ((whole && may('publish')) || may('messages')) ? [screen('Forms')] : []),
+    ...(!whole ? [] : may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
+    ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : may('manageTeam') ? [screen('Team')] : []),
   ];
 }
 

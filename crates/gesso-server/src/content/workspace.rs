@@ -5,7 +5,7 @@
 use super::editor_routes::{check_id, require_collection};
 use super::items::RowsQuery;
 use super::kits::{self, Language};
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::forms::csv::escape_cell;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
@@ -21,6 +21,7 @@ use gesso_core::content::{
     MAX_NAME_LEN,
 };
 use gesso_core::names;
+use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::listing::{self, Choice, Listed};
 use gesso_db::views::{self, View};
@@ -131,10 +132,11 @@ struct List {
     state: Option<listing::State>,
     sort: Option<SortKey>,
     text: String,
+    reach: Reach,
 }
 
 impl List {
-    async fn read(conn: &mut SqliteConnection, id: &str, q: &RowsQuery) -> Res<Self> {
+    async fn read(conn: &mut SqliteConnection, id: &str, q: &RowsQuery, reach: Reach) -> Res<Self> {
         check_id(id)?;
         Ok(Self {
             collection: collections::get_in(conn, id)
@@ -145,6 +147,7 @@ impl List {
             state: q.state()?,
             sort: q.sort(),
             text: q.q.clone(),
+            reach,
         })
     }
 
@@ -159,6 +162,7 @@ impl List {
             offset: 0,
             limit: listing::MAX_LIMIT,
             want: listing::Want::Whole,
+            reach: self.reach.clone(),
         }
     }
 }
@@ -175,6 +179,7 @@ struct PlaceBody {
 /// Where `?item=` stands in a list, and which items are before and after it.
 async fn place(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<RowsQuery>,
@@ -182,7 +187,7 @@ async fn place(
     let item = q.item.as_deref().unwrap_or_default();
     validate_id(item).map_err(|_| Fail::field("item", "invalid id"))?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let list = List::read(&mut tx, &id, &q).await?;
+    let list = List::read(&mut tx, &id, &q, reach).await?;
     let found = listing::place_in(&mut tx, &list.query(None), &list.fields, item).await?;
     let Some(found) = found else {
         return Ok(Json(PlaceBody {
@@ -193,7 +198,7 @@ async fn place(
         }));
     };
     let ids: Vec<String> = found.previous.iter().chain(&found.next).cloned().collect();
-    let named = listing::choices_in(&mut tx, &list.collection.site_id, &ids).await?;
+    let named = listing::choices_in(&mut tx, &list.collection.site_id, &ids, &list.reach).await?;
     let name = |id: Option<String>| named.iter().find(|c| Some(&c.id) == id.as_ref()).cloned();
     Ok(Json(PlaceBody {
         number: found.number,
@@ -214,7 +219,7 @@ async fn export(
     let list = {
         let _turn = state.heavy.turn(&user.0.user_id).await;
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        let list = List::read(&mut conn, &id, &q).await?;
+        let list = List::read(&mut conn, &id, &q, user.0.reach()).await?;
         // A filter that does not work is an answer, not half a file.
         let first = listing::Query {
             limit: 1,
@@ -320,7 +325,7 @@ impl Shown {
         let files = data().flat_map(|data| value::files(&list.fields, data));
         let files: BTreeSet<String> = files.map(|link| link.id.to_owned()).collect();
         Ok(Self {
-            items: listing::choices_in(conn, &list.collection.site_id, &ids)
+            items: listing::choices_in(conn, &list.collection.site_id, &ids, &list.reach)
                 .await?
                 .into_iter()
                 .map(|choice| (choice.id, choice.title))

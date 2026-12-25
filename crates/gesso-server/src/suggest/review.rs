@@ -737,7 +737,8 @@ async fn page(
             Doc::Page(_) => None,
         })
         .collect();
-    let (refs, media) = crate::content::named_by(&mut conn, &set.site_id, &items).await?;
+    let (refs, media) =
+        crate::content::named_by(&mut conn, &set.site_id, &items, &user.0.reach()).await?;
     let revision = revisions::current_in(&mut conn, &target).await?;
     let side = |doc: &Doc| match doc {
         Doc::Page(page) => json!(crate::import::to_editor(page)),

@@ -550,7 +550,7 @@ async fn still(state: &AppState, mail: &mut Queued) -> Result<bool, DbError> {
                 notify::address_of(&mut tx, &mail.site_id, &it.member_id, about).await?
             }
             (None, Some(_)) => {
-                let about = Some((Topic::Forms, Some(Permission::ManageSettings)));
+                let about = Some((Topic::Forms, Some(Permission::Messages)));
                 notify::address_of(&mut tx, &mail.site_id, &it.member_id, about).await?
             }
             (None, None) => notify::address_of(&mut tx, &mail.site_id, &it.member_id, None).await?,
@@ -789,7 +789,7 @@ async fn preferences(
         "preferences": preferences,
         "email": email,
         "mailEnabled": mail,
-        "canReceiveForms": user.can(Permission::ManageSettings),
+        "canReceiveForms": user.can(Permission::Messages),
     })))
 }
 

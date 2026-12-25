@@ -6,7 +6,7 @@ use super::nearby::Nearby;
 use super::seen;
 use super::site::{Ask, Filled, Row, Shown as Wanted, Site, Uses, Which};
 use super::{blocking, PublishError};
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
 use crate::render::{self, bound};
@@ -17,13 +17,14 @@ use axum::response::Html;
 use axum::{Extension, Json};
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
+use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
-use gesso_db::parts;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, drafts, items, translations, DbError};
+use gesso_db::{own_roles, parts};
 use gesso_render::FieldValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -64,6 +65,17 @@ enum Around {
     Live,
     /// Every other draft too.
     Drafts,
+}
+
+impl Around {
+    /// Somebody who works on a part of the site does not meet the drafts of
+    /// others in it.
+    fn of(reach: &Reach) -> Self {
+        match reach.is_limited() {
+            true => Self::Live,
+            false => Self::Editor,
+        }
+    }
 }
 
 /// The site as it would be if one draft went live now.
@@ -134,34 +146,38 @@ enum Of {
 impl Draft {
     async fn load(
         state: &AppState,
+        reach: &Reach,
         target: &Target,
         sample: Option<&str>,
         number: u32,
     ) -> Res<Self> {
-        Self::within(state, target, sample, Of::Draft, Around::Editor, number).await
+        let around = Around::of(reach);
+        Self::within(state, reach, target, sample, Of::Draft, around, number).await
     }
 
     /// What the draft would be if it said `after`.
-    async fn if_it_said(state: &AppState, target: &Target, after: Doc) -> Res<Self> {
-        let (of, around) = (Of::Draft, Around::Editor);
-        Self::made(state, target, None, (of, Some(after)), around, 1).await
+    async fn if_it_said(state: &AppState, reach: &Reach, target: &Target, after: Doc) -> Res<Self> {
+        let (of, around) = (Of::Draft, Around::of(reach));
+        Self::made(state, reach, target, None, (of, Some(after)), around, 1).await
     }
 
     /// With page `number` of its list. It reads what this page shows and what it
     /// leads to, not the site around it.
     async fn within(
         state: &AppState,
+        reach: &Reach,
         target: &Target,
         sample: Option<&str>,
         of: Of,
         around: Around,
         number: u32,
     ) -> Res<Self> {
-        Self::made(state, target, sample, (of, None), around, number).await
+        Self::made(state, reach, target, sample, (of, None), around, number).await
     }
 
     async fn made(
         state: &AppState,
+        reach: &Reach,
         target: &Target,
         sample: Option<&str>,
         (of, instead): (Of, Option<Doc>),
@@ -197,9 +213,14 @@ impl Draft {
         };
         let at_path =
             translations::place_of(&mut conn, &facts.site, &target.id, &facts.slug).await?;
+        // Its own item is let in at the door.
+        let reach = match target.kind {
+            TargetKind::Item => &Reach::Everywhere,
+            TargetKind::Page => reach,
+        };
         let item = match (shape, chosen) {
             (Some(at), chosen) => {
-                bound::sample(&mut conn, &schema[at].collection, &at_path, chosen).await?
+                bound::sample(&mut conn, reach, &schema[at].collection, &at_path, chosen).await?
             }
             (None, Some(_)) => {
                 return Err(ApiError::bad_request("This page does not lay out items.").into());
@@ -325,12 +346,13 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
     let number = look.page.unwrap_or(1).max(1);
-    let mut draft = Draft::load(&state, &target, look.item.as_deref(), number).await?;
+    let mut draft = Draft::load(&state, &reach, &target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => {
@@ -487,7 +509,7 @@ pub(super) async fn checks(
 ) -> Res<Json<Value>> {
     let sample = look.item.as_deref();
     let number = look.page.unwrap_or(1).max(1);
-    let draft = Draft::load(&state, &target, sample, number).await?;
+    let draft = Draft::load(&state, &user.0.reach(), &target, sample, number).await?;
     let checked = looked_at(&state, &user, (&target, None), draft, (sample, number)).await?;
     Ok(Json(checked))
 }
@@ -500,7 +522,7 @@ pub(crate) async fn checks_if(
     target: &Target,
     after: Doc,
 ) -> Res<Value> {
-    let draft = Draft::if_it_said(state, target, after.clone()).await?;
+    let draft = Draft::if_it_said(state, &user.0.reach(), target, after.clone()).await?;
     looked_at(state, user, (target, Some(&after)), draft, (None, 1)).await
 }
 
@@ -528,19 +550,29 @@ async fn looked_at(
     } = examine(state, draft, drafts).await?;
     with.linked(state, &facts, &hidden).await?;
     with.settle(state, &facts, &mut findings).await?;
+    let reach = user.0.reach();
+    with.only(state, &reach).await?;
     let going = along::Going {
         site: &facts.site,
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
     along::look(state, user, going, row.as_deref(), &mut with.0).await?;
-    let waiting = waiting::of(state, user, &facts, after).await?;
+    unnamed(state, &reach, &mut findings).await?;
+    for offer in &mut with.0 {
+        unnamed(state, &reach, &mut offer.findings).await?;
+    }
+    let mut waiting = waiting::of(state, user, &facts, after).await?;
+    // The menu is not theirs to change, and its page not theirs to publish.
+    if reach.is_limited() {
+        (waiting.menu, waiting.list) = (None, None);
+    }
     // Putting the page together once more is only worth it when there is
     // something to compare.
     let asks = |f: &Finding| f.level != Level::Stop;
     if waiting.standing.public && findings.iter().any(asks) {
-        let around = Around::Editor;
-        let live = Draft::within(state, target, sample, Of::Live, around, number).await?;
+        let around = Around::of(&reach);
+        let live = Draft::within(state, &reach, target, sample, Of::Live, around, number).await?;
         let named = named_drafts(state, &live).await?;
         let live = examine(state, live, named).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
@@ -549,7 +581,7 @@ async fn looked_at(
     }
     if waiting.standing.public {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        findings.extend(elsewhere::still_there(&mut conn, target, &says).await?);
+        findings.extend(elsewhere::still_there(&mut conn, target, &says, &reach).await?);
     }
     findings.sort_by_key(|f| (f.level, f.known));
     let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);
@@ -786,7 +818,8 @@ async fn named_drafts(state: &AppState, draft: &Draft) -> Res<Vec<Choice>> {
         }
     }
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let mut found = listing::choices_in(&mut conn, &draft.facts.site, &ids).await?;
+    let mut found =
+        listing::choices_in(&mut conn, &draft.facts.site, &ids, &Reach::Everywhere).await?;
     found.retain(|choice| choice.state == "draft");
     found.sort_by_key(|choice| ids.iter().position(|id| *id == choice.id));
     Ok(found)
@@ -846,7 +879,36 @@ const MAX_LISTED: i64 = 20;
 #[derive(Default)]
 struct Offers(Vec<Offer>);
 
+/// Some of the drafts that a finding is about are outside the part of the site
+/// that somebody works on. They read that there are some, and not which.
+async fn unnamed(state: &AppState, reach: &Reach, findings: &mut [Finding]) -> Res<()> {
+    if !reach.is_limited() {
+        return Ok(());
+    }
+    let ids: Vec<String> = findings.iter().flat_map(|f| f.drafts.clone()).collect();
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let own = own_roles::within_in(&mut conn, reach, &ids).await?;
+    for f in findings {
+        if f.drafts.iter().any(|id| !own.contains(id)) {
+            f.drafts.retain(|id| own.contains(id));
+            f.message = "Something here is not published yet, and it is outside the part of the site you work on.".into();
+        }
+    }
+    Ok(())
+}
+
 impl Offers {
+    /// Leave out what is outside the part of the site that somebody works on.
+    async fn only(&mut self, state: &AppState, reach: &Reach) -> Res<()> {
+        if reach.is_limited() {
+            let ids: Vec<String> = self.0.iter().map(|offer| offer.id.clone()).collect();
+            let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+            let own = own_roles::within_in(&mut conn, reach, &ids).await?;
+            self.0.retain(|offer| own.contains(&offer.id));
+        }
+        Ok(())
+    }
+
     fn has(&self, id: &str) -> bool {
         self.0.iter().any(|offer| offer.id == id)
     }
@@ -1091,7 +1153,9 @@ impl Offers {
         while seen < ids.len() {
             let part: Vec<String> = ids[seen..].iter().map(|(id, _)| id.clone()).collect();
             seen = ids.len();
-            for choice in listing::choices_in(conn, &draft.facts.site, &part).await? {
+            for choice in
+                listing::choices_in(conn, &draft.facts.site, &part, &Reach::Everywhere).await?
+            {
                 self.item(conn, &choice).await?;
             }
             for id in part {
@@ -1179,7 +1243,7 @@ impl Offers {
                 offer.in_menu |= !suggested;
             }
         } else if kind == "item" && suggested {
-            for choice in listing::choices_in(conn, site, &[id]).await? {
+            for choice in listing::choices_in(conn, site, &[id], &Reach::Everywhere).await? {
                 self.item(conn, &choice).await?;
             }
         }
@@ -1238,18 +1302,24 @@ pub(crate) async fn offers(
             }
         }
     }
-    let named = listing::choices_in(&mut conn, &collection.site_id, &named).await?;
+    let named =
+        listing::choices_in(&mut conn, &collection.site_id, &named, &Reach::Everywhere).await?;
     let mut offers = Offers::default();
     offers.around(&mut conn, collection, &named).await?;
     offers.onward(&mut conn, &collection.site_id, None).await?;
     drop(conn);
     offers.0.retain(|offer| !known.contains(&offer.id));
+    let reach = user.0.reach();
+    offers.only(state, &reach).await?;
     let going = along::Going {
         site: &collection.site_id,
         ids,
         collection: Some(&collection.id),
     };
     along::look(state, user, going, None, &mut offers.0).await?;
+    for offer in &mut offers.0 {
+        unnamed(state, &reach, &mut offer.findings).await?;
+    }
     Ok(json!({ "drafts": offers.0, "chosen": chosen }))
 }
 
@@ -1261,8 +1331,9 @@ async fn chosen(
     ids: &[String],
 ) -> Res<Vec<Value>> {
     let me = user.0.user_id.as_str();
+    let reach = user.0.reach();
     let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
+    for id in ids.iter().filter(|id| reach.has_item(id, &collection.id)) {
         let target = Target::item(id);
         let Some(info) = gesso_db::targets::info_in(conn, &target)
             .await?

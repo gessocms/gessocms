@@ -1,14 +1,17 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
+use crate::own_roles::Within;
 use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::translations;
 use crate::{
-    addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, versions, DbError,
+    addresses, clamp_limit, menus, now_ms, own_roles, parse_object, parts, redirects, versions,
+    DbError,
 };
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
+use gesso_core::reach::Reach;
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -233,6 +236,49 @@ pub async fn list_all_summaries(
     Ok(rows)
 }
 
+/// The same list for somebody who works on a part of the site: their own pages,
+/// and the others as visitors see them. `searched`: with the titles that search
+/// engines get. After a page of the same address comes the next id.
+pub async fn list_seen(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    after: (&str, &str),
+    limit: i64,
+    reach: &Reach,
+    searched: bool,
+) -> Result<Vec<PageSummary>, DbError> {
+    let inside = reach.pages("p");
+    let title = match searched {
+        true => {
+            "coalesce(nullif(json_extract(iif(own, seo_json, published_seo_json), '$.title'), ''),
+                      iif(own, title, published_title), '')"
+        }
+        false => "iif(own, title, coalesce(published_title, ''))",
+    };
+    let rows: Vec<(String, String, String, String, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "WITH own AS (SELECT p.*, {inside} AS own FROM pages p
+                 WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND p.page_kind = 'page'),
+              seen AS (SELECT id, site_id, iif(own, slug, coalesce(published_slug, '')) AS slug,
+                  {title} AS title, updated_at FROM own WHERE own OR published_at IS NOT NULL)
+             SELECT * FROM seen WHERE (slug, id) > (?2, ?3) ORDER BY slug, id LIMIT ?4"
+        )))
+        .bind(site_id)
+        .bind(after.0)
+        .bind(after.1)
+        .bind(limit)
+        .fetch_all(conn)
+        .await?;
+    let page = |(id, site_id, slug, title, updated_at)| PageSummary {
+        id,
+        site_id,
+        slug,
+        title,
+        updated_at,
+    };
+    Ok(rows.into_iter().map(page).collect())
+}
+
 /// Store the page that lays out one item of a collection, and make it the
 /// template when the collection has none. It has no address of its own.
 pub async fn create_template_in(
@@ -416,6 +462,7 @@ async fn write_in(
     parts::check_in(conn, page, Some(&before)).await?;
     let target = Target::page(&page.id);
     if page.slug != before.slug && page.has_address() {
+        own_roles::may_address_in(conn, by.user, &page.slug).await?;
         addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
         translations::check_move_in(conn, &page.site_id, &page.id, &page.slug).await?;
     }
@@ -576,6 +623,7 @@ pub async fn rename_in(
                 message: format!("{what} has no address of its own."),
             });
         }
+        own_roles::may_address_in(conn, by.user, &after.slug).await?;
         let own = Target::page(id);
         addresses::check_in(conn, &after.site_id, &after.slug, Some(&own)).await?;
         translations::check_move_in(conn, &after.site_id, id, &after.slug).await?;

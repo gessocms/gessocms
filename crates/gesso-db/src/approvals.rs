@@ -6,10 +6,12 @@
 //! digest with the draft being published, so an approval cannot be carried over
 //! to other content.
 
+use crate::own_roles::{self, Rights};
 use crate::targets::{self, Doc};
 use crate::{now_ms, DbError};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use gesso_core::content::{Item, Page, Target};
+use gesso_core::roles::Permission;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
@@ -310,16 +312,15 @@ pub struct Reviewer {
     pub name: String,
 }
 
-/// Everybody with one of these roles, by name.
-pub async fn reviewers_in(
-    conn: &mut SqliteConnection,
-    roles: &[&str],
-) -> Result<Vec<Reviewer>, DbError> {
+/// Everybody who may approve on all of the site, by name.
+pub async fn reviewers_in(conn: &mut SqliteConnection) -> Result<Vec<Reviewer>, DbError> {
+    let approve = Some(Permission::Approve);
+    let all = own_roles::holding_in(conn, approve, own_roles::About::Site).await?;
     Ok(sqlx::query_as(
         "SELECT id, coalesce(display_name, name) AS name FROM users
-         WHERE role IN (SELECT value FROM json_each(?)) ORDER BY 2, id LIMIT 200",
+         WHERE id IN (SELECT value FROM json_each(?)) ORDER BY 2, id LIMIT 200",
     )
-    .bind(serde_json::to_string(roles)?)
+    .bind(serde_json::to_string(&all)?)
     .fetch_all(conn)
     .await?)
 }
@@ -366,6 +367,37 @@ pub async fn ask_in(
     .bind(serde_json::to_string(people)?)
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Nobody waits for somebody who may do no more than this from now on and
+/// cannot approve it with that. When nobody else was asked, everybody is.
+pub(crate) async fn excuse_in(
+    conn: &mut SqliteConnection,
+    user: &str,
+    rights: Option<&Rights>,
+) -> Result<(), DbError> {
+    let sql = "SELECT about, EXISTS (SELECT 1 FROM releases WHERE id = about)
+         FROM asked_reviewers WHERE user_id = ?";
+    let asked: Vec<(String, bool)> = sqlx::query_as(sql).bind(user).fetch_all(&mut *conn).await?;
+    let rights = rights.filter(|rights| rights.can(Permission::Approve));
+    let still = match rights {
+        Some(rights) => {
+            let reach = rights.reach();
+            // A release is about all of the site.
+            let some = asked.iter().filter(|(_, all)| !*all || !reach.is_limited());
+            let some: Vec<String> = some.map(|(about, _)| about.clone()).collect();
+            own_roles::within_in(conn, &reach, &some).await?
+        }
+        None => Default::default(),
+    };
+    for (about, _) in asked.iter().filter(|(about, _)| !still.contains(about)) {
+        sqlx::query("DELETE FROM asked_reviewers WHERE about = ? AND user_id = ?")
+            .bind(about)
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
