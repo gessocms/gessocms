@@ -292,3 +292,71 @@ export function steadyFrame(browser: Browser, bin: string) {
     return steps;
   });
 }
+
+/** The ready-made sections, from "Add content" in the list and on the canvas, and the lines of the table that comes with one. */
+export function sectionWithTable(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<void> = async () => {}) {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    await openEditor(editor, base, pages.find(({ slug }) => slug === 'prices')!.id);
+    const sheet = editor.locator('.insert-sheet');
+    const sections = editor.getByRole('dialog', { name: 'Add a section' });
+    const stays = async () => {
+      await sheet.locator('.quick-row').filter({ hasText: 'Add a section' }).click();
+      await sections.waitFor();
+      // The sheet before it says a moment later that it is closed.
+      await rest(editor, 500);
+      return [await sections.count(), await sheet.count()];
+    };
+    if (!(await editor.locator('.shell .quick-add').count())) await editor.locator('.shell .quick-part > .quick-row').first().click();
+    await editor.locator('.shell .quick-add').click();
+    const fromList = await stays();
+    await editor.keyboard.press('Escape');
+    await sections.waitFor({ state: 'detached' });
+
+    const bar = canvasOf(editor).getByRole('toolbar');
+    /** The tools of a text: they fold up while somebody writes in it. */
+    const reach = async (id: string) => {
+      await blockAt(editor, id).click();
+      await rest(editor, 600);
+      if (await bar.locator('.tools').count()) await bar.locator('.tools').click();
+      await rest(editor);
+    };
+    const title = all(await treeOf(editor)).find(({ kind }) => kind === 'heading')!;
+    await reach(title.id);
+    await bar.getByRole('button', { name: 'Add something below', exact: true }).click();
+    await sheet.getByRole('searchbox').fill('table');
+    const found = await sheet.locator('.quick-row strong').allInnerTexts();
+    await sheet.getByRole('searchbox').fill('');
+    const fromCanvas = await stays();
+    await look(editor, 'sections');
+    await sections.getByRole('searchbox').fill('compare');
+    await sections.getByRole('button', { name: /Compare offers/ }).first().click();
+    await sections.waitFor({ state: 'detached' });
+    await rest(editor);
+
+    const table = async () => all(await treeOf(editor)).find(({ kind }) => kind === 'table')!;
+    const lines = async () => (await table()).children.map((line) => line.children.map(wordsOf).join(' | '));
+    const before = await lines();
+    const cell = (await table()).children[1].children[1];
+    await reach(cell.id);
+    const tools = await bar.getByRole('button').evaluateAll((tools) => tools.map((each) => each.getAttribute('aria-label')));
+    await look(editor, 'cell');
+    await bar.getByRole('button', { name: 'Whole line', exact: true }).click();
+    await bar.getByRole('button', { name: 'Move down', exact: true }).click();
+    await rest(editor);
+    const moved = await lines();
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { store: { undo(): void } } }).__gesso.store.undo());
+    await editor.keyboard.press('Escape');
+    await rest(editor, 600);
+    await reach(cell.id);
+    await bar.getByRole('button', { name: 'Empty this cell', exact: true }).click();
+    await rest(editor);
+    const emptied = (await table()).children[1].children.map(wordsOf);
+    await saved(editor);
+    return {
+      fromList, fromCanvas, found: found.includes('Table'), tools,
+      moved: moved.join() === [before[0], before[2], before[1], ...before.slice(3)].join(),
+      emptied: [emptied.length === (await table()).children[0].children.length, emptied[1]],
+    };
+  });
+}

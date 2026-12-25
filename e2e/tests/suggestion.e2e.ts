@@ -5,7 +5,7 @@ import { expect } from 'e2e';
 import { keepTheRules, letAnAppWork } from '../support/app-path.ts';
 import { engine } from '../support/engine.ts';
 import { reviewALook } from '../support/suggestion-look.ts';
-import { openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
+import { decideOnParts, openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -33,6 +33,21 @@ test('a person reads a suggestion, keeps two of three pages and publishes', { ti
     theirs: 'The words of a person',
     replaced: 'The words of the app',
     waits: 0,
+  });
+});
+
+test('one change of a page is kept without the other, taken back, and found again in the activity', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await decideOnParts(browser, BIN)).toEqual({
+    kept: true,
+    readable: [true, true],
+    focus: true,
+    back: true,
+    again: true,
+    told: 'Parity kept a suggestion by Claude on Prices · Show the suggestion',
+    requests: [],
   });
 });
 

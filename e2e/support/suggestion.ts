@@ -282,3 +282,56 @@ export function reviewAColleague(browser: Browser, bin: string, look: (page: Pag
     return { phone, leads, needs, told, desk, online, after: await editor.getByRole('dialog').count() };
   });
 }
+
+/** One page, change by change: one of two is discarded, the other is kept and taken back, and both are brought back. */
+export function decideOnParts(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<void> = async () => {}) {
+  return withSite(browser, bin, 'local-business', async (site) => {
+    const { base, editor, pages } = site;
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const page = pages.find(({ slug }) => slug === 'prices')!.id;
+    const read = async () => blocksOf((await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${page}`)).root);
+    const [title, text] = (await read()).filter(({ kind, props }) => /^(heading|text)$/.test(kind) && typeof props.text === 'string' && !props.text.includes('<'));
+    const words = async () => (await read()).filter(({ id }) => id === title.id || id === text.id).map(({ props }) => props.text);
+    const [own, theirs] = [[title.props.text, text.props.text], ['What it costs today', 'Every price is for one bunch.']];
+    const set = await suggest(site, sites[0].id, 'Prices for the summer', [[page, [
+      { op: 'set', id: title.id, prop: 'text', value: theirs[0] }, { op: 'set', id: text.id, prop: 'text', value: theirs[1] },
+    ]]]);
+    const outside = await watched(editor);
+    await editor.setViewportSize({ width: 1440, height: 1000 });
+    await editor.goto(`${base}/editor/?change=${set}`);
+    const rows = editor.locator('.change-rows > li');
+    await rows.nth(1).waitFor();
+    await editor.getByText(/^This stays a draft when you keep it/).waitFor();
+    await look(editor, 'parts');
+    await rows.filter({ hasText: theirs[1] }).getByRole('button', { name: /^Discard/ }).click();
+    await editor.getByText('Not kept', { exact: true }).first().waitFor();
+    await editor.waitForTimeout(200);
+    const focus = await editor.evaluate(() => document.activeElement !== document.body);
+    await look(editor, 'one-discarded');
+    await editor.getByRole('button', { name: /^Keep: / }).click();
+    await editor.getByText('Kept', { exact: true }).first().waitFor();
+    const kept = await words();
+    // What was decided can still be read.
+    const review = (await editor.locator('.review').innerText()).replace(/\s+/g, ' ');
+    const readable = theirs.map((text) => review.includes(text));
+    await look(editor, 'kept-one');
+    await editor.getByRole('button', { name: /^Take it back/ }).first().click();
+    await editor.getByText('Taken back. What was there before is back.').waitFor();
+    const back = await words();
+    // The other change was never kept, so both wait again, and somebody decides once more.
+    await editor.getByRole('button', { name: /^Bring it back/ }).first().click();
+    await editor.getByRole('button', { name: 'Keep', exact: true }).click();
+    await editor.getByText('Kept', { exact: true }).first().waitFor();
+    const again = await words();
+
+    await editor.goto(`${base}/editor/?tab=Activity`);
+    const lines = editor.locator('.event-row').filter({ hasText: 'a suggestion by Claude' });
+    await lines.first().waitFor();
+    const told = await lines.locator('span').nth(1).innerText();
+    await look(editor, 'activity');
+    await lines.first().getByRole('link', { name: 'Show the suggestion' }).click();
+    await editor.getByRole('heading', { level: 1, name: 'Prices for the summer' }).waitFor();
+    const same = (one: unknown[], other: unknown[]) => JSON.stringify(one) === JSON.stringify(other);
+    return { kept: same(kept, [theirs[0], own[1]]), readable, focus, back: same(back, own), again: same(again, theirs), told, requests: outside };
+  });
+}

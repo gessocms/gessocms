@@ -11,6 +11,8 @@ test('create the owner, a starter site, and search the dashboard', async ({ app,
   if (await firstSite.isVisible().catch(() => false)) {
     await screen.getByLabel('Site name').fill('North Studio');
     await screen.getByRole('button', 'More starting points').tap();
+    // The button is gone, and the first of the new ones has its place.
+    await expect(browser.locator('label.starter input:focus')).toHaveCount(1);
     await browser.locator('label.starter.journal').click();
     await expect(browser.locator('label.starter.journal input')).toBeChecked();
     await screen.getByRole('button', 'Create site').tap();

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { addToSections, steadyFrame, undoRestore, wholePrice, wholePriceByFinger, writeAfterPicture } from '../support/whole.ts';
+import { addToSections, sectionWithTable, steadyFrame, undoRestore, wholePrice, wholePriceByFinger, writeAfterPicture } from '../support/whole.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -44,6 +44,18 @@ test('what is added to a section stands under its words', { timeout: 120_000 }, 
   const sections = await addToSections(await browserOf(app), BIN);
   expect(sections.length).toBeGreaterThan(2);
   expect(sections.filter(({ into, under, list }) => !into || !under || list)).toEqual([]);
+});
+
+test('a ready-made section comes from "Add content" too, and the lines of its table stay whole', { timeout: 120_000 }, async ({ app }) => {
+  expect(await sectionWithTable(await browserOf(app), BIN)).toEqual({
+    // The sections are open, and the sheet before them is gone.
+    fromList: [1, 0],
+    fromCanvas: [1, 0],
+    found: true,
+    tools: ['Whole line', 'Add another line', 'Empty this cell'],
+    moved: true,
+    emptied: [true, ''],
+  });
 });
 
 test('the click after a picture reaches the text', { timeout: 120_000 }, async ({ app }) => {

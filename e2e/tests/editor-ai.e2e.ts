@@ -139,8 +139,12 @@ test('prompt previews a change, Keep applies it, and Discard drops the next one'
     const frame = browser.frameLocator('iframe[title="Page canvas"]');
     await screen.getByLabel('Ask AI').fill('Say: Kept heading');
     await screen.getByRole('button', 'Send').tap();
-    await expect(frame.getByRole('heading', 'Kept heading')).toBeVisible();
+    // Until somebody decides, the page has both: what goes is crossed out, what comes is marked.
+    // Before, only the new words stood there, and nobody saw what they replaced.
+    await expect(frame.locator('#page h1 del')).toHaveText('Make something quiet.');
+    await expect(frame.locator('#page h1 ins')).toHaveText('Kept heading');
     await expect(frame.locator('[data-proposed]')).toBeVisible();
+    await expect(browser.locator('.ai-count')).toHaveText('1 change');
     await expect(screen.getByRole('treeitem', 'heading · Make something quiet.')).toBeVisible();
 
     await browser.locator('.ai-proposal').getByRole('button', 'Keep').tap();
@@ -150,10 +154,11 @@ test('prompt previews a change, Keep applies it, and Discard drops the next one'
 
     await screen.getByLabel('Ask AI').fill('Say: Discarded heading');
     await screen.getByRole('button', 'Send').tap();
-    await expect(frame.getByRole('heading', 'Discarded heading')).toBeVisible();
+    await expect(frame.locator('#page h1 ins')).toHaveText('Discarded');
+    await expect(browser.locator('.change-rows ins')).toHaveText('Discarded');
     await expect(screen.getByRole('treeitem', 'heading · Kept heading')).toBeVisible();
     await browser.locator('.ai-proposal').getByRole('button', 'Discard').tap();
-    await expect(frame.getByRole('heading', 'Discarded heading')).not.toBeVisible();
+    await expect(frame.locator('#page h1 ins')).not.toBeVisible();
     await expect(frame.getByRole('heading', 'Kept heading')).toBeVisible();
     await expect(screen.getByRole('treeitem', 'heading · Kept heading')).toBeVisible();
   } finally {
