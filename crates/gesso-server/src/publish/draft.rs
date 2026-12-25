@@ -590,6 +590,7 @@ fn old_addresses(lost: &[(String, Vec<String>)]) -> Vec<Finding> {
     let one = |(host, sources): &(String, Vec<String>)| {
         let host = match host.as_str() {
             "cloudflare" => "Cloudflare Pages",
+            "workers" => "Cloudflare Workers",
             "netlify" => "Netlify",
             "s3" => "S3",
             _ => "your host",

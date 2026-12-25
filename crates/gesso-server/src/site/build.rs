@@ -86,9 +86,10 @@ pub(crate) fn files(
             false => policy.clone(),
         };
         Export {
-            tag: tag.unwrap_or_default(),
             headers: headers_file(&policy.exported()),
             forms,
+            counted: (tag.is_some()).then(|| headers_file(&policy.counted_at(GESSO))),
+            tag: tag.unwrap_or_default(),
         }
     });
     files.push((HEADERS.into(), headers_file(&policy.hosted()).into_bytes()));

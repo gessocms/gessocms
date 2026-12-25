@@ -4,7 +4,7 @@ mod fields;
 pub(crate) mod mail;
 pub(crate) mod messages;
 pub(crate) mod page;
-mod protect;
+pub(crate) mod protect;
 pub(crate) mod settings;
 pub(crate) mod turnstile;
 

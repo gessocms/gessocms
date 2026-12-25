@@ -139,6 +139,25 @@ impl<R, D> Client<R, D> {
     }
 }
 
+impl<R, D> Client<R, D> {
+    /// The next `len` bytes, or what is left.
+    pub(super) async fn piece(
+        &self,
+        file: &mut tokio::fs::File,
+        len: u64,
+    ) -> Result<Held<'_>, DeployError> {
+        use tokio::io::AsyncReadExt;
+        let mib = u32::try_from(len.div_ceil(1024 * 1024)).unwrap_or(HELD_MIB);
+        let permit = self.held.acquire_many(mib.min(HELD_MIB)).await.ok();
+        let mut bytes = Vec::new();
+        file.take(len).read_to_end(&mut bytes).await?;
+        Ok(Held {
+            bytes,
+            _permit: permit,
+        })
+    }
+}
+
 impl Client {
     pub(super) fn new(allow_loopback: bool) -> Self {
         Self::with(

@@ -4,7 +4,7 @@
 use super::client::{accept, problem, Client, DeployError, Progress, Request};
 use super::crypto;
 use super::http::HostPolicy;
-use super::{cloudflare, netlify, s3};
+use super::{cloudflare, netlify, s3, workers};
 use crate::http::AppState;
 use crate::publish::{archive, PublishError};
 use crate::secretbox::Purpose;
@@ -36,7 +36,9 @@ pub(super) async fn run(
     let secret = secret
         .filter(|s| !s.bytes().any(|b| b == b'\r' || b == b'\n'))
         .ok_or_else(secret_problem)?;
-    let site = archive::snapshot(&state.public_dir, &state.config.origin)
+    // Older targets keep sending pages without the script for page views.
+    let counted = kind == "workers";
+    let site = archive::snapshot(&state.public_dir, &state.config.origin, counted)
         .await
         .map_err(|e| match e {
             PublishError::Busy(_) => problem("The site is being published. Try again in a moment."),
@@ -58,6 +60,31 @@ pub(super) async fn run(
                 site_id: name(&cfg, "siteId", "The Netlify site id is missing.")?,
             };
             netlify::deploy(&client, &target, &site, progress).await
+        }
+        "workers" => {
+            let keys: Value = serde_json::from_str(&secret).map_err(|_| secret_problem())?;
+            let key = |name| field(&keys, name).ok_or_else(secret_problem);
+            let account = name(&cfg, "accountId", "The Cloudflare account id is missing.")?;
+            let script = name(&cfg, "script", "The name of the Worker is missing.")?;
+            let bucket = match field(&cfg, "bucket") {
+                None => None,
+                Some(_) => Some(s3::Target {
+                    endpoint: format!("https://{account}.r2.cloudflarestorage.com"),
+                    bucket: name(&cfg, "bucket", "The R2 bucket is missing.")?.to_owned(),
+                    region: "auto".to_owned(),
+                    // Other sites may have their files in the same bucket.
+                    prefix: script.to_owned(),
+                    access_key: key("accessKey")?.to_owned(),
+                    secret_key: key("secretKey")?.to_owned(),
+                }),
+            };
+            let target = workers::Target {
+                token: key("token")?,
+                account,
+                script,
+                bucket,
+            };
+            workers::deploy(&client, &target, &state.pool, site, progress).await
         }
         "s3" => {
             let keys: Value = serde_json::from_str(&secret).map_err(|_| secret_problem())?;
@@ -84,7 +111,7 @@ fn server_key(state: &AppState) -> Result<&str, DeployError> {
     secret.filter(|s| s.len() >= 16).ok_or_else(secret_problem)
 }
 
-fn open_secret(
+pub(super) fn open_secret(
     state: &AppState,
     kind: &str,
     row: &gesso_db::deploy::Target,

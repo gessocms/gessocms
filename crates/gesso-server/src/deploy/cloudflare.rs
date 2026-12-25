@@ -17,12 +17,12 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use tokio::sync::Mutex;
 
-const HOSTS: HostPolicy = HostPolicy::Pin(&[CLOUDFLARE]);
-const API: &str = "https://api.cloudflare.com/client/v4";
-const DENIED: &str = "Check the token, the account and the project name.";
+pub(super) const HOSTS: HostPolicy = HostPolicy::Pin(&[CLOUDFLARE]);
+pub(super) const API: &str = "https://api.cloudflare.com/client/v4";
+const DENIED: &str = "Check the token, the account and the name.";
 /// Files per site, unless the project's upload token allows more.
 const MAX_FILES: usize = 20_000;
-const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
+pub(super) const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
 /// Most file bytes and files in one upload. Base64 adds a third.
 const BATCH_BYTES: u64 = 8 * 1024 * 1024;
 const BATCH_FILES: usize = 1000;
@@ -38,7 +38,7 @@ pub(super) struct Target<'a> {
 
 /// First 32 hex chars of BLAKE3(base64(bytes) + extension).
 /// `extension` is without a leading dot (Wrangler `extname(path).substring(1)`).
-fn pages_hash(rel: &str, file: &mut dyn Read) -> io::Result<String> {
+pub(super) fn pages_hash(rel: &str, file: &mut dyn Read) -> io::Result<String> {
     /// Divisible by three, so the pieces join into one base64 text.
     const PIECE: usize = 48 * 1024;
     let ext = Path::new(rel)
@@ -227,7 +227,7 @@ fn is_config(rel: &str) -> bool {
 
 /// Cloudflare always redirects, even over a file, and does not know the `!`
 /// that other hosts need for that.
-fn redirects(rules: &str) -> String {
+pub(super) fn redirects(rules: &str) -> String {
     let mut out = String::new();
     for line in rules.lines().take(MAX_REDIRECTS) {
         out.push_str(line.trim_end_matches('!'));
@@ -306,7 +306,7 @@ fn form(parts: &[(&str, String)]) -> Result<(String, Vec<u8>), DeployError> {
 }
 
 /// Cloudflare can also refuse with status 200 and `"success": false`.
-fn accepted(mut reply: HttpReply) -> Result<HttpReply, DeployError> {
+pub(super) fn accepted(mut reply: HttpReply) -> Result<HttpReply, DeployError> {
     let refused = serde_json::from_slice::<Value>(&reply.body)
         .is_ok_and(|v| v.get("success") == Some(&Value::Bool(false)));
     if refused && (200..300).contains(&reply.status) {
@@ -315,7 +315,7 @@ fn accepted(mut reply: HttpReply) -> Result<HttpReply, DeployError> {
     accept("Cloudflare", DENIED, reply)
 }
 
-fn result(reply: &HttpReply) -> Value {
+pub(super) fn result(reply: &HttpReply) -> Value {
     serde_json::from_slice::<Value>(&reply.body)
         .ok()
         .and_then(|mut v| v.get_mut("result").map(Value::take))

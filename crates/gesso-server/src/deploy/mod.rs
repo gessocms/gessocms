@@ -11,6 +11,9 @@ mod provider_tests;
 mod s3;
 #[cfg(test)]
 mod tests;
+mod workers;
+#[cfg(test)]
+mod workers_tests;
 
 use self::client::Progress;
 use crate::alarm::Alarm;
@@ -40,7 +43,7 @@ const BODY: usize = 8 * 1024;
 pub(crate) fn follows(kind: &str, old: &crate::publish::Old) -> bool {
     let most = match kind {
         "s3" => 0,
-        "cloudflare" => cloudflare::MAX_REDIRECTS,
+        "cloudflare" | "workers" => cloudflare::MAX_REDIRECTS,
         _ => usize::MAX,
     };
     old.file || old.line.is_some_and(|line| line <= most)
@@ -398,6 +401,22 @@ fn config_json(kind: &str, body: &Save, allow_loopback: bool) -> Res<String> {
             }
             json!({ "accountId": body.account_id, "project": project })
         }
+        "workers" => {
+            if !ident(&body.account_id, 64) {
+                return Err(Fail::field("accountId", "invalid account id"));
+            }
+            if !ident(&body.script, 63) {
+                return Err(Fail::field("script", "invalid name"));
+            }
+            if !body.bucket.is_empty() && !ident(&body.bucket, 63) {
+                return Err(Fail::field("bucket", "invalid bucket"));
+            }
+            json!({
+                "accountId": body.account_id,
+                "script": body.script,
+                "bucket": body.bucket,
+            })
+        }
         "netlify" => {
             if !ident(&body.site_id, 64) {
                 return Err(Fail::field("siteId", "invalid site id"));
@@ -495,6 +514,51 @@ fn pack_secret(kind: &str, body: &Save) -> Res<Option<String>> {
     }
 }
 
+/// What the hint is taken from: of several credentials the token.
+fn shown_of<'a>(kind: &str, plain: &'a str) -> std::borrow::Cow<'a, str> {
+    let all: Option<Value> = (kind == "workers")
+        .then(|| serde_json::from_str(plain).ok())
+        .flatten();
+    match all.as_ref().and_then(|all| all["token"].as_str()) {
+        Some(token) => token.to_owned().into(),
+        None => plain.into(),
+    }
+}
+
+/// The token and the keys of the bucket are saved together, and each can be
+/// replaced alone.
+fn workers_secret(
+    state: &AppState,
+    body: &Save,
+    existing: Option<&deploy::Target>,
+) -> Res<Option<String>> {
+    let sent = [
+        ("token", &body.token),
+        ("accessKey", &body.access_key),
+        ("secretKey", &body.secret_key),
+    ];
+    let saved = existing.and_then(|row| adapters::open_secret(state, "workers", row).ok()?);
+    let saved: Option<Value> = saved.and_then(|saved| serde_json::from_str(&saved).ok());
+    let mut all = saved.unwrap_or(json!({}));
+    for (name, value) in sent {
+        if !value.is_empty() {
+            if !token_ok(value) {
+                return Err(Fail::field(name, "invalid credentials"));
+            }
+            all[name] = json!(value);
+        }
+    }
+    if all["token"].is_null() {
+        return Err(Fail::field("token", "credentials are required"));
+    }
+    if !body.bucket.is_empty() && (all["accessKey"].is_null() || all["secretKey"].is_null()) {
+        let missing = "The bucket needs an access key and a secret key.";
+        return Err(Fail::field("accessKey", missing));
+    }
+    let new = sent.iter().any(|(_, value)| !value.is_empty());
+    Ok(new.then(|| all.to_string()))
+}
+
 async fn put(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -508,7 +572,10 @@ async fn put(
         "webhook" => hook_config(&state, &body, existing.as_ref())?,
         _ => config_json(&kind, &body, state.webhook_test_allow_loopback)?,
     };
-    let fresh = pack_secret(&kind, &body)?;
+    let fresh = match kind.as_str() {
+        "workers" => workers_secret(&state, &body, existing.as_ref())?,
+        _ => pack_secret(&kind, &body)?,
+    };
     if fresh.is_none()
         && kind != "webhook"
         && existing.as_ref().is_none_or(|r| r.ciphertext.is_none())
@@ -524,7 +591,7 @@ async fn put(
         (
             Some(sealed.nonce.to_vec()),
             Some(std::mem::take(&mut sealed.ciphertext)),
-            Some(crypto::hint(&plain)),
+            Some(crypto::hint(shown_of(&kind, &plain).as_ref())),
         )
     } else {
         match existing {

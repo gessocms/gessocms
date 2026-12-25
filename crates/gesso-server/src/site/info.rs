@@ -30,24 +30,39 @@ pub(super) const GESSO: &str = "https://gesso.invalid";
 const FORM: &str = "action=\"/forms/";
 
 /// Page views are counted by Gesso, so a copy on a static host leaves the
-/// script out instead of failing on every page. Forms there are sent to Gesso.
+/// script out, or sends them to Gesso as it does with forms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Export {
     pub(super) tag: String,
     pub(super) headers: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) forms: bool,
+    /// `headers` for a host whose pages send their views to Gesso.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) counted: Option<String>,
 }
 
 impl Export {
     /// `None` when static hosts get the files as they are.
-    pub(crate) fn read(root: &Path) -> Option<Self> {
-        Info::read(root)?.export
+    pub(crate) fn read(root: &Path, counted: bool) -> Option<Self> {
+        let mut export = Info::read(root)?.export?;
+        match export.counted.take().filter(|_| counted) {
+            Some(headers) => {
+                export.headers = headers.clone();
+                export.counted = Some(headers);
+            }
+            None => export.counted = None,
+        }
+        Some(export)
+    }
+
+    fn is_script(&self, rel: &str) -> bool {
+        self.tag.contains(&format!("\"/{rel}\""))
     }
 
     /// Whether a static host has no use for the file at `rel`.
     pub(crate) fn leaves_out(&self, rel: &str) -> bool {
-        self.tag.contains(&format!("\"/{rel}\""))
+        self.counted.is_none() && self.is_script(rel)
     }
 
     /// What a static host gets in place of the file at `rel`, or `None` when
@@ -69,12 +84,21 @@ impl Export {
             }
             return Ok(Some(headers.into_bytes()));
         }
+        if self.is_script(rel) {
+            let script = fs::read_to_string(root.join(rel))?;
+            return Ok(Some(crate::editor_assets::counts_at(&script, origin)));
+        }
         if !rel.ends_with(".html") {
             return Ok(None);
         }
         let html = fs::read_to_string(root.join(rel))?;
         let mut out = html.clone();
-        if !self.tag.is_empty() {
+        if self.counted.is_some() {
+            // Browsers keep the script for good, and it knows the address.
+            let known = blake3::hash(origin.as_bytes()).to_hex();
+            let tag = self.tag.replace(".js\"", &format!(".js?{}\"", &known[..8]));
+            out = out.replace(&self.tag, &tag);
+        } else if !self.tag.is_empty() {
             out = out.replace(&self.tag, "");
         }
         if self.forms {

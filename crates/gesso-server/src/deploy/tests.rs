@@ -253,3 +253,40 @@ async fn a_build_hook_address_is_stored_encrypted_and_shown_without_its_secret()
         "https://other.example.com/\u{2026}b1a0"
     );
 }
+
+#[tokio::test]
+async fn a_worker_keeps_its_token_when_only_the_bucket_is_added() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let path = "/api/editor/deploy/workers";
+    let of = |extra: Value| {
+        let mut body = json!({ "accountId": "acc", "script": "studio", "autoDeploy": false });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body
+    };
+    let refused = owner.put(path, of(json!({}))).await;
+    assert_eq!(
+        (refused.status, &refused.body["field"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!("token"))
+    );
+    let token = "test-only-token-1234";
+    let saved = owner.put(path, of(json!({ "token": token }))).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["hint"], "1234");
+    let refused = owner.put(path, of(json!({ "bucket": "films" }))).await;
+    assert_eq!(refused.body["field"], "accessKey");
+    let keys = json!({ "bucket": "films", "accessKey": "access-key-0001", "secretKey": "secret-key-0002" });
+    let saved = owner.put(path, of(keys)).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["config"]["bucket"], "films");
+    assert_eq!(saved.body["hint"], "1234", "still the token");
+    let again = owner.put(path, of(json!({ "bucket": "films" }))).await;
+    assert_eq!(
+        again.status,
+        StatusCode::OK,
+        "nothing has to be typed again"
+    );
+    assert!(!again.body.to_string().contains("secret-key"));
+}

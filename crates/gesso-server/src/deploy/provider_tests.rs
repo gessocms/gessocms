@@ -12,11 +12,14 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-struct Sent {
-    method: String,
-    path: String,
-    headers: HashMap<String, String>,
-    body: Vec<u8>,
+/// Status, headers and body.
+pub(super) type Answer = (u16, Vec<(String, String)>, Vec<u8>);
+
+pub(super) struct Sent {
+    pub method: String,
+    pub path: String,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
 }
 
 impl Sent {
@@ -35,17 +38,17 @@ impl Sent {
         }
     }
 
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap()
     }
 }
 
 /// A provider: answers one request, given everything it remembers.
-trait Provider {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>);
+pub(super) trait Provider {
+    fn answer(&mut self, sent: &Sent) -> Answer;
 }
 
-struct Fake<P>(Mutex<P>);
+pub(super) struct Fake<P>(pub Mutex<P>);
 
 impl<P: Provider + Send> Dial for Fake<P> {
     async fn exchange(&self, _: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
@@ -61,8 +64,14 @@ impl<P: Provider + Send> Dial for Fake<P> {
     }
 }
 
-fn client<P: Provider>(provider: P) -> Client<MapResolver, Fake<P>> {
-    let map = ["api.cloudflare.com", "api.netlify.com", "s3.example"]
+pub(super) fn client<P: Provider>(provider: P) -> Client<MapResolver, Fake<P>> {
+    let hosts = [
+        "api.cloudflare.com",
+        "api.netlify.com",
+        "s3.example",
+        "acc.r2.cloudflarestorage.com",
+    ];
+    let map = hosts
         .map(|host| (host.to_owned(), vec!["1.1.1.1".parse().unwrap()]))
         .into();
     Client::with(
@@ -79,7 +88,7 @@ async fn waiting_for_a_lookup_is_not_an_attempt() {
     use super::http::HostPolicy;
     struct Fine;
     impl Provider for Fine {
-        fn answer(&mut self, _: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        fn answer(&mut self, _: &Sent) -> Answer {
             ok(json!({}))
         }
     }
@@ -100,14 +109,14 @@ async fn waiting_for_a_lookup_is_not_an_attempt() {
     assert_eq!(reply.status, 200);
 }
 
-fn ok(body: Value) -> (u16, Vec<(String, String)>, Vec<u8>) {
+pub(super) fn ok(body: Value) -> Answer {
     (200, vec![], body.to_string().into_bytes())
 }
 
-struct Site(tempfile::TempDir);
+pub(super) struct Site(pub tempfile::TempDir);
 
 impl Site {
-    fn new(files: &[(&str, &str)]) -> Self {
+    pub fn new(files: &[(&str, &str)]) -> Self {
         let site = Self(tempfile::tempdir().unwrap());
         std::fs::create_dir(site.0.path().join("public")).unwrap();
         for (rel, body) in files {
@@ -116,24 +125,24 @@ impl Site {
         site
     }
 
-    fn write(&self, rel: &str, body: &str) {
+    pub fn write(&self, rel: &str, body: &str) {
         let path = self.0.path().join("public").join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
     }
 
-    fn remove(&self, rel: &str) {
+    pub fn remove(&self, rel: &str) {
         std::fs::remove_file(self.0.path().join("public").join(rel)).unwrap();
     }
 
-    async fn snapshot(&self) -> Snapshot {
-        archive::snapshot(&self.0.path().join("public"), "https://cms.example")
+    pub async fn snapshot(&self) -> Snapshot {
+        archive::snapshot(&self.0.path().join("public"), "https://cms.example", false)
             .await
             .unwrap()
     }
 }
 
-const PAGES: &[(&str, &str)] = &[
+pub(super) const PAGES: &[(&str, &str)] = &[
     (".gesso-publish.json", "{}"),
     ("index.html", "home"),
     ("about/index.html", "about"),
@@ -156,7 +165,7 @@ struct Cloudflare {
 }
 
 impl Provider for Cloudflare {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         let result = |v: Value| ok(json!({"success": true, "result": v}));
         let token = |n: usize, limit: Option<u64>| {
             let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -355,7 +364,7 @@ struct Netlify {
 }
 
 impl Provider for Netlify {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         assert_eq!(sent.headers["authorization"], "Bearer nf-token");
         if self.refuse {
             return (401, vec![], br#"{"message":"Access Denied"}"#.to_vec());
@@ -460,7 +469,7 @@ struct Bucket {
 }
 
 impl Provider for Bucket {
-    fn answer(&mut self, sent: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    fn answer(&mut self, sent: &Sent) -> Answer {
         assert!(sent.headers["authorization"].starts_with("AWS4-HMAC-SHA256 Credential=AKIA/"));
         if sent.method == "GET" {
             return (200, vec![], self.list(&sent.path));

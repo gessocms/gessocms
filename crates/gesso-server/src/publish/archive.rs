@@ -47,19 +47,43 @@ pub(crate) struct Snapshot {
     pub files: Vec<SiteFile>,
 }
 
+impl Snapshot {
+    /// The rest, and the files that `apart` picks. Those are there only as long
+    /// as the rest is.
+    pub(crate) fn split(mut self, apart: impl Fn(&SiteFile) -> bool) -> (Self, Self) {
+        let (picked, rest) = std::mem::take(&mut self.files)
+            .into_iter()
+            .partition(|file| apart(file));
+        self.files = rest;
+        let picked = Self {
+            // The rest keeps the folder, and removes it.
+            dir: PathBuf::new(),
+            files: picked,
+        };
+        (self, picked)
+    }
+}
+
 impl Drop for Snapshot {
     fn drop(&mut self) {
-        out_dir::discard(&self.dir);
+        if !self.dir.as_os_str().is_empty() {
+            out_dir::discard(&self.dir);
+        }
     }
 }
 
 /// Freeze the site at `public_dir`. [`PublishError::NoSite`] before the first
-/// publish. Forms in it are sent to Gesso at `origin`.
-pub(crate) async fn snapshot(public_dir: &Path, origin: &str) -> Result<Snapshot, PublishError> {
+/// publish. Forms in it are sent to Gesso at `origin`, and page views too when
+/// they are `counted`; otherwise it has no script for them.
+pub(crate) async fn snapshot(
+    public_dir: &Path,
+    origin: &str,
+    counted: bool,
+) -> Result<Snapshot, PublishError> {
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
         let (dir, origin) = (public_dir.to_path_buf(), origin.to_owned());
-        let taken = tokio::task::spawn_blocking(move || take(&dir, &origin))
+        let taken = tokio::task::spawn_blocking(move || take(&dir, &origin, counted))
             .await
             .map_err(|e| std::io::Error::other(format!("copying the site failed: {e}")))?;
         match taken {
@@ -71,7 +95,7 @@ pub(crate) async fn snapshot(public_dir: &Path, origin: &str) -> Result<Snapshot
     }
 }
 
-fn take(public_dir: &Path, origin: &str) -> Result<Snapshot, PublishError> {
+fn take(public_dir: &Path, origin: &str, counted: bool) -> Result<Snapshot, PublishError> {
     if !crate::site::has_published_site(public_dir) {
         return Err(PublishError::NoSite);
     }
@@ -83,7 +107,7 @@ fn take(public_dir: &Path, origin: &str) -> Result<Snapshot, PublishError> {
     };
     let mut found = Vec::new();
     list(&root, "", &mut found)?;
-    let export = Export::read(&root);
+    let export = Export::read(&root, counted);
     if let Some(export) = &export {
         found.retain(|(rel, _)| !export.leaves_out(rel));
     }
@@ -158,7 +182,7 @@ async fn download(
     let held = held.ok_or(ApiError::too_many(
         "Your last download of the site is still running. Wait until it is finished.",
     ))?;
-    let site = snapshot(&state.public_dir, &state.config.origin)
+    let site = snapshot(&state.public_dir, &state.config.origin, false)
         .await
         .map_err(|e| match e {
             PublishError::NoSite => ApiError::not_found(),

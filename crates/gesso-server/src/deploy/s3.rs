@@ -12,6 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use url::Url;
 
+/// Files over this size are sent in parts.
+const IN_PARTS: u64 = 16 * 1024 * 1024;
+/// S3 takes no less than 5 MiB per part, and 10,000 parts.
+const PART: u64 = 8 * 1024 * 1024;
 const DENIED: &str = "Check the access key, the bucket and the region.";
 
 pub(super) struct Target {
@@ -67,9 +71,7 @@ fn object_key(prefix: &str, rel: &str) -> Result<String, DeployError> {
     }
 }
 
-/// Bring the bucket in line with the site: send files that are new, changed,
-/// or no longer what we put there, then remove files that are gone from the
-/// site. Images go first, so a page never shows up before its images.
+/// Bring the bucket in line with the site.
 pub(super) async fn deploy<R: Resolve, D: Dial>(
     client: &Client<R, D>,
     target: &Target,
@@ -77,6 +79,27 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
     site: &Snapshot,
     progress: &Progress,
 ) -> Result<(), DeployError> {
+    let sent = upload(client, target, pool, site, progress).await?;
+    sent.tidy(client, pool).await
+}
+
+/// What a bucket holds after [`upload`].
+pub(super) struct InBucket<'a> {
+    target: &'a Target,
+    keys: HashSet<String>,
+    /// Gone from the site.
+    gone: Vec<String>,
+}
+
+/// Send files that are new, changed, or no longer what we put there. Images go
+/// first, so a page never shows up before its images.
+pub(super) async fn upload<'a, R: Resolve, D: Dial>(
+    client: &Client<R, D>,
+    target: &'a Target,
+    pool: &sqlx::SqlitePool,
+    site: &Snapshot,
+    progress: &Progress,
+) -> Result<InBucket<'a>, DeployError> {
     let id = target.id();
     let hashes = hash_files(site, |rel, file| {
         let mut hasher = Sha256::new();
@@ -124,22 +147,34 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
     // A prefix belongs to this site alone. Without one the bucket may hold
     // other things, so only files we remember sending are removed.
     let own_folder = !target.prefix.trim_matches('/').is_empty();
-    let gone: Vec<&String> = remote
-        .keys()
-        .filter(|key| !keys.contains(*key) && (own_folder || ours.contains_key(*key)))
+    let gone = remote
+        .into_keys()
+        .filter(|key| !keys.contains(key) && (own_folder || ours.contains_key(key)))
         .collect();
-    let queue = Queue::new(&gone);
-    lanes(6, || async {
-        while let Some(key) = queue.next() {
-            api.delete(key).await?;
-        }
-        Ok(())
-    })
-    .await?;
-    gesso_db::deploy::keep_files(pool, &id, &keys)
-        .await
-        .map_err(records)?;
-    Ok(())
+    Ok(InBucket { target, keys, gone })
+}
+
+impl InBucket<'_> {
+    /// Remove the files that are gone from the site.
+    pub(super) async fn tidy<R: Resolve, D: Dial>(
+        self,
+        client: &Client<R, D>,
+        pool: &sqlx::SqlitePool,
+    ) -> Result<(), DeployError> {
+        let target = self.target;
+        let api = Api { client, target };
+        let queue = Queue::new(&self.gone);
+        lanes(6, || async {
+            while let Some(key) = queue.next() {
+                api.delete(key).await?;
+            }
+            Ok(())
+        })
+        .await?;
+        gesso_db::deploy::keep_files(pool, &target.id(), &self.keys)
+            .await
+            .map_err(records)
+    }
 }
 
 fn records(e: gesso_db::DbError) -> DeployError {
@@ -193,6 +228,9 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
 
     /// Send one file; returns the ETag the bucket gave it.
     async fn put(&self, file: &SiteFile, key: &str) -> Result<String, DeployError> {
+        if file.len > IN_PARTS {
+            return self.put_in_parts(file, key).await;
+        }
         let body = self.client.read(file).await?;
         let url = object_url(&self.target.endpoint, &self.target.bucket, key, None)?;
         let headers = [
@@ -201,6 +239,62 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
         ];
         let reply = self.call("PUT", &url, &headers, &body.bytes).await?;
         Ok(reply.header("etag").map(bare_etag).unwrap_or_default())
+    }
+
+    /// A film can be larger than the memory of a small server.
+    async fn put_in_parts(&self, file: &SiteFile, key: &str) -> Result<String, DeployError> {
+        let at = |query: &[(&str, &str)]| {
+            let own = |(k, v): &(&str, &str)| ((*k).to_owned(), (*v).to_owned());
+            let query: Vec<_> = query.iter().map(own).collect();
+            object_url(
+                &self.target.endpoint,
+                &self.target.bucket,
+                key,
+                Some(&query),
+            )
+        };
+        let headers = [
+            ("Content-Type", content_type(&file.rel)),
+            ("Cache-Control", cache_control(&file.rel)),
+        ];
+        let begin = at(&[("uploads", "")])?;
+        let begun = self.call("POST", &begin, &headers, b"").await?;
+        let id = std::str::from_utf8(&begun.body)
+            .ok()
+            .and_then(|xml| tag(xml, "UploadId"))
+            .ok_or_else(|| problem("The bucket did not accept a large file."))?;
+        let sent = async {
+            let mut source = tokio::fs::File::open(&file.path).await?;
+            let mut list = String::from("<CompleteMultipartUpload>");
+            for part in 1..=file.len.div_ceil(PART) {
+                let bytes = self.client.piece(&mut source, PART).await?;
+                let part = part.to_string();
+                let url = at(&[("partNumber", &part), ("uploadId", &id)])?;
+                let reply = self.call("PUT", &url, &[], &bytes.bytes).await?;
+                let etag = reply.header("etag").map(bare_etag).unwrap_or_default();
+                list +=
+                    &format!("<Part><PartNumber>{part}</PartNumber><ETag>\"{etag}\"</ETag></Part>");
+            }
+            list += "</CompleteMultipartUpload>";
+            let finish = at(&[("uploadId", &id)])?;
+            let done = self.call("POST", &finish, &[], list.as_bytes()).await?;
+            let xml = std::str::from_utf8(&done.body).unwrap_or_default();
+            // S3 can also refuse with status 200.
+            tag(xml, "ETag")
+                .map(|etag| bare_etag(&etag))
+                .ok_or_else(|| problem("The bucket did not accept a large file."))
+        };
+        let sent = sent.await;
+        if sent.is_err() {
+            // Parts of a file nobody finishes still cost money.
+            if let Err(error) = self
+                .call("DELETE", &at(&[("uploadId", &id)])?, &[], b"")
+                .await
+            {
+                tracing::warn!(%error, "an unfinished upload stays in the bucket");
+            }
+        }
+        sent
     }
 
     async fn delete(&self, key: &str) -> Result<(), DeployError> {
