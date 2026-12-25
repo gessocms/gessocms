@@ -61,6 +61,8 @@ it('saves a page under a name, and says when the name is taken', async () => {
   await act(async () => {});
   const name = document.querySelector<HTMLInputElement>('dialog input')!;
   expect(name.value).toBe('Offer');
+  // The dialog opens with the cursor in it.
+  expect(name.autofocus).toBe(true);
   const save = () => act(async () => { document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await save();
   await vi.waitFor(() => expect(document.body.textContent).toContain('There is one already.'));

@@ -30,7 +30,8 @@
 .starter:hover { border-color: var(--line-strong); }
 .starter:has(:checked) { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
 /* Above the preview, which comes later and lies in a layer of its own. */
-.starter input { position: absolute; z-index: 1; right: 14px; top: 14px; width: 18px; height: 18px; accent-color: var(--ink); }
+/* Chosen with the arrows, the whole card comes above the bar at the bottom. */
+.starter input { scroll-margin: 40px 0 460px; position: absolute; z-index: 1; right: 14px; top: 14px; width: 18px; height: 18px; accent-color: var(--ink); }
 .starter strong, .starter small { display: block; margin: 14px 10px 0; font-size: var(--text-lead); letter-spacing: -.02em; }
 .starter small { font-size: var(--text-ui); color: var(--muted); margin-top: 4px; letter-spacing: 0; }
 .sample { display: block; height: clamp(168px, 19vw, 230px); border: 1px solid var(--line); border-radius: 3px; background: var(--wash); overflow: hidden; }

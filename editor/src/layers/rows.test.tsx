@@ -91,3 +91,13 @@ it('goes from "Add content" to the ready-made sections, and stays there', async 
   await new Promise((done) => setTimeout(done, 100));
   expect(document.querySelector('dialog')).toBeTruthy();
 });
+
+it('finds a table by its name in "Add content", as a writer who may design', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  act({ what: 'add', id: 'h' }, port);
+  await vi.waitFor(() => expect(document.querySelector('.insert-sheet input[type=search]')).toBeTruthy());
+  const search = document.querySelector<HTMLInputElement>('.insert-sheet input[type=search]')!;
+  search.value = 'table';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await vi.waitFor(() => expect([...document.querySelectorAll('.quick-row strong')].map((el) => el.textContent)).toContain('Table'));
+});

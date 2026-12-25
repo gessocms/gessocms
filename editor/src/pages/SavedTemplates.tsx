@@ -44,7 +44,7 @@ function Save({ page, answer }: { page: PageRef; answer: (value?: string) => voi
         <p>{t('pages.SavedTemplates.a_copy_of_the_draft')}</p>
         <label>
           {t('pages.SavedTemplates.name')}
-          <Input value={name} maxLength={100} disabled={busy} onInput={(event) => setName(event.currentTarget.value)} {...errors.at('name')} />
+          <Input autofocus value={name} maxLength={100} disabled={busy} onInput={(event) => setName(event.currentTarget.value)} {...errors.at('name')} />
         </label>
         {errors.note('name')}
         {errors.rest()}

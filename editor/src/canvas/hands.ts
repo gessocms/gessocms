@@ -444,6 +444,8 @@ export function hands(stage: Stage): Hands {
       const own = b.getBoundingClientRect();
       b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other))
         // On a phone it gives way. The bar of an entry has the same button.
+        // While somebody writes, so does the bar below the page.
+        || (innerWidth < 640 * z && !!stage.now().writing && each === wanted[0])
         || (innerWidth < 640 * z && covers([own.left, own.top], own.width, own.height, read(r!)) > 0);
       if (!b.hidden) taken.push(own);
     }

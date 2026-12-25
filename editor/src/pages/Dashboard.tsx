@@ -101,6 +101,9 @@ function FirstSite() {
       setBusy(false);
     }
   };
+  // The button that shows more is gone then, and with it the place of the keyboard.
+  const starters = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (all) starters.current!.querySelectorAll<HTMLElement>('.starter input')[first.length]?.focus(); }, [all]);
   return (
     <form onSubmit={create}>
       <div class="first-site">
@@ -118,7 +121,7 @@ function FirstSite() {
       </div>
       <fieldset disabled={busy}>
         <legend>{t('pages.Dashboard.choose_a_starting_point')}</legend>
-        <div class="starters">
+        <div class="starters" ref={starters}>
           {[...first, ...(all ? more : [])].map(s => (
             <Fragment key={s.id}>
               <label class={'starter ' + s.id}>

@@ -678,6 +678,7 @@ export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'bla
             {saved.length > 0 && <div class="layout-saved" role="group" aria-label={t('pages.SavedTemplates.templates')}>
               {saved.map(({ id, name }) => <label key={id}>
                 <input type="radio" name="layout" checked={layout === TEMPLATE + id} onChange={() => setLayout(TEMPLATE + id)} />
+                <span class="layout-drawing" aria-hidden="true">{DRAWN.article.map(part => <i key={part} class={part} />)}</span>
                 <span>{name}</span>
               </label>)}
             </div>}

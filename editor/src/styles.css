@@ -121,15 +121,17 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .file-icon::after { content: attr(data-type); }
 .content-panel { display: flex; flex-direction: column; gap: 16px; }
 .content-panel h2 { margin: 0; font-size: 11px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-.content-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: none; }
-a.content-link:hover { text-decoration: underline; }
+/* The color of deleting is only for that. */
+.content-link { border: 0; background: none; padding: 0; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.content-link:enabled:hover, a.content-link:hover { text-decoration-color: currentColor; }
 .content-note { margin-top: 10px; }
 .content-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .content-muted { color: var(--muted); }
 .content-list { list-style: none; margin: 0; padding: 0; }
 .content-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; }
 .content-tools { display: flex; gap: 8px; }
-.content-list .content-link { text-align: left; color: var(--ink); }
+.content-list .content-link { text-align: left; }
+.content-list .content-link:not(:hover) { text-decoration: none; }
 .content-list .content-link[aria-current='page'] { font-weight: var(--medium); }
 .content-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .content-actions button { padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
