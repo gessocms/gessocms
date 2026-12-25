@@ -123,7 +123,7 @@ try {
     // For the top of the website on a phone, where a whole screen would be too long.
     await looks('phone-top', state, { width: 390, height: 640 }, async (page) => {
       await typing(page);
-      await blockAt(page, roses).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await blockAt(page, roses).evaluate((el) => { el.scrollIntoView({ block: 'end' }); scrollBy(0, 40); });
       await page.waitForTimeout(400);
       return page.screenshot();
     }, phone);
