@@ -299,3 +299,116 @@ async fn a_template_is_used_whole_or_not_at_all() {
     owner.post(&to, json!({})).await.expect(201);
     assert!(kept.exists());
 }
+
+/// Block styles, dark colors, gradients, the looks of a part and a part inside
+/// a part all come along, under free names, and leave again the same way.
+#[tokio::test]
+async fn the_whole_design_of_a_block_comes_along() {
+    let app = App::new().await;
+    let owner = app.person("Olga", "owner").await;
+    let own = json!({
+        "colors": [{ "id": "sand", "name": "Sand", "value": "#aa8844", "dark": "#111111" }],
+        "classes": [{ "id": "card", "name": "Card", "style": { "padding": "4px" } }],
+    });
+    let design = owner.get("/sites/s/design").await.expect(200).json();
+    let own = json!({ "revision": design["revision"], "own": own });
+    owner.put("/sites/s/design", own).await.expect(200);
+
+    let mut document = with_blocks(json!([
+        { "id": "a", "kind": "section", "props": { "classes": "card wide gone" }, "children": [] },
+        { "id": "b", "kind": "part", "props": { "part": "part:box", "variant": "dark", "own": {
+            "box/3.call/2": { "text": "Ring us" }, "box/2": { "hidden": true } } } },
+    ]));
+    document["design"] = json!({
+        "colors": [{ "id": "sand", "name": "Sand", "value": "#aa8844", "dark": "#332211" }],
+        "gradient": [{ "id": "dusk", "name": "Dusk",
+                       "value": "linear-gradient(90deg, var(--site-c-sand), #000000)" }],
+        "classes": [{ "id": "card", "name": "Card",
+                      "style": { "background-image": "var(--site-gradient-dusk)" } },
+                    { "id": "wide", "name": "Wide", "style": { "width": "100%" } }],
+    });
+    document["parts"] = json!([
+        { "id": "call", "title": "Call", "tree": { "id": "1", "kind": "page", "children": [
+            { "id": "2", "kind": "heading", "props": { "text": "Call us",
+              "shared": { "name": "Title", "looks": { "dark": {
+                  "style": { "color": "var(--site-c-sand)" }, "classes": "card gone" } } } } } ] } },
+        { "id": "box", "title": "Box", "tree": { "id": "1", "kind": "page",
+          "props": { "variants": [{ "id": "dark", "name": "Dark" }] }, "children": [
+            { "id": "2", "kind": "text", "props": { "text": "Small", "shared": { "hideable": true } } },
+            { "id": "3", "kind": "part", "props": { "part": "part:call" } } ] } },
+    ]);
+    // The other look belongs to the part inside, too.
+    document["parts"][0]["tree"]["props"] =
+        json!({ "variants": [{ "id": "dark", "name": "Dark" }] });
+
+    let looked = chosen(&owner, SITE, &file_of(&document)).await;
+    assert_eq!(looked["notes"][0]["what"], "gone");
+    let to = format!(
+        "/sites/s/template-file/{}",
+        looked["file"].as_str().unwrap()
+    );
+    let html = owner.get(&format!("{to}/pages/0")).await.expect(200).text;
+    assert!(
+        html.contains("Ring us") && !html.contains("Small"),
+        "{html}"
+    );
+    let made = owner.post(&to, json!({})).await.expect(201).json();
+
+    let design = owner.get("/sites/s/design").await.expect(200).json();
+    let own = &design["own"];
+    assert_eq!(own["colors"][1]["id"], "sand-2");
+    assert_eq!(own["colors"][1]["dark"], "#332211");
+    let dusk = own["gradient"][0]["value"].as_str().unwrap();
+    assert!(dusk.contains("var(--site-c-sand-2)"), "{dusk}");
+    assert_eq!(own["classes"][1]["id"], "card-2");
+
+    let page = format!("/pages/{}", made["pages"][0]["id"].as_str().unwrap());
+    let page = owner.get(&page).await.expect(200).json();
+    let blocks = &page["root"]["children"];
+    assert_eq!(blocks[0]["props"]["classes"], "card-2 wide");
+    let parts: Vec<(String, String)> =
+        sqlx::query_as("SELECT title, seo_json FROM pages WHERE page_kind = 'part' ORDER BY title")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    let call = &parts[1].1;
+    assert!(call.contains("card-2") && call.contains("--site-c-sand-2") && !call.contains("gone"));
+
+    // And out again: what stands inside comes first, and nothing is lost.
+    let again = document_of(&app).await;
+    let titles: Vec<&str> = again.parts.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Call", "Box"]);
+    let text = json!(again).to_string();
+    for part in [
+        "box/3.call/2",
+        "\"hidden\":true",
+        "\"variants\"",
+        "\"hideable\":true",
+        "card-2 wide",
+    ] {
+        assert!(text.contains(part), "{part} is missing in {text}");
+    }
+}
+
+async fn document_of(app: &App) -> TemplateFile {
+    document(&saved(app, SITE, "").await)
+}
+
+/// A part of a file holds only what comes before it, so none holds itself.
+#[tokio::test]
+async fn parts_of_a_file_never_stand_in_themselves() {
+    let mut document = with_blocks(json!([]));
+    let holds = |id: &str, other: &str| {
+        json!({ "id": id, "title": id, "tree": { "id": "1", "kind": "page", "children": [
+            { "id": "2", "kind": "part", "props": { "part": format!("part:{other}") } } ] } })
+    };
+    document["parts"] = json!([holds("a", "b"), holds("b", "a"), holds("c", "c")]);
+    let (stored, notes) = taken(&file_of(&document)).unwrap();
+    assert_eq!(notes.len(), 2, "{notes:?} {stored}");
+
+    let mut deep = vec![json!({ "id": "p0", "title": "p0",
+        "tree": { "id": "1", "kind": "page", "children": [{ "id": "2", "kind": "text", "text": "Hi" }] } })];
+    deep.extend((1..9).map(|n| holds(&format!("p{n}"), &format!("p{}", n - 1))));
+    document["parts"] = json!(deep);
+    assert!(taken(&file_of(&document)).is_err());
+}
