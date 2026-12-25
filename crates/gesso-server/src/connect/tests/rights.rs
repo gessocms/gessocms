@@ -54,13 +54,33 @@ fn cases(at: &str) -> Vec<(&'static str, Value, [&'static str; 6])> {
     ]
 }
 
+/// The menu, the design, the redirects and what is online. The new drafts of
+/// apps are in the list of pages, and that is right.
+async fn shown(desk: &Desk) -> Vec<String> {
+    let overview = desk.call("get_site", json!({})).await;
+    let menu = overview
+        .split("\n\n")
+        .filter(|part| part.starts_with("menu:"));
+    let mut shown: Vec<String> = menu.map(str::to_owned).collect();
+    assert_eq!(shown.len(), 1, "{overview}");
+    shown.push(desk.call("get_site", json!({ "part": "design" })).await);
+    let live = json!({ "status": "live" });
+    shown.push(desk.call("find_content", live).await);
+    let redirects: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM redirects")
+        .fetch_one(&desk.app.pool)
+        .await
+        .unwrap();
+    shown.push(redirects.to_string());
+    shown
+}
+
 #[tokio::test]
 async fn each_person_and_level_may_do_what_the_table_says() {
     // Eighteen connections call from one address, more than one person does.
     let app = App::with(|config| config.rate_limit_burst = 10_000).await;
     let desk = Desk::on(app, "product-launch").await;
     let home = desk.call("read_content", json!({ "at": "/" })).await;
-    let site = desk.call("get_site", json!({})).await;
+    let before = shown(&desk).await;
     let at = format!("/#{}", crate::suggest::tests::find(&home, "h1 "));
     let mut refusals = 0;
     for (who, (role, design)) in PEOPLE.into_iter().enumerate() {
@@ -118,5 +138,5 @@ async fn each_person_and_level_may_do_what_the_table_says() {
     // Whatever was asked, visitors have the site that they had.
     assert!(refusals > 50, "{refusals}");
     assert_eq!(desk.call("read_content", json!({ "at": "/" })).await, home);
-    assert_eq!(desk.call("get_site", json!({})).await, site);
+    assert_eq!(shown(&desk).await, before);
 }
