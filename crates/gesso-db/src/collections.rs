@@ -772,20 +772,21 @@ async fn holders_after(
     rows.into_iter().map(items::to_item).collect()
 }
 
-/// Change the next items that have a value for `key`, in their draft and live.
-/// `false` when there are no more after `after`, which is moved on.
+/// Change the next items that have a value for `key`, in their draft and live,
+/// and say how many. 0 when there are no more after `after`, which is moved on.
 async fn rewrite_part(
     conn: &mut SqliteConnection,
     collection_id: &str,
     key: &str,
     after: &mut String,
     change: impl Fn(&mut Data),
-) -> Result<bool, DbError> {
+) -> Result<usize, DbError> {
     let part = holders_after(conn, collection_id, key, after).await?;
     let Some(last) = part.last() else {
-        return Ok(false);
+        return Ok(0);
     };
     after.clone_from(&last.id);
+    let changed = part.len();
     let next = part.into_iter().map(|item| {
         let mut next = item.clone();
         change(&mut next.data);
@@ -795,18 +796,18 @@ async fn rewrite_part(
         Rewrite { item, next }
     });
     rewrite_items(conn, next.collect()).await?;
-    Ok(true)
+    Ok(changed)
 }
 
-/// Take the values of a field from the next items that have one. `false` when
-/// there are no more after `after`, which is moved on. A field with many values
+/// Take the values of a field from the next items that have one, and say how
+/// many. 0 when there are no more after `after`, which is moved on. A field with many values
 /// is emptied in pieces like this before [`delete_field_in`], so that others
 /// can write in between.
 pub async fn empty_field_part_in(
     conn: &mut SqliteConnection,
     field: &Field,
     after: &mut String,
-) -> Result<bool, DbError> {
+) -> Result<usize, DbError> {
     let without = |data: &mut Data| {
         data.remove(&field.key);
     };
@@ -1061,7 +1062,7 @@ async fn rename_key(
     };
     pending::field_renamed_in(conn, &id, from, to).await?;
     let mut after = String::new();
-    while rewrite_part(conn, &id, from, &mut after, moved).await? {}
+    while rewrite_part(conn, &id, from, &mut after, moved).await? > 0 {}
     let (old, new) = (format!("$.data.{from}"), format!("$.data.{to}"));
     sqlx::query(
         "UPDATE versions SET snapshot_json = json_remove(
@@ -1172,7 +1173,7 @@ pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let field = forget_field_in(conn, id).await?;
     let mut after = String::new();
-    while empty_field_part_in(conn, &field, &mut after).await? {}
+    while empty_field_part_in(conn, &field, &mut after).await? > 0 {}
     Ok(())
 }
 

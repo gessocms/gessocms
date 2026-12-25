@@ -951,38 +951,84 @@ async fn remove_field(
     actor: Actor<'_>,
     id: &str,
 ) -> Res<()> {
-    let action = "field.delete";
+    let mut stored = 0;
+    let done = remove_pieces(state, by, actor, id, &mut stored).await;
+    done.map_err(|fail| match stored {
+        0 => fail,
+        items => half_done(fail, items),
+    })
+}
+
+/// `stored` is how many items have lost their value for good.
+async fn remove_pieces(
+    state: &AppState,
+    by: (&AuthUser, &Bypass),
+    actor: Actor<'_>,
+    id: &str,
+    stored: &mut usize,
+) -> Res<()> {
     let owed = owe_if(state, false);
     let mut tx = by.0.begin(&state.pool).await?;
-    let mut after = String::new();
+    let (mut after, mut items) = (String::new(), 0);
+    let (mut noted, mut begun) = (false, None);
     loop {
+        let collection = collection_of(&mut tx, id).await?;
+        let shown = live::Shown::of(&mut tx, &collection.id).await?;
         let mut trial = tx.begin().await.map_err(DbError::from)?;
-        let collection = collection_of(&mut trial, id).await?;
-        let shown = live::Shown::of(&mut trial, &collection.id).await?;
         let field = collections::forget_field_in(&mut trial, id).await?;
-        let visible = shown.changed(&mut trial, by, &collection, action).await?;
+        let visible = shown.differs(&mut trial, &collection).await?;
         trial.rollback().await.map_err(DbError::from)?;
         if visible {
             owed.note();
+            shown
+                .admit(&mut tx, by, &collection, "field.delete", &mut noted)
+                .await?;
         }
-        let mut more = true;
-        while more && !tx.is_long() {
-            more = collections::empty_field_part_in(&mut tx, &field, &mut after).await?;
-        }
+        let more = loop {
+            let emptied = collections::empty_field_part_in(&mut tx, &field, &mut after).await?;
+            items += emptied;
+            if emptied == 0 || tx.is_long() {
+                break emptied > 0;
+            }
+        };
         if !more {
             break;
         }
-        tx = by.0.pass(tx, &state.pool).await?;
+        begun = Some(live::field_part(&mut tx, actor, &field, begun, items).await?);
+        tx.commit().await.map_err(DbError::from)?;
+        *stored = items;
+        tx = loop {
+            // Half of the work is stored, so this waits as long as it takes.
+            match by.0.begin(&state.pool).await {
+                Err(DbError::Busy) => {}
+                next => break next?,
+            }
+        };
     }
-    let collection = collection_of(&mut tx, id).await?;
-    let shown = live::Shown::of(&mut tx, &collection.id).await?;
-    live::delete_field(&mut tx, actor, id).await?;
-    if shown.changed(&mut tx, by, &collection, action).await? {
-        owed.note();
-    }
+    live::end_field(&mut tx, actor, id, begun).await?;
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
     Ok(())
+}
+
+/// The answer when a later piece is refused, whatever it was refused for. It
+/// has a code of its own, because the same again may now be asked for another
+/// way, and only this says what is gone.
+fn half_done(fail: Fail, items: usize) -> Fail {
+    let why = match &fail {
+        // Somebody else was faster.
+        Fail::Api(e) if e.body().0 == StatusCode::NOT_FOUND => return fail,
+        Fail::Api(e) if e.body().0.is_client_error() => e.message(),
+        Fail::Field { message, .. } => message,
+        Fail::Body(_, body) => body["message"].as_str().unwrap_or_default(),
+        Fail::Api(_) => "The server could not go on.",
+    };
+    let gone = audit::counted(items, "item");
+    let message = format!(
+        "{why} The values of {gone} are deleted already, and the field is still there. Delete it again to finish."
+    );
+    let body = json!({ "error": "half_done", "message": message, "items": items });
+    Fail::Body(StatusCode::CONFLICT, Box::new(body))
 }
 
 async fn collection_of(conn: &mut SqliteConnection, id: &str) -> Res<Collection> {

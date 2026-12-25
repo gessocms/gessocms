@@ -164,6 +164,7 @@ const NAMES: Record<string, string> = {
   'field.create': t('pages.auditLogic.ev_field_create'),
   'field.update': t('pages.auditLogic.ev_field_update'),
   'field.delete': t('pages.auditLogic.ev_field_delete'),
+  'field.deleting': t('pages.auditLogic.ev_field_deleting'),
   'field.order': t('pages.auditLogic.ev_field_order'),
   'view.create': t('pages.auditLogic.ev_view_create'),
   'view.update': t('pages.auditLogic.ev_view_update'),
@@ -373,6 +374,7 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   if (/^[a-z]+$/.test(text) && event.startsWith('ai_')) return upper(text).replace(/ai$/, 'AI');
   // Names that somebody gave are nobody's to translate.
   if (NAMED.test(event)) return text;
+  if (event === 'field.deleting') return text.replace(/[^,]+$/, (count) => ' ' + piece(count.trim()));
   const said = pieces(text);
   return (/^[a-z\d]/.test(text) && said !== text ? upper(said) : /^[a-z]+$/.test(text) ? upper(text) : said).replace(ISO, (at) => readable(Date.parse(at)));
 }

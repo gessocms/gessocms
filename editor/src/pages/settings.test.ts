@@ -58,6 +58,8 @@ describe('audit log', () => {
     expect(text('page.schedule', '2020-03-01T09:30:00Z')).toContain('2020');
     expect(text('page.schedule', '2026-03-01T09:30:00Z')).not.toContain('T09');
     expect(text('media.upload', 'image/png 1067B 0 variants')).toBe('PNG, 1 KB');
+    // The key is somebody's own word, and only the number is said another way.
+    expect(text('field.deleting', 'image, 1 items')).toBe('image, 1 item');
     expect(text('invite_created', 'editor')).toBe('Editor');
     expect(text('ai_key_save', 'openai')).toBe('OpenAI');
     expect(text('version_restore', '1 block')).toBe('1 block');

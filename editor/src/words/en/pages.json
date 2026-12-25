@@ -1141,6 +1141,7 @@
   "auditLogic.ev_extension_uninstall": "Extension removed",
   "auditLogic.ev_field_create": "Field added",
   "auditLogic.ev_field_delete": "Field deleted",
+  "auditLogic.ev_field_deleting": "Field deletion not finished",
   "auditLogic.ev_field_order": "Order of fields changed",
   "auditLogic.ev_field_update": "Field changed",
   "auditLogic.ev_form_close": "Form closed",

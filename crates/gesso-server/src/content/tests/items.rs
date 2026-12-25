@@ -1154,14 +1154,14 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     let collection = id(&made.json());
     let path = format!("/collections/{collection}");
     let mut fields = Vec::new();
-    for key in ["body", "note", "more"] {
+    for key in ["body", "note", "more", "last"] {
         let field = json!({ "name": key, "key": key, "type": "longtext" });
         let made = owner.post(&format!("{path}/fields"), field).await;
         fields.push(format!("/fields/{}", id(&made.expect(201).json())));
     }
     let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
     let long = "word ".repeat(200);
-    let data = json!({ "title": "One", "body": long, "note": long, "more": "x" });
+    let data = json!({ "title": "One", "body": long, "note": long, "more": "x", "last": long });
     for n in 0..MANY {
         let item = Item {
             id: new_id(),
@@ -1227,6 +1227,42 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     while !gone(&fields[0]).await {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
+    // All pieces are one row of the log, with the day it began.
+    let log = async || app.audit("field.delet%").await;
+    let row = |event: &str, who: &str, detail: String| {
+        (event.to_owned(), Some(who.to_owned()), Some(detail))
+    };
+    assert_eq!(log().await, [row("field.delete", "ada", "body".into())]);
+    let pieces = "SELECT count(*) FROM audit_log WHERE event = 'field.delete' AND since <= at";
+    let pieces = sqlx::query_scalar::<_, i64>(pieces);
+    assert_eq!(pieces.fetch_one(&app.pool).await.unwrap(), 1);
+
+    // Somebody is signed out in the middle: the log says what is gone, and so
+    // does the answer.
+    let bob = Arc::new(app.person("bob", "owner").await);
+    let request = tokio::spawn({
+        let (bob, field) = (Arc::clone(&bob), fields[3].clone());
+        async move { bob.delete(&field).await }
+    });
+    begun("last").await;
+    sqlx::query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = 'bob')")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let refused = request.await.unwrap().expect(409).json();
+    let left = with("last").await;
+    assert!(0 < left && left < MANY, "{left}");
+    assert_eq!(refused["error"], "half_done");
+    assert_eq!(refused["items"], MANY - left);
+    let said = refused["message"].as_str().unwrap();
+    let why = format!(
+        "Sign in again to continue. The values of {} items ",
+        MANY - left
+    );
+    assert!(said.starts_with(&why), "{said}");
+    let detail = format!("last, {} items", MANY - left);
+    assert_eq!(log().await[1..], [row("field.deleting", "bob", detail)]);
+    assert!(!gone(&fields[3]).await);
 
     // Approval is asked for from now on: the rest stays as it is.
     let request = tokio::spawn({
@@ -1236,13 +1272,40 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     begun("note").await;
     let on = json!({ "requireApproval": true });
     owner.put("/sites/s/policy", on).await.expect(200);
-    request.await.unwrap().expect(409);
+    let refused = request.await.unwrap().expect(409).json();
+    assert_eq!(refused["error"], "half_done");
     let left = with("note").await;
     assert!(0 < left && left < MANY, "{left}");
     assert!(!gone(&fields[1]).await);
+    let detail = format!("note, {} items", MANY - left);
+    assert_eq!(log().await[2..], [row("field.deleting", "ada", detail)]);
     // Refused before the first piece.
-    owner.delete(&fields[2]).await.expect(409);
+    let refused = owner.delete(&fields[2]).await.expect(409).json();
+    assert_eq!(refused["error"], "approval_required");
     assert_eq!(with("more").await, MANY);
+    assert_eq!(log().await.len(), 3);
+
+    // With a reason it goes to its end. The log has the reason once, from the
+    // first piece on.
+    let request = tokio::spawn({
+        let (owner, field) = (Arc::clone(&owner), fields[2].clone());
+        let reason = [("x-gesso-approval-bypass", "Moving")];
+        async move {
+            let gone = owner.call_with(Method::DELETE, &field, Value::Null, &reason);
+            gone.await.status
+        }
+    });
+    begun("more").await;
+    let reason = async || app.audit("approval.bypass").await;
+    let said = [row("approval.bypass", "ada", "field.delete: Moving".into())];
+    assert_eq!(reason().await, said);
+    assert_eq!(request.await.unwrap(), 204);
+    assert_eq!(reason().await, said);
+    assert_eq!(
+        log().await[3..],
+        [row("field.delete", "ada", "more".into())]
+    );
+    assert_eq!(with("more").await, 0);
 }
 
 /// Whoever leaves while many items change does not leave the site behind: it

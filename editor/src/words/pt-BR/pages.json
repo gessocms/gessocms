@@ -4537,6 +4537,10 @@
     "Field deleted",
     "Campo excluído"
   ],
+  "auditLogic.ev_field_deleting": [
+    "Field deletion not finished",
+    "Exclusão de um campo não concluída"
+  ],
   "auditLogic.ev_field_order": [
     "Order of fields changed",
     "Ordem dos campos alterada"

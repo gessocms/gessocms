@@ -65,10 +65,7 @@ impl Bypass {
         subject: &str,
         action: &str,
     ) -> Result<(), ApiError> {
-        let Some(reason) = &self.reason else {
-            return Err(ApiError::approval_required());
-        };
-        user.require(Permission::BypassApproval)?;
+        let reason = self.reason(user)?;
         audit::record(
             &mut *conn,
             "approval.bypass",
@@ -79,6 +76,13 @@ impl Bypass {
         )
         .await?;
         Ok(())
+    }
+
+    fn reason(&self, user: &AuthUser) -> Result<&str, ApiError> {
+        let reason = self.reason.as_deref();
+        let reason = reason.ok_or(ApiError::approval_required())?;
+        user.require(Permission::BypassApproval)?;
+        Ok(reason)
     }
 
     /// Check a change that goes live at once: people without the right to
@@ -92,11 +96,31 @@ impl Bypass {
         subject: &str,
         action: &str,
     ) -> Result<(), ApiError> {
+        let mut noted = false;
+        self.live_piece(conn, user, site, subject, action, &mut noted)
+            .await
+    }
+
+    /// [`Self::live`] for one of several pieces of a change. Each is checked,
+    /// and the log has the reason once: `noted` says whether it does.
+    pub(crate) async fn live_piece(
+        &self,
+        conn: &mut SqliteConnection,
+        user: &AuthUser,
+        site: &str,
+        subject: &str,
+        action: &str,
+        noted: &mut bool,
+    ) -> Result<(), ApiError> {
         user.require(Permission::Publish)?;
-        if approvals::required(conn, site).await? {
-            self.admit(conn, user, subject, action).await?;
+        if !approvals::required(conn, site).await? {
+            return Ok(());
         }
-        Ok(())
+        if *noted {
+            return self.reason(user).map(drop);
+        }
+        *noted = true;
+        self.admit(conn, user, subject, action).await
     }
 }
 
