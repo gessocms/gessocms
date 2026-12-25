@@ -338,6 +338,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     <>
       {/* Accounts made before emails were asked for sign in with their name. */}
       <form onSubmit={run} noValidate={!create}>
+        {/* First: whoever needs it cannot read the rest. */}
+        {own && code === undefined && <button type="button" class="secondary auth-language" lang={own.tag} disabled={busy}
+          onClick={() => speak(own.tag, invite ? `/editor/?invite=${encodeURIComponent(invite)}` : undefined)}>{own.offer}</button>}
         <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
         <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? joining : t('auth.AuthGate.welcome_back')}</h1>
         <p>{setup ? t('auth.AuthGate.youll_manage_this_site_and')
@@ -406,8 +409,6 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         {setup && <button type="button" class="secondary" disabled={busy} onClick={() => { errors.clear(); setMoving(true); }}>{t('auth.AuthGate.move_a_site_here_from')}</button>}
         {error && <p role="alert">{error}</p>}
         {errors.rest()}
-        {own && code === undefined && <button type="button" class="secondary" lang={own.tag} disabled={busy}
-          onClick={() => speak(own.tag, invite ? `/editor/?invite=${encodeURIComponent(invite)}` : undefined)}>{own.offer}</button>}
         <p class="auth-note">{create
           ? t('auth.AuthGate.you_can_add_a_passkey')
           : code !== undefined ? t('auth.AuthGate.lost_your_phone_and_your')
