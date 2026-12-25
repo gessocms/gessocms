@@ -14,6 +14,8 @@ pub enum VersionKind {
     Published,
     /// The draft that something was about to replace.
     Safety,
+    /// The draft as an hour of editing left it.
+    Hourly,
 }
 
 impl VersionKind {
@@ -22,6 +24,7 @@ impl VersionKind {
             Self::Named => "named",
             Self::Published => "published",
             Self::Safety => "safety",
+            Self::Hourly => "hourly",
         }
     }
 }
@@ -30,8 +33,9 @@ impl std::str::FromStr for VersionKind {
     type Err = ValidationError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut all = [Self::Named, Self::Published, Self::Safety].into_iter();
-        all.find(|kind| kind.as_str() == s)
+        let all = [Self::Named, Self::Published, Self::Safety, Self::Hourly];
+        all.into_iter()
+            .find(|kind| kind.as_str() == s)
             .ok_or(ValidationError::Empty("kind"))
     }
 }

@@ -321,12 +321,8 @@ impl Doc {
     /// Content of a saved version.
     pub fn snapshot(&self) -> Value {
         match self {
-            Self::Page(p) => {
-                json!({ "title": p.title, "slug": p.slug, "tree": p.tree, "seo": p.seo })
-            }
-            Self::Item { item, .. } => {
-                json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
-            }
+            Self::Page(p) => pages::snapshot(p),
+            Self::Item { item, .. } => items::snapshot(item),
         }
     }
 

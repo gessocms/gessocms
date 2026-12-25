@@ -21,7 +21,8 @@ pub struct Kept {
 fn limit(kind: VersionKind) -> i64 {
     match kind {
         VersionKind::Named => versions::MAX_PER_TARGET,
-        VersionKind::Published => versions::MAX_PUBLISHED,
+        // Looks have no draft, so none is kept by the hour.
+        VersionKind::Published | VersionKind::Hourly => versions::MAX_PUBLISHED,
         VersionKind::Safety => versions::MAX_SAFETY,
     }
 }

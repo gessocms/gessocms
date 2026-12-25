@@ -1,8 +1,9 @@
 //! Version snapshots of pages and items. Snapshots are immutable.
 //!
-//! There are three kinds, each with a limit of its own: what somebody named,
-//! what visitors saw, and the drafts that something was about to replace. They
-//! are thinned out when one is written, never by a timer.
+//! There are four kinds, each with a limit of its own: what somebody named,
+//! what visitors saw, the drafts that something was about to replace, and how
+//! each hour of editing left a draft. They are written and thinned out by the
+//! write that makes them necessary, never by a timer.
 
 use crate::changes::{self, SaveError, Saved};
 use crate::pending::{self, Who};
@@ -13,16 +14,28 @@ use crate::{audit, clamp_limit, now_ms, DbError};
 use gesso_core::content::{
     new_id, Target, TargetKind, ValidationError, Version, VersionKind, VersionSummary,
 };
+use gesso_core::zone::Zone;
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 /// Named snapshots kept per page or item.
 pub const MAX_PER_TARGET: i64 = 50;
-/// Published states kept per page or item. The latest is what visitors see.
+/// Published states that are all kept. The latest is what visitors see. Of the
+/// older ones the last of each day stays for [`DAILY`], and then the last of
+/// each month.
 pub const MAX_PUBLISHED: i64 = 20;
 /// Copies kept per page or item of what was replaced.
 pub const MAX_SAFETY: i64 = 10;
+const HOUR: i64 = 3_600_000;
+const DAY: i64 = 24 * HOUR;
+/// How long every hour of editing is kept.
+const HOURLY: i64 = 7 * DAY;
+/// How long the last of each day is kept.
+const DAILY: i64 = 90 * DAY;
+/// Together, the hourly versions of one page or item hold this much at most.
+/// The oldest go first.
+const MAX_HOURLY_BYTES: i64 = 8 * 1024 * 1024;
 
 struct VersionRow {
     id: String,
@@ -448,6 +461,166 @@ pub(crate) async fn before_suggestion_in(
     Ok(())
 }
 
+/// Keep the draft as the last edit left it when `now` begins another hour of
+/// editing. Call it before the write, with the time of that last edit. Most
+/// writes come in the same hour and cost nothing here.
+pub(crate) async fn hourly_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    (edited, now): (i64, i64),
+    snapshot: impl FnOnce() -> Value,
+) -> Result<(), DbError> {
+    if now.div_euclid(HOUR) <= edited.div_euclid(HOUR) {
+        return Ok(());
+    }
+    let last: Option<(String, i64)> = sqlx::query_as(
+        "SELECT snapshot_json, created_at FROM versions WHERE target_id = ?
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let since = match &last {
+        Some((_, at)) => *at,
+        None => {
+            sqlx::query_scalar("SELECT at FROM edits WHERE target_id = ? ORDER BY revision LIMIT 1")
+                .bind(&target.id)
+                .fetch_optional(&mut *conn)
+                .await?
+                // An import keeps the day of the last edit at the source.
+                .map_or(edited, |first: i64| first.min(edited))
+        }
+    };
+    if now - since < HOUR {
+        return Ok(());
+    }
+    let snapshot = snapshot();
+    if last.is_some_and(|(last, _)| same(&last, &snapshot)) {
+        return Ok(());
+    }
+    let site_id: String = sqlx::query_scalar(
+        "SELECT site_id FROM pages WHERE id = ?1 UNION ALL
+         SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE i.id = ?1",
+    )
+    .bind(&target.id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let site_id = site_id.as_str();
+    if crate::standing::settled_in(conn, target).await? {
+        // Content from a starter, an import or an earlier release went online
+        // without a version. This is the one it would have.
+        keep_live_in(conn, site_id, target, Went::default()).await?;
+        return Ok(());
+    }
+    let version = Version {
+        id: new_id(),
+        site_id: site_id.to_owned(),
+        target_kind: target.kind,
+        target_id: target.id.clone(),
+        kind: VersionKind::Hourly,
+        name: String::new(),
+        snapshot,
+        author_id: revisions::head_in(conn, target).await?.user,
+        created_at: edited,
+    };
+    version.validate()?;
+    insert(conn, &version).await?;
+    name_authors_in(conn, target, &version.id).await?;
+    sqlx::query("UPDATE versions SET until = ? WHERE id = ?")
+        .bind(now)
+        .bind(&version.id)
+        .execute(&mut *conn)
+        .await?;
+    thin_out_hourly(conn, site_id, target, now).await
+}
+
+/// All of the last seven days stay, then the last of each day for ninety.
+async fn thin_out_hourly(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    now: i64,
+) -> Result<(), DbError> {
+    // `octet_length` does not read the text.
+    let kept: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT id, created_at, coalesce(until, created_at), octet_length(snapshot_json)
+         FROM versions WHERE target_id = ? AND kind = 'hourly'
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let zone = zone_in(conn, site_id).await?;
+    let (mut day, mut bytes) = (String::new(), 0);
+    for (n, (id, at, until, size)) in kept.into_iter().enumerate() {
+        let its_day = day_of(&zone, at);
+        let is_last = its_day != day;
+        day = its_day;
+        let age = now - until;
+        let stays = age < HOURLY || (age < DAILY && is_last);
+        // The newest one stays however large it is.
+        if stays && (n == 0 || bytes + size <= MAX_HOURLY_BYTES) {
+            bytes += size;
+        } else {
+            remove(conn, &id).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The newest [`MAX_PUBLISHED`] stay, then the last of each day for ninety, and
+/// the last of each month for ever.
+pub(crate) async fn thin_out_published(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    now: i64,
+) -> Result<(), DbError> {
+    let kept: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, created_at FROM versions WHERE target_id = ? AND kind = 'published'
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if kept.len() as i64 <= MAX_PUBLISHED {
+        return Ok(());
+    }
+    let zone = zone_in(conn, site_id).await?;
+    let mut day = String::new();
+    for (n, (id, at)) in kept.into_iter().enumerate() {
+        let its_day = day_of(&zone, at);
+        let cut = if now - at < DAILY { 10 } else { 7 };
+        let is_last = day.get(..cut) != its_day.get(..cut);
+        day = its_day;
+        if (n as i64) >= MAX_PUBLISHED && !is_last {
+            remove(conn, &id).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn remove(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM versions WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+async fn zone_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Zone, DbError> {
+    let site = crate::sites::get_in(conn, site_id).await?;
+    Ok(site.map(|site| site.time_zone()).unwrap_or_default())
+}
+
+/// `2026-12-31`, as the people of the site see it.
+fn day_of(zone: &Zone, at: i64) -> String {
+    let mut day = zone.local_ms(at);
+    day.truncate(10);
+    day
+}
+
 fn same(stored: &str, snapshot: &Value) -> bool {
     serde_json::from_str::<Value>(stored).is_ok_and(|stored| stored == *snapshot)
 }
@@ -612,7 +785,7 @@ pub async fn keep_live_in(
         .bind(&version.id)
         .execute(&mut *conn)
         .await?;
-    thin_out(conn, target, VersionKind::Published, MAX_PUBLISHED).await?;
+    thin_out_published(conn, site_id, target, now_ms()).await?;
     Ok(Some(version.id))
 }
 
