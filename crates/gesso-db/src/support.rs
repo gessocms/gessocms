@@ -158,12 +158,14 @@ pub async fn enter(
     let level = Level::parse(&visit.level).ok_or(DbError::NotFound)?;
     let access = level.access();
     let user = gesso_core::content::new_id();
+    let shown = shown_as(&visit.name);
     sqlx::query(
-        "INSERT INTO users (id, name, role, may_design, created_at, visits_until)
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (id, name, display_name, role, may_design, created_at, visits_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&user)
-    .bind(shown_as(&visit.name))
+    .bind(free_name(&mut tx, &shown).await?)
+    .bind(&shown)
     .bind(access.role.as_str())
     .bind(access.design)
     .bind(now)
@@ -212,6 +214,23 @@ pub async fn enter(
 /// How people see a visitor beside the names of members.
 pub fn shown_as(name: &str) -> String {
     format!("{name} (support)")
+}
+
+/// Accounts have different names. The same person can be let in again while
+/// they are in, and a member can be called that.
+async fn free_name(tx: &mut crate::Tx, shown: &str) -> Result<String, DbError> {
+    let mut name = shown.to_owned();
+    for n in 2.. {
+        let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE name = ?)")
+            .bind(&name)
+            .fetch_one(&mut **tx)
+            .await?;
+        if !taken {
+            break;
+        }
+        name = format!("{shown} {n}");
+    }
+    Ok(name)
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Visit>, DbError> {
@@ -332,6 +351,24 @@ pub(crate) async fn is_visitor(
     .bind(user)
     .fetch_one(db)
     .await?)
+}
+
+/// Whether this is the account of a visitor whose time is over, and that
+/// [`sweep`] has not removed yet.
+pub async fn is_over(
+    db: impl sqlx::SqliteExecutor<'_>,
+    user: &str,
+    now: i64,
+) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND visits_until <= ?)",
+        )
+        .bind(user)
+        .bind(now)
+        .fetch_one(db)
+        .await?,
+    )
 }
 
 /// The accounts of everybody who is in at the moment.

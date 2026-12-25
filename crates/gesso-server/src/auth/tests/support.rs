@@ -237,3 +237,159 @@ async fn only_an_owner_opens_the_door_and_not_for_long() {
     let (_, came) = visit.enter("guess").await;
     assert_eq!(came.status, 404);
 }
+
+impl Visit {
+    /// Ana came in and planned her page for later, and made a link to it.
+    async fn plan_and_link(&mut self) -> (Browser, String) {
+        let (_, token) = self.let_in("change").await;
+        let (mut ana, _) = self.enter(&token).await;
+        let page = self.page.clone();
+        let link = ana
+            .post(&format!("{page}/preview-links"), json!({ "days": 30 }))
+            .await;
+        assert_eq!(link.status, 201, "{:?}", link.body);
+        let url = link.body["url"].as_str().unwrap();
+        let at = url.split_once("/_preview/").unwrap().1;
+        (ana, format!("/_preview/{at}"))
+    }
+
+    async fn run(&self, sql: &'static str, value: i64) {
+        sqlx::query(sql)
+            .bind(value)
+            .execute(&self.env.state.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn close(&mut self) {
+        let on = json!({ "readOnly": true, "offline": false });
+        let done = self.owner.put("/api/editor/switch", on).await;
+        assert_eq!(done.status, 200, "{:?}", done.body);
+    }
+}
+
+const ENDS: &str = "UPDATE users SET visits_until = ? WHERE visits_until IS NOT NULL";
+
+#[tokio::test]
+async fn a_plan_of_a_visitor_ends_with_the_visit_whoever_looks_first() {
+    use gesso_core::content::Target;
+    use gesso_db::schedules;
+    let mut visit = Visit::new().await;
+    let (_ana, _) = visit.plan_and_link().await;
+    let pool = visit.env.state.pool.clone();
+    let id = visit.page.rsplit('/').next().unwrap().to_owned();
+    let target = Target::page(&id);
+    let who = support::visitors(&pool).await.unwrap().remove(0);
+    let now = gesso_db::now_ms();
+    let at = "2099-01-01T00:00:00.000Z";
+    for (until, becomes) in [(now, "failed"), (now + 60_000, "published")] {
+        let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+        schedules::set_in(&mut tx, &target, &who, at, now - 1000)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        visit.run(ENDS, until).await;
+        // The account is still there: nobody tidied up.
+        schedules::run_due(&pool, now, || ()).await.unwrap();
+        let (_, status) = schedules::status(&pool, &target).await.unwrap().unwrap();
+        assert_eq!(status, becomes);
+    }
+}
+
+#[tokio::test]
+async fn links_of_a_visitor_end_with_the_visit_also_while_nothing_may_change() {
+    let mut visit = Visit::new().await;
+    let (_ana, link) = visit.plan_and_link().await;
+    let mut client = Browser::new(&visit.env, "10.0.0.20");
+    assert_eq!(client.get(&link).await.status, 200);
+    visit.close().await;
+    visit.run(ENDS, gesso_db::now_ms()).await;
+    assert_ne!(client.get(&link).await.status, 200, "nobody tidied up yet");
+
+    // And that happens although the server is closed.
+    visit
+        .run("UPDATE support_visits SET until = ?", gesso_db::now_ms())
+        .await;
+    let state = visit.env.state.clone();
+    let chores = tokio::spawn(crate::host::chores::run(state)).abort_handle();
+    let pool = visit.env.state.pool.clone();
+    let mut left = 1;
+    for _ in 0..200 {
+        left = support::visitors(&pool).await.unwrap().len();
+        if left == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    chores.abort();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn an_owner_opens_and_shuts_the_door_while_nothing_may_change() {
+    let mut visit = Visit::new().await;
+    visit.close().await;
+    let (id, token) = visit.let_in("change").await;
+    let ask = json!({ "token": token });
+    let shown = visit.owner.post(&format!("{DOOR}/look"), ask).await;
+    assert_eq!(shown.status, 200);
+    let (mut ana, came) = visit.enter(&token).await;
+    assert_eq!(came.status, 200, "{:?}", came.body);
+    let page = visit.page.clone();
+    assert_eq!(ana.get(&page).await.status, 200);
+    let change = Some(json!({ "title": "Mine" }));
+    let changed = ana.call(Method::PATCH, &page, change).await;
+    assert_eq!(changed.body["error"], "read_only");
+    let ended = visit
+        .owner
+        .call(Method::DELETE, &format!("{DOOR}/{id}"), None)
+        .await;
+    assert_eq!(ended.status, 204, "{:?}", ended.body);
+    assert_eq!(ana.get(&page).await.status, 401);
+}
+
+#[tokio::test]
+async fn the_same_person_can_come_in_twice() {
+    let mut visit = Visit::new().await;
+    let env = Env {
+        app: visit.env.app.clone(),
+        state: visit.env.state.clone(),
+    };
+    // A member with that name is in nobody's way either.
+    let named = "Ana Reis (support)";
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES ('m', ?, 'viewer', 1)")
+        .bind(named)
+        .execute(&env.state.pool)
+        .await
+        .unwrap();
+    let mut guests = Vec::new();
+    for _ in 0..3 {
+        let (id, token) = visit.let_in("look").await;
+        let (guest, came) = visit.enter(&token).await;
+        assert_eq!(came.status, 200, "{:?}", came.body);
+        guests.push((id, guest));
+    }
+    // The owner reads the name they wrote.
+    assert_eq!(visit.log().await.len(), 3);
+    let (first, mut guest) = guests.remove(0);
+    let ended = visit
+        .owner
+        .call(Method::DELETE, &format!("{DOOR}/{first}"), None)
+        .await;
+    assert_eq!(ended.status, 204);
+    assert!(!guest.is_in().await);
+    assert!(guests[0].1.is_in().await && guests[1].1.is_in().await);
+}
+
+#[tokio::test]
+async fn comments_and_home_are_in_the_log_too() {
+    let mut visit = Visit::new().await;
+    let (_, token) = visit.let_in("change").await;
+    let (mut ana, _) = visit.enter(&token).await;
+    let site = format!("/api/editor/sites/{}", crate::testkit::SITE);
+    for (at, place) in [("inbox", "inbox"), ("desk", "desk")] {
+        assert_eq!(ana.get(&format!("{site}/{at}")).await.status, 200, "{at}");
+        let row = ("support.look".to_owned(), Some(place.to_owned()));
+        assert!(visit.log().await.contains(&row), "{at}");
+    }
+}

@@ -741,7 +741,7 @@ Owner-only. `proof` is `{ "currentPassword" }` or `{ "assertion" }` of a passkey
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`PUT` | `/switch` | `{ "readOnly", "offline", "message" }`. `host` has what was switched on the server. While it is read-only, writes get 503 `read_only`; while it is offline, the site answers 503. |
+| `GET`/`PUT` | `/switch` | `{ "readOnly", "offline", "message" }`. `host` has what was switched on the server. While it is read-only, writes get 503 `read_only`, except those that take access away and the visits of support; while it is offline, the site answers 503. |
 | `POST` | `/backups/with-key` | The proof as body. A backup that has the key to its saved passwords in it. |
 | `POST` | `/erase` | `{ "name", "proof" }`, with the name of the site. **202** `{ "setupToken" }`, and the server starts again, empty. |
 

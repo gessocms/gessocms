@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 /// `meta` key of what the owners chose.
 pub(crate) const KEY: &str = "switch";
-const FILE: &str = "switch.json";
+pub(crate) const FILE: &str = "switch.json";
 /// The file is looked for at most this often.
 const LOOK: Duration = Duration::from_secs(1);
 const MAX_MESSAGE: usize = 200;
@@ -302,8 +302,20 @@ async fn save(
             Some(&detail),
         )
         .await?;
-        tx.commit().await.map_err(DbError::from)?;
-        state.switch.set(Some(next));
+        // It holds before it is stored, so whatever gets its turn at the
+        // database after this one sees it. A task of its own, because a request
+        // can be given up between the two.
+        let here = state.clone();
+        let stored = tokio::spawn(async move {
+            here.switch.set(Some(next));
+            let stored = tx.commit().await;
+            if stored.is_err() {
+                here.switch.set(Some(before));
+            }
+            stored
+        });
+        let stored = stored.await.map_err(|_| sqlx::Error::WorkerCrashed);
+        stored.and_then(|done| done).map_err(DbError::from)?;
     }
     Ok(view(&state.switch.now()))
 }
@@ -330,9 +342,45 @@ const ASKS: &[&str] = &[
     "/graphql",
 ];
 const ASKS_AT_THE_END: &[&str] = &["/design/preview", "/bound"];
+/// Taking access away, which cannot wait until something may be changed again.
+/// `*` stands for one name.
+const SHUTS: &[(Method, &str)] = &[
+    (Method::DELETE, "/api/auth/support/*"),
+    (Method::DELETE, "/api/auth/invites/*"),
+    (Method::DELETE, "/api/auth/users/*"),
+    (Method::DELETE, "/api/auth/users/*/reset"),
+    (Method::POST, "/api/auth/users/*/logout"),
+    (Method::POST, "/api/auth/keys/remove"),
+    (Method::DELETE, "/api/editor/connect/*"),
+    (Method::DELETE, "/api/editor/preview-links/*"),
+    (Method::POST, "/oauth/revoke"),
+];
+const LINKS: &str = "/api/editor/preview-links/";
+/// Letting support in. That gives nobody a way to change anything meanwhile,
+/// and a closed site is when help is wanted.
+const HELPS: &[(Method, &str)] = &[
+    (Method::POST, "/api/auth/support"),
+    (Method::POST, "/api/auth/support/look"),
+    (Method::POST, "/api/auth/support/enter"),
+];
+
+fn is_one_of(list: &[(Method, &str)], method: &Method, path: &str) -> bool {
+    list.iter().any(|(way, known)| {
+        let (mut known, mut parts) = (known.split('/'), path.split('/'));
+        way == method
+            && known.by_ref().all(|name| {
+                parts
+                    .next()
+                    .is_some_and(|p| p == name || (name == "*" && p != ""))
+            })
+            && parts.next().is_none()
+    })
+}
 
 pub(super) fn only_asks(method: &Method, path: &str) -> bool {
     method.is_safe()
+        || is_one_of(SHUTS, method, path)
+        || is_one_of(HELPS, method, path)
         || ASKS.iter().any(|start| path.starts_with(start))
         || (path.starts_with("/api/editor/") && ASKS_AT_THE_END.iter().any(|e| path.ends_with(e)))
 }
@@ -372,7 +420,10 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
     if now.offline() && visitor {
         return away(&state, path, &now).await;
     }
-    if now.read_only() && !only_asks(request.method(), path) {
+    // Withdrawing a link can also delete what guests wrote. That waits.
+    let more = path.starts_with(LINKS) && request.uri().query().is_some();
+    let held = more && !request.method().is_safe();
+    if now.read_only() && (held || !only_asks(request.method(), path)) {
         // A page that was counted is no reason to trouble its reader.
         if path.starts_with("/metrics/") {
             return StatusCode::NO_CONTENT.into_response();
