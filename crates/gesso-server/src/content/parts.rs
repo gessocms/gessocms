@@ -280,13 +280,27 @@ async fn uses(
 
 /// Refuse to take a part away while something shows it.
 pub(crate) async fn check_unused(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+    unused(conn, target, false).await
+}
+
+/// [`check_unused`] for a part that goes offline together with what came online
+/// with it. Drafts showed it before too, and they keep it.
+pub(crate) async fn check_unseen(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+    unused(conn, target, true).await
+}
+
+async fn unused(conn: &mut SqliteConnection, target: &Target, drafts_may: bool) -> Res<()> {
     let Some(info) = targets::info_in(conn, target).await? else {
         return Ok(());
     };
     if !gesso_core::content::is_part_slug(&info.slug) {
         return Ok(());
     }
-    let used = gesso_db::parts::uses(conn, &info.site_id, &target.id).await?;
+    let mut used = gesso_db::parts::uses(conn, &info.site_id, &target.id).await?;
+    if drafts_may {
+        used.places
+            .retain(|place| place.live || !matches!(place.kind, "page" | "part" | "item"));
+    }
     if used.is_empty() {
         return Ok(());
     }

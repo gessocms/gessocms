@@ -813,7 +813,7 @@ async fn back(
         Some(_) => {}
     }
     if !entry.was_public {
-        crate::content::parts::check_unused(conn, &target).await?;
+        crate::content::parts::check_unseen(conn, &target).await?;
         // A day that somebody planned for a later draft of it stays.
         return Ok(take_down_but(conn, state, actor, &target, true).await?);
     }

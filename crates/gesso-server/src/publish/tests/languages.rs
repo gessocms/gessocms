@@ -572,17 +572,19 @@ async fn one_release_brings_both_languages_with_their_shared_part() {
     let to = format!("/sites/s/pages/{}/changes", paper.about);
     owner.post(&to, put).await.expect(201);
     let mut drafts = vec![paper.about.clone(), part.clone()];
-    for (of, key, words) in [
-        (&paper.about, "01J0000000000000000000000T.text", "Quem somos"),
-        (&part, "01J0000000000000000000000W.text", "Ligue"),
+    // The blocks of a part have names of their own, so it is asked for them.
+    let path = format!("/pages/{part}/languages/pt-BR");
+    let pair = owner.get(&path).await.expect(200).json();
+    let call = pair["texts"][0]["key"].as_str().unwrap().to_owned();
+    let about = json!({ "$title": { "text": "Sobre" },
+        "01J0000000000000000000000T.text": { "text": "Quem somos" } });
+    for (of, texts) in [
+        (&paper.about, about),
+        (&part, json!({ call: { "text": "Ligue" } })),
     ] {
         let path = format!("/pages/{of}/languages/pt-BR");
-        let texts = json!({ "texts": { "$title": { "text": "Sobre" }, key: { "text": words } } });
-        let texts = match of == &part {
-            true => json!({ "texts": { key: texts["texts"][key] } }),
-            false => texts,
-        };
-        let made = owner.post(&path, texts).await.expect(201).json();
+        let made = owner.post(&path, json!({ "texts": texts })).await;
+        let made = made.expect(201).json();
         drafts.push(made["own"]["id"].as_str().unwrap().to_owned());
     }
     let release = owner.post("/sites/s/releases", json!({ "name": "Both" }));
@@ -623,6 +625,25 @@ async fn one_release_brings_both_languages_with_their_shared_part() {
     assert!(!portuguese.contains("Call us"), "{portuguese}");
     paper.app.same_as_a_full_build().await;
 
+    // Another page shows the part now, so it cannot go.
+    let change = |patch: Value| {
+        let to = format!("/sites/s/pages/{}/changes", paper.home);
+        let home = format!("/pages/{}", paper.home);
+        async move {
+            let body = json!({ "patch": [patch], "keep": true });
+            owner.post(&to, body).await.expect(201);
+            owner.publish(&home).await.expect(200);
+        }
+    };
+    let call =
+        json!({ "id": "01J00000000000000000000VSF", "kind": "part", "props": { "part": part } });
+    change(json!({ "op": "insert", "parent": paper.home, "index": 0, "node": call })).await;
+    let refused = owner.post(&format!("{of}/put-back"), json!({})).await;
+    let refused = refused.expect(422).json()["message"].to_string();
+    assert!(refused.contains("Home"), "{refused}");
+    assert!(!refused.contains("About"), "{refused}");
+    change(json!({ "op": "remove", "id": "01J00000000000000000000VSF" })).await;
+    // Drafts keep the part when it goes, and nothing on the site shows it.
     run("put-back").await;
     assert!(!paper.there("pt-br/sobre/index.html"));
     assert!(!paper.read("about/index.html").contains("Call us"));

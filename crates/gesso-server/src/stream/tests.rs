@@ -179,8 +179,8 @@ async fn an_open_draft_hears_what_a_guest_says() {
     let ana = app.person("Ana", "owner").await;
     let page = app.page("one").await;
     let wish = json!({ "days": 7, "comments": true });
-    let link = ana.post(&format!("/pages/{page}/preview-links"), wish);
-    let link = link.await.expect(201).json();
+    let of = format!("/pages/{page}/preview-links");
+    let link = ana.post(&of, wish).await.expect(201).json();
     let link = link["url"].as_str().unwrap();
     let link = link.strip_prefix("http://localhost:4848").unwrap();
     let mut anas = listen(&ana, &page, "a").await;
