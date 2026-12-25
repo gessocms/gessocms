@@ -141,6 +141,9 @@ fn fold_at(site: &RenderSite, header: &SiteHeader) -> u32 {
     (links + gaps + action + modes + name + 48.0).clamp(480.0, 1120.0) as u32
 }
 
+/// Of a header without a menu, whose switch for light and dark is always in sight.
+const TOOLS_CSS: &str = ".site-tools{display:flex;align-items:center;gap:8px 16px}.site-tools .site-action{padding:9px 18px;border-radius:6px;font-weight:600;color:var(--site-on-accent);background:var(--site-accent)}";
+
 /// Styles of the theme, header and footer of a page whose other CSS is `css`.
 /// Without it, every name of the theme is there.
 pub(crate) fn stylesheet(
@@ -178,8 +181,12 @@ pub(crate) fn stylesheet(
         if h.logo.is_some() {
             out.push_str(LOGO_CSS);
         }
-        if css.is_some() && h.modes && modes_script(shell).is_some() {
+        let modes = h.modes && modes_script(shell).is_some();
+        if css.is_some() && modes {
             out.extend(crate::blocks::rules_of("gesso-modes"));
+        }
+        if modes && shell.menu.is_empty() {
+            out.push_str(TOOLS_CSS);
         }
         let _ = write!(out, "@media (max-width:{}px){{", fold_at(site, h));
         out.extend(PHONE_CSS.lines());
@@ -343,7 +350,15 @@ pub(crate) fn write_header(
         },
     );
     let modes = header.modes && modes_script(&site.shell).is_some();
-    if !menu.is_empty() || header.action.is_some() || modes {
+    if modes && menu.is_empty() {
+        // A menu button would open nothing but the switch.
+        out.push_str("<div class=\"site-tools\">");
+        if let Some(action) = &header.action {
+            link(out, site, ext, None, "site-action", action);
+        }
+        write_modes(out, site, "gesso-modes");
+        out.push_str("</div>");
+    } else if !menu.is_empty() || header.action.is_some() {
         let words = words(site);
         let _ = write!(
             out,
@@ -599,6 +614,30 @@ mod tests {
         assert!(html.contains("<a class=\"site-action\" href=\"https://book.example.com/\">"));
         assert!(html.contains("<p><strong>Casa &lt;Lume&gt;</strong>Lisbon</p>"));
         assert!(!html.contains("<script"), "{html}");
+    }
+
+    #[test]
+    fn a_switch_for_the_colours_needs_no_menu_around_it() {
+        let mut site = site("about");
+        site.shell.design = serde_json::from_value(serde_json::json!({"dark": "choice"})).unwrap();
+        site.shell.header.as_mut().unwrap().modes = true;
+        let full = html(&site);
+        assert!(
+            full.contains("href=\"#site-menu\"") && !full.contains("site-tools"),
+            "{full}"
+        );
+        site.shell.menu.clear();
+        let bare = html(&site);
+        assert!(!bare.contains("href=\"#site-menu\""), "{bare}");
+        let tools = "<div class=\"site-tools\"><a class=\"site-action\" href=\"https://book.example.com/\">";
+        assert!(
+            bare.contains(tools) && bare.contains(".site-tools{display:flex"),
+            "{bare}"
+        );
+        assert!(
+            bare.contains("<div class=\"gesso-modes\" role=\"group\""),
+            "{bare}"
+        );
     }
 
     #[test]
