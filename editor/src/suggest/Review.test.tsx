@@ -166,8 +166,8 @@ it('leads to a new page before and after somebody keeps it', async () => {
   answer = () => Response.json(suggestion({ state: 'kept', outside: [], docs: [{ ...fresh, status: 'kept' }], can: { decide: false, publish: true, reply: false, undo: false, reopen: false } }));
   await press('Keep');
   const links = [...host.querySelectorAll('.review-does a')].map((link) => [link.textContent, link.getAttribute('href')]);
-  expect(links).toEqual([['Open the page', '?page=jobs'], ['Publish…', '?page=jobs&review=1']]);
-  expect(host.textContent).toContain('The new page stays as a draft.');
+  expect(links).toEqual([['Open the draft', '?page=jobs'], ['Publish…', '?page=jobs&review=1']]);
+  expect(host.textContent).toContain('This stays as a draft.');
 });
 
 it('does not say that something is gone while visitors read it', async () => {
