@@ -222,9 +222,9 @@ async fn it_says_what_a_server_says_that_keeps_nothing() {
         for (n, uri) in questions.iter().enumerate() {
             for coding in ["identity", "gzip", "br"] {
                 let accept = (header::ACCEPT_ENCODING, coding);
-                let right = ask(&works, uri, &[accept.clone()]).await;
+                let right = ask(&works, uri, std::slice::from_ref(&accept)).await;
                 for _ in 0..2 {
-                    let kept = ask(&keeps, uri, &[accept.clone()]).await;
+                    let kept = ask(&keeps, uri, std::slice::from_ref(&accept)).await;
                     assert_eq!(kept.status, right.status, "{step} {uri}");
                     assert_eq!(kept.headers, right.headers, "{step} {uri}");
                     assert!(kept.text == right.text, "{step} {uri}");
@@ -334,7 +334,7 @@ async fn head_and_conditional_questions_have_the_headers_of_the_answer() {
     for coding in ["identity", "gzip"] {
         let accept = (header::ACCEPT_ENCODING, coding);
         for _ in 0..2 {
-            let got = ask(&app, &uri, &[accept.clone()]).await;
+            let got = ask(&app, &uri, std::slice::from_ref(&accept)).await;
             let head = Request::head(&uri).header(header::ACCEPT_ENCODING, coding);
             let head = app.clone().oneshot(head.body(Body::empty()).unwrap());
             let head = head.await.unwrap();
@@ -414,4 +414,33 @@ fn what_is_too_small_or_too_large_is_not_compressed() {
     assert!(encoding::worth_it(2000));
     let no_body = answer("\"a\"", 5).reply(&Method::HEAD, &HeaderMap::new());
     assert_eq!(no_body.headers()[header::CONTENT_LENGTH], "5");
+}
+
+/// Many ask the same long question at once: it is worked out once, also for
+/// those who were in line for a place already.
+#[tokio::test]
+async fn those_in_line_for_a_long_question_get_the_answer_of_the_first() {
+    let site = Site::new().await;
+    let (app, state) = site.app(|_| {});
+    let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let held = state.public.places.turn(nobody, Duration::ZERO).await;
+    let held = held.unwrap();
+    held.long().await.unwrap();
+    let uri = format!("{POSTS}?sort=-title");
+    let mut waiting: Vec<_> = (0..6).map(|_| Box::pin(get(&app, &uri))).collect();
+    for one in &mut waiting {
+        let soon = tokio::time::timeout(Duration::from_millis(20), one);
+        assert!(soon.await.is_err(), "there is no place for it");
+    }
+    // Only what is kept can say this.
+    let now = state.public.kept.now(&site.pool).await.unwrap();
+    state
+        .public
+        .kept
+        .keep(Question::new("", &uri, None), now, answer("\"first\"", 3));
+    drop(held);
+    for one in waiting {
+        let got = one.await;
+        assert_eq!((got.status, got.text.as_str()), (StatusCode::OK, "xxx"));
+    }
 }

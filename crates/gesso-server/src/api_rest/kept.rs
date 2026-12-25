@@ -34,7 +34,7 @@ const MAX_SITES: usize = 64;
 
 /// The body of an answer in the form that a client takes.
 #[derive(Debug, Clone)]
-pub struct Answer {
+pub(crate) struct Answer {
     /// Of the text, not of this form of it.
     pub tag: HeaderValue,
     pub coding: Option<Coding>,

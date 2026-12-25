@@ -293,12 +293,17 @@ async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -
         Some(_) => state.kept.now(&state.pool).await,
         None => None,
     };
-    let fresh = || state.kept.fresh(question.as_ref()?, now?);
+    let (kept, asked) = (state.kept.clone(), question.clone());
+    let fresh = move || kept.fresh(asked.as_ref()?, now?);
     if let Some(answer) = fresh() {
         return with_public_headers(answer.reply(&method, req.headers()));
     }
     // Held until the response is built: bounds public database use.
-    let Some(turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
+    let turn = state
+        .places
+        .turn_unless(bucket_key(ip), state.place_wait, Box::new(fresh.clone()))
+        .await;
+    let Some(turn) = turn else {
         return with_public_headers(busy());
     };
     // Somebody else may have asked the same meanwhile.
@@ -310,6 +315,9 @@ async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -
     let headers = req.headers().clone();
     let work = async {
         let mut res = next.run(req).await;
+        if let Some(answer) = turn.answer() {
+            return answer.reply(&method, &headers);
+        }
         let Some(text) = res.extensions_mut().remove::<Text>() else {
             return res;
         };

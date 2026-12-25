@@ -13,10 +13,11 @@
 //!
 //! What this remembers goes with the requests that are here.
 
+use super::kept::Answer;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -74,6 +75,19 @@ impl Places {
     }
 
     /// The turn of a request from `who`, or `None` when none came up in `wait`.
+    /// `fresh` says whether its answer is there already.
+    pub(crate) async fn turn_unless(
+        &self,
+        who: IpAddr,
+        wait: Duration,
+        fresh: Fresh,
+    ) -> Option<Turn> {
+        let mut turn = self.turn(who, wait).await?;
+        Arc::get_mut(&mut turn.0)?.fresh = Some(fresh);
+        Some(turn)
+    }
+
+    /// [`Places::turn_unless`] for what is never kept.
     pub async fn turn(&self, who: IpAddr, wait: Duration) -> Option<Turn> {
         let place = self.wait(who, false, wait).await?;
         Some(Turn(Arc::new(Inner {
@@ -82,6 +96,8 @@ impl Places {
             wait,
             place: Mutex::new(Some(place)),
             refused: AtomicBool::new(false),
+            fresh: None,
+            answer: OnceLock::new(),
         })))
     }
 
@@ -174,9 +190,15 @@ struct Inner {
     wait: Duration,
     place: Mutex<Option<Place>>,
     refused: AtomicBool,
+    /// Whether somebody else has worked out the answer by now.
+    fresh: Option<Fresh>,
+    answer: OnceLock<Answer>,
 }
 
-/// No place came free in time.
+type Fresh = Box<dyn Fn() -> Option<Answer> + Send + Sync>;
+
+/// No place came free in time, or while waiting for one the answer was worked
+/// out for somebody else. The guard knows which, and answers.
 #[derive(Debug)]
 pub struct Busy;
 
@@ -195,7 +217,18 @@ impl Turn {
             return Err(Busy);
         }
         set(place);
-        Ok(())
+        match self.0.fresh.as_ref().and_then(|fresh| fresh()) {
+            Some(answer) => {
+                let _ = self.0.answer.set(answer);
+                Err(Busy)
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The answer that somebody else got while this one waited.
+    pub(crate) fn answer(&self) -> Option<Answer> {
+        self.0.answer.get().cloned()
     }
 
     /// Whether [`Turn::long`] found no place, whatever the answer says.
