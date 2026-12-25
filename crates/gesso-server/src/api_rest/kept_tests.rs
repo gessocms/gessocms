@@ -409,6 +409,12 @@ async fn an_answer_takes_no_more_memory_than_is_counted() {
     }
     let packed = kept.iter().filter(|(_, _, answer)| answer.coding.is_some());
     assert!(packed.count() > 3);
+    // What the system gives out for a list of 10 long posts.
+    let kept_one = Kept::new(1 << 20, LONG);
+    let now = kept_one.now(&site.pool).await.unwrap();
+    kept_one.keep(Question::new("", "/", None), now, answer("\"a\"", 35_161));
+    let counted = kept_one.bytes();
+    assert!((49_152..50_000).contains(&counted), "{counted}");
     // Whoever has the only copy sees all of it.
     drop((app, state));
     for (uri, accept, answer) in kept {

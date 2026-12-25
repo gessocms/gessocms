@@ -131,8 +131,20 @@ struct Known {
     collections: HashMap<String, Arc<[Shape]>>,
 }
 
+/// Memory for so many bytes. Systems give it out in certain sizes only, and on
+/// macOS the next one is up to half as large again. Others round less.
+fn taken(bytes: usize) -> usize {
+    let whole = bytes.next_power_of_two();
+    let less = whole / 4 * 3;
+    if bytes <= less {
+        less
+    } else {
+        whole
+    }
+}
+
 fn weight(question: &Question, answer: &Answer) -> usize {
-    question.0.len() + answer.body.len() + BESIDE
+    taken(question.0.len()) + taken(answer.body.len()) + BESIDE
 }
 
 impl Held {
