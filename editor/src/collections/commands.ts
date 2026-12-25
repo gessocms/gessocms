@@ -1,5 +1,5 @@
 /** What the command palette offers, apart from what it finds on the server. */
-import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl } from '../pages/settingsTabs';
+import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl, WHOLE } from '../pages/settingsTabs';
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
 import { collectionUrl, lacksPosts, lower, singular, type Collection } from './model';
@@ -60,15 +60,18 @@ const WORDS: Record<string, string> = {
   Themes: t('collections.commands.design_fonts'),
 };
 
-export function commands(collections: Collection[], may: (permission: Permission) => boolean): Command[] {
+/** `part`: where somebody works who has a part of the site only. */
+export function commands(every: Collection[], may: (permission: Permission) => boolean, part?: { kind: string }[]): Command[] {
+  const collections = every.filter((c) => c.mine !== false);
   const out: Command[] = [];
   if (may('edit')) {
     for (const c of collections) {
+      if (c.adds === false) continue;
       const one = lower(singular(c));
       out.push({ id: 'new:' + c.id, kind: 'do', name: t('collections.commands.new', { one }), note: c.name, words: t('collections.commands.create_add_write', { name: c.name }), url: `${collectionUrl(c.id)}&new=${newItemId()}` });
     }
     if (lacksPosts(collections) && may('manageSchema')) out.push({ id: 'new-posts', kind: 'do', name: t('collections.posts.start'), words: t('collections.posts.words'), posts: true });
-    out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
+    if (!part || part.some(({ kind }) => kind === 'folder')) out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
   }
   for (const c of collections) {
     out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? t('collections.commands.item') : t('collections.commands.items')}`, words: `${singular(c)} ${t('collections.commands.unpublish')}`, url: collectionUrl(c.id) });
@@ -79,7 +82,7 @@ export function commands(collections: Collection[], may: (permission: Permission
   }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
     // It is there only when the menu is full, and the menu says so.
-    if (tab === 'More') continue;
+    if (tab === 'More' || (part && WHOLE.includes(tab))) continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {

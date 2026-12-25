@@ -25,6 +25,9 @@ export const SITE_TABS: Record<string, string> = {
   Account: t('pages.settingsTabs.account'),
 } satisfies Record<(typeof SITE_SCREENS)[number], string>;
 
+/** Screens about all of the site, not for people who work on a part of it. */
+export const WHOLE = ['Analytics', 'AI apps', 'Import', 'Forms', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace', 'Integrations'];
+
 /** Tabs of the Settings screen, with their name in full. All but the first are for owners. */
 export const SETTINGS_TABS: Record<string, string> = {
   'Site settings': t('pages.settingsTabs.site_settings'),

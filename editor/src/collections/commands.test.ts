@@ -57,6 +57,10 @@ it('knows the words that people have for a screen', () => {
 });
 
 it('shows AI apps to everybody, and all preview links to those with settings', () => {
+  // Whoever works on a part of the site finds nothing that is about all of it.
+  const part = commands([{ ...all[0]!, adds: false }, { ...all[1]!, mine: false }], (may) => may !== 'manageSettings', [{ kind: 'page' }]).map(({ id }) => id);
+  expect(part).toContain('Pages');
+  expect(part.filter((id) => ['Analytics', 'Navigation', 'Forms', 'AI apps', 'new-page', `new:${all[0]!.id}`, all[1]!.id].includes(id))).toEqual([]);
   const names = (may: (permission: string) => boolean) => commands(all, may as typeof everything).filter((c) => c.kind === 'screens').map((c) => c.name);
   expect(names(() => false)).toContain('AI apps');
   expect(names((permission) => permission !== 'manageSettings')).not.toContain('Preview links');

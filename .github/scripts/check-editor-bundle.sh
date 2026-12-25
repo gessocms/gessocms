@@ -167,11 +167,12 @@ declare -A ON_DEMAND=(
   # The parts it shares with the other screens (0.1 KB), with the button that asks the AI (0.3 KB).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-50432}"
   # Search in every text and commands over every screen. Loads when it is first opened.
-  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
+  # Leaves out what is about the whole site for whoever works on a part of it (0.1 KB).
+  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14976}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
   # Shares all but 5 KB with the frame below.
   # Offers to draft a post with AI (0.3 KB), and on a phone two states stand below a title.
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19648}"
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19712}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"
@@ -186,7 +187,7 @@ declare -A ON_DEMAND=(
   # each fact when its field is left, says what is still suggested (0.5 KB), and asks
   # before a tab closes over a field that is not stored yet (0.7 KB, shared).
   # The parts it shares with the other screens (0.1 KB).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17984}"
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-18048}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
   # An owner can say that a price which looks like the example is right.
   ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-9728}"
@@ -194,7 +195,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-9472}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
-  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-17984}"
   # One review request with everything it would change, whose waiting text goes online
   # with it, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-9984}"
@@ -208,7 +209,7 @@ declare -A ON_DEMAND=(
   # Says states, dark mode, block styles and each look of a shared part, opens the tabs that hold a change, and shows both sides in dark mode too (1.7 KB).
   # Values of the whole site and styles have their names in the language of the editor (0.4 KB).
   # Decides about single changes, says before a page is kept whether it can go online, takes one page back, and keeps the changes readable once they are decided; the header and a page do not both offer to take the same thing back (4.6 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-45952}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-46016}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9600}"

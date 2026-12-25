@@ -167,7 +167,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
     if (tab === 'Calendar') return <Fetched key={tab} load={loadCalendar} siteId={site.id} />;
     if (tab === 'Team') return can('manageTeam') ? <Fetched key={tab} load={loadTeam} /> : <Screen about={t('pages.Library.only_owners_can_manage_the')} />;
     if (!designer && ['Themes', 'Components', 'Import'].includes(tab)) return <Screen title={t('pages.design.locked')} about={t('pages.design.ask')} />;
-    if (tab === 'Templates') return <Fetched key={tab} load={loadTemplates} siteId={site.id} Thumbnail={Thumbnail} />;
+    if (tab === 'Templates' && everywhere()) return <Fetched key={tab} load={loadTemplates} siteId={site.id} Thumbnail={Thumbnail} />;
     return <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} more={sorted.more} />;
   }
 

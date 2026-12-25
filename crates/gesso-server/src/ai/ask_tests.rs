@@ -658,7 +658,10 @@ async fn a_team_shares_one_key_within_its_limits() {
     for person in [&ed, &cora, &vera] {
         let wish = key(true, json!(["editor"]), 9, 9);
         assert_eq!(person.get(team).await.status, StatusCode::FORBIDDEN);
-        assert_eq!(person.put(team, wish.clone()).await.status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            person.put(team, wish.clone()).await.status,
+            StatusCode::FORBIDDEN
+        );
         assert_eq!(person.delete(team).await.status, StatusCode::FORBIDDEN);
         let test = json!({ "provider": "openai", "key": KEY });
         let reply = person.post("/api/editor/ai/team/test", test).await;
@@ -671,7 +674,10 @@ async fn a_team_shares_one_key_within_its_limits() {
     no_key(&stored.body);
     assert_eq!(stored.body["team"]["hint"], "1234");
     assert_eq!(stored.body["team"]["on"], false);
-    assert_eq!(ed.post(&env.ask(), ask.clone()).await.body["code"], "no_key");
+    assert_eq!(
+        ed.post(&env.ask(), ask.clone()).await.body["code"],
+        "no_key"
+    );
 
     // On for editors: they may, contributors may not. The key stays when none
     // is sent, and goes to no other provider.
@@ -683,12 +689,21 @@ async fn a_team_shares_one_key_within_its_limits() {
     assert_eq!(elsewhere.status, StatusCode::UNPROCESSABLE_ENTITY);
     let turned = owner.put(team, on.clone()).await;
     assert_eq!(turned.status, StatusCode::OK, "{}", turned.text);
-    assert_eq!(cora.post(&env.ask(), ask.clone()).await.body["code"], "no_key");
+    assert_eq!(
+        cora.post(&env.ask(), ask.clone()).await.body["code"],
+        "no_key"
+    );
     let mine = ed.get("/api/editor/ai/key").await;
     no_key(&mine.body);
     assert_eq!(mine.body["configured"], false);
-    assert_eq!(mine.body["team"], json!({ "provider": "openai", "model": "m", "asked": 0, "each": 2 }));
-    assert_eq!(cora.get("/api/editor/ai/key").await.body["team"], Value::Null);
+    assert_eq!(
+        mine.body["team"],
+        json!({ "provider": "openai", "model": "m", "asked": 0, "each": 2 })
+    );
+    assert_eq!(
+        cora.get("/api/editor/ai/key").await.body["team"],
+        Value::Null
+    );
     assert_eq!(ed.get("/api/auth/status").await.body["user"]["ai"], true);
 
     // Two each, and the third says why not without asking the provider.
@@ -711,15 +726,24 @@ async fn a_team_shares_one_key_within_its_limits() {
     let seen = owner.get(team).await;
     no_key(&seen.body);
     let used = seen.body["used"].as_array().unwrap();
-    let used: Vec<_> = used.iter().map(|one| (&one["id"], &one["asked"], &one["read"])).collect();
+    let used: Vec<_> = used
+        .iter()
+        .map(|one| (&one["id"], &one["asked"], &one["read"]))
+        .collect();
     assert_eq!(
         used,
-        [(&json!(ed.user_id), &json!(2), &json!(200)), (&json!(cora.user_id), &json!(1), &json!(100))]
+        [
+            (&json!(ed.user_id), &json!(2), &json!(200)),
+            (&json!(cora.user_id), &json!(1), &json!(100))
+        ]
     );
 
     // Their own key comes first, and has nothing to do with the limits.
     let own = json!({ "provider": "openai", "model": "own", "key": "a-key-of-my-own-1" });
-    assert_eq!(ed.put("/api/editor/ai/key", own).await.status, StatusCode::OK);
+    assert_eq!(
+        ed.put("/api/editor/ai/key", own).await.status,
+        StatusCode::OK
+    );
     let reply = ed.post(&env.ask(), ask.clone()).await;
     assert_eq!(reply.body["used"]["month"]["asked"], 1, "{}", reply.text);
     assert_eq!(heard.asked().last().unwrap()["model"], "own");
@@ -729,8 +753,12 @@ async fn a_team_shares_one_key_within_its_limits() {
     assert_eq!(owner.delete(team).await.body["team"], Value::Null);
     assert_eq!(cora.post(&env.ask(), ask).await.body["code"], "no_key");
     assert_eq!(count(&env, "ai_team_use").await, 2);
-    let log = "SELECT count(*) FROM audit_log WHERE event LIKE 'ai_team%' AND detail LIKE '%key-1234%'";
+    let log =
+        "SELECT count(*) FROM audit_log WHERE event LIKE 'ai_team%' AND detail LIKE '%key-1234%'";
     let told: i64 = sqlx::query_scalar(log).fetch_one(&env.pool).await.unwrap();
     assert_eq!(told, 0);
-    assert_eq!(count(&env, "audit_log WHERE event LIKE 'ai_team%'").await, 4);
+    assert_eq!(
+        count(&env, "audit_log WHERE event LIKE 'ai_team%'").await,
+        4
+    );
 }
