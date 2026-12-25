@@ -49,6 +49,10 @@ pub(super) struct Look {
     item: Option<String>,
     /// Page of the list that is spread over pages.
     page: Option<u32>,
+    /// Somebody asked for the pictures that a draft of an app takes from other
+    /// sites. Until then the browser may not load them.
+    #[serde(default)]
+    outside: bool,
 }
 
 /// What is around a draft, and who looks at it.
@@ -281,6 +285,14 @@ impl Draft {
     }
 }
 
+/// Whether an app made this draft and no person has read it.
+async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    Ok(gesso_db::pending::unread_in(&mut conn, target)
+        .await?
+        .is_some())
+}
+
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
@@ -302,10 +314,15 @@ pub(super) async fn preview(
     let filled = draft.filled.take();
     let filled = filled.filter(|filled| number <= filled.pages.max(1));
     let filled = filled.ok_or_else(ApiError::not_found)?;
+    let closed = !look.outside && is_unread(&state, &target).await?;
     let shown = blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
-        Ok((html, draft.site.preview_policy(&filled.page)))
+        let policy = match closed {
+            true => gesso_render::SitePolicy::unread_preview(),
+            false => draft.site.preview_policy(&filled.page),
+        };
+        Ok((html, policy))
     });
     let (html, policy) = shown.await.map_err(broken)?;
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;

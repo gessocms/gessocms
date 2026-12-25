@@ -21,6 +21,7 @@ pub(crate) mod edit;
 pub(crate) mod names;
 pub(crate) mod outline;
 pub(crate) mod outside;
+pub(crate) mod picture;
 pub(crate) mod read;
 pub(crate) mod refs;
 pub(crate) mod refusal;

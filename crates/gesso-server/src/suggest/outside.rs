@@ -119,7 +119,7 @@ fn in_value(value: &Value, what: What, own: Option<&str>, out: &mut BTreeSet<Out
 fn by_name(key: &str) -> Option<What> {
     match key {
         "src" | "poster" | "image" | "variants" => Some(What::Picture),
-        "href" | "to" | "url" => Some(What::Link),
+        "href" | "to" => Some(What::Link),
         _ => None,
     }
 }
@@ -153,10 +153,11 @@ pub(crate) fn of_node(node: &Node, own: Option<&str>) -> BTreeSet<Outside> {
     out
 }
 
-/// The same of a value that is no page, such as the menu.
-pub(crate) fn of_value(value: &Value, own: Option<&str>) -> BTreeSet<Outside> {
+/// The same of a value that is no page, such as the menu. What says nothing
+/// else about itself is `what`.
+pub(crate) fn of_value(value: &Value, what: What, own: Option<&str>) -> BTreeSet<Outside> {
     let mut out = BTreeSet::new();
-    in_value(value, What::Link, own, &mut out);
+    in_value(value, what, own, &mut out);
     out
 }
 
@@ -243,7 +244,10 @@ mod tests {
     fn a_menu_and_the_fields_of_an_entry_are_read_too() {
         let menu = json!([{ "label": "Shop: new", "to": "https://shop.test/" },
                           { "label": "Pricing", "to": "/pricing" }]);
-        assert_eq!(of_value(&menu, OWN).len(), 1);
+        assert_eq!(of_value(&menu, What::Link, OWN).len(), 1);
+        let file = json!({ "url": "https://pics.test/a.png", "alt": "A rose" });
+        let file = of_value(&file, What::Picture, OWN);
+        assert_eq!(file.first().map(|one| one.what), Some(What::Picture));
         let entry: Node = serde_json::from_value(json!({
             "id": "i", "kind": "item", "children": [],
             "props": { "website": "https://a.test/", "intro": "Note: this is text",

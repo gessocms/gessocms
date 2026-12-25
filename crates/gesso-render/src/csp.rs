@@ -169,6 +169,17 @@ impl SitePolicy {
         out
     }
 
+    /// The same for a draft that no person has read yet: nothing in it may ask
+    /// another computer for anything, because the request itself would tell.
+    pub fn unread_preview() -> String {
+        let own = BTreeSet::from(["'self'".to_owned()]);
+        Self {
+            style: own,
+            ..Self::default()
+        }
+        .preview()
+    }
+
     fn header(&self, reports: Reports) -> String {
         let site = match reports {
             Reports::Nowhere => None,
@@ -577,6 +588,14 @@ mod tests {
         for never in ["script-src", "connect-src", "form-action", "frame-src"] {
             assert!(!policy.contains(never), "{never}: {policy}");
         }
+    }
+
+    #[test]
+    fn a_draft_that_nobody_has_read_asks_no_other_computer() {
+        let policy = SitePolicy::unread_preview();
+        assert_eq!(sources(&policy, "default-src"), ["'none'"]);
+        assert_eq!(sources(&policy, "img-src"), ["'self'", "data:"]);
+        assert!(!policy.contains("http"), "{policy}");
     }
 
     #[test]

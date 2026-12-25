@@ -360,3 +360,121 @@ async fn a_suggestion_waits_on_home_as_one_row() {
         "{rows:?}"
     );
 }
+
+/// Counts who comes for a picture.
+async fn pictures() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let asked = std::sync::Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let app = axum::Router::new().fallback(move |uri: axum::http::Uri| {
+        count.fetch_add(1, Ordering::SeqCst);
+        async move {
+            match uri.path() {
+                "/page.png" => b"<html>no picture</html>".to_vec(),
+                _ => [&b"\x89PNG\r\n\x1a\n"[..], &[0; 20]].concat(),
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (at, asked)
+}
+
+#[tokio::test]
+async fn a_picture_from_elsewhere_is_loaded_when_somebody_asks_and_not_before() {
+    use std::sync::atomic::Ordering;
+    let (at, asked) = pictures().await;
+    let mut bench = Bench::with("product-launch").await;
+    std::sync::Arc::make_mut(&mut bench.app.state.config).import_test_allow_loopback = true;
+    bench.app = bench.app.changed(|_| {});
+    // The page has pictures of a person already, and the app says something.
+    let target = bench.target("/").await;
+    let page = bench.doc(&target).await.node();
+    let picture = |name: &str| {
+        let node = json!({ "id": gesso_core::content::new_id(), "kind": "image", "children": [],
+            "props": { "src": format!("{at}/{name}.png?words=secret"), "alt": "A rose" } });
+        Op::Insert {
+            parent: page.id.clone(),
+            index: 0,
+            node: serde_json::from_value(node).unwrap(),
+        }
+    };
+    let ana = bench.user.clone();
+    bench
+        .person_writes(&ana, &target, vec![picture("rose"), picture("page")])
+        .await;
+    let home = bench.read("/").await;
+    let id = bench.edit(price(&home, "$9")).await.unwrap().set.id;
+    let ben = bench.app.person("Ben", "editor").await;
+    let path = format!("/sites/{}/changes/{id}", bench.site);
+    let view = ben.get(&path).await.expect(200).json();
+    assert_eq!(view["outside"], json!([]), "it was there before");
+    let of = view["docs"][0]["id"].as_str().unwrap();
+    ben.get(&format!("{path}/of/{of}")).await.expect(200);
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+
+    let load = format!("{path}/picture");
+    let url = |name: &str| json!({ "url": format!("{at}/{name}") });
+    ben.post(&load, url("other.png")).await.expect(404);
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    let got = ben
+        .post(&load, url("rose.png?words=secret"))
+        .await
+        .expect(200);
+    assert_eq!(got.headers["content-type"], "image/png");
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    let page = ben.post(&load, url("page.png?words=secret")).await;
+    assert_eq!(page.expect(422).json()["field"], "url");
+    let left = std::fs::read_dir(&bench.app.state.media.spool_dir).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
+#[tokio::test]
+async fn a_draft_that_nobody_has_read_loads_nothing_from_elsewhere() {
+    let bench = Bench::with("product-launch").await;
+    let made = bench.create(NEW).await.unwrap();
+    let target = &made.docs[0].target;
+    let picture = json!({ "id": gesso_core::content::new_id(), "kind": "image", "children": [],
+        "props": { "src": "https://pics.test/a.png", "alt": "A rose" } });
+    let page = bench.doc(target).await.node();
+    let mut doc = bench.doc(target).await;
+    doc.apply(&[Op::Insert {
+        parent: page.id,
+        index: 0,
+        node: serde_json::from_value(picture).unwrap(),
+    }])
+    .unwrap();
+    let Doc::Page(page) = &doc else {
+        unreachable!()
+    };
+    sqlx::query("UPDATE pages SET tree_json = ?, seo_json = ? WHERE id = ?")
+        .bind(serde_json::to_string(&page.tree).unwrap())
+        .bind(serde_json::to_string(&page.seo).unwrap())
+        .bind(&target.id)
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    let ben = bench.app.person("Ben", "editor").await;
+    let preview = format!("/pages/{}/preview", target.id);
+    let policy = |reply: crate::testkit::Reply| {
+        let reply = reply.expect(200);
+        assert!(reply.text.contains("https://pics.test/a.png"));
+        reply.headers["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let closed = policy(ben.get(&preview).await);
+    assert!(!closed.contains("http"), "{closed}");
+    let open = policy(ben.get(&format!("{preview}?outside=true")).await);
+    assert!(open.contains("img-src 'self' data: https:"), "{open}");
+
+    // Once somebody has kept it, it is a draft like any other.
+    let path = format!("/sites/{}/changes/{}", bench.site, made.set.id);
+    let seen = ben.get(&path).await.expect(200).json()["seen"].clone();
+    let keep = json!({ "seen": seen });
+    ben.post(&format!("{path}/keep"), keep).await.expect(200);
+    let read = policy(ben.get(&preview).await);
+    assert!(read.contains("https:"), "{read}");
+}

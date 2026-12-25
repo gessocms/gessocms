@@ -3,7 +3,7 @@
 //!
 //! Reading it contacts nobody and writes nothing. The one thing here that
 //! leaves this server is a picture that somebody asks for by its address, see
-//! [`picture`].
+//! [`super::picture`].
 
 use super::decide::{self, Kept, Theirs, Which};
 use super::names::Names;
@@ -49,6 +49,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{site}/changes/{change}/discard", post(discard))
         .route("/sites/{site}/changes/{change}/undo", post(undo))
         .route("/sites/{site}/changes/{change}/reply", post(reply))
+        .route(
+            "/sites/{site}/changes/{change}/picture",
+            post(super::picture::load),
+        )
 }
 
 /// One page, entry or file of a change, as a person reads it.
@@ -134,7 +138,7 @@ async fn seen_in(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<String,
     Ok(approvals::digest(&json!([set.note, all])))
 }
 
-async fn found(conn: &mut SqliteConnection, at: &At) -> Res<ChangeSet> {
+pub(super) async fn found(conn: &mut SqliteConnection, at: &At) -> Res<ChangeSet> {
     let set = change_sets::get_in(conn, &at.site, &at.change).await?;
     Ok(set.ok_or_else(ApiError::not_found)?)
 }
@@ -296,8 +300,13 @@ fn of_part(one: &Part, own: Option<&str>) -> Vec<Outside> {
         };
         return outside::new(&list(&one.before), list(&one.after));
     }
-    let before = outside::of_value(&one.before, own);
-    outside::new(&before, outside::of_value(&one.after, own))
+    // A file that comes with a change is a picture somewhere else.
+    let what = match one.subject_kind.as_str() {
+        "media" => What::Picture,
+        _ => What::Link,
+    };
+    let before = outside::of_value(&one.before, what, own);
+    outside::new(&before, outside::of_value(&one.after, what, own))
 }
 const REDIRECT: &str = "redirect";
 
@@ -346,9 +355,37 @@ async fn view(
 }
 
 #[derive(Deserialize)]
-struct At {
-    site: String,
-    change: String,
+pub(super) struct At {
+    pub site: String,
+    pub change: String,
+}
+
+/// Every picture that a page of this change takes from another site, new or
+/// not, or that comes with the change itself.
+pub(super) async fn pictures_in(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+) -> Result<BTreeSet<String>, DbError> {
+    let mut out = nothing();
+    let mut targets = BTreeMap::new();
+    for edit in change_sets::edits_in(conn, &set.id).await? {
+        targets.insert(edit.target.id.clone(), edit.target);
+    }
+    for one in change_sets::parts_in(conn, &set.id).await? {
+        out.extend(of_part(&one, None));
+        if let Some(target) = one.target() {
+            targets.insert(target.id.clone(), target);
+        }
+    }
+    for target in targets.values() {
+        if let Some((before, after)) = sides(conn, set, target).await? {
+            for doc in before.iter().chain([&after]) {
+                out.extend(outside::of_node(&doc.node(), None));
+            }
+        }
+    }
+    out.retain(|one| one.what == What::Picture);
+    Ok(out.into_iter().map(|one| one.url).collect())
 }
 
 async fn read(
