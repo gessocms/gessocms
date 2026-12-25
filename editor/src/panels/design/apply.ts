@@ -33,10 +33,16 @@ export function wearOps(node: Node, look: LookStyle | undefined): Op[] {
   ];
 }
 
-/** Several style writes as a single undoable patch. */
+/** Several style writes as a single undoable patch. Those of the selected block go to all that are selected with it. */
 export function applyStyles(id: NodeId, writes: readonly Write[]): void {
   const { store, isCssValue } = host();
-  const node = shownNode(store.getState(), id);
-  const ops = node ? styleOps(node, writes, isCssValue) : [];
+  const state = store.getState();
+  const kind = shownNode(state, id)?.kind;
+  const ops = [id, ...(id === state.selection ? (state.also ?? []) : [])].flatMap((each) => {
+    const node = shownNode(state, each);
+    if (!node || (each !== id && node.kind === 'part')) return [];
+    // Only links and buttons look different under the pointer.
+    return styleOps(node, node.kind === kind ? writes : writes.filter(({ prop }) => !/hover:|focus:/.test(prop)), isCssValue);
+  });
   if (ops.length) store.apply(ops);
 }

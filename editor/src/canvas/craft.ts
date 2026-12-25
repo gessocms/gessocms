@@ -491,8 +491,8 @@ export function craft(stage: Stage, root: ShadowRoot, say: (text: string) => voi
     const sharp = devicePixelRatio;
     if (ruler.width !== Math.round(w * sharp) || ruler.height !== Math.round(h * sharp)) Object.assign(ruler, { width: Math.round(w * sharp), height: Math.round(h * sharp) });
     const ink = ruler.getContext('2d')!;
-    const css = getComputedStyle(root.host);
-    const colour = (name: string) => css.getPropertyValue(name).trim();
+    // As a colour for this theme. A drawing cannot read the names itself.
+    const colour = (name: string) => ((ruler.style.color = `var(${name})`), getComputedStyle(ruler).color);
     ink.setTransform(sharp, 0, 0, sharp, 0, 0);
     ink.clearRect(0, 0, w, h);
     ink.fillStyle = colour('--surface');

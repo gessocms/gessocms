@@ -111,6 +111,7 @@ export function DesignPanel() {
   const names = useNames(useDoc((s) => s.page?.siteId));
   const at = atDevice(useDoc((s) => s.device));
   const node = useDoc(shownNode);
+  const also = useDoc((s) => s.also);
   const canEdit = can('edit');
   const [state, setState] = useState<State>('');
   const [linked, setLinked] = useState({ padding: true, margin: true });
@@ -239,7 +240,7 @@ export function DesignPanel() {
       {/* The look of a shared part is that of its blocks. */}
       {node.kind !== 'part' && <>
       <div class="d-at">
-        <p>{WHERE[at]}</p>
+        <p>{WHERE[at]}{!!also?.length && ' ' + t('panels.design.DesignPanel.to_all', { count: also.length + 1 })}</p>
         {own.length > 0 && (
           <button type="button" class="d-link" onClick={() => applyStyles(id, own.map((prop) => ({ prop, value: '' })))}>
             {t('panels.design.DesignPanel.reset_all', { count: own.length })}
