@@ -5,9 +5,10 @@
 //! this module. Item templates are not pages: only [`template_rows`] has them.
 //!
 //! Item listing with filters is the one dynamic query. Its SQL text is built
-//! only from static fragments chosen by enums; every caller value, including
-//! the JSON path of the filtered field, is a bound parameter. Field keys are
-//! validated again here as defence in depth.
+//! only from static fragments chosen by enums; every caller value is a bound
+//! parameter, and so is the JSON path of a field unless an index can have it,
+//! see `field_indexes`. Field keys and ids are validated again here as defence
+//! in depth.
 
 use crate::addresses::{self, Look};
 use crate::changes::SaveError;
@@ -18,8 +19,8 @@ use crate::stop::Watch;
 use crate::targets::{self, Doc};
 use crate::versions::{self, Went};
 use crate::{
-    approvals, begin_immediate, collections, drafts, items, map_db_err, now_ms, pages,
-    parse_object, parse_some, parts, pending, redirects, schedules, standing, DbError,
+    approvals, begin_immediate, collections, drafts, field_indexes, items, map_db_err, now_ms,
+    pages, parse_object, parse_some, parts, pending, redirects, schedules, standing, DbError,
     MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
@@ -27,8 +28,8 @@ use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::value::Problem;
 use gesso_core::content::{
-    validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Page, Shape,
-    Target, TargetKind, ValidationError,
+    validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, FilterOp, Item,
+    Page, Shape, Target, TargetKind, ValidationError,
 };
 use serde_json::{json, Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqliteExecutor, SqlitePool};
@@ -1293,7 +1294,21 @@ pub struct ItemQuery<'a> {
 }
 
 impl ItemQuery<'_> {
-    /// No index answers it: it looks at the short values of every live item.
+    /// The first field that an index would help to filter by.
+    pub fn helped_by(&self) -> Option<&Field> {
+        self.filters.iter().find_map(|filter| {
+            let text = match filter.value.as_ref()? {
+                FilterValue::Text(text) => Some(text.as_str()),
+                _ => None,
+            };
+            match filter.key {
+                ItemKey::Field(field) if field_indexes::fits(field, filter.op, text) => Some(field),
+                _ => None,
+            }
+        })
+    }
+
+    /// It may look at the short values of every live item.
     pub fn looks_at_all(&self) -> bool {
         !self.filters.is_empty() || !self.sort.key.is_column()
     }
@@ -1497,6 +1512,20 @@ fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result
         qb.push(")) > 0");
         return Ok(());
     }
+    if let (ItemKey::Field(field), text) = (
+        filter.key,
+        match value {
+            FilterValue::Text(text) => Some(text.as_str()),
+            _ => None,
+        },
+    ) {
+        if field_indexes::fits(field, filter.op, text) {
+            qb.push(field_indexes::value(field, "l.")?);
+            qb.push(compare_sql(filter.op));
+            push_value(qb, value);
+            return Ok(());
+        }
+    }
     // A day stands for all of it.
     let day = matches!(filter.key, ItemKey::Field(f) if f.field_type == FieldType::DateTime)
         && matches!(value, FilterValue::Text(s) if s.len() == 10);
@@ -1540,8 +1569,11 @@ fn matching_query(
     if text {
         qb.push(", 1, ").push(SORT_CHARS).push("), '')");
     }
-    qb.push(" AS key FROM live_items l WHERE l.collection_id = ")
-        .push_bind(collection_id);
+    // Written out, since the index of a field is for one collection.
+    validate_id(collection_id)?;
+    qb.push(" AS key FROM live_items l WHERE l.collection_id = '")
+        .push(collection_id)
+        .push("'");
     push_filters(&mut qb, &query.filters)?;
     qb.push(
         ") SELECT n.total, h.item_id FROM (SELECT count(*) AS total FROM hits) n
@@ -1554,6 +1586,21 @@ fn matching_query(
     };
     push_page(&mut qb, query, key, unique)?;
     Ok(qb)
+}
+
+/// How SQLite would find what matches.
+#[cfg(test)]
+pub(crate) async fn plan_of(
+    pool: &SqlitePool,
+    collection_id: &str,
+    query: &ItemQuery<'_>,
+) -> Result<String, DbError> {
+    let ask = matching_query(collection_id, query)?;
+    let sql = format!("EXPLAIN QUERY PLAN {}", ask.sql().as_str());
+    let steps: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(pool)
+        .await?;
+    Ok(steps.into_iter().map(|step| step.3 + "\n").collect())
 }
 
 /// The end of a list: what comes after the cursor, by `key` and then by

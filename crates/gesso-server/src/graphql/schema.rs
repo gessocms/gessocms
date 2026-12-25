@@ -657,6 +657,7 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                 let found = published::list_items(&g.pool, id, &query)
                     .await
                     .map_err(internal)?;
+                crate::field_indexes::used(&g.pool, &query);
                 let rows = found.items;
                 let last = rows.last().filter(|_| found.more);
                 let next = last.map(|last| encode_item_cursor(sort, last));

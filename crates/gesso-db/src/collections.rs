@@ -503,11 +503,11 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     .await?;
     let done = sqlx::query("DELETE FROM collections WHERE id = ?")
         .bind(id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
     match done.rows_affected() {
         0 => Err(DbError::NotFound),
-        _ => Ok(()),
+        _ => crate::field_indexes::tidy_in(conn).await,
     }
 }
 
@@ -995,6 +995,7 @@ pub async fn update_field_in(
     .await?;
     if stored.key != field.key {
         rename_key(conn, &mut collection, &stored.key, &field.key).await?;
+        crate::field_indexes::tidy_in(conn).await?;
     }
     Ok(field)
 }
@@ -1135,6 +1136,7 @@ pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<()
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    crate::field_indexes::tidy_in(conn).await?;
     if collection.field_renamed(&stored.key, None) {
         write_settings(conn, &collection).await?;
     }

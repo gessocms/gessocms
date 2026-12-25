@@ -27,6 +27,7 @@ pub mod days;
 pub mod deploy;
 pub mod drafts;
 pub mod extensions;
+pub mod field_indexes;
 pub mod glance;
 pub mod imports;
 pub mod items;
