@@ -144,6 +144,19 @@ A form that holds typed input calls `useUnsaved(dirty)`. The person is then aske
 
 Every text of the editor is in `src/words/en`, in one file for each folder of `src`. Code says `t('pages.Site.save')`, and `plugins/words.ts` puts the text itself there when the editor is built, so nothing is looked up while it runs. Write the text in the code as usual and run `node scripts/words.mjs` in `editor/`: it moves the text and makes the name. `checks/words.test.mjs` fails on a text outside the catalogue and on a label (a button, a menu entry, a title) that is new and has no meaning in `checks/labels.json`, or that has a word we no longer use.
 
+### Other languages
+
+Each language is a build of its own, made one after the other by `scripts/languages.mjs`. `dist/pt-BR` and `dist/es` hold only the files that differ from English, about 1.5 MB each, and the program holds them too. `editor_assets.rs` reads the cookie `gesso_language` when it hands out `/editor/`, and falls back to English. So a browser loads one language and nothing about the others, and changing it loads the editor again. English is no larger for it. The initial script of another language has the same limit as English; `check-editor-bundle.sh` measures all of them.
+
+- `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one; until then the choice under **Account** says so.
+- `src/words/<language>/<book>.json` holds `"key": ["English", "translation"]`. The English beside it shows when a text has changed since. `names.json` has the names of blocks, sections, icons, colors and fonts, and `server.json` what the server says. Both go by the English text.
+- `GLOSSARY.md` beside them says which word stands for what, and which words are not used. A test reads the table.
+- Dates and numbers follow the language of the editor. The plugin puts it into every `Intl` and `toLocaleString`.
+
+The server answers in English, to everybody alike. In another language `src/api/said.ts` stands between `fetch` and the screens and loads `assets/answers.js` with the first answer that has something to say; that puts the translation in, also around values such as `“{name}” is in the trash.` `scripts/server.mjs` finds these sentences in the Rust sources, so a new one is noticed. `checks/server-texts.json` lists the files whose texts the editor never shows. Code that goes by what the server said compares with `asSaid()`.
+
+What a site stores is in the language of whoever wrote it. Names that every site has, such as the color **Text**, are stored in English and shown in the language of the editor (`src/look/called.ts`).
+
 ## Frontend stack
 
 Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`. Canvas inline style/script hashes are baked into CSP at compile time (`GESSO_CANVAS_SCRIPT_HASH`, `GESSO_CANVAS_STYLE_HASH`).
