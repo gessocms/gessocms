@@ -213,7 +213,7 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
     <NameList {...shared} group="colors" only="worked" />
     <NameList {...shared} group="colors" only="own" title={t('look.Look.your_colours')} add={t('look.Look.add_a_colour')} start="#c2410c" />
     <Further title={t('look.Look.gradients')} open={!!shared.own.gradient?.length}>
-      <NameList {...shared} group="gradient" add={t('look.Look.add_a_gradient')} start={t('look.Look.linear_gradient135deg_var_site_accent')} />
+      <NameList {...shared} group="gradient" add={t('look.Look.add_a_gradient')} start="linear-gradient(135deg, var(--site-accent), var(--site-ink))" />
     </Further>
     <DarkMode {...shared} theme={theme} />
     <Button variant="ghost" onClick={reset}>{t('look.Look.reset_theme')}</Button>

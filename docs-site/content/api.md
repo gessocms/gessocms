@@ -232,8 +232,9 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. `removed`: head tags left out, each `{ "tag", "reason" }`. `own`, as in `/design`, stores names and styles together with the rest; without it they stay as they are. `design` is only read. |
 | `GET` | `/sites/{id}/appearance/overrides` | — | `{ "pages": [{ "id", "title", "slug", "font", "colors" }], "home"? }`: pages with a font or colors of their own that hide the theme. `home` is a theme with the look of the home page. |
 | `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after keeping a copy of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |
-| `GET` | `/sites/{id}/design` | — | Names for the look of the site: `{ "revision", "colors", "type", "space", "radius", "text", "buttons", "own", "warnings" }`. A color or a measure is `{ "id", "name", "value", "css", "builtIn", "changed" }`, a text or button style has `style` instead of `value`. |
-| `PUT` | `/sites/{id}/design` | `{ "revision", "own" }` | As `GET`. `own` holds only what the site adds or changes, by group. Needs `manageAppearance`. 409 `in_use` when a name that something uses is left out. `warnings` names what is hard to read: `{ "group", "id", "name", "state", "behind", "text", "background", "ratio", "needed" }`. `state` is `hover`, `focus` or empty. |
+| `GET` | `/sites/{id}/design` | — | Names for the look of the site: `{ "revision", "colors", "type", "space", "radius", "shadow", "width", "font", "weight", "line", "gradient", "text", "buttons", "classes", "own", "warnings" }`. A name is `{ "id", "name", "value", "dark"?, "css", "builtIn", "changed" }`; `dark` is the value of a color in dark mode. A text, button or block style (`classes`) has `style` instead of `value`. |
+| `PUT` | `/sites/{id}/design` | `{ "revision", "own" }` | As `GET`. `own` holds only what the site adds or changes, by group. A built-in name without a `value` is only called differently. `own.dark` turns on dark mode: `device`, or `choice` when visitors may choose too. Needs `manageAppearance`. 409 `in_use` when a name that something uses is left out. `warnings` names what is hard to read: `{ "group", "id", "name", "state", "behind", "text", "background", "ratio", "needed" }`. `state` is `hover`, `focus` or empty. |
+| `GET` | `/sites/{id}/design/uses` | one of `name` (`--site-c-sun`), `look`, `class` | Without a query, how often each is used: `{ "names", "looks", "classes" }`, by custom property or id. With one, where: `{ "places": [{ "id", "title", "live", … }] }`. |
 | `POST` | `/sites/{id}/design/preview` | `{ "page"?, "look" }` | What an appearance document would come to, without storing it: `{ "design", "canvas"? }`. `design` is as in `GET /design`, `canvas` is what stands around that page. A new web font is left out. Needs `manageAppearance`. |
 | `GET` | `/sites/{id}/parts` | `blocks`: ids, separated by commas. `used=true` | `{ "parts": [{ "id", "name", "revision", "updatedAt", "publishedAt", "standing", "hasUnpublishedEdits", "blocks"?, "used"? }] }`: [shared parts](#shared-parts). `used` counts where each one is shown: `{ "pages", "templates", "header", "footer" }`. |
 | `POST` | `/sites/{id}/parts` | `{ "name", "node"? }` | **201** and the part as an editor page. Its blocks get new ids. Needs `design`. |
@@ -551,9 +552,22 @@ A shared part is edited, saved, reviewed and published through the routes for pa
 
 #### Names in styles
 
-A style value can use a name of the site design, such as `var(--site-c-sun)`, `var(--site-text-lead)`, `var(--site-space-l)` or `var(--site-radius-m)`. A name the site does not have is refused: 422 on `style` names it. So is a `look` that is no text or button style of the site: 422 on `look`. Both hold for a new shared part too. What is on the page already can be moved and copied, also when its name is gone since. `hover:` and `focus:` in front of a property apply it while a link or a button is pointed at or has the focus. They come after the screen size: `mobile:hover:color`.
+A style value can use a name of the site design, such as `var(--site-c-sun)`, `var(--site-text-lead)`, `var(--site-space-l)` or `var(--site-radius-m)`. A name the site does not have is refused: 422 on `style` names it. So is a `look` that is no text or button style of the site: 422 on `look`. Both hold for a new shared part too. What is on the page already can be moved and copied, also when its name is gone since.
 
-The property `look` gives a heading, text or link a text style and a button a button style: `{ "op": "set", "id": "01J…", "prop": "look", "value": "title" }`.
+A property can say when it applies, with prefixes in this order: a screen (`tablet:`, `mobile:`), `dark:` for dark mode, and one state, as in `mobile:dark:hover:color`. A state wins over dark mode, and dark mode over a screen.
+
+| State | While | On |
+|---|---|---|
+| `hover` | it is pointed at | every block |
+| `parent-hover` | the block around it is pointed at | every block |
+| `focus`, `active` | it has the keyboard focus, or is pressed | links and buttons |
+| `visited`, `current` | its page was visited, or is this one | links and buttons |
+| `open` | it is folded out | texts that fold out |
+| `enter` | where a block comes from when it scrolls into view | every block |
+
+In a state and in dark mode only colors, shadows and the like can change. `visited` takes colors only, `enter` takes `opacity`, `transform` and `filter`. `checked` and `disabled` are kept for later. A value holds the functions a style may use, such as `calc()`, `clamp()`, `linear-gradient()` and `color-mix()`, and never `url()`.
+
+The property `look` gives a heading, text or link a text style and a button a button style: `{ "op": "set", "id": "01J…", "prop": "look", "value": "title" }`. `classes` gives any block up to eight block styles, by id with a space between them: `"card wide"`. Which of them wins is their order in the design, not in the text. 422 on `classes` names one the site does not have.
 
 #### Connecting a node to a collection
 

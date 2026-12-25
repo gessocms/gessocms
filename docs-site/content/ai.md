@@ -29,4 +29,6 @@ You can pick a preset or type any model id. **Test connection** in AI settings s
 
 `custom` is HTTPS to a public address by default (OpenRouter, hosted vLLM). Loopback and LAN (Ollama on `127.0.0.1`, vLLM on the LAN) stay blocked unless the process is started with `--allow-local-ai` or `GESSO_ALLOW_LOCAL_AI=true`. Link-local and cloud metadata addresses stay blocked even then. The API key is optional for a local server that does not need one. `GESSO_AI_TEST_BASE_URL` is a loopback mock origin for tests only; HTTP requests cannot set it.
 
+The provider also gets the names and styles of your site, so a proposal can use **Accent** or a block style in place of a color of its own. The reply is checked with the same rules as an edit by hand.
+
 The prompt route is allowed 75 seconds; other requests time out at 30. Keep or undo pending proposals before sending another if the page returns 422.

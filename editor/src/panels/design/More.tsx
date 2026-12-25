@@ -56,9 +56,9 @@ const POSITIONS: Options = [
   { value: 'fixed', label: t('panels.design.More.fixed_to_the_window') },
 ];
 const SPEEDS: Options = [
-  { value: t('panels.design.More.all_150ms_ease'), label: t('panels.design.More.quickly') },
-  { value: t('panels.design.More.all_300ms_ease'), label: t('panels.design.More.calmly') },
-  { value: t('panels.design.More.all_600ms_ease'), label: t('panels.design.More.slowly') },
+  { value: 'all 150ms ease', label: t('panels.design.More.quickly') },
+  { value: 'all 300ms ease', label: t('panels.design.More.calmly') },
+  { value: 'all 600ms ease', label: t('panels.design.More.slowly') },
   { value: 'none', label: t('panels.design.More.at_once') },
 ];
 const SHAPES: Options = [

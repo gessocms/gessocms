@@ -48,7 +48,6 @@
   "Look.in_dark_mode_swatch": "{name} in dark mode, swatch",
   "Look.its_contrast_is_most_people": "Its contrast is {ratio}. Most people can read {needed} or more.",
   "Look.line_heights": "Line heights",
-  "Look.linear_gradient135deg_var_site_accent": "linear-gradient(135deg, var(--site-accent), var(--site-ink))",
   "Look.name": "Name",
   "Look.name_of": "Name of {name}",
   "Look.never": "Never",

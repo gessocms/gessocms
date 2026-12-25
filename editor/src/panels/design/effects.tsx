@@ -76,7 +76,7 @@ const WAYS = [
 
 /** From one colour to another. */
 export function GradientField({ colors = [], names = [], ...field }: Field & { names?: readonly Choice[]; colors?: readonly Choice[] }) {
-  const { own, field: choice } = named(field, names, t('panels.design.effects.linear_gradient135deg_var_site_accent'));
+  const { own, field: choice } = named(field, names, 'linear-gradient(135deg, var(--site-accent), var(--site-ink))');
   const [, kind, inside = ''] = /^(linear|radial)-gradient\((.*)\)$/.exec(field.value) ?? [];
   const [way = '', first = '', ...rest] = split(inside, ',');
   const last = rest.at(-1) ?? '';
