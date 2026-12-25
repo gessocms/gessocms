@@ -702,11 +702,132 @@ pub async fn look_in(
     conn: &mut SqliteConnection,
     change: &Change,
 ) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
-    let built = built_in(conn, change).await?;
     let (doc, made_on, around) = made_on_in(conn, change).await?;
+    look_at_in(conn, change, (&doc, made_on, around)).await
+}
+
+/// [`look_in`] for `doc`, which has other suggestions in it already and is not
+/// stored like that.
+pub async fn look_beside_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    doc: &Doc,
+) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
+    let (_, _, around) = made_on_in(conn, change).await?;
+    look_at_in(conn, change, (doc, None, around)).await
+}
+
+async fn look_at_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    (doc, made_on, around): (&Doc, Option<i64>, Option<Around>),
+) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
+    let built = built_in(conn, change).await?;
     let suggestion = suggestion(change, around.as_ref());
-    let (patch, clash) = revisions::fit_rest_in(conn, &doc, suggestion, made_on, false).await?;
+    let (patch, clash) = revisions::fit_rest_in(conn, doc, suggestion, made_on, false).await?;
     Ok((patch, built, clash))
+}
+
+/// What of a suggestion can be decided about by itself, see
+/// [`suggest::groups`].
+pub fn groups(change: &Change, draft: &Node) -> Vec<(String, String)> {
+    suggest::groups(draft, suggestion(change, None))
+}
+
+/// Refuse what these names are about, and leave the rest of the suggestion
+/// open. False when it has nothing of them.
+pub(crate) async fn leave_out_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    names: &[String],
+    who: (Option<&str>, Option<&str>),
+) -> Result<bool, DbError> {
+    if change.status != ChangeStatus::Proposed {
+        return Err(DbError::Conflict);
+    }
+    let (doc, _, around) = made_on_in(conn, &change).await?;
+    let out: Vec<bool> = (groups(&change, &doc.node()).iter())
+        .map(|(_, name)| names.contains(name))
+        .collect();
+    if !out.contains(&true) {
+        return Ok(false);
+    }
+    let halves = match out.contains(&false) {
+        true => suggest::split(suggestion(&change, around.as_ref()), &out),
+        false => None,
+    };
+    let Some((gone, rest)) = halves else {
+        // All of it, or one that is so old that it goes as a whole.
+        drop_in(conn, change, who).await?;
+        return Ok(true);
+    };
+    cap(conn, &change.site_id, &change.target).await?;
+    let json = |half: &suggest::Half| -> Result<[String; 3], serde_json::Error> {
+        let patch = serde_json::to_string(&half.patch)?;
+        let inverse = serde_json::to_string(&half.inverse)?;
+        Ok([patch, inverse, serde_json::to_string(&half.around)?])
+    };
+    let now = now_ms();
+    let [patch, inverse, around] = json(&gone)?;
+    sqlx::query(
+        "INSERT INTO changes (id, target_kind, target_id, site_id, source, status, patch_json,
+                inverse_json, around_json, built_json, created_by, created_at, updated_at, set_id)
+         SELECT ?, target_kind, target_id, site_id, source, 'undone', ?, ?, ?, built_json,
+                created_by, created_at, ?, set_id
+         FROM changes WHERE id = ?",
+    )
+    .bind(new_id())
+    .bind(patch)
+    .bind(inverse)
+    .bind(around)
+    .bind(now)
+    .bind(&change.id)
+    .execute(&mut *conn)
+    .await?;
+    let [patch, inverse, around] = json(&rest)?;
+    // Without a revision its blocks go by their neighbours: their places
+    // counted what is left out now.
+    sqlx::query(
+        "UPDATE changes SET patch_json = ?, inverse_json = ?, around_json = ?,
+                base_revision = NULL, updated_at = ? WHERE id = ?",
+    )
+    .bind(patch)
+    .bind(inverse)
+    .bind(around)
+    .bind(now)
+    .bind(&change.id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(true)
+}
+
+/// Delete a row whose steps another one has now.
+pub(crate) async fn forget_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM changes WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Suggest again what was taken back after somebody had kept it, for the draft
+/// as it is now. [`DbError::Conflict`] when it does not fit that any more.
+pub(crate) async fn again_in(conn: &mut SqliteConnection, change: Change) -> Result<(), DbError> {
+    let built = built_in(conn, &change).await?;
+    sqlx::query("UPDATE changes SET status = 'proposed', kept_seq = NULL WHERE id = ?")
+        .bind(&change.id)
+        .execute(&mut *conn)
+        .await?;
+    let patch = change.patch.clone();
+    let open = Change {
+        status: ChangeStatus::Proposed,
+        kept_seq: None,
+        ..change
+    };
+    match amend_in(conn, open, patch, &built).await {
+        Err(DbError::Validation(_)) => Err(DbError::Conflict),
+        other => other.map(|_| ()),
+    }
 }
 
 /// Say something else in a suggestion that nobody has decided about. `patch` is

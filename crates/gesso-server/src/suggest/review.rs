@@ -18,7 +18,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -110,6 +110,12 @@ struct Shown {
     problems: Vec<String>,
     /// How many blocks, fields and values change.
     changes: usize,
+    /// What can be left out by itself: a block or a value of the page, and the
+    /// name to leave it out by. Those with the same name go together.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    places: BTreeMap<String, String>,
+    /// It was kept, and can be taken back by itself.
+    undo: bool,
     /// It was taken back, and visitors read it until somebody publishes.
     still: bool,
     /// What goes online with this page and is not of this change.
@@ -238,7 +244,7 @@ async fn sides(
     let mut after = draft.clone();
     for edit in change_sets::edits_in(conn, &set.id).await? {
         if edit.status == ChangeStatus::Proposed && edit.target == *target {
-            let (patch, _, _) = changes::look_in(conn, &edit).await?;
+            let (patch, _, _) = changes::look_beside_in(conn, &edit, &after).await?;
             after = tell::with(conn, &after, &patch).await?.0;
         }
     }
@@ -259,6 +265,29 @@ async fn sides(
     }
     let before = if new { None } else { Some(draft) };
     Ok(Some((before, after)))
+}
+
+/// Before and after of what somebody decided about on one page or entry, as if
+/// it had been the last thing that was written there.
+async fn decided_sides(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    target: &Target,
+    status: ChangeStatus,
+) -> Result<Option<(Option<Doc>, Doc)>, DbError> {
+    let Some(mut before) = Doc::get_in_site(conn, &set.site_id, target).await? else {
+        return Ok(None);
+    };
+    let mut edits = change_sets::edits_in(conn, &set.id).await?;
+    edits.retain(|edit| edit.status == status && edit.target == *target);
+    for edit in edits.iter().rev() {
+        tell::anyway(&mut before, &edit.inverse);
+    }
+    let mut after = before.clone();
+    for edit in &edits {
+        tell::anyway(&mut after, &edit.patch);
+    }
+    Ok(Some((Some(before), after)))
 }
 
 fn nothing() -> BTreeSet<Outside> {
@@ -361,6 +390,8 @@ async fn open_doc(
         file: None,
         problems: told.problems.clone(),
         changes: 0,
+        places: BTreeMap::new(),
+        undo: false,
         still: told.still,
         others: Vec::new(),
         approval: false,
@@ -373,10 +404,16 @@ async fn open_doc(
     let mut leads: BTreeSet<Outside> = nothing();
     let mut now: Option<Doc> = None;
     shown.changes = parts.iter().filter(mine).count();
-    for edit in change_sets::edits_in(conn, &set.id).await? {
-        if edit.target.id == told.subject && edit.status == told.status {
-            shown.changes += change_sets::places(&edit);
-        }
+    let mut edits = change_sets::edits_in(conn, &set.id).await?;
+    edits.retain(|edit| edit.target.id == told.subject && edit.status == told.status);
+    shown.changes += edits.iter().map(change_sets::places).sum::<usize>();
+    let mut named: Vec<Part> = parts.iter().filter(mine).cloned().collect();
+    shown.undo =
+        !told.trashed && around.user.can(Permission::Edit) && decide::can_undo(&edits, &named);
+    if is_open {
+        named.retain(|one| !matches!(one.kind.as_str(), part::DRAFT | part::FILE));
+        let names = named.iter().map(decide::place_of);
+        shown.places.extend(names.map(|name| (name.clone(), name)));
     }
     if let Some(target) = &told.target {
         if let Some(info) = info_in(conn, target).await? {
@@ -402,18 +439,18 @@ async fn open_doc(
             });
         }
         if is_open && !told.trashed {
-            for edit in change_sets::edits_in(conn, &set.id).await? {
-                if edit.status == ChangeStatus::Proposed && edit.target == *target {
-                    shown.edited = true;
-                    let (patch, _, clash) = changes::look_in(conn, &edit).await?;
-                    if told.fits
-                        && !change_sets::may_keep_in(conn, &edit, around.user.design()).await?
-                    {
-                        shown.lacks = Some("design");
-                    }
-                    shown.rest |= !patch.is_empty();
-                    let clash = clash.unwrap_or_default();
-                    shown.clashes.extend(clash.differences);
+            let draft = Doc::get_in(conn, target).await?.map(|doc| doc.node());
+            for edit in &edits {
+                shown.edited = true;
+                let (patch, _, clash) = changes::look_in(conn, edit).await?;
+                if told.fits && !change_sets::may_keep_in(conn, edit, around.user.design()).await? {
+                    shown.lacks = Some("design");
+                }
+                shown.rest |= !patch.is_empty();
+                let clash = clash.unwrap_or_default();
+                shown.clashes.extend(clash.differences);
+                if let Some(draft) = &draft {
+                    shown.places.extend(changes::groups(edit, draft));
                 }
             }
             if let Some((before, after)) = sides(conn, set, target).await? {
@@ -424,6 +461,8 @@ async fn open_doc(
             }
         }
     }
+    // What was decided stays readable.
+    shown.edited |= !is_open && !edits.is_empty();
     for one in parts.iter().filter(mine) {
         if is_open {
             let (lacks, at_once) = effect_in(conn, one, around).await?;
@@ -552,7 +591,7 @@ async fn view(
             decide: open && edits,
             publish: edits && user.can(Permission::Publish),
             reply: open && user.can(Permission::Comment),
-            undo: edits && !open && decide::can_undo(&edits_kept, &parts),
+            undo: edits && decide::can_undo(&edits_kept, &parts),
             reopen: edits && !(discarded.0.is_empty() && discarded.1.is_empty()),
         },
         set,
@@ -611,12 +650,20 @@ struct Of {
     subject: String,
 }
 
+/// `?status=kept` or `undone` for what somebody has decided about.
+#[derive(Deserialize)]
+struct Side {
+    #[serde(default)]
+    status: Option<ChangeStatus>,
+}
+
 /// Both sides of one page, for drawing them. Pages come one at a time, so a
 /// change of twenty pages is never in memory as a whole.
 async fn page(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(of): Path<Of>,
+    Query(side): Query<Side>,
 ) -> Res<Json<Value>> {
     user.require(Permission::Comment)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
@@ -638,7 +685,13 @@ async fn page(
         target = parts.find_map(|one| one.target());
     }
     let target = target.ok_or_else(ApiError::not_found)?;
-    let sides = sides(&mut conn, &set, &target).await?;
+    let sides = match side
+        .status
+        .filter(|status| *status != ChangeStatus::Proposed)
+    {
+        Some(status) => decided_sides(&mut conn, &set, &target, status).await?,
+        None => sides(&mut conn, &set, &target).await?,
+    };
     let (before, after) = sides.ok_or_else(ApiError::not_found)?;
     let mut names = Names::load(&mut conn, &set.site_id).await?;
     for doc in before.iter().chain([&after]) {
@@ -794,11 +847,21 @@ async fn answer(state: &AppState, user: &AuthUser, at: &At) -> Res<Json<View>> {
 struct Discarding {
     seen: String,
     only: Option<Vec<String>>,
+    /// Of the one page in `only`, what to leave out: names of [`Shown::places`].
+    places: Option<Vec<String>>,
 }
 
 impl WireBody for Discarding {
     const MAX_BYTES: usize = 64 * 1024;
     fn validate(&self) -> Res<()> {
+        let one = self.only.as_ref().is_some_and(|ids| ids.len() == 1);
+        let some = |all: &Vec<String>| one && !all.is_empty() && all.len() <= MOST;
+        if !self.places.as_ref().is_none_or(some) {
+            return Err(Fail::field(
+                "places",
+                "Choose at least one change of one page.",
+            ));
+        }
         check_ids(self.only.as_ref())
     }
 }
@@ -815,8 +878,18 @@ async fn discard(
     let set = as_seen(&mut tx, &at, &body.seen).await?;
     let ip = ip.to_string();
     let me = Some(user.0.user_id.as_str());
-    let which = which(body.only.as_ref());
-    decide::take_back(&mut tx, &state, (me, Some(&ip)), &set, which).await?;
+    match (&body.places, body.only.as_deref()) {
+        (Some(places), Some([of])) => {
+            let who = (user.0.user_id.as_str(), Some(ip.as_str()));
+            if !decide::leave_out(&mut tx, who, &set, of, places).await? {
+                return Err(stale("moved", whole::added_to(&set.app), &[]));
+            }
+        }
+        _ => {
+            let which = which(body.only.as_ref());
+            decide::take_back(&mut tx, &state, (me, Some(&ip)), &set, which).await?;
+        }
+    }
     let detail = whole::by(&set.app);
     let id = Some(set.id.as_str());
     audit::record(&mut *tx, "change.discard", me, id, Some(&ip), Some(&detail)).await?;
@@ -827,31 +900,34 @@ async fn discard(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Reopening {
+struct Chosen {
     only: Option<Vec<String>>,
 }
 
-impl WireBody for Reopening {
+impl WireBody for Chosen {
     const MAX_BYTES: usize = 64 * 1024;
     fn validate(&self) -> Res<()> {
         check_ids(self.only.as_ref())
     }
 }
 
-/// Bring back what somebody discarded.
+/// Bring back what somebody discarded, or kept and took back.
 async fn reopen(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(at): Path<At>,
-    Wire(body): Wire<Reopening>,
+    Wire(body): Wire<Chosen>,
 ) -> Res<Json<View>> {
     user.require(Permission::Edit)?;
     let mut tx = user.begin(&state.pool).await?;
     let set = found(&mut tx, &at).await?;
     let ip = ip.to_string();
     let which = which(body.only.as_ref());
-    decide::bring_back(&mut tx, (&user, Some(&ip)), &set, which).await?;
+    let back = decide::bring_back(&mut tx, (&user, Some(&ip)), &set, which).await?;
+    if let Err(title) = back {
+        return Err(stale("look_first", whole::not_again(&title), &[]));
+    }
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     answer(&state, &user, &at).await
@@ -863,16 +939,18 @@ async fn undo(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Path(at): Path<At>,
+    Wire(body): Wire<Chosen>,
 ) -> Res<Json<View>> {
     user.require(Permission::Edit)?;
     let mut tx = user.begin(&state.pool).await?;
     let set = found(&mut tx, &at).await?;
-    if set.state == Is::Open {
-        return Err(stale("open", whole::NOT_DECIDED.to_owned(), &[]));
-    }
     let ip = ip.to_string();
-    let after = match decide::undo(&mut tx, &state, (&user, Some(&ip)), &bypass, &set).await? {
+    let (who, which) = ((&user, Some(ip.as_str())), which(body.only.as_ref()));
+    let after = match decide::undo(&mut tx, &state, who, &bypass, &set, which).await? {
         Ok(after) => after,
+        Err(InTheWay::Trashed(title)) => {
+            return Err(stale("moved", whole::trashed(&title), &[]));
+        }
         Err(InTheWay::Site(why)) => return Err(stale("look_first", why, &[])),
         Err(InTheWay::Doc(theirs)) => {
             let info = info_in(&mut tx, &theirs.target).await?;

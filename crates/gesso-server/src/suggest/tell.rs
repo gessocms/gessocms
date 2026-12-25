@@ -14,7 +14,7 @@ use super::site;
 use super::unsaid::{self, Unsaid};
 use crate::http::AppState;
 use crate::notify::readable;
-use gesso_core::changes::{apply_mut, find, ChangeStatus, Node, Op};
+use gesso_core::changes::{find, ChangeStatus, Node, Op};
 use gesso_core::content::{Field, Target};
 use gesso_core::suggest::Difference;
 use gesso_db::change_sets::{self, field_of, part, ChangeSet, Part, State};
@@ -374,6 +374,34 @@ async fn older_live_in(
     }
 }
 
+/// Take these steps one by one, as far as they go: others may have changed what
+/// they are about since. A block goes to the end where its place is gone.
+pub(super) fn anyway(doc: &mut Doc, ops: &[Op]) {
+    if doc.apply_inverse(ops).is_ok() {
+        return;
+    }
+    for op in ops {
+        if doc.apply_inverse(std::slice::from_ref(op)).is_ok() {
+            continue;
+        }
+        let mut op = op.clone();
+        if let Op::Insert { parent, index, .. } | Op::Move { parent, index, .. } = &mut op {
+            let node = doc.node();
+            let there = find(&node, parent).map_or(0, |parent| parent.children.len());
+            *index = (*index).min(u32::try_from(there).unwrap_or(u32::MAX));
+            // A block that moves within its box leaves its place first.
+            let last = index.saturating_sub(1);
+            if doc.apply_inverse(std::slice::from_ref(&op)).is_ok() {
+                continue;
+            }
+            if let Op::Move { index, .. } = &mut op {
+                *index = last;
+            }
+            let _ = doc.apply_inverse(&[op]);
+        }
+    }
+}
+
 /// An edit that somebody has decided about: what it changed, whatever became of
 /// the page since.
 async fn decided_edit_in(
@@ -386,14 +414,11 @@ async fn decided_edit_in(
         return Ok(());
     };
     // Step by step: what others took away since does not matter.
-    let mut before = draft.node();
-    for op in edit.inverse.iter().rev() {
-        let _ = apply_mut(&mut before, std::slice::from_ref(op));
-    }
+    let mut before = draft.clone();
+    anyway(&mut before, &edit.inverse);
     let mut after = before.clone();
-    for op in &edit.patch {
-        let _ = apply_mut(&mut after, std::slice::from_ref(op));
-    }
+    anyway(&mut after, &edit.patch);
+    let (before, after) = (before.node(), after.node());
     learn(conn, names, &draft, &before).await?;
     learn(conn, names, &draft, &after).await?;
     let fields = fields_of(names, &draft);

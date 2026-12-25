@@ -537,7 +537,6 @@ pub(crate) mod whole {
     pub(crate) const CHANGED_SINCE: &str = "Somebody has changed the menu, the design or the redirects of this change since, and nothing else of it is waiting.";
     pub(crate) const STANDS: &str = "read_change says how it stands.";
     /// For the person who decides.
-    pub(crate) const NOT_DECIDED: &str = "Nobody has decided about this yet.";
     pub(crate) fn over(state: State) -> &'static str {
         match state {
             State::Open => "This suggestion is open already.",
@@ -557,6 +556,14 @@ pub(crate) mod whole {
     pub(crate) fn in_trash(title: &str) -> String {
         let title = clip(title, 80);
         format!("\"{title}\" is in the trash. Put it back first, or discard the suggestion for it.")
+    }
+    pub(crate) fn trashed(title: &str) -> String {
+        let title = clip(title, 80);
+        format!("\"{title}\" is in the trash. Put it back first.")
+    }
+    pub(crate) fn not_again(title: &str) -> String {
+        let title = clip(title, 80);
+        format!("\"{title}\" was changed at the same place since. Its history has every earlier version.")
     }
     pub(crate) fn not_back(title: &str, by: &str) -> String {
         let title = clip(title, 80);

@@ -2,6 +2,7 @@
 //! recorded here.
 
 mod answers;
+mod apart;
 mod blocks;
 mod decisions;
 mod edits;
@@ -303,7 +304,15 @@ impl Bench {
         let set = self.set(id).await;
         let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
         let (state, bypass) = (&self.app.state, Bypass::default());
-        let done = decide::undo(&mut tx, state, (&self.user, None), &bypass, &set).await;
+        let done = decide::undo(
+            &mut tx,
+            state,
+            (&self.user, None),
+            &bypass,
+            &set,
+            Which::All,
+        )
+        .await;
         let after = done.map_err(|fail| fail.into_response().status()).unwrap();
         let after = after.unwrap();
         tx.commit().await.unwrap();

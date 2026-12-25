@@ -35,6 +35,10 @@ struct Place {
     after: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     before: Option<String>,
+    /// What comes before it when neither is there, because they are of a part
+    /// of the suggestion that is decided by itself. Empty for the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    beyond: Option<String>,
 }
 
 /// One thing that is no longer what the suggestion was made for.
@@ -71,6 +75,169 @@ pub struct Suggestion<'a> {
     pub around: Option<&'a Around>,
 }
 
+/// What of a suggestion belongs together and can be decided about by itself:
+/// for each step what it is about, and the name of what it is decided with. Both
+/// are a block, or a dot and the name of a value of the whole page or item.
+/// `tree` is the draft.
+///
+/// What stands in a new block goes with it, and so does what leaves one that is
+/// removed. The cells of a table go together, or its columns would not fit.
+pub fn groups(
+    tree: &Node,
+    Suggestion { patch, inverse, .. }: Suggestion<'_>,
+) -> Vec<(String, String)> {
+    /// Each name, and one that it belongs to.
+    #[derive(Default)]
+    struct Joined(HashMap<String, String>);
+    impl Joined {
+        fn top<'a>(&'a self, mut name: &'a str) -> &'a str {
+            while let Some(next) = self.0.get(name) {
+                name = next;
+            }
+            name
+        }
+        fn join(&mut self, to: &str, name: &str) {
+            let (to, name) = (self.top(to).to_owned(), self.top(name).to_owned());
+            if to != name {
+                self.0.insert(name, to);
+            }
+        }
+    }
+    fn rows<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a str>) {
+        for child in &node.children {
+            if node.kind == "table" {
+                out.insert(&child.id, &node.id);
+            }
+            rows(child, out);
+        }
+    }
+    let mut table_of = HashMap::new();
+    rows(tree, &mut table_of);
+    let mut joined = Joined::default();
+    let mut names = Vec::with_capacity(patch.len());
+    // Where a step takes a block from and puts it.
+    let mut ways = Vec::new();
+    // Blocks that come or go with another one.
+    let mut whole = HashSet::new();
+    for (at, op) in patch.iter().enumerate() {
+        let back = inverse.len().checked_sub(at + 1).map(|at| &inverse[at]);
+        let name = match op {
+            Op::Insert { node, .. } => &node.id,
+            Op::Set { id, prop, .. } | Op::Unset { id, prop } if *id == tree.id => {
+                names.push(format!(".{prop}"));
+                continue;
+            }
+            Op::Remove { id }
+            | Op::Move { id, .. }
+            | Op::Set { id, .. }
+            | Op::Unset { id, .. }
+            | Op::SetStyle { id, .. }
+            | Op::UnsetStyle { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBinding { id, .. } => id,
+        };
+        names.push(name.clone());
+        let old = match (op, back) {
+            (Op::Insert { node, .. }, _) | (Op::Remove { .. }, Some(Op::Insert { node, .. })) => {
+                Some(node)
+            }
+            _ => None,
+        };
+        if let Some(old) = old {
+            let mut inside = HashSet::new();
+            collect(old, &mut inside);
+            inside.iter().for_each(|id| joined.join(name, id));
+            whole.extend(inside);
+        }
+        if let Op::Remove { id } = op {
+            whole.insert(id.clone());
+        }
+        for step in [Some(op), back].into_iter().flatten() {
+            if let Op::Insert { parent, .. } | Op::Move { parent, .. } = step {
+                ways.push((name.clone(), parent.clone()));
+            }
+        }
+    }
+    for (name, parent) in &ways {
+        if whole.contains(parent) {
+            joined.join(parent, name);
+        } else if let Some(table) = table_of.get(parent.as_str()) {
+            joined.join(table, name);
+        }
+    }
+    let with = |name: String| {
+        let top = joined.top(&name).to_owned();
+        (name, top)
+    };
+    names.into_iter().map(with).collect()
+}
+
+/// One of the two halves of [`split`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Half {
+    pub patch: Patch,
+    pub inverse: Patch,
+    pub around: Around,
+}
+
+/// The steps for which `out` says true, and the others. Each half can be kept
+/// without the other one, and goes by the neighbours of its blocks: their
+/// places counted the blocks of both. `None` for a suggestion of which nobody
+/// knows what it was made on.
+pub fn split(
+    Suggestion {
+        patch,
+        inverse,
+        around,
+    }: Suggestion<'_>,
+    out: &[bool],
+) -> Option<(Half, Half)> {
+    if inverse.len() != patch.len() || out.len() != patch.len() {
+        return None;
+    }
+    let around = around.cloned().unwrap_or_default();
+    let mut halves = [Half::default(), Half::default()];
+    // Where the blocks of each half are put.
+    let mut put: [HashMap<&str, usize>; 2] = Default::default();
+    for (at, (op, back)) in patch.iter().zip(inverse.iter().rev()).enumerate() {
+        let side = usize::from(!out[at]);
+        let half = &mut halves[side];
+        if let Some(place) = around.places.get(&at) {
+            let mut place = place.clone();
+            let theirs = &put[1 - side];
+            let step = |id: &Option<String>| id.as_deref().and_then(|id| theirs.get(id));
+            if step(&place.after).or(step(&place.before)).is_some() {
+                let mut beyond = place.beyond.take().or(place.after.clone());
+                while let Some(other) = step(&beyond) {
+                    let next = around.places.get(other);
+                    beyond = next.and_then(|place| place.after.clone());
+                }
+                place.beyond = Some(beyond.unwrap_or_default());
+            }
+            half.around.places.insert(half.patch.len(), place);
+        }
+        match op {
+            Op::Insert { node, .. } => drop(put[side].insert(&node.id, at)),
+            Op::Move { id, .. } => drop(put[side].insert(id, at)),
+            _ => {}
+        }
+        if let Some((id, _)) = field_of(op, false) {
+            let texts = around.texts.iter().filter(|(block, _, _)| block == id);
+            for text in texts {
+                if !half.around.texts.contains(text) {
+                    half.around.texts.push(text.clone());
+                }
+            }
+        }
+        half.patch.push(op.clone());
+        half.inverse.push(back.clone());
+    }
+    let [mut left_out, mut rest] = halves;
+    left_out.inverse.reverse();
+    rest.inverse.reverse();
+    Some((left_out, rest))
+}
+
 /// What to remember about the state a patch was made on.
 pub fn around(tree: &Node, patch: &[Op]) -> Result<Around, ChangeError> {
     let item = tree.kind == ITEM_KIND;
@@ -97,6 +264,7 @@ pub fn around(tree: &Node, patch: &[Op]) -> Result<Around, ChangeError> {
             let place = Place {
                 after: id(at_index.checked_sub(1)),
                 before: id(at_index.checked_add(1)),
+                beyond: None,
             };
             out.places.insert(at, place);
         }
@@ -394,6 +562,8 @@ impl Desk<'_> {
         let at = match (find(&place.after), find(&place.before)) {
             (Some(at), _) => at + 1,
             (None, Some(at)) => at,
+            (None, None) if place.beyond.as_deref() == Some("") => 0,
+            (None, None) if place.beyond.is_some() => find(&place.beyond)? + 1,
             (None, None) if place.after.is_none() && place.before.is_none() => kids.len(),
             (None, None) => return None,
         };
@@ -598,6 +768,121 @@ mod tests {
 
     fn set(id: &str, prop: &str, value: impl Into<Value>) -> Value {
         json!([{ "op": "set", "id": id, "prop": prop, "value": value.into() }])
+    }
+
+    /// The names of what can be decided about by itself in a suggestion.
+    fn named(tree: &Node, ours: &Patch) -> Vec<String> {
+        let inverse = invert(tree, ours).unwrap();
+        let suggestion = Suggestion {
+            patch: ours,
+            inverse: &inverse,
+            around: None,
+        };
+        let all = groups(tree, suggestion).into_iter();
+        all.map(|(_, name)| name).collect()
+    }
+
+    #[test]
+    fn what_belongs_together_is_decided_together() {
+        let ours = ops(json!([
+            { "op": "set", "id": "title", "prop": "text", "value": "Hi" },
+            { "op": "set_style", "id": "title", "prop": "color", "value": "#ff0000" },
+            { "op": "set", "id": "lead", "prop": "text", "value": "More" },
+            { "op": "insert", "parent": "about", "index": 0, "node": { "id": "box", "kind": "container", "children": [leaf("in")] } },
+            { "op": "set", "id": "in", "prop": "text", "value": "Inside" },
+            { "op": "move", "id": "cta", "parent": "box", "index": 0 },
+            { "op": "move", "id": "bio", "parent": "foot", "index": 0 },
+            { "op": "remove", "id": "about" },
+        ]));
+        let names = named(&tree(), &ours);
+        assert_eq!(names[..3], ["title", "title", "lead"]);
+        // The new box is in what is removed later, and so was the text.
+        assert!(names[3..].iter().all(|name| *name == names[3]), "{names:?}");
+        assert!(!names[..3].contains(&names[3]));
+        // Every field of an entry is one by itself.
+        let item: Node = serde_json::from_value(json!({ "id": "i", "kind": "item" })).unwrap();
+        let ours = [set("i", "body", "x"), set("i", "$slug", "y")];
+        let ours: Patch = ours.into_iter().flat_map(ops).collect();
+        assert_eq!(named(&item, &ours), [".body", ".$slug"]);
+    }
+
+    #[test]
+    fn the_cells_of_a_table_go_together_and_its_rows_do_not() {
+        let row = |id: &str| json!({ "id": id, "kind": "container", "children": [leaf(&format!("{id}1")), leaf(&format!("{id}2"))] });
+        let tree: Node = serde_json::from_value(json!({
+            "id": "page", "kind": "page", "children": [
+                { "id": "t", "kind": "table", "children": [row("a"), row("b")] }
+            ]
+        }))
+        .unwrap();
+        let ours = ops(json!([
+            { "op": "remove", "id": "a2" },
+            { "op": "remove", "id": "b2" },
+            { "op": "set", "id": "a1", "prop": "text", "value": "New" },
+            { "op": "insert", "parent": "t", "index": 2, "node": row("c") },
+            { "op": "move", "id": "b", "parent": "t", "index": 0 },
+        ]));
+        assert_eq!(named(&tree, &ours), ["t", "t", "a1", "c", "b"]);
+    }
+
+    #[test]
+    fn each_half_of_a_suggestion_can_be_kept_without_the_other() {
+        let new = |at: usize, id: &str| json!({ "op": "insert", "parent": "about", "index": at, "node": leaf(id) });
+        let ours = ops(json!([
+            new(1, "one"), new(2, "two"), new(3, "three"), new(0, "zero"), new(0, "first"),
+            { "op": "set", "id": "bio", "prop": "text", "value": "Better" },
+            { "op": "move", "id": "cta", "parent": "about", "index": 4 },
+        ]));
+        let inverse = invert(&tree(), &ours).unwrap();
+        let around = around(&tree(), &ours).unwrap();
+        let whole = Suggestion {
+            patch: &ours,
+            inverse: &inverse,
+            around: Some(&around),
+        };
+        assert_eq!(
+            kids(&apply(&tree(), &ours).unwrap(), "about"),
+            ["first", "zero", "bio", "one", "cta", "two", "three"]
+        );
+        let keep = |tree: &Node, half: &Half| {
+            let half = Suggestion {
+                patch: &half.patch,
+                inverse: &half.inverse,
+                around: Some(&half.around),
+            };
+            let (patch, not) = fit_rest(tree, half, None, false).unwrap();
+            assert_eq!(not, [], "nobody else wrote anything");
+            apply(tree, &patch).unwrap()
+        };
+        let order = ["first", "zero", "bio", "one", "cta", "two", "three"];
+        for bits in 0..128_u32 {
+            let out: Vec<bool> = (0..7).map(|at| bits >> at & 1 == 1).collect();
+            let (left, rest) = split(whole, &out).unwrap();
+            let ids = ["one", "two", "three", "zero", "first", "", "cta"];
+            let without = |half: bool| -> Vec<&str> {
+                let gone = |id: &&str| {
+                    ids.iter()
+                        .position(|one| one == id)
+                        .is_some_and(|at| out[at] != half)
+                };
+                order.iter().copied().filter(|id| !gone(id)).collect()
+            };
+            let kept = keep(&tree(), &rest);
+            assert_eq!(kids(&kept, "about"), without(false), "{out:?}");
+            assert_eq!(
+                kids(&keep(&tree(), &left), "about"),
+                without(true),
+                "{out:?}"
+            );
+            // And what was left out can still come after the rest.
+            let both = keep(&kept, &left);
+            let mut all = kids(&both, "about");
+            assert_eq!(text(&both, "bio"), json!("Better"));
+            all.sort();
+            let mut want = order.map(str::to_owned).to_vec();
+            want.sort();
+            assert_eq!(all, want, "{out:?}");
+        }
     }
 
     #[test]

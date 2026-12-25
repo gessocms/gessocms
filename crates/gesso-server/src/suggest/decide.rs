@@ -433,6 +433,9 @@ pub(crate) enum InTheWay {
     Doc(Theirs),
     /// Of the menu or the look, in words.
     Site(String),
+    /// All of it is about something in the trash, such as the page or entry
+    /// with this title.
+    Trashed(String),
 }
 
 /// Whether [`undo`] would change anything. Drafts and files that came with a
@@ -444,40 +447,36 @@ pub(crate) fn can_undo(edits: &[Change], parts: &[Part]) -> bool {
         || parts.iter().any(|one| kept(one.status) && !stays(one))
 }
 
-/// What of a change somebody discarded and can bring back. What was kept and
-/// taken back is not in it, and neither is a change that brought files: those
-/// are gone.
+/// What of a change somebody discarded, or took back after keeping it, and can
+/// bring back. Not of a change that brought files: those are gone.
 pub(crate) async fn discarded_in(
     conn: &mut SqliteConnection,
     set: &ChangeSet,
     which: Which<'_>,
 ) -> Result<(Vec<Change>, Vec<Part>), DbError> {
-    let none = (Vec::new(), Vec::new());
-    if !matches!(set.state, State::Open | State::Discarded)
-        || audit::has_in(conn, "change.undo", &set.id).await?
-    {
-        return Ok(none);
+    if set.state == State::Expired {
+        return Ok((Vec::new(), Vec::new()));
     }
     let undone = |status: ChangeStatus| status == ChangeStatus::Undone;
     let mut parts = change_sets::parts_in(conn, &set.id).await?;
     if parts.iter().any(|one| one.kind == part::FILE) {
-        return Ok(none);
+        return Ok((Vec::new(), Vec::new()));
     }
     parts.retain(|one| undone(one.status) && which.has(&one.subject));
     let mut edits = change_sets::edits_in(conn, &set.id).await?;
-    edits.retain(|edit| {
-        undone(edit.status) && edit.kept_seq.is_none() && which.has(&edit.target.id)
-    });
+    edits.retain(|edit| undone(edit.status) && which.has(&edit.target.id));
     Ok((edits, parts))
 }
 
-/// Suggest again what somebody discarded. Its drafts come out of the trash.
+/// Suggest again what [`discarded_in`] found. Its drafts come out of the trash.
+/// `Err` is the title of a page or entry that somebody changed at the same
+/// place since: the caller rolls back then.
 pub(crate) async fn bring_back(
     conn: &mut SqliteConnection,
     (user, ip): (&AuthUser, Option<&str>),
     set: &ChangeSet,
     which: Which<'_>,
-) -> Res<()> {
+) -> Res<Result<(), String>> {
     user.require(Permission::Edit)?;
     let me = user.0.user_id.as_str();
     let (edits, mut parts) = discarded_in(conn, set, which).await?;
@@ -499,15 +498,68 @@ pub(crate) async fn bring_back(
     if edits.is_empty() && parts.is_empty() {
         return Err(DbError::NotFound.into());
     }
-    let (edits, parts): (Vec<_>, Vec<_>) = (edits.iter().collect(), parts.iter().collect());
-    change_sets::reopen_in(conn, &set.id, (&edits, &parts)).await?;
+    // One after the other, to be able to say which page it was.
+    for edit in edits {
+        let target = edit.target.clone();
+        match change_sets::reopen_in(conn, &set.id, (vec![edit], &[])).await {
+            Err(DbError::Conflict | DbError::NotFound) => {
+                let info = info_in(conn, &target).await?;
+                return Ok(Err(info.map(|info| info.title).unwrap_or_default()));
+            }
+            done => done?,
+        }
+    }
+    change_sets::reopen_in(conn, &set.id, (Vec::new(), &parts)).await?;
     let detail = whole::by(&set.app);
     let id = Some(set.id.as_str());
     audit::record(&mut *conn, "change.reopen", Some(me), id, ip, Some(&detail)).await?;
-    Ok(())
+    Ok(Ok(()))
 }
 
-/// Undo what a person kept of a change: every value goes back to what it was,
+/// What a value beside the blocks is called when it is left out.
+pub(crate) fn place_of(part: &Part) -> String {
+    format!("{}:{}", part.kind, part.name)
+}
+
+/// Leave out some of what a change does to one page or entry, and keep the
+/// rest open: `names` are those of [`changes::groups`] and [`place_of`]. False
+/// when one of them is not there any more. The caller rolls back then.
+pub(crate) async fn leave_out(
+    conn: &mut SqliteConnection,
+    (user, ip): (&str, Option<&str>),
+    set: &ChangeSet,
+    of: &str,
+    names: &[String],
+) -> Result<bool, DbError> {
+    let ids = [of.to_owned()];
+    let (edits, parts) = waiting_in(conn, set, Which::Only(&ids)).await?;
+    let mut left: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    for edit in edits {
+        let Some(doc) = Doc::get_in(conn, &edit.target).await? else {
+            continue;
+        };
+        let here = changes::groups(&edit, &doc.node());
+        let mine: Vec<String> = (names
+            .iter()
+            .filter(|name| here.iter().any(|(_, of)| of == *name)))
+        .cloned()
+        .collect();
+        if !mine.is_empty() {
+            change_sets::leave_out_in(conn, edit, &mine, (Some(user), ip)).await?;
+            left.retain(|name| !mine.iter().any(|one| one == name));
+        }
+    }
+    for one in parts {
+        // The draft itself, and a file, are the whole thing.
+        let whole = matches!(one.kind.as_str(), part::DRAFT | part::FILE);
+        if !whole && left.remove(place_of(&one).as_str()) {
+            change_sets::decided_in(conn, &one.id, ChangeStatus::Undone).await?;
+        }
+    }
+    Ok(left.is_empty())
+}
+
+/// Undo what a person kept of a change, or of some of its pages: every value goes back to what it was,
 /// where nobody wrote something else since. Drafts and files that came with it
 /// stay, like any others, and pages that are online stay online.
 ///
@@ -519,6 +571,7 @@ pub(crate) async fn undo(
     (user, ip): (&AuthUser, Option<&str>),
     bypass: &Bypass,
     set: &ChangeSet,
+    which: Which<'_>,
 ) -> Res<Result<After, InTheWay>> {
     user.require(Permission::Edit)?;
     let me = user.0.user_id.as_str();
@@ -526,9 +579,12 @@ pub(crate) async fn undo(
     let mut visible = false;
     let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
     let mut edits = change_sets::edits_in(conn, &set.id).await?;
-    edits.retain(|edit| kept(edit.status));
+    edits.retain(|edit| kept(edit.status) && which.has(&edit.target.id));
     let mut parts = change_sets::parts_in(conn, &set.id).await?;
-    parts.retain(|part| kept(part.status));
+    parts.retain(|part| kept(part.status) && which.has(&part.subject));
+    if !can_undo(&edits, &parts) {
+        return Err(DbError::NotFound.into());
+    }
     for trash in parts.iter().filter(|one| one.kind == part::TRASH) {
         user.require(Permission::Delete)?;
         if let Some(target) = trash.target() {
@@ -539,6 +595,13 @@ pub(crate) async fn undo(
         }
         change_sets::decided_in(conn, &trash.id, ChangeStatus::Undone).await?;
     }
+    // Nothing can be written in the trash. It stays kept there.
+    let gone = without_trash_in(conn, &mut edits, &mut parts).await?;
+    if let (Some((_, title)), false) = (gone.first_key_value(), can_undo(&edits, &parts)) {
+        return Ok(Err(InTheWay::Trashed(title.clone())));
+    }
+    // The last one first: it was put onto the others.
+    edits.reverse();
     for edit in edits {
         let target = edit.target.clone();
         let Some(before) = Doc::get_in_site(conn, &set.site_id, &target).await? else {

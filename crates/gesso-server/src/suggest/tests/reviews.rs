@@ -3,16 +3,16 @@
 use super::*;
 use crate::testkit::Person;
 
-struct Table {
-    bench: Bench,
-    ben: Person,
-    id: String,
-    path: String,
+pub(super) struct Table {
+    pub bench: Bench,
+    pub ben: Person,
+    pub id: String,
+    pub path: String,
 }
 
 impl Table {
     /// One change on the home page of a starter, and Ben, who decides.
-    async fn with(edits: impl Fn(&str) -> Value) -> Self {
+    pub async fn with(edits: impl Fn(&str) -> Value) -> Self {
         let bench = Bench::with("product-launch").await;
         let home = bench.read("/").await;
         let done = bench.edit(edits(&home)).await.unwrap();
@@ -27,11 +27,11 @@ impl Table {
         }
     }
 
-    async fn view(&self) -> Value {
+    pub async fn view(&self) -> Value {
         self.ben.get(&self.path).await.expect(200).json()
     }
 
-    async fn post(&self, what: &str, body: Value) -> crate::testkit::Reply {
+    pub async fn post(&self, what: &str, body: Value) -> crate::testkit::Reply {
         self.ben.post(&format!("{}/{what}", self.path), body).await
     }
 }
@@ -771,9 +771,11 @@ async fn discarding_needs_what_was_seen_and_can_be_taken_back() {
     assert_eq!(kept["state"], "kept");
     assert!(table.bench.read("/").await.contains("\"$10\""));
 
-    // What was kept and taken back is another matter.
+    // What was kept and taken back can be suggested again too.
     let back = table.post("undo", json!({})).await.expect(200).json();
-    assert_eq!(back["can"]["reopen"], false);
+    assert_eq!(back["can"]["reopen"], true);
+    let view = table.post("reopen", json!({})).await.expect(200).json();
+    assert_eq!(view["state"], "open");
     table.post("reopen", json!({})).await.expect(404);
 }
 

@@ -467,7 +467,8 @@ enum How {
     Own,
     /// Edits are a suggestion. What it says so far, for the draft as it is now.
     Suggested {
-        before: Option<Box<Change>>,
+        /// More than one after somebody left something out and brought it back.
+        before: Vec<Change>,
         patch: Patch,
         built: Vec<Node>,
     },
@@ -522,7 +523,7 @@ pub async fn open_in(
     };
     let revision = revisions::current_in(conn, target).await?;
     let mut how = How::Suggested {
-        before: None,
+        before: Vec::new(),
         patch: Patch::new(),
         built: Vec::new(),
     };
@@ -535,22 +536,30 @@ pub async fn open_in(
                 how = How::Own;
             }
         }
-        let row = edits_in(conn, set).await?.into_iter().find(|change| {
-            change.status == ChangeStatus::Proposed && change.target.id == target.id
-        });
-        if let (Some(row), How::Suggested { .. }) = (row, &how) {
-            let (patch, built, clash) = changes::look_in(conn, &row).await?;
-            if let Some(clash) = clash {
-                return Ok(Some(Err(clash)));
+        if let How::Suggested {
+            before,
+            patch,
+            built,
+        } = &mut how
+        {
+            let rows = edits_in(conn, set).await?;
+            before.extend(rows.into_iter().filter(|change| {
+                change.status == ChangeStatus::Proposed && change.target.id == target.id
+            }));
+            for (at, row) in before.iter().enumerate() {
+                let (steps, sections, clash) = match at {
+                    0 => changes::look_in(conn, row).await?,
+                    _ => changes::look_beside_in(conn, row, &doc).await?,
+                };
+                if let Some(clash) = clash {
+                    return Ok(Some(Err(clash)));
+                }
+                if !steps.is_empty() {
+                    doc.apply(&steps)?;
+                }
+                patch.extend(steps);
+                built.extend(sections);
             }
-            if !patch.is_empty() {
-                doc.apply(&patch)?;
-            }
-            how = How::Suggested {
-                before: Some(Box::new(row)),
-                patch,
-                built,
-            };
         }
     }
     Ok(Some(Ok(Desk {
@@ -606,9 +615,14 @@ pub async fn store_in(
                 };
                 by.right.given(given).check_in(conn, page, &after).await?;
             }
-            match before {
+            let mut before = before.into_iter();
+            match before.next() {
                 Some(row) => {
-                    changes::amend_in(conn, *row, whole, &all).await?;
+                    // The first one says all of it now.
+                    for row in before {
+                        changes::forget_in(conn, &row.id).await?;
+                    }
+                    changes::amend_in(conn, row, whole, &all).await?;
                 }
                 None => {
                     let new = NewChange {
@@ -805,6 +819,17 @@ pub async fn undo_edits_in(
     Ok(changes::drop_in(conn, change, (user, ip)).await?)
 }
 
+/// Refuse a part of the edits of one page or item: what has one of these names,
+/// see [`changes::groups`]. False when there is nothing of them.
+pub async fn leave_out_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    names: &[String],
+    who: (Option<&str>, Option<&str>),
+) -> Result<bool, DbError> {
+    changes::leave_out_in(conn, change, names, who).await
+}
+
 /// The value of a page that a part of kind [`part::FIELD`] is about.
 pub fn field_of(doc: &Doc, name: &str) -> Value {
     let Doc::Page(page) = doc else {
@@ -951,20 +976,29 @@ pub async fn others_in(
     Ok(waiting)
 }
 
-/// Open edits and parts again that somebody discarded. What was kept once is
-/// not one of them. There is a day at least to decide.
+/// Open edits and parts again that somebody discarded or took back. There is a
+/// day at least to decide.
 pub async fn reopen_in(
     conn: &mut SqliteConnection,
     set: &str,
-    (edits, parts): (&[&Change], &[&Part]),
+    (edits, parts): (Vec<Change>, &[Part]),
 ) -> Result<(), DbError> {
     let now = now_ms();
-    sqlx::query("UPDATE change_sets SET expires_at = max(expires_at, ?) WHERE id = ?")
-        .bind(now + DAY_MS)
-        .bind(set)
-        .execute(&mut *conn)
-        .await?;
+    // The triggers say how it stands from here on.
+    sqlx::query(
+        "UPDATE change_sets SET expires_at = max(expires_at, ?),
+                state = CASE state WHEN 'published' THEN 'kept' ELSE state END
+         WHERE id = ?",
+    )
+    .bind(now + DAY_MS)
+    .bind(set)
+    .execute(&mut *conn)
+    .await?;
     for edit in edits {
+        if edit.kept_seq.is_some() {
+            changes::again_in(conn, edit).await?;
+            continue;
+        }
         sqlx::query(
             "UPDATE changes SET status = 'proposed', updated_at = ?
              WHERE id = ? AND set_id = ? AND status = 'undone' AND kept_seq IS NULL",

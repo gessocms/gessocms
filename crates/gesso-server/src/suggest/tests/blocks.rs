@@ -11,7 +11,7 @@ use gesso_core::content::new_id;
 use gesso_core::sections::{self, Texts};
 
 /// The page as it would be with everything that a change suggests.
-async fn with_change(bench: &Bench, at: &str, id: &str) -> Node {
+pub(super) async fn with_change(bench: &Bench, at: &str, id: &str) -> Node {
     let target = bench.target(at).await;
     let mut conn = bench.app.pool.acquire().await.unwrap();
     let desk = change_sets::open_in(&mut conn, &bench.site, Some(id), &target).await;
