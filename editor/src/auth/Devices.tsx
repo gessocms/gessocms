@@ -14,6 +14,8 @@ export interface AccountInfo extends Has {
   name: string;
   email?: string | null;
   role: string;
+  /** What a role of the site's own is called. */
+  roleName?: string;
   passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];
   devices: (Item & { expires: number; current: boolean; seen?: number; method?: string })[];

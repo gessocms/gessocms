@@ -91,6 +91,28 @@
     "Send",
     "Enviar"
   ],
+  "ai.AiPanel.team": [
+    "Without a key of your own, Gesso uses the one of your team: {provider}, {model}.",
+    "Sem uma chave sua, o Gesso usa a da sua equipe: {provider}, {model}."
+  ],
+  "ai.AiPanel.team_left": [
+    {
+      "one": "You have asked it once this month, of {each} times.",
+      "other": "You have asked it {asked} times this month, of {each}."
+    },
+    {
+      "one": "Você perguntou uma vez neste mês, de {each}.",
+      "other": "Você perguntou {asked} vezes neste mês, de {each}."
+    }
+  ],
+  "ai.AiPanel.team_own": [
+    "Use a key of my own",
+    "Usar uma chave minha"
+  ],
+  "ai.AiPanel.team_title": [
+    "A key for the team",
+    "Uma chave para a equipe"
+  ],
   "ai.AiPanel.test_connection": [
     "Test connection",
     "Testar conexão"
@@ -156,6 +178,112 @@
   "ai.AiSlot.couldnt_load_ai": [
     "Couldn’t load AI.",
     "Não foi possível carregar a IA."
+  ],
+  "ai.TeamKey.all": [
+    "Questions a month for all together",
+    "Perguntas por mês para todos juntos"
+  ],
+  "ai.TeamKey.all_help": [
+    "The provider charges you for each request.",
+    "O provedor cobra de você cada solicitação."
+  ],
+  "ai.TeamKey.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "ai.TeamKey.change": [
+    "Change",
+    "Alterar"
+  ],
+  "ai.TeamKey.each": [
+    "Questions a month for one person",
+    "Perguntas por mês para uma pessoa"
+  ],
+  "ai.TeamKey.each_help": [
+    "Whoever reaches it waits for the next month, or uses a key of their own.",
+    "Quem chega ao limite espera o próximo mês ou usa uma chave própria."
+  ],
+  "ai.TeamKey.intro": [
+    "Share one key with the people who write here, so that nobody needs their own. A key of their own comes first.",
+    "Compartilhe uma chave com quem escreve aqui, para ninguém precisar da sua própria. Uma chave própria vem primeiro."
+  ],
+  "ai.TeamKey.left": [
+    "Somebody who left",
+    "Alguém que saiu"
+  ],
+  "ai.TeamKey.limits": [
+    "At most {each} questions a month for one person, and {all} for all together.",
+    "No máximo {each} perguntas por mês para uma pessoa e {all} para todos juntos."
+  ],
+  "ai.TeamKey.loading": [
+    "Loading the key of the team…",
+    "Carregando a chave da equipe…"
+  ],
+  "ai.TeamKey.model": [
+    "Model",
+    "Modelo"
+  ],
+  "ai.TeamKey.nobody_reads": [
+    "Nobody can read it here again, not even you.",
+    "Ninguém pode lê-la aqui de novo, nem você."
+  ],
+  "ai.TeamKey.not_loaded": [
+    "Couldn’t load the key of the team.",
+    "Não foi possível carregar a chave da equipe."
+  ],
+  "ai.TeamKey.off": [
+    "Off. Nobody uses it.",
+    "Desativada. Ninguém a usa."
+  ],
+  "ai.TeamKey.on_for": [
+    "On for: {roles}",
+    "Ativada para: {roles}"
+  ],
+  "ai.TeamKey.remove": [
+    "Remove key",
+    "Remover chave"
+  ],
+  "ai.TeamKey.remove_what": [
+    "Everybody who has no key of their own is without AI from now on. What was used stays in this list.",
+    "Quem não tem uma chave própria fica sem IA a partir de agora. O que foi usado continua nesta lista."
+  ],
+  "ai.TeamKey.removed": [
+    "The key of the team is removed.",
+    "A chave da equipe foi removida."
+  ],
+  "ai.TeamKey.save": [
+    "Save",
+    "Salvar"
+  ],
+  "ai.TeamKey.saved": [
+    "The key of the team is saved.",
+    "A chave da equipe foi salva."
+  ],
+  "ai.TeamKey.set_up": [
+    "Set up a key for the team",
+    "Configurar uma chave para a equipe"
+  ],
+  "ai.TeamKey.share": [
+    "Share this key",
+    "Compartilhar esta chave"
+  ],
+  "ai.TeamKey.stays": [
+    "The saved key stays when you leave this empty.",
+    "A chave salva continua se você deixar isto vazio."
+  ],
+  "ai.TeamKey.used": [
+    {
+      "one": "One question this month",
+      "other": "{asked} questions this month"
+    },
+    {
+      "one": "Uma pergunta neste mês",
+      "other": "{asked} perguntas neste mês"
+    }
+  ],
+  "ai.TeamKey.who": [
+    "Who may use it",
+    "Quem pode usá-la"
   ],
   "ai.models.anthropic": [
     "Anthropic",

@@ -91,6 +91,28 @@
     "Send",
     "Enviar"
   ],
+  "ai.AiPanel.team": [
+    "Without a key of your own, Gesso uses the one of your team: {provider}, {model}.",
+    "Sin una clave tuya, Gesso usa la de tu equipo: {provider}, {model}."
+  ],
+  "ai.AiPanel.team_left": [
+    {
+      "one": "You have asked it once this month, of {each} times.",
+      "other": "You have asked it {asked} times this month, of {each}."
+    },
+    {
+      "one": "Le has preguntado una vez este mes, de {each}.",
+      "other": "Le has preguntado {asked} veces este mes, de {each}."
+    }
+  ],
+  "ai.AiPanel.team_own": [
+    "Use a key of my own",
+    "Usar una clave mía"
+  ],
+  "ai.AiPanel.team_title": [
+    "A key for the team",
+    "Una clave para el equipo"
+  ],
   "ai.AiPanel.test_connection": [
     "Test connection",
     "Probar la conexión"
@@ -156,6 +178,112 @@
   "ai.AiSlot.couldnt_load_ai": [
     "Couldn’t load AI.",
     "No se pudo cargar la IA."
+  ],
+  "ai.TeamKey.all": [
+    "Questions a month for all together",
+    "Preguntas al mes para todos juntos"
+  ],
+  "ai.TeamKey.all_help": [
+    "The provider charges you for each request.",
+    "El proveedor te cobra cada petición."
+  ],
+  "ai.TeamKey.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "ai.TeamKey.change": [
+    "Change",
+    "Cambiar"
+  ],
+  "ai.TeamKey.each": [
+    "Questions a month for one person",
+    "Preguntas al mes para una persona"
+  ],
+  "ai.TeamKey.each_help": [
+    "Whoever reaches it waits for the next month, or uses a key of their own.",
+    "Quien llega al límite espera al próximo mes o usa una clave propia."
+  ],
+  "ai.TeamKey.intro": [
+    "Share one key with the people who write here, so that nobody needs their own. A key of their own comes first.",
+    "Comparte una clave con quienes escriben aquí, para que nadie necesite la suya. Una clave propia va primero."
+  ],
+  "ai.TeamKey.left": [
+    "Somebody who left",
+    "Alguien que ya no está"
+  ],
+  "ai.TeamKey.limits": [
+    "At most {each} questions a month for one person, and {all} for all together.",
+    "Como máximo {each} preguntas al mes para una persona y {all} para todos juntos."
+  ],
+  "ai.TeamKey.loading": [
+    "Loading the key of the team…",
+    "Cargando la clave del equipo…"
+  ],
+  "ai.TeamKey.model": [
+    "Model",
+    "Modelo"
+  ],
+  "ai.TeamKey.nobody_reads": [
+    "Nobody can read it here again, not even you.",
+    "Nadie podrá volver a leerla aquí, tú tampoco."
+  ],
+  "ai.TeamKey.not_loaded": [
+    "Couldn’t load the key of the team.",
+    "No se pudo cargar la clave del equipo."
+  ],
+  "ai.TeamKey.off": [
+    "Off. Nobody uses it.",
+    "Desactivada. Nadie la usa."
+  ],
+  "ai.TeamKey.on_for": [
+    "On for: {roles}",
+    "Activada para: {roles}"
+  ],
+  "ai.TeamKey.remove": [
+    "Remove key",
+    "Quitar clave"
+  ],
+  "ai.TeamKey.remove_what": [
+    "Everybody who has no key of their own is without AI from now on. What was used stays in this list.",
+    "Quien no tenga una clave propia se queda sin IA desde ahora. Lo que se usó sigue en esta lista."
+  ],
+  "ai.TeamKey.removed": [
+    "The key of the team is removed.",
+    "La clave del equipo se ha quitado."
+  ],
+  "ai.TeamKey.save": [
+    "Save",
+    "Guardar"
+  ],
+  "ai.TeamKey.saved": [
+    "The key of the team is saved.",
+    "La clave del equipo se ha guardado."
+  ],
+  "ai.TeamKey.set_up": [
+    "Set up a key for the team",
+    "Configurar una clave para el equipo"
+  ],
+  "ai.TeamKey.share": [
+    "Share this key",
+    "Compartir esta clave"
+  ],
+  "ai.TeamKey.stays": [
+    "The saved key stays when you leave this empty.",
+    "La clave guardada se conserva si dejas esto vacío."
+  ],
+  "ai.TeamKey.used": [
+    {
+      "one": "One question this month",
+      "other": "{asked} questions this month"
+    },
+    {
+      "one": "Una pregunta este mes",
+      "other": "{asked} preguntas este mes"
+    }
+  ],
+  "ai.TeamKey.who": [
+    "Who may use it",
+    "Quién puede usarla"
   ],
   "ai.models.anthropic": [
     "Anthropic",

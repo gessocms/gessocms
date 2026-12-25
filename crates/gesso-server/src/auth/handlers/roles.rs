@@ -3,13 +3,15 @@
 
 use super::{Res, Wire, WireBody, ROLE_BYTES};
 use crate::auth::guard::AuthUser;
-use crate::http::{AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
+use gesso_core::reach::{Place, MAX_PLACES};
 use gesso_core::roles::{Access, Permission, Role};
 use gesso_db::own_roles::{self, NewRole};
 use gesso_db::sessions::{Asked, SessionUser};
 use gesso_db::users::Audit;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::net::IpAddr;
 
@@ -47,6 +49,32 @@ pub(super) async fn list(
     Ok(Json(
         json!({ "roles": own, "builtIn": built_in, "permissions": all }),
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Places {
+    places: Vec<Place>,
+}
+
+impl WireBody for Places {
+    const MAX_BYTES: usize = ROLE_BYTES;
+    fn validate(&self) -> Res<()> {
+        match self.places.len() > MAX_PLACES {
+            true => Err(ApiError::unprocessable("Choose at most 200 places.").into()),
+            false => Ok(()),
+        }
+    }
+}
+
+/// What people call these places. It changes nothing: the list is a body
+/// because it can be long.
+pub(super) async fn names(
+    State(state): State<AppState>,
+    Wire(body): Wire<Places>,
+) -> Res<Json<Value>> {
+    let names = own_roles::names_of(&state.pool, &body.places).await?;
+    Ok(Json(json!({ "names": names })))
 }
 
 impl WireBody for NewRole {

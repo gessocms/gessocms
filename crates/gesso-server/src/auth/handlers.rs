@@ -102,6 +102,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/invites", get(list_invites).post(create_invite))
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/roles", get(roles::list).post(roles::create))
+        .route("/roles/places", post(roles::names))
         .route(
             "/roles/{id}",
             axum::routing::put(roles::change).delete(roles::remove),

@@ -902,6 +902,9 @@ fn what_only_owners_do_asks_again() {
                 let all = self::functions(code);
                 let (_, text) = all.iter().find(|(known, _)| known == name).unwrap();
                 let ended_by_db = text.contains("sessions::end_for_member(");
+                if name == "names" {
+                    continue; // It only reads, and what it reads is a list.
+                }
                 // One step that several of them share.
                 let shared = all.iter().find(|(known, _)| known == "save");
                 let shared = text.contains("save(") && shared.is_some_and(|(_, of)| asks(of));

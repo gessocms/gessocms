@@ -5,10 +5,11 @@ import { isRecord } from './state';
 export type Signin = typeof import('./auth/AuthGate');
 
 /** Who this is and what they may do. A missing or invalid list allows nothing. */
-function signIn({ id, permissions, ai }: Record<string, unknown>): void {
+function signIn({ id, permissions, places, ai }: Record<string, unknown>): void {
   const host = globalThis.__gesso;
   if (!host) return;
   host.permissions = Array.isArray(permissions) ? permissions : [];
+  host.places = Array.isArray(places) ? places : undefined;
   host.user = typeof id === 'string' ? id : '';
   host.ai = ai === true;
 }

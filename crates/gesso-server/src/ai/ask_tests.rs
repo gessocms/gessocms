@@ -1,6 +1,6 @@
 //! What comes of a question, with a provider that says what the test wrote.
 
-use super::tests::{edit, editor_with_key, env_with, heading_text, no_key, Client, Env};
+use super::tests::{edit, editor_with_key, env_with, heading_text, no_key, Client, Env, KEY};
 use axum::http::{Method, StatusCode};
 use gesso_core::content::{new_id, Collection, Field, FieldType};
 use gesso_core::roles::Role;
@@ -634,4 +634,103 @@ async fn an_edit_of_the_panel_is_saved_with_what_was_asked() {
     assert_eq!(done["prompt"]["body"], "Greet people.", "{}", reply.text);
     assert_eq!(done["change"]["patch"][0]["value"], "Welcome");
     assert_eq!(heading_text(&env.pool, &env.page_id).await, "Hello");
+}
+
+/// The key of the team: off until an owner turns it on, for the roles they
+/// chose, within limits for each and for all, and never read back.
+#[tokio::test]
+async fn a_team_shares_one_key_within_its_limits() {
+    let turns = (0..5).map(|_| Turn::Says("Fresh bread.".into()));
+    let (base, heard) = provider(turns.collect()).await;
+    let env = env_with(Some(base)).await;
+    let owner = env.authed(Role::Owner).await;
+    let ed = env.authed(Role::Editor).await;
+    let cora = env.authed(Role::Contributor).await;
+    let vera = env.authed(Role::Viewer).await;
+    let ask = json!({ "do": "text", "how": "shorten", "form": "plain", "text": "Our bread is very fresh." });
+    let team = "/api/editor/ai/team";
+    let key = |on: bool, roles: Value, each: i64, all: i64| {
+        json!({ "provider": "openai", "model": "m", "key": KEY,
+                "on": on, "roles": roles, "each": each, "all": all })
+    };
+
+    // Only owners see it and change it.
+    for person in [&ed, &cora, &vera] {
+        let wish = key(true, json!(["editor"]), 9, 9);
+        assert_eq!(person.get(team).await.status, StatusCode::FORBIDDEN);
+        assert_eq!(person.put(team, wish.clone()).await.status, StatusCode::FORBIDDEN);
+        assert_eq!(person.delete(team).await.status, StatusCode::FORBIDDEN);
+        let test = json!({ "provider": "openai", "key": KEY });
+        let reply = person.post("/api/editor/ai/team/test", test).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    }
+
+    // Stored and off, it opens nothing.
+    let stored = owner.put(team, key(false, json!([]), 2, 3)).await;
+    assert_eq!(stored.status, StatusCode::OK, "{}", stored.text);
+    no_key(&stored.body);
+    assert_eq!(stored.body["team"]["hint"], "1234");
+    assert_eq!(stored.body["team"]["on"], false);
+    assert_eq!(ed.post(&env.ask(), ask.clone()).await.body["code"], "no_key");
+
+    // On for editors: they may, contributors may not. The key stays when none
+    // is sent, and goes to no other provider.
+    let mut on = key(true, json!(["editor"]), 2, 3);
+    on.as_object_mut().unwrap().remove("key");
+    let mut other = on.clone();
+    other["provider"] = json!("anthropic");
+    let elsewhere = owner.put(team, other).await;
+    assert_eq!(elsewhere.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let turned = owner.put(team, on.clone()).await;
+    assert_eq!(turned.status, StatusCode::OK, "{}", turned.text);
+    assert_eq!(cora.post(&env.ask(), ask.clone()).await.body["code"], "no_key");
+    let mine = ed.get("/api/editor/ai/key").await;
+    no_key(&mine.body);
+    assert_eq!(mine.body["configured"], false);
+    assert_eq!(mine.body["team"], json!({ "provider": "openai", "model": "m", "asked": 0, "each": 2 }));
+    assert_eq!(cora.get("/api/editor/ai/key").await.body["team"], Value::Null);
+    assert_eq!(ed.get("/api/auth/status").await.body["user"]["ai"], true);
+
+    // Two each, and the third says why not without asking the provider.
+    for n in 1..=2 {
+        let reply = ed.post(&env.ask(), ask.clone()).await;
+        assert_eq!(reply.body["used"]["month"]["asked"], n, "{}", reply.text);
+    }
+    let full = ed.post(&env.ask(), ask.clone()).await;
+    assert_eq!(full.body["code"], "team_limit", "{}", full.text);
+    assert_eq!(heard.asked().len(), 2);
+    // Three for all, whoever else comes.
+    on["roles"] = json!(["editor", "contributor"]);
+    owner.put(team, on.clone()).await;
+    let last = cora.post(&env.ask(), ask.clone()).await;
+    assert_eq!(last.body["used"]["month"]["asked"], 1, "{}", last.text);
+    let full = cora.post(&env.ask(), ask.clone()).await;
+    assert_eq!(full.body["code"], "team_limit");
+
+    // Counted by person, for owners.
+    let seen = owner.get(team).await;
+    no_key(&seen.body);
+    let used = seen.body["used"].as_array().unwrap();
+    let used: Vec<_> = used.iter().map(|one| (&one["id"], &one["asked"], &one["read"])).collect();
+    assert_eq!(
+        used,
+        [(&json!(ed.user_id), &json!(2), &json!(200)), (&json!(cora.user_id), &json!(1), &json!(100))]
+    );
+
+    // Their own key comes first, and has nothing to do with the limits.
+    let own = json!({ "provider": "openai", "model": "own", "key": "a-key-of-my-own-1" });
+    assert_eq!(ed.put("/api/editor/ai/key", own).await.status, StatusCode::OK);
+    let reply = ed.post(&env.ask(), ask.clone()).await;
+    assert_eq!(reply.body["used"]["month"]["asked"], 1, "{}", reply.text);
+    assert_eq!(heard.asked().last().unwrap()["model"], "own");
+    assert_eq!(count(&env, "ai_use").await, 1);
+
+    // Gone with one click, and what was used stays counted.
+    assert_eq!(owner.delete(team).await.body["team"], Value::Null);
+    assert_eq!(cora.post(&env.ask(), ask).await.body["code"], "no_key");
+    assert_eq!(count(&env, "ai_team_use").await, 2);
+    let log = "SELECT count(*) FROM audit_log WHERE event LIKE 'ai_team%' AND detail LIKE '%key-1234%'";
+    let told: i64 = sqlx::query_scalar(log).fetch_one(&env.pool).await.unwrap();
+    assert_eq!(told, 0);
+    assert_eq!(count(&env, "audit_log WHERE event LIKE 'ai_team%'").await, 4);
 }

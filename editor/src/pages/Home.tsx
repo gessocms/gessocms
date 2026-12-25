@@ -7,7 +7,7 @@ import { lower, sinceText, singular, type Collection } from '../collections/mode
 import { HERE } from '../collections/zones';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
-import { can } from '../state/role';
+import { can, everywhere, addsPages } from '../state/role';
 import type { Standing } from '../state/types';
 import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
@@ -175,7 +175,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
-    if (desk && (!desk.url || desk.homeWaits) && can('publish')) start(true);
+    if (desk && (!desk.url || desk.homeWaits) && can('publish') && everywhere()) start(true);
   }, [desk]);
   /** Whoever types the address of the site finds something there. */
   const online = desk?.homeWaits ? null : (desk?.url ?? null);
@@ -183,7 +183,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   return (
     <Screen class="home" about={desk ? `${desk.homeWaits ? t('pages.home.home_waits') : online ? t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
       actions={writer && <>
-        <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
+        {addsPages() && <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>}
         {main && <Button variant={starting && !online ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
         {main && <AskAi class="g-button g-button--ghost" want={() => ({ what: 'entry', collection: main.id, one: lower(singular(main)) })}>{t('pages.home.draft_one', { one: lower(singular(main)) })}</AskAi>}
         {lacksPosts && can('manageSchema') && <Button variant="secondary" disabled={making} onClick={() => { make(true); void firstPost(siteId).finally(() => make(false)); }}><Icon path={PLUS} /> {t('collections.posts.start')}</Button>}
@@ -200,7 +200,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
         </section>
       )}
       {starting && <Online siteId={siteId} url={online} changed={reload} />}
-      {desk?.url && can('publish') && <StillOpen key={desk.url} siteId={siteId} />}
+      {desk?.url && can('publish') && everywhere() && <StillOpen key={desk.url} siteId={siteId} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
         : !data.value ? <Skeleton rows label={t('pages.home.loading')} />
         : (
@@ -209,7 +209,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
             <Next rows={data.value.next} collections={collections} />
           </div>
         )}
-      <Statistics siteId={siteId} />
+      {everywhere() && <Statistics siteId={siteId} />}
       {desk?.url && (Offer || noAddress) && (
         <section class="home-asks" aria-labelledby="home-asks">
           <h2 id="home-asks">{t('pages.home.asks')}</h2>

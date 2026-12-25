@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { createItem, pickItems } from './api';
 import { useCollections } from './collectionList';
 import { CROSS, Icon } from './Icon';
@@ -62,7 +62,7 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
 
   const items = (found?.items ?? []).filter((item) => !not.includes(item.id));
   const titled = target && titleField(target);
-  const canMake = creates && can('edit') && !!q && found?.q === q && titled?.type === 'text'
+  const canMake = creates && can('edit') && everywhere() && !!q && found?.q === q && titled?.type === 'text'
     && !items.some((item) => item.title.toLowerCase() === q.toLowerCase());
   const size = items.length + (canMake ? 1 : 0);
 

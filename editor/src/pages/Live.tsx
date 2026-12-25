@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Close, Dialog, Select } from '../ui/controls';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/message';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { endsPlan } from '../publish/plan';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
@@ -169,7 +169,7 @@ export function Live() {
       {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{went.older}</Button></p>}
       {homeless && <p class="live-address">{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
       {!failed && !!went?.parts?.length && <p><PartsLeft parts={went.parts} /></p>}
-      {!!went?.list && !went.menu && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
+      {!!went?.list && !went.menu && everywhere() && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       {refused && <Problem>{refused}</Problem>}
       <div class="live-actions">

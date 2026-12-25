@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { assertion } from '../auth/api';
-import { INVITE_ROLES, roleLabel } from '../auth/roles';
+import { roleLabel } from '../auth/roles';
 import { messageFrom, Refused, send } from '../auth/send';
 import { SSO } from '../auth/ssoWords';
 import { isRecord } from '../auth/webauthn';
@@ -10,16 +10,20 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem } from '../ui/loaded';
 import { shortDay } from '../ui/time';
 import { differs, useUnsaved } from '../ui/unsaved';
+import { asksWhere, choices as rolesToGive, givesOf, loadOwnRoles, loadRoles, type Gives, type Place, type Roles } from './roleChoice';
 import { duration, LIMITS, SETUP } from './signInRulesWords';
+import { t } from '../words';
 import './signInRules.css';
 
-interface Group { group: string; role: string }
+interface Group extends Gives { group: string }
 export interface Rules {
   scopes: string;
   groupsClaim: string;
   groups: Group[];
   create: boolean;
   newcomerRole: string | null;
+  newcomerRoleId?: string;
+  newcomerPlaces?: Place[];
   domains: string[];
   matchEmail: boolean;
   secondStep: boolean;
@@ -114,8 +118,20 @@ export const withGroup = (rules: Rules): Pick<Rules, 'groups' | 'newcomerRole'> 
   ({ groups: [...rules.groups, { group: '', role: 'viewer' }], newcomerRole: rules.groups.length ? rules.newcomerRole : null });
 
 /** What happens to somebody who is in no group of the list. */
-export const withoutGroup = ({ create, newcomerRole }: Rules) =>
-  create && newcomerRole ? SETUP.othersComeIn(roleLabel(newcomerRole)) : SETUP.othersStayOut;
+export const withoutGroup = ({ create, newcomerRole, newcomerRoleId }: Rules, all?: Roles) =>
+  create && newcomerRole ? SETUP.othersComeIn(all?.roles.find(({ id }) => id === newcomerRoleId)?.name ?? roleLabel(newcomerRole)) : SETUP.othersStayOut;
+
+/** Where people work whose role leaves it to them. Without it they would see nothing but what visitors see. */
+function Where({ role, places, who, change, all, busy }: { role: string; places?: Place[]; who: string; change: (places: Place[]) => void; all?: Roles; busy: boolean }) {
+  const [asking, ask] = useState<{ Dialog: (typeof import('./OwnRoles'))['PlacesDialog'] }>();
+  if (!asksWhere(role, all)) return null;
+  const title = who ? t('pages.SignInRules.where_of', { group: who }) : t('pages.SignInRules.where');
+  return <>
+    <Button disabled={busy} aria-label={title} onClick={() => void loadOwnRoles().then((m) => ask({ Dialog: m.PlacesDialog }))}>
+      {places?.length ? t('pages.Team.works_on', { count: places.length }) : t('pages.SignInRules.not_chosen')}</Button>
+    {asking && <asking.Dialog title={title} places={places ?? []} save={change} close={() => ask(undefined)} />}
+  </>;
+}
 
 function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup) => void; cancel: () => void }) {
   const old = state.provider;
@@ -126,6 +142,8 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
   const [draft, setDraft] = useState(start);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [roles, setRoles] = useState<Roles>();
+  useEffect(() => void loadRoles().then(setRoles, () => {}), []);
   const errors = useFieldErrors();
   const { mayClose, done } = useUnsaved(differs(draft, start));
   const set = (change: Partial<typeof start>) => { setDraft({ ...draft, ...change }); errors.clear(); };
@@ -179,13 +197,18 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
       <legend>{SETUP.people}</legend>
       {check('create', SETUP.create, SETUP.createHint)}
       {draft.rules.create && <label class="rule-field"><span>{SETUP.newcomerRole}</span>
-        <Select value={draft.rules.newcomerRole ?? ''} disabled={busy} {...errors.at('newcomerRole')}
-          onChange={(e) => rule({ newcomerRole: e.currentTarget.value || null })}>
+        <Select value={draft.rules.newcomerRoleId ?? draft.rules.newcomerRole ?? ''} disabled={busy} {...errors.at('newcomerRole')}
+          onChange={(e) => {
+            const { role, roleId } = givesOf(e.currentTarget.value, roles);
+            rule({ newcomerRole: role || null, newcomerRoleId: roleId, newcomerPlaces: undefined });
+          }}>
           {(byGroup || !draft.rules.newcomerRole) && <option value="">{SETUP.byGroupOnly}</option>}
-          {INVITE_ROLES.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+          {rolesToGive(roles, { with: draft.rules.newcomerRoleId }).map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </Select>
         {errors.note('newcomerRole')}
       </label>}
+      {draft.rules.create && <Where role={draft.rules.newcomerRoleId ?? ''} places={draft.rules.newcomerPlaces} who="" all={roles} busy={busy}
+        change={(newcomerPlaces) => rule({ newcomerPlaces })} />}
       {check('matchEmail', SETUP.matchEmail, SETUP.matchHint)}
       {text('domains', SETUP.domains, SETUP.domainsHint)}
       {check('secondStep', SETUP.secondStep, SETUP.secondHint)}
@@ -201,13 +224,15 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
     </fieldset>
     <fieldset>
       <legend>{SETUP.groups}</legend>
-      <p>{SETUP.groupsHint}{byGroup && ' ' + withoutGroup(draft.rules)}</p>
+      <p>{SETUP.groupsHint}{byGroup && ' ' + withoutGroup(draft.rules, roles)}</p>
       {draft.rules.groups.map((g, n) => <div class="rule-row" key={n}>
         <Input aria-label={SETUP.group} value={g.group} disabled={busy} required {...errors.at('groups')}
           onInput={(e) => group(n, { group: e.currentTarget.value })} />
-        <Select aria-label={SETUP.role} value={g.role} disabled={busy} onChange={(e) => group(n, { role: e.currentTarget.value })}>
-          {['owner', ...INVITE_ROLES.map((r) => r.role)].map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+        <Select aria-label={SETUP.role} value={g.roleId ?? g.role} disabled={busy}
+          onChange={(e) => group(n, { roleId: undefined, places: undefined, ...givesOf(e.currentTarget.value, roles) })}>
+          {rolesToGive(roles, { owner: true, with: g.roleId ?? g.role }).map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </Select>
+        <Where role={g.roleId ?? ''} places={g.places} who={g.group} all={roles} busy={busy} change={(places) => group(n, { places })} />
         <Close label={SETUP.removeGroup(g.group)} disabled={busy}
           onClick={() => rule({ groups: draft.rules.groups.filter((_, at) => at !== n) })} />
       </div>)}

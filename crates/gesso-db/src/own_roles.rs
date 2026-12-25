@@ -6,7 +6,7 @@
 
 use crate::sessions::Asked;
 use crate::users::Audit;
-use crate::{audit, now_ms, DbError};
+use crate::{audit, now_ms, targets, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
 use gesso_core::reach::{Place, Reach};
 use gesso_core::roles::{Access, Permission, Permissions, Role};
@@ -596,6 +596,31 @@ pub async fn check_places_in(
         }
     }
     Ok(out)
+}
+
+/// What people call each of these places, in their order. `None` for one that
+/// is gone, and for a folder: that is its address.
+pub async fn names_of(pool: &SqlitePool, places: &[Place]) -> Result<Vec<Option<String>>, DbError> {
+    let mut conn = pool.acquire().await?;
+    let mut names = Vec::with_capacity(places.len());
+    for place in places {
+        let target = match place {
+            Place::Folder { .. } => {
+                names.push(None);
+                continue;
+            }
+            Place::Collection { id } => {
+                let name = sqlx::query_scalar("SELECT name FROM collections WHERE id = ?");
+                names.push(name.bind(id).fetch_optional(&mut *conn).await?);
+                continue;
+            }
+            Place::Page { id } => Target::page(id),
+            Place::Item { id, .. } => Target::item(id),
+        };
+        let info = targets::info_in(&mut conn, &target).await?;
+        names.push(info.map(|info| info.title));
+    }
+    Ok(names)
 }
 
 async fn check_in(conn: &mut SqliteConnection, mut new: NewRole) -> Result<NewRole, DbError> {

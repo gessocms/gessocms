@@ -77,6 +77,9 @@ export interface Collection {
   items: number;
   live: number;
   fields: Field[];
+  /** Only for whoever works on a part of the site: whether they may add to it, and whether it has anything of theirs. */
+  adds?: boolean;
+  mine?: boolean;
 }
 
 export type State = 'draft' | 'published' | 'changed' | 'trashed';

@@ -1853,6 +1853,308 @@
     "Answer",
     "Resposta"
   ],
+  "OwnRoles.add_all": [
+    "Add every page",
+    "Adicionar todas as páginas"
+  ],
+  "OwnRoles.add_below": [
+    "Add with every page below",
+    "Adicionar com todas as páginas abaixo"
+  ],
+  "OwnRoles.add_item": [
+    "Add",
+    "Adicionar"
+  ],
+  "OwnRoles.add_page": [
+    "Add page",
+    "Adicionar página"
+  ],
+  "OwnRoles.always_read": [
+    "Everybody can look at the site and use the media library.",
+    "Todos podem ver o site e usar a biblioteca de mídia."
+  ],
+  "OwnRoles.approve": [
+    "Approve",
+    "Aprovar"
+  ],
+  "OwnRoles.approve_what": [
+    "Decide about drafts that somebody else sent for approval.",
+    "Decidir sobre rascunhos que outra pessoa enviou para aprovação."
+  ],
+  "OwnRoles.below": [
+    "{at} and every page below it",
+    "{at} e todas as páginas abaixo"
+  ],
+  "OwnRoles.bypass": [
+    "Publish without an approval",
+    "Publicar sem aprovação"
+  ],
+  "OwnRoles.bypass_what": [
+    "Where the site asks for one. Every use is in the audit log.",
+    "Onde o site exige uma. Cada uso fica no registro de auditoria."
+  ],
+  "OwnRoles.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "OwnRoles.change": [
+    "Change",
+    "Alterar"
+  ],
+  "OwnRoles.change_role": [
+    "Change {name}",
+    "Alterar {name}"
+  ],
+  "OwnRoles.changes_for": [
+    {
+      "one": "This also changes what one person can do, from their next click on.",
+      "other": "This also changes what {count} people can do, from their next click on."
+    },
+    {
+      "one": "Isso também muda o que uma pessoa pode fazer, a partir do próximo clique.",
+      "other": "Isso também muda o que {count} pessoas podem fazer, a partir do próximo clique."
+    }
+  ],
+  "OwnRoles.chosen": [
+    "Parts of the site",
+    "Partes do site"
+  ],
+  "OwnRoles.comment": [
+    "Comment",
+    "Comentar"
+  ],
+  "OwnRoles.comment_what": [
+    "Start, answer and resolve comments.",
+    "Começar, responder e resolver comentários."
+  ],
+  "OwnRoles.delete": [
+    "Delete",
+    "Excluir"
+  ],
+  "OwnRoles.delete_role": [
+    "Delete {name}",
+    "Excluir {name}"
+  ],
+  "OwnRoles.delete_what": [
+    "Move pages and items to the trash, and delete files that nothing else uses.",
+    "Mover páginas e itens para a lixeira e excluir arquivos que nada mais usa."
+  ],
+  "OwnRoles.deleted": [
+    "{name} is deleted.",
+    "{name} foi excluída."
+  ],
+  "OwnRoles.design": [
+    "Change the design of pages",
+    "Alterar o design das páginas"
+  ],
+  "OwnRoles.design_what": [
+    "Layout, colors and spacing of a page, not only its words.",
+    "Layout, cores e espaços de uma página, não só os textos."
+  ],
+  "OwnRoles.each": [
+    "In a part that you choose for each person",
+    "Em uma parte que você escolhe para cada pessoa"
+  ],
+  "OwnRoles.each_what": [
+    "One role for all branch managers, each with a branch of their own.",
+    "Uma função para todos os gerentes de filial, cada um com a sua filial."
+  ],
+  "OwnRoles.edit": [
+    "Write",
+    "Escrever"
+  ],
+  "OwnRoles.edit_what": [
+    "Change drafts and upload files.",
+    "Alterar rascunhos e enviar arquivos."
+  ],
+  "OwnRoles.every_item": [
+    "{name}: every item",
+    "{name}: todos os itens"
+  ],
+  "OwnRoles.every_page": [
+    "Every page",
+    "Todas as páginas"
+  ],
+  "OwnRoles.everywhere": [
+    "On the whole site",
+    "No site inteiro"
+  ],
+  "OwnRoles.everywhere_what": [
+    "Every page and every item.",
+    "Todas as páginas e todos os itens."
+  ],
+  "OwnRoles.fixed": [
+    "In the same part for everybody with this role",
+    "Na mesma parte para todos com esta função"
+  ],
+  "OwnRoles.fixed_what": [
+    "Everybody with this role shares these pages and items.",
+    "Todos com esta função compartilham estas páginas e estes itens."
+  ],
+  "OwnRoles.gone": [
+    "that is gone",
+    "que não existe mais"
+  ],
+  "OwnRoles.gone_for_good": [
+    "Open invitations with this role end too.",
+    "Os convites abertos com esta função também terminam."
+  ],
+  "OwnRoles.intro": [
+    "Beside the roles that every site has, for example for the manager of one branch who changes only its pages and news.",
+    "Além das funções que todo site tem, por exemplo para o gerente de uma filial que altera só as páginas e notícias dela."
+  ],
+  "OwnRoles.loading": [
+    "Loading roles…",
+    "Carregando as funções…"
+  ],
+  "OwnRoles.loading_places": [
+    "Loading the parts of the site…",
+    "Carregando as partes do site…"
+  ],
+  "OwnRoles.look": [
+    "Change the look of the site",
+    "Alterar a aparência do site"
+  ],
+  "OwnRoles.look_what": [
+    "Colors and fonts, header, footer and shared parts.",
+    "Cores e fontes, cabeçalho, rodapé e partes compartilhadas."
+  ],
+  "OwnRoles.may": [
+    "What it allows",
+    "O que ela permite"
+  ],
+  "OwnRoles.messages": [
+    "Read form messages",
+    "Ler mensagens dos formulários"
+  ],
+  "OwnRoles.messages_what": [
+    "Read, download and delete what visitors sent.",
+    "Ler, baixar e excluir o que os visitantes enviaram."
+  ],
+  "OwnRoles.name": [
+    "Name of the role",
+    "Nome da função"
+  ],
+  "OwnRoles.new_role": [
+    "New role",
+    "Nova função"
+  ],
+  "OwnRoles.no_places": [
+    "Couldn’t load the parts of the site.",
+    "Não foi possível carregar as partes do site."
+  ],
+  "OwnRoles.none_yet": [
+    "Nothing chosen yet.",
+    "Nada escolhido ainda."
+  ],
+  "OwnRoles.not_limited": [
+    "What is off here is for the whole site.",
+    "O que está desativado aqui vale para o site inteiro."
+  ],
+  "OwnRoles.nothing_found": [
+    "Nothing found.",
+    "Nada encontrado."
+  ],
+  "OwnRoles.one_item": [
+    "Item {name}",
+    "Item {name}"
+  ],
+  "OwnRoles.one_page": [
+    "Page {name}",
+    "Página {name}"
+  ],
+  "OwnRoles.only_there": [
+    "They see what visitors see everywhere. Drafts, comments and changes only here.",
+    "Em todo lugar a pessoa vê o que os visitantes veem. Rascunhos, comentários e alterações só aqui."
+  ],
+  "OwnRoles.people": [
+    {
+      "one": "One person has it",
+      "other": "{count} people have it"
+    },
+    {
+      "one": "Uma pessoa tem",
+      "other": "{count} pessoas têm"
+    }
+  ],
+  "OwnRoles.publish": [
+    "Publish",
+    "Publicar"
+  ],
+  "OwnRoles.publish_what": [
+    "Change what visitors see, now or on a planned day.",
+    "Mudar o que os visitantes veem, agora ou em um dia agendado."
+  ],
+  "OwnRoles.purge": [
+    "Delete for good",
+    "Excluir para sempre"
+  ],
+  "OwnRoles.purge_what": [
+    "Empty the trash.",
+    "Esvaziar a lixeira."
+  ],
+  "OwnRoles.save": [
+    "Save",
+    "Salvar"
+  ],
+  "OwnRoles.saved": [
+    "{name} is saved.",
+    "{name} foi salva."
+  ],
+  "OwnRoles.schema": [
+    "Change content types",
+    "Alterar tipos de conteúdo"
+  ],
+  "OwnRoles.schema_what": [
+    "Make and delete content types and their fields, and import content.",
+    "Criar e excluir tipos de conteúdo e seus campos, e importar conteúdo."
+  ],
+  "OwnRoles.search": [
+    "Find a page or an item",
+    "Pesquisar uma página ou um item"
+  ],
+  "OwnRoles.settings": [
+    "Change settings",
+    "Alterar configurações"
+  ],
+  "OwnRoles.settings_what": [
+    "Name, domain, mail, webhooks, plugins and the audit log.",
+    "Nome, domínio, e-mail, webhooks, plugins e o registro de auditoria."
+  ],
+  "OwnRoles.still_used": [
+    {
+      "one": "One person still has this role. Give them another one first.",
+      "other": "{count} people still have this role. Give them another one first."
+    },
+    {
+      "one": "Uma pessoa ainda tem esta função. Dê outra a ela primeiro.",
+      "other": "{count} pessoas ainda têm esta função. Dê outra a elas primeiro."
+    }
+  ],
+  "OwnRoles.take_out": [
+    "Remove {name}",
+    "Remover {name}"
+  ],
+  "OwnRoles.team": [
+    "Manage people",
+    "Gerenciar pessoas"
+  ],
+  "OwnRoles.team_what": [
+    "Invite people and change roles, never to more than they have themselves.",
+    "Convidar pessoas e alterar funções, nunca para mais do que elas mesmas têm."
+  ],
+  "OwnRoles.title": [
+    "Roles of your own",
+    "Funções próprias"
+  ],
+  "OwnRoles.where": [
+    "Where it counts",
+    "Onde ela vale"
+  ],
+  "OwnRoles.whole_collections": [
+    "Whole content types",
+    "Tipos de conteúdo inteiros"
+  ],
   "PageAddress.address": [
     "Address",
     "Endereço"
@@ -2569,6 +2871,18 @@
     "Where “{name}” stands",
     "Onde “{name}” aparece"
   ],
+  "SignInRules.not_chosen": [
+    "Choose where they work.",
+    "Escolha onde trabalham."
+  ],
+  "SignInRules.where": [
+    "Where they work",
+    "Onde trabalham"
+  ],
+  "SignInRules.where_of": [
+    "Where people of {group} work",
+    "Onde trabalham as pessoas de {group}"
+  ],
   "Site.address_of_the_editor": [
     "Address of the editor",
     "Endereço do editor"
@@ -2949,9 +3263,9 @@
     "Older invitations",
     "Convites mais antigos"
   ],
-  "Team.owner": [
-    "Owner",
-    "Proprietário"
+  "Team.own_roles": [
+    "Roles of your own",
+    "Funções próprias"
   ],
   "Team.owners_have_full_administrative_access": [
     "Owners have full administrative access.",
@@ -3013,6 +3327,28 @@
     " · Uses a passkey",
     " · Usa uma chave de acesso"
   ],
+  "Team.where": [
+    "Where they work",
+    "Onde trabalha"
+  ],
+  "Team.where_for": [
+    "Where {name} works",
+    "Onde {name} trabalha"
+  ],
+  "Team.works_nowhere": [
+    "No part of the site is chosen yet, so they only see what visitors see.",
+    "Nenhuma parte do site foi escolhida ainda, então a pessoa só vê o que os visitantes veem."
+  ],
+  "Team.works_on": [
+    {
+      "one": "Works on one part of the site",
+      "other": "Works on {count} parts of the site"
+    },
+    {
+      "one": "Trabalha em uma parte do site",
+      "other": "Trabalha em {count} partes do site"
+    }
+  ],
   "Team.you": [
     " (you)",
     " (você)"
@@ -3052,6 +3388,10 @@
   "TeamAccess.link_copied": [
     "Link copied.",
     "Link copiado."
+  ],
+  "TeamAccess.own_roles": [
+    "People with a role of your own",
+    "Pessoas com uma função própria"
   ],
   "TeamAccess.owners": [
     "Owners",
@@ -4237,6 +4577,10 @@
     "Use template",
     "Usar modelo"
   ],
+  "Workspace.whole_site": [
+    "This is for people who work on the whole site. Your role is for a part of it.",
+    "Isto é para quem trabalha no site inteiro. Sua função vale para uma parte dele."
+  ],
   "activity.approved": [
     "approved",
     "aprovou"
@@ -4416,6 +4760,14 @@
   "auditLogic.ai_asked": [
     "AI asked",
     "Pedido à IA"
+  ],
+  "auditLogic.ai_team_delete": [
+    "AI key of the team removed",
+    "Chave de IA da equipe removida"
+  ],
+  "auditLogic.ai_team_save": [
+    "AI key of the team saved",
+    "Chave de IA da equipe salva"
   ],
   "auditLogic.all_of": [
     "all: {what}",
@@ -5160,6 +5512,18 @@
   "auditLogic.reset_link_ended": [
     "Reset link ended",
     "Link de redefinição encerrado"
+  ],
+  "auditLogic.role_deleted": [
+    "Role of the site deleted",
+    "Função do site excluída"
+  ],
+  "auditLogic.role_made": [
+    "Role of the site made",
+    "Função do site criada"
+  ],
+  "auditLogic.role_saved": [
+    "Role of the site changed",
+    "Função do site alterada"
   ],
   "auditLogic.saves_since": [
     "{edits} saves since {since}",
@@ -6882,6 +7246,22 @@
   "review.yes": [
     "Yes, do that",
     "Sim, fazer isso"
+  ],
+  "roleChoice.a_part": [
+    "A part of the site",
+    "Uma parte do site"
+  ],
+  "roleChoice.everywhere": [
+    "The whole site",
+    "O site inteiro"
+  ],
+  "roleChoice.failed": [
+    "That didn’t work. Try again.",
+    "Não funcionou. Tente de novo."
+  ],
+  "roleChoice.not_loaded": [
+    "Couldn’t load the roles.",
+    "Não foi possível carregar as funções."
   ],
   "sections.section": [
     "Section {value}",

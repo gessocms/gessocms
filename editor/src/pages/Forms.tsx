@@ -41,6 +41,7 @@ export function Forms({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [round, again] = useState(0);
   const [error, setError] = useState('');
   const owner = can('manageSettings');
+  const reads = can('messages');
   // An address of one form ends what was open here.
   useEffect(() => {
     create(false);
@@ -120,13 +121,13 @@ export function Forms({ siteId, writer }: { siteId: string; writer: boolean }) {
     <Menu variant="ghost" class="g-close" aria-label={t('collections.ItemList.more_for', { name: form.title })} label={<Icon path={MORE} size={18} />}>
       {form.active && <a href={publicUrl(form.id)} target="_blank" rel="noopener noreferrer">{t('pages.Forms.open_form')}</a>}
       {form.active && <button type="button" onClick={() => void copy(form)}>{t('pages.Forms.copy_link')}</button>}
-      {owner && <a href={csvUrl(form.id)} download>{t('pages.Forms.export_csv')}</a>}
+      {reads && <a href={csvUrl(form.id)} download>{t('pages.Forms.export_csv')}</a>}
       {form.settings && <button type="button" onClick={() => setConfigure(form)}>{t('pages.Forms.settings')}</button>}
       {writer && <button type="button" onClick={() => void open(form)}>{form.active ? t('pages.Forms.close_form') : t('pages.Forms.reopen_form')}</button>}
-      {owner && <>
+      {reads && <>
         <hr />
         <button type="button" class="danger" onClick={() => setRemoving({ form, messages: true })}>{t('pages.Forms.delete_messages')}</button>
-        <button type="button" class="danger" onClick={() => setRemoving({ form })}>{t('pages.Forms.delete_form')}</button>
+        {owner && <button type="button" class="danger" onClick={() => setRemoving({ form })}>{t('pages.Forms.delete_form')}</button>}
       </>}
     </Menu>
   );
@@ -145,7 +146,7 @@ export function Forms({ siteId, writer }: { siteId: string; writer: boolean }) {
   const problem = error && <Problem>{error}</Problem>;
 
   const one = only ? forms?.find((form) => form.id === only) : undefined;
-  if (only && owner && (one || !forms)) return (
+  if (only && reads && (one || !forms)) return (
     <Screen title={one?.title ?? ''} back={toAll} actions={one && more(one)}>
       {problem}
       {question}
@@ -161,7 +162,7 @@ export function Forms({ siteId, writer }: { siteId: string; writer: boolean }) {
         : !forms ? <Skeleton rows label={t('pages.Forms.loading_forms')} />
         : !forms.length ? <Empty title={t('pages.Forms.no_forms_yet')} action={writer && add('primary')}>{t('pages.Forms.what_a_form_does')}</Empty>
         : <>
-          {owner ? <MessageList key={round} siteId={siteId} forms={forms} /> : <p>{t('pages.Forms.answers_are_for_owners')}</p>}
+          {reads ? <MessageList key={round} siteId={siteId} forms={forms} /> : <p>{t('pages.Forms.answers_are_for_owners')}</p>}
           <section class="site-forms" aria-labelledby="site-forms">
             <h2 id="site-forms">{t('pages.Forms.forms')}</h2>
             <ul class="rows">
@@ -171,7 +172,7 @@ export function Forms({ siteId, writer }: { siteId: string; writer: boolean }) {
                     <strong>{form.title}</strong>
                     <p>{form.active ? t('pages.Forms.accepting_responses') : t('pages.Forms.closed')} · {form.fields.length} {form.fields.length === 1 ? t('pages.Forms.field') : t('pages.Forms.fields')}</p>
                   </div>
-                  {owner && <a class="g-button" href={messagesOf(form.id)} onClick={follow}>{t('pages.Forms.read')}</a>}
+                  {reads && <a class="g-button" href={messagesOf(form.id)} onClick={follow}>{t('pages.Forms.read')}</a>}
                   {more(form)}
                 </li>
               ))}

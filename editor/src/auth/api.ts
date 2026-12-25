@@ -1,5 +1,5 @@
 import type { Has } from '../connect/ending';
-import type { InviteRole, Role } from './roles';
+import type { Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
 import { t } from '../words';
 
@@ -26,7 +26,7 @@ export interface Status {
   sso?: { label: string; required: boolean };
 }
 
-const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
+const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer', 'custom'] satisfies Role[];
 
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
@@ -117,8 +117,9 @@ export async function login(): Promise<void> {
 export const logoutOthers = (endConnections: boolean) => call('/logout/others', { endConnections });
 
 /** `design`: an editor who may change how the site looks. */
-export async function createInvite(role: InviteRole, design = false): Promise<string> {
-  const data = await call('/invites', { role, design: role === 'editor' && design });
+export async function createInvite(gives: { role: string; roleId?: string; places?: object[] }, design = false): Promise<string> {
+  const { role } = gives;
+  const data = await call('/invites', { ...gives, design: role === 'editor' && design });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
     throw new Error(t('auth.api.unexpected_invite'));
   }
@@ -169,6 +170,8 @@ export interface Invitation {
   site: string | null;
   sender: string | null;
   role: Role;
+  /** What a role of the site's own is called. */
+  roleName?: string;
 }
 const isInvitation = (v: unknown): v is Invitation => isRecord(v) && ROLES.includes(v.role) &&
   [v.site, v.sender].every((name) => name === null || typeof name === 'string');

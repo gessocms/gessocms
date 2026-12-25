@@ -2,7 +2,7 @@ import { messageOf } from '../api/message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { FILTERS } from '../publish/filters';
-import { can } from '../state/role';
+import { can, everywhere, addsPages } from '../state/role';
 import type { Standing } from '../state/types';
 import { Icon, MORE, PLUS, SEARCH } from '../collections/Icon';
 import { Button, Close } from '../ui/controls';
@@ -81,9 +81,9 @@ function CardMenu({ page, siteId, look, done, trashed, templated, fail }: {
       <a href={historyUrl(page.id)} onClick={follow}>{t('pages.Library.history')}</a>
       {can('edit') && <>
         <hr />
-        {can('design') && <button type="button" onClick={() => void run(async () => (await loadSaved()).saveAsTemplate(ref), templated)}>{t('pages.SavedTemplates.save_as_template')}</button>}
+        {can('design') && everywhere() && <button type="button" onClick={() => void run(async () => (await loadSaved()).saveAsTemplate(ref), templated)}>{t('pages.SavedTemplates.save_as_template')}</button>}
         <button type="button" onClick={() => void run(async () => (await actions()).renamePage(ref))}>{t('pages.Library.rename_or_change_address')}</button>
-        {page.slug && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>{t('pages.Library.make_home_page')}</button>}
+        {page.slug && everywhere() && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>{t('pages.Library.make_home_page')}</button>}
         <button type="button" class="danger" onClick={() => void run(async () => (await loadTrash()).moveToTrash(ref), trashed)}>{t('pages.Library.move_to_trash')}</button>
       </>}
     </Menu>
@@ -92,7 +92,6 @@ function CardMenu({ page, siteId, look, done, trashed, templated, fail }: {
 
 /** Every page, and the trash behind them. */
 export function PageList({ siteId, newPage }: { siteId: string; newPage: () => void }) {
-  const writer = can('edit');
   const [preview, setPreview] = useState<Card>();
   const [data, setData] = useState<Batch>();
   const [query, search] = useState('');
@@ -121,7 +120,7 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
   }, [query, status, offset, changes]);
   const paginate = (n: number) => { move(n); window.scrollTo(0, 0); };
   if (Trash) return <Trash siteId={siteId} back={() => { setTrash(undefined); refresh(n => n + 1); }} />;
-  const newOne = writer && <Button variant="primary" onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>;
+  const newOne = addsPages() && <Button variant="primary" onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>;
   return <Screen actions={<><Button variant="ghost" onClick={openTrash}>{t('pages.Library.trash')}</Button>{newOne}</>}>
     {preview && <Preview page={preview} close={() => setPreview(undefined)} />}
     <p role="status" class="library-notice">{notice}</p>

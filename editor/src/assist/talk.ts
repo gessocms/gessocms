@@ -17,7 +17,7 @@ export class NoAnswer extends Error {
 }
 
 /** Reasons that go away in the AI settings, and not by asking again. */
-export const inSettings = (code: string) => ['no_key', 'key', 'model', 'address'].includes(code);
+export const inSettings = (code: string) => ['no_key', 'team_limit', 'key', 'model', 'address'].includes(code);
 
 export interface Listening {
   signal: AbortSignal;

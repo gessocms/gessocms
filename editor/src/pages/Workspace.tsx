@@ -5,7 +5,7 @@ import { request, RequestError } from '../api/request';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import type { SiteTools } from './Library';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { collectionsChanged } from '../collections/changed';
 import { follow } from '../ui/route';
 import type { Collection } from '../collections/model';
@@ -197,6 +197,9 @@ const PLAIN = ['AI settings', 'Site settings', 'Mail'];
 /** Where people fill in fields, one under the other. */
 const FORMS = ['AI settings', 'Site settings', 'Mail', 'Integrations', 'Import', 'Navigation', 'Account'];
 
+/** What is about all of the site, and not for people who work on a part of it. */
+const WHOLE = ['Analytics', 'AI apps', 'Import', 'Forms', 'Themes', 'Components', 'Navigation'];
+
 export function Workspace(props: Props) {
   const { tab, select, more } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
@@ -204,10 +207,11 @@ export function Workspace(props: Props) {
   const mine = Object.hasOwn(SETTINGS_TABS, tab);
   const refused = mine && tab !== 'Site settings' && !can('manageSettings');
   useEffect(() => {
-    if (tab === 'Marketplace' || refused) return;
+    if (tab === 'Marketplace' || refused || (WHOLE.includes(tab) && !everywhere())) return;
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select, tab === 'More' && more]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
+  if (WHOLE.includes(tab) && !everywhere()) return <Screen about={t('pages.Workspace.whole_site')} />;
   const form = FORMS.includes(tab);
   if (refused) return <Screen about={t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })} />;
   if (Panel) return props.inside || !PLAIN.includes(tab) ? <Panel /> : <Screen form={form}><Panel /></Screen>;

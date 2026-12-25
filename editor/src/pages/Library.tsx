@@ -4,7 +4,7 @@ import { useCollections } from '../collections/collectionList';
 import { onOpened } from '../collections/opened';
 import { Icon, SEARCH } from '../collections/Icon';
 import { lacksPosts } from '../collections/model';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { store, stored } from '../collections/remember';
 import { Skeleton } from '../ui/kit';
 import { LoadError, startAgain, useScreen } from '../ui/loaded';
@@ -127,12 +127,12 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const link = new URLSearchParams(at);
   const tab = tabOf(at);
   const collections = useCollections(site.id);
-  const sorted = useMemo(() => sortOut(collections ?? []), [collections]);
+  const sorted = useMemo(() => sortOut((collections ?? []).filter((c) => c.mine !== false)), [collections]);
   const state = useDesk(site.id);
   const [opened, setOpened] = useState<string>();
   useEffect(() => onOpened(setOpened), []);
   const main = useRef<HTMLElement>(null);
-  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms), !!collections && !!state.desk);
+  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere()), !!collections && !!state.desk);
   // The first choice of the menu moves people on into the screen it opened.
   const before = useRef(at);
   useEffect(() => {
@@ -160,7 +160,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
     const change = link.get('change');
     if (change) return <Fetched key={change} load={loadReview} siteId={site.id} id={change} collections={collections ?? []} />;
     if (tab === 'Overview') {
-      return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main[0]} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
+      return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main.find((c) => c.adds !== false)} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }
     if (tab === 'Pages') return <PageList siteId={site.id} newPage={newPage} />;
     if (tab === 'Activity') return <Timeline />;

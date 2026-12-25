@@ -83,6 +83,9 @@ struct KeyStatus {
     providers: Option<Vec<ProviderWire>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     used: Option<UsedWire>,
+    /// Whether this person sets up the key of the team.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    owner: bool,
     /// The key that the team shares with this person.
     #[serde(skip_serializing_if = "Option::is_none")]
     team: Option<Shared>,
@@ -126,6 +129,7 @@ fn empty_status(state: &AppState, with_catalog: bool) -> KeyStatus {
         hint: None,
         providers: with_catalog.then(catalog_wire),
         used: None,
+        owner: false,
         team: None,
     }
 }
@@ -143,6 +147,7 @@ fn status_of(state: &AppState, row: &Credential, with_catalog: bool) -> KeyStatu
         hint: Some(row.hint.clone()),
         providers: with_catalog.then(catalog_wire),
         used: None,
+        owner: false,
         team: None,
     }
 }
@@ -344,6 +349,7 @@ async fn get_key(
         read,
         written,
     });
+    status.owner = user.role == gesso_core::roles::Role::Owner;
     status.team = team::shared_with(&state, &user).await?;
     Ok(Json(status))
 }
@@ -388,6 +394,7 @@ async fn put_key(
         hint: Some(hint),
         providers: None,
         used: None,
+        owner: false,
         team: None,
     }))
 }

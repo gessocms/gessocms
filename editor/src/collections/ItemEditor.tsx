@@ -401,6 +401,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }, [item]);
 
   const publisher = can('publish');
+  const adds = can('edit') && collection.adds !== false;
   const ready = !approval || isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const clean = !waits(standing);
@@ -536,8 +537,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {can('edit') && doc.path && <button type="button" onClick={() => {
                 sharePreview({ kind: 'item', id: item.id, siteId: collection.site_id, noun: one, save: () => item.flush() }).catch((cause) => announce(messageOf(cause)));
               }}>{SHARE}</button>}
-              {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
-              {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
+              {adds && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
+              {adds && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}
               {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>{t('collections.ItemEditor.unpublish')}</button>}
               {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>{t('collections.ItemEditor.move_to_trash')}</button>}

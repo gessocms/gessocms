@@ -29,6 +29,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/password/begin
 --         --         --         --         ++         ++         --         --         --         --         GET /api/auth/roles
 --         --         --         --         ++         --         --         --         --         --         POST /api/auth/roles
+--         --         --         --         ++         ++         --         --         --         --         POST /api/auth/roles/places
 --         --         --         --         ++         --         --         --         --         --         DELETE /api/auth/roles/{id}
 --         --         --         --         ++         --         --         --         --         --         PUT /api/auth/roles/{id}
 --         --         --         --         ++         --         --         --         --         --         GET /api/auth/sessions/policy
@@ -141,9 +142,9 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/schedule
 --         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/schedule
 --         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/unpublish
---         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/items/{target}/comments
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{target}/comments
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments
---         ++         ++         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{target}/comments/{thread}
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{target}/comments/{thread}
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments/{thread}
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments/{thread}/replies
 --         --         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/items/{target}/preview-links
@@ -190,9 +191,9 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/seo
 --         --         ++         ++         ++         ++         ++         --         +o         --         PUT /api/editor/pages/{id}/seo
 --         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/unpublish
---         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/pages/{target}/comments
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{target}/comments
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments
---         ++         ++         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{target}/comments/{thread}
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{target}/comments/{thread}
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments/{thread}
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments/{thread}/replies
 --         --         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/pages/{target}/preview-links

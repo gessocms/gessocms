@@ -23,6 +23,8 @@
     "gesso-server/src/suggest/refusal.rs"
   ],
   "not": [
+    "{t}.deleted_at IS NULL AND {which}",
+    "{t}.slug = {1} OR substr({t}.slug, 1, {length}) = {below}",
     "The request is not valid JSON.",
     "Send one JSON-RPC 2.0 request with a method and an id.",
     "This version of the protocol has one message in each request. Send them one by one.",
