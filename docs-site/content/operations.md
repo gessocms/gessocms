@@ -166,7 +166,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
 | A webhook does not arrive | Open **Settings → Connections → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
 | No email arrives | **Settings → Connections → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
-| AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
+| AI prompt 422 about suggestions that wait | Keep or undo the AI suggestions on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); nobody had approved it by then (schedule becomes `stale`); submitter lost publish permission. The submitter gets a notification with the reason. |
 | "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. |

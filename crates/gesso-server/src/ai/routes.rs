@@ -39,7 +39,7 @@ pub fn prompt_router() -> Router<AppState> {
         .route("/sites/{site_id}/ai/ask", post(ask::ask))
 }
 
-pub(crate) const PROPOSAL_CAP_MESSAGE: &str = "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again.";
+pub(crate) const PROPOSAL_CAP_MESSAGE: &str = "Too many AI suggestions wait on this page. Keep or undo them before you ask again.";
 
 #[derive(Serialize)]
 struct ModelOut {

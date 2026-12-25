@@ -15,7 +15,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true in the tree today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
 
 | Fact | Why it matters |
 | --- | --- |

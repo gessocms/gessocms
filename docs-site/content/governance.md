@@ -68,7 +68,7 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 
 These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, content types that have nothing published (their feed appears with the first item that is approved), help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
 
-The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
+The server enforces the rule, so it also covers templates, AI suggestions, imports, restored versions, scheduled releases and direct API calls.
 
 ### How an approval works
 

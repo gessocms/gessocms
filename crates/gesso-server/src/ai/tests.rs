@@ -896,7 +896,7 @@ async fn proposed_cap_does_not_call_the_provider() {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
     assert_eq!(
         res.body["message"],
-        "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again."
+        "Too many AI suggestions wait on this page. Keep or undo them before you ask again."
     );
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
