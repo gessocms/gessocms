@@ -193,21 +193,19 @@ fn judge_backup(host: &HostConfig, last: Option<i64>, started: i64, now: i64) ->
 }
 
 /// Free and total bytes of the disk that holds `folder`, for this user.
+#[cfg(unix)]
 fn disk(folder: &Path) -> Option<(u64, u64)> {
-    #[cfg(unix)]
-    {
-        let stat = rustix::fs::statvfs(folder).ok()?;
-        let unit = stat.f_frsize;
-        return Some((
-            stat.f_bavail.saturating_mul(unit),
-            stat.f_blocks.saturating_mul(unit),
-        ));
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = folder;
-        None
-    }
+    let stat = rustix::fs::statvfs(folder).ok()?;
+    let unit = stat.f_frsize;
+    Some((
+        stat.f_bavail.saturating_mul(unit),
+        stat.f_blocks.saturating_mul(unit),
+    ))
+}
+
+#[cfg(not(unix))]
+fn disk(_folder: &Path) -> Option<(u64, u64)> {
+    None
 }
 
 /// The same for `/metrics`. Times are in seconds, as is usual there.

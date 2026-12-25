@@ -148,9 +148,10 @@ A site moves whole, in either direction: from your computer to a server, from on
 | People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
 | Saved passwords for mail, hosts, webhooks and AI | `GESSO_SECRET` and every other variable or flag: set them on the new server |
 | The audit log | Backups that are on the old server, and the read-only switch |
+| Planned pages whose time is still to come | Mail and webhooks that were waiting, and plans whose time has passed |
 
 - **Hosts and webhooks come along too.** The new server sends the site to the same places as the old one. Do not let both run with changes going live.
-- **A backup without the key** works as well. The first screen then asks for the key: the content of `secret.key`, or the value of `GESSO_SECRET`, of the old server. Without it, you enter saved passwords again, and two-step sign-in is turned off for those who used it.
+- **A backup without the key** works as well. The first screen then asks for the key: the content of `secret.key`, or the value of `GESSO_SECRET`, of the old server. Without it, you enter saved passwords again, and nobody can use the codes of their app any more. Then choose an owner on that screen: that person comes in without a code and chooses a new password, and gives the others a [reset link](@/auth.md#lost-access) that also turns off two-step sign-in.
 - **When no owner has a password**, only passkeys, and the host name changes, choose an owner on the same screen. That person chooses a new password next. Whoever is at the first screen can already take over an empty server, so this gives nobody more than they had.
 - **A large site** can be larger than what a proxy in front of Gesso lets through. Raise its limit for `/api/auth/move`, or copy the file to the server and use `gesso restore`, which needs no browser.
 - The first screen asks for the setup token that a new server prints, as it does for a new site.
