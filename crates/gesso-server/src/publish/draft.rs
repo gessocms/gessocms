@@ -559,8 +559,11 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
             let trade = draft.site.trade;
             along::written(&tree, &page.title, &page.seo, no_page, trade, &mut found);
             let shell = &draft.site.render.shell;
+            let filled = draft.filled.as_ref();
+            let night = filled.and_then(|filled| gesso_render::night(shell, &filled.page.tree));
             let (theme, design) = (shell.theme.as_ref(), &shell.design);
-            found.extend(readable::hard_to_read(&draft.doc.node(), theme, design));
+            let root = draft.doc.node();
+            found.extend(readable::hard_to_read(&root, theme, design, night.as_ref()));
         }
         bindings(&draft, &mut found);
         content(&draft, &drafts, &mut found);

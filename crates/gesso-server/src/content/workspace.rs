@@ -4,7 +4,7 @@
 
 use super::editor_routes::{check_id, require_collection};
 use super::items::RowsQuery;
-use super::kits::{self, Kit};
+use super::kits::{self, Language};
 use crate::auth::AuthUser;
 use crate::forms::csv::escape_cell;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -46,9 +46,14 @@ pub(super) fn view_routes() -> Router<AppState> {
         .route("/views/{id}", patch(update_view).delete(delete_view))
 }
 
-async fn list_kits() -> Json<Value> {
-    let kits: &[Kit] = kits::all();
-    Json(json!({ "kits": kits }))
+#[derive(Deserialize)]
+struct KitsQuery {
+    language: Option<String>,
+}
+
+async fn list_kits(Query(query): Query<KitsQuery>) -> Json<Value> {
+    let language = Language::of(query.language.as_deref());
+    Json(json!({ "kits": kits::all(language) }))
 }
 
 #[derive(Deserialize)]

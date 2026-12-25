@@ -157,6 +157,65 @@ async fn text_that_nobody_can_read_is_found_by_the_server() {
     );
 }
 
+/// The checklist looks at the page in dark mode too, once the site has one.
+#[tokio::test]
+async fn text_that_is_lost_in_the_dark_is_found_by_the_server() {
+    let desk = Desk::new().await;
+    let text = |words: &str, style: Value| {
+        json!({ "id": new_id(), "kind": "text", "children": [],
+            "props": { "text": words }, "style": style })
+    };
+    let boxed = |style: Value, inside: Value| {
+        json!({ "id": new_id(), "kind": "container", "props": {}, "style": style,
+            "children": [inside] })
+    };
+    for node in [
+        text(
+            "Lost at night",
+            json!({ "color": "#222222", "dark:color": "#101010" }),
+        ),
+        // The page puts a color that can be read in its place.
+        text("Dark on its own", json!({ "color": "#222222" })),
+        // It stays light with what is in it.
+        boxed(
+            json!({ "background-color": "#ffffff" }),
+            text("On white", json!({ "color": "#222222" })),
+        ),
+        boxed(
+            json!({ "background-color": "#ffffff", "dark:background-color": "#000000" }),
+            text(
+                "On black",
+                json!({ "color": "#222222", "dark:color": "#222222" }),
+            ),
+        ),
+    ] {
+        desk.add(node).await;
+    }
+    let codes = |checks: &Value| {
+        let all = checks["findings"].as_array().unwrap().iter();
+        let all = all.map(|one| one["code"].as_str().unwrap().to_owned());
+        all.filter(|code| code.starts_with("contrast"))
+            .collect::<Vec<_>>()
+    };
+    let checks = desk.checks(&desk.ana).await;
+    assert!(codes(&checks).is_empty(), "{checks}");
+
+    let owner = desk.app.person("olga", "owner").await;
+    let look = "/sites/s/appearance";
+    let mut doc = owner.get(look).await.json();
+    doc["theme"] = json!({ "font": "system", "ink": "#101010", "paper": "#fafafa" });
+    doc["own"] = json!({ "dark": "device" });
+    owner.put(look, doc).await.expect(200);
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(codes(&checks), ["contrast_dark"], "{checks}");
+    let found = find(&checks, "contrast_dark");
+    assert_eq!(
+        found["message"],
+        "In dark mode, “On black” and “Lost at night” are hard to read against the color behind."
+    );
+    assert_eq!(found["nodes"].as_array().unwrap().len(), 2);
+}
+
 #[tokio::test]
 async fn what_somebody_else_wrote_is_named_first() {
     let desk = Desk::new().await;

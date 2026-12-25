@@ -80,6 +80,34 @@ pub(crate) fn adapt(tree: &mut RenderNode, theme: &SiteTheme, design: &Design) {
     night.walk(tree, "var(--site-ink)", false, false);
 }
 
+/// What each block has only in dark mode, by its id and the name of the style.
+pub type NightStyles = BTreeMap<String, BTreeMap<String, String>>;
+
+/// The dark mode of a page as visitors see it. `None` when they never do.
+/// `color-scheme` stands at blocks that stay light, with all that is in them
+/// and the `color` they have there.
+#[must_use]
+pub fn night(shell: &SiteShell, tree: &RenderNode) -> Option<NightStyles> {
+    fn take(node: &RenderNode, out: &mut NightStyles) {
+        let stays = node.style.props.contains_key("color-scheme");
+        let only =
+            |key: &str| Key::split(key).dark || stays && matches!(key, "color-scheme" | "color");
+        let own: BTreeMap<_, _> = (node.style.entries())
+            .filter(|(key, _)| only(key))
+            .collect();
+        if !own.is_empty() {
+            out.insert(node.id.clone(), own);
+        }
+        node.children.iter().for_each(|child| take(child, out));
+    }
+    Mode::of(shell)?;
+    let mut tree = tree.clone();
+    adapt(&mut tree, shell.theme.as_ref()?, &shell.design);
+    let mut out = NightStyles::new();
+    take(&tree, &mut out);
+    Some(out)
+}
+
 impl Night<'_> {
     /// `inherited` is the colour of the text around the block in light mode.
     fn walk(&self, node: &mut RenderNode, inherited: &str, mut light: bool, mut drawn: bool) {

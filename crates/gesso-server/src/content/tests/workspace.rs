@@ -52,6 +52,103 @@ async fn every_kit_makes_a_collection_that_works() {
     assert_eq!(desk.app.events("collection.create").await.len(), 8);
 }
 
+/// Whoever chose Spanish for the editor gets Spanish names, in the types that a
+/// kit brings along too. Keys and addresses are the same in every language.
+#[tokio::test]
+async fn a_kit_speaks_the_language_of_the_editor() {
+    let desk = Desk::new().await;
+    let kits = desk.owner.get("/kits?language=es").await.expect(200).json();
+    let posts = &kits["kits"][0];
+    assert_eq!(
+        (&posts["name"], &posts["fields"][0]["name"]),
+        (&json!("Entradas"), &json!("Título"))
+    );
+    let body = json!({ "kit": "posts", "name": "Entradas", "slug": "posts", "related": true,
+        "pages": true, "language": "es" });
+    let made = desk.owner.post("/sites/s/collections", body).await;
+    let made = made.expect(201).json();
+    let of = |made: &Value, what: &str| -> Vec<String> {
+        let all = made["fields"].as_array().unwrap().iter();
+        all.map(|field| field[what].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(made["singular_name"], "Entrada");
+    assert_eq!(
+        of(&made, "name"),
+        [
+            "Título",
+            "Imagen",
+            "Resumen",
+            "Texto",
+            "Autor",
+            "Etiquetas",
+            "Destacado"
+        ]
+    );
+    assert_eq!(of(&made, "key")[..3], ["title", "cover", "excerpt"]);
+    let listed = desk.owner.get("/sites/s/collections").await.json();
+    let mut names: Vec<_> = (listed["collections"].as_array().unwrap().iter())
+        .map(|one| (one["slug"].as_str().unwrap(), one["name"].as_str().unwrap()))
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            ("authors", "Autores"),
+            ("posts", "Entradas"),
+            ("tags", "Etiquetas")
+        ]
+    );
+    let layouts = format!("/collections/{}/templates", id(&made));
+    let layouts = desk.owner.get(&layouts).await.expect(200).json();
+    assert_eq!(layouts["templates"][0]["title"], "Página de Entrada");
+    // One that nobody has translated to is English, as without any.
+    let kits = desk.owner.get("/kits?language=xx").await.expect(200).json();
+    assert_eq!(kits["kits"][0]["name"], "Posts");
+}
+
+/// Every text of a kit, in every language of the editor.
+#[test]
+fn the_words_of_the_kits_are_complete() {
+    fn take<'a>(of: &'a Value, out: &mut Vec<&'a str>) {
+        for (key, value) in of.as_object().unwrap() {
+            match (key.as_str(), value) {
+                ("name" | "singular_name" | "description" | "help" | "placeholder", _) => {
+                    out.push(value.as_str().unwrap());
+                }
+                ("options", inside) => take(inside, out),
+                ("fields", Value::Array(all)) => all.iter().for_each(|one| take(one, out)),
+                _ => {}
+            }
+        }
+    }
+    let kits: Vec<Value> = serde_json::from_str(include_str!("../kits.json")).unwrap();
+    let words: Value = serde_json::from_str(include_str!("../kits-words.json")).unwrap();
+    let mut texts = vec!["{name} page"];
+    kits.iter().for_each(|kit| take(kit, &mut texts));
+    let languages = concat!(env!("CARGO_MANIFEST_DIR"), "/../../editor/src/words");
+    let mut seen = 0;
+    for folder in std::fs::read_dir(languages).unwrap() {
+        let folder = folder.unwrap();
+        let tag = folder.file_name().into_string().unwrap();
+        if tag == "en" || !folder.path().is_dir() {
+            continue;
+        }
+        seen += 1;
+        let words = words[&tag].as_object().expect("a language of the editor");
+        for text in &texts {
+            assert!(words.contains_key(*text), "{tag} lacks {text:?}");
+        }
+        for text in words.keys() {
+            assert!(
+                texts.contains(&text.as_str()),
+                "{tag}: nothing says {text:?}"
+            );
+        }
+    }
+    assert_eq!(seen, words.as_object().unwrap().len());
+}
+
 #[tokio::test]
 async fn a_kit_leaves_out_what_the_site_does_not_have() {
     let desk = Desk::new().await;

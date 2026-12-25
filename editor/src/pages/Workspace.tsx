@@ -16,6 +16,7 @@ import { Screen } from '../ui/Screen';
 import { askedTab, SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { signOut } from './signOut';
 import { t } from '../words';
+import { LANGUAGE } from '../words/speak';
 
 type Props = SiteTools & {
   writer: boolean; tab: string; select: (tab: string) => void;
@@ -43,7 +44,7 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
     errors.clear();
     try {
       save(await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
-        method: 'POST', body: { name: name.trim(), kit: kit.id, related: true, pages: true },
+        method: 'POST', body: { name: name.trim(), kit: kit.id, related: true, pages: true, language: LANGUAGE },
       }));
       collectionsChanged();
     } catch (cause) {
@@ -75,7 +76,7 @@ function Marketplace(props: Props) {
   const [failed, fail] = useState(false);
   const read = () => {
     fail(false);
-    void request<{ kits: (Product & { description: string })[] }>('/kits').then(
+    void request<{ kits: (Product & { description: string })[] }>(`/kits?language=${LANGUAGE}`).then(
       found => setKits(found.kits.map(({ id, name, description }) => ({ id, name, detail: description }))), () => fail(true));
   };
   useEffect(read, []);

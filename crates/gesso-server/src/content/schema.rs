@@ -2,6 +2,7 @@
 //! that lay out their items.
 
 use super::editor_routes::{check_id, record, require_collection, require_site};
+use super::kits::Language;
 use super::live::{self, Actor};
 use super::{first_pages, kits};
 use crate::auth::AuthUser;
@@ -177,6 +178,9 @@ struct CreateCollection {
     /// is a draft that is offered when the first item is published.
     #[serde(default)]
     pages: bool,
+    /// The language of the names that the kit gives, such as `es`. English
+    /// without one.
+    language: Option<String>,
     name: String,
     slug: Option<String>,
     #[serde(default)]
@@ -260,7 +264,8 @@ async fn create_collection(
         ..Collection::default()
     };
     let (kit, with_pages) = (body.kit.as_deref(), body.pages);
-    let (fields, related) = match kit.and_then(kits::find) {
+    let language = Language::of(body.language.as_deref());
+    let (fields, related) = match kit.and_then(|kit| kits::find(kit, language)) {
         Some(kit) => {
             kit.fill(&mut collection);
             let site = &collection.site_id;
@@ -274,7 +279,7 @@ async fn create_collection(
             }
             (fields, related)
         }
-        None => (simple_fields(kit, &id)?, Vec::new()),
+        None => (simple_fields(kit, &id, language)?, Vec::new()),
     };
     // Only an address that nobody asked for gives way to another.
     match body.route {
@@ -300,7 +305,7 @@ async fn create_collection(
     if with_pages {
         let (actor, id) = (Actor::of(&user, &ip), &collection.id);
         let publish = user.can(Permission::Publish);
-        let of = (id.as_str(), &related[..]);
+        let of = (id.as_str(), &related[..], language);
         first_pages::create_in(&mut tx, &state, actor, of, publish, user.design()).await?;
     }
     let body = body_of(&mut tx, &collection.id).await?;
@@ -314,11 +319,11 @@ async fn create_collection(
 }
 
 /// A title, and the fields of the kits that were there first.
-fn simple_fields(kit: Option<&str>, collection_id: &str) -> Res<Vec<Field>> {
+fn simple_fields(kit: Option<&str>, collection_id: &str, language: Language) -> Res<Vec<Field>> {
     let title = Field {
         id: new_id(),
         collection_id: collection_id.to_owned(),
-        name: "Title".into(),
+        name: language.say("Title").into(),
         key: "title".into(),
         field_type: FieldType::Text,
         required: true,
@@ -993,6 +998,8 @@ async fn site_templates(
 #[serde(deny_unknown_fields)]
 struct CreateTemplate {
     title: Option<String>,
+    /// The language of the title it gets without one, such as `es`.
+    language: Option<String>,
     /// Start from the design of this page or template instead of one made from
     /// the fields.
     copy_of: Option<String>,
@@ -1043,7 +1050,7 @@ async fn create_template(
     seo.remove("canonical");
     let title = match body.title {
         Some(title) => title.trim().to_owned(),
-        None => first_pages::template_title(&collection),
+        None => first_pages::template_title(&collection, Language::of(body.language.as_deref())),
     };
     let page = Page {
         id: new_id(),

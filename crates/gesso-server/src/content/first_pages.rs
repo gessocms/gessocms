@@ -1,6 +1,7 @@
 //! The pages a new collection starts with: the design of its items, and a page
 //! that lists them.
 
+use super::kits::Language;
 use super::live::Actor;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
@@ -15,12 +16,12 @@ use serde_json::Map;
 use sqlx::SqliteConnection;
 
 /// What a template is called until somebody names it.
-pub(super) fn template_title(collection: &Collection) -> String {
+pub(super) fn template_title(collection: &Collection, language: Language) -> String {
     let mut name = collection.singular().to_owned();
     if let Some(first) = name.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    format!("{name} page")
+    language.say("{name} page").replace("{name}", &name)
 }
 
 pub(super) fn page_of(collection: &Collection, title: String, tree: &EditorNode) -> Page {
@@ -52,7 +53,7 @@ fn layout_of<'a>(schema: &'a [Shape], id: &str) -> Res<Layout<'a>> {
 pub(super) async fn from_fields(conn: &mut SqliteConnection, of: &Collection) -> Res<Page> {
     let schema = published::site_schema_in(conn, &of.site_id).await?;
     let tree = layout_of(&schema, &of.id)?.tree(&mut new_id);
-    Ok(page_of(of, template_title(of), &tree))
+    Ok(page_of(of, template_title(of, Language::default()), &tree))
 }
 
 /// Give a new collection its design and a page that lists its items. `groups`
@@ -66,7 +67,7 @@ pub(super) async fn create_in(
     conn: &mut SqliteConnection,
     state: &AppState,
     actor: Actor<'_>,
-    (collection, groups): (&str, &[String]),
+    (collection, groups, language): (&str, &[String], Language),
     publish: bool,
     right: Right<'_>,
 ) -> Res<()> {
@@ -85,7 +86,7 @@ pub(super) async fn create_in(
             true => of.tree(&mut new_id),
             false => of.group_tree(&main, &mut new_id),
         };
-        let page = page_of(about, template_title(about), &tree);
+        let page = page_of(about, template_title(about, language), &tree);
         let page = pages::create_template_in(conn, id, page, right).await?;
         record(conn, actor, "template.create", &page.id, Some(id)).await?;
         let target = Target {

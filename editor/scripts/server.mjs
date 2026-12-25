@@ -74,7 +74,6 @@ export function idle(all = sentences()) {
 function readRust() {
   const all = new Set();
   for (const crate of ['gesso-core', 'gesso-db', 'gesso-render', 'gesso-server']) for (const path of files(join(CRATES, crate, 'src'))) for (const text of literals(readFileSync(path, 'utf8'))) all.add(text);
-  for (const { description, name, singular_name } of JSON.parse(readFileSync(join(CRATES, 'gesso-server/src/content/kits.json'), 'utf8'))) for (const text of [description, name, singular_name]) all.add(text);
   for (const name of readdirSync(join(ROOT, '../templates'))) if (name.endsWith('.json')) for (const [, text] of readFileSync(join(ROOT, '../templates', name), 'utf8').matchAll(/"(?:name|description)": "([^"]*)"/g)) all.add(text);
   return all;
 }

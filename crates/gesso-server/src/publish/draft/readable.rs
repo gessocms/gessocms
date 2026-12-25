@@ -5,7 +5,7 @@ use super::{Finding, Level};
 use gesso_core::blocks::{self, Looks};
 use gesso_core::changes::Node;
 use gesso_core::design::{Design, Group};
-use gesso_render::{contrast_between, theme_colors, SiteTheme};
+use gesso_render::{contrast_between, dark_colors, theme_colors, NightStyles, SiteTheme};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -18,60 +18,101 @@ const NAMED: usize = 40;
 /// `#rrggbb`, or nothing for what cannot be told without drawing the page.
 type Color = Option<String>;
 
+/// What a name of the site stands for, by its custom property.
+type Values = BTreeMap<String, String>;
+
 struct Reader<'a> {
     design: &'a Design,
-    /// What a name of the site stands for, by its custom property.
-    values: BTreeMap<String, String>,
+    light: Values,
+    /// In dark mode, with what each block has only there.
+    dark: Option<(Values, &'a NightStyles)>,
     ids: Vec<String>,
     texts: Vec<String>,
 }
 
+fn values(design: &Design, colors: Vec<(&str, String)>, dark: bool) -> Values {
+    let mut values = Values::new();
+    for group in [Group::Color, Group::Type] {
+        let names = design.all_names(group).into_iter();
+        values.extend(names.filter_map(|n| {
+            let own = n.dark.as_deref().filter(|_| dark);
+            let value = own.or_else(|| design.value(group, &n.id))?.to_owned();
+            Some((group.variable(&n.id), value))
+        }));
+    }
+    let colors = colors.into_iter();
+    values.extend(colors.map(|(id, value)| (Group::Color.variable(id), value)));
+    values
+}
+
+/// `night` is the dark mode of the page, when visitors can see it in one.
 pub(super) fn hard_to_read(
     root: &Node,
     theme: Option<&SiteTheme>,
     design: &Design,
-) -> Option<Finding> {
+    night: Option<&NightStyles>,
+) -> Vec<Finding> {
     let plain = SiteTheme::default();
-    let mut values = BTreeMap::new();
-    for group in [Group::Color, Group::Type] {
-        let names = design.all_names(group).into_iter();
-        values.extend(names.filter_map(|n| {
-            let value = design.value(group, &n.id)?.to_owned();
-            Some((group.variable(&n.id), value))
-        }));
-    }
-    let colors = theme_colors(theme.unwrap_or(&plain), design).into_iter();
-    values.extend(colors.map(|(id, value)| (Group::Color.variable(id), value)));
-    let named = |id: &str| values.get(&Group::Color.variable(id)).cloned();
-    let (ink, paper) = (named("ink"), named("paper"));
-    let mut reader = Reader {
-        design,
-        values,
-        ids: Vec::new(),
-        texts: Vec::new(),
+    let theme = theme.unwrap_or(&plain);
+    let look = |dark: Option<(Values, _)>| {
+        let mut reader = Reader {
+            design,
+            light: values(design, theme_colors(theme, design), false),
+            dark,
+            ids: Vec::new(),
+            texts: Vec::new(),
+        };
+        let ink = reader.read("var(--site-ink)", false);
+        let paper = reader.read("var(--site-paper)", false);
+        reader.visit(root, &ink, &paper, false);
+        (reader.ids, reader.texts)
     };
-    reader.visit(root, &ink, &paper);
-    let verb = match reader.texts.len() {
-        0 => return None,
-        1 => "is",
-        _ => "are",
+    let found = |ids: Vec<String>, texts: &[String], dark: bool| {
+        let verb = match texts.len() {
+            0 => return None,
+            1 => "is",
+            _ => "are",
+        };
+        let names = super::quoted(texts.iter().map(String::as_str));
+        let (code, message) = match dark {
+            false => (
+                "contrast",
+                format!("{names} {verb} hard to read against the color behind."),
+            ),
+            true => (
+                "contrast_dark",
+                format!("In dark mode, {names} {verb} hard to read against the color behind."),
+            ),
+        };
+        Some(Finding::new(Level::Warn, code, "Readable text", message).nodes(ids))
     };
-    let names = super::quoted(reader.texts.iter().map(String::as_str));
-    let message = format!("{names} {verb} hard to read against the color behind.");
-    Some(Finding::new(Level::Warn, "contrast", "Readable text", message).nodes(reader.ids))
+    let (ids, texts) = look(None);
+    let in_dark = night.and_then(|night| {
+        let values = values(design, dark_colors(theme, design), true);
+        let (all, words) = look(Some((values, night)));
+        // What is hard to read in the light is named there.
+        let only = all.into_iter().zip(words);
+        let only = only.filter(|(id, _)| !ids.contains(id));
+        let (ids, texts): (Vec<_>, Vec<_>) = only.unzip();
+        found(ids, &texts, true)
+    });
+    let in_light = found(ids, &texts, false);
+    in_light.into_iter().chain(in_dark).collect()
 }
 
 impl Reader<'_> {
     /// The value behind a name of the site, or the text as it is.
-    fn meant<'v>(&'v self, value: &'v str) -> &'v str {
+    fn meant<'v>(&'v self, value: &'v str, light: bool) -> &'v str {
         let value = value.trim();
         let name = value.strip_prefix("var(").and_then(|v| v.strip_suffix(')'));
-        name.and_then(|name| self.values.get(name))
+        let dark = self.dark.as_ref().filter(|_| !light);
+        let values = dark.map_or(&self.light, |(values, _)| values);
+        name.and_then(|name| values.get(name))
             .map_or(value, String::as_str)
     }
 
-    fn read(&self, value: &str) -> Color {
-        let v = self.meant(value).to_ascii_lowercase();
+    fn read(&self, value: &str, light: bool) -> Color {
+        let v = self.meant(value, light).to_ascii_lowercase();
         match v.as_str() {
             "white" => Some("#ffffff".into()),
             "black" => Some("#000000".into()),
@@ -93,18 +134,34 @@ impl Reader<'_> {
         }
     }
 
-    fn visit(&mut self, node: &Node, color: &Color, back: &Color) {
+    /// `light`: it stands in a block that stays light in dark mode.
+    fn visit(&mut self, node: &Node, color: &Color, back: &Color, mut light: bool) {
         let look = (blocks::block(&node.kind).and_then(|block| block.looks))
             .zip(node.props.get("look").and_then(Value::as_str))
             .and_then(|(family, id)| self.design.look(family, id));
         let worn: Vec<&str> = blocks::classes(&node.props).collect();
         let classes = self.design.looks(Looks::Block).iter().rev();
         let classes: Vec<_> = classes.filter(|one| worn.contains(&&*one.id)).collect();
+        let night = self.dark.as_ref().and_then(|(_, all)| all.get(&node.id));
+        light |= night.is_some_and(|own| own.contains_key("color-scheme"));
+        let night = |key: &str| night?.get(key).map(String::as_str);
         // What the block says itself wins over the styles it wears.
-        let style = |key: &str| {
+        let plain = |key: &str| {
             let own = node.style.get(key).and_then(Value::as_str);
             let worn = || classes.iter().find_map(|one| one.style.get(key));
             own.or_else(|| Some(worn().or_else(|| look?.style.get(key))?.as_str()))
+        };
+        let dark = self.dark.is_some();
+        let style = |key: &str| {
+            let own = match light {
+                true => night(key),
+                false if dark => {
+                    let key = &format!("dark:{key}");
+                    night(key).or_else(|| plain(key))
+                }
+                false => None,
+            };
+            own.or_else(|| plain(key))
         };
         if style("display") == Some("none") {
             return;
@@ -118,21 +175,21 @@ impl Reader<'_> {
         if let Some(paint) =
             paint.filter(|p| !matches!(*p, "" | "none" | "transparent" | "inherit"))
         {
-            back = self.read(paint);
+            back = self.read(paint, light);
         }
         if style("background-image").is_some_and(|image| image != "none") {
             back = None;
         }
         match style("color") {
-            Some(own) if own != "inherit" => color = self.read(own),
+            Some(own) if own != "inherit" => color = self.read(own, light),
             // Links have the color of the theme, whatever is around them.
             None if matches!(node.kind.as_str(), "link" | "button") => {
-                color = self.read("var(--site-link)");
+                color = self.read("var(--site-link)", light);
             }
             _ => {}
         }
         let words = words_of(node);
-        let enough = if is_large(node, style("font-size").map(|size| self.meant(size))) {
+        let enough = if is_large(node, style("font-size").map(|size| self.meant(size, light))) {
             LARGE
         } else {
             PLAIN
@@ -145,7 +202,7 @@ impl Reader<'_> {
             self.texts.push(words);
         }
         for child in &node.children {
-            self.visit(child, &color, &back);
+            self.visit(child, &color, &back, light);
         }
     }
 }
@@ -204,8 +261,8 @@ mod tests {
             accent: None,
         });
         let root = serde_json::from_value(root).unwrap();
-        hard_to_read(&root, theme.as_ref(), &Design::default())
-            .map_or_else(Vec::new, |found| found.nodes)
+        let found = hard_to_read(&root, theme.as_ref(), &Design::default(), None);
+        found.into_iter().flat_map(|found| found.nodes).collect()
     }
 
     #[test]
@@ -255,7 +312,11 @@ mod tests {
         );
         let root = serde_json::from_value(root).unwrap();
         let found = |own: Value| {
-            hard_to_read(&root, None, &design(own)).map_or_else(Vec::new, |found| found.nodes)
+            let found = hard_to_read(&root, None, &design(own), None);
+            found
+                .into_iter()
+                .flat_map(|found| found.nodes)
+                .collect::<Vec<_>>()
         };
         assert!(found(json!({})).is_empty());
         let own = json!({

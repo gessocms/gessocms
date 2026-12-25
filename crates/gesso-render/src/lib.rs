@@ -70,6 +70,7 @@ pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_AN
 pub use blocks::{Drawing, Marks, Place, Special};
 pub use closed::closed;
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
+pub use dark::{night, NightStyles};
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{

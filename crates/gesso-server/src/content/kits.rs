@@ -1,14 +1,16 @@
 //! Collections to start from: what people most often make, with sensible
-//! fields, address, order and search settings. `kits.json` holds them.
+//! fields, address, order and search settings. `kits.json` holds them, and
+//! `kits-words.json` their names in the other languages of the editor.
 
 use crate::http::wire::Res;
 use gesso_core::content::{new_id, Collection, Field, FieldOptions, FieldType, Settings};
 use gesso_db::{collections, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Kit {
     /// Also the slug of its collection, unless somebody names it otherwise.
@@ -22,9 +24,11 @@ pub(super) struct Kit {
     #[serde(default, skip_serializing)]
     settings: Settings,
     fields: Vec<KitField>,
+    #[serde(skip)]
+    language: Language,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KitField {
     name: String,
@@ -39,14 +43,51 @@ struct KitField {
     options: FieldOptions,
 }
 
-pub(super) fn all() -> &'static [Kit] {
-    static KITS: OnceLock<Vec<Kit>> = OnceLock::new();
-    // A test reads the file, so what ships is well-formed.
-    KITS.get_or_init(|| serde_json::from_str(include_str!("kits.json")).unwrap_or_default())
+// A test reads both files, so what ships is well-formed.
+static KITS: LazyLock<Vec<Kit>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("kits.json")).unwrap_or_default());
+static WORDS: LazyLock<HashMap<String, HashMap<String, String>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("kits-words.json")).unwrap_or_default());
+
+/// The language that names are made in: that of the editor of whoever asks.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Language(Option<&'static HashMap<String, String>>);
+
+impl Language {
+    /// English for a tag that nobody has translated to.
+    pub fn of(tag: Option<&str>) -> Self {
+        Self(tag.and_then(|tag| WORDS.get(tag)))
+    }
+
+    pub fn say<'a>(&self, english: &'a str) -> &'a str
+    where
+        'static: 'a,
+    {
+        let own = self.0.and_then(|words| words.get(english));
+        own.map_or(english, String::as_str)
+    }
+
+    fn put(self, text: &mut String) {
+        *text = self.say(text).to_owned();
+    }
+
+    fn put_all(self, options: &mut FieldOptions) {
+        self.put(&mut options.placeholder);
+        for field in &mut options.fields {
+            self.put(&mut field.name);
+            self.put(&mut field.help);
+            self.put_all(&mut field.options);
+        }
+    }
 }
 
-pub(super) fn find(id: &str) -> Option<&'static Kit> {
-    all().iter().find(|kit| kit.id == id)
+pub(super) fn all(language: Language) -> Vec<Kit> {
+    KITS.iter().map(|kit| kit.within(language)).collect()
+}
+
+pub(super) fn find(id: &str, language: Language) -> Option<Kit> {
+    let kit = KITS.iter().find(|kit| kit.id == id)?;
+    Some(kit.within(language))
 }
 
 /// Create a collection at the address of its kit. When something else has that
@@ -66,6 +107,22 @@ pub(super) async fn create_in(
 }
 
 impl Kit {
+    fn within(&self, language: Language) -> Self {
+        let mut kit = Self {
+            language,
+            ..self.clone()
+        };
+        for text in [&mut kit.name, &mut kit.singular_name, &mut kit.description] {
+            language.put(text);
+        }
+        for field in &mut kit.fields {
+            language.put(&mut field.name);
+            language.put(&mut field.help);
+            language.put_all(&mut field.options);
+        }
+        kit
+    }
+
     /// What the kit says about a collection beside its fields.
     pub fn fill(&self, collection: &mut Collection) {
         collection.title_field = Some(self.title_field.clone());
@@ -125,7 +182,9 @@ impl Kit {
             {
                 continue;
             }
-            let Some(kit) = find(slug) else { continue };
+            let Some(kit) = find(slug, self.language) else {
+                continue;
+            };
             let mut collection = Collection {
                 id: new_id(),
                 site_id: site_id.to_owned(),

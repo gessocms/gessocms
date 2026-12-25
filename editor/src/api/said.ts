@@ -12,7 +12,7 @@ export const asSaid = (words: string): string => english.get(words) ?? words;
 export const remember = (words: string, said: string): unknown => english.set(words, said);
 
 /** Where the server names something itself. Anywhere else a name is somebody's own. */
-export const NAMES = /\/(?:templates|versions|imports?|extensions|connect|presence|kits|backups|ai\/key)\b/;
+export const NAMES = /\/(?:templates|versions|imports?|extensions|connect|presence|backups|ai\/key)\b/;
 const SAYS = /"(?:message|detail|why|reason|error|lastError|problem|hint)":"\S+ |"title":"\w+ \\"|"problems":\["|"note":"(?:New|Add) /;
 
 function own(res: Response, path: string): Response {

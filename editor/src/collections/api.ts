@@ -2,6 +2,7 @@
 export { collectionsChanged, onCollections } from './changed';
 import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
+import { LANGUAGE } from '../words/speak';
 import type { MediaItem } from '../media/api';
 import type { ApprovalState } from '../pages/Approval';
 import type { Along, NamedDraft, Others, Planned } from '../publish/checks';
@@ -17,7 +18,7 @@ const remove = (path: string, headers?: Extra) => request<void>(path, { method: 
 export const listCollections = (site: string, signal?: AbortSignal) =>
   request<{ collections: Collection[] }>(`/sites/${at(site)}/collections`, { signal }).then((r) => r.collections);
 export const getCollection = (id: string, signal?: AbortSignal) => request<Collection>(`/collections/${at(id)}`, { signal });
-export const listKits = (signal?: AbortSignal) => request<{ kits: Kit[] }>('/kits', { signal }).then((r) => r.kits);
+export const listKits = (signal?: AbortSignal) => request<{ kits: Kit[] }>(`/kits?language=${LANGUAGE}`, { signal }).then((r) => r.kits);
 
 export interface CollectionInput {
   name: string;
@@ -29,7 +30,7 @@ export interface CollectionInput {
   pages?: boolean;
 }
 export const createCollection = (site: string, body: CollectionInput) =>
-  post<Collection>(`/sites/${at(site)}/collections`, body);
+  post<Collection>(`/sites/${at(site)}/collections`, { ...body, language: LANGUAGE });
 
 export interface CollectionPatch {
   name?: string;
@@ -72,7 +73,7 @@ export interface Template {
 }
 export const listTemplates = (collection: string, signal?: AbortSignal) =>
   request<{ templates: Template[] }>(`/collections/${at(collection)}/templates`, { signal }).then((r) => r.templates);
-export const createTemplate = (collection: string, title?: string) => post<Template>(`/collections/${at(collection)}/templates`, { title });
+export const createTemplate = (collection: string, title?: string) => post<Template>(`/collections/${at(collection)}/templates`, { title, language: LANGUAGE });
 
 export type Op = 'eq' | 'ne' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'empty' | 'not_empty';
 export interface Filter {

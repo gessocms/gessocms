@@ -161,6 +161,7 @@
   "Guest {number}": "Convidado {number}",
   "Home": "Início",
   "Home link": "Link para o início",
+  "In dark mode, {names} {verb} hard to read against the color behind.": "No modo escuro, {names}: leitura difícil sobre a cor de trás.",
   "Include page descriptions": "Incluir as descrições das páginas",
   "Inline JavaScript is not published. For analytics, add the service under Analytics → Services.": "JavaScript embutido não é publicado. Para medir o acesso, adicione o serviço em Analytics → Serviços.",
   "Internal tags steer the old theme and are left out.": "As tags internas controlam o tema antigo e ficam de fora.",
