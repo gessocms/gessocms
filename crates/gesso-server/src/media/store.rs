@@ -122,35 +122,82 @@ async fn temp_path(root: &Path, file: &FileName) -> io::Result<PathBuf> {
     tokio::fs::create_dir_all(&dir).await?;
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
-    Ok(dir.join(format!("{TEMP_PREFIX}{:016x}", u64::from_le_bytes(nonce))))
+    let (hash, nonce) = (&file.hash, u64::from_le_bytes(nonce));
+    Ok(dir.join(format!("{TEMP_PREFIX}{hash}-{nonce:016x}")))
+}
+
+/// Every file that can belong to an original: its sizes, and all of them once
+/// more as WebP.
+fn all_of<'a>(
+    hash: &'a str,
+    kind: Kind,
+    widths: &'a [u32],
+) -> impl Iterator<Item = FileName> + use<'a> {
+    let webp = (kind != Kind::Webp && kind.is_raster()).then_some(Kind::Webp);
+    let kinds = std::iter::once(kind).chain(webp);
+    kinds.flat_map(move |kind| {
+        let each = std::iter::once(None).chain(widths.iter().map(|w| Some(*w)));
+        each.map(move |width| FileName {
+            hash: hash.to_owned(),
+            width,
+            kind,
+        })
+    })
+}
+
+/// Bytes that are there of the original and every variant.
+pub async fn size_of(root: &Path, hash: &str, kind: Kind, widths: &[u32]) -> u64 {
+    let mut bytes = 0;
+    for file in all_of(hash, kind, widths) {
+        let meta = tokio::fs::metadata(file.path(root)).await;
+        bytes += meta.map_or(0, |meta| meta.len());
+    }
+    bytes
+}
+
+/// Delete a file. Returns how many bytes that freed, and none when it was gone.
+async fn remove(path: &Path) -> u64 {
+    let bytes = tokio::fs::metadata(path).await.map_or(0, |meta| meta.len());
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => bytes,
+        Err(e) => {
+            if e.kind() != io::ErrorKind::NotFound {
+                tracing::warn!(error = %e, "could not remove media file");
+            }
+            0
+        }
+    }
+}
+
+/// Delete every file that is named after this hash, finished or not, whatever
+/// kind it is of. Returns how many bytes that freed.
+pub async fn remove_any(root: &Path, hash: &str) -> u64 {
+    let dir = shard(root, hash);
+    let mut freed = 0;
+    let Ok(mut entries) = tokio::fs::read_dir(&dir).await else {
+        return 0;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.trim_start_matches(TEMP_PREFIX).starts_with(hash) {
+            freed += remove(&entry.path()).await;
+        }
+    }
+    let _ = tokio::fs::remove_dir(dir).await;
+    freed
 }
 
 /// Delete the original and every variant file, ignoring ones already gone.
-pub async fn remove_all(root: &Path, hash: &str, kind: Kind, widths: &[u32]) {
-    let names = std::iter::once(None).chain(widths.iter().map(|w| Some(*w)));
-    let sidecar = [kind, Kind::Webp];
-    let only = [kind];
-    let kinds: &[Kind] = if kind != Kind::Webp && kind.is_raster() {
-        &sidecar
-    } else {
-        &only
-    };
-    for &kind in kinds {
-        for width in names.clone() {
-            let file = FileName {
-                hash: hash.to_owned(),
-                width,
-                kind,
-            };
-            if let Err(e) = tokio::fs::remove_file(file.path(root)).await {
-                if e.kind() != io::ErrorKind::NotFound {
-                    tracing::warn!(error = %e, "could not remove media file");
-                }
-            }
-        }
+/// Returns how many bytes that freed.
+pub async fn remove_all(root: &Path, hash: &str, kind: Kind, widths: &[u32]) -> u64 {
+    let mut freed = 0;
+    for file in all_of(hash, kind, widths) {
+        freed += remove(&file.path(root)).await;
     }
     // Drop the shard directory when it is now empty (fails harmlessly if not).
     let _ = tokio::fs::remove_dir(shard(root, hash)).await;
+    freed
 }
 
 #[cfg(test)]

@@ -34,6 +34,7 @@
 
 pub(crate) mod handlers;
 pub(crate) mod inspect;
+pub(crate) mod marks;
 #[cfg(test)]
 #[allow(unsafe_code)]
 pub(crate) mod memtest;
@@ -60,10 +61,11 @@ pub(crate) fn test_png(width: u32, height: u32) -> Vec<u8> {
 }
 
 pub use handlers::{editor_router, public_router};
-pub(crate) use handlers::{remove_files, Item};
+pub(crate) use handlers::{going, remove_files, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
-    content_hash, ingest_body, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
+    content_hash, end_ingested, ingest_body, ingest_bytes, ingest_file, is_awaited,
+    rollback_ingested, Ingested,
 };
 
 use crate::config::Config;

@@ -1,10 +1,14 @@
 //! How much the library takes on the disk, all sizes of every picture
 //! included, and how much it may.
 //!
-//! The folder is only looked through when somebody wants to know, and once: what
-//! is written after that is added up. Deleting starts over.
+//! The folder is only looked through once, when somebody wants to know. After
+//! that every file is counted before it is written, and whatever is deleted or
+//! did not get written is taken off again. Looking again would miss the files
+//! that are being written at that moment, and let others have their room.
 
 use super::MediaError;
+use std::future::Future;
+use std::io;
 use std::path::{Path, PathBuf};
 use tokio::sync::Mutex;
 
@@ -27,6 +31,8 @@ impl Space {
         self.limit
     }
 
+    /// Without a limit this is only shown, and what is being written during the
+    /// first look can be missing.
     pub(crate) async fn used(&self) -> u64 {
         self.known(&mut *self.used.lock().await).await
     }
@@ -51,30 +57,37 @@ impl Space {
         }
     }
 
-    /// Count what is written next, unless it does not fit.
-    pub(super) async fn take(&self, more: u64) -> Result<(), MediaError> {
-        let Some(limit) = self.limit else {
-            self.add(more).await;
-            return Ok(());
-        };
+    /// Count what is written next, unless it does not fit. `there` bytes of it
+    /// are in the folder already and are written over.
+    pub(super) async fn take(&self, more: u64, there: u64) -> Result<(), MediaError> {
         let mut used = self.used.lock().await;
-        let next = self.known(&mut used).await.saturating_add(more);
-        if next > limit {
-            return Err(MediaError::NoRoom);
+        let next = |used: u64| used.saturating_sub(there).saturating_add(more);
+        if let Some(limit) = self.limit {
+            if next(self.known(&mut used).await) > limit {
+                return Err(MediaError::NoRoom);
+            }
         }
-        *used = Some(next);
+        *used = used.map(next);
         Ok(())
     }
 
     /// What the server makes itself, whatever the limit.
-    pub(super) async fn add(&self, more: u64) {
+    pub(super) async fn add(
+        &self,
+        more: u64,
+        write: impl Future<Output = io::Result<()>>,
+    ) -> io::Result<()> {
+        // A first look comes before it or after it.
         let mut used = self.used.lock().await;
+        write.await?;
         *used = used.map(|used| used.saturating_add(more));
+        Ok(())
     }
 
-    /// Something was deleted.
-    pub(super) async fn forget(&self) {
-        *self.used.lock().await = None;
+    /// So many bytes were deleted, or counted and not written.
+    pub(super) async fn give_back(&self, bytes: u64) {
+        let mut used = self.used.lock().await;
+        *used = used.map(|used| used.saturating_sub(bytes));
     }
 }
 

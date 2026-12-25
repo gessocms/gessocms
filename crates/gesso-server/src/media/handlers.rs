@@ -2,7 +2,7 @@
 
 use super::sniff::{Group, Kind};
 use super::store;
-use super::{clean_alt, clean_name, serve, ALT_TOO_LONG};
+use super::{clean_alt, clean_name, marks, serve, ALT_TOO_LONG};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -572,8 +572,18 @@ pub(crate) async fn remove_files(state: &AppState, row: &Row) {
             .iter()
             .filter_map(|v| u32::try_from(v.width).ok())
             .collect();
-        store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
-        state.media.space.forget().await;
+        let freed = store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+        state.media.space.give_back(freed).await;
+    }
+    marks::clear(&state.media.spool_dir, &row.id).await;
+}
+
+/// Call before the deletion of the row is stored, so that the files follow
+/// also when the server stops between the two. Hold the lock of the hash.
+pub(crate) async fn going(state: &AppState, id: &str) {
+    // A full disk is a reason to delete something, not one to refuse it.
+    if let Err(e) = marks::set(&state.media.spool_dir, id).await {
+        tracing::warn!(error = %e, "could not mark a file that is deleted");
     }
 }
 
@@ -622,6 +632,7 @@ async fn remove(
         delete_row(&mut tx, Actor::of(&person, &ip), &row).await?;
         // The published files still have a copy.
         let owed = crate::publish::owe_if(&state, !live.is_empty());
+        going(&state, &id).await;
         tx.commit().await.map_err(gesso_db::DbError::from)?;
         remove_files(&state, &row).await;
         drop(lock);

@@ -351,6 +351,56 @@ async fn an_upload_that_was_cut_off_is_cleared_away_later() {
     assert!(!cut.exists() && file.exists());
 }
 
+/// The server was stopped between the files and their row, or between the row
+/// and its files. The next start looks at those, and at nothing else.
+#[tokio::test]
+async fn files_that_a_stop_cut_off_are_gone_after_the_next_start() {
+    let env = env().await;
+    let (dir, media) = (env.dir.path(), &env.state.media);
+    let marks = || {
+        let all = std::fs::read_dir(dir.join("uploads")).unwrap().flatten();
+        all.filter(|e| e.file_name().to_string_lossy().starts_with("unsettled-"))
+            .count()
+    };
+    let kept = added(&env, "kept.pdf", &samples::pdf("1")).await;
+    let kept = kept["id"].as_str().unwrap().to_owned();
+    let gone = added(&env, "gone.pdf", &samples::pdf("2")).await;
+    let gone = gone["id"].as_str().unwrap().to_owned();
+    assert_eq!(marks(), 0, "nothing is left to settle");
+    let before = media.space.used().await;
+    let one = std::fs::metadata(dir.join(format!("media/{}/{gone}.pdf", &gone[..2])));
+    let one = one.unwrap().len();
+
+    let half = "ab".repeat(32);
+    let shard = dir.join("media/ab");
+    std::fs::create_dir_all(&shard).unwrap();
+    let written = [
+        format!("{half}-480.png"),
+        format!("{half}-480.webp"),
+        format!(".tmp-{half}-0000000000000001"),
+    ];
+    for name in &written {
+        std::fs::write(shard.join(name), b"x").unwrap();
+    }
+    let strange = shard.join(format!("{}.png", "ab".repeat(31) + "cd"));
+    std::fs::write(&strange, b"by hand").unwrap();
+    for id in [&half, &gone, &kept] {
+        super::going(&env.state, id).await;
+    }
+    sqlx::query("DELETE FROM media WHERE id = ?")
+        .bind(&gone)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    super::marks::settle(&env.state).await;
+    assert!(written.iter().all(|name| !shard.join(name).exists()));
+    assert!(strange.exists(), "nobody said that this one is cut off");
+    let file = |id: &str| dir.join(format!("media/{}/{id}.pdf", &id[..2]));
+    assert!(file(&kept).exists() && !file(&gone).exists());
+    assert_eq!(marks(), 0);
+    assert_eq!(media.space.used().await, before - one - 3);
+}
+
 #[tokio::test]
 async fn a_large_file_is_never_held_in_memory() {
     let env = env_with(|c| c.media_max_av_bytes = 64 << 20).await;

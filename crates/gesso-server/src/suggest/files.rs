@@ -670,7 +670,10 @@ pub(crate) async fn arrive(
             return Err(error.into());
         }
     }
-    if got.new_row().is_some() && media::is_awaited(state, &[&got.row.id]).await {
+    let is_new = got.new_row().is_some();
+    let id = got.row.id.clone();
+    got.settled().await;
+    if is_new && media::is_awaited(state, &[&id]).await {
         crate::publish::owe(state).pay().await;
     }
     Ok(())
@@ -705,6 +708,7 @@ pub(crate) async fn clear(state: &AppState) -> Result<(), DbError> {
         let detail = Some(say::NOT_KEPT);
         audit::record(&mut *tx, "media.delete", None, Some(&id), None, detail).await?;
         gesso_db::media::delete_in(&mut tx, &id).await?;
+        media::going(state, &id).await;
         tx.commit().await?;
         media::remove_files(state, &row).await;
     }

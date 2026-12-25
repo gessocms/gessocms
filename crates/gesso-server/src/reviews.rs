@@ -1408,6 +1408,9 @@ async fn settle_as(
     }
     let result = view(&mut tx, id, user).await?;
     let owed = crate::publish::owe_if(state, status == "approved");
+    if let Some(file) = &file {
+        media::going(state, &file.id).await;
+    }
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
     if let Some(file) = &file {

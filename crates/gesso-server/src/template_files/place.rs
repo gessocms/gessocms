@@ -186,9 +186,7 @@ pub(super) async fn place(
         Ok(()) => store(state, (user, ip), bypass, site, opened, look, &files).await,
         Err(e) => Err(e.into()),
     };
-    if placed.is_err() {
-        crate::media::rollback_ingested(state, files).await;
-    }
+    crate::media::end_ingested(state, files, placed.is_ok()).await;
     placed
 }
 

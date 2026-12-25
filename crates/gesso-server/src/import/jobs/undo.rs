@@ -298,6 +298,9 @@ impl Undo<'_> {
                 }
                 self.settle(&mut tx, e.clone(), kept).await?;
             }
+            for row in &gone {
+                media::going(self.state, &row.id).await;
+            }
             tx.commit().await?;
             for row in &gone {
                 media::handlers::remove_files(self.state, row).await;

@@ -1680,7 +1680,10 @@ impl<'a> Run<'a> {
         announce(&mut tx, &self.site.id).await?;
         tx.commit().await?;
         // The export stays for a while when something can still come out of it.
-        let failed = |e: &Entry| e.step == Step::File && e.outcome == Outcome::Failed;
+        let failed = |e: &Entry| {
+            let away = e.source.starts_with("http://") || e.source.starts_with("https://");
+            away && e.step == Step::File && e.outcome == Outcome::Failed
+        };
         let is_open = self.entries.iter().any(failed)
             || imports::unpublished(&self.state.pool, &self.job.id).await? > 0;
         if is_open {
@@ -1904,7 +1907,9 @@ impl Incoming {
         }
         imports::settle_in(&mut tx, &job, &entry).await?;
         tx.commit().await?;
-        drop(kept);
+        if let Ok(kept) = kept {
+            kept.settled().await;
+        }
         let _ = tokio::fs::remove_file(&self.stored.path).await;
         Ok((at, entry, file))
     }

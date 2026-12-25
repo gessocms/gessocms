@@ -330,7 +330,7 @@ async fn apply_prepared(
     let new = media_map.pending.iter().filter(|f| f.new_row().is_some());
     let new: Vec<String> = new.map(|f| f.row.id.clone()).collect();
     // Frees the locks of the files.
-    drop(media_map.pending);
+    crate::media::end_ingested(state, media_map.pending, true).await;
     let new: Vec<&str> = new.iter().map(String::as_str).collect();
     // The rest are drafts, and items of collections without pages.
     if crate::media::is_awaited(state, &new).await {

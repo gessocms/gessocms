@@ -9,7 +9,7 @@ use super::inspect::{self, Facts};
 use super::raster::{self, Processed};
 use super::sniff::{family, Family, Group, Kind, SNIFF_LEN};
 use super::store::{self, FileName};
-use super::{clean_alt, clean_name, svg, Item, MediaError, BODY_OVERHEAD, MAX_ALT_CHARS};
+use super::{clean_alt, clean_name, marks, svg, Item, MediaError, BODY_OVERHEAD, MAX_ALT_CHARS};
 use crate::auth::AuthUser;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, ClientIp};
@@ -443,6 +443,14 @@ impl Stored {
         }
     }
 
+    fn files(&self) -> Files {
+        Files {
+            kind: self.kind(),
+            widths: self.widths(),
+            size: self.size(),
+        }
+    }
+
     fn row<'a>(&self, up: &'a UploadMeta, user: &'a str, variants: &'a [Variant]) -> NewMedia<'a> {
         let kind = self.kind();
         NewMedia {
@@ -543,13 +551,54 @@ fn media_io(e: std::io::Error) -> MediaError {
     MediaError::Internal
 }
 
-/// Write the variants, then the original. The original's presence implies the rest.
+/// Write the files of a hash that has no row. If that fails, nothing of them
+/// stays. Otherwise the mark does until the row is stored: see [`marks`].
 async fn write_files(
     media: &super::Media,
     hash: &str,
     stored: &Stored,
 ) -> Result<Vec<Variant>, MediaError> {
-    media.space.take(stored.size()).await?;
+    // A stop can have left some of them.
+    let there = store::size_of(&media.dir, hash, stored.kind(), &stored.widths()).await;
+    media.space.take(stored.size(), there).await?;
+    let written = async {
+        marks::set(&media.spool_dir, hash).await.map_err(media_io)?;
+        write_each(media, hash, stored).await
+    };
+    let written = written.await;
+    if written.is_err() {
+        take_back(media, hash, &stored.files()).await;
+    }
+    written
+}
+
+/// What was written for one hash, without the bytes.
+struct Files {
+    kind: Kind,
+    widths: Vec<u32>,
+    size: u64,
+}
+
+/// Remove files that were counted and have no row.
+async fn take_back(media: &super::Media, hash: &str, files: &Files) {
+    store::remove_all(&media.dir, hash, files.kind, &files.widths).await;
+    media.space.give_back(files.size).await;
+    marks::clear(&media.spool_dir, hash).await;
+}
+
+/// Remove whatever is there of a hash without a row. Returns how much it was.
+pub(super) async fn remove_unknown(media: &super::Media, hash: &str) -> u64 {
+    let freed = store::remove_any(&media.dir, hash).await;
+    media.space.give_back(freed).await;
+    freed
+}
+
+/// Write the variants, then the original. The original's presence implies the rest.
+async fn write_each(
+    media: &super::Media,
+    hash: &str,
+    stored: &Stored,
+) -> Result<Vec<Variant>, MediaError> {
     let kind = stored.kind();
     let name = |width, kind| FileName {
         hash: hash.to_owned(),
@@ -593,29 +642,48 @@ async fn write_files(
         .collect())
 }
 
-/// Write the variants, then the original, then the row. The original's
-/// presence implies the rest, and the row comes last.
+/// Write the files, then the row. If there is no row in the end, the files are
+/// removed.
 async fn persist(
     state: &AppState,
     up: &UploadMeta,
     stored: &Stored,
     user: &SessionUser,
 ) -> Result<(Row, bool), ApiError> {
+    // Somebody else has sent it while this one was looked through.
+    if let Some(row) = gesso_db::media::get(&state.pool, &up.hash).await? {
+        return Ok((row, false));
+    }
     let variants = write_files(&state.media, &up.hash, stored).await?;
     let row = stored.row(up, &user.user_id, &variants);
-    // A film can take an hour to arrive, and a while to look through.
-    let mut tx = Asked::By(user).begin(&state.pool).await?;
-    state.switch.still_open()?;
-    let created = gesso_db::media::insert_in(&mut tx, &row).await?;
-    let row = gesso_db::media::get_in(&mut tx, row.id).await?;
-    tx.commit().await.map_err(gesso_db::DbError::from)?;
-    Ok((row.ok_or_else(ApiError::internal)?, created))
+    let noted = async {
+        // A film can take an hour to arrive, and a while to look through.
+        let mut tx = Asked::By(user).begin(&state.pool).await?;
+        state.switch.still_open()?;
+        let created = gesso_db::media::insert_in(&mut tx, &row).await?;
+        let row = gesso_db::media::get_in(&mut tx, row.id).await?;
+        tx.commit().await.map_err(gesso_db::DbError::from)?;
+        Ok((row.ok_or_else(ApiError::internal)?, created))
+    };
+    let noted = noted.await;
+    let has_row = match &noted {
+        Ok(_) => Ok(true),
+        Err(_) => (gesso_db::media::get(&state.pool, &up.hash).await).map(|row| row.is_some()),
+    };
+    match has_row {
+        Ok(true) => marks::clear(&state.media.spool_dir, &up.hash).await,
+        Ok(false) => take_back(&state.media, &up.hash, &stored.files()).await,
+        // We cannot tell, so the files and their mark stay: a leftover file is
+        // harmless until the next start, a row without files is a broken image.
+        Err(_) => {}
+    }
+    noted
 }
 
 /// Write the files and the row for one upload, holding the lock of its hash.
-/// If that fails and no row exists, the files are removed. The lock makes the
-/// "is there a row?" check and the removal atomic with respect to another
-/// upload or a delete of the same bytes, so neither can lose its files.
+/// The lock makes the "is there a row?" check and the removal of files atomic
+/// with respect to another upload or a delete of the same bytes, so neither can
+/// lose its files.
 pub(super) async fn commit_upload(
     state: AppState,
     up: UploadMeta,
@@ -629,34 +697,18 @@ pub(super) async fn commit_upload(
         .lock_timeout(&up.hash, super::HASH_LOCK_WAIT)
         .await
         .map_err(|_| ApiError::busy())?;
-    match persist(&state, &up, &stored, &user).await {
-        Ok((row, created)) => {
-            // Row and audit entry go together, even if the client is gone.
-            if created {
-                let detail = format!(
-                    "{} {}B {} variants",
-                    row.mime,
-                    row.bytes,
-                    row.variants.len()
-                );
-                audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
-            }
-            Ok((row, created))
-        }
-        Err(e) => {
-            // When the lookup itself fails we cannot tell, so keep the files:
-            // a leftover file is harmless, a row without files is a broken image.
-            let has_row = match gesso_db::media::get(&state.pool, &up.hash).await {
-                Ok(row) => row.is_some(),
-                Err(_) => true,
-            };
-            if !has_row {
-                store::remove_all(&media.dir, &up.hash, stored.kind(), &stored.widths()).await;
-                media.space.forget().await;
-            }
-            Err(e)
-        }
+    let (row, created) = persist(&state, &up, &stored, &user).await?;
+    // Row and audit entry go together, even if the client is gone.
+    if created {
+        let detail = format!(
+            "{} {}B {} variants",
+            row.mime,
+            row.bytes,
+            row.variants.len()
+        );
+        audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
     }
+    Ok((row, created))
 }
 
 async fn upload(
@@ -735,11 +787,18 @@ pub(crate) struct Ingested<'a> {
 
 struct IngestCommit<'a> {
     _lock: super::HashGuard<'a>,
-    kind: Kind,
-    widths: Vec<u32>,
+    media: &'a super::Media,
+    files: Files,
 }
 
 impl Ingested<'_> {
+    /// Its row is stored.
+    pub(crate) async fn settled(self) {
+        if let Some(commit) = &self.commit {
+            marks::clear(&commit.media.spool_dir, &self.row.id).await;
+        }
+    }
+
     /// `None` when the library had the file already.
     pub(crate) fn new_row(&self) -> Option<NewMedia<'_>> {
         let row = &self.row;
@@ -881,11 +940,21 @@ async fn ingest<'a>(
     Ok(Ingested {
         commit: Some(IngestCommit {
             _lock: lock,
-            kind,
-            widths: stored.widths(),
+            media,
+            files: stored.files(),
         }),
         row,
     })
+}
+
+/// The transaction with the rows of these files is over.
+pub(crate) async fn end_ingested(state: &AppState, files: Vec<Ingested<'_>>, stored: bool) {
+    if !stored {
+        return rollback_ingested(state, files).await;
+    }
+    for file in files {
+        file.settled().await;
+    }
 }
 
 /// Remove files written for a rolled-back import. Skips a hash if a live row
@@ -900,8 +969,7 @@ pub(crate) async fn rollback_ingested(state: &AppState, pending: Vec<Ingested<'_
         match gesso_db::media::get(&state.pool, &id).await {
             Ok(Some(_)) => {}
             Ok(None) => {
-                store::remove_all(&state.media.dir, &id, commit.kind, &commit.widths).await;
-                state.media.space.forget().await;
+                take_back(&state.media, &id, &commit.files).await;
             }
             Err(e) => tracing::error!(error = %e, id, "import media cleanup lookup failed"),
         }
