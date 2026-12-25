@@ -9,6 +9,7 @@ pub(crate) const NO_FILE: &str = "(no file yet)";
 pub(crate) const NO_ADDRESS: &str = "(no address yet)";
 pub(crate) const NO_LINK: &str = "(leads nowhere)";
 pub(crate) const NO_ALT: &str = "(alt missing)";
+pub(crate) const NOT_LOADED: &str = "(not loaded yet)";
 pub(crate) const DECORATION: &str = "(decoration)";
 pub(crate) const WAITS: &str = "(not shown until it has words)";
 pub(crate) const PART: &str = "(shared part)";
@@ -86,6 +87,11 @@ pub(crate) mod edit {
     pub(crate) const ITEM_ONLY: &str =
         "An entry has fields and no blocks: use set, replace_text or trash.";
     pub(crate) const FILE_ONLY: &str = "Of a file only the alt text can be set.";
+    pub(crate) fn file_waits(address: &str) -> String {
+        format!("{address} is not loaded yet, so its alt text cannot change.")
+    }
+    pub(crate) const FILE_WAITS_NEXT: &str =
+        "Add it again with the right alt text, or set alt on the image that shows it.";
     pub(crate) const PLACES: &str = "\"place\" is before, after or inside.";
     pub(crate) const PLACES_BESIDE: &str = "\"place\" is before or after for a copy.";
     pub(crate) const PLACE_PAGE: &str = "In a whole page something can only go inside.";
@@ -164,6 +170,12 @@ pub(crate) mod value {
         "Pictures and files come from the media library, such as media/4k2p6x.";
     pub(crate) const ADD_MEDIA: &str =
         "Find one with find_content in media, or suggest a new one with add_media.";
+    pub(crate) fn other_change(address: &str) -> String {
+        format!("{address} is not loaded yet, and it comes with another change.")
+    }
+    pub(crate) fn other_change_next(set: &str) -> String {
+        format!("Pass \"change\": \"{set}\", or add the file to this change.")
+    }
     pub(crate) const FORM: &str = "It has to be a form of this site, such as form/4k2p.";
     pub(crate) const PART: &str = "It has to be a shared part of this site, such as part/4k2p.";
     pub(crate) const BINDING: &str = "\"binding\" is an object: {\"collection\":\"posts\"} with an optional \"list\":{\"limit\":6} on a list, and {\"collection\":\"posts\",\"field\":\"title\"} on a block in it. A button or link takes \"props\":{\"href\":\"$url\"}.";
@@ -497,5 +509,69 @@ pub(crate) mod find {
             0 => format!("[No match so far, and the search is not at its end. Go on with after: \"{cursor}\"]"),
             _ => format!("[There may be more. Go on with after: \"{cursor}\"]"),
         }
+    }
+}
+
+/// Of a file that a change brings. A person reads some of these in the review.
+pub(crate) mod files {
+    use super::super::outline::quoted;
+
+    pub(crate) const NAME: &str = "A file needs a name, such as shop-front.jpg.";
+    pub(crate) const URL: &str = "\"url\" is not an address that a file can be loaded from.";
+    pub(crate) const URL_ALLOWED: &str =
+        "A whole address of up to 2,000 characters that starts with https:// and has no password in it.";
+    pub(crate) const SLOW: &str = "The other site took too long.";
+    pub(crate) const TOO_LATE: &str =
+        "Somebody has decided about this file meanwhile, or it is here already.";
+    pub(crate) const NOT_KEPT: &str = "came with a suggestion that nobody kept";
+    pub(crate) const ARRIVED: &str = "is here";
+
+    pub(crate) fn long_alt(most: usize) -> String {
+        format!("\"alt\" can have up to {most} characters.")
+    }
+    pub(crate) fn note(name: &str) -> String {
+        format!("Add the file {}", quoted(name))
+    }
+    pub(crate) fn many(most: i64) -> String {
+        format!("A change brings at most {most} files.")
+    }
+    pub(crate) fn waits(url: &str) -> String {
+        format!("It is loaded from {url} when a person keeps the change, and not before.")
+    }
+    pub(crate) fn send(address: &str) -> String {
+        format!(
+            "Send the file itself with PUT to {address} within one hour. The address works once."
+        )
+    }
+    pub(crate) fn expected() -> &'static str {
+        "The app has not sent this file yet."
+    }
+    pub(crate) fn use_it(address: &str, set: &str) -> String {
+        format!("Show it with {address} as src of an image, or as the value of a field, in calls with \"change\": \"{set}\".")
+    }
+    pub(crate) fn brought(app: &str, mime: &str, bytes: i64) -> String {
+        format!("by {app}: {mime} {bytes}B")
+    }
+    pub(crate) fn not_loaded(name: &str) -> String {
+        format!(
+            "The file {} is not loaded yet. Try again, or discard it to keep the rest.",
+            quoted(name)
+        )
+    }
+    pub(crate) fn not_sent(name: &str, app: &str) -> String {
+        format!(
+            "{app} has not sent the file {} yet. Wait for it, or discard it to keep the rest.",
+            quoted(name)
+        )
+    }
+    pub(crate) fn failed(name: &str, why: &str) -> String {
+        format!(
+            "The file {} could not be loaded. {why} Try again, or discard it to keep the rest.",
+            quoted(name)
+        )
+    }
+    pub(crate) fn other_kind(name: &str, is: &str, wanted: &str) -> String {
+        let a = super::a(is).to_lowercase();
+        format!("{} is {a} file, and its name says {wanted}.", quoted(name))
     }
 }

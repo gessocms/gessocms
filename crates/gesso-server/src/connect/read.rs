@@ -72,7 +72,8 @@ async fn find(call: Call<'_>) -> Result<Answer, Problem> {
         after: args.after.as_deref(),
     };
     let mut tx = call.state.pool.begin().await?;
-    let mut names = Names::load(&mut tx, &call.caller.site).await?;
+    let names = Names::load(&mut tx, &call.caller.site).await?;
+    let mut names = names.of(Some(&call.caller.connection), None);
     let text = find::find(&mut tx, &mut names, ask).await?;
     tx.commit().await?;
     Ok(Answer::text(text))
@@ -92,7 +93,8 @@ async fn content(call: Call<'_>) -> Result<Answer, Problem> {
     let args: Content = call.args()?;
     // One moment of the site, whatever people do meanwhile.
     let mut tx = call.state.pool.begin().await?;
-    let mut names = Names::load(&mut tx, &call.caller.site).await?;
+    let names = Names::load(&mut tx, &call.caller.site).await?;
+    let mut names = names.of(Some(&call.caller.connection), None);
     let ask = Read {
         at: &args.at,
         view: args.view,

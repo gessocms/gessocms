@@ -9,7 +9,7 @@ use super::outline::{quoted, Outline, View};
 use super::read::{fields_of, learn};
 use super::refs::Refs;
 use super::refusal::Problem;
-use super::say::{self, tell as say_tell, whole};
+use super::say::{self, files, tell as say_tell, whole};
 use crate::http::AppState;
 use crate::notify::readable;
 use gesso_core::changes::{find, ChangeStatus, Node, Op};
@@ -248,6 +248,16 @@ async fn part_in(
                 told.since = Some(whole::SOMEBODY.to_owned());
             }
         }
+        part::FILE => {
+            let waits = names
+                .file(&part.subject)
+                .is_some_and(|file| file.waits.is_some());
+            told.lines.push(match part.after["url"].as_str() {
+                Some(url) if waits => files::waits(url),
+                None if waits => files::expected().to_owned(),
+                _ => files::ARRIVED.to_owned(),
+            });
+        }
         part::FIELD => {
             told.lines.push(format!("[{}] {line}", part.name));
             let doc = match part.target() {
@@ -282,9 +292,11 @@ pub(crate) async fn told_in(
     let mut all: Vec<Told> = Vec::new();
     let parts = change_sets::parts_in(conn, &set.id).await?;
     let edits = change_sets::edits_in(conn, &set.id).await?;
-    let files: Vec<&Part> = parts.iter().filter(|part| part.kind == part::ALT).collect();
-    let ids = files.iter().map(|part| part.subject.clone()).collect();
-    names.learn_ids(conn, &ids).await?;
+    let of_file = |part: &&Part| matches!(part.kind.as_str(), part::ALT | part::FILE);
+    let files: Vec<&str> = (parts.iter().filter(of_file))
+        .map(|part| part.subject.as_str())
+        .collect();
+    names.learn(conn, &files.join(" ")).await?;
     // A page may have been decided about and suggested to again.
     let mut place = |subject: &str, target: Option<Target>, status: ChangeStatus| {
         let known = |told: &Told| told.subject == subject && told.status == status;

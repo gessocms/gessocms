@@ -247,6 +247,8 @@ pub mod part {
     pub const TRASH: &str = "trash";
     /// The description of a picture in the media library.
     pub const ALT: &str = "alt";
+    /// A file that comes with the change: see [`crate::change_files`].
+    pub const FILE: &str = "file";
 }
 
 impl Part {

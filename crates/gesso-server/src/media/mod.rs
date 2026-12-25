@@ -52,11 +52,12 @@ mod file_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use handlers::remove_files;
 pub(crate) use handlers::Item;
 pub use handlers::{editor_router, public_router};
 pub use upload::upload_router;
 pub(crate) use upload::{
-    content_hash, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
+    content_hash, ingest_body, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
 };
 
 use crate::config::Config;

@@ -3,6 +3,7 @@
 
 mod decisions;
 mod edits;
+mod files;
 mod finding;
 mod outlines;
 
@@ -68,7 +69,10 @@ pub(crate) fn as_user(id: &str, name: &str, role: Role, design: bool) -> AuthUse
 impl Bench {
     /// With the pages of a starter.
     pub async fn with(starter: &str) -> Self {
-        let app = App::new().await;
+        Self::on(App::new().await, starter).await
+    }
+
+    pub async fn on(app: App, starter: &str) -> Self {
         sqlx::query("DELETE FROM sites")
             .execute(&app.pool)
             .await

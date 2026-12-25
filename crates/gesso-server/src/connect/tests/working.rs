@@ -4,15 +4,15 @@
 use super::*;
 
 /// A site with the pages of a starter, and an app of its owner.
-struct Desk {
-    app: App,
-    site: String,
-    owner: crate::testkit::Person,
-    key: String,
+pub(super) struct Desk {
+    pub app: App,
+    pub site: String,
+    pub owner: crate::testkit::Person,
+    pub key: String,
 }
 
 impl Desk {
-    async fn new(starter: &str) -> Self {
+    pub async fn new(starter: &str) -> Self {
         let app = App::new().await;
         sqlx::query("DELETE FROM sites")
             .execute(&app.pool)
@@ -33,22 +33,22 @@ impl Desk {
     }
 
     /// The whole result of a call.
-    async fn result(&self, tool: &str, arguments: Value) -> Value {
+    pub async fn result(&self, tool: &str, arguments: Value) -> Value {
         let reply = use_tool(&self.app, &self.key, tool, arguments).await;
         reply.expect(200).json()["result"].clone()
     }
 
     #[track_caller]
-    fn text(result: &Value) -> String {
+    pub fn text(result: &Value) -> String {
         assert_eq!(result["isError"], false, "{result}");
         result["content"][0]["text"].as_str().unwrap().to_owned()
     }
 
-    async fn call(&self, tool: &str, arguments: Value) -> String {
+    pub async fn call(&self, tool: &str, arguments: Value) -> String {
         Self::text(&self.result(tool, arguments).await)
     }
 
-    async fn refused(&self, tool: &str, arguments: Value) -> String {
+    pub async fn refused(&self, tool: &str, arguments: Value) -> String {
         let result = self.result(tool, arguments).await;
         assert_eq!(result["isError"], true, "{result}");
         result["content"][0]["text"].as_str().unwrap().to_owned()

@@ -18,6 +18,7 @@ pub(crate) mod build;
 pub(crate) mod change;
 pub(crate) mod decide;
 pub(crate) mod edit;
+pub(crate) mod files;
 pub(crate) mod find;
 pub(crate) mod names;
 pub(crate) mod outline;

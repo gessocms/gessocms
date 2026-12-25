@@ -407,6 +407,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST", "/api/editor/connect/request", words::APPS),
     ("DELETE", "/api/editor/connect/{id}", words::APPS),
     ("POST GET", "/mcp", words::APPS),
+    ("PUT GET", "/mcp/files/{token}", words::APPS),
     ("GET", "/oauth/authorize", words::APPS),
     ("POST GET", "/oauth/revoke", words::APPS),
     ("POST GET", "/oauth/token", words::APPS),

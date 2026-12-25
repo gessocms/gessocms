@@ -186,6 +186,11 @@ pub(crate) async fn set(
                 _ => "image",
             };
             let (path, alt) = file(conn, names, name, value, Some(wants)).await?;
+            // Whoever brings a file with an empty text says that it is decoration.
+            let new = names
+                .file_at(&path)
+                .is_some_and(|file| file.waits.is_some());
+            let decoration = kind == "image" && new && alt.is_empty();
             let mut ops = vec![set(name, path.into())];
             let bare = |name: &str| {
                 let said = node.props.get(name).and_then(Value::as_str);
@@ -193,6 +198,9 @@ pub(crate) async fn set(
             };
             if kind == "image" && bare("alt") && !alt.is_empty() {
                 ops.push(set("alt", alt.into()));
+            }
+            if decoration {
+                ops.push(set("decorative", true.into()));
             }
             ops
         }
@@ -463,6 +471,16 @@ pub(crate) async fn file(
     if wants.is_some_and(|kind| kind != file.kind) {
         let what = say::wrong_file(&file.address, &file.kind);
         return Err(refuse(Code::ValueRefused, what).next(say::ADD_MEDIA).into());
+    }
+    // It would never arrive in another change than the one that brings it.
+    if let Some(set) = file
+        .waits
+        .as_ref()
+        .filter(|set| Some(*set) != names.change.as_ref())
+    {
+        let what = say::other_change(&file.address);
+        let next = say::other_change_next(set);
+        return Err(refuse(Code::ValueRefused, what).next(next).into());
     }
     Ok((file.path.clone(), file.alt.clone()))
 }

@@ -323,6 +323,12 @@ impl<'a> Planner<'a> {
         let (Some(file), "set", "alt") = (file, doing, name) else {
             return Err(refuse(Code::UnknownField, text::FILE_ONLY).into());
         };
+        if file.waits.is_some() {
+            let what = text::file_waits(&file.address);
+            return Err(refuse(Code::ValueRefused, what)
+                .next(text::FILE_WAITS_NEXT)
+                .into());
+        }
         let value = edit.get("value").unwrap_or(&Value::Null);
         let said = value::line("alt", value)?;
         let said = crate::media::clean_alt(&said)

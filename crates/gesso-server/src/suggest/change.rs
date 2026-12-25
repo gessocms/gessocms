@@ -234,7 +234,9 @@ pub(crate) async fn edit(
             .into());
     }
     let set = take(conn, site, who, ask.change, Some(ask.note)).await?;
-    let mut names = Names::load(conn, site).await?;
+    let mut names = Names::load(conn, site)
+        .await?
+        .of(who.connection, Some(&set.id));
     let mut planner = Planner::new(&mut names, Some(&set.id), who.design());
     planner.all(conn, ask.edits).await?;
     let plan = planner.plan;
@@ -290,7 +292,7 @@ async fn store(
 }
 
 /// A part that somebody has decided about does not change any more.
-fn decided(error: DbError, address: &str) -> Problem {
+pub(super) fn decided(error: DbError, address: &str) -> Problem {
     match error {
         DbError::Conflict => refuse(Code::ChangedSince, whole::decided(address))
             .next(whole::NEW_CHANGE)
@@ -439,6 +441,7 @@ pub(crate) async fn create(
     // A change that has a sentence keeps it.
     let note = note.or(new.change.is_none().then_some(default.as_str()));
     let set = take(conn, site, who, new.change, note).await?;
+    names = names.of(who.connection, Some(&set.id));
     let slug = new.slug.map(|slug| slug.trim().trim_matches('/'));
     let slug = slug.filter(|slug| !slug.is_empty());
     let mut notes = Vec::new();

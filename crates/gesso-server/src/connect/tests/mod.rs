@@ -3,6 +3,7 @@
 //! server on this computer.
 
 mod addresses;
+mod files;
 mod oauth;
 mod people;
 mod protocol;

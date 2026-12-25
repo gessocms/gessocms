@@ -10,7 +10,7 @@
 //! names of the arguments, and that the required ones are there. A tool still
 //! asks [`Caller::can`] for what depends on its arguments.
 
-use super::{get_site, read, words, write};
+use super::{files, get_site, read, words, write};
 use crate::auth::AuthUser;
 use crate::http::AppState;
 use crate::suggest::change::Who;
@@ -34,6 +34,7 @@ pub(super) const TOOLS: &[&Tool] = &[
     &read::CHANGE,
     &write::CREATE,
     &write::EDIT,
+    &files::ADD,
     &write::UNDO,
     &write::PUBLISH,
 ];
