@@ -71,6 +71,7 @@ export interface Drop {
   line: { x: number; y: number; width: number; height: number };
 }
 
+type Spot = [x: number, y: number];
 type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
 
 const meet = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -169,6 +170,35 @@ export function hands(stage: Stage): Hands {
     return b;
   }
 
+  /** What people read near `around`: the words themselves, and buttons as a whole. */
+  function read(around: Rect): Rect[] {
+    const far = 240 * zoom();
+    const near = new DOMRect(around.left - far, around.top - far, around.right - around.left + 2 * far, around.bottom - around.top + 2 * far);
+    return order.flatMap(({ id, kind, children }) => {
+      const el = !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && stage.find(id);
+      // The answer to a question that is closed has a place, and is not there.
+      if (!el || !meet(near, el.getBoundingClientRect()) || !el.checkVisibility()) return [];
+      const { left, top, right, bottom } = stage.framed(el);
+      // The frame goes a little around the words.
+      return [{ left: left + 6, top: top + 6, right: right - 6, bottom: bottom - 6 }];
+    });
+  }
+
+  /** The first of these places with nothing to read below it, or the one that covers the least. `whole`: all of it in the window. */
+  function clear(spots: Spot[], width: number, height: number, words: Rect[], whole = true): Spot {
+    const wide = document.documentElement.clientWidth;
+    const covers = ([x, y]: Spot) => {
+      if (x < 0 || x + width > wide || (whole && (y < 0 || y + height > innerHeight))) return Infinity;
+      return words.reduce((sum, each) => sum + Math.max(Math.min(x + width, each.right) - Math.max(x, each.left), 0) * Math.max(Math.min(y + height, each.bottom) - Math.max(y, each.top), 0), 0);
+    };
+    let [best, least] = [spots[0], covers(spots[0])];
+    for (const spot of spots) {
+      const now = least && covers(spot);
+      if (now < least) [best, least] = [spot, now];
+    }
+    return best;
+  }
+
   /** What can be done with the selected block, drawn again only when that changes. */
   function fill(at: Place, design: boolean, folded: boolean): void {
     const { tree, direct } = stage.now();
@@ -259,7 +289,8 @@ export function hands(stage: Stage): Hands {
     if (folded) {
       x = r.right + 6 * z;
       y = Math.max(r.top + (Math.min(r.height, 60 * z) - height) / 2, 4 * z);
-      if (x + width > wide - 4 * z) [x, y] = [Math.max(r.right - width, 4 * z), r.top - height - 4 * z];
+      const left = Math.max(r.right - width, 4 * z);
+      [x, y] = clear([[x, y], [left, r.top - height - 4 * z], [left, r.bottom + 4 * z], [r.left - width - 6 * z, y]], width, height, read(r));
     } else {
       const label = direct ? 0 : (document.getElementById('sel-bar')?.getBoundingClientRect().width ?? 0) + 8 * z;
       // On one line with the name of the block, or above it when that leaves too little room.
@@ -278,10 +309,17 @@ export function hands(stage: Stage): Hands {
         const words = (bar.querySelector<HTMLElement>('.whole > span')?.offsetWidth ?? 0) * z;
         if (words && width > room && width - words <= room) bar.classList.add('narrow'), (width -= words);
         if (width <= room) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
-      } else if (direct && repeats(at.parent)) {
-        // A whole entry leaves the words around it readable, and its own where it can.
-        const words = order.map((each) => /^(heading|text|link|button)$/.test(each.kind) && stage.find(each.id)).filter((each) => !!each).map((each) => stage.framed(each));
-        y = [y, r.bottom + 4 * z, r.top + 4 * z].find((top) => top > 0 && top + height < innerHeight && !words.some((each) => meet(each, new DOMRect(x, top, width, height)))) ?? y;
+      }
+      if (direct) {
+        // What is on the page stays readable, the block itself where it can.
+        const [left, above, under] = [Math.max(r.left, 4 * z), r.top - height - 4 * z, r.bottom + 4 * z];
+        const whole = repeats(at.parent) || at.node.kind === 'image' ? [r.top + 4 * z, r.bottom - height - 4 * z] : [];
+        // Between two lines of a card there is no room. Below the card there is, or below a list that is not long.
+        const card = entryOf(tree!, at.node.id);
+        const rims = card ? [rectOf(card.node.id), rectOf(card.parent.id)].filter((rim, i) => !!rim && (!i || rim.height < 240 * z)) : [];
+        const tops = [y, above, under, ...whole, ...rims.flatMap((rim) => [rim!.bottom + 4 * z, rim!.top - height - 4 * z])];
+        const spots = tops.flatMap((top): Spot[] => [[x, top], [left, top]]);
+        [x, y] = clear([...spots, [end, Math.max(middle - height / 2, 4 * z)], [r.left - width - 6 * z, middle - height / 2]], width, height, read(r));
       }
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
@@ -312,7 +350,7 @@ export function hands(stage: Stage): Hands {
     const z = zoom();
     const wanted = [boxOf(stage.now().id), boxes.find(({ box }) => box === over), ...(touch.matches ? boxes.filter(({ outer }) => outer) : [])];
     // What lies there already. Two buttons in one place would hide each other.
-    const taken: DOMRect[] = [bar, document.getElementById('plug')].filter((el): el is HTMLElement => !!el && getComputedStyle(el).visibility !== 'hidden').map((el) => el.getBoundingClientRect());
+    const taken: DOMRect[] = [bar, document.getElementById('plug')].filter((el): el is HTMLElement => !!el && getComputedStyle(el).visibility !== 'hidden').map((el) => el.getBoundingClientRect()).filter(({ width }) => width);
     for (const each of new Set([...wanted.slice(0, 2), ...wanted, ...boxes])) {
       if (!each) continue;
       const b = each.button;
@@ -325,7 +363,16 @@ export function hands(stage: Stage): Hands {
       const free = below(el!) - r!.bottom - height;
       // Rather over the edge of the last entry than over what follows.
       const gap = each.outer ? Math.min(GAP * z, Math.max(free - 4 * z, -height / 2)) : free >= 0 ? Math.min(GAP * z, free / 2) : -8 * z;
-      b.style.transform = `translate(${r!.left + (r!.width - b.offsetWidth * z) / 2}px,${r!.bottom + gap}px) scale(${z})`;
+      const [wide, last] = [b.offsetWidth * z, stage.find(each.box.children.at(-1)!.id)];
+      const [centre, end] = [r!.left + (r!.width - wide) / 2, last && stage.framed(last)];
+      const [x, y] = clear([
+        [centre, r!.bottom + gap], [r!.left, r!.bottom + gap], [r!.right - wide, r!.bottom + gap],
+        ...(end ? [[end.right + 6 * z, (end.top + end.bottom - height) / 2], [end.right + 6 * z, end.bottom - height]] as Spot[] : []),
+        ...taken.map(({ right, top }): Spot => [right + 6 * z, top]),
+        // A picture or a map below it gives room before words do.
+        [centre, r!.bottom + 4 * z],
+      ], wide, height, [...read(r!), ...taken], false);
+      b.style.transform = `translate(${x}px,${y}px) scale(${z})`;
       const own = b.getBoundingClientRect();
       b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other));
       if (!b.hidden) taken.push(own);
@@ -337,7 +384,8 @@ export function hands(stage: Stage): Hands {
     const z = zoom();
     const found = boxes.filter(({ box, button: b }) => {
       const r = rectOf(box.id);
-      return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom + (box === over ? (GAP + 8) * z + b.offsetHeight * z : 0);
+      const to = box === over && !b.hidden ? b.getBoundingClientRect() : r;
+      return r && to && x >= Math.min(r.left, to.left) && x <= Math.max(r.right, to.right) && y >= Math.min(r.top, to.top) && y <= Math.max(r.bottom, to.bottom + (to === r ? 0 : 8 * z));
     });
     return found.at(-1)?.box ?? null;
   }
@@ -598,7 +646,7 @@ export function hands(stage: Stage): Hands {
     if (source !== parent || data?.type !== 'gesso:where' || typeof data.id !== 'string') return;
     const el = stage.find(data.id);
     const r = el && stage.box(el);
-    if (r) send({ what: 'at', id: data.id, x: r.left, y: r.top, height: r.height });
+    if (r) send({ what: 'at', id: data.id, x: r.left, y: r.top, width: r.width, height: r.height });
   });
 
   stage.page.addEventListener('input', () => {

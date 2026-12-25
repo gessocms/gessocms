@@ -616,3 +616,27 @@ describe('text that folds out', () => {
     expect(document.querySelectorAll('[data-twin]')).toHaveLength(0);
   });
 });
+
+describe('a picture that is not chosen yet', () => {
+  const click = (id: string) => at(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const pictures = { tree: node('page', 'section', {}, [node('bare', 'image', {}), node('full', 'image', { src: '/media/a.webp', alt: '' })]) };
+  afterEach(() => void tell({ type: 'gesso:mode', direct: false }));
+
+  it('is asked for with the first click while somebody writes', () => {
+    tell({ type: 'gesso:mode', direct: true });
+    draw(null, pictures);
+    click('full');
+    expect(said('gesso:act')).toEqual([]);
+    click('bare');
+    expect(said('gesso:act')).toEqual([{ type: 'gesso:act', what: 'picture', id: 'bare' }]);
+  });
+
+  it('is only selected while somebody builds, or may not change it', () => {
+    draw(null, pictures);
+    click('bare');
+    tell({ type: 'gesso:mode', direct: true });
+    draw(null, { ...pictures, editable: false });
+    click('bare');
+    expect(said('gesso:act')).toEqual([]);
+  });
+});

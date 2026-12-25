@@ -44,7 +44,7 @@ export type Act =
   /** Open an item, by its own id. */
   | { what: 'post'; item: string }
   /** The answer to `gesso:where`. */
-  | { what: 'at'; id: string; x: number; y: number; height: number }
+  | { what: 'at'; id: string; x: number; y: number; width: number; height: number }
   | { what: 'move'; id: string; parent: string; index: number }
   | { what: 'cut'; id: string }
   | { what: 'paste'; id: string | null; html: string }

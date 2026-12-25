@@ -26,10 +26,16 @@ export function Popover({ label, anchor, filled, beside, close, children }: {
   useLayoutEffect(() => {
     const el = dialog.current!;
     if (innerWidth <= 560) return el.removeAttribute('style');
+    const { left, right = innerWidth } = anchor;
+    const side = right + WIDTH + 16 <= innerWidth ? right + 8 : anchor.right && left >= WIDTH + 16 ? left - WIDTH - 8 : null;
+    if (side !== null) {
+      el.style.cssText = `left:${side}px;top:${Math.max(8, Math.min(anchor.top, innerHeight - el.offsetHeight - 8))}px`;
+      return;
+    }
     const below = innerHeight - anchor.bottom - 12;
     const above = anchor.top - 12;
     const up = below < 280 && above > below;
-    el.style.left = Math.max(8, Math.min(anchor.left, innerWidth - WIDTH - 8)) + 'px';
+    el.style.left = Math.max(8, Math.min(left, innerWidth - WIDTH - 8)) + 'px';
     el.style.maxHeight = Math.max(200, Math.min(440, up ? above : below)) + 'px';
     el.style.top = up ? '' : Math.max(8, Math.min(anchor.bottom + 4, innerHeight - 208)) + 'px';
     el.style.bottom = up ? innerHeight - anchor.top + 4 + 'px' : '';

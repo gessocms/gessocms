@@ -329,12 +329,13 @@ export function Canvas() {
     };
 
     /** From the window of the canvas to the window around it. */
-    const anchorAt = (x: number, y: number, height: number, above = 24): Anchor => {
+    const anchorAt = (x: number, y: number, height: number, above = 24, width?: number): Anchor => {
       const frame = iframe.getBoundingClientRect();
       const scale = frame.width / iframe.offsetWidth || 1;
       // A block taller than the window has its menu inside the window all the same.
       const at = (n: number) => Math.min(Math.max(frame.top + n * scale, frame.top), innerHeight - 40);
-      return { left: frame.left + x * scale, top: at(y - above), bottom: at(y + Math.min(height, 48)) };
+      const left = frame.left + x * scale;
+      return { left, top: at(y - above), bottom: at(y + Math.min(height, 48)), ...(width && { right: left + width * scale }) };
     };
     const port: Port = {
       write(id, sample = false) {
@@ -450,7 +451,7 @@ export function Canvas() {
       }
       if (type === 'gesso:act') {
         const { type: _, ...asked } = data as { type: string } & Act;
-        if (asked.what === 'at') places.get(asked.id)?.(anchorAt(asked.x, asked.y, asked.height));
+        if (asked.what === 'at') places.get(asked.id)?.(anchorAt(asked.x, asked.y, asked.height, 0, asked.width));
         else act(asked);
         return;
       }

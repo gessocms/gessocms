@@ -321,6 +321,7 @@ export function bootCanvas(
       const image = rec(shown?.image);
       const src = publishedUrl(shown ? image?.src : props.src, true);
       v.style = styleOf(node);
+      if (!src && !main && !problem) v.attrs['data-choose'] = '';
       if (!src) return main && preview ? null : missing(v, problem || (main ? `{${sourceName(main)}}` : t('canvas.runtime.choose_an_image')));
       v.tag = 'img';
       v.attrs.src = src;
@@ -1185,6 +1186,7 @@ export function bootCanvas(
       paint();
       if (hit(e.target)?.dataset.text === 'rich' && editable) void loadWriter();
       if (direct && editable && e.target instanceof HTMLElement) {
+        if (hit(e.target)?.dataset.choose === '') return parent.postMessage({ type: 'gesso:act', what: 'picture', id }, '*');
         startEdit(e.target, id, { x: e.clientX, y: e.clientY });
         if (!editing) return;
         // The tools make room at once. The second click of a double one would land on them.
