@@ -113,6 +113,19 @@ pub async fn ask(
     Ok(queued.then_some(user))
 }
 
+/// Of an account that signs in with a passkey and has no password.
+macro_rules! only_passkey {
+    ($user:literal) => {
+        concat!(
+            "(EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id = ",
+            $user,
+            ") AND NOT EXISTS (SELECT 1 FROM passwords p WHERE p.user_id = ",
+            $user,
+            "))"
+        )
+    };
+}
+
 /// Whom a mail goes to.
 #[derive(sqlx::FromRow)]
 pub struct Reader {
@@ -121,6 +134,9 @@ pub struct Reader {
     /// A password would open nothing: this person signs in with the provider.
     /// The link does not work either.
     pub needs_provider: bool,
+    /// They chose to sign in with a passkey only. A mailbox must not be a way
+    /// past that, so the link does not work here either.
+    pub only_passkey: bool,
     pub two_factor: bool,
 }
 
@@ -132,15 +148,18 @@ pub async fn issue(
     hash: &[u8],
     now: i64,
 ) -> Result<Option<Reader>, DbError> {
-    let reader: Option<Reader> = sqlx::query_as(
+    let reader: Option<Reader> = sqlx::query_as(concat!(
         "SELECT email, COALESCE(display_name, name) AS name,
              EXISTS (SELECT 1 FROM sso WHERE required = 1)
                  AND NOT EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id = u.id)
                  AS needs_provider,
+             ",
+        only_passkey!("u.id"),
+        " AS only_passkey,
              EXISTS (SELECT 1 FROM two_factor t
                  WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL) AS two_factor
-         FROM users u WHERE id = ? AND email IS NOT NULL",
-    )
+         FROM users u WHERE id = ? AND email IS NOT NULL"
+    ))
     .bind(user)
     .fetch_optional(&mut *conn)
     .await?;
@@ -159,15 +178,17 @@ pub async fn issue(
     Ok(reader)
 }
 
-/// The account this link opens.
+/// The account this link opens. The row of a link is also what counts the
+/// mails of an account, so there is one for a passkey too, and it opens nothing.
 pub(crate) async fn opens(
     conn: &mut SqliteConnection,
     key: &[u8],
     now: i64,
 ) -> Result<Option<String>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT user_id FROM reset_mails WHERE token_hash = ? AND expires_at > ?",
-    )
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT user_id FROM reset_mails r WHERE token_hash = ? AND expires_at > ? AND NOT ",
+        only_passkey!("r.user_id")
+    ))
     .bind(key)
     .bind(now)
     .fetch_optional(conn)

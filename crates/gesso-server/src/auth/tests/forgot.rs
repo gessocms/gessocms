@@ -254,3 +254,47 @@ async fn owners_can_switch_it_off_and_nothing_offers_it_without_mail() {
     assert_eq!(offered(&mut stranger).await, Value::Null);
     assert_eq!(post.ask("10.0.0.3", OWNER).await.status, 409);
 }
+
+#[tokio::test]
+async fn an_account_with_only_a_passkey_gets_no_way_past_it() {
+    let (mut post, _owner, _) = Post::new().await;
+    post.run(
+        "INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at)
+         SELECT 'c1', id, x'02', 0, 1 FROM users",
+    )
+    .await;
+    // With a password beside it the link changes nothing about the passkey.
+    post.ask("10.0.0.2", OWNER).await;
+    let link = key(&post.sent().await[0]);
+    post.run("DELETE FROM reset_mails").await;
+    post.run("DELETE FROM passwords").await;
+    let known = post.ask("10.0.0.3", OWNER).await;
+    let unknown = post.ask("10.0.0.4", "nobody@example.test").await;
+    assert_eq!((known.status, &known.body), (unknown.status, &unknown.body));
+    let letter = post.sent().await.remove(0);
+    assert!(
+        letter.contains("passkey") && !letter.contains("?reset#"),
+        "{letter}"
+    );
+    // Not a way to fill a mailbox either.
+    post.ask("10.0.0.6", OWNER).await;
+    assert_eq!(post.sent().await.len(), 0);
+    // A link of before would not work either.
+    let changed = sqlx::query("UPDATE reset_mails SET token_hash = ?")
+        .bind(crate::auth::session::hash_token(&link))
+        .execute(&post.env.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    assert_eq!(post.use_link(&link, &test_secret()).await.status, 401);
+    let set = "SELECT count(*) FROM passwords";
+    assert_eq!(post.count(set).await, 0);
+
+    // Whoever has neither can get in again.
+    post.run("DELETE FROM passkeys").await;
+    post.run("DELETE FROM reset_mails").await;
+    post.run("DELETE FROM mail_outbox").await;
+    post.ask("10.0.0.5", OWNER).await;
+    let link = key(&post.sent().await[0]);
+    assert_eq!(post.use_link(&link, &test_secret()).await.status, 200);
+}

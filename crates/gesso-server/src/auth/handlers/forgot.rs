@@ -100,6 +100,15 @@ pub(crate) async fn reset_letter(
              the provider on this page:\n{editor}\n\n\
              If you did not ask, there is nothing to do.\n"
         )
+    } else if reader.only_passkey {
+        format!(
+            "Hello {who},\n\nsomebody asked for a new password for your account. You sign in with a \
+             passkey, and your account has no password, so this mail has no link to a new one. Use \
+             your passkey on this page:\n{editor}\n\n\
+             If you no longer have it, ask an owner of the site for a link. If you are the only \
+             owner, ask whoever runs this server.\n\n\
+             If you did not ask, there is nothing to do.\n"
+        )
     } else {
         let code = match reader.two_factor {
             true => {
