@@ -10,11 +10,10 @@ use serde_json::{json, Value};
 /// A file as the library shows it, with a whole address for whoever is not on
 /// this host.
 fn out(ctx: &Ctx, mut file: Value) -> Value {
-    let whole = |src: &Value| match src.as_str() {
+    file["url"] = match file["src"].as_str() {
         Some(path) if path.starts_with('/') => json!(format!("{}{path}", ctx.state.origin)),
-        _ => src.clone(),
+        _ => file["src"].clone(),
     };
-    file["url"] = whole(&file["src"]);
     file
 }
 
