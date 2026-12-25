@@ -532,6 +532,10 @@ async fn status(
         }
         Some(u) => {
             body["user"] = me_json(&u);
+            // The editor offers its AI only to whoever has set one up.
+            if gesso_db::ai::is_set_up(&state.pool, &u.user_id).await? {
+                body["user"]["ai"] = true.into();
+            }
             // The page asks for the list only when there is something on it.
             if session_rules::has_strangers(&state, &u.user_id, &headers).await? {
                 body["newBrowser"] = true.into();

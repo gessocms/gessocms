@@ -25,6 +25,7 @@ async function start() {
     if (useMockApi()) {
       const host = globalThis.__gesso;
       if (host) host.permissions = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete', 'design'];
+      if (host) host.ai = true;
       render(app, root);
       return;
     }

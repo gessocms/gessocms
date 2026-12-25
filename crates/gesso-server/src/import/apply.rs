@@ -22,6 +22,8 @@ use std::net::IpAddr;
 pub enum ImportError {
     Zip(ZipError),
     Empty,
+    /// There are pages, but a script writes them in the browser.
+    Blank,
     Conflict,
     Duplicate(String),
     Invalid,
@@ -31,6 +33,11 @@ pub enum ImportError {
     /// Whoever sent it may not any more.
     Session(ApiError),
 }
+
+/// What to do about a project that is no page yet.
+pub const BLANK: &str = "These pages are empty until a program writes them in the browser. \
+Ask your builder for finished HTML pages, or open the site, save the page with your browser \
+and import that file.";
 
 impl From<collections::CollectionError> for ImportError {
     fn from(e: collections::CollectionError) -> Self {
@@ -46,6 +53,7 @@ impl From<ImportError> for ApiError {
             }
             ImportError::Zip(_) => ApiError::bad_request("invalid zip archive"),
             ImportError::Empty => ApiError::unprocessable("no html pages in the archive"),
+            ImportError::Blank => ApiError::unprocessable(BLANK),
             ImportError::Session(e) => e,
             ImportError::Conflict => ApiError::conflict("slug already exists"),
             ImportError::Duplicate(_) => ApiError::conflict("duplicate slug"),
@@ -71,6 +79,8 @@ struct ParsedImport {
 
 struct MappedImport {
     pages: Vec<Page>,
+    /// Pages that only a script would have written.
+    blank: usize,
     collections: Vec<MappedCollection>,
     warnings: Warnings,
 }
@@ -156,6 +166,7 @@ fn map_pages(
         .map(|(path, _)| (path.clone(), page_slug(path)))
         .collect();
     let mut pages = Vec::new();
+    let mut blank = 0;
     let mut slugs = HashSet::new();
     for (path, root) in &parsed.html {
         let mut page_budget = MAX_RULES;
@@ -189,7 +200,15 @@ fn map_pages(
             title,
             tree,
             extras,
+            is_blank,
         } = mapped;
+        if is_blank {
+            parsed
+                .warnings
+                .push(Warning::script(path, "the whole page"));
+            blank += 1;
+            continue;
+        }
         let slug = page_slug(path);
         if !slugs.insert(slug.clone()) {
             parsed.warnings.push(Warning::asset(path, "duplicate slug"));
@@ -218,6 +237,7 @@ fn map_pages(
     }
     MappedImport {
         pages,
+        blank,
         collections: parsed.collections,
         warnings: parsed.warnings,
     }
@@ -284,7 +304,10 @@ async fn apply_prepared(
     let pages = mapped.pages;
     if pages.is_empty() {
         crate::media::rollback_ingested(state, media_map.pending).await;
-        return Err(ImportError::Empty);
+        return Err(match mapped.blank {
+            0 => ImportError::Empty,
+            _ => ImportError::Blank,
+        });
     }
     match persist(
         &state.pool,
@@ -382,6 +405,15 @@ async fn ingest_images<'a>(
     for (path, root) in html {
         for asset in html::local_assets_from(root, path) {
             needed.insert(asset);
+        }
+        for sheet in html::stylesheet_hrefs_from(root) {
+            let local = html::resolve_local(path, &sheet);
+            let css = local.and_then(|local| Some((archive.get(&local)?, local)));
+            if let Some((css, local)) = css {
+                // One that nobody drew with is not worth a warning.
+                let known = css::pictures(&String::from_utf8_lossy(css), &local);
+                needed.extend(known.into_iter().filter(|p| archive.get(p).is_some()));
+            }
         }
     }
     let mut urls = BTreeMap::new();

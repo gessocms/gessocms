@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM ai_credentials WHERE user_id = ?) AS \"there!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "there!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2dcade95199ae15738973ae79f28003fea9429a3bfa1f559ab5bd4fd59b0541d"
+}

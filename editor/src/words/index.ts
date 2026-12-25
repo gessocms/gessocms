@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 interface Files {
   api: typeof import('./en/api.json');
   app: typeof import('./en/app.json');
+  assist: typeof import('./en/assist.json');
   auth: typeof import('./en/auth.json');
   blocks: typeof import('./en/blocks.json');
   canvas: typeof import('./en/canvas.json');

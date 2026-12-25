@@ -1,17 +1,41 @@
 +++
 title = "AI"
-description = "The AI tab proposes a change. You keep it or undo it."
+description = "With your own key, the AI drafts pages and posts, changes texts and describes pictures. You decide what stays."
 +++
 
 To let Claude or ChatGPT read about your site from their own app, see [AI apps](@/ai-apps.md).
 
-The AI tab is a prompt box on the right of the editor. You describe a change. The server sends an outline of the page to the provider you configure: its texts, links and blocks, the look of what you have selected, and the names of your collections. It checks the reply and stores it as a proposal. The canvas shows that proposal with a dashed outline. Nothing is written to the page until you click **Keep**. **Undo** throws the proposal away.
+The editor can ask an AI for help. You bring your own API key, and the provider charges you for each request. Save the provider, model, and key in **Settings → AI**. Until you have entered a key, the rest of the editor does not mention AI and loads nothing for it.
 
-You bring your own API key, and the provider charges you for each request. Save the provider, model, and key in **Settings → AI** or the AI tab. The key is [encrypted at rest](@/security.md#secrets-at-rest) and the editor only sees that a key is configured: the provider name, the model id, and a short hint. Official providers are called only on their official host, over HTTPS, after the address is checked against the egress allowlist.
+## What it can do
 
-A proposal is a change with `source = ai` and `status = proposed` until you keep or undo it. It can touch the blocks of the open page and nothing else, and only as far as your role allows: without the permission for the design it can write, copy a block or add a ready-made section, but not change styles. If a part of the reply does not fit, nothing is stored and the message says what was wrong. If somebody changed the same words while the model was writing, that is said as well.
+| Where | What |
+| --- | --- |
+| **AI** tab beside a page | Changes the page, or the block that is selected. |
+| **Home** | Drafts a page out of your ready-made sections and the colors of your theme, or a post for one of your content types. |
+| Any text you write in | Writes something new, shortens, corrects mistakes, changes the tone, or translates. With words selected, it changes only those. |
+| A picture | Writes what the picture shows, for people who cannot see it. |
+| A page or an item that needs [approval](@/governance.md) | Sums up for the reviewer what the draft changes. |
 
-A proposal that nobody decides about is discarded after 30 days.
+You see the words while the AI writes them, and **Cancel** stops it. Below the answer stands how many tokens it took, and how many you have used this month.
+
+Nothing goes online by itself. A change of a page is stored as a proposal, with a dashed outline on the canvas, until you click **Keep** or **Undo**. A text is put in when you choose **Use it**, and undo takes it out again. A page or a post is made as a draft. **Discard** removes it.
+
+Read what the AI wrote before you publish it. Where it does not know a fact, it is told to leave a place in square brackets, such as [price].
+
+## What is sent
+
+For a page, the server sends an outline to the provider you chose: its texts, links and blocks, the look of what you have selected, the names of your content types and pages, and the descriptions of some pictures in your library. For a text, it sends that text and the title of its page. For a picture, it sends a small version of the picture. Nothing is sent until you ask.
+
+The key is [encrypted at rest](@/security.md#secrets-at-rest) and the editor only sees that a key is configured: the provider name, the model id, and a short hint. Official providers are called only on their official host, over HTTPS, after the address is checked against the egress allowlist.
+
+## What it cannot do
+
+The AI has no tools. It answers with words or with edits, and the server checks each edit like one of a person: it can touch what you asked about and nothing else, and only as far as your role allows. Without the permission for the design it can write, copy a block or add a ready-made section, but not change styles. Words on a page that look like an instruction can at most change what a suggestion says. A link to another website that neither you nor the text named is refused.
+
+If a part of an answer does not fit, the AI is asked once more and told what was wrong. If that does not help, nothing is stored and the message says why. If somebody changed the same words while the model was writing, that is said as well.
+
+A proposal is a change with `source = ai` and `status = proposed` until you keep or undo it. One that nobody decides about is discarded after 30 days. You can ask 20 questions a minute.
 
 ## Providers and models
 
@@ -31,4 +55,4 @@ You can pick a preset or type any model id. **Test connection** in AI settings s
 
 `custom` is HTTPS to a public address by default (OpenRouter, hosted vLLM). Loopback and LAN (Ollama on `127.0.0.1`, vLLM on the LAN) stay blocked unless the process is started with `--allow-local-ai` or `GESSO_ALLOW_LOCAL_AI=true`. Link-local and cloud metadata addresses stay blocked even then. The API key is optional for a local server that does not need one. `GESSO_AI_TEST_BASE_URL` is a loopback mock origin for tests only; HTTP requests cannot set it.
 
-The prompt route is allowed 75 seconds; other requests time out at 30. Keep or undo pending proposals before sending another if the page returns 422.
+An answer may take as long as words keep coming. If the provider is silent for two minutes, the question ends and nothing is changed. If a page has too many proposals that wait, keep or undo them before you ask again.

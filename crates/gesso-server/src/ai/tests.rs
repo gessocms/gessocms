@@ -18,20 +18,24 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
-const KEY: &str = "gesso-test-key-1234";
+pub(super) const KEY: &str = "gesso-test-key-1234";
 
-struct Env {
+pub(super) struct Env {
     app: axum::Router,
-    pool: SqlitePool,
-    site_id: String,
-    page_id: String,
+    pub(super) pool: SqlitePool,
+    pub(super) site_id: String,
+    pub(super) page_id: String,
     csrf: String,
     csrf_cookie: String,
+    /// Holds the files of the library as long as the test runs.
+    _dir: tempfile::TempDir,
 }
 
-struct Reply {
-    status: StatusCode,
-    body: Value,
+pub(super) struct Reply {
+    pub(super) status: StatusCode,
+    pub(super) body: Value,
+    /// Everything that came, line by line.
+    pub(super) text: String,
 }
 
 fn hash_token(token: &str) -> [u8; 32] {
@@ -104,7 +108,7 @@ async fn csrf_from(app: &axum::Router) -> (String, String) {
     (token, pair.to_owned())
 }
 
-async fn env_with(base: Option<String>) -> Env {
+pub(super) async fn env_with(base: Option<String>) -> Env {
     let pool = crate::http::test_pool().await;
     let site = sites::create(
         &pool,
@@ -133,11 +137,14 @@ async fn env_with(base: Option<String>) -> Env {
     )
     .await
     .unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
+    cfg.data_dir = dir.path().to_path_buf();
     cfg.ai_test_base_url = base;
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     Env {
+        _dir: dir,
         app,
         pool,
         site_id: site.id,
@@ -148,7 +155,7 @@ async fn env_with(base: Option<String>) -> Env {
 }
 
 impl Env {
-    async fn authed(&self, role: Role) -> Client {
+    pub(super) async fn authed(&self, role: Role) -> Client {
         let user = insert_user(&self.pool, role).await;
         let session = session_cookie(&self.pool, &user).await;
         Client {
@@ -159,11 +166,35 @@ impl Env {
         }
     }
 
+    /// The same person at a server with another provider.
+    pub(super) async fn with_provider(&self, client: &Client, base: String) -> Client {
+        let mut cfg = test_config();
+        cfg.ai_test_base_url = Some(base);
+        let app = app(&cfg, self.pool.clone());
+        let (csrf, csrf_cookie) = csrf_from(&app).await;
+        let session = session_cookie(&self.pool, &client.user_id).await;
+        Client {
+            app,
+            cookie: format!("{csrf_cookie}; {session}"),
+            csrf,
+            user_id: client.user_id.clone(),
+        }
+    }
+
     fn prompts(&self) -> String {
         format!(
             "/api/editor/sites/{}/pages/{}/ai/prompts",
             self.site_id, self.page_id
         )
+    }
+
+    pub(super) fn ask(&self) -> String {
+        format!("/api/editor/sites/{}/ai/ask", self.site_id)
+    }
+
+    /// What the panel asks about the page.
+    pub(super) fn edit(&self, prompt: &str) -> Value {
+        json!({ "do": "edit", "page": self.page_id, "prompt": prompt })
     }
 
     fn changes(&self) -> String {
@@ -174,11 +205,11 @@ impl Env {
     }
 }
 
-struct Client {
+pub(super) struct Client {
     app: axum::Router,
     cookie: String,
     csrf: String,
-    user_id: String,
+    pub(super) user_id: String,
 }
 
 impl Client {
@@ -187,6 +218,27 @@ impl Client {
     }
 
     async fn call_csrf(&self, method: Method, uri: &str, body: Option<Value>, csrf: bool) -> Reply {
+        let res = self.send(method, uri, body, csrf).await;
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        // An answer that comes in lines ends with what came of it.
+        let last = bytes.trim_ascii_end().split(|b| *b == b'\n').next_back();
+        let body = last.and_then(|line| serde_json::from_slice(line).ok());
+        let body = body.unwrap_or(Value::Null);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        Reply { status, body, text }
+    }
+
+    /// The answer as soon as its head is there.
+    pub(super) async fn send(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+        csrf: bool,
+    ) -> axum::response::Response {
         let mut req = Request::builder()
             .method(method)
             .uri(uri)
@@ -203,42 +255,53 @@ impl Client {
             }
             None => Body::empty(),
         };
-        let res = self
-            .app
+        self.app
             .clone()
             .oneshot(req.body(body).unwrap())
             .await
-            .unwrap();
-        let status = res.status();
-        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
-            .await
-            .unwrap();
-        let body = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-        };
-        Reply { status, body }
+            .unwrap()
     }
 
-    async fn get(&self, uri: &str) -> Reply {
+    /// Put a picture into the library. Its id.
+    pub(super) async fn upload(&self, png: &[u8]) -> String {
+        let mut body =
+            b"--x\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\
+            content-type: image/png\r\n\r\n"
+                .to_vec();
+        body.extend_from_slice(png);
+        body.extend_from_slice(b"\r\n--x--\r\n");
+        let req = Request::post("/api/editor/media")
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+            .body(Body::from(body));
+        let res = self.app.clone().oneshot(req.unwrap()).await.unwrap();
+        assert!(res.status().is_success(), "{}", res.status());
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await;
+        let row: Value = serde_json::from_slice(&bytes.unwrap()).unwrap();
+        row["id"].as_str().unwrap().to_owned()
+    }
+
+    pub(super) async fn get(&self, uri: &str) -> Reply {
         self.call(Method::GET, uri, None).await
     }
 
-    async fn put(&self, uri: &str, body: Value) -> Reply {
+    pub(super) async fn put(&self, uri: &str, body: Value) -> Reply {
         self.call(Method::PUT, uri, Some(body)).await
     }
 
-    async fn post(&self, uri: &str, body: Value) -> Reply {
+    pub(super) async fn post(&self, uri: &str, body: Value) -> Reply {
         self.call(Method::POST, uri, Some(body)).await
     }
 
-    async fn delete(&self, uri: &str) -> Reply {
+    pub(super) async fn delete(&self, uri: &str) -> Reply {
         self.call(Method::DELETE, uri, None).await
     }
 }
 
-fn no_key(body: &Value) {
+pub(super) fn no_key(body: &Value) {
     let text = body.to_string();
     assert!(!text.contains(KEY), "{text}");
     assert!(!text.contains("ciphertext"));
@@ -279,11 +342,11 @@ async fn serve_json(listener: TcpListener, body: String, times: usize) {
     }
 }
 
-fn model_body(content: &str) -> String {
+pub(super) fn model_body(content: &str) -> String {
     serde_json::json!({ "choices": [{ "message": { "content": content } }] }).to_string()
 }
 
-async fn mock(content: &str, times: usize) -> String {
+pub(super) async fn mock(content: &str, times: usize) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let body = model_body(content);
@@ -292,12 +355,12 @@ async fn mock(content: &str, times: usize) -> String {
 }
 
 /// What a model answers to put `text` into a block of the home page.
-fn edit(id: &str, text: &str) -> String {
+pub(super) fn edit(id: &str, text: &str) -> String {
     let edit = json!({ "at": format!("/#{id}"), "do": "set", "value": text });
     json!({ "note": "As asked.", "edits": [edit] }).to_string()
 }
 
-async fn heading_text(pool: &SqlitePool, page_id: &str) -> String {
+pub(super) async fn heading_text(pool: &SqlitePool, page_id: &str) -> String {
     pages::get(pool, page_id)
         .await
         .unwrap()
@@ -337,7 +400,7 @@ async fn viewer_cannot_save_a_key_or_prompt() {
         .await;
     assert_eq!(saved.status, StatusCode::FORBIDDEN);
     let prompted = viewer
-        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .post(&env.ask(), env.edit("Change the heading."))
         .await;
     assert_eq!(prompted.status, StatusCode::FORBIDDEN);
     let listed = viewer.get(&env.prompts()).await;
@@ -446,6 +509,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool: pool.clone(),
         site_id: site.id.clone(),
@@ -463,16 +527,18 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
 
     let proposed = editor
-        .post(
-            &env.prompts(),
-            json!({"prompt": "Rename the heading.", "selection": heading_id}),
-        )
+        .post(&env.ask(), {
+            let mut asked = env.edit("Rename the heading.");
+            asked["selection"] = json!(heading_id);
+            asked
+        })
         .await;
-    assert_eq!(proposed.status, StatusCode::CREATED, "{}", proposed.body);
+    assert_eq!(proposed.status, StatusCode::OK, "{}", proposed.body);
     no_key(&proposed.body);
-    assert_eq!(proposed.body["change"]["source"], "ai");
-    assert_eq!(proposed.body["change"]["status"], "proposed");
-    assert_eq!(proposed.body["change"]["patch"][0]["value"], "Kept heading");
+    let proposed = proposed.body["done"].clone();
+    assert_eq!(proposed["change"]["source"], "ai");
+    assert_eq!(proposed["change"]["status"], "proposed");
+    assert_eq!(proposed["change"]["patch"][0]["value"], "Kept heading");
     assert_eq!(heading_text(&pool, &page.id).await, "Hello");
 
     let history = editor.get(&env.prompts()).await;
@@ -482,7 +548,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     let hidden = other.get(&env.prompts()).await;
     assert_eq!(hidden.body["prompts"], json!([]));
 
-    let change_id = proposed.body["change"]["id"].as_str().unwrap().to_owned();
+    let change_id = proposed["change"]["id"].as_str().unwrap().to_owned();
     let keep = editor
         .post(&format!("{}/{change_id}/keep", env.changes()), json!({}))
         .await;
@@ -507,11 +573,11 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
         user_id: editor.user_id.clone(),
     };
     let again = editor
-        .post(&env.prompts(), json!({"prompt": "Try another heading."}))
+        .post(&env.ask(), env.edit("Try another heading."))
         .await;
-    assert_eq!(again.status, StatusCode::CREATED, "{}", again.body);
+    assert_eq!(again.status, StatusCode::OK, "{}", again.body);
     assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
-    let undo_id = again.body["change"]["id"].as_str().unwrap();
+    let undo_id = again.body["done"]["change"]["id"].as_str().unwrap();
     let undone = editor
         .post(&format!("{}/{undo_id}/undo", env.changes()), json!({}))
         .await;
@@ -567,7 +633,8 @@ async fn invalid_model_output_writes_nothing() {
     .await
     .unwrap();
     let script = edit(&heading_id, "[x](javascript:alert(1))");
-    let base = mock(&script, 1).await;
+    // Asked a second time, with what was wrong.
+    let base = mock(&script, 2).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
     let app = app(&cfg, pool.clone());
@@ -579,7 +646,7 @@ async fn invalid_model_output_writes_nothing() {
         csrf,
         user_id: user,
     };
-    let prompts = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    let uri = format!("/api/editor/sites/{}/ai/ask", site.id);
     assert_eq!(
         client
             .put(
@@ -591,10 +658,13 @@ async fn invalid_model_output_writes_nothing() {
         StatusCode::OK
     );
     let bad = client
-        .post(&prompts, json!({"prompt": "Add a link."}))
+        .post(
+            &uri,
+            json!({"do": "edit", "page": page.id, "prompt": "Add a link."}),
+        )
         .await;
-    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.body);
-    let message = bad.body["message"].as_str().unwrap();
+    assert_eq!(bad.body["error"]["code"], "unfit", "{}", bad.body);
+    let message = bad.body["error"]["message"].as_str().unwrap();
     assert!(
         message
             .starts_with("The answer of the AI does not fit. Nothing was changed. Edit 1 of 1: ")
@@ -614,7 +684,7 @@ async fn invalid_model_output_writes_nothing() {
     assert_eq!(prompts_n, 0);
     assert_eq!(heading_text(&pool, &page.id).await, "Hello");
 
-    let base = mock("not json", 1).await;
+    let base = mock("not json", 2).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
     let router = crate::http::app(&cfg, pool.clone());
@@ -628,12 +698,14 @@ async fn invalid_model_output_writes_nothing() {
         csrf,
         user_id: client.user_id,
     };
-    let malformed = client.post(&prompts, json!({"prompt": "Again."})).await;
-    assert_eq!(malformed.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(
-        malformed.body["message"],
-        "The AI answered something that is no edit. Nothing was changed."
-    );
+    let malformed = client
+        .post(
+            &uri,
+            json!({"do": "edit", "page": page.id, "prompt": "Again."}),
+        )
+        .await;
+    let message = malformed.body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("something that is no edit."), "{message}");
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
         .fetch_one(&pool)
         .await
@@ -672,7 +744,7 @@ async fn prompt_rate_limit() {
     .await
     .unwrap();
     let real = edit(&heading_id, "Hi");
-    let base = mock(&real, 8).await;
+    let base = mock(&real, 20).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
     let app = app(&cfg, pool.clone());
@@ -690,14 +762,13 @@ async fn prompt_rate_limit() {
             json!({"provider": "openai", "key": KEY}),
         )
         .await;
-    let uri = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
-    for i in 0..8 {
-        let res = client
-            .post(&uri, json!({"prompt": format!("Change {i}.")}))
-            .await;
-        assert_eq!(res.status, StatusCode::CREATED, "{i} {}", res.body);
+    let uri = format!("/api/editor/sites/{}/ai/ask", site.id);
+    let ask = |prompt: &str| json!({ "do": "edit", "page": page.id, "prompt": prompt });
+    for i in 0..20 {
+        let res = client.post(&uri, ask(&format!("Change {i}."))).await;
+        assert!(res.body["done"]["change"].is_object(), "{i} {}", res.body);
     }
-    let limited = client.post(&uri, json!({"prompt": "One more."})).await;
+    let limited = client.post(&uri, ask("One more.")).await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
@@ -775,7 +846,7 @@ async fn mock_recording(
     (format!("http://127.0.0.1:{port}"), hits, captured)
 }
 
-async fn editor_with_key(base: String) -> (Env, Client) {
+pub(super) async fn editor_with_key(base: String) -> (Env, Client) {
     let env = env_with(Some(base)).await;
     let client = env.authed(Role::Editor).await;
     let saved = client
@@ -818,7 +889,7 @@ async fn proposed_cap_does_not_call_the_provider() {
         .unwrap();
     }
     let res = client
-        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .post(&env.ask(), env.edit("Change the heading."))
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
     assert_eq!(
@@ -842,7 +913,7 @@ async fn rotated_secret_asks_for_the_key_again() {
         user_id: client.user_id.clone(),
     };
     let res = rotated
-        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .post(&env.ask(), env.edit("Change the heading."))
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
     assert_eq!(res.body["message"], "Re-enter your API key.");
@@ -851,31 +922,35 @@ async fn rotated_secret_asks_for_the_key_again() {
 }
 
 #[tokio::test]
-async fn provider_auth_and_rate_limit_are_not_a_bad_gateway() {
-    for (line, status, message) in [
+async fn a_key_that_does_not_work_and_a_limit_are_told_apart() {
+    for (line, code, message) in [
         (
             "401 Unauthorized",
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "The provider rejected your API key.",
+            "key",
+            "The provider rejected your API key. Enter it again in the AI settings.",
         ),
         (
             "403 Forbidden",
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "The provider rejected your API key.",
+            "key",
+            "The provider rejected your API key. Enter it again in the AI settings.",
         ),
         (
             "429 Too Many Requests",
-            StatusCode::TOO_MANY_REQUESTS,
-            "The provider is rate limiting requests. Try again shortly.",
+            "limit",
+            "The provider takes no more questions for a moment. Wait a minute and try again.",
         ),
     ] {
         let (base, hits) = mock_status(line, "{}").await;
         let (env, client) = editor_with_key(base).await;
         let res = client
-            .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+            .post(&env.ask(), env.edit("Change the heading."))
             .await;
-        assert_eq!(res.status, status, "{line} {}", res.body);
-        assert_eq!(res.body["message"], message, "{line}");
+        let error = &res.body["error"];
+        assert_eq!(
+            error,
+            &json!({ "code": code, "message": message }),
+            "{line}"
+        );
         assert_eq!(hits.load(Ordering::SeqCst), 1, "{line}");
         no_key(&res.body);
     }
@@ -962,18 +1037,16 @@ async fn slow_prompt_is_not_cut_off_at_thirty_seconds() {
             .status,
         StatusCode::OK
     );
-    let uri = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    let uri = format!("/api/editor/sites/{}/ai/ask", site.id);
+    let ask = |prompt: &str| json!({ "do": "edit", "page": page.id, "prompt": prompt });
     let started = std::time::Instant::now();
-    let res = client
-        .post(&uri, json!({"prompt": "Change the heading."}))
-        .await;
+    let res = client.post(&uri, ask("Change the heading.")).await;
     assert!(
         started.elapsed() >= Duration::from_secs(32),
         "prompt returned in {:?} — the 30s request limit still applies",
         started.elapsed()
     );
-    assert_ne!(res.status, StatusCode::REQUEST_TIMEOUT, "{}", res.body);
-    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    assert!(res.body["done"]["change"].is_object(), "{}", res.body);
 }
 
 #[tokio::test]
@@ -1060,6 +1133,7 @@ async fn custom_local_endpoint_can_be_tested_when_opted_in() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),
@@ -1127,7 +1201,7 @@ async fn names_that_hang_do_not_hold_up_other_people() {
     );
     // Only an address that was looked up is called slow.
     for told in [ann, ben] {
-        assert!(told[0].contains("timed out"), "{told:?}");
+        assert!(told[0].contains("did not answer in time"), "{told:?}");
         assert!(told[1].contains("still looking up"), "{told:?}");
     }
 }
@@ -1141,6 +1215,7 @@ async fn blank_key_is_not_reused_when_custom_base_url_changes() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),
@@ -1213,6 +1288,7 @@ async fn metadata_stays_blocked_with_allow_local_ai() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),
@@ -1304,12 +1380,9 @@ async fn an_answer_that_does_not_fit_says_why_and_leaves_nothing() {
         ("I would rather not.".to_owned(), "no edit"),
     ];
     for (answer, says) in table {
-        let (env, client) = editor_with_key(mock(&answer, 1).await).await;
-        let reply = client
-            .post(&env.prompts(), json!({ "prompt": "Do it." }))
-            .await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
-        let message = reply.body["message"].as_str().unwrap();
+        let (env, client) = editor_with_key(mock(&answer, 2).await).await;
+        let reply = client.post(&env.ask(), env.edit("Do it.")).await;
+        let message = reply.body["error"]["message"].as_str().unwrap();
         assert!(message.contains(says), "{message}");
         for table in ["changes", "change_sets", "change_parts", "ai_prompts"] {
             let count = format!("SELECT count(*) FROM {table}");

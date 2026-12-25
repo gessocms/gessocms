@@ -1,6 +1,9 @@
+import { mediaId } from '../media/id';
 import list from '../../../crates/gesso-render/src/richtext.json';
 import { embedOf } from '../canvas/embed';
 import { publishedUrl } from '../canvas/url';
+
+export { mediaId };
 
 /** What rich text may hold. The server cleans saved text with the same file. */
 export const SIZES: readonly string[] = list.sizes;
@@ -29,11 +32,6 @@ export function completeLink(value: string): string | null {
   return url.includes('/') ? linkOf('/' + url.replace(/^(\.{0,2}\/)+/, '')) : null;
 }
 
-/** Id of a media library file, or null for an address that is not one. */
-export function mediaId(src: unknown): string | null {
-  if (typeof src !== 'string') return null;
-  return /^\/media\/([0-9a-f]{64})(-\d{1,5})?\.(jpg|png|webp|gif|svg)$/.exec(src)?.[1] ?? null;
-}
 
 /** What a file is in a text: something that plays, or something to open. */
 export type FileKind = 'video' | 'audio' | 'file';

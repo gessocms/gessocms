@@ -455,9 +455,10 @@ const SHUT: &[(&str, &str, &str)] = &[
         "/api/editor/sites/{site}/imports/feed",
         words::IMPORT,
     ),
+    ("POST", "/api/editor/sites/{site_id}/ai/ask", words::AI),
     (
-        "POST",
-        "/api/editor/sites/{site_id}/pages/{page_id}/ai/prompts",
+        "DELETE",
+        "/api/editor/sites/{site_id}/ai/drafts/{change}",
         words::AI,
     ),
 ];

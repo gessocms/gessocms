@@ -1,5 +1,6 @@
 import { messageOf } from '../api/message';
 import type { VNode } from 'preact';
+import { assist } from '../assist/offer';
 import { uploadMedia, toPicked, type MediaItem } from '../media/api';
 import { isMediaKind } from '../media/formats';
 import { LinkPicker } from '../richtext/LinkPicker';
@@ -19,7 +20,9 @@ export async function answer(ask: { what?: unknown; file?: unknown; words?: unkn
   try {
     if (ask.what === 'upload' && ask.file instanceof File) reply({ value: named(await uploadMedia(ask.file, '')) });
     else if (ask.what === 'link') show(<LinkPicker words={typeof ask.words === 'string' ? ask.words : ''} onPick={(value) => reply({ value })} onClose={() => reply({})} />);
-    else if (isMediaKind(ask.what)) {
+    else if ((ask.what === 'ai' || ask.what === 'ai-part') && typeof ask.words === 'string') {
+      reply({ value: await assist({ what: 'text', text: ask.words, part: ask.what === 'ai-part', about: globalThis.__gesso?.store.getState().page?.name }) });
+    } else if (isMediaKind(ask.what)) {
       const kind = ask.what;
       const { MediaPicker } = await loadPicker();
       show(<MediaPicker kind={kind} onChoose={(item) => reply({ value: named(item) })} onClose={() => reply({})} />);

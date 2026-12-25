@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT asked AS \"asked!\", read AS \"read!\", written AS \"written!\"\n        FROM ai_use WHERE user_id = ? AND month = strftime('%Y-%m', 'now')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "asked!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "asked"
+          }
+        }
+      },
+      {
+        "name": "read!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "read"
+          }
+        }
+      },
+      {
+        "name": "written!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "written"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f94b84bd6bfb7fbfef88662f9ee5b3c9a423b7b5ebedd37df46728f87dec4fe8"
+}

@@ -174,13 +174,15 @@ type Props = {
   floating?: boolean;
   blocks: Block[];
   onLink: () => void;
+  /** Ask the AI about this text. Only for whoever has set one up. */
+  onAi?: () => void;
   /** Undo that is not only about this text. */
   onUndo?: (redo: boolean) => void;
   onFind?: () => void;
   onExpand?: () => void;
 };
 
-export function Toolbar({ view, state, floating = false, blocks, onLink, onUndo, onFind, onExpand }: Props) {
+export function Toolbar({ view, state, floating = false, blocks, onLink, onAi, onUndo, onFind, onExpand }: Props) {
   const run = (command: Command) => {
     command(view.state, view.dispatch, view);
     view.focus();
@@ -209,6 +211,7 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onUndo,
         {mark(m.highlight, t('richtext.Toolbar.highlight'), 'highlight', 'Mod-Shift-h', true)}
         {mark(m.code, t('richtext.Toolbar.inline_code'), 'code', 'Mod-e', true)}
         <Tool label={t('richtext.Toolbar.link')} icon="link" keys="Mod-k" pressed={markActive(state, m.link)} disabled={!toggleMark(m.link, { href: '#' })(state) && state.selection.$from.parent.type.spec.code === true} onClick={onLink} />
+        {onAi && <Tool label={t('richtext.Toolbar.ai')} icon="ai" onClick={onAi} />}
         <Menu label={t('richtext.Toolbar.more_formatting')} icon="more" onClose={() => view.focus()} items={[
           option(m.underline, t('richtext.Toolbar.underline'), 'Mod-u'),
           option(m.strike, t('richtext.Toolbar.strikethrough'), 'Mod-Shift-x'),

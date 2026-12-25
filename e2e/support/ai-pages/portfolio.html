@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teo Marin, type designer</title>
+<style>
+@layer reset, base, components;
+@layer reset { *, *::before, *::after { box-sizing: border-box; margin: 0; } img { display: block; max-width: 100%; } }
+@layer base {
+  :root { color-scheme: light dark; --paper: oklch(0.97 0.01 90); --ink: oklch(0.22 0.02 260); --accent: oklch(0.62 0.19 35); --step-0: 1.0625rem; --step-4: clamp(2.6rem, 1.6rem + 4.5vw, 5rem); --gap: 1.5rem; }
+  @media (prefers-color-scheme: dark) { :root { --paper: oklch(0.2 0.02 260); --ink: oklch(0.95 0.01 90); } }
+  body { background: var(--paper); color: var(--ink); font: var(--step-0)/1.55 ui-sans-serif, system-ui, sans-serif; }
+}
+@layer components {
+  .page { display: grid; grid-template-columns: minmax(var(--gap), 1fr) minmax(0, 68rem) minmax(var(--gap), 1fr); & > * { grid-column: 2; } & > .full { grid-column: 1 / -1; } }
+  .top { display: flex; justify-content: space-between; padding-block: 2rem; & a { color: inherit; text-decoration: none; &:hover { color: var(--accent); } } & nav { display: flex; gap: 1.25rem; } }
+  .intro { padding-block: 6rem 4rem; & h1 { font-size: var(--step-4); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; max-inline-size: 14ch; } & p { margin-block-start: 1.5rem; max-inline-size: 46ch; color: color-mix(in oklab, var(--ink) 70%, transparent); } }
+  .works { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); padding-block: 3rem; & article { grid-column: span 4; padding: 1.75rem; border: 1px solid color-mix(in oklab, var(--ink) 15%, transparent); border-radius: 1rem; &:first-child { grid-column: span 8; background: var(--accent); color: white; } & h2 { font-size: 1.5rem; } } }
+  .band { background: var(--ink); color: var(--paper); padding: 5rem var(--gap); text-align: center; :is(h2, p) { max-inline-size: 40ch; margin-inline: auto; } h2 { font-size: 2rem; } }
+  .chip { display: inline-block; padding: 0.2em 0.75em; border-radius: 999px; font-size: 0.8rem; background: color-mix(in oklab, currentColor 12%, transparent); }
+  @media (width < 48rem) { .works article, .works article:first-child { grid-column: 1 / -1; } .intro { padding-block: 3rem 2rem; } }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top"><a href="/"><b>Teo Marin</b></a><nav><a href="#works">Typefaces</a><a href="#write">Write</a></nav></header>
+  <section class="intro"><h1>Letters that carry weight</h1><p>I draw typefaces for signs, screens and small print. Some of them hang over streets, others hide in contracts.</p></section>
+  <section class="works" id="works">
+    <article><span class="chip">New</span><h2>Harbour Grotesk</h2><p>Nine weights that were drawn for ferries.</p></article>
+    <article><span class="chip">Serif</span><h2>Ledger</h2><p>Figures that line up.</p></article>
+    <article><span class="chip">Mono</span><h2>Relay</h2><p>For code and tickets.</p></article>
+    <article><span class="chip">Display</span><h2>Marquee</h2><p>Only for large sizes.</p></article>
+    <article><span class="chip">Free</span><h2>Notice</h2><p>For schools and clubs.</p></article>
+  </section>
+  <section class="band full" id="write"><h2>Need a voice of your own?</h2><p>Write to <a href="mailto:teo@example.com">teo@example.com</a> and say what it should sound like.</p></section>
+</div>
+</body>
+</html>

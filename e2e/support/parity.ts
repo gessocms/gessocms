@@ -542,7 +542,7 @@ interface Found {
 }
 
 /** Compare what a visitor and the editor have open. */
-async function compareOpen({ editor, visitor }: Site, path: string, found: Found): Promise<void> {
+export async function compareOpen({ editor, visitor }: Pick<Site, 'editor' | 'visitor'>, path: string, found: Found): Promise<void> {
   const { problems } = found;
   const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
   const canvas = await handle.contentFrame();

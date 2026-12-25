@@ -104,6 +104,8 @@ pub enum ParseError {
     Address,
     /// Known, but without any content.
     Empty,
+    /// Web pages that only a script would have written.
+    Blank,
     /// XML with a document type.
     Doctype,
     TooLarge(&'static str),
@@ -144,6 +146,7 @@ impl std::fmt::Display for ParseError {
                 "This is not an export Gesso knows. WordPress, Ghost, Webflow, Markdown, RSS, Atom, CSV, JSON and a zip of web pages work.",
             ),
             Self::Address => f.write_str("The address of the old site is not a web address."),
+            Self::Blank => f.write_str(super::apply::BLANK),
             Self::Empty => f.write_str("The export has no pages, articles or rows."),
             Self::Doctype => f.write_str("The XML declares a document type, which is not allowed."),
             Self::TooLarge(what) => write!(f, "The export is over the limit ({what})."),

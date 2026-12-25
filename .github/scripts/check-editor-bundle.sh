@@ -37,7 +37,8 @@
 # assets/versions.js, loaded by the History button on first click;
 # assets/share.js, loaded by "Share a preview" in the menus of pages and items,
 # and assets/links.js, loaded by Settings for every link of the site;
-# assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
+# assets/ai.js, loaded by the AI tab, and assets/assist.js, loaded by every button that
+# asks the AI of the editor for something; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
@@ -108,7 +109,11 @@ declare -A ON_DEMAND=(
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
-  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
+  # Shows the words of a suggestion as they come, can stop, and says what was used (0.7 KB).
+  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8960}"
+  # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
+  # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
+  ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
   # Each of these counts what the content screens share (rows, fields, pickers and
   # saving, about 30 KB), which a browser loads once.
@@ -130,12 +135,12 @@ declare -A ON_DEMAND=(
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-48384}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-48640}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14848}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
   # Shares all but 5 KB with the frame below.
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-18944}"
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-19200}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"
@@ -240,7 +245,7 @@ declare -A ON_DEMAND=(
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
   # goes into the menu (0.2 KB).
   # Opens the review of what an app suggests (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27648}"
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27776}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -274,7 +279,7 @@ declare -A ON_DEMAND=(
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-18944}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-19584}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -308,21 +313,21 @@ declare -A ON_DEMAND=(
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14464}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
   # Marks what it added and brings it into view (0.4 KB).
   # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-23808}"
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9472}"
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-24448}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9856}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-125184}"
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118272}"
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-125824}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118784}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
@@ -330,7 +335,7 @@ declare -A ON_DEMAND=(
   # Opens one file by its address, which search leads to (0.3 KB).
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-17664}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11520}"
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11776}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18688}"

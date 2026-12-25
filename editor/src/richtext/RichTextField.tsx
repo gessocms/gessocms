@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { uploadMedia, toPicked, type MediaItem } from '../media/api';
+import { assist, assisted } from '../assist/offer';
 import type { MediaKind } from '../media/formats';
 import { unwrap, wrap } from './bare';
 import { LinkPicker } from './LinkPicker';
@@ -59,6 +60,7 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
         onChange={bare ? (html) => props.onChange(unwrap(html)) : props.onChange}
         label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
         onUpload={async (file) => named(await uploadMedia(file, ''))}
+        askAi={assisted() ? (text, part) => assist({ what: 'text', text, part, about: globalThis.__gesso?.store.getState().page?.name }) : undefined}
         pickMedia={pickMedia} pickLink={(words = '') => {
           look(words);
           return ask<{ href: string; label: string }>('link');

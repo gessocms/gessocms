@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        DELETE FROM ai_use WHERE user_id = ?1 AND month NOT IN (\n            SELECT month FROM ai_use WHERE user_id = ?1 ORDER BY month DESC LIMIT ?2\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "a65117b670aca78fc06b4d0f090a2c05be6a170dbdefef8bee9debf03f69402a"
+}

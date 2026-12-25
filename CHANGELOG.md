@@ -25,6 +25,14 @@ There is no release yet. This is what the first one will contain.
   went online can be put back.
 - Content types with layouts, a page for each item, paged lists, feeds, saved
   views, and an item editor that saves while you type.
+- With your own key, the AI drafts pages and posts, writes and changes texts,
+  translates them, describes pictures and sums up a draft for its reviewer. You
+  see the words as they come, can cancel, and see what you used. Everything is
+  a suggestion or a draft. Without a key nothing in the editor mentions it.
+- Import of pages from AI builders: their look on computers, tablets and
+  phones, questions that open, tables, lists, icons and pictures behind
+  sections. A page that is empty until a script writes it is refused with
+  advice.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
 - Reviews, required approval, scheduled publishing, comments and mentions.

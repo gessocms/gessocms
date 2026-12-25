@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO ai_use (user_id, month, asked, read, written)\n        VALUES (?, strftime('%Y-%m', 'now'), ?, ?, ?)\n        ON CONFLICT (user_id, month) DO UPDATE SET\n            asked = asked + excluded.asked,\n            read = read + excluded.read,\n            written = written + excluded.written\n        RETURNING asked AS \"asked!\", read AS \"read!\", written AS \"written!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "asked!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "asked"
+          }
+        }
+      },
+      {
+        "name": "read!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "read"
+          }
+        }
+      },
+      {
+        "name": "written!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_use",
+            "name": "written"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8154ae906fd8cbeede0553e05432ceb0338fadbf3efc45e5e721a916a43f64b3"
+}

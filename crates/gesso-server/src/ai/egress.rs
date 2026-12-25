@@ -17,7 +17,7 @@ use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use url::Url;
 
@@ -28,6 +28,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 /// Reading the response. A model often takes 20–60s to answer.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// Longest silence in an answer that arrives bit by bit. Some models think
+/// before their first word.
+const SILENCE: Duration = Duration::from_secs(120);
+/// Most bytes of such an answer: a word of it comes in some 300 bytes.
+const MAX_STREAM: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: u8 = 1;
 
 pub(super) const HOSTS: &[&str] = &[
@@ -231,18 +236,23 @@ pub struct LiveDial;
 
 impl Dial for LiveDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
-        let addr = SocketAddr::new(dest.ip, dest.port);
-        let stream = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::connect(addr))
-            .await
-            .map_err(|_| EgressError::Timeout)?
-            .map_err(broken)?;
-        let _ = stream.set_nodelay(true);
+        let stream = connect(dest).await?;
         if dest.tls {
             https_exchange(&dest.host, stream, request).await
         } else {
             plain_exchange(stream, request).await
         }
     }
+}
+
+async fn connect(dest: &Dest) -> Result<TcpStream, EgressError> {
+    let addr = SocketAddr::new(dest.ip, dest.port);
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::connect(addr))
+        .await
+        .map_err(|_| EgressError::Timeout)?
+        .map_err(broken)?;
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
 }
 
 /// A connection that failed. People are not told why, but a failed test shows
@@ -307,7 +317,7 @@ pub async fn post<R: Resolve, D: Dial>(
     let mut followed = 0u8;
     loop {
         let dest = resolve_url(&current, policy, resolver).await?;
-        let raw = build_request(&current, content_type, headers, body)?;
+        let raw = build_request(&current, "", content_type, headers, body)?;
         let reply = dial.exchange(&dest, &raw).await?;
         if is_redirect(reply.status) {
             if followed >= MAX_REDIRECTS {
@@ -537,6 +547,7 @@ fn is_blocked_v6(ip: Ipv6Addr) -> bool {
 
 fn build_request(
     url: &Url,
+    query: &'static str,
     content_type: &str,
     headers: &[(&str, &str)],
     body: &[u8],
@@ -576,7 +587,7 @@ fn build_request(
         }
     };
     let mut out = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
+        "POST {path}{query} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
         body.len()
     );
     for (name, value) in headers {
@@ -600,15 +611,21 @@ async fn https_exchange(
     stream: TcpStream,
     request: &[u8],
 ) -> Result<HttpReply, EgressError> {
+    write_and_read(&mut secure(host, stream).await?, request).await
+}
+
+async fn secure(
+    host: &str,
+    stream: TcpStream,
+) -> Result<tokio_rustls::client::TlsStream<TcpStream>, EgressError> {
     let name =
         rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|_| EgressError::Tls)?;
     let config = tls_config()?;
     let connector = tokio_rustls::TlsConnector::from(config);
-    let mut tls = tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(name, stream))
+    tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(name, stream))
         .await
         .map_err(|_| EgressError::Timeout)?
-        .map_err(|_| EgressError::Tls)?;
-    write_and_read(&mut tls, request).await
+        .map_err(|_| EgressError::Tls)
 }
 
 #[allow(deprecated)] // ring has no post-quantum suite; it is the TLS backend this binary uses.
@@ -635,17 +652,197 @@ async fn write_and_read<S>(stream: &mut S, request: &[u8]) -> Result<HttpReply, 
 where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
-    tokio::time::timeout(WRITE_TIMEOUT, async {
-        stream.write_all(request).await.map_err(broken)?;
-        stream.flush().await.map_err(broken)?;
-        Ok::<(), EgressError>(())
-    })
-    .await
-    .map_err(|_| EgressError::Timeout)??;
+    write(stream, request).await?;
     tokio::time::timeout(READ_TIMEOUT, read_message(stream))
         .await
         .map_err(|_| EgressError::Timeout)?
 }
+
+async fn write<S>(stream: &mut S, request: &[u8]) -> Result<(), EgressError>
+where
+    S: AsyncWriteExt + Unpin,
+{
+    tokio::time::timeout(WRITE_TIMEOUT, async {
+        stream.write_all(request).await.map_err(broken)?;
+        stream.flush().await.map_err(broken)
+    })
+    .await
+    .map_err(|_| EgressError::Timeout)?
+}
+
+/// How the end of a body is told.
+#[derive(Debug)]
+enum Frame {
+    /// So many bytes are still to come.
+    Length(usize),
+    /// Bytes left of the chunk that arrives. `None` between two of them.
+    Chunked(Option<usize>),
+    UntilClosed,
+    Over,
+}
+
+/// An answer that is still arriving. Dropping it closes the connection, which
+/// is how a request is cancelled.
+pub struct Arriving {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    frame: Frame,
+    /// Read, and not given out yet.
+    buf: Vec<u8>,
+    total: usize,
+    stream: Box<dyn AsyncRead + Send + Unpin>,
+}
+
+impl Arriving {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut all = self.headers.iter();
+        all.find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// The next bytes of the body. `None` at its end.
+    pub async fn next(&mut self) -> Result<Option<Vec<u8>>, EgressError> {
+        loop {
+            if let Some(piece) = self.take()? {
+                self.total += piece.len();
+                if self.total > MAX_STREAM {
+                    return Err(EgressError::TooLarge);
+                }
+                return Ok(Some(piece));
+            }
+            if matches!(self.frame, Frame::Over) {
+                return Ok(None);
+            }
+            if !self.fill().await? {
+                return match self.frame {
+                    Frame::UntilClosed => Ok(None),
+                    _ => Err(EgressError::Io),
+                };
+            }
+        }
+    }
+
+    /// Read more. `false` when the other side has closed.
+    async fn fill(&mut self) -> Result<bool, EgressError> {
+        let mut tmp = [0u8; 4096];
+        let read = tokio::time::timeout(SILENCE, self.stream.read(&mut tmp)).await;
+        let n = read.map_err(|_| EgressError::Timeout)?.map_err(broken)?;
+        self.buf.extend_from_slice(&tmp[..n]);
+        Ok(n > 0)
+    }
+
+    /// What `buf` holds of the body, without how it was packed.
+    fn take(&mut self) -> Result<Option<Vec<u8>>, EgressError> {
+        loop {
+            match &mut self.frame {
+                Frame::Over => return Ok(None),
+                Frame::UntilClosed => {
+                    let all = std::mem::take(&mut self.buf);
+                    return Ok(Some(all).filter(|all| !all.is_empty()));
+                }
+                Frame::Length(left) => {
+                    if *left == 0 {
+                        self.frame = Frame::Over;
+                        return Ok(None);
+                    }
+                    let n = self.buf.len().min(*left);
+                    *left -= n;
+                    let piece: Vec<u8> = self.buf.drain(..n).collect();
+                    return Ok(Some(piece).filter(|piece| !piece.is_empty()));
+                }
+                Frame::Chunked(None) => {
+                    // The end of the chunk before stands in front of this one.
+                    let from = if self.buf.starts_with(b"\r\n") { 2 } else { 0 };
+                    let Some(end) = find_subsequence(&self.buf[from..], b"\r\n") else {
+                        if self.buf.len() > MAX_HEADER {
+                            return Err(EgressError::TooLarge);
+                        }
+                        return Ok(None);
+                    };
+                    let line = std::str::from_utf8(&self.buf[from..from + end]);
+                    let line = line.map_err(|_| EgressError::Io)?;
+                    let size = line.split(';').next().unwrap_or_default().trim();
+                    let size = usize::from_str_radix(size, 16).map_err(|_| EgressError::Io)?;
+                    self.buf.drain(..from + end + 2);
+                    self.frame = match size {
+                        0 => Frame::Over,
+                        size => Frame::Chunked(Some(size)),
+                    };
+                }
+                Frame::Chunked(Some(left)) => {
+                    let n = self.buf.len().min(*left);
+                    if n == 0 {
+                        return Ok(None);
+                    }
+                    *left -= n;
+                    if *left == 0 {
+                        self.frame = Frame::Chunked(None);
+                    }
+                    return Ok(Some(self.buf.drain(..n).collect()));
+                }
+            }
+        }
+    }
+}
+
+/// POST `body` to `url`, and read the answer while it arrives. A provider has
+/// no reason to send a request with a key somewhere else, so no redirect is
+/// followed. `query` is one of ours, never from a request.
+pub async fn open<R: Resolve>(
+    url: &str,
+    query: &'static str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    policy: &Policy,
+    resolver: &R,
+) -> Result<Arriving, EgressError> {
+    let url = Url::parse(url).map_err(|_| EgressError::Host)?;
+    let dest = resolve_url(&url, policy, resolver).await?;
+    let raw = build_request(&url, query, "application/json", headers, body)?;
+    let stream = connect(&dest).await?;
+    let mut stream: Box<dyn Both> = match dest.tls {
+        true => Box::new(secure(&dest.host, stream).await?),
+        false => Box::new(stream),
+    };
+    write(&mut stream, &raw).await?;
+    let mut answer = Arriving {
+        status: 0,
+        headers: Vec::new(),
+        frame: Frame::Over,
+        buf: Vec::new(),
+        total: 0,
+        stream: Box::new(stream),
+    };
+    let end = loop {
+        if let Some(end) = find_subsequence(&answer.buf, b"\r\n\r\n") {
+            break end;
+        }
+        if answer.buf.len() > MAX_HEADER {
+            return Err(EgressError::TooLarge);
+        }
+        if !answer.fill().await? {
+            return Err(EgressError::Io);
+        }
+    };
+    (answer.status, answer.headers) = parse_head(&answer.buf[..end])?;
+    answer.buf.drain(..end + 4);
+    if is_redirect(answer.status) {
+        let to = answer.header("location").and_then(|to| url.join(to).ok());
+        let to = to.ok_or(EgressError::Redirect)?;
+        // Still classify the target so a blocked address is `Blocked`.
+        classify_target(&to, policy, resolver).await?;
+        return Err(EgressError::Redirect);
+    }
+    answer.frame = match content_length(&answer.headers)? {
+        Some(len) => Frame::Length(len),
+        None if is_chunked(&answer.headers) => Frame::Chunked(None),
+        None => Frame::UntilClosed,
+    };
+    Ok(answer)
+}
+
+trait Both: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Both for T {}
 
 async fn read_message<S>(stream: &mut S) -> Result<HttpReply, EgressError>
 where
@@ -678,18 +875,7 @@ fn parse_message(buf: &[u8]) -> Result<Option<HttpReply>, EgressError> {
     if header_end > MAX_HEADER {
         return Err(EgressError::TooLarge);
     }
-    let header_text = std::str::from_utf8(&buf[..header_end]).map_err(|_| EgressError::Io)?;
-    let mut lines = header_text.split("\r\n");
-    let status_line = lines.next().ok_or(EgressError::Io)?;
-    let status = parse_status(status_line)?;
-    let mut headers = Vec::new();
-    for line in lines {
-        if headers.len() >= 64 {
-            return Err(EgressError::TooLarge);
-        }
-        let (name, value) = line.split_once(':').ok_or(EgressError::Io)?;
-        headers.push((name.trim().to_owned(), value.trim().to_owned()));
-    }
+    let (status, headers) = parse_head(&buf[..header_end])?;
     let body_so_far = &buf[header_end + 4..];
     if let Some(len) = content_length(&headers)? {
         if len > MAX_RESPONSE {
@@ -704,9 +890,7 @@ fn parse_message(buf: &[u8]) -> Result<Option<HttpReply>, EgressError> {
             body: body_so_far[..len].to_vec(),
         }));
     }
-    if headers.iter().any(|(k, v)| {
-        k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
-    }) {
+    if is_chunked(&headers) {
         return parse_chunked(status, headers, body_so_far);
     }
     // Identity body ends when the peer closes. Incomplete until the caller
@@ -714,6 +898,28 @@ fn parse_message(buf: &[u8]) -> Result<Option<HttpReply>, EgressError> {
     // identity body must be parsed by seeing EOF. Signal incompleteness while
     // bytes may still arrive; the EOF path below accepts what we have.
     Ok(None)
+}
+
+fn is_chunked(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
+    })
+}
+
+/// Status and headers, from the bytes before the empty line.
+fn parse_head(head: &[u8]) -> Result<(u16, Vec<(String, String)>), EgressError> {
+    let text = std::str::from_utf8(head).map_err(|_| EgressError::Io)?;
+    let mut lines = text.split("\r\n");
+    let status = parse_status(lines.next().ok_or(EgressError::Io)?)?;
+    let mut headers = Vec::new();
+    for line in lines {
+        if headers.len() >= 64 {
+            return Err(EgressError::TooLarge);
+        }
+        let (name, value) = line.split_once(':').ok_or(EgressError::Io)?;
+        headers.push((name.trim().to_owned(), value.trim().to_owned()));
+    }
+    Ok((status, headers))
 }
 
 fn parse_status(line: &str) -> Result<u16, EgressError> {
@@ -741,10 +947,7 @@ fn content_length(headers: &[(String, String)]) -> Result<Option<usize>, EgressE
         let n: usize = value.parse().map_err(|_| EgressError::Io)?;
         found = Some(n);
     }
-    let chunked = headers.iter().any(|(k, v)| {
-        k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
-    });
-    if chunked && found.is_some() {
+    if is_chunked(headers) && found.is_some() {
         return Err(EgressError::Io);
     }
     Ok(found)

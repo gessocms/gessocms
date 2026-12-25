@@ -454,6 +454,11 @@ impl Appearance {
         self.revision
     }
 
+    /// The names that the site changed or added.
+    pub(crate) fn names(&self) -> &Design {
+        &self.design
+    }
+
     /// Whether the pages stand alone: no menu, header or footer.
     pub(crate) fn has_no_frame(&self) -> bool {
         self.links.is_empty() && self.header.is_none() && self.footer.is_none()

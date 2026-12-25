@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { NodeSelection } from 'prosemirror-state';
+import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { completeLink } from './allow';
 import { RichText, type RichTextProps } from './RichText';
@@ -134,6 +134,38 @@ describe('RichText', () => {
     expect(host.querySelector('dialog')).toBeNull();
     void click('Undo');
     expect(onChange).toHaveBeenLastCalledWith('<p>a</p>');
+  });
+
+  it('puts an answer in the place of the selected words, or of everything, as one step', async () => {
+    const asked: [string, boolean][] = [];
+    let answer: { text: string; added?: boolean } | undefined = { text: '<p>big</p>' };
+    let view!: EditorView;
+    const onChange = show({ value: '<p>A very large cake</p>', onReady: (v) => (view = v), askAi: async (html, part) => {
+      asked.push([html, part]);
+      return answer;
+    } });
+    const choose = (from: number, to = from) => act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to))));
+    const ask = () => act(async () => {
+      button('Write with AI').click();
+      // The tools follow with the next frame.
+      await new Promise((done) => setTimeout(done, 40));
+    });
+    void choose(3, 13);
+    await ask();
+    expect(asked).toEqual([['<p>very large</p>', true]]);
+    expect(onChange).toHaveBeenLastCalledWith('<p>A big cake</p>');
+    void click('Undo');
+    expect(text().textContent).toBe('A very large cake');
+    void choose(3);
+    answer = { text: '<p>Cake</p><ul><li>one</li></ul>' };
+    await ask();
+    expect(asked[1]).toEqual(['<p>A very large cake</p>', false]);
+    expect(text().textContent).toBe('Cakeone');
+    void click('Undo');
+    expect(text().textContent).toBe('A very large cake');
+    answer = undefined;
+    await ask();
+    expect(text().textContent).toBe('A very large cake');
   });
 
   it('has tools for a film and for a file, also after a quick tap', async () => {
