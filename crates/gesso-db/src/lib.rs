@@ -7,6 +7,7 @@
 pub mod account;
 pub mod addresses;
 pub mod ai;
+pub mod api_keys;
 pub mod appearances;
 pub mod approvals;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub mod days;
 pub mod deploy;
 pub mod drafts;
 pub mod extensions;
+pub mod field_indexes;
 pub mod glance;
 pub mod imports;
 mod item_path;

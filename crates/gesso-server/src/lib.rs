@@ -16,6 +16,7 @@ pub mod auth;
 pub mod backup;
 #[cfg(test)]
 mod busy_tests;
+pub mod cli;
 mod collaboration;
 pub mod config;
 mod connect;
@@ -30,6 +31,7 @@ pub mod deploy;
 mod design_tests;
 pub mod editor_assets;
 pub mod extensions;
+mod field_indexes;
 mod forms;
 #[cfg(test)]
 mod governance_tests;
@@ -39,6 +41,7 @@ mod host;
 pub mod http;
 pub mod import;
 mod mail;
+mod manage;
 pub mod media;
 mod metrics;
 mod notify;
@@ -79,6 +82,10 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Erase(args)) => backup::erase::run_cli(&config, &args),
         Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args).await,
         Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
+        Some(config::Command::Content(args)) => cli::content(args).await,
+        Some(config::Command::Schema(args)) => cli::schema(args).await,
+        Some(config::Command::Media(args)) => cli::media(args).await,
+        Some(config::Command::Types(args)) => cli::types(args).await,
         None => serve(config).await,
     }
 }

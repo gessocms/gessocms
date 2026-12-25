@@ -27,7 +27,7 @@ mod routes;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tools;
-mod words;
+pub(crate) mod words;
 mod write;
 
 use crate::http::AppState;
@@ -40,6 +40,9 @@ use axum::Router;
 use tools::Tool;
 
 pub use bridge::{run_cli, McpArgs};
+pub(crate) use clients::plain_name;
+pub(crate) use notice::api_key_made;
+pub(crate) use routes::check_key;
 pub(crate) use routes::router;
 
 /// What the routes share between requests.

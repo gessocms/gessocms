@@ -120,6 +120,11 @@ impl FromRequestParts<AppState> for Turn {
         let user = parts.extensions.get::<AuthUser>();
         let AuthUser(user) = user.ok_or_else(ApiError::unauthorized)?.clone();
         let turn = state.heavy.turn(&user.user_id).await;
+        if user.key_id().is_some() {
+            let asked = gesso_db::sessions::Asked::By(&user);
+            asked.check(&state.pool).await?;
+            return Ok(turn);
+        }
         // The guard looked before the wait. Whoever was signed out or got
         // another role since then has to ask again.
         let now = current_user(state, &parts.headers).await;

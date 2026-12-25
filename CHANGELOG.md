@@ -75,6 +75,13 @@ There is no release yet. This is what the first one will contain.
   content. An answer of the API is worked out once and given again until
   something changes, and one visitor with slow questions does not hold up the
   others.
+- Programs can read drafts, write and publish with a key, as far as the key and
+  its person may: over the management API, with `gesso content`, `schema`,
+  `media` and `types`, or with a client for TypeScript. A change that somebody
+  else made meanwhile is not overwritten, and a request that is sent again does
+  nothing twice.
+- Lists of the content API that are filtered by a field stay fast in long
+  collections: the field gets an index once it is asked for often.
 - The server says no instead of overwriting: a program that writes a whole item
   over text of others that is not published yet gets `409` with `look_first`,
   and one that publishes made-up details of a starter without naming them can

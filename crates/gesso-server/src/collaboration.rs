@@ -630,6 +630,7 @@ struct Notification {
 pub(crate) fn app_kind(app: &connections::Notice) -> &'static str {
     match app.kind.as_str() {
         "key" => "key_made",
+        "api" => "api_key_made",
         _ => "app_connected",
     }
 }

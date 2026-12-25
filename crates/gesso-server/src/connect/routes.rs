@@ -337,17 +337,22 @@ struct KeyBody {
 impl WireBody for KeyBody {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
-        if plain_name(&self.name).is_empty() {
-            return Err(Fail::field("name", words::keys::NAME));
-        }
-        if self.name.chars().count() > super::clients::MAX_NAME {
-            return Err(Fail::field("name", words::keys::NAME_LONG));
-        }
-        if self.days.is_some_and(|days| !KEY_DAYS.contains(&days)) {
-            return Err(Fail::field("days", words::keys::DAYS));
-        }
-        Ok(())
+        check_key(&self.name, self.days)
     }
+}
+
+/// What a key for an app and one for the API have in common.
+pub(crate) fn check_key(name: &str, days: Option<i64>) -> Res<()> {
+    if plain_name(name).is_empty() {
+        return Err(Fail::field("name", words::keys::NAME));
+    }
+    if name.chars().count() > super::clients::MAX_NAME {
+        return Err(Fail::field("name", words::keys::NAME_LONG));
+    }
+    if days.is_some_and(|days| !KEY_DAYS.contains(&days)) {
+        return Err(Fail::field("days", words::keys::DAYS));
+    }
+    Ok(())
 }
 
 /// The only answer that ever holds the key.

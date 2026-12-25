@@ -21,6 +21,7 @@
 # assets/templateFiles.js, loaded from there to use or make a template file;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/connect.js, loaded by AI apps: how to connect one, and the list;
+# assets/apiKeys.js, loaded by the API keys tab of the settings;
 # assets/consent.js, loaded when an app asks a person to connect it;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
@@ -336,10 +337,13 @@ declare -A ON_DEMAND=(
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.2 KB).
-  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-16384}"
+  # The box to copy from is a chunk of its own now, which the API keys use too (0.4 KB).
+  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-16896}"
+  # The keys of a site: the list, and making one with what it may do and where.
+  ["${DIST}/assets/apiKeys.js"]="${API_KEYS_BUDGET_BYTES:-16384}"
   # Explains a request that cannot be answered, a full list, and what the app has already.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.1 KB).
-  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-12672}"
+  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-12928}"
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
   # Leads to host.js (0.1 KB).

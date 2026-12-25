@@ -21,6 +21,7 @@ export const SITE_TABS: Record<string, string> = {
   Integrations: t('pages.settingsTabs.integrations'),
   'AI apps': t('pages.settingsTabs.ai_apps'),
   'AI settings': t('pages.settingsTabs.ai_settings'),
+  'API keys': t('pages.settingsTabs.api_keys'),
   Team: t('pages.settingsTabs.team'),
   Activity: t('pages.settingsTabs.activity'),
   Account: t('pages.settingsTabs.account'),

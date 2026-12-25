@@ -211,7 +211,10 @@ pub async fn csrf(req: Request, next: Next) -> Response {
 /// Public mutating routes opt out here. Keep the list explicit.
 fn csrf_exempt(path: &str) -> bool {
     // Anonymous, read-only, never reads cookies: no ambient authority to forge.
-    path == "/graphql" || crate::connect::without_cookies(path)
+    path == "/graphql"
+        || crate::connect::without_cookies(path)
+        // A key in a header, and no cookie either.
+        || crate::manage::is_path(path)
 }
 
 pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {

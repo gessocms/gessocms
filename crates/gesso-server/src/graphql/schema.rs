@@ -32,6 +32,7 @@ use crate::api_rest::{
     expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
     typed_filter, Busy, Expand, Expanded, Tongues, Turn, DEFAULT_PAGE_SIZE,
 };
+use crate::field_indexes::Used;
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
     ResolverContext, Scalar, Schema, SchemaError, TypeRef,
@@ -52,6 +53,7 @@ pub(crate) struct GqlCtx {
     /// Public address of the site, empty while it has none.
     pub base: String,
     pub tongues: Tongues,
+    pub used: Used,
     /// Held around every query: async-graphql resolves aliases concurrently,
     /// and this keeps one request on one pool connection at a time.
     pub db: tokio::sync::Mutex<()>,
@@ -733,6 +735,7 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                 let found = published::list_items(&g.pool, id, &query)
                     .await
                     .map_err(internal)?;
+                g.used.note(&g.pool, &query);
                 let rows = found.items;
                 let last = rows.last().filter(|_| found.more);
                 let next = last.map(|last| encode_item_cursor(sort, last));

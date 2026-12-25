@@ -736,13 +736,13 @@ async fn upload(
 
     // Writing files and the row, and cleaning up after a failure, run as one
     // task that a dropped request cannot cancel half way.
-    let task = tokio::spawn(async move {
+    let task = tokio::spawn(gesso_db::audit::carried(async move {
         let done = commit_upload(state.clone(), meta, stored, user, ip).await?;
         if done.1 && is_awaited(&state, &[&done.0.id]).await {
             crate::publish::owe(&state).pay().await;
         }
         Ok::<_, ApiError>(done)
-    });
+    }));
     let (row, created) = task.await.map_err(|_| ApiError::internal())??;
     let status = if created {
         StatusCode::CREATED

@@ -33,13 +33,13 @@ const FRESH: Duration = Duration::from_secs(1);
 type Refused = Arc<OnceLock<ApiError>>;
 
 /// A request whose body asks before it hands on its end.
-pub(super) struct StillIn {
+pub(crate) struct StillIn {
     request: Request,
     refused: Refused,
 }
 
 impl StillIn {
-    pub(super) fn watch(state: &AppState, user: SessionUser, mut request: Request) -> Self {
+    pub(crate) fn watch(state: &AppState, user: SessionUser, mut request: Request) -> Self {
         let refused = Refused::default();
         request.extensions_mut().insert(AuthUser(user.clone()));
         if !request.method().is_safe() && !request.body().is_end_stream() {
@@ -62,7 +62,7 @@ impl StillIn {
 
     /// What the handler says, unless the body was refused: it only knows that
     /// the body broke off.
-    pub(super) async fn answer(self, next: Next) -> Response {
+    pub(crate) async fn answer(self, next: Next) -> Response {
         let response = next.run(self.request).await;
         match self.refused.get() {
             Some(why) => why.into_response(),

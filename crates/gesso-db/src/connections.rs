@@ -31,7 +31,8 @@ const MAX_CODES: i64 = 20;
 pub const PAGE: usize = 100;
 
 /// Conditions on a connection `c`, with the time as `?1` and [`UNUSED`] as
-/// `?2`: it works, and it is in the list.
+/// `?2`: it works, and it is in the list. Keys for the API have a list of their
+/// own, see [`crate::api_keys`].
 macro_rules! works {
     () => {
         "(c.kind = 'app' AND coalesce(c.last_used_at, c.created_at) > ?1 - ?2
@@ -45,7 +46,8 @@ macro_rules! listed {
                 iif(c.kind = 'key', c.expires_at, NULL) AS ends_at, c.strong,
                 (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
          FROM ai_connections c JOIN users u ON u.id = c.user_id
-         WHERE (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?1 - ?2)"
+         WHERE c.scopes IS NULL
+           AND (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?1 - ?2)"
     };
 }
 
@@ -133,7 +135,7 @@ struct ConnectedRow {
 
 /// The role of the person asks for a second step, and they agreed without one.
 /// It works again when they confirm it with one, or the rule goes.
-fn is_stopped(strong: bool, policy: Option<&str>, role: Role) -> bool {
+pub(crate) fn is_stopped(strong: bool, policy: Option<&str>, role: Role) -> bool {
     !strong && crate::two_factor::covers(policy, role)
 }
 
@@ -168,7 +170,8 @@ fn to_connected(r: ConnectedRow) -> Option<Connected> {
     })
 }
 
-/// Hot path: one indexed query. Ended connections and tokens miss.
+/// Hot path: one indexed query. Ended connections and tokens miss, and keys
+/// for the API.
 pub async fn lookup(
     pool: &SqlitePool,
     token_hash: &[u8],
@@ -176,7 +179,7 @@ pub async fn lookup(
 ) -> Result<Option<Connected>, DbError> {
     let row: Option<ConnectedRow> = sqlx::query_as(connected!(
         "(c.token_hash = ?1 OR (c.old_token_hash = ?1 AND c.rotated_at > ?2 - ?3))
-           AND (c.expires_at IS NULL OR c.expires_at > ?2)
+           AND (c.expires_at IS NULL OR c.expires_at > ?2) AND c.scopes IS NULL
            AND (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?2 - ?4)"
     ))
     .bind(token_hash)
@@ -807,7 +810,7 @@ pub async fn add_key(
 }
 
 /// Remove what ended. False when the person has as many as anybody may.
-async fn make_room_in(
+pub(crate) async fn make_room_in(
     conn: &mut SqliteConnection,
     user_id: &str,
     now: i64,
@@ -952,14 +955,16 @@ async fn end_in(
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<bool, DbError> {
-    let name: Option<String> =
-        sqlx::query_scalar("DELETE FROM ai_connections WHERE id = ? RETURNING name")
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some(name) = name else {
+    let gone: Option<(String, bool)> = sqlx::query_as(
+        "DELETE FROM ai_connections WHERE id = ? RETURNING name, scopes IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((name, api)) = gone else {
         return Ok(false);
     };
+    let event = if api { "api_key.end" } else { event };
     audit::record(&mut *conn, event, actor, Some(id), ip, Some(&name)).await?;
     Ok(true)
 }
@@ -1041,6 +1046,7 @@ pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<()
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Notice {
     pub id: String,
+    /// `app`, `key`, or `api` for a key for the API.
     pub kind: String,
     pub site_id: String,
     pub name: String,
@@ -1054,7 +1060,8 @@ pub struct Notice {
 /// The latest of them, those that are new first.
 pub async fn notices(conn: &mut SqliteConnection, user_id: &str) -> Result<Vec<Notice>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, kind, site_id, name, host, created_at AS made_at,
+        "SELECT id, iif(scopes IS NULL, kind, 'api') AS kind, site_id, name, host,
+                created_at AS made_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') AS created_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', noticed_at / 1000.0, 'unixepoch') AS noticed_at
          FROM ai_connections WHERE user_id = ?

@@ -102,6 +102,8 @@ pub(crate) struct TrashQuery {
     detach: bool,
     /// The date it is planned for, as the person saw it. That ends.
     plan: Option<String>,
+    /// Revision of the draft they saw. Without it nothing is compared.
+    base: Option<i64>,
 }
 
 pub(crate) async fn trash(
@@ -116,6 +118,16 @@ pub(crate) async fn trash(
     let mut tx = user.begin(&state.pool).await?;
     super::parts::check_unused(&mut tx, &target).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
+    super::pages::unmoved(&mut tx, &target, query.base).await?;
+    // Visitors lose it too. Everybody who may delete may do that, but not
+    // every key of theirs.
+    let info = gesso_db::targets::info_in(&mut tx, &target).await?;
+    if info.is_some_and(|info| info.published) && !user.can(Permission::Publish) {
+        return Err(ApiError::forbidden(
+            "This is online, so taking it away needs the right to publish.",
+        )
+        .into());
+    }
     crate::publish::seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;
     if approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("trash");

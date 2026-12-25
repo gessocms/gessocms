@@ -221,7 +221,7 @@ pub(super) mod site {
 }
 
 /// A person has as many connections as anybody may.
-pub(super) fn full(most: i64) -> String {
+pub(crate) fn full(most: i64) -> String {
     format!("You have {most} connections, and that is the most. Disconnect one you no longer use under AI apps.")
 }
 
@@ -261,11 +261,18 @@ pub(super) mod consent {
 }
 
 /// Why a key or the limits cannot be saved.
-pub(super) mod keys {
+pub(crate) mod keys {
     pub(crate) const NAME: &str =
         "Give the key a name with letters or digits, such as the app it is for.";
     pub(crate) const NAME_LONG: &str = "Use at most 60 characters.";
     pub(crate) const DAYS: &str = "Choose 30, 90 or 365 days, or no end.";
+    pub(crate) const SCOPES: &str = "Choose at least one thing the key may do.";
+    pub(crate) const COLLECTIONS: &str = "Choose at least one content type, and at most 50.";
+    pub(crate) const WHOLE_SITE: &str =
+        "A key for some content types cannot do things that are about the whole site.";
+    pub(crate) const NOT_YOURS: &str =
+        "A key can only do what you may do yourself. Leave out what your role does not allow.";
+    pub(crate) const GONE: &str = "One of these content types is gone. Reload and choose again.";
 
     pub(crate) fn range(most: i64) -> String {
         format!("Enter a number from 1 to {most}.")
@@ -320,6 +327,18 @@ pub(super) fn key_mail(name: &str, level: Level, origin: &str) -> (String, Strin
          can use your site without signing in.\n\nIt may: {}.\n\n{}",
         level_name(level),
         not_you(origin)
+    );
+    (subject, body)
+}
+
+/// The notice that a key for the API was made, by mail.
+pub(super) fn api_key_mail(name: &str, scopes: &str, origin: &str) -> (String, String) {
+    let subject = format!("A new API key for your site: {name}");
+    let body = format!(
+        "An API key named \"{name}\" was made with your account. A program that has it can \
+         use your site without signing in.\n\nIt may: {scopes}.\n\n\
+         If that was not you, delete it here, then change your password:\n\
+         {origin}/editor/?tab=API%20keys\n"
     );
     (subject, body)
 }

@@ -258,6 +258,7 @@ async fn execute(
             pool: state.pool.clone(),
             base,
             tongues,
+            used: state.used.clone(),
             site_id: site.id,
             db: tokio::sync::Mutex::new(()),
             turn,

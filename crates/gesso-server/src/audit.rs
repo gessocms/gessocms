@@ -37,6 +37,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "bootstrap*",
             "setup",
             "connection.*",
+            "api_key.*",
             "sso_*",
         ],
     ),
@@ -213,6 +214,7 @@ fn row(entry: &AuditEntry) -> Value {
         "label": entry.label,
         "ip": entry.ip,
         "detail": entry.detail,
+        "via": entry.via,
     })
 }
 
@@ -287,7 +289,7 @@ async fn export(
 ) -> Res<Response> {
     user.require(Permission::ManageSettings)?;
     let filter = wanted.filter()?;
-    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address,Since,Edits\n");
+    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address,Since,Edits,Through\n");
     let mut before = i64::MAX;
     let mut rows = 0;
     while rows < MAX_EXPORT {
@@ -307,6 +309,7 @@ async fn export(
                 entry.ip.clone().unwrap_or_default(),
                 entry.since.map(timestamp).unwrap_or_default(),
                 entry.edits.to_string(),
+                entry.via.clone().unwrap_or_default(),
             ];
             csv.push_str(&cells.map(|cell| escape_cell(&cell)).join(","));
             csv.push('\n');

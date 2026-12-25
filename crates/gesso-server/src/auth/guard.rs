@@ -24,7 +24,7 @@ pub struct AuthUser(pub SessionUser);
 
 impl AuthUser {
     pub fn can(&self, permission: Permission) -> bool {
-        self.0.access().can(permission)
+        self.0.can(permission)
     }
 
     /// How this person may write pages.

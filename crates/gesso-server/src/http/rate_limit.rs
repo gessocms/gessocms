@@ -230,7 +230,11 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
         Verdict::Free => return next.run(req).await,
         Verdict::Foreign => {
             let kept = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
-            return (kept, ApiError::forbidden("cross-site request blocked")).into_response();
+            let refused = ApiError::forbidden("cross-site request blocked").into_response();
+            if crate::manage::is_path(path) {
+                return crate::manage::shape(refused).await;
+            }
+            return (kept, refused).into_response();
         }
         Verdict::Misdirected => return security::misdirected(&state.origin, gate::page(path)),
         // The public content API counts in `api_rest::guard`.
@@ -238,7 +242,7 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
             req.extensions_mut().insert(source);
             return next.run(req).await;
         }
-        Verdict::SiteOnly | Verdict::Count(Budget::Site) => &state.site_limiter,
+        Verdict::SiteOnly | Verdict::Count(Budget::Site | Budget::Keys) => &state.site_limiter,
         Verdict::Count(Budget::Assets) => &state.asset_limiter,
         Verdict::Count(Budget::Forms) => &state.answer_limiter,
         Verdict::Count(Budget::Views) => &state.view_limiter,
@@ -253,6 +257,7 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
     }
     match verdict {
         Verdict::SiteOnly | Verdict::Count(Budget::Site) => busy_page(true),
+        Verdict::Count(Budget::Keys) => crate::manage::busy(),
         Verdict::Count(Budget::Forms) => busy_page(false),
         // The password of a preview link is sent like an answer to a form.
         _ if crate::share::is_unlock(path) => busy_page(false),

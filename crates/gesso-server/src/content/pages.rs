@@ -8,7 +8,7 @@ use crate::import::{load_editor, EditorPage};
 use crate::publish::check_page_path;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
-use gesso_core::content::{validate_id, MAX_NAME_LEN};
+use gesso_core::content::{validate_id, Target, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_db::rights::{Because, Right};
 use gesso_db::{audit, pages, revisions::Author, DbError};
@@ -46,6 +46,9 @@ pub(super) fn check_title(title: &str) -> Res<()> {
 pub(crate) struct PatchPage {
     title: Option<String>,
     slug: Option<String>,
+    /// Revision of the draft the writer has seen. Without it nothing is
+    /// compared.
+    base: Option<i64>,
 }
 
 impl WireBody for PatchPage {
@@ -64,6 +67,22 @@ impl WireBody for PatchPage {
     }
 }
 
+/// 409 when the draft is not what the writer has seen.
+pub(super) async fn unmoved(
+    conn: &mut sqlx::SqliteConnection,
+    target: &Target,
+    base: Option<i64>,
+) -> Res<()> {
+    let Some(base) = base else {
+        return Ok(());
+    };
+    let now = gesso_db::targets::info_in(conn, target).await?;
+    match now.is_some_and(|now| now.revision != base) {
+        true => Err(ApiError::changed().into()),
+        false => Ok(()),
+    }
+}
+
 pub(crate) async fn patch_page(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
@@ -78,6 +97,7 @@ pub(crate) async fn patch_page(
     let title = body.title.as_deref().map(str::trim);
     let slug = body.slug.as_deref().map(str::trim);
     let (by, right) = (Author::user(actor), Right::Allowed(Because::NoLook));
+    unmoved(&mut tx, &Target::page(&id), body.base).await?;
     let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &by, right).await?;
     let path = |slug: &str| format!("/{slug}");
     let detail = audit::changes(&[

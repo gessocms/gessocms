@@ -155,4 +155,4 @@ curl -sS -H 'Content-Type: application/json' \
   http://localhost:4848/graphql
 ```
 
-Site selection, pagination, and filters: [API](@/api.md).
+Site selection, pagination, and filters: [API](@/api.md). To read drafts, write and publish from a program, make a key for the [management API](@/management-api.md). [A site with Astro](@/astro.md) shows a website of its own that uses both.

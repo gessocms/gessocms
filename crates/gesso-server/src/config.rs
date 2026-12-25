@@ -273,6 +273,14 @@ pub enum Command {
     /// Connect a desktop AI app on this computer to the running Gesso, over
     /// standard input and output.
     Mcp(crate::connect::McpArgs),
+    /// Read, change and publish pages and items of a site.
+    Content(crate::cli::ContentArgs),
+    /// Take the collections of a site into a file, and bring them to a site.
+    Schema(crate::cli::SchemaArgs),
+    /// Put files into the media library of a site.
+    Media(crate::cli::MediaArgs),
+    /// Write the collections of a site as types of TypeScript.
+    Types(crate::cli::TypesArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.

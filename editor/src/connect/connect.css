@@ -76,3 +76,9 @@
   .connect-copy .g-input { font-size: var(--text-lead); }
   .connect .g-button, .consent .g-button { min-height: 44px; }
 }
+.api-scopes label { padding: var(--space-2) var(--space-4); }
+.api-scopes code { color: var(--muted); font-size: var(--text-caption); }
+.connect-levels.api-where label { padding: var(--space-2) var(--space-4); }
+.api-collections { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); padding-left: var(--space-6); }
+.connect-list dl.api-key { grid-template-columns: minmax(0, .8fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, .8fr); }
+@media (max-width: 960px) { .connect-list dl.api-key { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

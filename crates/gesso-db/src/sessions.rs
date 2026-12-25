@@ -5,13 +5,28 @@
 use crate::connections::Apps;
 use crate::lifetimes::Lifetimes;
 use crate::users::parse_role;
-use crate::{audit, DbError};
-use gesso_core::roles::{Access, Role};
+use crate::{api_keys, audit, DbError};
+use gesso_core::roles::{Access, Permission, Role};
+use gesso_core::scopes::Scopes;
 use sqlx::SqlitePool;
 
-/// The hash that finds a session. Nothing prints it.
+/// What finds a session again. Nothing prints it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Token(Vec<u8>);
+pub struct Token(Way);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Way {
+    /// The hash of a cookie.
+    Cookie(Vec<u8>),
+    /// A key for the API, by its id, and how far it goes.
+    Key(String, Scopes),
+}
+
+impl Token {
+    pub(crate) fn key(id: String, scopes: Scopes) -> Self {
+        Self(Way::Key(id, scopes))
+    }
+}
 
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -44,6 +59,24 @@ impl SessionUser {
         Access {
             role: self.role,
             design: self.design,
+        }
+    }
+
+    /// Whether this person may do this, in the way they are here: a key for
+    /// the API only passes on what its scopes open.
+    pub fn can(&self, permission: Permission) -> bool {
+        let open = match &self.session {
+            Some(Token(Way::Key(_, scopes))) => scopes.open(permission),
+            _ => true,
+        };
+        open && self.access().can(permission)
+    }
+
+    /// The key for the API that acts for them, if one does.
+    pub fn key_id(&self) -> Option<&str> {
+        match &self.session {
+            Some(Token(Way::Key(id, _))) => Some(id),
+            _ => None,
         }
     }
 }
@@ -82,8 +115,11 @@ impl Asked<'_> {
             return Ok(());
         };
         let token = then.session.as_ref().ok_or(DbError::SessionEnded)?;
-        let found = find(db, &token.0, crate::now_ms()).await?;
-        let (now, _) = found.ok_or(DbError::SessionEnded)?;
+        let now = match &token.0 {
+            Way::Cookie(hash) => find(db, hash, crate::now_ms()).await?.map(|found| found.0),
+            Way::Key(id, _) => api_keys::person(db, id, crate::now_ms()).await?,
+        };
+        let now = now.ok_or(DbError::SessionEnded)?;
         if now.needs_two_factor && !then.needs_two_factor {
             return Err(DbError::SessionWeak);
         }
@@ -157,7 +193,7 @@ pub async fn find(
             return None;
         }
         let user = SessionUser {
-            session: Some(Token(token_hash.to_vec())),
+            session: Some(Token(Way::Cookie(token_hash.to_vec()))),
             user_id: r.id,
             name: r.name,
             role,

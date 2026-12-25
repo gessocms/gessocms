@@ -491,6 +491,7 @@ fn for_the_team(path: &str) -> bool {
         "/editor",
         "/api/auth",
         "/api/editor",
+        crate::manage::BASE,
         "/healthz",
         "/media",
         "/mcp",
@@ -529,7 +530,11 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
         if visitor {
             return away(&state, path, &now).await;
         }
-        return ApiError::read_only().into_response();
+        let refused = ApiError::read_only().into_response();
+        return match crate::manage::is_path(path) {
+            true => crate::manage::shape(refused).await,
+            false => refused,
+        };
     }
     next.run(request).await
 }

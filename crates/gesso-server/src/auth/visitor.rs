@@ -9,7 +9,12 @@ use gesso_db::sessions::SessionUser;
 
 /// Ways to stay longer or to come back: an account that has a password, a
 /// connected app, a key.
-const SHUT: &[&str] = &["/api/auth/", "/api/editor/connect", "/api/editor/ai/key"];
+const SHUT: &[&str] = &[
+    "/api/auth/",
+    "/api/editor/connect",
+    "/api/editor/api-keys",
+    "/api/editor/ai/key",
+];
 /// What a screen asks for by itself, all the time, and that shows no content.
 const NOISE: &[&str] = &["notifications", "status", "presence"];
 

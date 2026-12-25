@@ -113,6 +113,10 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Publish](@/publish.md#close-the-site-for-a-while). |
 | `gesso mcp [--url <address>]` | Connects a desktop AI app on this computer to the Gesso that runs. See [AI apps](@/ai-apps.md). |
 | `gesso erase [--yes]` | Deletes the site, its files, all people, the key and the backups in the data directory. See [Operations](@/operations.md#delete-everything). |
+| `gesso content <ls\|get\|set\|publish>` | Reads and writes pages and items of a site with an API key. See [Command line](@/command-line.md). |
+| `gesso schema <pull\|push>` | Keeps the content types of a site in a file. See [Command line](@/command-line.md). |
+| `gesso media upload <file>` | Sends a file to the media library. See [Command line](@/command-line.md). |
+| `gesso types [--out <file>]` | Writes TypeScript types of your content types. See [Command line](@/command-line.md#types). |
 | `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Lost access](@/auth.md#lost-access). |
 
 Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).

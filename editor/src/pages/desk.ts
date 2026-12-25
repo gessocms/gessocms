@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { onRoute } from '../ui/route';
-import { APP_CONNECTED, KEY_MADE } from '../connect/notice';
+import { API_KEY_MADE, APP_CONNECTED, KEY_MADE } from '../connect/notice';
 import { t } from '../words';
 
 const EVERY_MS = 60_000;
@@ -56,7 +56,7 @@ export interface Desk {
 export const waitsIn = (desk?: Desk) => (desk ? desk.waiting.length + desk.more + (desk.messages.unread ? 1 : 0) : 0);
 
 /** Things that are over: they are told once, and nobody has to do anything. */
-const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made'];
+const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made', 'api_key_made'];
 /** How much of it somebody has to do something about. */
 export const asksIn = (desk?: Desk) => waitsIn(desk) - (desk?.waiting.filter(({ kind }) => TOLD.includes(kind)).length ?? 0);
 
@@ -128,6 +128,7 @@ const DID: Record<string, string> = {
 const EVENTS: Record<string, string> = {
   app_connected: APP_CONNECTED,
   key_made: KEY_MADE,
+  api_key_made: API_KEY_MADE,
   request_stale: t('pages.waiting.request_stale'),
   schedule_published: t('pages.waiting.schedule_published'),
   schedule_stale: t('pages.waiting.schedule_stale'),
@@ -149,7 +150,7 @@ export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, st
 export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'suggestion', 'unread'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
-export const isSaid = (kind: string): boolean => !kind.startsWith('schedule_') && kind !== 'app_connected' && kind !== 'key_made';
+export const isSaid = (kind: string): boolean => !kind.startsWith('schedule_') && !['app_connected', 'key_made', 'api_key_made'].includes(kind);
 
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
@@ -159,6 +160,7 @@ type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId
 
 /** Where it is settled. */
 export function placeOf({ kind, id = '', pageId, itemId, threadId, reviewId }: Place): string {
+  if (kind === 'api_key_made') return '?tab=API%20keys';
   if (kind === 'app_connected' || kind === 'key_made') return '?tab=AI%20apps';
   if (kind === 'suggestion') return '?change=' + encodeURIComponent(id);
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);

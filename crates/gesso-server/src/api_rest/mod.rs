@@ -25,7 +25,7 @@ mod json;
 mod kept;
 #[cfg(test)]
 mod kept_tests;
-mod openapi;
+pub(crate) mod openapi;
 mod places;
 mod query;
 #[cfg(test)]
@@ -42,6 +42,8 @@ pub use query::{
 pub(crate) use tongues::Tongues;
 
 use crate::config::Config;
+use crate::field_indexes::Used;
+use crate::host::switch::Switch;
 use crate::http::encoding::{self, Coding};
 use crate::http::rate_limit::{bucket_key, client_ip};
 use crate::http::{ApiError, ErrorBody, RateLimiter, Source};
@@ -170,10 +172,12 @@ pub struct PublicState {
     pub places: Places,
     pub place_wait: Duration,
     kept: Kept,
+    /// By which fields lists are filtered, to give those an index.
+    pub(crate) used: Used,
 }
 
 impl PublicState {
-    pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
+    pub(crate) fn new(config: &Config, pool: sqlx::SqlitePool, switch: Arc<Switch>) -> Self {
         let c = &config.public_api;
         Self {
             pool,
@@ -188,6 +192,7 @@ impl PublicState {
             places: Places::new(c.places()),
             place_wait: PLACE_WAIT,
             kept: Kept::new(c.public_cache_mib.saturating_mul(1 << 20), kept::REST),
+            used: Used::new(switch),
         }
     }
 
@@ -647,6 +652,7 @@ async fn list_items(
         turn.long().await.map_err(|Busy| ApiError::internal())?;
     }
     let found = published::list_items(&state.pool, id, &query).await?;
+    state.used.note(&state.pool, &query);
     let rows = found.items;
     let last = rows.last().filter(|_| found.more);
     let next = last.map(|last| encode_item_cursor(params.sort, last));

@@ -20,6 +20,8 @@ interface Entry {
   label: string | null;
   ip: string | null;
   detail: string | null;
+  /** The API key that did it for the person. */
+  via?: string | null;
   edits?: number;
   since?: number | null;
 }
@@ -168,7 +170,7 @@ export function Audit() {
                   </time>
                 </td>
                 <td title={entry.event}>{eventName(entry.event)}</td>
-                <td title={entry.actorId ?? undefined}>{entry.actorName ?? (entry.actorId ? t('pages.Audit.former_member') : '—')}</td>
+                <td title={entry.actorId ?? undefined}>{entry.actorName ?? (entry.actorId ? t('pages.Audit.former_member') : '—')}{entry.via && <><br /><small>{t('pages.Audit.through', { via: entry.via })}</small></>}</td>
                 <td title={entry.subject ?? undefined}>{entry.event.startsWith('change.') && entry.subject ? <a href={'?change=' + encodeURIComponent(entry.subject)}>{subjectName(entry) || t('suggest.title')}</a> : subjectName(entry) || '—'}</td>
                 <td>{detailText(entry)}</td>
                 <td>{entry.ip ?? ''}</td>

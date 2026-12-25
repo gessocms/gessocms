@@ -52,6 +52,9 @@ Later: WASM plugins in a sandbox, and multi-site.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
 - [API reference](@/api-reference.md) — every path and answer of the public REST API.
+- [Management API](@/management-api.md) — keys for programs that write, revisions, repeating safely, the TypeScript client.
+- [Command line](@/command-line.md) — content, content types, media and types with the `gesso` program.
+- [A site with Astro](@/astro.md) — a small website of your own that reads and writes.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.
 

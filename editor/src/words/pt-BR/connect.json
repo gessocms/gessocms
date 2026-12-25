@@ -7,6 +7,234 @@
     "gesso",
     "gesso"
   ],
+  "apiKeysWords.add_describe_and_delete_files": [
+    "Add, describe and delete files.",
+    "Adicionar, descrever e excluir arquivos."
+  ],
+  "apiKeysWords.address_of_the_api": [
+    "Address of the API",
+    "Endereço da API"
+  ],
+  "apiKeysWords.also_how_publishing_goes": [
+    "Also how publishing goes.",
+    "Também como anda a publicação."
+  ],
+  "apiKeysWords.api_key": [
+    "API key",
+    "Chave de API"
+  ],
+  "apiKeysWords.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "apiKeysWords.change_collections": [
+    "Change content types",
+    "Alterar tipos de conteúdo"
+  ],
+  "apiKeysWords.change_the_menu_and_old": [
+    "Change the menu and redirects",
+    "Alterar o menu e os redirecionamentos"
+  ],
+  "apiKeysWords.copy_it_now_it_will": [
+    "Copy it now. It will not be shown again. Whoever has it can do what you chose, so keep it out of public code.",
+    "Copie agora. Ela não aparece de novo. Quem tiver a chave pode fazer o que você escolheu, então não a coloque em código público."
+  ],
+  "apiKeysWords.could_not_load_the_api": [
+    "Couldn’t load the API keys.",
+    "Não foi possível carregar as chaves de API."
+  ],
+  "apiKeysWords.delete": [
+    "Delete",
+    "Excluir"
+  ],
+  "apiKeysWords.delete_2": [
+    "Delete {name}",
+    "Excluir {name}"
+  ],
+  "apiKeysWords.ended": [
+    "Ended {day}",
+    "Terminou em {day}"
+  ],
+  "apiKeysWords.ends": [
+    "Ends {day}",
+    "Termina em {day}"
+  ],
+  "apiKeysWords.ends_after": [
+    "Ends after",
+    "Termina após"
+  ],
+  "apiKeysWords.for_example_website": [
+    "For example Website",
+    "Por exemplo, Site novo"
+  ],
+  "apiKeysWords.forms_and_what_visitors_sent": [
+    "Forms, and what visitors sent with them.",
+    "Os formulários e o que os visitantes enviaram."
+  ],
+  "apiKeysWords.how_to_use_the_api": [
+    "How to use the API",
+    "Como usar a API"
+  ],
+  "apiKeysWords.i_have_saved_it": [
+    "I’ve saved it",
+    "Já guardei"
+  ],
+  "apiKeysWords.is_deleted": [
+    "{name} is deleted.",
+    "{name} foi excluída."
+  ],
+  "apiKeysWords.keys": [
+    "Keys",
+    "Chaves"
+  ],
+  "apiKeysWords.last_used": [
+    "Last used",
+    "Último uso"
+  ],
+  "apiKeysWords.list_and_find_files": [
+    "List and find files.",
+    "Ver e procurar arquivos."
+  ],
+  "apiKeysWords.loading_api_keys": [
+    "Loading API keys",
+    "Carregando chaves de API"
+  ],
+  "apiKeysWords.make_an_api_key": [
+    "Make an API key",
+    "Criar uma chave de API"
+  ],
+  "apiKeysWords.make_change_and_delete_collections": [
+    "Make, change and delete content types and fields.",
+    "Criar, alterar e excluir tipos de conteúdo e campos."
+  ],
+  "apiKeysWords.make_change_and_delete_pages": [
+    "Make, change and delete pages and items. Visitors see none of it.",
+    "Criar, alterar e excluir páginas e itens. Os visitantes não veem nada disso."
+  ],
+  "apiKeysWords.make_key": [
+    "Make key",
+    "Criar chave"
+  ],
+  "apiKeysWords.making": [
+    "Making…",
+    "Criando…"
+  ],
+  "apiKeysWords.may_do": [
+    "May do",
+    "Pode fazer"
+  ],
+  "apiKeysWords.name": [
+    "Name",
+    "Nome"
+  ],
+  "apiKeysWords.no_end": [
+    "No end",
+    "Sem fim"
+  ],
+  "apiKeysWords.not_any_more_because_of": [
+    "Not any more, because of the role: {names}",
+    "Não mais, por causa da função: {names}"
+  ],
+  "apiKeysWords.not_yet": [
+    "Not yet",
+    "Ainda não"
+  ],
+  "apiKeysWords.only_some_collections": [
+    "Only some content types",
+    "Só alguns tipos de conteúdo"
+  ],
+  "apiKeysWords.pages_and_items_also_drafts": [
+    "Pages and items, also drafts.",
+    "Páginas e itens, também os rascunhos."
+  ],
+  "apiKeysWords.person": [
+    "Person",
+    "Pessoa"
+  ],
+  "apiKeysWords.programs_that_use_stop_working": [
+    "Programs that use {name} stop working at once. What they wrote stays.",
+    "Os programas que usam {name} param de funcionar na hora. O que eles escreveram fica."
+  ],
+  "apiKeysWords.programs_use_this_site_with": [
+    "Programs use this site with a key: a website that shows your content, a build, a script. A key never does more than its person may do.",
+    "Os programas usam este site com uma chave: outro site que mostra seu conteúdo, um build, um script. Uma chave nunca faz mais do que a pessoa dela pode fazer."
+  ],
+  "apiKeysWords.publish": [
+    "Publish",
+    "Publicar"
+  ],
+  "apiKeysWords.put_drafts_online_take_them": [
+    "Put drafts online, take them off, and plan both.",
+    "Colocar rascunhos no ar, tirar do ar e programar os dois."
+  ],
+  "apiKeysWords.read_collections": [
+    "Read content types",
+    "Ler tipos de conteúdo"
+  ],
+  "apiKeysWords.read_content": [
+    "Read content",
+    "Ler conteúdo"
+  ],
+  "apiKeysWords.read_media": [
+    "Read media",
+    "Ler mídia"
+  ],
+  "apiKeysWords.read_messages": [
+    "Read messages",
+    "Ler mensagens"
+  ],
+  "apiKeysWords.read_the_menu_and_old": [
+    "Read the menu and redirects",
+    "Ler o menu e os redirecionamentos"
+  ],
+  "apiKeysWords.stopped_the_role_needs_two": [
+    "Stopped: the role needs two-step sign-in. Make a new key after signing in with it.",
+    "Parada: a função precisa da verificação em duas etapas. Entre com ela e crie uma chave nova."
+  ],
+  "apiKeysWords.the_whole_site": [
+    "The whole site",
+    "O site inteiro"
+  ],
+  "apiKeysWords.there_is_no_api_key": [
+    "There is no API key yet.",
+    "Ainda não há chaves de API."
+  ],
+  "apiKeysWords.this_is_about_the_whole": [
+    "This is about the whole site.",
+    "Isto é sobre o site inteiro."
+  ],
+  "apiKeysWords.upload_media": [
+    "Upload media",
+    "Enviar mídia"
+  ],
+  "apiKeysWords.visitors_see_it_at_once": [
+    "Visitors see it at once.",
+    "Os visitantes veem na hora."
+  ],
+  "apiKeysWords.which_collections_there_are_and": [
+    "Which content types there are, and their fields.",
+    "Quais tipos de conteúdo existem e seus campos."
+  ],
+  "apiKeysWords.works_with": [
+    "Works with",
+    "Funciona com"
+  ],
+  "apiKeysWords.write_drafts": [
+    "Write drafts",
+    "Escrever rascunhos"
+  ],
+  "apiKeysWords.you": [
+    "You",
+    "Você"
+  ],
+  "apiKeysWords.your_new_api_key": [
+    "Your new API key",
+    "Sua nova chave de API"
+  ],
+  "apiKeysWords.your_role_does_not_allow": [
+    "Your role does not allow this.",
+    "Sua função não permite isto."
+  ],
   "ending.1_ai_app_or_key": [
     "1 AI app or key",
     "1 app ou chave de IA"
@@ -74,6 +302,10 @@
   "logic.of": [
     "{value} of {count}",
     "{value} de {count}"
+  ],
+  "notice.new_api_key_on_your": [
+    "New API key on your account",
+    "Nova chave de API na sua conta"
   ],
   "notice.new_app_connected_to_your": [
     "New app connected to your account",

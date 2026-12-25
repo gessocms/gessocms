@@ -127,6 +127,8 @@ const NAMES: Record<string, string> = {
   'webhook.redeliver': t('pages.auditLogic.webhook_sent_again'),
   'webhook.test': t('pages.auditLogic.webhook_test_sent'),
   ai_prompt: t('pages.auditLogic.ai_asked'),
+  'api_key.create': t('pages.auditLogic.api_key_made'),
+  'api_key.end': t('pages.auditLogic.api_key_deleted'),
   'connection.create': t('pages.auditLogic.ai_app_or_key_connected'),
   'connection.replace': t('pages.auditLogic.ai_app_replaced'),
   'connection.end': t('pages.auditLogic.ai_app_or_key_disconnected'),
@@ -236,7 +238,7 @@ export const eventName = (event: string): string => NAMES[event] ?? upper(event.
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 /** Their detail is a name or an address that somebody wrote. */
-const NAMED = /^(version_(save|delete)|view\.|template\.|field\.(create|delete)|preview_link\.create|import\.|media\.replace)/;
+const NAMED = /^(version_(save|delete)|view\.|template\.|api_key\.|field\.(create|delete)|preview_link\.create|import\.|media\.replace)/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 /** What the server says in a detail without a name of the site in it. */
 const WORDS: Record<string, string> = {

@@ -116,6 +116,7 @@ impl AppState {
                 config.site_limits.site_rate_limit_refill_per_sec,
             ))
         };
+        let switch = Arc::new(crate::host::switch::Switch::new(config));
         let this = Self {
             // As cheap as a published file, and as many people can share an
             // address: one screen is some forty files, checked on every load.
@@ -138,7 +139,7 @@ impl AppState {
             started_at: gesso_db::now_ms() / 1000,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
-            public: crate::api_rest::PublicState::new(config, pool.clone()),
+            public: crate::api_rest::PublicState::new(config, pool.clone(), switch.clone()),
             pool,
             import_slots: Arc::new(Semaphore::new(1)),
             imports: Arc::new(crate::import::jobs::Imports::new()),
@@ -146,7 +147,7 @@ impl AppState {
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
             leaving: Arc::default(),
-            switch: Arc::new(crate::host::switch::Switch::new(config)),
+            switch,
             webhook_wake: Arc::default(),
             secret: config.secret.clone(),
             ai_test: config
@@ -187,6 +188,15 @@ pub(crate) fn app_for_test(state: AppState) -> Router {
 
 fn request_timeout(after: Duration) -> TimeoutLayer {
     TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, after)
+}
+
+/// The time a request has that brings no file and asks no model.
+pub(crate) fn quick_timeout() -> TimeoutLayer {
+    request_timeout(DEFAULT_REQUEST_TIMEOUT)
+}
+
+pub(crate) fn upload_timeout() -> TimeoutLayer {
+    request_timeout(UPLOAD_TIMEOUT)
 }
 
 fn with_editor_guard(state: &AppState, router: Router<AppState>) -> Router<AppState> {
@@ -230,7 +240,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             )),
         )
         .fallback(crate::site::fallback)
-        .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
+        .layer(quick_timeout());
     let callback = Router::new().nest("/api/auth", crate::auth::callback_router());
     let prompts = Router::new()
         .nest(
@@ -254,12 +264,13 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .merge(crate::connect::upload_router())
         .nest("/api/auth", crate::auth::moving_router())
-        .layer(request_timeout(UPLOAD_TIMEOUT));
+        .layer(upload_timeout());
     quick
         .merge(callback)
         .merge(prompts)
         .merge(uploads)
         .merge(backups)
+        .merge(crate::manage::router(&state))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             crate::host::switch::guard,
@@ -319,6 +330,7 @@ fn signed_in_router() -> Router<AppState> {
         .merge(crate::suggest::review::routes())
         .merge(crate::mail::preference_routes())
         .merge(crate::connect::router())
+        .merge(crate::manage::key_routes())
 }
 
 async fn healthz() -> &'static str {

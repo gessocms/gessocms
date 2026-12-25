@@ -16,6 +16,8 @@ pub(super) const OWNER: &str =
     "Only the owner of a site can do this, and in the demo you are an editor.";
 pub(super) const APPS: &str =
     "AI apps and keys are switched off in the demo, so nothing can connect to this address.";
+pub(super) const KEYS: &str =
+    "API keys are switched off in the demo, so no program can use this site.";
 pub(super) const SHARING: &str =
     "Preview links are switched off in the demo, so no draft can be opened from outside.";
 pub(super) const MAIL: &str = "The demo sends no mail.";

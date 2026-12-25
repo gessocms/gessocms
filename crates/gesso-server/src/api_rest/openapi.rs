@@ -21,7 +21,7 @@ pub(super) async fn describe(uri: Uri) -> Result<Response, ApiError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::fixture::{self, SECRET};
     use super::super::query::{parse_list_params, OPS};
     use super::super::tests::{get, Reply};
@@ -37,7 +37,7 @@ mod tests {
     }
 
     /// The part that a `$ref` names, or `part` itself.
-    fn real<'a>(doc: &'a Value, part: &'a Value) -> &'a Value {
+    pub(crate) fn real<'a>(doc: &'a Value, part: &'a Value) -> &'a Value {
         let Some(name) = part["$ref"].as_str() else {
             return part;
         };
@@ -47,7 +47,13 @@ mod tests {
 
     /// Everything about `value` that `schema` does not allow. Knows the words
     /// that the document uses, and refuses any other.
-    fn check(doc: &Value, schema: &Value, value: &Value, at: &str, wrong: &mut Vec<String>) {
+    pub(crate) fn check(
+        doc: &Value,
+        schema: &Value,
+        value: &Value,
+        at: &str,
+        wrong: &mut Vec<String>,
+    ) {
         let schema = real(doc, schema);
         let words = schema.as_object().unwrap();
         for word in words.keys() {
@@ -62,6 +68,7 @@ mod tests {
                 "minimum",
                 "maximum",
                 "default",
+                "format",
             ];
             assert!(
                 known.contains(&word.as_str()),
@@ -74,6 +81,7 @@ mod tests {
             "string" => value.is_string(),
             "boolean" => value.is_boolean(),
             "integer" => value.is_i64() || value.is_u64(),
+            "number" => value.is_number(),
             "null" => value.is_null(),
             other => panic!("{at}: type {other} is not checked"),
         };
@@ -174,6 +182,15 @@ mod tests {
 
     #[test]
     fn every_reference_leads_somewhere_and_nothing_is_left_over() {
+        // What `expand` puts into `data`, which has no fixed keys.
+        let expanded = ["#/components/schemas/Image", "#/components/schemas/File"];
+        let mut expanded = expanded.to_vec();
+        expanded.sort_unstable();
+        assert_eq!(left_over(&document()), expanded);
+    }
+
+    /// The parts that nothing refers to.
+    pub(crate) fn left_over(doc: &Value) -> Vec<String> {
         fn walk<'a>(value: &'a Value, found: &mut BTreeSet<&'a str>) {
             match value {
                 Value::Object(all) => {
@@ -184,9 +201,8 @@ mod tests {
                 _ => {}
             }
         }
-        let doc = document();
         let mut used = BTreeSet::new();
-        walk(&doc, &mut used);
+        walk(doc, &mut used);
         let mut unused = Vec::new();
         for (kind, parts) in doc["components"].as_object().unwrap() {
             for name in parts.as_object().unwrap().keys() {
@@ -197,12 +213,8 @@ mod tests {
             }
         }
         assert!(used.is_empty(), "{used:?}");
-        // What `expand` puts into `data`, which has no fixed keys.
-        let expanded = ["#/components/schemas/Image", "#/components/schemas/File"];
         unused.sort();
-        let mut expanded = expanded.to_vec();
-        expanded.sort_unstable();
-        assert_eq!(unused, expanded);
+        unused
     }
 
     #[test]
@@ -397,7 +409,8 @@ mod tests {
             let mut text = schema["description"].as_str().unwrap_or("").to_owned();
             if let Some(choices) = schema["enum"].as_array() {
                 let choices: Vec<_> = choices.iter().filter_map(Value::as_str).collect();
-                let _ = write!(text, "One of `{}`.", choices.join("`, `"));
+                let gap = if text.is_empty() { "" } else { " " };
+                let _ = write!(text, "{gap}One of `{}`.", choices.join("`, `"));
             }
             let kind = type_name(schema);
             let _ = writeln!(out, "| `{name}`{optional} | {kind} | {text} |");
@@ -412,21 +425,38 @@ mod tests {
         out.push('\n');
     }
 
-    fn reference(doc: &Value) -> String {
-        let mut out = String::from(
-            "+++\ntitle = \"API reference\"\ndescription = \"Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document.\"\n+++\n\n",
-        );
-        let info = &doc["info"];
-        let _ = write!(
-            out,
-            "{}\n\nThis page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/api.md#public-content-api).\n\n## Paths\n\n",
-            info["description"].as_str().unwrap()
-        );
-        for (path, methods) in doc["paths"].as_object().unwrap() {
-            let get = &methods["get"];
+    const HEAD: &str = "+++\ntitle = \"API reference\"\ndescription = \"Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document.\"\n+++\n\n";
+    const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/api.md#public-content-api).";
+
+    /// A small answer without a name is told by what it holds.
+    fn said(schema: &Value) -> String {
+        match &schema["properties"]["data"] {
+            Value::Null => type_name(schema),
+            data => format!("`data`: {}", type_name(data)),
+        }
+    }
+
+    fn scope(get: &Value) -> String {
+        let scope = get["x-scope"].as_str();
+        scope.map_or_else(String::new, |scope| format!(" Needs `{scope}`."))
+    }
+
+    pub(crate) fn reference(doc: &Value, head: &str, about: &str) -> String {
+        let info = doc["info"]["description"].as_str().unwrap();
+        let mut out = format!("{head}{info}\n\n{about}\n\n## Paths\n\n");
+        let paths = doc["paths"].as_object().unwrap().iter();
+        let each = paths.flat_map(|(path, methods)| {
+            let methods = methods.as_object().unwrap().iter();
+            methods.map(move |(method, get)| (path, method.to_uppercase(), get))
+        });
+        for (path, method, get) in each {
             let text = |key: &str| get[key].as_str().unwrap();
             let (title, about) = (text("summary"), text("description"));
-            let _ = write!(out, "### {title}\n\n`GET {path}`\n\n{about}\n\n");
+            let _ = write!(
+                out,
+                "### {title}\n\n`{method} {path}`\n\n{about}{}\n\n",
+                scope(get)
+            );
             let parameters = get["parameters"].as_array().into_iter().flatten();
             let mut parameters = parameters.map(|p| real(doc, p)).peekable();
             if parameters.peek().is_some() {
@@ -447,14 +477,20 @@ mod tests {
                     out.push('\n');
                 }
             }
+            for (kind, body) in get["requestBody"]["content"]
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                let _ = write!(out, "Send `{kind}` with:\n\n");
+                properties(&mut out, &body["schema"]);
+            }
             out.push_str("| Status | Answer |\n| --- | --- |\n");
             for (status, answer) in get["responses"].as_object().unwrap() {
                 let answer = real(doc, answer);
                 let about = answer["description"].as_str().unwrap();
                 let schema = answer.pointer("/content/application~1json/schema");
-                let body = schema
-                    .map(|s| format!(" {}", type_name(s)))
-                    .unwrap_or_default();
+                let body = schema.map(|s| format!(" {}", said(s))).unwrap_or_default();
                 let _ = writeln!(out, "| {status} | {about}{body} |");
             }
             out.push('\n');
@@ -478,7 +514,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../docs-site/content/api-reference.md"
         );
-        let made = reference(&document());
+        let made = reference(&document(), HEAD, ABOUT);
         if std::env::var("UPDATE_SNAPSHOTS").ok().as_deref() == Some("1") {
             std::fs::write(page, &made).unwrap();
         }
