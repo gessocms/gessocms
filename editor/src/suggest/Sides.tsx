@@ -8,7 +8,7 @@ import { Skeleton } from '../ui/kit';
 import { Problem, useLoaded } from '../ui/loaded';
 import { describeBlocks } from '../versions/describe';
 import { dyeTree } from '../versions/dye';
-import { withoutOutside } from './model';
+import { withoutOutside, type Brought } from './model';
 import { t } from '../words';
 
 const WIDE = 1280;
@@ -31,7 +31,7 @@ function Sized({ width, children }: { width: number; children: preact.ComponentC
 }
 
 /** One page as it is and as it would be, drawn as it publishes. It asks no other computer for anything. */
-export function Sides({ siteId, pageId, before, after, pictures, load }: {
+export function Sides({ siteId, pageId, before, after, pictures, files, load }: {
   siteId: string;
   pageId: string;
   /** `null` for a new page. */
@@ -39,6 +39,8 @@ export function Sides({ siteId, pageId, before, after, pictures, load }: {
   after: Node;
   /** Pictures of other sites that somebody asked for, by their address. */
   pictures: Readonly<Record<string, string>>;
+  /** Files that come with the suggestion. */
+  files: Brought[];
   load: (url: string) => Promise<void>;
 }) {
   const [phone, narrow] = useState(() => innerWidth < 640);
@@ -46,12 +48,12 @@ export function Sides({ siteId, pageId, before, after, pictures, load }: {
   const drawn = useMemo(() => {
     if (!placed) return undefined;
     const missing = new Set<string>();
-    const clean = (node: Node) => withoutOutside(node, pictures, missing);
+    const clean = (node: Node) => withoutOutside(node, pictures, missing, files);
     const [now, was] = [clean(placed[0]!), placed[1] && clean(placed[1])];
     const dyed = was && dyeTree(was, now);
     const old = was && describeBlocks(was, now).filter(({ kind }) => kind !== 'added').map(({ id }) => id);
     return { now: dyed?.root ?? now, marks: dyed?.marks ?? [], was, old: old ?? [], missing: [...missing] };
-  }, [placed, pictures]);
+  }, [placed, pictures, files]);
   if (error) return <Problem>{error}</Problem>;
   if (!drawn) return <Skeleton label={t('suggest.sides.loading')} lines={8} />;
   const width = phone ? NARROW : WIDE;

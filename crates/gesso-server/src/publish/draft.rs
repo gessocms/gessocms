@@ -651,8 +651,23 @@ fn hidden_parts(hidden: Vec<(String, String)>) -> Option<Finding> {
 
 /// Files of the library that a draft still shows, but nobody gets.
 async fn deleted_files(state: &AppState, doc: &Doc) -> Res<Option<Finding>> {
-    let message = match super::media::missing_images(state, doc).await? {
-        0 => return Ok(None),
+    let missing = super::media::missing_images(state, doc).await?;
+    if missing == 0 {
+        return Ok(None);
+    }
+    // Not deleted, but not here yet: it comes with a suggestion.
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    if let Some(app) = crate::suggest::files::awaited_in(&mut conn, doc).await? {
+        let message = crate::suggest::say::files::awaited(&app);
+        let title = "Pictures and files";
+        return Ok(Some(Finding::new(
+            Level::Warn,
+            "awaited_file",
+            title,
+            message,
+        )));
+    }
+    let message = match missing {
         1 => "1 file was deleted from the media library. Visitors do not get it.".into(),
         n => format!("{n} files were deleted from the media library. Visitors do not get them."),
     };

@@ -9,7 +9,7 @@ use super::files;
 use super::read::called;
 use super::refusal::{Code, Problem};
 use super::say::whole;
-use super::site;
+use super::site::{self, Stands};
 use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
@@ -379,19 +379,36 @@ pub(crate) async fn take_back(
     Ok(trashed)
 }
 
+/// What stops somebody from taking back what was kept.
+#[derive(Debug)]
+pub(crate) enum InTheWay {
+    Doc(Theirs),
+    /// Of the menu or the look, in words.
+    Site(String),
+}
+
+/// Whether [`undo`] would change anything. Drafts and files that came with a
+/// change stay where they are.
+pub(crate) fn can_undo(edits: &[Change], parts: &[Part]) -> bool {
+    let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
+    let stays = |one: &Part| matches!(one.kind.as_str(), part::DRAFT | part::FILE);
+    edits.iter().any(|edit| kept(edit.status))
+        || parts.iter().any(|one| kept(one.status) && !stays(one))
+}
+
 /// Undo what a person kept of a change: every value goes back to what it was,
-/// where nobody wrote something else since. Drafts that came with it stay, as
-/// ordinary drafts, and what is online stays online.
+/// where nobody wrote something else since. Drafts and files that came with it
+/// stay, like any others, and pages that are online stay online.
 ///
-/// `Err` names a page or an entry that somebody changed at the same place. The
-/// caller rolls back then.
+/// `Err` names what somebody changed at the same place. The caller rolls back
+/// then.
 pub(crate) async fn undo(
     conn: &mut SqliteConnection,
     state: &AppState,
     (user, ip): (&AuthUser, Option<&str>),
     bypass: &Bypass,
     set: &ChangeSet,
-) -> Res<Result<After, Theirs>> {
+) -> Res<Result<After, InTheWay>> {
     user.require(Permission::Edit)?;
     let me = user.0.user_id.as_str();
     let actor = Actor { user: me, ip };
@@ -419,11 +436,11 @@ pub(crate) async fn undo(
         match change_sets::undo_edits_in(conn, edit, (Some(me), ip)).await {
             Ok(_) => tell_in(conn, &before, &target).await?,
             Err(SaveError::Clash(clash)) => {
-                return Ok(Err(Theirs {
+                return Ok(Err(InTheWay::Doc(Theirs {
                     target,
                     clash: Some(clash),
                     fields: Vec::new(),
-                }))
+                })))
             }
             Err(SaveError::Db(error)) => return Err(error.into()),
         }
@@ -437,11 +454,11 @@ pub(crate) async fn undo(
         };
         let theirs = change_sets::undo_fields_in(conn, &set.site_id, &parts, me).await?;
         if !theirs.is_empty() {
-            return Ok(Err(Theirs {
+            return Ok(Err(InTheWay::Doc(Theirs {
                 target,
                 clash: None,
                 fields: theirs,
-            }));
+            })));
         }
         if let Some(info) = info_in(conn, &target).await? {
             visible |= crate::appearance::waits_in(conn, &set.site_id, &info.slug).await?;
@@ -456,6 +473,10 @@ pub(crate) async fn undo(
         };
         visible |= keep_alt_in(conn, (user, ip), bypass, &back).await?;
         change_sets::decided_in(conn, &alt.id, ChangeStatus::Undone).await?;
+    }
+    match site::undo_in(conn, (user, ip), bypass, set, &parts).await? {
+        Ok(seen) => visible |= seen,
+        Err(why) => return Ok(Err(InTheWay::Site(why))),
     }
     let detail = whole::by(&set.app);
     let id = Some(set.id.as_str());
@@ -592,9 +613,14 @@ pub(crate) async fn publish(
     }
     if going.is_empty() {
         let parts = change_sets::parts_in(conn, &set.id).await?;
-        let what = match site::kept(&parts) {
-            true => whole::ONLINE_SINCE,
-            false => whole::NOTHING_KEPT,
+        let what = match site::stands_in(conn, set, &parts).await? {
+            Some(Stands::Online) => whole::ONLINE_SINCE,
+            Some(Stands::Changed) => whole::CHANGED_SINCE,
+            Some(Stands::Waiting) => {
+                let why = person(whole::WAITS_FOR_APPROVAL.to_owned());
+                return Err(why.next(whole::APPROVAL_NEXT).into());
+            }
+            None => whole::NOTHING_KEPT,
         };
         return Err(refuse(Code::ValueRefused, what).next(whole::STANDS).into());
     }

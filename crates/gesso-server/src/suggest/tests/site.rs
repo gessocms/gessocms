@@ -28,7 +28,7 @@ const ASK: Ask<'static> = Ask {
 };
 
 impl Bench {
-    async fn site(&self, ask: Ask<'_>) -> Result<Done, Refusal> {
+    pub(super) async fn site(&self, ask: Ask<'_>) -> Result<Done, Refusal> {
         let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
         let done = refusal(site::edit(&mut tx, &self.site, self.who(), ask).await)?;
         tx.commit().await.unwrap();
@@ -40,16 +40,39 @@ impl Bench {
         load_in(&mut conn, &self.site).await.unwrap()
     }
 
-    async fn design(&self, name: &str) -> Option<String> {
+    pub(super) async fn design(&self, name: &str) -> Option<String> {
         let all = self.look().await.settings();
         all.into_iter().find(|one| one.name == name).unwrap().value
     }
 
-    async fn menu(&self) -> Vec<(String, String, u8)> {
+    pub(super) async fn menu(&self) -> Vec<(String, String, u8)> {
         let look = self.look().await;
         let links = look.links().iter();
         let links = links.map(|link| (link.label.clone(), link.href.clone(), link.depth));
         links.collect()
+    }
+
+    /// Suggests another menu and color, and a redirect unless `from` is empty.
+    pub(super) async fn new_look(&self, from: &str) -> String {
+        let menu = [entry("Start", "/", None)];
+        let values = json!({ "color.accent": "#0c6b4d" });
+        let leads = [lead(from, "/")];
+        let done = self.site(Ask {
+            menu: Some(&menu),
+            design: values.as_object(),
+            redirects: Some(&leads)
+                .filter(|_| !from.is_empty())
+                .map(|all| &all[..]),
+            ..ASK
+        });
+        done.await.unwrap().set.id
+    }
+
+    pub(super) async fn redirects(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT source FROM redirects ORDER BY source")
+            .fetch_all(&self.app.pool)
+            .await
+            .unwrap()
     }
 
     async fn told(&self, id: &str) -> String {

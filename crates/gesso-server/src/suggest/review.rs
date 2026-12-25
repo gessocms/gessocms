@@ -5,12 +5,15 @@
 //! leaves this server is a picture that somebody asks for by its address, see
 //! [`super::picture`].
 
-use super::decide::{self, Kept, Theirs, Which};
+use super::decide::{self, InTheWay, Kept, Theirs, Which};
+use super::files;
 use super::names::Names;
 use super::outside::{self, Outside, What};
 use super::read::fields_of;
 use super::say::whole;
+use super::site::{self, Stands};
 use super::tell::{self, Told};
+use crate::appearance::Appearance;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -24,11 +27,12 @@ use gesso_core::changes::ChangeStatus;
 use gesso_core::content::{is_part_slug, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_core::suggest::Difference;
+use gesso_db::change_files::{self, File};
 use gesso_db::change_sets::{self, field_of, part, ChangeSet, Overlaps, Part, Reply, State as Is};
 use gesso_db::changes;
 use gesso_db::standing::{self, Standing};
 use gesso_db::targets::{info_in, Doc};
-use gesso_db::{approvals, audit, revisions, DbError};
+use gesso_db::{approvals, audit, revisions, usage, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -85,6 +89,44 @@ struct Shown {
     parts: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     standing: Option<Standing>,
+    /// What this person lacks to keep it: `design`, `publish`, `delete`, or
+    /// `approval` when only an owner can go ahead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lacks: Option<&'static str>,
+    /// What visitors see of it once it is kept. Nothing for a draft.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at_once: Option<AtOnce>,
+    /// Where the menu, the look and the redirects stand that were kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stands: Option<Stands>,
+    /// The file that a change brings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<FileOut>,
+    /// What somebody should look at first, in words.
+    problems: Vec<String>,
+}
+
+/// Most of a suggestion ends in a draft. Some of it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AtOnce {
+    /// Keeping it is enough for visitors to see it.
+    Online,
+    /// Somebody has to approve it after it is kept.
+    Review,
+    /// The site asks for approvals, and this cannot wait for one: an owner
+    /// gives a reason.
+    Reason,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileOut {
+    /// How pages of this change name it as long as it is not here.
+    stands_for: String,
+    /// Where it is, once it is here.
+    path: Option<String>,
+    url: Option<String>,
 }
 
 /// Something that leads away, and where it stands.
@@ -128,12 +170,18 @@ struct Can {
 async fn seen_in(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<String, DbError> {
     let edits = change_sets::edits_in(conn, &set.id).await?;
     let parts = change_sets::parts_in(conn, &set.id).await?;
-    let mut all = Vec::with_capacity(edits.len() + parts.len());
+    let files = change_files::of_set_in(conn, &set.id).await?;
+    let mut all = Vec::with_capacity(edits.len() + parts.len() + files.len());
     for edit in edits {
         all.push(json!([edit.id, edit.status, edit.patch]));
     }
     for one in parts {
         all.push(json!([one.id, one.status, one.after, one.revision]));
+    }
+    // A file that the app has sent since is one that nobody has looked at. What
+    // a person loads by keeping the change is what they have asked for.
+    for file in files.iter().filter(|file| file.url.is_none()) {
+        all.push(json!([file.id, file.media_id]));
     }
     Ok(approvals::digest(&json!([set.note, all])))
 }
@@ -194,14 +242,74 @@ fn nothing() -> BTreeSet<Outside> {
     BTreeSet::new()
 }
 
+/// What is the same for everything in a change.
+struct Around<'a> {
+    user: &'a AuthUser,
+    /// Address of the site.
+    own: Option<&'a str>,
+    /// The site asks for an approval before something changes for visitors.
+    review: bool,
+    look: Appearance,
+    files: Vec<File>,
+}
+
+/// What this person lacks to keep one part, and what visitors see of it.
+async fn effect_in(
+    conn: &mut SqliteConnection,
+    one: &Part,
+    around: &Around<'_>,
+) -> Result<(Option<&'static str>, Option<AtOnce>), DbError> {
+    let user = around.user;
+    // What needs an approval, and cannot wait for one.
+    let at_once = |review: bool| match review {
+        false => (None, Some(AtOnce::Online)),
+        true if user.can(Permission::BypassApproval) => (None, Some(AtOnce::Reason)),
+        true => (Some("approval"), Some(AtOnce::Reason)),
+    };
+    Ok(match one.kind.as_str() {
+        part::MENU | part::DESIGN | part::REDIRECT => {
+            let effect = match (around.review, one.kind.as_str()) {
+                (false, _) => AtOnce::Online,
+                (true, part::REDIRECT) => AtOnce::Reason,
+                (true, _) => AtOnce::Review,
+            };
+            (site::lacks(user, around.review, one), Some(effect))
+        }
+        part::TRASH => {
+            let info = match one.target() {
+                Some(target) => info_in(conn, &target).await?.map(|info| (target, info)),
+                None => None,
+            };
+            let seen = info.filter(|(_, info)| info.published && !info.deleted);
+            if !user.can(Permission::Delete) {
+                (Some("delete"), None)
+            } else if let Some((target, _)) = seen {
+                at_once(approvals::guards_live(conn, &target).await?)
+            } else {
+                (None, None)
+            }
+        }
+        part::ALT => {
+            let used = usage::find(conn, usage::Target::Media(&one.subject)).await?;
+            match used.live_sites().is_empty() {
+                true => (None, None),
+                false if !user.can(Permission::Publish) => (Some("publish"), None),
+                false => at_once(around.review),
+            }
+        }
+        _ => (None, None),
+    })
+}
+
 /// Everything about one page or entry that is not decided.
 async fn open_doc(
     conn: &mut SqliteConnection,
     set: &ChangeSet,
     told: &Told,
     parts: &[Part],
-    own: Option<&str>,
+    around: &Around<'_>,
 ) -> Result<(Shown, Vec<Outside>), DbError> {
+    let own = around.own;
     let mut shown = Shown {
         id: told.subject.clone(),
         kind: match &told.target {
@@ -223,6 +331,11 @@ async fn open_doc(
         revision: 0,
         parts: Vec::new(),
         standing: None,
+        lacks: None,
+        at_once: None,
+        stands: None,
+        file: None,
+        problems: told.problems.clone(),
     };
     let is_open = told.status == ChangeStatus::Proposed;
     let mine = |one: &&Part| one.subject == told.subject && one.status == told.status;
@@ -244,6 +357,9 @@ async fn open_doc(
                 if edit.status == ChangeStatus::Proposed && edit.target == *target {
                     shown.edited = true;
                     let (patch, _, clash) = changes::look_in(conn, &edit).await?;
+                    if !change_sets::may_keep_in(conn, &edit, around.user.design()).await? {
+                        shown.lacks = Some("design");
+                    }
                     shown.rest |= !patch.is_empty();
                     let clash = clash.unwrap_or_default();
                     shown.clashes.extend(clash.differences);
@@ -258,6 +374,11 @@ async fn open_doc(
         }
     }
     for one in parts.iter().filter(mine) {
+        if is_open {
+            let (lacks, at_once) = effect_in(conn, one, around).await?;
+            shown.lacks = shown.lacks.or(lacks);
+            shown.at_once = shown.at_once.max(at_once);
+        }
         match one.kind.as_str() {
             part::DRAFT => shown.edited = is_open,
             part::FIELD => {
@@ -273,7 +394,18 @@ async fn open_doc(
             }
             kind => {
                 shown.rest = true;
-                shown.parts.push(part_out(one, None));
+                let now = site::now(&around.look, one);
+                let mut out = part_out(one, now.as_ref().filter(|_| is_open));
+                if let Some(title) = site::title_of(&around.look, one) {
+                    out["title"] = title.into();
+                }
+                shown.parts.push(out);
+                if kind == part::FILE {
+                    let file = around.files.iter().find(|file| file.id == one.subject);
+                    if let Some(file) = file {
+                        shown.file = Some(file_out(conn, file).await?);
+                    }
+                }
                 if is_open && kind != part::TRASH {
                     leads.extend(of_part(one, own));
                 }
@@ -281,6 +413,18 @@ async fn open_doc(
         }
     }
     Ok((shown, leads.into_iter().collect()))
+}
+
+async fn file_out(conn: &mut SqliteConnection, file: &File) -> Result<FileOut, DbError> {
+    let here = match &file.media_id {
+        Some(media) => gesso_db::media::get_in(conn, media).await?,
+        None => None,
+    };
+    Ok(FileOut {
+        stands_for: change_files::path(&file.id),
+        path: here.map(|row| format!("/media/{}.{}", row.id, row.ext)),
+        url: file.url.clone(),
+    })
 }
 
 /// What a value that is no page leads to. A redirect always counts: it sends
@@ -321,10 +465,21 @@ async fn view(
     let mut names = Names::load(conn, &set.site_id).await?;
     let told = tell::told_in(conn, &mut names, &set).await?;
     let parts = change_sets::parts_in(conn, &set.id).await?;
+    let around = Around {
+        user,
+        own: own.as_deref(),
+        review: approvals::required(conn, &set.site_id).await?,
+        look: crate::appearance::load_in(conn, &set.site_id).await?,
+        files: change_files::of_set_in(conn, &set.id).await?,
+    };
+    let stands = site::stands_in(conn, &set, &parts).await?;
     let mut docs = Vec::with_capacity(told.len());
     let mut leads = Vec::new();
     for one in &told {
-        let (shown, more) = open_doc(conn, &set, one, &parts, own.as_deref()).await?;
+        let (mut shown, more) = open_doc(conn, &set, one, &parts, &around).await?;
+        if shown.kind == "site" && shown.status == ChangeStatus::Kept {
+            shown.stands = stands;
+        }
         let of = |outside| Leads {
             outside,
             of: shown.id.clone(),
@@ -336,7 +491,7 @@ async fn view(
     leads.truncate(outside::MOST);
     let open = set.state == Is::Open;
     let edits = user.can(Permission::Edit);
-    let kept = docs.iter().any(|doc| doc.status == ChangeStatus::Kept);
+    let edits_kept = change_sets::edits_in(conn, &set.id).await?;
     Ok(View {
         yours: set.user_id.as_ref() == Some(&user.0.user_id),
         seen,
@@ -348,7 +503,7 @@ async fn view(
             decide: open && edits,
             publish: edits && user.can(Permission::Publish),
             reply: open && user.can(Permission::Comment),
-            undo: edits && kept && !open,
+            undo: edits && !open && decide::can_undo(&edits_kept, &parts),
         },
         set,
     })
@@ -520,6 +675,16 @@ fn by(theirs: &Theirs) -> &str {
     by.unwrap_or(whole::SOMEBODY)
 }
 
+/// The change, when it is still what somebody looked at.
+async fn as_seen(conn: &mut SqliteConnection, at: &At, seen: &str) -> Res<ChangeSet> {
+    let set = found(conn, at).await?;
+    still_open(&set)?;
+    if seen_in(conn, &set).await? != seen {
+        return Err(stale("moved", whole::added_to(&set.app), &[]));
+    }
+    Ok(set)
+}
+
 async fn keep(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -529,21 +694,23 @@ async fn keep(
     Wire(body): Wire<Keeping>,
 ) -> Res<Json<View>> {
     user.require(Permission::Edit)?;
+    let ip = ip.to_string();
+    let who = (&user, Some(ip.as_str()));
+    let which = which(body.only.as_ref());
+    let set = {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        as_seen(&mut conn, &at, &body.seen).await?
+    };
+    // Nothing is locked while other sites are asked for their files.
+    files::load(&state, who, &set, which).await?;
     let mut tx = user.begin(&state.pool).await?;
-    let set = found(&mut tx, &at).await?;
-    still_open(&set)?;
-    if seen_in(&mut tx, &set).await? != body.seen {
-        return Err(stale("moved", whole::added_to(&set.app), &[]));
-    }
+    let set = as_seen(&mut tx, &at, &body.seen).await?;
     let say = |say: &Clashing| match *say {
         Clashing::Leave => Overlaps::Leave,
         Clashing::Replace(revision) => Overlaps::Replace(revision),
     };
     let clashes = body.clashes.iter().map(|(id, one)| (id.clone(), say(one)));
     let clashes: BTreeMap<String, Overlaps> = clashes.collect();
-    let ip = ip.to_string();
-    let who = (&user, Some(ip.as_str()));
-    let which = which(body.only.as_ref());
     let kept = decide::keep(&mut tx, &state, who, &bypass, &set, which, &clashes);
     let after = match kept.await? {
         (Kept::Done(_), after) => after,
@@ -617,7 +784,8 @@ async fn undo(
     let ip = ip.to_string();
     let after = match decide::undo(&mut tx, &state, (&user, Some(&ip)), &bypass, &set).await? {
         Ok(after) => after,
-        Err(theirs) => {
+        Err(InTheWay::Site(why)) => return Err(stale("look_first", why, &[])),
+        Err(InTheWay::Doc(theirs)) => {
             let info = info_in(&mut tx, &theirs.target).await?;
             let title = info.map(|info| info.title).unwrap_or_default();
             let said = whole::not_back(&title, by(&theirs));

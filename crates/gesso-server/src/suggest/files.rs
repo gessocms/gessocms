@@ -378,6 +378,16 @@ pub(crate) async fn settle_in(
     Ok(())
 }
 
+/// The app whose suggestion brings a file that this draft shows and that is not
+/// here yet.
+pub(crate) async fn awaited_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+) -> Result<Option<String>, DbError> {
+    let text = serde_json::to_string(&doc.node())?;
+    store::awaited_in(conn, &text).await
+}
+
 /// Whether the pages and entries that `which` is about name one of these
 /// files, by id. Whole changes are asked about all.
 async fn named_in(

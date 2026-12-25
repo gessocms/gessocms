@@ -58,8 +58,8 @@ pub(crate) fn test_png(width: u32, height: u32) -> Vec<u8> {
     raster::testkit::encode_as(sniff::Kind::Png, &raster::testkit::gradient(width, height))
 }
 
-pub(crate) use handlers::{remove_files, Item};
 pub use handlers::{editor_router, public_router};
+pub(crate) use handlers::{remove_files, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
     content_hash, ingest_body, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,

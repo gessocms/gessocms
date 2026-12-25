@@ -404,6 +404,9 @@ pub(crate) mod whole {
     }
     pub(crate) const REVIEW_NEXT: &str = "Ask a person to send it to review in the editor.";
     pub(crate) const ONLINE_SINCE: &str = "The menu, the design and redirects are online since a person kept them, and nothing else of this change is waiting.";
+    pub(crate) const WAITS_FOR_APPROVAL: &str = "The menu and the design of this change wait for an approval, and nothing else of it is waiting.";
+    pub(crate) const APPROVAL_NEXT: &str = "A person approves it in the editor, on Home.";
+    pub(crate) const CHANGED_SINCE: &str = "Somebody has changed the menu, the design or the redirects of this change since, and nothing else of it is waiting.";
     pub(crate) const STANDS: &str = "read_change says how it stands.";
     /// For the person who decides.
     pub(crate) const NOT_DECIDED: &str = "Nobody has decided about this yet.";
@@ -450,8 +453,8 @@ pub(crate) mod tell {
     }
     pub(crate) fn no_alt(count: usize) -> String {
         match count {
-            1 => "One picture has no alt text.".to_owned(),
-            count => format!("{count} pictures have no alt text."),
+            1 => "One picture has no description (alt).".to_owned(),
+            count => format!("{count} pictures have no description (alt)."),
         }
     }
     pub(crate) fn now(text: &str) -> String {
@@ -600,6 +603,15 @@ pub(crate) mod site {
     pub(crate) fn bad_source(why: &str) -> String {
         format!("This address cannot lead on: {why}.")
     }
+    pub(crate) const ASKED_ALREADY: &str = "Another change of the menu or the design by you still waits for an approval. Wait until somebody has decided about it, or take it back.";
+    pub(crate) const TAKEN_BACK: &str = "Taken back with the suggestion.";
+    pub(crate) const MENU: &str = "The menu";
+    pub(crate) fn changed_since(title: &str) -> String {
+        format!(
+            "{} was changed again since, so it stays as it is. The screen Design changes it.",
+            quoted(title)
+        )
+    }
     pub(crate) fn asked_by(app: &str, note: &str) -> String {
         format!("Suggested by {app}: {note}")
     }
@@ -644,6 +656,9 @@ pub(crate) mod files {
     }
     pub(crate) fn brought(app: &str, mime: &str, bytes: i64) -> String {
         format!("by {app}: {mime} {bytes}B")
+    }
+    pub(crate) fn awaited(app: &str) -> String {
+        format!("A file on it comes with a suggestion of {app} and is not here yet. Keep the suggestion first, or visitors do not get the file.")
     }
     pub(crate) fn not_loaded(name: &str) -> String {
         format!(

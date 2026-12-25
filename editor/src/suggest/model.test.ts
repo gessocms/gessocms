@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
-import { clashText, describeParts, keepable, mayGoOnline, plain, publishKept, whereItStands, withoutOutside, type Doc } from './model';
+import { clashText, describeParts, isLoaded, isTouched, keepable, mayGoOnline, plain, publishKept, whereItStands, withoutOutside, type Doc } from './model';
 
 const doc = (more: Partial<Doc>): Doc => ({
-  id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], ...more,
+  id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], problems: [], ...more,
 });
 const live = { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null } as const;
 const clash = { node: 'n', field: 'text', gone: false, old: 'a', suggested: 'b', current: 'c' };
@@ -73,4 +73,43 @@ it('publishes what needs no question, and says why the rest stays', async () => 
   vi.unstubAllGlobals();
   expect(out).toEqual({ a: { online: true }, b: { online: false, why: 'Somebody else has to approve it first.' } });
   expect(sent).toEqual(['GET /api/editor/pages/a/checks', 'POST /api/editor/pages/a/publish', 'GET /api/editor/pages/b/checks']);
+});
+
+it('leaves out what somebody may not keep, and asks about a title that a person wrote over', () => {
+  const title = { kind: 'field', name: 'title', before: 'Prices', after: 'Our prices', now: 'All prices' };
+  expect(keepable([doc({ kind: 'site', lacks: 'design' }), doc({ id: 'b' })]).map(({ id }) => id)).toEqual(['b']);
+  expect(isTouched(doc({ parts: [title] }))).toBe(true);
+  expect(keepable([doc({ parts: [title], rest: false })])).toEqual([]);
+  // The menu has no text to choose: it stays as it is.
+  expect(isTouched(doc({ kind: 'site', parts: [{ ...title, kind: 'menu' }] }))).toBe(false);
+});
+
+it('says where the menu and the look stand', () => {
+  const site = (stands: Doc['stands']) => [doc({ kind: 'site', status: 'kept', stands }), doc({ kind: 'media', status: 'undone' })];
+  expect(whereItStands({ state: 'kept', docs: site('online') })).toContain('it is online');
+  expect(whereItStands({ state: 'kept', docs: site('waiting') })).toContain('waits for an approval');
+  expect(whereItStands({ state: 'kept', docs: site('changed') })).toContain('changed it again');
+});
+
+it('draws a box for a file that comes with the suggestion, until it is here', () => {
+  const url = 'https://pics.test/rose.jpg?words=of+a+draft';
+  const file = { standsFor: '/media/ab.file', path: null, url };
+  const draw = (one: typeof file | { standsFor: string; path: string | null; url: null }, loaded = {}) => {
+    const found = new Set<string>();
+    const page = withoutOutside({ id: 'p', kind: 'page', props: {}, children: [image('/media/ab.file')] }, loaded, found, [one]);
+    return { props: page.children[0]!.props as Record<string, string>, found: [...found] };
+  };
+  expect(draw(file).props.text).toContain(url);
+  expect(draw(file).found).toEqual([url]);
+  expect(draw(file, { [url]: 'data:image/png;base64,AA==' }).props.src).toBe('data:image/png;base64,AA==');
+  const sent = draw({ standsFor: '/media/ab.file', path: null, url: null });
+  expect([sent.props.text, sent.found]).toEqual(['This picture comes with the suggestion. The app has not sent it yet.', []]);
+  expect([isLoaded(doc({ file })), isLoaded(doc({ file: { ...file, path: '/media/cd.jpg' } })), isLoaded(doc({}))]).toEqual([false, true, true]);
+});
+
+it('names a value of the look as the screen "Design" does, and shows what a menu holds', () => {
+  const color = { kind: 'design', name: 'color.accent', title: 'Accent', before: '#000000', after: '#0c6b4d' };
+  expect(describeParts([color])).toEqual([{ what: 'Accent', before: '#000000', after: '#0c6b4d', color: true }]);
+  expect(plain([{ label: 'Shop', to: '/shop' }, { label: 'Roses', to: '/roses', under: 'Shop' }])).toBe('Shop → /shop\n    Roses → /roses');
+  expect(describeParts([{ kind: 'file', name: '', before: null, after: { name: 'rose.jpg', alt: 'A rose', url: 'https://pics.test' } }])).toEqual([{ what: 'Description of the picture', before: '', after: 'A rose' }]);
 });

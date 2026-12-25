@@ -8,7 +8,7 @@ import type { Doc, Suggestion } from './model';
 
 const standing = { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null } as const;
 const doc = (id: string, more: Partial<Doc> = {}): Doc => ({
-  id, kind: 'page', title: id, address: '/' + id, status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 3, parts: [], standing, ...more,
+  id, kind: 'page', title: id, address: '/' + id, status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 3, parts: [], problems: [], standing, ...more,
 });
 const clash = { node: 'h', field: 'text', gone: false, old: 'old', suggested: 'by the app', current: 'by Ana' };
 const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
@@ -104,4 +104,24 @@ it('says when it is gone, with a way to try again', async () => {
   await settle();
   expect(host.querySelector('[role=alert]')).not.toBeNull();
   expect(names()).toContain('Try again');
+});
+
+it('says that the menu is online at once, and that somebody lacks the right for the look', async () => {
+  const menu = { kind: 'menu', name: '', before: [{ label: 'Home', to: '/' }], after: [{ label: 'Home', to: '/' }, { label: 'Shop', to: '/shop' }] };
+  await show(suggestion({ docs: [doc('site', { kind: 'site', edited: false, parts: [menu], atOnce: 'online' })], outside: [] }));
+  expect(host.textContent).toContain('Visitors see this as soon as you keep it.');
+  expect(host.querySelector('ins')!.textContent).toContain('Shop');
+  render(null, host);
+  await show(suggestion({ docs: [doc('site', { kind: 'site', edited: false, parts: [menu], atOnce: 'online', lacks: 'design' })], outside: [] }));
+  expect(host.textContent).toContain('Only people who may change the design can keep this.');
+  expect(names().filter((name) => name?.startsWith('Keep'))).toEqual([]);
+  expect(names()).toContain('Discard');
+});
+
+it('asks which title stays when a person wrote another one', async () => {
+  const title = { kind: 'field', name: 'title', before: 'Prices', after: 'Our prices', now: 'All prices' };
+  await show(suggestion({ docs: [doc('prices', { edited: false, parts: [title], since: 'Ana', rest: false })], outside: [] }));
+  expect(host.textContent).toContain('All prices');
+  await press('Use the text of Claude here');
+  expect(asked.filter(([url]) => url.startsWith('POST')).at(-1)![1]).toEqual({ seen: 'v1', only: ['prices'], clashes: { prices: { replace: 3 } } });
 });

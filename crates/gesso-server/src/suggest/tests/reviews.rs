@@ -478,3 +478,222 @@ async fn a_draft_that_nobody_has_read_loads_nothing_from_elsewhere() {
     let read = policy(ben.get(&preview).await);
     assert!(read.contains("https:"), "{read}");
 }
+
+/// A person who decides, over HTTP, about what the app of Ana suggested.
+async fn decides(bench: &Bench, name: &str, role: &str, id: &str) -> (Person, String) {
+    let person = bench.app.person(name, role).await;
+    (person, format!("/sites/{}/changes/{id}", bench.site))
+}
+
+fn site_of(view: &Value) -> Value {
+    let docs = view["docs"].as_array().unwrap();
+    docs.iter()
+        .find(|doc| doc["kind"] == "site")
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test]
+async fn the_menu_and_the_look_say_that_they_are_online_at_once_and_go_back() {
+    let bench = Bench::with("product-launch").await;
+    let before = (bench.menu().await, bench.design("color.accent").await);
+    let id = bench.new_look("/old-prices").await;
+    let (ben, path) = decides(&bench, "Ben", "editor", &id).await;
+    let view = ben.get(&path).await.expect(200).json();
+    let site = site_of(&view);
+    assert_eq!(
+        (&site["atOnce"], &site["lacks"]),
+        (&json!("online"), &json!(null))
+    );
+    let color = site["parts"].as_array().unwrap();
+    let color = color.iter().find(|one| one["kind"] == "design").unwrap();
+    assert!(color["title"].is_string(), "{color}");
+    // A redirect sends visitors somewhere else than they asked for.
+    assert_eq!(view["outside"][0]["what"], "redirect", "{view}");
+
+    let keep = json!({ "seen": view["seen"] });
+    let kept = ben.post(&format!("{path}/keep"), keep).await;
+    let kept = kept.expect(200).json();
+    assert_eq!(site_of(&kept)["stands"], "online");
+    assert_eq!(kept["can"]["undo"], true);
+    assert_eq!(
+        bench.design("color.accent").await.as_deref(),
+        Some("#0c6b4d")
+    );
+    assert_eq!(bench.redirects().await, ["old-prices"]);
+
+    let back = ben.post(&format!("{path}/undo"), json!({})).await;
+    let back = back.expect(200).json();
+    assert_eq!(back["state"], "discarded");
+    assert_eq!(back["can"]["undo"], false);
+    assert_eq!(
+        (bench.menu().await, bench.design("color.accent").await),
+        before
+    );
+    assert!(bench.redirects().await.is_empty());
+    assert_eq!(bench.app.audit("redirect.delete").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_look_that_somebody_changed_again_is_not_taken_back() {
+    let bench = Bench::with("product-launch").await;
+    let id = bench.new_look("/old-prices").await;
+    let (ben, path) = decides(&bench, "Ben", "editor", &id).await;
+    let view = ben.get(&path).await.expect(200).json();
+    let keep = json!({ "seen": view["seen"] });
+    ben.post(&format!("{path}/keep"), keep).await.expect(200);
+    let look = format!("/sites/{}/appearance", bench.site);
+    let mut doc = bench.owner.get(&look).await.expect(200).json();
+    doc["links"][0]["label"] = json!("Mine");
+    bench.owner.put(&look, doc).await.expect(200);
+
+    let now = ben.get(&path).await.expect(200).json();
+    assert_eq!(site_of(&now)["stands"], "changed");
+    let refused = ben.post(&format!("{path}/undo"), json!({})).await;
+    let refused = refused.expect(409).json();
+    assert!(
+        refused["message"].as_str().unwrap().contains("The menu"),
+        "{refused}"
+    );
+    // All of it stays, not only the menu.
+    assert_eq!(
+        bench.design("color.accent").await.as_deref(),
+        Some("#0c6b4d")
+    );
+    assert_eq!(bench.redirects().await, ["old-prices"]);
+    assert_eq!(bench.menu().await[0].0, "Mine");
+}
+
+#[tokio::test]
+async fn a_site_with_approvals_gets_no_new_menu_by_way_of_a_suggestion() {
+    let bench = Bench::with("product-launch").await;
+    let policy = format!("/sites/{}/policy", bench.site);
+    let on = json!({ "requireApproval": true });
+    bench.owner.put(&policy, on).await.expect(200);
+    let before = bench.menu().await;
+
+    // A redirect has no request to wait in, so only an owner can go ahead.
+    let with_redirect = bench.new_look("/old-prices").await;
+    let (ben, path) = decides(&bench, "Ben", "editor", &with_redirect).await;
+    let view = ben.get(&path).await.expect(200).json();
+    assert_eq!(site_of(&view)["lacks"], "approval");
+    let keep = json!({ "seen": view["seen"] });
+    let refused = ben.post(&format!("{path}/keep"), keep).await;
+    assert_eq!(refused.expect(409).json()["error"], "approval_required");
+    assert!(bench.redirects().await.is_empty());
+
+    let id = bench.new_look("").await;
+    let path = path.replace(&with_redirect, &id);
+    let view = ben.get(&path).await.expect(200).json();
+    let site = site_of(&view);
+    assert_eq!(
+        (&site["atOnce"], &site["lacks"]),
+        (&json!("review"), &json!(null))
+    );
+    let keep = json!({ "seen": view["seen"] });
+    let kept = ben.post(&format!("{path}/keep"), keep.clone()).await;
+    let kept = kept.expect(200).json();
+    assert_eq!(site_of(&kept)["stands"], "waiting");
+    assert_eq!(bench.menu().await, before);
+
+    // The app hears the same: it is not online.
+    let set = bench.set(&id).await;
+    let mut conn = bench.app.pool.acquire().await.unwrap();
+    let published = decide::publish(&mut conn, &bench.app.state, bench.who(), &set, None).await;
+    let why = refusal(published.map(|_| ())).unwrap_err().text();
+    assert!(why.contains("wait for an approval"), "{why}");
+    drop(conn);
+
+    // Keeping another one does not silently take the place of the first.
+    let other = bench.new_look("").await;
+    let second = path.replace(&id, &other);
+    let view = ben.get(&second).await.expect(200).json();
+    let keep = json!({ "seen": view["seen"] });
+    let refused = ben.post(&format!("{second}/keep"), keep).await;
+    let refused = refused.expect(409).json();
+    let said = refused["message"].as_str().unwrap();
+    assert!(said.contains("still waits for an approval"), "{said}");
+
+    // Taking it back takes the request back, so nobody can approve it later.
+    let back = ben.post(&format!("{path}/undo"), json!({})).await;
+    back.expect(200);
+    let states: Vec<String> = sqlx::query_scalar("SELECT status FROM review_requests")
+        .fetch_all(&bench.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(states, ["withdrawn"]);
+    assert_eq!(bench.menu().await, before);
+}
+
+#[tokio::test]
+async fn a_review_names_what_somebody_may_not_keep() {
+    let table = Table::with(
+        |home| json!([{ "at": format!("/#{}", find(home, "\"$8\"")), "do": "set", "name": "style.color", "value": "#aa0000" }]),
+    )
+    .await;
+    assert_eq!(table.view().await["docs"][0]["lacks"], json!(null));
+    let cleo = table.bench.app.person("Cleo", "contributor").await;
+    let view = cleo.get(&table.path).await.expect(200).json();
+    assert_eq!(view["docs"][0]["lacks"], "design", "{view}");
+    let keep = json!({ "seen": view["seen"] });
+    let refused = cleo.post(&format!("{}/keep", table.path), keep).await;
+    refused.expect(403);
+    // What the review says beforehand is what the decision says.
+    let words = Table::with(|home| price(home, "$9")).await;
+    let cleo = words.bench.app.person("Cleo", "contributor").await;
+    let view = cleo.get(&words.path).await.expect(200).json();
+    assert_eq!(view["docs"][0]["lacks"], json!(null));
+    let keep = json!({ "seen": view["seen"] });
+    cleo.post(&format!("{}/keep", words.path), keep)
+        .await
+        .expect(200);
+}
+
+#[tokio::test]
+async fn keeping_loads_the_file_that_the_review_named() {
+    let bench = Bench::near().await;
+    let shop = super::files::Elsewhere::start().await;
+    let url = shop.at("/shop.png?words=of+a+draft");
+    let added = bench.add_file(None, Some(&url), "The shop").await;
+    let (address, id, _) = added.unwrap();
+    let home = bench.read("/").await;
+    let edits = json!([{ "at": "/", "do": "insert", "blocks": [{ "kind": "image", "src": address, "alt": "The shop" }] }]);
+    bench.edit_in(Some(&id), edits, Map::new()).await.unwrap();
+
+    let (ben, path) = decides(&bench, "Ben", "editor", &id).await;
+    let view = ben.get(&path).await.expect(200).json();
+    let docs = view["docs"].as_array().unwrap();
+    let file = &docs.iter().find(|doc| doc["kind"] == "media").unwrap()["file"];
+    assert_eq!(
+        (&file["url"], &file["path"]),
+        (&json!(url), &json!(null)),
+        "{view}"
+    );
+    let page = docs.iter().find(|doc| doc["kind"] == "page").unwrap();
+    let of = format!("{path}/of/{}", page["id"].as_str().unwrap());
+    let sides = ben.get(&of).await.expect(200).json();
+    let stands_for = file["standsFor"].as_str().unwrap();
+    assert!(sides["after"].to_string().contains(stands_for));
+    // The full address is there to be read, and nobody has asked for it.
+    assert!(view["outside"].as_array().unwrap().contains(&json!({ "what": "picture", "url": url, "of": docs.iter().find(|doc| doc["kind"] == "media").unwrap()["id"] })));
+    assert_eq!(shop.count(), 0);
+
+    let keep = json!({ "seen": view["seen"] });
+    let kept = ben.post(&format!("{path}/keep"), keep).await;
+    let kept = kept.expect(200).json();
+    assert_eq!((shop.count(), &kept["state"]), (1, &json!("kept")));
+    let now = bench.read("/").await;
+    assert!(now.contains("alt=\"The shop\"") && !home.contains("The shop"));
+
+    // The page goes back, and the file stays in the library.
+    let back = ben.post(&format!("{path}/undo"), json!({})).await;
+    let back = back.expect(200).json();
+    assert_eq!(back["can"]["undo"], false);
+    assert!(!bench.read("/").await.contains("The shop"));
+    let files: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM media WHERE original_name = 'shop.png'")
+            .fetch_one(&bench.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(files, 1);
+}

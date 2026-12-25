@@ -67,7 +67,7 @@ impl Elsewhere {
 }
 
 impl Bench {
-    async fn near() -> Self {
+    pub(super) async fn near() -> Self {
         let app = App::with(|config| config.import_test_allow_loopback = true).await;
         Self::on(app, "product-launch").await
     }
@@ -84,7 +84,7 @@ impl Bench {
     }
 
     /// The short address of a new file, its change, and where to send it.
-    async fn add_file(
+    pub(super) async fn add_file(
         &self,
         change: Option<&str>,
         url: Option<&str>,

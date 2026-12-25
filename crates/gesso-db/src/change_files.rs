@@ -239,6 +239,24 @@ pub async fn is_suggested_in(conn: &mut SqliteConnection, media: &str) -> Result
     .await?)
 }
 
+/// The app of an open suggestion with a file that is not here and that this
+/// text names.
+pub async fn awaited_in(
+    conn: &mut SqliteConnection,
+    text: &str,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT s.app FROM change_files f
+         JOIN change_sets s ON s.id = f.set_id
+         JOIN change_parts p ON p.set_id = f.set_id AND p.subject = f.id AND p.kind = 'file'
+         WHERE f.media_id IS NULL AND p.status = 'proposed' AND instr(?, f.id) > 0
+         LIMIT 1",
+    )
+    .bind(text)
+    .fetch_optional(conn)
+    .await?)
+}
+
 /// The file belongs to the library like any other.
 pub async fn settled_in(conn: &mut SqliteConnection, media: &str) -> Result<(), DbError> {
     sqlx::query("UPDATE change_files SET brought = 0 WHERE media_id = ?")

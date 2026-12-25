@@ -722,6 +722,36 @@ pub async fn keep_edits_in(
     Ok(None)
 }
 
+/// Whether somebody with this right may keep these edits. Nothing is written.
+pub async fn may_keep_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    right: Right<'_>,
+) -> Result<bool, DbError> {
+    if !matches!(right, Right::Content(_)) {
+        return Ok(true);
+    }
+    let Some(Doc::Page(before)) = Doc::get_in_site(conn, &change.site_id, &change.target).await?
+    else {
+        return Ok(true);
+    };
+    let (patch, built, _) = changes::look_in(conn, change).await?;
+    let mut after = Doc::Page(before.clone());
+    after.apply(&patch)?;
+    let Doc::Page(after) = after else {
+        return Ok(true);
+    };
+    let given = Given {
+        built: &built,
+        patch: &patch,
+    };
+    match right.given(given).check_in(conn, &before, &after).await {
+        Ok(()) => Ok(true),
+        Err(DbError::NeedsDesign(_)) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Take back the edits of one page or item, kept or not.
 pub async fn undo_edits_in(
     conn: &mut SqliteConnection,

@@ -13,7 +13,7 @@ use crate::appearance::{self, Appearance, MenuEntry, Wrong, MAX_LINKS, MENU};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res};
-use crate::http::AppState;
+use crate::http::{ApiError, AppState};
 use crate::policy::Bypass;
 use gesso_core::changes::{ChangeStatus, Op};
 use gesso_core::content::address::Source;
@@ -21,7 +21,7 @@ use gesso_core::content::Target;
 use gesso_core::roles::Permission;
 use gesso_db::change_sets::{self, part, ChangeSet, NewPart, Part};
 use gesso_db::{addresses, approvals, audit, redirects, DbError};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
 
@@ -382,6 +382,10 @@ pub(super) async fn keep_in(
         }
         let review = approvals::required(conn, site).await?;
         if review && !bypass.is_given() {
+            // A second request of the same person takes the place of the first.
+            if crate::reviews::asks_for_look_in(conn, site, actor.user).await? {
+                return Err(ApiError::conflict(say::ASKED_ALREADY).into());
+            }
             let message = say::asked_by(&set.app, &set.note);
             crate::reviews::ask_for_look(conn, state, actor, site, &look, &message).await?;
             visible = false;
@@ -429,9 +433,10 @@ fn step(look: &mut Appearance, one: &Part) -> bool {
 }
 
 /// What the site has now in the place that a part is about.
-fn now(look: &Appearance, one: &Part) -> Option<Value> {
+pub(super) fn now(look: &Appearance, one: &Part) -> Option<Value> {
     match one.kind.as_str() {
         part::MENU => Some(menu_value(look.links())),
+        part::REDIRECT => None,
         _ => value_of(look, &one.name),
     }
 }
@@ -452,6 +457,11 @@ async fn lead_on(conn: &mut SqliteConnection, site: &str, one: &Part) -> Result<
             .is_some_and(|info| !info.deleted);
     let way = addresses::source_in_the_way(conn, site, &source, &target).await?;
     if !there || way.is_some() {
+        return Ok(false);
+    }
+    // It leads there already, so there is nothing that somebody could take back.
+    let known = redirects::to_in(conn, site, &target.id).await?;
+    if known.contains(&one.name) {
         return Ok(false);
     }
     redirects::add_in(conn, site, &one.name, &target).await?;
@@ -519,8 +529,164 @@ pub(super) async fn hard_to_read(
     Ok(look.hard_to_read())
 }
 
-/// Whether something for the whole site was kept, which is online since.
-pub(super) fn kept(parts: &[Part]) -> bool {
-    let mut mine = parts.iter().filter(|one| is_mine(one));
-    mine.any(|one| one.status == ChangeStatus::Kept)
+/// Where the menu, the look and the redirects stand that a person kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Stands {
+    /// Visitors see all of it.
+    Online,
+    /// It is in a request that somebody has to approve.
+    Waiting,
+    /// Somebody declined it, or has changed the same since.
+    Changed,
+}
+
+fn kept(parts: &[Part]) -> impl Iterator<Item = &Part> {
+    let mine = parts.iter().filter(|one| is_mine(one));
+    mine.filter(|one| one.status == ChangeStatus::Kept)
+}
+
+/// `None` when nothing for the whole site was kept.
+pub(super) async fn stands_in(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    parts: &[Part],
+) -> Result<Option<Stands>, DbError> {
+    let site = set.site_id.as_str();
+    if kept(parts).next().is_none() {
+        return Ok(None);
+    }
+    for one in kept(parts).filter(|one| one.kind == part::REDIRECT) {
+        let to = one.after["id"].as_str().unwrap_or_default();
+        if !redirects::to_in(conn, site, to).await?.contains(&one.name) {
+            return Ok(Some(Stands::Changed));
+        }
+    }
+    let look = appearance::load_in(conn, site).await?;
+    if says(&look, parts) {
+        return Ok(Some(Stands::Online));
+    }
+    let waiting = request_in(conn, set, parts).await?;
+    Ok(Some(match waiting {
+        Some(_) => Stands::Waiting,
+        None => Stands::Changed,
+    }))
+}
+
+/// Whether this is the menu and the look that a person kept.
+fn says(look: &Appearance, parts: &[Part]) -> bool {
+    let mut looks = kept(parts).filter(|one| one.kind != part::REDIRECT);
+    looks.all(|one| now(look, one).as_ref() == Some(&one.after))
+}
+
+/// The request for an approval that keeping this change has made.
+async fn request_in(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    parts: &[Part],
+) -> Result<Option<String>, DbError> {
+    let message = say::asked_by(&set.app, &set.note);
+    let same = |look: &Appearance| says(look, parts);
+    crate::reviews::look_waiting_in(conn, &set.site_id, &message, same).await
+}
+
+/// Put back what a person kept of these kinds. True when visitors see it.
+/// `Err` names what somebody has changed since. The caller rolls back then.
+pub(super) async fn undo_in(
+    conn: &mut SqliteConnection,
+    (user, ip): (&AuthUser, Option<&str>),
+    bypass: &Bypass,
+    set: &ChangeSet,
+    parts: &[Part],
+) -> Res<Result<bool, String>> {
+    if kept(parts).next().is_none() {
+        return Ok(Ok(false));
+    }
+    let site = set.site_id.as_str();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip,
+    };
+    // Nobody approves it any more once it is taken back.
+    if let Some(request) = request_in(conn, set, parts).await? {
+        crate::reviews::withdraw_look_in(conn, actor, &request, say::TAKEN_BACK).await?;
+    }
+    let mut look = appearance::load_in(conn, site).await?;
+    let mut changed = false;
+    for one in kept(parts).filter(|one| one.kind != part::REDIRECT) {
+        let needed = match one.kind.as_str() {
+            part::MENU => MENU,
+            _ => Permission::ManageAppearance,
+        };
+        user.require(needed)?;
+        match now(&look, one) {
+            // Nobody has approved it, or it is back already.
+            Some(now) if now == one.before => {}
+            Some(now) if now == one.after && put_back(&mut look, one) => changed = true,
+            _ => {
+                let title = title_of(&look, one).unwrap_or_else(|| say::MENU.to_owned());
+                return Ok(Err(say::changed_since(&title)));
+            }
+        }
+    }
+    let mut visible = false;
+    if changed {
+        if let Err(Wrong::Value(why)) = look.settled() {
+            return Err(Fail::field("design", why));
+        }
+        let action = "appearance.update";
+        bypass.live(conn, user, site, site, action).await?;
+        appearance::write_in(conn, actor, site, look).await?;
+        visible = true;
+    }
+    for one in kept(parts).filter(|one| one.kind == part::REDIRECT) {
+        let action = "redirect.delete";
+        bypass.live(conn, user, site, site, action).await?;
+        let to = one.after["id"].as_str().unwrap_or_default();
+        if redirects::delete_in(conn, site, &one.name, to).await? {
+            let detail = line(&one.kind, &one.name, &one.before, &one.after);
+            let me = Some(actor.user);
+            audit::record(&mut *conn, action, me, Some(site), ip, Some(&detail)).await?;
+            visible = true;
+        }
+    }
+    for one in kept(parts) {
+        change_sets::decided_in(conn, &one.id, ChangeStatus::Undone).await?;
+    }
+    Ok(Ok(visible))
+}
+
+fn put_back(look: &mut Appearance, one: &Part) -> bool {
+    if one.kind == part::DESIGN {
+        // A value that came with the theme goes on following it.
+        return look.set_named(&one.name, None).is_ok()
+            && now(look, one).as_ref() == Some(&one.before)
+            || look.set_named(&one.name, one.before.as_str()).is_ok();
+    }
+    let back = Part {
+        before: one.after.clone(),
+        after: one.before.clone(),
+        ..one.clone()
+    };
+    step(look, &back)
+}
+
+/// What a value of the look is called on the screen "Design".
+pub(super) fn title_of(look: &Appearance, one: &Part) -> Option<String> {
+    let mut settings = look.settings().into_iter();
+    let found = settings.find(|setting| one.kind == part::DESIGN && setting.name == one.name);
+    found.map(|setting| setting.title)
+}
+
+/// The permission that somebody lacks who wants to keep this, or `approval`
+/// when only an owner can go ahead.
+pub(super) fn lacks(user: &AuthUser, review: bool, one: &Part) -> Option<&'static str> {
+    let goes_past = user.can(Permission::BypassApproval);
+    match one.kind.as_str() {
+        part::DESIGN if !user.can(Permission::ManageAppearance) => Some("design"),
+        part::MENU if !user.can(MENU) => Some("publish"),
+        part::REDIRECT if !user.can(Permission::Publish) => Some("publish"),
+        part::REDIRECT if review && !goes_past => Some("approval"),
+        _ => None,
+    }
 }

@@ -46,6 +46,12 @@
 .review-since > .g-button { justify-self: start; }
 .dashboard main .review-since > p { color: var(--warn); }
 .dashboard main .review-trash { color: var(--bad); }
+.dashboard main .review p.review-why { color: var(--muted); }
+.review-fix { padding: 12px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); background: var(--warn-wash); }
+.workspace .review-fix h3 { margin: 0 0 4px; color: var(--warn); font-size: var(--text-ui); font-weight: var(--medium); }
+.review-fix ul { margin: 0; padding-left: 18px; }
+.review-file { max-width: min(100%, 320px); max-height: 240px; border-radius: 4px; }
+.review-color { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 4px; vertical-align: -4px; }
 .review-look { margin-left: -14px; }
 
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); }

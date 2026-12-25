@@ -168,8 +168,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-9984}"
   # What an app suggests: each page before and after in words, on request drawn, the addresses that lead
   # away, and the decision. Loads with the address of a suggestion. 8 KB are its own: the words for what
-  # differs between two pages, the frames and saving are what the history and the page editor have too.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-35840}"
+  # differs between two pages, the frames and saving are what the history and the page editor have too. Files that come with it, the
+  # menu and the look, which are online at once, and what somebody lacks the right to keep (0.8 KB).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-36864}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
