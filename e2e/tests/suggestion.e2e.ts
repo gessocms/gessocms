@@ -39,7 +39,7 @@ test('a draft that nobody has read asks no other site for its pictures', { timeo
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
-  expect(await openAnUnreadDraft(browser, BIN)).toEqual({ note: true, requests: [], asked: ['/rose.png'] });
+  expect(await openAnUnreadDraft(browser, BIN)).toEqual({ note: true, video: [0, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'], requests: [], asked: ['/rose.png'] });
 });
 
 test('a colleague reads the draft above the bar with who asks, what changes and where it leads', { timeout: 120_000 }, async ({ app }) => {

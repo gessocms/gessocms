@@ -186,7 +186,7 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
       <header>
         <div>
           <h2 id={heading}>{href ? <a href={href} onClick={go}>{name}</a> : name}</h2>
-          <p>{KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && ` · ${t('suggest.new')}`}</p>
+          <p>{KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && !isOnline(doc) && ` · ${t('suggest.new')}`}</p>
         </div>
         {open && set.can.decide && !alone && (
           <div class="review-does">
@@ -372,7 +372,8 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
   const parts = [now.count && t('suggest.at_once.names', { names: now.names, count: now.count }), now.gone && t('suggest.at_once.gone', { count: now.gone })].filter((one) => typeof one === 'string');
   const what = parts.length > 1 ? t('suggest.at_once.and', { one: parts[0]!, other: parts[1]! }) : parts[0] ?? '';
   const fresh = async () => take(await readSuggestion(siteId, id, new AbortController().signal));
-  const online = set.docs.filter((doc) => isOnline(doc) && doc.standing);
+  // A new page stays as it is when a suggestion is taken back.
+  const online = set.docs.filter((doc) => isOnline(doc) && doc.standing && !doc.draft);
   const titles = online.map(({ title }) => title || t('pages.home.untitled')).join(', ');
   const count = online.length;
   const undo = (ask: string, publish: boolean) => confirm(ask) && void run('undo', async () => {

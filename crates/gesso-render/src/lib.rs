@@ -34,6 +34,7 @@
 
 mod analytics;
 mod blocks;
+mod closed;
 mod csp;
 mod css;
 mod data;
@@ -65,6 +66,7 @@ mod writer;
 
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
 pub use blocks::{draw_block, Special};
+pub use closed::closed;
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;

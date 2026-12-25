@@ -33,9 +33,15 @@ pub(crate) async fn shown(
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
         let at = draft.path.as_deref().unwrap_or_default();
-        let policy = match closed {
-            true => gesso_render::SitePolicy::unread_preview(),
-            false => draft.site.preview_policy(&filled.page),
+        let (html, policy) = match closed {
+            true => (
+                gesso_render::closed(&html),
+                gesso_render::SitePolicy::unread_preview(),
+            ),
+            false => {
+                let policy = draft.site.preview_policy(&filled.page);
+                (html, policy)
+            }
         };
         Ok(Some(Shown {
             html: lead(&html, &draft.site.render.base_url, at, &root),

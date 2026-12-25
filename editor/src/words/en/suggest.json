@@ -149,12 +149,12 @@
   "still": "Visitors still read it, until this page is published again.",
   "stops.new": "A new page goes online with its own Publish button, after you keep it.",
   "stops.problems": "What is named under “Look at this first” has to be settled.",
-  "stops.title": "“Keep and publish” leaves this as a draft: {why}",
+  "stops.title": "This stays a draft when you keep it: {why}",
   "theirs": "{who} asked for this in {app}.",
   "then": "With the suggestion",
   "title": "Suggestion",
   "trash": "This would go to the trash. You can restore it from there.",
-  "undo.ask": "Take back what was kept? What was there before comes back. New drafts and files stay.",
+  "undo.ask": "Take back what was kept? What was there before comes back. What is new stays: pages, posts and files.",
   "undo.ask_online": {
     "one": "{titles} is online with this. Taking it back changes the draft, and visitors see it until you publish. Take it back?",
     "other": "{titles} are online with this. Taking it back changes the drafts, and visitors see it until you publish. Take it back?"

@@ -147,7 +147,7 @@ it('says how much it changes, and what of the same person would go online with i
   render(null, host);
   // A colleague's text needs somebody who has looked at it.
   await show(suggestion({ docs: [doc('prices', { others: [{ ...others[0]!, name: 'Ben', you: false }] })], outside: [] }));
-  expect(host.textContent).toContain('“Keep and publish” leaves this as a draft: changes by Ben');
+  expect(host.textContent).toContain('This stays a draft when you keep it: changes by Ben');
   expect(names()).not.toContain('Keep and publish');
 });
 

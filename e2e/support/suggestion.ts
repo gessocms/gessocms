@@ -186,7 +186,8 @@ export function openAnUnreadDraft(browser: Browser, bin: string, look: (page: Pa
       const page = await call<{ id: string; root: Block }>(editor, 'POST', '/api/editor/pages', { title: 'Roses', slug: 'roses' });
       await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/pages/${page.id}/changes`, {
         keep: true,
-        patch: [{ op: 'insert', parent: page.root.id, index: 0, node: { id: id(), kind: 'image', props: { src: `${other.url}/rose.png`, alt: 'A rose' }, children: [] } }],
+        patch: [{ op: 'insert', parent: page.root.id, index: 0, node: { id: id(), kind: 'image', props: { src: `${other.url}/rose.png`, alt: 'A rose' }, children: [] } },
+          { op: 'insert', parent: page.root.id, index: 1, node: { id: id(), kind: 'embed', props: { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, children: [] } }],
       });
       const set = await suggest(site, sites[0].id, 'A page about roses', [], [page.id]);
       const outside = await watched(editor);
@@ -202,6 +203,8 @@ export function openAnUnreadDraft(browser: Browser, bin: string, look: (page: Pa
       const preview = await editor.context().newPage();
       await preview.goto(`${base}/api/editor/pages/${page.id}/preview`);
       await preview.locator('img').waitFor({ state: 'attached' });
+      // The policy would stop a frame, but not the question for its computer.
+      const video = [await preview.locator('iframe').count(), await preview.locator('.gesso-embed').innerText()];
       await preview.close();
       await editor.goto(`${base}/editor/?change=${set}`);
       await editor.getByRole('article').getByText('Added').first().waitFor();
@@ -212,7 +215,7 @@ export function openAnUnreadDraft(browser: Browser, bin: string, look: (page: Pa
       await editor.getByRole('button', { name: 'Load pictures' }).click();
       await picture.waitFor({ state: 'attached' });
       for (let i = 0; !outside.length && i < 50; i++) await editor.waitForTimeout(100);
-      return { note: note.includes('Its pictures from other sites are not loaded.'), requests, asked: outside.map((url) => url.replace(other.url, '')) };
+      return { note: note.includes('Its pictures from other sites are not loaded.'), video, requests, asked: outside.map((url) => url.replace(other.url, '')) };
     } finally {
       await other.stop();
     }

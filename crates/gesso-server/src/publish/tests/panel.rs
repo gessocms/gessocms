@@ -496,6 +496,31 @@ async fn a_draft_of_an_agent_is_never_chosen_in_advance() {
     assert!(done["standing"].get("unreadBy").is_none(), "{done}");
 }
 
+/// A policy stops the frame of a video, but the browser has asked for its
+/// computer by then.
+#[tokio::test]
+async fn a_draft_that_nobody_has_read_names_a_video_and_opens_none() {
+    let desk = Desk::new().await;
+    let video = json!({ "id": new_id(), "kind": "embed", "children": [],
+        "props": { "href": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+    desk.add(video).await;
+    let path = format!("/pages/{}/preview", desk.page);
+    let read = desk.ana.get(&path).await.expect(200).text;
+    assert!(read.contains("<iframe src=\"https://www.youtube-nocookie.com/"));
+    let mut conn = desk.app.pool.acquire().await.unwrap();
+    let target = Target::page(&desk.page);
+    pending::mark_unread_in(&mut conn, &target, "Claude", &new_id())
+        .await
+        .unwrap();
+    drop(conn);
+    let unread = desk.ana.get(&path).await.expect(200).text;
+    assert!(!unread.contains("<iframe") && !unread.contains("preconnect"));
+    assert!(unread.contains(">https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"));
+    // A person who asks for it gets the draft as visitors would.
+    let whole = desk.ana.get(&format!("{path}?outside=true")).await;
+    assert!(whole.expect(200).text.contains("<iframe"));
+}
+
 #[tokio::test]
 async fn a_new_page_goes_into_the_menu_with_the_same_step() {
     let desk = Desk::new().await;

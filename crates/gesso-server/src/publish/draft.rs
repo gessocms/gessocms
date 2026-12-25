@@ -318,11 +318,16 @@ pub(super) async fn preview(
     let shown = blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
-        let policy = match closed {
-            true => gesso_render::SitePolicy::unread_preview(),
-            false => draft.site.preview_policy(&filled.page),
-        };
-        Ok((html, policy))
+        Ok(match closed {
+            true => (
+                gesso_render::closed(&html),
+                gesso_render::SitePolicy::unread_preview(),
+            ),
+            false => {
+                let policy = draft.site.preview_policy(&filled.page);
+                (html, policy)
+            }
+        })
     });
     let (html, policy) = shown.await.map_err(broken)?;
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
