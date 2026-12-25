@@ -531,6 +531,7 @@
   "The page address /{slug} cannot be published. Change it, then publish again.": "O endereço de página /{slug} não pode ser publicado. Mude-o e publique de novo.",
   "The page is empty until a program writes it in the browser. It was left out.": "A página fica vazia até um programa a escrever no navegador. Ela ficou de fora.",
   "The page was nested too deep. It moves to the top level.": "A página estava em um nível fundo demais. Ela vai para o nível principal.",
+  "The pages in {1} have this address.": "As páginas em {1} têm este endereço.",
   "The person did not allow it.": "A pessoa não permitiu.",
   "The person who takes this import back may no longer delete content.": "Quem está revertendo esta importação não pode mais excluir conteúdo.",
   "The person who works on this import may no longer change content types and content.": "Quem trabalha nesta importação não pode mais mudar tipos de conteúdo e conteúdo.",

@@ -178,7 +178,7 @@ function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow)
           <Button disabled={busy} aria-label={t('pages.Site.remove_language', { name })} onClick={() => void save(tags.filter(tag => tag !== lang))}>{t('pages.Site.remove')}</Button>
         </li>)}
       </ul>
-      <p>{t('pages.Site.where_to_translate', { languages: <a href="?tab=Languages" onClick={follow}>{t('pages.settingsTabs.languages')}</a> })}</p>
+      <p>{t('pages.Site.where_to_translate', { languages: <a class="content-link" href="?tab=Languages" onClick={follow}>{t('pages.settingsTabs.languages')}</a> })}</p>
     </>}
     <label>{t('pages.Site.add_a_language')}
       <Select value={other ? '-' : next} disabled={busy} {...(other ? {} : errors.at('languages'))} onChange={e => {

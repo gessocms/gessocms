@@ -35,6 +35,8 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
     await title(editor, 'Pages');
     steps.before = [await views.count(), await visitor.content().then((html) => /hreflang/.test(html))];
 
+    const id = await siteId(editor);
+    await call(editor, 'PATCH', `/api/editor/sites/${id}`, { publicUrl: 'https://example.org' });
     await editor.goto(`${base}/editor/?tab=Site%20settings`);
     for (const lang of ['pt', 'ar']) {
       await editor.getByLabel('Add a language').selectOption(lang);
@@ -47,6 +49,7 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
     await views.getByRole('link', { name: 'Languages' }).click();
     await title(editor, 'Languages');
     const row = editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: 'Translate Home into Português' }) });
+    await row.waitFor();
     steps.waits = await row.getByText('Not translated').count();
     await look('list');
     await row.getByRole('link', { name: 'Translate Home into Português' }).click();
@@ -70,21 +73,21 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
 
     // The same list from the menu of the page itself.
     await editor.goto(`${base}/editor/?page=${own}`);
-    await button(editor.locator('.topbar'), 'More').click();
+    await button(editor.locator('.topbar'), 'Menu').click();
     await button(editor, 'Languages').click();
     const versions = editor.getByRole('dialog', { name: 'Languages' });
     await versions.getByText('Original', { exact: true }).waitFor();
     steps.dialog = await versions.getByRole('listitem').count();
     await look('versions');
 
-    const forms = `/api/editor/sites/${await siteId(editor)}/forms`;
-    await call(editor, 'POST', forms, { title: 'Contact', fields: [{ label: 'Name', kind: 'text', required: true }, { label: 'Topic', kind: 'select', options: ['Sales', 'Help'] }] });
-    for (const of of ['menu', 'forms']) {
-      await editor.goto(`${base}/editor/?tab=Languages&lang=ar&of=${of}`);
+    const forms = `/api/editor/sites/${id}/forms`;
+    await call(editor, 'POST', forms, { title: 'Contact', fields: [{ label: 'Name', kind: 'text', required: true }, { label: 'Topic', kind: 'select', required: false, options: ['Sales', 'Help'] }] });
+    for (const part of ['menu', 'forms']) {
+      await editor.goto(`${base}/editor/?tab=Languages&lang=ar&of=${part}`);
       await editor.locator('.lang-form').first().waitFor({ state: 'attached' });
       const closed = editor.locator('.lang-words > summary');
       if (await closed.count()) await closed.first().click();
-      await look(of);
+      await look(part);
     }
     return { ...steps, problems, errors };
   });

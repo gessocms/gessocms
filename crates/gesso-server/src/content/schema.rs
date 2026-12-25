@@ -225,7 +225,10 @@ fn check_route(route: Option<&str>) -> Res<()> {
 }
 
 /// The folder of a language holds everything in it, so no collection has it.
-async fn apart_from_languages(conn: &mut sqlx::SqliteConnection, collection: &Collection) -> Res<()> {
+async fn apart_from_languages(
+    conn: &mut sqlx::SqliteConnection,
+    collection: &Collection,
+) -> Res<()> {
     let Some(route) = &collection.route else {
         return Ok(());
     };

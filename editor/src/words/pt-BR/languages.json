@@ -23,6 +23,10 @@
     "Couldn’t load the languages.",
     "Não foi possível carregar os idiomas."
   ],
+  "Languages.forms": [
+    "Forms",
+    "Formulários"
+  ],
   "Languages.into": [
     "Language",
     "Idioma"

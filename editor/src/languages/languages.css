@@ -1,8 +1,13 @@
 .lang-tools { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
 .lang-tools label { display: grid; gap: 6px; flex: 1 1 200px; max-width: 320px; font-size: var(--text-ui); font-weight: var(--medium); }
+.lang-tools .g-select { font-weight: 400; }
 .lang-more { margin-top: var(--space-4); }
 .lang-dialog { width: min(640px, calc(100% - 32px)); }
-.lang-dialog .rows { margin-top: calc(-1 * var(--space-3)); }
+.lang-versions { margin: 0; padding: 0; list-style: none; }
+.lang-versions > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; }
+.lang-versions > li + li { border-top: 1px solid var(--line); }
+.lang-versions > li > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.lang-versions p { margin: 0; color: var(--muted); font-size: var(--text-caption); }
 .rows .g-badge { flex: none; }
 
 .lang-head { display: grid; gap: var(--space-3); max-width: 68ch; margin-bottom: var(--space-6); }
@@ -49,6 +54,7 @@
 .lang-options { padding-inline-start: var(--space-6); }
 
 @media (max-width: 760px) {
+  .lang-tools label { flex-basis: 100%; max-width: none; }
   .lang-names { display: none; }
   .lang-texts > li, .lang-form .lang-pair { grid-template-columns: minmax(0, 1fr); }
 }

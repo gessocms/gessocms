@@ -72,7 +72,7 @@ function Form({ siteId, tongue, main, value, set }: { siteId: string; tongue: To
         </div>
       </fieldset>}
       {original.footer !== null && <label>{t('languages.MenuWords.footer')}
-        <Input maxLength={300} {...side} disabled={busy} value={own.footer ?? ''} placeholder={original.footer} onInput={(e) => edit({ footer: e.currentTarget.value || undefined })} {...errors.at('footer')} />
+        <Input maxLength={300} {...side} dir={own.footer ? side.dir : undefined} disabled={busy} value={own.footer ?? ''} placeholder={original.footer} onInput={(e) => edit({ footer: e.currentTarget.value || undefined })} {...errors.at('footer')} />
         {errors.note('footer')}
       </label>}
       <div class="settings-actions">

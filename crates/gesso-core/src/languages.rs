@@ -878,7 +878,7 @@ mod tests {
             assert!(set_text(&mut said, key, "Olá"), "{key}");
         }
         assert!(units(&said).iter().all(|unit| unit.text == "Olá"));
-        for wrong in ["zzzz.text", "cccc.href", "aaaa", "ffff.own.zzzz.text"] {
+        for wrong in ["zzzz.text", "cccc.href", "aaaa", "aaaa.own.zzzz.text"] {
             assert!(!set_text(&mut said, wrong, "x"), "{wrong}");
         }
     }

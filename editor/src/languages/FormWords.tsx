@@ -62,7 +62,7 @@ function One({ siteId, tongue, form, saved }: { siteId: string; tongue: Tongue; 
   const text = (key: string, field: string, original: string, value: string, input: (text: string) => void, most: number) => (
     <label key={key}>
       <span>{original} {stored?.old?.includes(key) && value && <Badge tone="warn">{t('languages.Translate.original_changed')}</Badge>}</span>
-      <Input {...side} maxLength={most} value={value} placeholder={original} onInput={(e) => input(e.currentTarget.value)} {...errors.at(field)} />
+      <Input {...side} dir={value ? side.dir : undefined} maxLength={most} value={value} placeholder={original} onInput={(e) => input(e.currentTarget.value)} {...errors.at(field)} />
       {errors.note(field)}
     </label>
   );

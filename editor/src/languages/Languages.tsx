@@ -45,7 +45,7 @@ export function Languages({ siteId }: { siteId: string }) {
     ...(collections ?? []).map(({ id, name }): [string, string] => [id, name]),
     ['parts', t('pages.settingsTabs.shared_parts')],
     ...(collections?.some(({ route }) => route) ? [['templates', t('languages.Languages.designs')] as [string, string]] : []),
-    ...(can('publish') ? [['menu', t('languages.Languages.menu')], ['forms', t('pages.settingsTabs.forms')]] as [string, string][] : []),
+    ...(can('publish') ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
   ];
   return (
     <Screen about={t('languages.Languages.about')}>
@@ -127,7 +127,7 @@ export function Versions({ kind, id, close }: { kind: Kind; id: string; close: (
   return (
     <Dialog title={t('pages.settingsTabs.languages')} class="lang-dialog" onDismiss={close}>
       {error ? <LoadError retry={reload}>{t('languages.Languages.failed')}</LoadError> : !value && <Skeleton label={t('languages.Languages.loading')} />}
-      {value && <ul class="rows">
+      {value && <ul class="lang-versions">
         {value.languages.map((one) => {
           const { tone, words } = one.original ? { tone: 'plain' as const, words: t('languages.Languages.original') } : stateOf(one);
           return (

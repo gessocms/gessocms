@@ -467,7 +467,11 @@ async fn a_shared_part_and_a_design_have_languages_too() {
     let parts = paper.owner.get("/sites/s/parts").await.expect(200).json();
     assert_eq!(parts["parts"].as_array().unwrap().len(), 1, "{parts}");
     // A canvas asks for it in the language of its page.
-    for (lang, words) in [("", "Call us"), ("&lang=en", "Call us"), ("&lang=pt-BR", "Ligue")] {
+    for (lang, words) in [
+        ("", "Call us"),
+        ("&lang=en", "Call us"),
+        ("&lang=pt-BR", "Ligue"),
+    ] {
         let drawn = format!("/sites/s/parts?blocks={part}{lang}");
         let drawn = paper.owner.get(&drawn).await.expect(200).json();
         let blocks = drawn["parts"][0]["blocks"].to_string();
