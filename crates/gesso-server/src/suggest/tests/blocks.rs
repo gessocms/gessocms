@@ -729,3 +729,67 @@ async fn a_suggestion_that_no_page_can_hold_is_refused() {
     assert_eq!(bench.count("change_sets").await, sets);
     bench.edit(again(1)).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_page_says_something_of_its_own_in_the_deepest_shared_part() {
+    let bench = Bench::with("product-launch").await;
+    let make = |name: String, node: Value| {
+        let bench = &bench;
+        async move {
+            let path = format!("/sites/{}/parts", bench.site);
+            let body = json!({ "name": name, "node": node });
+            bench.owner.post(&path, body).await.expect(201).json()
+        }
+    };
+    let id = |value: &Value| value["id"].as_str().unwrap().to_owned();
+    // Five shared parts, each in the one after it.
+    let words =
+        json!({ "id": "t", "kind": "heading", "props": { "text": "Deep" }, "children": [] });
+    let mut made = make("Part 0".into(), words).await;
+    let mut key = id(&made["root"]["children"][0]);
+    for n in 1..gesso_core::parts::MAX_NESTED {
+        let node =
+            json!({ "id": "p", "kind": "part", "props": { "part": id(&made) }, "children": [] });
+        let node = json!({ "id": "s", "kind": "section", "children": [node] });
+        made = make(format!("Part {n}"), node).await;
+        let inner = &made["root"]["children"][0]["children"][0];
+        assert_eq!(inner["kind"], "part", "{made}");
+        key = format!("{}.{key}", id(inner));
+    }
+    let part = id(&made);
+    let node = json!({ "id": new_id(), "kind": "part", "props": { "part": part }, "children": [] });
+    let block = place(&bench, node).await;
+
+    // A person, in the editor.
+    let home = bench.target("/").await;
+    let own = json!({ key.clone(): { "text": "Only here" } });
+    let op = json!({ "op": "set", "id": block, "prop": "own", "value": own });
+    let path = format!("/sites/{}/pages/{}/changes", bench.site, home.id);
+    let body = json!({ "keep": true, "patch": [op] });
+    bench.owner.post(&path, body).await.expect(201);
+    let home = bench.read("/").await;
+    assert!(home.contains("Only here"), "{home}");
+
+    // And an app, by the name it reads there.
+    let here = format!("/#{}", find(&home, "Only here"));
+    let own = home.split("own=").nth(1).unwrap().lines().next().unwrap();
+    let own: Value = serde_json::from_str(own).unwrap();
+    let own = own.to_string().replace("Only here", "Only on this page");
+    let own: Value = serde_json::from_str(&own).unwrap();
+    let edit = json!([{ "at": here, "do": "set", "name": "own", "value": own }]);
+    let done = bench.edit(edit).await;
+    let done = done.unwrap_or_else(|no| panic!("{}", no.text()));
+    let page = with_change(&bench, "/", &done.set.id).await;
+    let own = &node_in(&page, &block).unwrap().props["own"];
+    assert_eq!(own[&key]["text"], "Only on this page");
+    bench.keep(&done.set.id, &BTreeMap::new()).await;
+    let preview = format!("/pages/{}/preview", bench.target("/").await.id);
+    let preview = bench.owner.get(&preview).await.expect(200).text;
+    assert!(preview.contains("Only on this page"), "{preview}");
+
+    // A name that is as long and names no block is none.
+    let own = json!({ "x".repeat(100): { "text": "x" } });
+    let op = json!({ "op": "set", "id": block, "prop": "own", "value": own });
+    let body = json!({ "keep": true, "patch": [op] });
+    bench.owner.post(&path, body).await.expect(422);
+}

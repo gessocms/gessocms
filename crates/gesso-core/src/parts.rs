@@ -80,17 +80,13 @@ pub fn mentions(tree_json: &str) -> bool {
 /// of a part inside the part has the ids of both, with a dot between them.
 #[must_use]
 pub fn is_own(value: &Value) -> bool {
-    let known = |id: &str| {
-        id.split('.').count() <= MAX_NESTED
-            && (id.split('.')).all(|id| crate::content::validate_id(id).is_ok())
-    };
     let Some(blocks) = value.as_object() else {
         return false;
     };
     blocks.len() <= MAX_OWN
         && blocks.iter().all(|(id, own)| {
             let own = own.as_object();
-            known(id)
+            is_place(id)
                 && own.is_some_and(|own| {
                     own.iter().all(|(key, value)| {
                         let text = value.as_str();
@@ -104,6 +100,12 @@ pub fn is_own(value: &Value) -> bool {
                     })
                 })
         })
+}
+
+/// The name of a block in a part, also of one in a part inside it.
+pub(crate) fn is_place(name: &str) -> bool {
+    name.split('.').count() <= MAX_NESTED
+        && (name.split('.')).all(|id| crate::content::validate_id(id).is_ok())
 }
 
 fn is_title(value: &Value) -> bool {

@@ -945,7 +945,9 @@ fn check_value_depth(v: &Value, depth: usize, caps: Caps) -> Result<(), ChangeEr
             .iter()
             .try_for_each(|x| check_value_depth(x, depth + 1, caps)),
         Value::Object(o) => o.iter().try_for_each(|(k, x)| {
-            if k.len() > MAX_PROP_LEN {
+            // What a page says differently stands under the ids of several
+            // blocks, which is longer than any name.
+            if k.len() > MAX_PROP_LEN && !crate::parts::is_place(k) {
                 Err(ChangeError::InvalidProp)
             } else {
                 check_value_depth(x, depth + 1, caps)
