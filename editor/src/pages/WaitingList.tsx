@@ -7,7 +7,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { headers } from '../api/csrf';
-import { isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
+import { isSaid, isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
 import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
@@ -64,19 +64,18 @@ export function WaitingList({ desk: { waiting, more, seen, messages: { unread } 
               <div>
                 <a href={placeOf(row)} onClick={open}>{row.title}</a>
                 <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time></p>
-                {row.note && <p class="row-note">{t('pages.waiting.note', { note: row.note })}</p>}
+                {row.note && <p class="row-note">{isSaid(row.kind) ? t('pages.waiting.note', { note: row.note }) : row.note}</p>}
               </div>
-              {task ? (
+              <span class="row-does">
+                {!task && <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>}
                 <a class="g-button g-button--secondary" href={placeOf(row)} onClick={open} aria-label={`${nextStep(row.kind)}: ${row.title}`}>{nextStep(row.kind)}</a>
-              ) : (
-                <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>
-              )}
+              </span>
             </li>
           );
         })}
       </ul>
       {failed && <Problem>{t('pages.waiting.not_read')}</Problem>}
-      {waiting.some((row) => !isTask(row.kind)) && (
+      {waiting.filter((row) => !isTask(row.kind)).length + more > 1 && (
         <div class="rows-foot">
           {more > 0 && <p>{t('pages.waiting.more', { count: more })}</p>}
           <Button variant="ghost" onClick={() => read()}>{t('pages.waiting.all_read')}</Button>

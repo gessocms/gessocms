@@ -206,6 +206,20 @@ struct Desk {
     url: Option<String>,
 }
 
+/// The start of the last thing that somebody wrote in a thread. Home shows one
+/// or two lines of it.
+macro_rules! words {
+    ($thread:literal, $who:literal) => {
+        concat!(
+            "(SELECT substr(w.body, 1, 200) FROM comment_messages w WHERE w.thread_id = ",
+            $thread,
+            " AND ",
+            $who,
+            " ORDER BY w.sequence DESC LIMIT 1)"
+        )
+    };
+}
+
 /// Told by the task itself, which stays until it is done.
 const TASKS: &str =
     "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted'";
@@ -250,7 +264,8 @@ async fn waiting(
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
           t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
-          coalesce(u.display_name, u.name), n.detail,
+          coalesce(u.display_name, u.name),
+          iif(?5 AND n.kind IN ('comment', 'reply', 'mention'), coalesce({said}, ''), n.detail),
           CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER)
          FROM news n LEFT JOIN targets t ON t.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
@@ -258,12 +273,14 @@ async fn waiting(
          LEFT JOIN comment_threads c ON c.id = n.thread_id
          WHERE coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
-         ORDER BY at DESC LIMIT {MOST}"
+         ORDER BY at DESC LIMIT {MOST}",
+        said = words!("n.thread_id", "w.author_id = n.actor_id")
     )))
     .bind(site)
     .bind(user.can(Permission::Approve))
     .bind(person)
     .bind(user.can(Permission::Edit))
+    .bind(user.can(Permission::Comment))
     .fetch_all(&mut *conn)
     .await?;
     if user.can(Permission::Approve) {
@@ -280,7 +297,7 @@ async fn waiting(
 async fn from_outside(
     conn: &mut SqliteConnection,
     site: &str,
-    member: &str,
+    user: &AuthUser,
     out: &mut Vec<Waiting>,
 ) -> Result<(i64, Seen), DbError> {
     #[derive(sqlx::FromRow)]
@@ -289,21 +306,25 @@ async fn from_outside(
         row: Waiting,
         total: i64,
     }
+    let member = &user.0.user_id;
     let guests: Vec<Wrote> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({})
          SELECT kind, id, page_id, item_id, collection_id, thread_id, review_id,
-          page_title AS title, actor_name AS by, '' AS note,
+          page_title AS title, actor_name AS by,
+          iif(?3, coalesce({}, ''), '') AS note,
           CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER) AS at,
           guest, count, count(*) OVER () AS total
-         FROM ({}) WHERE site_id = ?2 AND read_at IS NULL
+         FROM ({}) e WHERE site_id = ?2 AND read_at IS NULL
           AND id NOT IN (SELECT id FROM targets WHERE deleted_at IS NOT NULL)
          ORDER BY created_at DESC LIMIT {}",
         targets(news::ABOUT),
+        words!("e.thread_id", "w.guest_name IS NOT NULL"),
         news::ENTRIES,
         news::MAX_ENTRIES
     )))
     .bind(member)
     .bind(site)
+    .bind(user.can(Permission::Comment))
     .fetch_all(&mut *conn)
     .await?;
     let mut more = guests.first().map_or(0, |one| one.total);
@@ -407,8 +428,7 @@ async fn desk(
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let mut waiting = waiting(&mut tx, &site, &user).await?;
-    let member = &user.0.user_id;
-    let (more, seen) = from_outside(&mut tx, &site, member, &mut waiting).await?;
+    let (more, seen) = from_outside(&mut tx, &site, &user, &mut waiting).await?;
     let comments = match user.can(Permission::Comment) {
         true => open_comments(&mut tx, &site).await?,
         false => 0,

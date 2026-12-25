@@ -25,6 +25,11 @@ it('tells about apps and keys, and leads to them', () => {
 
 it('leads to where it is settled', () => {
   expect(placeOf({ ...about, kind: 'review' })).toBe('?page=p%201&review=1');
+  expect(placeOf({ ...about, kind: 'changes' })).toBe('?page=p%201&review=1');
+  expect(placeOf({ ...about, pageId: null, itemId: 'i', kind: 'review' })).toBe('?item=i&review=1');
+  // The note is above the fields that have to change.
+  expect(placeOf({ ...about, pageId: null, itemId: 'i', kind: 'changes' })).toBe('?item=i');
+  expect(placeOf({ ...about, pageId: null, itemId: 'i', kind: 'changes_requested' })).toBe('?item=i');
   expect(placeOf({ ...about, kind: 'unread' })).toBe('?page=p%201');
   expect(placeOf({ ...about, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(placeOf({ ...about, pageId: null, kind: 'request', reviewId: 'r/1' })).toBe('?request=r%2F1');

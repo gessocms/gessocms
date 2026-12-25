@@ -79,6 +79,7 @@ async fn every_draft_with_new_comments_is_shown_before_the_number_is_zero() {
 #[tokio::test]
 async fn what_waits_has_the_comments_of_guests_once_for_each_draft() {
     let desk = Desk::new().await;
+    let ed = desk.app.person("ed", "editor").await;
     let see = async || desk.owner.get("/sites/s/desk").await.expect(200).json();
     let whole = desk.link(&desk.owner, "/sites/s", may_comment()).await.0;
     for n in 0..22_u8 {
@@ -104,6 +105,17 @@ async fn what_waits_has_the_comments_of_guests_once_for_each_draft() {
         (&rows[0]["by"], &rows[0]["title"]),
         (&json!("Max"), &json!("plan21"))
     );
+    // With its words, for those who may read comments.
+    assert_eq!(rows[0]["note"], "And here");
+    let notes = async || {
+        let seen = ed.get("/sites/s/desk").await.expect(200).json();
+        let rows = seen["waiting"].as_array().unwrap().clone();
+        rows.iter().filter(|row| row["note"] != "").count()
+    };
+    assert_eq!(notes().await, 20);
+    let role = "UPDATE users SET role = 'viewer' WHERE name = 'ed'";
+    sqlx::query(role).execute(&desk.app.pool).await.unwrap();
+    assert_eq!(notes().await, 0);
 
     // A key for an app is news as well, and nobody can crowd it out.
     let key = json!({ "name": "Script", "level": "look", "days": 30 });

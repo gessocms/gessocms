@@ -276,6 +276,14 @@ async fn nobody_approves_a_draft_they_changed_themselves() {
     rename(&ben, &page, "Free").await.expect(200);
     let late = ben.post(&publish, json!({})).await.expect(409);
     assert_eq!(late.json()["error"], "approval_required");
+    // Told who can help: whoever approves and has not changed it.
+    let others = |seen: &Reply| seen.json()["reviewers"].clone();
+    let seen = ben.get(&format!("/pages/{page}/approval")).await;
+    let owner = others(&seen).as_array().unwrap().len();
+    assert_eq!(others(&seen).as_array().unwrap()[..2], ["ann", "cat"]);
+    let seen = cat.get(&format!("/pages/{page}/approval")).await;
+    assert!(!others(&seen).as_array().unwrap().contains(&json!("ben")));
+    assert!(owner <= 5);
     review(&ben, &page, "submit").await.expect(200);
     review(&cat, &page, "approve").await.expect(200);
     ben.post(&publish, json!({})).await.expect(200);
@@ -1236,7 +1244,7 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
     ben.delete(&schedule).await.expect(204);
     let told = notices(&ann).await;
     assert_eq!(told[0].0, "schedule_cancelled");
-    assert!(told[0].1.contains("2099-01-01 12:30 UTC"), "{}", told[0].1);
+    assert!(told[0].1.contains("1 Jan 2099, 12:30 UTC"), "{}", told[0].1);
     assert_eq!(app.events("page.schedule.cancel").await.len(), 1);
 
     ann.post(&schedule, body).await.expect(200);
@@ -1476,6 +1484,27 @@ async fn mail_follows_the_site_setting_and_each_persons_choice() {
     assert_eq!(sent.len(), 4);
     assert_eq!(sent[3].0, "olga@studio.test");
     assert!(!sent[3].2.contains("private"));
+
+    // The first screen has the words of a comment, as the mail does.
+    let desk = ben.get("/sites/s/desk").await.expect(200).json();
+    assert_eq!(desk["waiting"][0]["note"], "@ben see <this>", "{desk}");
+    // An item opens on its fields, which say what should change.
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let title = json!({ "data": { "title": "Two" } });
+    ann.patch(&path, title).await.expect(200);
+    let path = format!("{path}/approval");
+    for (person, action) in [(&ann, "submit"), (&ben, "request_changes")] {
+        let revision = person.get(&path).await.json()["revision"].clone();
+        let ask = json!({ "action": action, "revision": revision, "note": "Shorter" });
+        person.post(&path, ask).await.expect(200);
+    }
+    let sent = outbox(&app).await;
+    let of = |action: &str| {
+        let mail = sent.iter().find(|mail| mail.1.contains(action)).unwrap();
+        mail.2.contains(&format!("?item={item}\n"))
+    };
+    assert!(of("asked for changes") && !of("review"), "{sent:?}");
 
     owner
         .put("/sites/s/mail", json!({ "enabled": false }))

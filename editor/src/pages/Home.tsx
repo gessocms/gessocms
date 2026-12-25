@@ -14,7 +14,7 @@ import { LoadError, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
-import { waitsIn, type DeskState } from './desk';
+import { asksIn, waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';
@@ -170,6 +170,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
     return () => wait.abort();
   }, [siteId]);
   const waits = waitsIn(desk);
+  const asks = asksIn(desk);
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
@@ -177,7 +178,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   }, [desk]);
   const noAddress = !!site && !!desk?.url && site.effectiveUrl === null;
   return (
-    <Screen class="home" about={desk ? `${desk.url ? t('pages.home.online') : t('pages.home.offline')} ${waits ? t('pages.home.waits', { count: waits }) : ''}` : ' '}
+    <Screen class="home" about={desk ? `${desk.url ? t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
       actions={writer && <>
         <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
         {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
@@ -186,9 +187,9 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       {asked && <Asked key={asked} id={asked} decided={reload} />}
       {failed && !desk && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
       {desk && (waits > 0 || desk.comments > 0) && (
-        <section aria-label={t('pages.waiting.title')}>
+        <section aria-label={asks || !waits ? t('pages.waiting.title') : t('pages.waiting.told')}>
           {waits > 0 && <>
-            <header><h2>{t('pages.waiting.title')}</h2></header>
+            <header><h2>{asks ? t('pages.waiting.title') : t('pages.waiting.told')}</h2></header>
             <WaitingList desk={desk} changed={reload} />
           </>}
           <OpenComments siteId={siteId} count={desk.comments} />

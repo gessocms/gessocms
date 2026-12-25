@@ -4,7 +4,7 @@
 use crate::http::AppState;
 use crate::mail::{self, Mail};
 use crate::subject::Facts;
-use gesso_core::content::Target;
+use gesso_core::content::{Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
 use gesso_core::zone::Zone;
 use gesso_db::DbError;
@@ -253,10 +253,16 @@ pub(crate) async fn send(
     let link = match notice.about {
         About::Draft { target, thread } => {
             let what = match thread {
-                Some(thread) => format!("comment={thread}"),
-                None => "review=1".to_owned(),
+                Some(thread) => format!("&comment={thread}"),
+                // An item says above its fields what should change.
+                None if target.kind == TargetKind::Item
+                    && notice.kind == Kind::ChangesRequested =>
+                {
+                    String::new()
+                }
+                None => "&review=1".to_owned(),
             };
-            format!("?{}={}&{what}", target.kind.as_str(), target.id)
+            format!("?{}={}{what}", target.kind.as_str(), target.id)
         }
         About::Request(id) => format!("?request={id}"),
     };
@@ -491,12 +497,24 @@ pub(crate) async fn schedule_cancelled(
     send(conn, state, &notice, To::People(&[owner])).await
 }
 
-/// `2030-01-02T03:04:05.000Z` as `2030-01-02 03:04 Lisbon time`.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// `2030-01-02T03:04:05.000Z` as `2 Jan 2030, 3:04 Lisbon time`.
 pub(crate) fn readable(at: &str, zone: &Zone) -> String {
-    match zone.local(at) {
-        Some(local) => format!("{} {} {}", &local[..10], &local[11..16], zone.label()),
-        None => at.to_owned(),
-    }
+    let said = |local: &str| {
+        let month: usize = local.get(5..7)?.parse().ok()?;
+        let month = MONTHS.get(month.checked_sub(1)?)?;
+        let day = local.get(8..10)?.trim_start_matches('0');
+        let hour: u8 = local.get(11..13)?.parse().ok()?;
+        let (year, minute) = (local.get(..4)?, local.get(14..16)?);
+        let place = zone.label();
+        Some(format!("{day} {month} {year}, {hour}:{minute} {place}"))
+    };
+    let local = zone.local(at);
+    let said = local.as_deref().and_then(said);
+    said.unwrap_or_else(|| at.to_owned())
 }
 
 /// People named with `@` in `text`, out of everyone who can take part in a
@@ -590,11 +608,11 @@ mod tests {
     fn times_are_readable() {
         assert_eq!(
             readable("2030-01-02T03:04:05.000Z", &Zone::default()),
-            "2030-01-02 03:04 UTC"
+            "2 Jan 2030, 3:04 UTC"
         );
         let lisbon = Zone::named("Europe/Lisbon").unwrap();
         let summer = readable("2030-07-02T23:04:05.000Z", &lisbon);
-        assert_eq!(summer, "2030-07-03 00:04 Lisbon time");
+        assert_eq!(summer, "3 Jul 2030, 0:04 Lisbon time");
         assert_eq!(readable("soon", &Zone::default()), "soon");
     }
 }

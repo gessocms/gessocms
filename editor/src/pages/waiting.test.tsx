@@ -38,6 +38,18 @@ it('says that visitors have written, on Home and in the bell', async () => {
   expect(host.textContent).not.toContain('Nothing is waiting for you.');
 });
 
+it('does not call it waiting when something is only told', async () => {
+  const about = { id: 'n', pageId: 'p', itemId: null, threadId: null, reviewId: null, title: 'Prices', by: null, note: '', at: 1, guest: false, count: 0 };
+  const show = (kinds: string[]) => act(async () => render(
+    <Home siteId="s" collections={[]} asked={null} newPage={() => {}} state={{ ...state(0), desk: { ...desk(0), waiting: kinds.map((kind) => ({ ...about, kind })) } }} />, host));
+  await show(['schedule_published']);
+  expect(host.textContent).not.toContain('waiting for you');
+  expect(host.querySelector('.home section h2')!.textContent).toBe('What happened');
+  await show(['schedule_published', 'schedule_failed']);
+  expect(host.textContent).toContain('One thing is waiting for you.');
+  expect(host.querySelector('.home section h2')!.textContent).toBe('Waiting for you');
+});
+
 it('has a dot on the way to the messages on a phone', async () => {
   const menu = (unread: number) => act(() => render(<SideMenu entries={[]} open="Overview" site="Rosa" name="Ann" unread={unread} />, host));
   await menu(0);

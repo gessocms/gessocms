@@ -45,6 +45,8 @@ export type ApprovalState = {
   can_request_changes: boolean;
   can_withdraw: boolean;
   can_bypass: boolean;
+  /** Names of others who can approve it, once it changed after somebody had looked at it. */
+  reviewers?: string[];
   history: { action: string; by: string | null; note: string; at: number; current: boolean }[];
 };
 
@@ -59,6 +61,14 @@ export function reviewFirst(
   canPublish: boolean,
 ): boolean {
   return value.status !== 'unenrolled' || value.required || (value.can_submit && !canPublish);
+}
+
+/** Why a draft that somebody had looked at cannot go online any more, and who can help. */
+export function lookAgain({ status, history, reviewers = [] }: Pick<ApprovalState, 'status' | 'history' | 'reviewers'>): string {
+  if (status !== 'draft') return '';
+  const why = history[0]?.action === 'approved' ? t('pages.Approval.this_was_changed_after_it') : t('pages.Approval.this_was_changed_after_it_2');
+  const who = new Intl.ListFormat('en', { type: 'disjunction' }).format(reviewers);
+  return `${why} ${who ? t('pages.Approval.can_approve_it', { who }) : t('pages.Approval.nobody_else_can_approve_it')}`;
 }
 
 /** What stands between this person and an approval, in their own words. */
@@ -94,7 +104,7 @@ export function Approval({
   const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
   const optional = value.status === 'unenrolled' && !value.required;
-  const hint = approvalHint(value);
+  const hint = lookAgain(value) || approvalHint(value);
   const [said, say] = useState('');
   const answer = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone and the dialog is shorter, so neither shows what happened.

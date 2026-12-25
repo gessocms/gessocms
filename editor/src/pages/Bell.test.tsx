@@ -49,13 +49,23 @@ it('says how much it leaves out', async () => {
 });
 
 it('reads no more than it shows', async () => {
-  await open(desk({ waiting: [row('a')] }));
+  await open(desk({ waiting: [row('a'), row('b')] }));
   expect(box.textContent).not.toContain('more follow');
   await press('Mark as read');
   await press('Mark all as read');
   const seen = '?at=2026-12-24T09%3A00%3A00.000Z&guests=12';
   expect(posted).toEqual(['/api/editor/notifications/a/read' + seen, '/api/editor/notifications/read-all' + seen]);
   await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+});
+
+it('shows the words of a comment and the way to it, and one button to read one entry', async () => {
+  await open(desk({ waiting: [row('a', { note: 'Is 18 euros right?' })] }));
+  expect(box.querySelector('.row-note')!.textContent).toBe('“Is 18 euros right?”');
+  const answer = [...box.querySelectorAll('li a')].at(-1)!;
+  expect([answer.textContent, answer.getAttribute('href')]).toEqual(['Answer', '?page=a&comment=t']);
+  expect(box.textContent).not.toContain('Mark all as read');
+  await open(desk({ waiting: [row('a', { kind: 'schedule_published', threadId: null, guest: false, by: null, note: 'It was set for 25 Dec 2026, 1:57 Berlin time.' })] }));
+  expect(box.querySelector('.row-note')!.textContent, 'nobody said it').toBe('It was set for 25 Dec 2026, 1:57 Berlin time.');
 });
 
 it('says when something could not be marked as read', async () => {

@@ -3,7 +3,7 @@ import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
-import { isReady, type ApprovalState } from '../pages/Approval';
+import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
@@ -13,6 +13,7 @@ import { knowZone } from '../publish/siteZone';
 import type { Mending, Subject } from '../publish/subject';
 import { putBack, tell, useOlder } from '../publish/went';
 import { STATE } from '../pages/reviewStates';
+import { describeMedia } from '../media/api';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
 import { can } from '../state/role';
@@ -283,6 +284,16 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const mend: Mending = {
     has: ({ fields: at = [] }) => at.length > 0,
     reveal: ({ fields: at = [] }) => reveal(at[0]!),
+    picture({ code, fields: at = [] }) {
+      if (code !== 'alt' || readOnly) return;
+      const bare = fields.filter((f) => (f.type === 'image' || f.type === 'gallery') && at.includes(f.key))
+        .flatMap((f) => [item.content.data[f.key] ?? []].flat() as string[]).map((id) => item.media.get(id)).find((file) => file?.kind === 'image' && !file.alt.trim());
+      return bare && {
+        src: bare.src,
+        // It belongs to the file, wherever that is shown.
+        save: async (alt) => item.learn({ media: [await describeMedia(bare.id, { alt })] }),
+      };
+    },
   };
   /** At once when there is nothing to decide. */
   async function publish(start?: 'day') {
@@ -571,6 +582,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <Button variant="ghost" onClick={look}>{deciding ? t('pages.review.look') : t('pages.review.open')}</Button>
         </p>
       )}
+      {approval?.status === 'draft' && !clean && !item.gone && <p class="item-note" role="status">{lookAgain(approval)}</p>}
       {shownProblems.length > 0 && (
         <section class="item-note is-warning" aria-label={t('collections.ItemEditor.to_do_before_publishing')}>
           <strong>{shownProblems.length === 1 ? t('collections.ItemEditor.one_thing') : t('collections.ItemEditor.things', { count: shownProblems.length })} {t('collections.ItemEditor.to_do_before_this_can')}</strong>

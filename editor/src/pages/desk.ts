@@ -51,6 +51,11 @@ export interface Desk {
 /** How many rows the list of what waits has. New messages are one of them. */
 export const waitsIn = (desk?: Desk) => (desk ? desk.waiting.length + desk.more + (desk.messages.unread ? 1 : 0) : 0);
 
+/** Things that are over: they are told once, and nobody has to do anything. */
+const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made'];
+/** How much of it somebody has to do something about. */
+export const asksIn = (desk?: Desk) => waitsIn(desk) - (desk?.waiting.filter(({ kind }) => TOLD.includes(kind)).length ?? 0);
+
 export interface DeskState {
   desk?: Desk;
   failed: boolean;
@@ -138,6 +143,9 @@ export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, st
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
 export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'unread'].includes(kind);
 
+/** Whether the note is what a person wrote, and no sentence of ours. */
+export const isSaid = (kind: string): boolean => !kind.startsWith('schedule_') && kind !== 'app_connected' && kind !== 'key_made';
+
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
   kind === 'review' || kind === 'request' ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
@@ -150,5 +158,7 @@ export function placeOf({ kind, pageId, itemId, threadId, reviewId }: Place): st
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);
   const target = itemId ? '?item=' + encodeURIComponent(itemId) : pageId ? '?page=' + encodeURIComponent(pageId) : '';
   if (!target) return '?tab=Overview';
-  return target + (threadId ? '&comment=' + encodeURIComponent(threadId) : kind === 'unread' ? '' : '&review=1');
+  // An item says above its fields what should change. The panel would cover them.
+  const toFields = kind === 'unread' || (itemId && (kind === 'changes' || kind === 'changes_requested'));
+  return target + (threadId ? '&comment=' + encodeURIComponent(threadId) : toFields ? '' : '&review=1');
 }

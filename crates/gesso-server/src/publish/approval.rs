@@ -9,7 +9,7 @@ use axum::extract::State;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
-use gesso_core::roles::Permission;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::{approvals, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -17,6 +17,8 @@ use sqlx::SqliteConnection;
 
 /// Steps shown with a draft.
 const HISTORY: i64 = 20;
+/// Names shown of those who can approve it.
+const NAMES: i64 = 5;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -64,6 +66,8 @@ struct ApprovalView {
     can_withdraw: bool,
     /// This person may publish without the approval, with a reason.
     can_bypass: bool,
+    /// Who else can approve it, once it changed after somebody had looked at it.
+    reviewers: Vec<String>,
     history: Vec<Step>,
 }
 
@@ -108,7 +112,13 @@ async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> 
     } else {
         Vec::new()
     };
+    let reviewers = if row.status == "draft" {
+        reviewers(conn, target, me).await?
+    } else {
+        Vec::new()
+    };
     Ok(ApprovalView {
+        reviewers,
         required: approvals::required(conn, &about.site).await?,
         can_submit: user.can(Permission::Edit)
             && matches!(
@@ -139,6 +149,26 @@ async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> 
         revision,
         about,
     })
+}
+
+/// Names of the others who may approve the draft: whoever changed it may not.
+async fn reviewers(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    me: &str,
+) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(display_name, name) AS who FROM users
+         WHERE role IN (SELECT value FROM json_each(?1)) AND id <> ?2
+           AND id NOT IN (SELECT user_id FROM draft_editors WHERE target_id = ?3)
+         ORDER BY who, id LIMIT ?4",
+    )
+    .bind(json!(Role::with(Permission::Approve)).to_string())
+    .bind(me)
+    .bind(&target.id)
+    .bind(NAMES)
+    .fetch_all(conn)
+    .await?)
 }
 
 async fn read(
