@@ -24,6 +24,8 @@ export interface DocState {
   scale?: number;
   /** A width of the page between those of the devices. */
   wide?: number | null;
+  /** It is as wide as a phone because the window was narrow, and not because somebody chose it. */
+  fitted?: boolean;
   rulers?: boolean;
   /** While somebody changes one look of a shared part: how it is drawn, and where edits go. See parts/looks.ts. */
   lens?: Lens | null;
@@ -83,6 +85,15 @@ export interface DocStore {
   setStanding(id: string, standing: Standing): void;
 }
 
+/** A narrow window shows the page as on a phone, a wide one as on a desktop, until somebody chooses. */
+export function fitDevice(store: DocStore, window: number): void {
+  const { device, fitted } = store.getState();
+  if (window < 760 ? device === 'desktop' && fitted === undefined : fitted) {
+    store.setDevice(window < 760 ? 'mobile' : 'desktop');
+    store.set({ fitted: window < 760 || undefined });
+  }
+}
+
 const off = () => {};
 const no = () => false;
 
@@ -111,7 +122,7 @@ export function createDoc(): DocStore {
       if (typeof document !== 'undefined') {
         document.documentElement.style.setProperty('--canvas-width', `${canvasWidth(id)}px`);
       }
-      doc.set({ device: id, wide: null });
+      doc.set({ device: id, wide: null, fitted: false });
     },
     apply: off,
     applyKept: off,

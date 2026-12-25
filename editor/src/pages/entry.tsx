@@ -19,7 +19,7 @@ import { putBack, tell, useOlder, type Went } from '../publish/went';
 import { repeating, repeats } from '../layers/repeating';
 import { emptyText } from '../layers/empty';
 import { findLinking, findNode } from '../state/find';
-import { NEW } from '../state/standing';
+import { asLive, NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
 import { slugify } from '../slug';
 
@@ -415,7 +415,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: t('api.persist.page'), save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
             }}>{SHARE}</button>}
             <VersionsButton onRestored={(undoable, some) => page && tellReplaced(h, pageSubject(page), {
-              title: some ? t('versions.history.picks.done') : t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),
+              title: some ? t('versions.history.picks.done') : t('versions.history.restoredTitle'), line: asLive(h.store.getState().page?.standing) ? t('versions.history.restoredLive') : t('versions.history.restoredLine'),
             }, undoable)} />
             <hr />
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}

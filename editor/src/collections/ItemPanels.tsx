@@ -7,6 +7,7 @@ import { withApproval } from '../pages/approvals';
 import type { Planned } from '../publish/checks';
 import { endsPlan, plannedMeanwhile } from '../publish/plan';
 import { can } from '../state/role';
+import { asLive } from '../state/standing';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -163,9 +164,14 @@ function History({ item, close }: PanelProps) {
       restore={writer ? {
         label: t('versions.history.restore'),
         async run(row, only) {
-          await item.write((seen) => request(at(row) + '/restore', { method: 'POST', body: { ...seen, only } }));
+          let live = false;
+          await item.write(async (seen) => {
+            const doc = await request<ItemDoc>(at(row) + '/restore', { method: 'POST', body: { ...seen, only } });
+            live = asLive(doc.standing);
+            return doc;
+          });
           close();
-          announce(only ? t('versions.history.picks.fieldsDone') : t('versions.history.restored'));
+          announce(live ? t('versions.history.restoredLive') : only ? t('versions.history.picks.fieldsDone') : t('versions.history.restored'));
         },
       } : undefined}
       picks={{

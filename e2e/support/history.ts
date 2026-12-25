@@ -30,6 +30,7 @@ export function someOfAVersion(browser: Browser, bin: string, shot: Shot = async
 
     const before = each(await root()).filter(({ kind, props }) => ['heading', 'text'].includes(kind) && typeof props.text === 'string');
     const [one, two, three] = [before[0], before[1], before[2]];
+    await call(editor, 'POST', `/api/editor/pages/${id}/publish`, {});
     await keep('Before the fair');
     await save([{ op: 'set', id: one.id, prop: 'text', value: 'First title' }, { op: 'set', id: two.id, prop: 'text', value: 'New words' }]);
     await keep('For the fair');
@@ -74,8 +75,16 @@ export function someOfAVersion(browser: Browser, bin: string, shot: Shot = async
     await button(editor, 'Undo').first().click();
     await editor.waitForFunction(async ([path, text]) => (await (await fetch(path)).text()).includes(text), [`/api/editor/pages/${id}`, 'New words'] as const);
     const undone = await words();
+
+    // The oldest is what visitors see, so with it nothing is left to publish.
+    history = await open(editor);
+    await history.locator('li[role=option]', { hasText: 'Before the fair' }).click();
+    await button(history, 'Restore this version').click();
+    await history.waitFor({ state: 'detached' });
+    await editor.getByText('The older version is your draft').waitFor();
+    const same = await editor.getByText('so there is nothing to publish').isVisible();
     return {
-      second, sides, marks, along, offered,
+      second, sides, marks, along, offered, same,
       back: JSON.stringify(after) === JSON.stringify(now.map((text) => (text === 'New words' ? two.props.text : text))),
       undone: JSON.stringify(undone) === JSON.stringify(now),
     };

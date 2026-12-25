@@ -20,6 +20,7 @@ test('two versions are compared, and one block comes back without the rest', { t
     marks: ['Look after what you have.', 'First title'],
     along: 150,
     offered: 3,
+    same: true,
     back: true,
     undone: true,
   });

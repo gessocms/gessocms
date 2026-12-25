@@ -49,6 +49,7 @@ it('knows the words that people have for a screen', () => {
     ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['opening hours', 'Site settings'], ['unpublish', 'Pages'], ['unpublish', 'Posts'], ['undo', 'Activity'],
     ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
     ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Layouts'], ['logo', 'Menu and footer'], ['theme', 'Colors and fonts'],
+    ['dark mode', 'Colors and fonts'], ['night', 'Colors and fonts'], ['block style', 'Colors and fonts'],
     ['visitors', 'Statistics'], ['team', 'People'], ['colleague', 'People'], ['domain', 'Site settings'], ['language', 'Site settings'],
     ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
     ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],

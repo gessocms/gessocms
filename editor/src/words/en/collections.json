@@ -554,7 +554,7 @@
   "commands.comments_reviews": "inbox comments reviews requests approval overview dashboard",
   "commands.create_add": "create add",
   "commands.create_add_write": "create add write {name}",
-  "commands.design_fonts": "design theme themes appearance look brand colors buttons icon favicon",
+  "commands.design_fonts": "design theme themes appearance look brand colors buttons icon favicon dark mode night light block styles classes text sizes spacing",
   "commands.design_layouts": "design templates layouts of posts",
   "commands.domain_language": "domain web address url name language time zone search approval own details phone number opening hours mail",
   "commands.fields_of": "Fields of {name}",

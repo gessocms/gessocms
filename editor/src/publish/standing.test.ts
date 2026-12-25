@@ -1,12 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { toLocal } from '../collections/zones';
-import { edited, NEW } from '../state/standing';
+import { asLive, edited, NEW } from '../state/standing';
 import { knowZone, plannedText, siteZone, zonePlace } from './siteZone';
 import { besideIt, shortState, stateLine, tone, waits } from './standing';
 
 const LIVE = { ...NEW, public: true };
 const at = '2027-05-07T08:00:00.000Z';
 afterEach(() => knowZone(null));
+
+it('knows when nothing is left to publish', () => {
+  expect(asLive(LIVE)).toBe(true);
+  for (const more of [{ ...LIVE, pending: 'changes' as const }, NEW, undefined]) expect(asLive(more)).toBe(false);
+});
 
 it('says in one sentence what visitors see and what waits', () => {
   const when = plannedText(at);

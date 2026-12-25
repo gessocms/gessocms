@@ -643,6 +643,10 @@
     "Visitors see it once you publish. What you had is in History.",
     "Los visitantes lo verán cuando publiques. Lo que tenías está en el Historial."
   ],
+  "history.restoredLive": [
+    "It is again what visitors see, so there is nothing to publish. What you had is in History.",
+    "Vuelve a ser lo que ven los visitantes, así que no hay nada que publicar. Lo que tenías está en el Historial."
+  ],
   "history.restoredTitle": [
     "The older version is your draft",
     "La versión anterior es ahora tu borrador"

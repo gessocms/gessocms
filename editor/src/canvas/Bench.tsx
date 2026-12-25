@@ -20,7 +20,7 @@ function widen(width: number): void {
   const next = Math.min(Math.max(Math.round(width), LEAST), MOST);
   const device = deviceOf(next);
   if (store.getState().device !== device) store.setDevice(device);
-  store.set({ wide: next === canvasWidth(device) ? null : next });
+  store.set({ wide: next === canvasWidth(device) ? null : next, fitted: false });
 }
 
 const press = (keys: string) => host().act?.({ what: 'key', keys });

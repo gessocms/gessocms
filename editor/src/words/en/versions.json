@@ -163,6 +163,7 @@
   "history.restoreDraft": "It goes into your draft. Visitors see it once you publish.",
   "history.restored": "The draft is as in this version again. Visitors see it once you publish.",
   "history.restoredLine": "Visitors see it once you publish. What you had is in History.",
+  "history.restoredLive": "It is again what visitors see, so there is nothing to publish. What you had is in History.",
   "history.restoredTitle": "The older version is your draft",
   "history.restoring": "Restoring…",
   "history.same": "The draft is the same as what visitors see.",

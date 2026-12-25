@@ -4,7 +4,7 @@ import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
 import { createStore, enableEditing } from './edits';
 import { patchTo } from './history';
-import { createDoc, store, type DocStore } from './store';
+import { createDoc, fitDevice, store, type DocStore } from './store';
 import { canEdit } from './role';
 import './index';
 import type { Node, Patch } from './types';
@@ -15,6 +15,16 @@ beforeEach(() => {
   } catch {
     /* node */
   }
+});
+
+it('follows the window with the width of the page until somebody chooses one', () => {
+  const doc = createDoc();
+  const at = (width: number) => (fitDevice(doc, width), doc.getState().device);
+  expect([1200, 500, 600, 1200, 500].map(at)).toEqual(['desktop', 'mobile', 'mobile', 'desktop', 'mobile']);
+  doc.setDevice('mobile');
+  expect(at(1200)).toBe('mobile');
+  doc.setDevice('desktop');
+  expect(at(500)).toBe('desktop');
 });
 
 const fresh = () => structuredClone(fixturePage);

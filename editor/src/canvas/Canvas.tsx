@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
-import { shownRoot } from '../state/store';
+import { fitDevice, shownRoot } from '../state/store';
 import type { GessoHost, Node, Page } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import type { Anchor } from '../panels/design/anchor';
@@ -157,7 +157,10 @@ export function Canvas() {
   }, [template]);
 
   useEffect(() => {
-    if (innerWidth < 760 && store.getState().device === 'desktop') store.setDevice('mobile');
+    const fit = () => fitDevice(store, innerWidth);
+    fit();
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
   }, []);
 
   useEffect(() => {

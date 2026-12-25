@@ -2214,8 +2214,8 @@
     "crear añadir agregar escribir {name}"
   ],
   "commands.design_fonts": [
-    "design theme themes appearance look brand colors buttons icon favicon",
-    "diseño tema temas apariencia aspecto marca colores botones icono favicon"
+    "design theme themes appearance look brand colors buttons icon favicon dark mode night light block styles classes text sizes spacing",
+    "diseño tema temas apariencia aspecto marca colores botones icono favicon modo oscuro noche claro estilos de bloque clases tamaños de texto espacios"
   ],
   "commands.design_layouts": [
     "design templates layouts of posts",
