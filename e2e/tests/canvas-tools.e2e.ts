@@ -32,7 +32,7 @@ test('the menu, a frame around several blocks, handles for sizes and "+" work on
 
 test('all of it works with the keyboard alone, and is said aloud', { timeout: 120_000 }, async ({ app }) => {
   expect(await canvasKeys(await browserOf(app), BIN)).toEqual({
-    heard: ['2 blocks are selected', 'It is in a container of its own now.', '75%'],
+    heard: ['2 blocks are selected', 'It is in a box of its own now.', '75%'],
     chosen: ['title', 'words'],
     wrapped: ['container(title,words)', 'go', 'row', 'box'],
     unwrapped: ['title', 'words', 'go', 'row', 'box'],

@@ -83,7 +83,12 @@ export async function carryToAnotherSite(browser: Browser, bin: string, shot: Sh
     await use.getByText('by Rosa').waitFor();
     const shown = use.frameLocator('iframe');
     await shown.locator('h1').first().waitFor();
-    const pictures = await shown.locator('img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src.slice(0, 5)));
+    // A picture comes from this server, and is there: a file that does not load has no width.
+    const pictures = await shown.locator('img').evaluateAll((all, base) => Promise.all((all as HTMLImageElement[]).map(async (img) => {
+      img.loading = 'eager';
+      await img.decode().catch(() => {});
+      return img.src.startsWith(`${base}/`) && img.naturalWidth > 0;
+    })), base);
     await shot(editor, 'template-look');
     const unchanged = (await listed(editor)).length === before.length;
     await use.getByLabel('Also use its colors and fonts').check();

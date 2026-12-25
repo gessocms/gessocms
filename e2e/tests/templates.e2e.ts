@@ -24,8 +24,9 @@ test('a template file brings pages to another site as drafts, after a look', { t
   await app.open('/healthz');
   expect(await carryToAnotherSite(live(), BIN)).toEqual({
     name: 'flower-shop.gesso.zip',
-    // What is shown asks nobody for anything.
-    pictures: ['data:'],
+    // What is shown asks nobody but this server. Each picture has an address there, instead of
+    // standing in the preview once for each place that shows it.
+    pictures: [true],
     asked: [],
     unchanged: true,
     added: true,

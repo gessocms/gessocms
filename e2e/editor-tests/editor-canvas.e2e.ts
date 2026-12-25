@@ -23,7 +23,7 @@ test('selecting a layer highlights the node on the canvas', async ({ app, screen
 
   await screen.getByRole('treeitem', 'text · Made with gesso.').tap();
   await expect(screen.getByRole('treeitem', 'text · Made with gesso.', { selected: true })).toBeVisible();
-  await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('status')).toHaveText('text');
+  await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('status')).toHaveText('Text');
 });
 
 test('dragging a layer reorders the tree', async ({ app, screen, browser }) => {
