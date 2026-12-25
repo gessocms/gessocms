@@ -38,8 +38,13 @@ export function newNumber(browser: Browser, bin: string) {
     const phone = editor.getByRole('textbox', { name: /^Phone/ });
     await phone.fill('0201 118 220');
     await button(editor, 'Change them everywhere').click();
-    await editor.waitForFunction(async (id) => JSON.stringify(await (await fetch(`/api/editor/pages/${id}`)).json()).includes('0201 118 220'), contact);
-    steps.contact = JSON.stringify(await call(editor, 'GET', `/api/editor/pages/${contact}`)).includes('0555 0100');
+    // Asked from here: `waitForFunction` does not wait for a promise, and would go on at once.
+    const draft = async () => JSON.stringify(await call(editor, 'GET', `/api/editor/pages/${contact}`));
+    for (let i = 0; !(await draft()).includes('0201 118 220'); i++) {
+      if (i > 100) throw new Error('the number did not change on the other page');
+      await editor.waitForTimeout(100);
+    }
+    steps.contact = (await draft()).includes('0555 0100');
     return steps;
   });
 }
