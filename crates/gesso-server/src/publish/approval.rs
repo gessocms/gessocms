@@ -16,7 +16,7 @@ use gesso_db::approvals::{Approved, Reviewer};
 use gesso_db::targets::Doc;
 use gesso_db::{approvals, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
 
@@ -31,6 +31,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/approval", get(read).post(change))
         .route("/items/{id}/approval", get(read).post(change))
+        .route("/items/{id}/approved", get(approved))
 }
 
 #[derive(sqlx::FromRow)]
@@ -83,21 +84,11 @@ pub(super) struct ApprovalView {
     /// Whom this person can ask.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     can_ask: Vec<Reviewer>,
-    /// What was approved last, when the draft says something else by now.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    approved_before: Option<Before>,
     history: Vec<Step>,
     /// Where the draft leads that the live version does not. Only for whoever
     /// decides about it.
     #[serde(skip_serializing_if = "Option::is_none")]
     outside: Option<Vec<Outside>>,
-}
-
-/// The last approval of a draft that moved on.
-#[derive(Serialize)]
-struct Before {
-    by: Option<String>,
-    at: i64,
 }
 
 pub(super) async fn view(
@@ -156,10 +147,6 @@ pub(super) async fn view(
     } else {
         Vec::new()
     };
-    let approved = approvals::approved_in(conn, target).await?;
-    let approved_before = approved
-        .filter(|was| approvals::doc_revision(&was.doc) != revision)
-        .map(|Approved { by, at, .. }| Before { by, at });
     Ok(ApprovalView {
         reviewers: match row.status.as_str() {
             "draft" => could.iter().take(NAMES).map(|p| p.name.clone()).collect(),
@@ -168,7 +155,6 @@ pub(super) async fn view(
         asked: approvals::asked_in(conn, &target.id).await?,
         due_on: row.due_on,
         can_ask: if can_submit { could } else { Vec::new() },
-        approved_before,
         required: approvals::required(conn, &about.site).await?,
         can_submit,
         can_approve: in_review && conflict.is_none(),
@@ -230,6 +216,23 @@ async fn reviewers(
     .bind(MOST)
     .fetch_all(conn)
     .await?)
+}
+
+/// What an item said when it was approved last, or `null`. For a page this is
+/// part of its comparison.
+async fn approved(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<Value>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let then = approvals::approved_in(&mut conn, &target).await?;
+    Ok(Json(match then {
+        Some(Approved {
+            doc: Doc::Item { item, .. },
+            by,
+            at,
+        }) => {
+            json!({ "slug": item.slug, "data": item.data, "seo": item.seo, "by": by, "at": at })
+        }
+        _ => Value::Null,
+    }))
 }
 
 async fn read(

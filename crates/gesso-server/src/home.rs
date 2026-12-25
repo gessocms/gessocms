@@ -11,12 +11,13 @@ use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
-use gesso_core::roles::Permission;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::targets;
 use gesso_db::{change_sets, connections, DbError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// Most of the own drafts and planned things on the first screen.
@@ -245,11 +246,12 @@ macro_rules! suggested {
 }
 
 /// SQL that is true when the person `?3` was asked for the review of `$about`:
-/// by name, or because nobody was.
+/// by name, or because nobody was who may still approve.
 macro_rules! asked {
     ($about:literal) => {
         concat!(
-            "(NOT EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = ",
+            "(NOT EXISTS (SELECT 1 FROM asked_reviewers w JOIN users r ON r.id = w.user_id
+                WHERE r.role IN (SELECT value FROM json_each(?7)) AND w.about = ",
             $about,
             ") OR EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = ",
             $about,
@@ -338,9 +340,13 @@ async fn waiting(
     .bind(user.can(Permission::Edit))
     .bind(user.can(Permission::Comment))
     .bind(gesso_db::now_ms())
+    .bind(json!(Role::with(Permission::Approve)).to_string())
     .fetch_all(&mut *conn)
     .await?;
-    for row in out.iter_mut().filter(|row| row.kind == "suggestion" || row.kind == "suggested") {
+    for row in out
+        .iter_mut()
+        .filter(|row| row.kind == "suggestion" || row.kind == "suggested")
+    {
         row.count = change_sets::size_in(conn, &row.id).await?;
     }
     if user.can(Permission::Approve) {

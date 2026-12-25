@@ -172,7 +172,7 @@ export function Changes({ id, revision, closed, children }: {
     </div></SiteNames.Provider>
   );
   return (
-    <Before.Provider value={sinceApproval ? 'Approved' : t('versions.history.now')}>
+    <Before.Provider value={sinceApproval ? t('pages.Changes.approved') : t('versions.history.now')}>
       {both.live && approved ? (
         <TabList label={t('pages.Changes.compare_the_draft_with')} open={since} onOpen={compare}
           tabs={[{ id: 'live', label: t('pages.Changes.what_is_online') }, { id: 'approved', label: t('pages.Changes.what_approved', { by: approved.by || t('pages.Changes.somebody') }) }]}>{list}</TabList>

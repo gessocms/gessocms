@@ -217,6 +217,23 @@ const NAMES: Record<string, string> = {
   'backup.download': t('pages.auditLogic.ev_backup_download'),
   'audit.export': t('pages.auditLogic.ev_audit_export'),
   'appearance.update': t('pages.auditLogic.ev_appearance_update'),
+  'page.end.plan': t('pages.auditLogic.chose_the_day_a_page'),
+  'page.end.cancel': t('pages.auditLogic.took_back_the_day_a'),
+  'item.end.plan': t('pages.auditLogic.chose_the_day_an_entry'),
+  'item.end.cancel': t('pages.auditLogic.took_back_the_day_an'),
+  'release.create': t('pages.auditLogic.release_created'),
+  'release.rename': t('pages.auditLogic.release_renamed'),
+  'release.delete': t('pages.auditLogic.release_deleted'),
+  'release.add': t('pages.auditLogic.put_into_a_release'),
+  'release.take_out': t('pages.auditLogic.taken_out_of_a_release'),
+  'release.submit': t('pages.auditLogic.release_sent_for_review'),
+  'release.approve': t('pages.auditLogic.release_approved'),
+  'release.request_changes': t('pages.auditLogic.changes_asked_for_in_a'),
+  'release.plan': t('pages.auditLogic.release_planned'),
+  'release.plan.cancel': t('pages.auditLogic.took_back_the_day_of'),
+  'release.publish': t('pages.auditLogic.release_published'),
+  'release.failed': t('pages.auditLogic.release_could_not_go_online'),
+  'release.put_back': t('pages.auditLogic.release_put_back'),
   'review.withdraw': t('pages.auditLogic.ev_review_withdraw'),
 };
 
@@ -226,7 +243,7 @@ export const eventName = (event: string): string => NAMES[event] ?? upper(event.
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 /** Their detail is a name or an address that somebody wrote. */
-const NAMED = /^(version_(save|delete)|view\.|template\.|field\.(create|delete)|preview_link\.create|import\.|media\.replace)/;
+const NAMED = /^(version_(save|delete)|view\.|template\.|field\.(create|delete)|preview_link\.create|release\.|import\.|media\.replace)/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 /** What the server says in a detail without a name of the site in it. */
 const WORDS: Record<string, string> = {

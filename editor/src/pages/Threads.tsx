@@ -145,7 +145,7 @@ export function Threads({
     request<{ threads: Thread[] }>(endpoint, undefined, controller.signal)
       .then((result) => {
         setThreads(result.threads);
-        if (initialThread) {
+        if (initialThread && !threads) {
           const linked = result.threads.find((thread) => thread.id === initialThread);
           if (linked) setStatus(linked.status);
           else {

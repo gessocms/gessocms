@@ -63,6 +63,7 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/imports/{id}/undo"),
     ("GET PATCH DELETE", "/api/editor/items/{id}"),
     ("GET POST", "/api/editor/items/{id}/approval"),
+    ("GET", "/api/editor/items/{id}/approved"),
     ("POST", "/api/editor/items/{id}/back-to-live"),
     ("GET", "/api/editor/items/{id}/checks"),
     ("POST", "/api/editor/items/{id}/duplicate"),

@@ -320,6 +320,15 @@ async fn one_review_is_enough_for_all_of_it() {
     assert_eq!(waiting(&home), ["release_review"], "{home}");
     let home = ana.get("/sites/s/desk").await.expect(200).json();
     assert!(waiting(&home).is_empty(), "{home}");
+    // Nobody is left alone with it when he may not approve any more.
+    let role = |role: &'static str| {
+        let set = sqlx::query("UPDATE users SET role = ? WHERE id = ?");
+        set.bind(role).bind(&cem.id).execute(&app.pool)
+    };
+    role("viewer").await.unwrap();
+    let home = ana.get("/sites/s/desk").await.expect(200).json();
+    assert_eq!(waiting(&home), ["release_review"], "{home}");
+    role("editor").await.unwrap();
 
     let yes = |seen: Value| json!({ "action": "approve", "seen": seen });
     bea.post(&review, yes(seen(&bea, &id).await))

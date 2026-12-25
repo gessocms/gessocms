@@ -56,7 +56,7 @@
   "Release.it_did_not_go_online": "It did not go online: {reason}",
   "Release.it_goes_offline": "It goes offline.",
   "Release.it_is_in_the_trash": "It is in the trash. Take it out, or restore it.",
-  "Release.it_is_online_already_as": "It is online already as it is.",
+  "Release.it_is_online_already_as": "It is online as it is.",
   "Release.it_is_planned": "It is planned.",
   "Release.it_needs_an_approval": "It needs an approval.",
   "Release.it_was_online_what_was": "It was online. What was there before is back, and the drafts are as they were.",

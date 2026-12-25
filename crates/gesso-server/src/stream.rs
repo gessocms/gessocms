@@ -370,8 +370,10 @@ async fn look(conn: &mut SqliteConnection, target: &Target) -> Result<Option<Now
     let talk: String = sqlx::query_scalar(
         "SELECT count(DISTINCT t.id) || '-' || count(DISTINCT t.resolved_at) || '-'
              || coalesce(max(m.sequence), 0) || '-' || count(m.sequence)
+             || '-' || coalesce((SELECT group_concat(s.state) FROM comment_threads o
+                 JOIN change_sets s ON s.id = o.change_id WHERE o.target_id = ?1), '')
          FROM comment_threads t LEFT JOIN comment_messages m ON m.thread_id = t.id
-         WHERE t.target_id = ?",
+         WHERE t.target_id = ?1",
     )
     .bind(&target.id)
     .fetch_one(conn)
@@ -389,7 +391,8 @@ struct Told<'a> {
     live: Live,
     id: &'a str,
     standing: &'a Value,
-    /// Another text means another list of comments.
+    /// Another text means another list of comments, or that somebody decided
+    /// about one of the texts suggested in them.
     talk: &'a str,
 }
 

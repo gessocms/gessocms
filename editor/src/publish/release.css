@@ -8,6 +8,7 @@
 .release small { color: var(--muted); font-size: var(--text-caption); }
 .release section > small { display: block; margin-top: 6px; }
 .release blockquote { margin: 12px 0 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
+.release .g-empty { margin-top: 12px; }
 .release-does { display: flex; flex-wrap: wrap; gap: 8px; }
 .dashboard .release .release-said { padding: 12px 14px; border-radius: var(--radius-control); color: var(--good); background: var(--good-wash); outline: none; }
 .dashboard .release .release-stopped { color: var(--warn); }
