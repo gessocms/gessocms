@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trattoria Limone</title>
+<link rel="stylesheet" href="restaurant/style.css">
+</head>
+<body>
+<header class="hero">
+  <nav aria-label="Main"><strong>Limone</strong><ul><li><a href="#menu">Menu</a></li><li><a href="#visit">Visit</a></li><li><a href="#book">Book</a></li></ul></nav>
+  <div class="hero-text"><h1>Lemon, flour, fire</h1><p>A kitchen of eight tables above the harbour.</p><a class="cta" href="#book">Book a table</a></div>
+</header>
+<main>
+  <section id="menu">
+    <h2>Menu</h2>
+    <table class="menu"><thead><tr><th>Dish</th><th>What is in it</th><th>Price</th></tr></thead><tbody><tr><td>Focaccia</td><td>Rosemary, salt</td><td>€6</td></tr><tr><td>Tagliatelle</td><td>Lemon, butter, pepper</td><td>€15</td></tr><tr><td>Sea bass</td><td>Fennel, olives</td><td>€24</td></tr></tbody></table>
+    <p class="note"><small>Ask us about allergens. <abbr title="Vegetarian">V</abbr> dishes change daily.</small></p>
+  </section>
+  <section class="split">
+    <figure><picture><source srcset="restaurant/room.webp" type="image/webp"><img src="restaurant/room.png" alt="The dining room at noon" width="800" height="600"></picture><figcaption>Noon, before the first guests</figcaption></figure>
+    <div><h2>Two sisters and a stove</h2><p>We opened in 2014 with one oven. It is still the same oven.</p><blockquote><p>“The best lemon pasta outside my grandmother’s kitchen.”</p><cite>Harbour Times</cite></blockquote><ol><li>Walk in at noon</li><li>Book for the evening</li></ol></div>
+  </section>
+  <section id="visit">
+    <h2>Visit</h2>
+    <div class="cols"><address>3 Quay Steps<br>Harbourtown<br><a href="tel:+15550177">555 0177</a></address><dl><dt>Lunch</dt><dd>Tuesday to Sunday, 12 to 14:30</dd><dt>Dinner</dt><dd>Thursday to Saturday, 18:30 to 22</dd></dl><iframe src="https://www.openstreetmap.org/export/embed.html?bbox=1,2,3,4" title="Map" loading="lazy"></iframe></div>
+  </section>
+  <section id="faq"><h2>Good to know</h2><details><summary>Do you take cards?</summary><p>Yes, all of them.</p></details><details><summary>Can we bring the dog?</summary><p>On the terrace, with pleasure.</p></details></section>
+  <section id="book"><h2>Book a table</h2><form method="post" action="https://formspree.example/f/abc"><label for="n">Name</label><input id="n" name="name" required><label for="d">Day</label><input id="d" name="day" type="date"><label for="g">Guests</label><select id="g" name="guests"><option>2</option><option>4</option></select><button type="submit">Ask for a table</button></form></section>
+  <video src="restaurant/kitchen.mp4" autoplay muted loop></video>
+</main>
+<hr>
+<footer><p>Trattoria Limone, since 2014</p></footer>
+</body>
+</html>

@@ -1,0 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk');
+:root {
+  --bg: #0a0a0f;
+  --panel: #14141d;
+  --text: #f5f5f7;
+  --dim: #9a9aae;
+  --accent: #7c5cff;
+  --accent-2: #ff5c8a;
+  --space: clamp(1rem, 2.5vw, 2rem);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font: 400 16px/1.6 'Space Grotesk', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+.loader { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 1000; }
+.loaded .loader { display: none; }
+.spinner { width: 40px; height: 40px; border: 3px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+.cursor { position: fixed; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+.wrap { width: min(1120px, 100% - 3rem); margin-inline: auto; }
+.site-header { padding: 1.25rem 0; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+.site-header__inner { width: min(1120px, 100% - 3rem); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; }
+.site-header__brand { font-size: 1.5rem; font-weight: 700; }
+.site-header__brand span { color: var(--accent); }
+.site-header__toggle { display: none; background: none; border: 0; }
+.site-header__toggle span { display: block; width: 24px; height: 2px; margin: 5px 0; background: var(--text); }
+.site-header__nav { display: flex; align-items: center; gap: 2rem; }
+.button { display: inline-flex; align-items: center; gap: .5rem; padding: .9rem 1.75rem; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 700; border: 0; }
+.button:hover { opacity: .9; }
+.button--small { padding: .5rem 1.1rem; font-size: .875rem; }
+.hero { position: relative; overflow: hidden; padding: 9rem 0; text-align: center; }
+.hero__glow { position: absolute; inset: -40% 20% auto; height: 600px; background: radial-gradient(circle, rgb(124 92 255 / .35), transparent 70%); }
+.hero .wrap { position: relative; }
+.hero__title { font-size: clamp(2.5rem, 8vw, 5.5rem); line-height: 1; letter-spacing: -.03em; }
+.hero__lead { margin: 1.5rem auto 2.5rem; max-width: 36rem; color: var(--dim); font-size: 1.25rem; }
+.gradient-text { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+.section-title { font-size: 2.5rem; margin-bottom: 2.5rem; }
+.services, .contact { padding: 6rem 0; }
+.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space); }
+.tile { padding: 2rem; border-radius: 1.25rem; background: var(--panel); border: 1px solid rgb(255 255 255 / .08); }
+.tile--wide { grid-column: span 2; }
+.tile h3 { font-size: 1.5rem; margin-bottom: .5rem; }
+.tile p { color: var(--dim); }
+.numbers { background: var(--panel); padding: 4rem 0; }
+.numbers__row { display: flex; justify-content: space-around; text-align: center; }
+.stat__value { display: block; font-size: 3.5rem; font-weight: 700; line-height: 1; }
+.stat__label { color: var(--dim); }
+.form { display: grid; gap: 1rem; max-width: 32rem; }
+.form input, .form textarea { width: 100%; padding: .9rem 1rem; border-radius: .75rem; border: 1px solid rgb(255 255 255 / .15); background: transparent; color: inherit; font: inherit; }
+.site-footer { padding: 2rem 0; border-top: 1px solid rgb(255 255 255 / .08); }
+.site-footer .wrap { display: flex; justify-content: space-between; }
+.muted { color: var(--dim); }
+.reveal { opacity: 0; transform: translateY(24px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.is-visible { opacity: 1; transform: none; }
+.delay-1 { transition-delay: .15s; }
+.delay-2 { transition-delay: .3s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 900px) { .bento { grid-template-columns: 1fr; } .tile--wide { grid-column: auto; } }
+@media screen and (max-width: 640px) {
+  .site-header__toggle { display: block; }
+  .site-header__nav { display: none; }
+  .hero { padding: 5rem 0; }
+  .numbers__row, .site-footer .wrap { flex-direction: column; gap: 2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
