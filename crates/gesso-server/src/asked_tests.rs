@@ -735,6 +735,8 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes a download that begins right away",
     ),
     ("demo/stage.rs", "furnish", "the demo, before anybody comes"),
+    // The index of a field that lists are filtered by.
+    ("field_indexes.rs", "make", "the server's own work"),
     (
         "forms/mod.rs",
         "export",
