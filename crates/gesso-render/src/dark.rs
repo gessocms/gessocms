@@ -6,7 +6,8 @@
 //! colour or a picture, stays light with everything in it. Elsewhere a fixed
 //! colour of text gets a dark one that can be read.
 //!
-//! The canvas does the same in `night` of `editor/src/canvas/runtime.ts`.
+//! The canvas does the same in `editor/src/canvas/night.ts`, and both follow
+//! `dark` of `tests/canvas_cases.json`.
 
 use crate::html::worn;
 use crate::model::{RenderNode, RenderNodeKind, Style};

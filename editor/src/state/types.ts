@@ -1,54 +1,13 @@
 export type NodeId = string;
 
-/** CSS properties the Design tab writes. Each is one undoable `set_style`/`unset_style`. */
-export type StyleName =
-  | 'display'
-  | 'flex-direction'
-  | 'flex-wrap'
-  | 'align-items'
-  | 'justify-content'
-  | 'gap'
-  | 'row-gap'
-  | 'column-gap'
-  | 'padding'
-  | 'padding-top'
-  | 'padding-right'
-  | 'padding-bottom'
-  | 'padding-left'
-  | 'margin'
-  | 'margin-top'
-  | 'margin-right'
-  | 'margin-bottom'
-  | 'margin-left'
-  | 'width'
-  | 'height'
-  | 'min-width'
-  | 'min-height'
-  | 'max-width'
-  | 'max-height'
-  | 'font-family'
-  | 'font-size'
-  | 'font-weight'
-  | 'line-height'
-  | 'letter-spacing'
-  | 'text-align'
-  | 'color'
-  | 'background-color'
-  | 'border-width'
-  | 'border-style'
-  | 'border-color'
-  | 'border-radius'
-  | 'box-shadow'
-  | 'opacity'
-  | 'grid-template-columns'
-  | 'aspect-ratio'
-  | 'object-fit'
-  | 'border'
-  | 'border-bottom'
-  | 'text-decoration';
+/** CSS properties a block may set. Each is one undoable `set_style`/`unset_style`. */
+export type StyleName = keyof typeof import('../../../crates/gesso-core/src/styles.json');
 
-/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below, or while a link or button is pointed at or has the focus. */
-export type StyleKey = `${'' | 'tablet:' | 'mobile:'}${'' | 'hover:' | 'focus:'}${StyleName}`;
+/** When a style applies that is not there all the time: `grammar.json` in gesso-core. */
+export type StateName = 'open' | 'visited' | 'current' | 'parent-hover' | 'hover' | 'focus' | 'active' | 'enter';
+
+/** A bare name applies at every width. What stands before it says when it applies: at 768px (tablet) or 480px (mobile) and below, in dark mode, or in a state. */
+export type StyleKey = `${'' | 'tablet:' | 'mobile:'}${'' | 'dark:'}${'' | `${StateName}:`}${StyleName}`;
 
 /** Parts of a node that take a value of their own from an item. */
 export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime' | 'shown';
@@ -97,7 +56,8 @@ export interface Binding {
 interface NodeBase<K extends string, P> {
   id: NodeId;
   kind: K;
-  props: P;
+  /** Every block can wear block styles of the site: their ids, with a space between them. */
+  props: P & { classes?: string };
   style?: { [K in StyleKey]?: string };
   content?: string;
   binding?: Binding;
@@ -129,6 +89,7 @@ export type Node =
   | NodeBase<'form', { form?: string }>
   | NodeBase<'logo', { src?: string; look?: string }>
   | NodeBase<'menu', { stacked?: boolean }>
+  | NodeBase<'modes', {}>
   | NodeBase<'columns', { anchor?: string; repeats?: string }>
   | NodeBase<'button-group', { anchor?: string; repeats?: string }>
   | NodeBase<'gallery', { anchor?: string; repeats?: string }>

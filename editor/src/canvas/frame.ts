@@ -4,6 +4,7 @@ import files from '../../../crates/gesso-render/src/files.css?raw';
 import pager from '../../../crates/gesso-render/src/pager.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
 import sites from 'virtual:icons/sites';
+import states from 'virtual:styles/states';
 import { BLOCK_KINDS } from '../blocks/registry';
 import { cssOk } from './css';
 import { embedOf } from './embed';
@@ -79,7 +80,7 @@ export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + publis
 const NAMES = Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, kindLabel(kind)]));
 
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
-export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES), JSON.stringify(sites)].join(',') + ')';
+export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES), JSON.stringify(sites), JSON.stringify(states)].join(',') + ')';
 
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =

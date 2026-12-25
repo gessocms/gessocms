@@ -11,7 +11,7 @@ type Source = typeof source;
 type PropsOf<K extends BlockKind> = Extract<Node, { kind: K }>['props'];
 /** Fails `npm run lint` while the type `Node` and the registry name different blocks or properties. */
 const kinds: Same<BlockKind, keyof Source> = true;
-const props: { [K in BlockKind]: Same<keyof PropsOf<K>, keyof Source[K]['props']> } = {
+const props: { [K in BlockKind]: Same<Exclude<keyof PropsOf<K>, 'classes'>, keyof Source[K]['props']> } = {
   heading: true,
   text: true,
   button: true,
@@ -25,6 +25,7 @@ const props: { [K in BlockKind]: Same<keyof PropsOf<K>, keyof Source[K]['props']
   form: true,
   logo: true,
   menu: true,
+  modes: true,
   columns: true,
   'button-group': true,
   gallery: true,

@@ -1,8 +1,9 @@
 import type { Bound, Trial } from '../canvas/bound';
+import type { NightNames } from '../canvas/night';
 import type { Parts } from '../parts/parts';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
-import type { NodeId, Page, Patch, Standing } from './types';
+import type { NodeId, Page, Patch, Standing, StateName } from './types';
 
 export interface DocState {
   page: Page | null;
@@ -14,6 +15,16 @@ export interface DocState {
   parts?: Parts;
   /** The item and values an item template is tried with. */
   trial?: Trial;
+  /** How the canvas shows the page while somebody works on its look. */
+  shown?: Shown;
+}
+
+export interface Shown {
+  /** In dark mode, with the names of the site. */
+  dark?: boolean;
+  names?: NightNames;
+  /** The selected block looks as in this state. */
+  state?: StateName;
 }
 
 export interface DocStore {

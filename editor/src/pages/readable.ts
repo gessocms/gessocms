@@ -1,4 +1,5 @@
 import type { LookStyle, Named } from '../look/names';
+import { night, worn, type NightNames } from '../canvas/night';
 import type { Node } from '../state/types';
 import { contrast, palette, READABLE } from './themeColors';
 import { t } from '../words';
@@ -13,7 +14,7 @@ type Around = { color: Color; back: Color };
 
 type Look = Pick<LookStyle, 'id' | 'style'>;
 /** What is needed of the names and styles of a site. */
-export type SiteDesign = { colors: Omit<Named, 'name'>[]; type: Omit<Named, 'name'>[]; text: Look[]; buttons: Look[] };
+export type SiteDesign = { colors: Omit<Named, 'name'>[]; type: Omit<Named, 'name'>[]; text: Look[]; buttons: Look[]; classes?: Look[] };
 /** A block whose words are hard to tell from what is behind them. */
 export interface Hard {
   id: string;
@@ -41,17 +42,21 @@ function isLarge(node: Node, size: string): boolean {
 }
 
 /** Blocks whose color is too close to the color behind them, from top to bottom. */
-export function hardParts(root: Node, theme?: { ink: string; paper: string; accent?: string } | null, design?: SiteDesign | null): Hard[] {
+export function hardParts(root: Node, theme?: { ink: string; paper: string; accent?: string } | null, design?: SiteDesign | null, dark?: NightNames): Hard[] {
   const colors: Record<string, string> = palette(theme ?? PLAIN);
   // The others follow from the theme, which may be one that is not saved yet.
   const own = design?.colors.filter((name) => name.changed || !name.builtIn) ?? [];
-  const names = Object.fromEntries([...own, ...(design?.type ?? [])].map(({ css, value }) => [css, value]));
+  const inLight = Object.fromEntries([...own, ...(design?.type ?? [])].map(({ css, value }) => [css, value]));
+  // Blocks that stay light in dark mode keep their colours there, with all that is in them.
+  const needs = dark ? night(root, dark) : {};
+  const inDark = { ...inLight, ...Object.fromEntries(dark?.colors.map(({ css, value, dark }) => [css, dark ?? value]) ?? []) };
   const found: Hard[] = [];
-  const visit = (node: Node, around: Around) => {
-    // What the block says itself wins over the style it wears.
-    const worn = 'look' in node.props && node.props.look;
-    const looks = node.kind === 'button' ? design?.buttons : design?.text;
-    const style: Partial<Record<string, string>> = { ...(worn && looks?.find(({ id }) => id === worn)?.style), ...node.style };
+  const visit = (node: Node, around: Around, light: boolean) => {
+    // What the block says itself wins over the styles it wears.
+    const style: Partial<Record<string, string>> = { ...worn(node, { text: design?.text ?? [], buttons: design?.buttons ?? [], classes: design?.classes ?? [] }), ...needs[node.id] };
+    if (style['color-scheme'] === 'light') light = true;
+    if (!light) for (const prop of ['color', 'background', 'background-color', 'background-image']) style[prop] = style['dark:' + prop] ?? style[prop];
+    const names = light ? inLight : inDark;
     if (style.display === 'none') return;
     let { color, back } = around;
     // It may lie on top of anything.
@@ -67,11 +72,18 @@ export function hardParts(root: Node, theme?: { ink: string; paper: string; acce
     const needed = isLarge(node, meant(style['font-size'] ?? '', names)) ? LARGE : READABLE;
     const ratio = node.kind !== 'embed' && words && color && back ? contrast(color, back) : null;
     if (ratio && ratio < needed) found.push({ id: node.id, words, ratio, needed });
-    for (const child of node.children) visit(child, { color, back });
+    for (const child of node.children) visit(child, { color, back }, light);
   };
-  visit(root, { color: colors.ink, back: colors.paper });
+  const start = (name: string) => read(`var(--site-${name})`, colors, dark ? inDark : inLight);
+  visit(root, { color: start('ink'), back: start('paper') }, !dark);
   return found;
 }
+
+/** The same in dark mode, with what the server works out for it. */
+export const hardInTheDark = (root: Node, names: NightNames & SiteDesign) => {
+  const value = (id: string) => names.colors.find((one) => one.id === id)?.value ?? '';
+  return hardParts(root, { ink: value('ink'), paper: value('paper'), accent: value('accent') }, names, names);
+};
 
 /** Their words, shortened. */
 export const hardToRead = (...about: Parameters<typeof hardParts>): string[] =>

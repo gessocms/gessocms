@@ -1,5 +1,5 @@
 import type { DeviceId } from '../../state/device';
-import type { Node, StyleKey, StyleName } from '../../state';
+import type { Node, StateName, StyleKey, StyleName } from '../../state';
 import { SIDES, parseShorthand, readProp, readSides, sidesEqual, type Side } from './style';
 
 /** Prefix of the style keys a device writes. Narrower screens inherit from wider ones. */
@@ -40,10 +40,10 @@ export function styleAt(node: Pick<Node, 'style' | 'props'>, at: At): Record<str
   return out;
 }
 
-/** While a visitor points at a link or button, or reaches it with the keyboard. */
-export type State = '' | 'hover:' | 'focus:';
+/** When a style applies besides the width: in dark mode, in a state, or both. */
+export type State = `${'' | 'dark:'}${'' | `${StateName}:`}`;
 
-/** What a link or button changes in a state, in force at a device, by bare name. */
+/** What a block changes then, in force at a device, by bare name. */
 export function stateAt(style: object = {}, at: At, state: State): Record<string, string> {
   const out: Record<string, string> = {};
   for (const layer of ORDER.slice(0, ORDER.indexOf(at) + 1)) {
@@ -53,14 +53,14 @@ export function stateAt(style: object = {}, at: At, state: State): Record<string
 }
 
 /** Keys the device sets itself, rather than taking from a wider screen. */
-export function overrides(node: Node, at: At): StyleKey[] {
+export function overrides(node: Node, at: At | `${At}${State}`): StyleKey[] {
   return at ? (Object.keys(node.style ?? {}) as StyleKey[]).filter((key) => key.startsWith(at)) : [];
 }
 
 /** Narrower devices that set one of `props` themselves, so an edit here does not reach them. */
-export function narrower(node: Node, at: At, props: readonly StyleName[]): string[] {
+export function narrower(node: Node, at: At, props: readonly StyleName[], state: State = ''): string[] {
   return ORDER.slice(ORDER.indexOf(at) + 1)
-    .filter((layer) => props.some((p) => Object.hasOwn(node.style ?? {}, layer + p)))
+    .filter((layer) => props.some((p) => Object.hasOwn(node.style ?? {}, layer + state + p)))
     .map((layer) => layer.slice(0, -1));
 }
 

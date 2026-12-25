@@ -41,6 +41,8 @@ export interface Block {
   looks?: 'text' | 'button';
   /** Looks different while it is pointed at or focused. */
   states?: boolean;
+  /** Opens and closes. */
+  opens?: boolean;
   /** A bare one may be added without the permission to change the design. */
   plain?: boolean;
   /** The server writes its HTML, also for the canvas. */

@@ -70,6 +70,11 @@ function loadMenu(): Promise<{ BindMenu: Menu }> {
   return import.meta.env.DEV ? import('../panels/design/BindMenu') : import(/* @vite-ignore */ url);
 }
 
+function loadNight(): Promise<typeof import('./night')> {
+  const url = './night.js';
+  return import.meta.env.DEV ? import('./night') : import(/* @vite-ignore */ url);
+}
+
 function loadAsks(): Promise<typeof import('./Asks')> {
   const url = './asks.js';
   return import.meta.env.DEV ? import('./Asks') : import(/* @vite-ignore */ url);
@@ -188,6 +193,7 @@ export function Canvas() {
         if (next) {
           site = next;
           post({ type: 'gesso:site', site });
+          lastShown = undefined;
         }
         arrived();
       });
@@ -272,12 +278,34 @@ export function Canvas() {
       store.set({ bound: null, trial, parts: undefined });
     };
 
+    /** What only dark mode and the state being worked on need. It is worked out while they are shown. */
+    let lastShown: unknown;
+    let lastNight: Node | null | undefined;
+    let shownBefore = false;
+    const sendShown = () => {
+      const { page, shown, parts = none } = store.getState();
+      const tree = page?.root;
+      if (!ready || !(shown || shownBefore) || (shown === lastShown && (!shown?.dark || tree === lastNight))) return;
+      lastShown = shown;
+      lastNight = tree;
+      shownBefore = !!shown;
+      const { names, ...rest } = shown ?? {};
+      if (!shown?.dark || !tree || !names) return post({ type: 'gesso:shown', ...rest });
+      void loadNight().then((m) => {
+        if (store.getState().shown !== shown) return;
+        const around = ['before', 'after'].flatMap((at) => (Array.isArray(site?.[at]) ? site[at] : [])) as { node?: Node }[];
+        const all = [withParts(tree, parts), ...around.flatMap(({ node }) => node ?? [])];
+        post({ type: 'gesso:shown', ...rest, night: Object.assign({}, ...all.map((root) => m.night(root, names))) });
+      }, () => {});
+    };
+
     let lastPage = '';
     let lastTrial: Trial | undefined;
     let lastParts: unknown;
     const none = {};
     const send = () => {
       if (!ready) return;
+      sendShown();
       const { page, selection, bound, trial, parts = none } = store.getState();
       if (page?.siteId && page.id !== lastPage) return opened(page.id);
       const tree = preview?.root ?? page?.root ?? null;
@@ -374,6 +402,9 @@ export function Canvas() {
     addEventListener('hashchange', mode);
     const finish = () => post({ type: 'gesso:done' });
     addEventListener('gesso:done', finish);
+    /** The styles of the site are others now. */
+    const restyle = () => readSite(sitePage, true);
+    addEventListener('gesso:look', restyle);
     /** One key leads from the page to what puts it online, and from there back to the page. */
     const goal = () => document.querySelector<HTMLElement>('.topbar > .publish') ?? document.querySelector<HTMLElement>('.topbar > .view-page');
     const toBar = () => goal()?.focus();
@@ -398,6 +429,7 @@ export function Canvas() {
         ready = true;
         lastTree = undefined;
         if (site) post({ type: 'gesso:site', site });
+        lastShown = undefined;
         send();
         return;
       }
@@ -498,6 +530,7 @@ export function Canvas() {
     return () => {
       removeEventListener('hashchange', mode);
       removeEventListener('gesso:done', finish);
+      removeEventListener('gesso:look', restyle);
       removeEventListener('keydown', jump);
       window.removeEventListener('message', onMsg);
       document.removeEventListener('visibilitychange', onShow);

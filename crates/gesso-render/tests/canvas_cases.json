@@ -93,5 +93,20 @@
     ["film", "<p>Watch</p><figure data-size=\"medium\"><video src=\"/media/abababababababababababababababababababababababababababababababab.mp4\" aria-label=\"Our film\" width=\"640\" height=\"360\"></video><figcaption>Our <em>film</em></figcaption></figure>", "<p>Watch</p><figure data-size=\"medium\"><video src=\"/media/abababababababababababababababababababababababababababababababab.mp4\" aria-label=\"Our film\" width=\"640\" height=\"360\" preload=\"metadata\" controls playsinline></video><figcaption>Our <em>film</em></figcaption></figure>"],
     ["recording", "<figure><audio src=\"/media/abababababababababababababababababababababababababababababababab.mp3\"></audio></figure>", "<figure><audio src=\"/media/abababababababababababababababababababababababababababababababab.mp3\" preload=\"metadata\" controls></audio></figure>"],
     ["files", "<figure><a href=\"/media/abababababababababababababababababababababababababababababababab.pdf\">Price list</a><figcaption>For 2026</figcaption></figure><figure><a href=\"/media/abababababababababababababababababababababababababababababababab.xlsx\">The \"big\" table</a></figure><figure><a href=\"/media/abababababababababababababababababababababababababababababababab.csv\">Table.CSV</a></figure>", "<figure class=\"gesso-file\"><a href=\"/media/abababababababababababababababababababababababababababababababab.pdf\"><span>Price list</span> <small>PDF</small></a><figcaption>For 2026</figcaption></figure><figure class=\"gesso-file\"><a href=\"/media/abababababababababababababababababababababababababababababababab.xlsx\" download=\"The &quot;big&quot; table.xlsx\"><span>The \"big\" table</span> <small>XLSX</small></a></figure><figure class=\"gesso-file\"><a href=\"/media/abababababababababababababababababababababababababababababababab.csv\" download=\"Table.CSV\"><span>Table.CSV</span> <small>CSV</small></a></figure>"]
+  ],
+  "functions": [
+    ["filter", "blur(4px) brightness(80%)", true],
+    ["filter", "drop-shadow(0 1px 2px rgb(0 0 0 / 20%))", true],
+    ["filter", "rotate(4deg)", false],
+    ["backdrop-filter", "blur(12px)", true],
+    ["transform", "translateY(-4px) rotate(2deg) scaleX(1.1)", true],
+    ["text-transform", "rotate(2deg)", false],
+    ["transition", "opacity 200ms cubic-bezier(.2, 0, 0, 1)", true],
+    ["background-image", "conic-gradient(from 45deg, var(--site-accent), #fff)", true],
+    ["background-color", "conic-gradient(#000, #fff)", false],
+    ["color", "oklch(from #222 max(.78, l) c h)", true],
+    ["color", "blur(4px)", false],
+    ["box-shadow", "0 1px 2px rgb(0 0 0 / 12%), inset 0 0 0 1px var(--site-line)", true],
+    ["filter", "url(#x)", false]
   ]
 }

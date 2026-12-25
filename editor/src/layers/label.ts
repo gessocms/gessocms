@@ -49,6 +49,7 @@ export function extraText(node: Node): string {
     case 'form':
     case 'logo':
     case 'menu':
+    case 'modes':
     case 'part':
       return '';
     default: {

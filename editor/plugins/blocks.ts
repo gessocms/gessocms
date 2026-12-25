@@ -10,6 +10,7 @@ type Block = Named & {
   text?: string;
   looks?: string;
   states?: boolean;
+  opens?: boolean;
   drawn?: boolean;
   props: Record<string, Prop>;
   choices?: (Named & { id: string })[];
@@ -46,9 +47,9 @@ export function blockRegistry(): Plugin {
       json(
         'blocks',
         Object.fromEntries(
-          blocks.map(([kind, { name, box, text, looks, states, plain, drawn, props }]) => [
+          blocks.map(([kind, { name, box, text, looks, states, opens, plain, drawn, props }]) => [
             kind,
-            { name, box, text, looks, states, plain, drawn, props: Object.entries(props).map(([key, { required }]) => key + (required ? '!' : '')).join(' ') },
+            { name, box, text, looks, states, opens, plain, drawn, props: Object.entries(props).map(([key, { required }]) => key + (required ? '!' : '')).join(' ') },
           ]),
         ),
       ),

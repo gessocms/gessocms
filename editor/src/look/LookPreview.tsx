@@ -6,11 +6,12 @@ import type { Node } from '../state/types';
 import { Select } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
+import type { Names } from './names';
 import { listPages, mainPage } from './shown';
 import { t } from '../words';
 
 /** A page of the site in the look that is being made, before visitors get it. */
-export function LookPreview({ page, choose, canvas, tries, changed, offline }: {
+export function LookPreview({ page, choose, canvas, tries, names, changed, offline }: {
   page: string | undefined;
   choose: (page: string) => void;
   /** What surrounds the page in the draft. Absent until the server has worked it out. */
@@ -18,9 +19,12 @@ export function LookPreview({ page, choose, canvas, tries, changed, offline }: {
   /** Whether to wait for it. Who may not change the look sees the page as it is. */
   tries: boolean;
   changed: boolean;
+  /** The names of the draft, once the site has a dark mode. */
+  names?: Names;
   offline: boolean;
 }) {
   const [phone, setPhone] = useState(() => innerWidth < 640);
+  const [dark, setDark] = useState(false);
   const pages = useLoaded(listPages, []);
   const tree = useLoaded(async (signal) => (page ? (await request<{ root: Node }>('/pages/' + encodeURIComponent(page), { signal })).root : null), [page]);
   useEffect(() => {
@@ -42,11 +46,15 @@ export function LookPreview({ page, choose, canvas, tries, changed, offline }: {
           <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>{t('look.LookPreview.computer')}</button>
           <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>{t('look.LookPreview.phone')}</button>
         </div>
+        {names && <div class="view-toggle">
+          <button type="button" aria-pressed={!dark} onClick={() => setDark(false)}>{t('look.LookPreview.light')}</button>
+          <button type="button" aria-pressed={dark} onClick={() => setDark(true)}>{t('look.LookPreview.dark')}</button>
+        </div>}
       </div>
       {failed ? <LoadError retry={failed.reload}>{t('look.LookPreview.could_not_load_this_page')}</LoadError>
         : tree.value && page && (canvas || !tries) ? (
           <div class={phone ? 'look-page is-phone' : 'look-page'}>
-            <PagePreview key={page} pageId={page} root={tree.value} around={tries ? canvas : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />
+            <PagePreview key={page} pageId={page} root={tree.value} around={tries ? canvas : undefined} night={dark ? names : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />
           </div>
         ) : <Skeleton label={t('look.LookPreview.loading_the_preview')} lines={8} />}
       <small>{offline ? t('look.LookPreview.visitors_see_it_once_your') : changed ? t('look.LookPreview.this_is_how_it_looks') : t('look.LookPreview.visitors_see_this_look_now')}</small>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Node } from '../state/types';
 import { boundTree, loadBound } from './bound';
+import type { NightNames } from './night';
 import { openFrame } from './document';
 import { loadSite, onlyPart } from './site';
 import { partIds, placeParts } from '../parts/parts';
@@ -19,10 +20,12 @@ type Props = {
   around?: Record<string, unknown>;
   /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. Its shared parts are in place already. */
   marks?: string[];
+  /** Shown in dark mode, with these names of the site. */
+  night?: NightNames;
 };
 
 /** A read-only page or item template, drawn as it would publish. */
-export function PagePreview({ pageId, root, title, inert, part, item, marks, around: given }: Props) {
+export function PagePreview({ pageId, root, title, inert, part, item, marks, around: given, night }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const latest = useRef(given);
   latest.current = given;
@@ -52,5 +55,17 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
   useEffect(() => {
     if (given) ref.current?.contentWindow?.postMessage({ type: 'gesso:site', site: given }, '*');
   }, [given]);
+  const wasDark = useRef(false);
+  useEffect(() => {
+    if (!night && !wasDark.current) return;
+    wasDark.current = !!night;
+    const send = (needs?: object) => ref.current?.contentWindow?.postMessage({ type: 'gesso:shown', dark: !!night, night: needs }, '*');
+    if (!night) return send();
+    const url = './night.js';
+    const load: Promise<typeof import('./night')> = import.meta.env.DEV ? import('./night') : import(/* @vite-ignore */ url);
+    let gone = false;
+    load.then((m) => gone || send(m.night(root, night)), () => {});
+    return () => void (gone = true);
+  }, [night, root]);
   return <iframe ref={ref} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" tabIndex={inert ? -1 : 0} />;
 }

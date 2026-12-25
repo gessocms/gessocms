@@ -7,7 +7,7 @@ type Readable = typeof import('../../pages/readable');
 let readable: Readable | undefined;
 
 /** Whether the words of a block are hard to read against what is behind them. */
-export function useHard(root: Node | undefined, id: string | undefined, names: Names | undefined): Hard | undefined {
+export function useHard(root: Node | undefined, id: string | undefined, names: Names | undefined, dark = false): Hard | undefined {
   const [, arrived] = useState(readable);
   useEffect(() => {
     if (readable) return;
@@ -18,5 +18,5 @@ export function useHard(root: Node | undefined, id: string | undefined, names: N
   if (!readable || !root || !id || !names) return;
   const value = (name: string) => names.colors.find((one) => one.id === name)?.value ?? '';
   const theme = { ink: value('ink'), paper: value('paper'), accent: value('accent') };
-  return readable.hardParts(root, theme, names).find((part) => part.id === id);
+  return (dark ? readable.hardInTheDark(root, names) : readable.hardParts(root, theme, names)).find((part) => part.id === id);
 }

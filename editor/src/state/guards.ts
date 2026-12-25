@@ -90,7 +90,7 @@ export function hasValidProps(v: unknown): v is Node {
   if (!known) return false;
   const { props } = v;
   return (
-    Object.keys(props).every((key) => Object.hasOwn(known, key)) &&
+    Object.keys(props).every((key) => Object.hasOwn(known, key) || (key === 'classes' && isStr(props[key]))) &&
     Object.entries(known).every(([key, prop]) => (props[key] === undefined ? !prop.required : (VALID[prop.type] ?? isStr)(props[key], prop)))
   );
 }

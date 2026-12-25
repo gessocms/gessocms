@@ -2,7 +2,7 @@
 //! the same while somebody chooses a theme.
 
 use super::{Finding, Level};
-use gesso_core::blocks;
+use gesso_core::blocks::{self, Looks};
 use gesso_core::changes::Node;
 use gesso_core::design::{Design, Group};
 use gesso_render::{contrast_between, theme_colors, SiteTheme};
@@ -94,10 +94,14 @@ impl Reader<'_> {
         let look = (blocks::block(&node.kind).and_then(|block| block.looks))
             .zip(node.props.get("look").and_then(Value::as_str))
             .and_then(|(family, id)| self.design.look(family, id));
-        // What the block says itself wins over the style it wears.
+        let worn = blocks::classes(&node.props);
+        let classes = self.design.looks(Looks::Block).iter().rev();
+        let classes: Vec<_> = classes.filter(|one| worn.contains(&one.id)).collect();
+        // What the block says itself wins over the styles it wears.
         let style = |key: &str| {
             let own = node.style.get(key).and_then(Value::as_str);
-            own.or_else(|| Some(look?.style.get(key)?.as_str()))
+            let worn = || classes.iter().find_map(|one| one.style.get(key));
+            own.or_else(|| Some(worn().or_else(|| look?.style.get(key))?.as_str()))
         };
         if style("display") == Some("none") {
             return;

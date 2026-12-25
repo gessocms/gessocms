@@ -2,6 +2,7 @@ import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
 import { sectionCatalogue } from './plugins/sections.ts';
+import { styleGrammar } from './plugins/styles.ts';
 import { wordCatalogue } from './plugins/words.ts';
 
 type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
@@ -107,6 +108,9 @@ const ENTRIES = {
   startPosts: 'src/collections/startPosts.ts',
   zoneOffer: 'src/publish/ZoneOffer.tsx',
   lookHistory: 'src/pages/LookHistory.tsx',
+  designMore: 'src/panels/design/More.tsx',
+  blockStyles: 'src/panels/design/BlockStyles.tsx',
+  night: 'src/canvas/night.ts',
 } satisfies Record<string, string>;
 
 // On-demand entries are fetched by URL from the already-built assets folder.
@@ -243,7 +247,7 @@ type WordFiles = Parameters<typeof wordCatalogue>[0];
 const words = wordCatalogue(await load<WordFiles>('node:fs'), decodeURIComponent(new URL('./src/words', import.meta.url).pathname));
 
 export default defineConfig({
-  plugins: [words, preact(), blockRegistry(), sectionCatalogue(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [words, preact(), blockRegistry(), styleGrammar(), sectionCatalogue(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

@@ -23,6 +23,8 @@ export function bootCanvas(
   names: Record<string, string>,
   /** The icons that are marks of other sites. */
   sites: string[],
+  /** What stands around the element of a block in each state, in the order a published page has them. */
+  STATES: [id: string, before: string, after: string][],
 ): void {
   const byId = (id: string) => document.getElementById(id);
   const pageEl = byId('page');
@@ -67,6 +69,11 @@ export function bootCanvas(
   let dyed = false;
   let direct = false;
   let preview = false;
+  /** The page is shown in dark mode, with what the blocks need besides the names of the theme. */
+  let dark = false;
+  let night: Fields = {};
+  /** The selected block is shown as in this state. */
+  let forced = '';
   let editable = false;
   let editing: {
     el: HTMLElement; id: string; start: string; sent: string; rich: boolean;
@@ -148,6 +155,8 @@ export function bootCanvas(
   /** How blocks look while they are pointed at or focused, in the order of a published page. */
   const stateful = new CSSStyleSheet();
   let states: string[] = [];
+  /** Where the blocks come from that move into place. */
+  let moves: Record<string, string[]> = {};
   document.adoptedStyleSheets = [extras, after, stateful];
   const narrow = matchMedia('(max-width:768px)');
   const phone = matchMedia('(max-width:480px)');
@@ -206,12 +215,16 @@ export function bootCanvas(
       const n = num(node.props[key]);
       if (n !== null && n >= 0 && n <= max && !(key in all)) all[key] = n + 'px';
     }
+    if (dark) Object.assign(all, rec(night[node.id]));
     const keys = Object.keys(all).sort();
-    return ['', ...(narrow.matches ? ['tablet:'] : []), ...(phone.matches ? ['mobile:'] : [])].flatMap((at) =>
-      keys
-        .filter((k) => (at ? k.startsWith(at) : !k.includes(':')) && cssOk(k, all[k]))
-        .map((k): [string, string] => [k.slice(at.length), str(all[k]).trim()]),
-    );
+    const modes = ['', ...(dark ? ['dark:'] : [])];
+    const widths = ['', ...(narrow.matches ? ['tablet:'] : []), ...(phone.matches ? ['mobile:'] : [])];
+    return ['', ...(forced && node.id === selId ? [forced + ':'] : [])].flatMap((state) => modes.flatMap((mode) => widths.flatMap((width) => {
+      const at = width + mode + state;
+      return keys
+        .filter((k) => k.startsWith(at) && !k.includes(':', at.length) && cssOk(k, all[k]))
+        .map((k): [string, string] => [k.slice(at.length), str(all[k]).trim()]);
+    })));
   }
 
   function el(key: string, tag: string, more: Partial<View> = {}): View {
@@ -259,7 +272,7 @@ export function bootCanvas(
   /** Nothing in it for visitors yet: it waits itself, or holds what waits and nothing else to see. */
   function vacant(node: CanvasNode): boolean {
     const bare = (n: CanvasNode): boolean =>
-      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
+      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|modes|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
     const any = (n: CanvasNode): boolean => waits(n) || n.children.some(any);
     return any(node) && bare(node);
   }
@@ -282,14 +295,23 @@ export function bootCanvas(
     const { kind, props, binding } = node;
     if ((preview || place.region) && vacant(node)) return null;
     const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
-    for (const key in node.style) {
+    const classes = str(props.classes).replace(/[^\w -]/g, '').replace(/[^ ]+/g, 'c-$&').trim();
+    if (classes) v.attrs.class = classes;
+    const worn = { ...node.style, ...(dark && rec(night[node.id])) };
+    for (const key in worn) {
       // The rest of its look is on the element itself, which outweighs a stylesheet.
-      const [, at, state, prop] = /^(tablet:|mobile:)?(hover|focus):(.+)$/.exec(key) ?? [];
-      if (!prop || !cssOk(key, node.style[key])) continue;
+      const [, at, mode, state, prop] = /^(tablet:|mobile:)?(dark:)?([a-z-]+):(.+)$/.exec(key) ?? [];
+      const nr = STATES.findIndex(([id]) => id === state);
+      if (nr < 0 || (mode && !dark) || !cssOk(key, worn[key])) continue;
       v.attrs['data-state'] = node.id;
       const width = ['', 'tablet:', 'mobile:'].indexOf(at ?? '');
-      const rule = `[data-state="${CSS.escape(node.id)}"]:${state === 'focus' ? 'focus-visible' : state}{${prop}:${str(node.style[key])}!important}`;
-      const place = width + (state === 'focus' ? 3 : 0);
+      const own = `[data-state="${CSS.escape(node.id)}"]`;
+      const css = prop + ':' + str(worn[key]);
+      const rule = state !== 'enter' ? `${STATES[nr][1]}${own}${STATES[nr][2]}{${css}!important}`
+        // Blocks move into place only in a preview, not while somebody works on them.
+        : preview ? `@media(prefers-reduced-motion:no-preference){${own}{animation:enter-${node.id} linear both;animation-timeline:view();animation-range:entry 0% entry min(100%,240px)}}` : '';
+      if (state === 'enter') moves[node.id] = [...(moves[node.id] ?? []), css];
+      const place = (nr * 2 + (mode ? 1 : 0)) * 3 + width;
       states[place] = (states[place] ?? '') + (at ? `@media(max-width:${width > 1 ? 480 : 768}px){${rule}}` : rule);
     }
     const isList = kind === 'collection-list';
@@ -334,9 +356,9 @@ export function bootCanvas(
       v.style = styleOf(node);
       if (!embed) return missing(v, problem || t('canvas.runtime.add_a_youtube_vimeo_google'));
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
-      return { ...v, attrs: { ...v.attrs, ...attrs }, children: children! };
+      return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
     }
-    if (/^(icon|video|form|logo|menu)$/.test(kind)) {
+    if (/^(icon|video|form|logo|menu|modes)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));
       v.style = styleOf(node);
       if (!own) {
@@ -346,13 +368,14 @@ export function bootCanvas(
           : kind === 'icon' ? t('canvas.runtime.choose_an_icon')
           : kind === 'video' ? t('canvas.runtime.choose_a_video')
           : kind === 'form' ? t('canvas.runtime.choose_a_form')
+          : kind === 'modes' ? t('canvas.runtime.visitors_cannot_choose_between_light')
           : t('canvas.runtime.the_menu_has_no_links'));
       }
       // Without its buttons a click picks the block instead of playing it.
       delete own.attrs.controls;
-      return { ...own, kind, attrs: { ...own.attrs, ...v.attrs }, style: v.style };
+      return { ...own, kind, attrs: { ...own.attrs, ...v.attrs, class: own.attrs.class }, style: v.style };
     }
-    if (kind === 'divider') return { ...v, tag: 'hr', style: styleOf(node), attrs: { ...v.attrs, class: 'gesso-line' } };
+    if (kind === 'divider') return { ...v, tag: 'hr', style: styleOf(node), attrs: { ...v.attrs, class: `${classes} gesso-line`.trim() } };
     if (isList) {
       const list = rec(place.values[node.id]);
       if (place.inList && !list && problem) return missing(v, problem);
@@ -446,18 +469,18 @@ export function bootCanvas(
     const look = str(props.look).replace(/[^\w-]/g, '');
     if (kind === 'accordion') {
       folds = true;
-      const { 'data-state': _, ...head } = v.attrs;
+      const { 'data-state': _, class: __, ...head } = v.attrs;
       if (look) head.class = 't-' + look;
       if (!place.region && !head['data-copy']) head['data-text'] = '';
       v.tag = 'details';
-      v.attrs.class = 'gesso-fold';
+      v.attrs.class = ('gesso-fold ' + classes).trim();
       if (props.open === true || (!preview && !place.region && !!selId && within(node, selId))) v.attrs.open = '';
       v.children.unshift(el('#', 'summary', { attrs: head, text: v.text }));
       v.text = '';
       return v;
     }
-    const classes = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look);
-    if (classes) v.attrs.class = classes.trim();
+    const all = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look + ' ') + classes;
+    if (all) v.attrs.class = all.trim();
     // The title of an item can lead to its page.
     const to = kind === 'heading' && !rich ? publishedUrl(shown?.href) : '';
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
@@ -538,6 +561,7 @@ export function bootCanvas(
 
   function render(): void {
     states = [];
+    moves = {};
     folds = false;
     const body = tree ? drawPage(tree) : null;
     // Plugin output stands around and in the page, not around the site.
@@ -549,7 +573,7 @@ export function bootCanvas(
       ...(site?.after.flatMap(drawRegion) ?? []),
     ]);
     if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);
-    stateful.replaceSync(states.join(''));
+    stateful.replaceSync(states.join('') + (preview ? Object.entries(moves).map(([id, css]) => `@keyframes enter-${id}{from{${css.join(';')}}}`).join('') : ''));
     morph(page, [root]);
     if (editing && !editing.el.isConnected) done();
     paintMarks();
@@ -1107,6 +1131,13 @@ export function bootCanvas(
     }
     // Labels and buttons keep their size when the page is shown smaller than it is.
     if (type === 'gesso:scale') byId('ui')!.style.setProperty('--z', '' + (1 / (num(d.scale) || 1)));
+    if (type === 'gesso:shown') {
+      dark = d.dark === true;
+      night = rec(d.night) ?? {};
+      forced = str(d.state);
+      document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+      if (tree) render();
+    }
     if (type === 'gesso:mode') {
       direct = d.direct === true;
       document.body.classList.toggle('direct', direct);
