@@ -69,7 +69,7 @@ export function commands(collections: Collection[], may: (permission: Permission
     out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
   }
   for (const c of collections) {
-    out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? t('collections.commands.item') : t('collections.commands.items')}`, words: singular(c), url: collectionUrl(c.id) });
+    out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? t('collections.commands.item') : t('collections.commands.items')}`, words: `${singular(c)} ${t('collections.commands.unpublish')}`, url: collectionUrl(c.id) });
     if (may('manageSchema')) {
       out.push({ id: 'fields:' + c.id, kind: 'collections', name: t('collections.commands.fields_of', { name: c.name }), words: t('collections.commands.schema_structure'), url: collectionUrl(c.id, 'fields') });
       out.push({ id: 'settings:' + c.id, kind: 'collections', name: t('collections.commands.settings_of', { name: c.name }), words: t('collections.commands.address_route_feed_rss_seo'), url: collectionUrl(c.id, 'settings') });

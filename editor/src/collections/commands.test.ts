@@ -46,9 +46,9 @@ it('knows the words that people have for a screen', () => {
   for (const part of ['Colors and fonts', 'Menu and footer', 'Shared parts', 'Post layouts', 'Content types']) expect(first('design'), part).toContain(part);
   for (const [search, screen] of [
     ['menu', 'Menu and footer'], ['trash', 'Pages'], ['schedule', 'Calendar'], ['people', 'People'],
-    ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['undo', 'Activity'],
+    ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['opening hours', 'Site settings'], ['unpublish', 'Pages'], ['unpublish', 'Posts'], ['undo', 'Activity'],
     ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
-    ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Colors and fonts'], ['theme', 'Colors and fonts'],
+    ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Menu and footer'], ['theme', 'Colors and fonts'],
     ['visitors', 'Statistics'], ['team', 'People'], ['colleague', 'People'], ['domain', 'Site settings'], ['language', 'Site settings'],
     ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
     ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],

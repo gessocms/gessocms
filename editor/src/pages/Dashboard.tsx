@@ -7,6 +7,7 @@ import { titleError } from './flow';
 import { knowZone } from '../publish/siteZone';
 import { HERE } from '../collections/zones';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
+import { keepTyping } from '../ui/early';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -208,12 +209,16 @@ export function Dashboard() {
   }, [Library, name, site]);
   const [Palette, setPalette] = useState<typeof import('../collections/Palette').Palette | null>(null);
   const [searching, search] = useState(false);
+  const typed = useRef<() => string>(undefined);
   function openSearch() {
+    if (!Palette) typed.current ??= keepTyping();
     search(true);
     const url = './palette.js';
     void (import.meta.env.DEV ? import('../collections/Palette') : import(/* @vite-ignore */ url))
       .then(mod => setPalette(() => mod.Palette), () => {
         // Without it, the pages can still be searched.
+        typed.current?.();
+        typed.current = undefined;
         search(false);
         if (select('Pages')) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
       });
@@ -248,7 +253,11 @@ export function Dashboard() {
             : <FirstSite />}
         </main>
       </>}
-      {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}
+      {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} typed={() => {
+        const text = typed.current?.() ?? '';
+        typed.current = undefined;
+        return text;
+      }} newPage={() => setLayout('blank')} />}
       {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
     </div>
   );

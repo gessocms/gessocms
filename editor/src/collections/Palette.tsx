@@ -43,7 +43,13 @@ async function search(site: string, q: string, after: string, signal: AbortSigna
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
 const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.last_edited'), found: t('collections.Palette.in_your_site'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
 
-export function Palette({ siteId, close, newPage }: { siteId: string; close: () => void; newPage: () => void }) {
+export function Palette({ siteId, close, newPage, typed }: {
+  siteId: string;
+  close: () => void;
+  newPage: () => void;
+  /** What was typed before this was there. */
+  typed?: () => string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const collections = useCollections(siteId);
@@ -55,6 +61,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
   useLayoutEffect(() => {
     const before = document.activeElement;
     dialog.current!.showModal();
+    type((now) => (typed?.() ?? '') + now);
     return () => {
       dialog.current?.close();
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
