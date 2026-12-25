@@ -1432,6 +1432,21 @@ fn push_filters(qb: &mut QueryBuilder<Sqlite>, filters: &[ItemFilter<'_>]) -> Re
     Ok(())
 }
 
+/// The pattern of texts that have `part` in them, for `LIKE … ESCAPE '\'`.
+/// Capitals from A to Z do not count there. Asking `instr(lower(…))` finds the
+/// same, but makes a new text of every item: threads that get memory and give it
+/// back all the time slow each other down to half.
+fn containing(part: &str) -> String {
+    let mut pattern = String::from("%");
+    for c in part.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern + "%"
+}
+
 fn holds_list(field: &Field) -> bool {
     match field.field_type {
         FieldType::Select => field.options.multiple,
@@ -1485,16 +1500,15 @@ fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result
         return Ok(());
     }
     if filter.op == FilterOp::Contains {
-        if !matches!(value, FilterValue::Text(_)) {
+        let FilterValue::Text(part) = value else {
             return Err(DbError::Validation(ValidationError::ItemData(
                 "contains needs text",
             )));
-        }
-        qb.push("instr(lower(");
+        };
         push_key(qb, filter.key)?;
-        qb.push("), lower(");
-        push_value(qb, value);
-        qb.push(")) > 0");
+        qb.push(" LIKE ")
+            .push_bind(containing(part))
+            .push(" ESCAPE '\\'");
         return Ok(());
     }
     // A day stands for all of it.
@@ -1686,6 +1700,45 @@ mod tests {
         )
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn containing_finds_the_very_characters() {
+        let pool = test_pool().await;
+        let texts = [
+            "",
+            "a",
+            "A",
+            "%",
+            "_",
+            "\\",
+            "100% Wool",
+            "100 wool",
+            "snake_case",
+            "snakeXcase",
+            "C:\\new",
+            "C:new",
+            "\\%",
+            "É",
+            "é",
+            "Straße",
+            "it's \"so\"",
+            "日本語",
+            "a%b_c\\d",
+        ];
+        for text in texts {
+            for part in texts {
+                let sql = "SELECT instr(lower(?1), lower(?2)) > 0, ?1 LIKE ?3 ESCAPE '\\'";
+                let (exactly, found): (bool, bool) = sqlx::query_as(sql)
+                    .bind(text)
+                    .bind(part)
+                    .bind(containing(part))
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                assert_eq!(found, exactly, "{part:?} in {text:?}");
+            }
+        }
     }
 
     fn slugs(items: &[PublishedItem]) -> Vec<&str> {
@@ -2012,6 +2065,9 @@ mod tests {
             };
             create_field(&pool, field).await.unwrap();
         }
+        // Equal ones come in this order. Ids of one millisecond have none.
+        let mut ids: Vec<String> = (0..5).map(|_| new_id()).collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
         for (slug, data) in [
             (
                 "a",
@@ -2032,7 +2088,7 @@ mod tests {
             ),
         ] {
             let item = Item {
-                id: new_id(),
+                id: ids.pop().unwrap(),
                 collection_id: c.id.clone(),
                 slug: slug.into(),
                 data: data.as_object().unwrap().clone(),
