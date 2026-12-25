@@ -58,12 +58,13 @@ function loadSaved(): Promise<typeof import('./SavedTemplates')> {
 
 /** Everything that can be done with a page beyond opening it. */
 function CardMenu({ page, siteId, look, done, trashed, templated, fail }: {
-  page: Card; siteId: string; look: () => void; done: () => void; trashed: () => void; templated: () => void; fail: (problem: string) => void;
+  page: Card; siteId: string; look: () => void; done: () => void; trashed: () => void; templated: (name: string) => void; fail: (problem: string) => void;
 }) {
-  async function run(act: () => Promise<unknown>, then = done) {
+  async function run<T>(act: () => Promise<T>, then: (made: NonNullable<T>) => void = done) {
     fail('');
     try {
-      if (await act()) then();
+      const made = await act();
+      if (made) then(made);
     } catch (cause) {
       fail(cause instanceof TypeError ? t('pages.Library.couldnt_open_this_reload_and') : messageOf(cause));
     }
@@ -156,7 +157,7 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
             </span>
           </a>
           <CardMenu page={p} siteId={siteId} look={() => setPreview(p)} done={() => refresh(n => n + 1)} fail={tell}
-            templated={() => say(t('pages.SavedTemplates.is_a_template_now', { name: p.name }))}
+            templated={(name) => say(t('pages.SavedTemplates.is_a_template_now', { name }))}
             trashed={() => { say(t('pages.Library.is_in_the_trash', { name: p.name })); refresh(n => n + 1); }} />
         </article>)}
       </div>}

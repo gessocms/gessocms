@@ -1,4 +1,5 @@
 .template-file { width: min(760px, calc(100vw - 32px)); }
+.template-file .g-dialog__body { overflow: visible; }
 .template-file form, .template-file .g-dialog__body { display: grid; gap: var(--space-4); }
 .template-file p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .template-about { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; overflow-wrap: anywhere; }
@@ -28,3 +29,5 @@
   .template-pair, .template-holds > div { grid-template-columns: 1fr; gap: var(--space-1); }
   .template-pair { gap: var(--space-4); }
 }
+/* A preview is long, and what comes next has to stay in sight. */
+.template-file .confirm-actions { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); }
