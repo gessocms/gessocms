@@ -231,14 +231,14 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   font-family: 'Helvetica Neue', Helvetica, sans-serif; font-weight: 700; letter-spacing: -.085em; color: var(--ink);
 }
 .wordmark i, .signin .wordmark i {
-  width: .29em; height: .29em; margin-left: .11em; background: var(--signal); border-radius: 50%;
+  width: .29em; height: .29em; margin-left: .11em; background: var(--dot); border-radius: 50%;
 }
 .signin { background: var(--paper); grid-template-columns: 1fr 1fr; padding: 0; }
 .brush { position: relative; overflow: hidden; width: 100%; height: 100%; background: var(--wash-strong); }
 .brush :is(div, svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Drawn in dark ink. On a dark wall the ink turns light and the dot keeps its colour. */
-[data-theme=dark] .brush :is(div, canvas) { filter: invert(1) hue-rotate(180deg); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .brush :is(div, canvas) { filter: invert(1) hue-rotate(180deg); } }
+/* On a dark wall the ink is light, and the dot keeps its color. The canvas asks for this color too. */
+.brush { color: var(--brush); }
+.brush svg { stroke: currentColor; }
 .brush canvas { visibility: hidden; cursor: crosshair; touch-action: pan-y pinch-zoom; }
 .brush.live canvas { visibility: visible; }
 /* An inert page lets clicks through, and a double click on "Sign in" would open something nobody can see yet. */
