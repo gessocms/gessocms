@@ -776,7 +776,9 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "write",
         "a guest with a preview link, asked for by the link",
     ),
-    ("suggest/decide.rs", "expire", "the server's own work"),
+    // Expiry closes each suggestion by itself.
+    ("suggest/decide.rs", "close", "the server's own work"),
+    ("suggest/decide.rs", "close_due", "the server's own work"),
     (
         "suggest/files.rs",
         "begin",
