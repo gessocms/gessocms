@@ -463,28 +463,25 @@ const PLAIN: [u8; 256] = {
 };
 
 /// Take over the letters at the start that need no closer look. Returns how
-/// many there are. It goes in steps that a processor does at once.
+/// many there are.
 fn plain_run(rest: &[u8], text: &mut Vec<u8>) -> usize {
-    const STEP: usize = 32;
+    const STEP: usize = 4;
     let start = text.len();
-    let (steps, tail) = rest.as_chunks::<STEP>();
+    let (steps, tail) = rest.as_chunks::<{ STEP * 8 }>();
     for step in steps {
-        let folded = step.map(|b| b.to_ascii_lowercase());
-        // Without a branch, so that all of them are looked at together.
-        let closer = step.map(|b| {
-            u8::from(b >= 0x80)
-                | u8::from(b == 0)
-                | u8::from(b == b'<')
-                | u8::from(b == b'&')
-                | u8::from(b == b'\\')
-                | u8::from(b == b'"')
-        });
-        text.extend_from_slice(&folded);
-        for (nr, word) in closer.as_chunks::<8>().0.iter().enumerate() {
+        let mut folded = [0; STEP * 8];
+        let mut closer = [0; STEP];
+        let words = step.as_chunks().0.iter().zip(folded.as_chunks_mut().0);
+        for ((word, folded), closer) in words.zip(&mut closer) {
             let word = u64::from_le_bytes(*word);
-            if word != 0 {
-                let kept = nr * 8 + word.trailing_zeros() as usize / 8;
-                text.truncate(text.len() - STEP + kept);
+            *folded = lowercase(word).to_le_bytes();
+            *closer = closer_look(word);
+        }
+        text.extend_from_slice(&folded);
+        for (nr, marks) in closer.into_iter().enumerate() {
+            if marks != 0 {
+                let kept = nr * 8 + marks.trailing_zeros() as usize / 8;
+                text.truncate(text.len() - folded.len() + kept);
                 return text.len() - start;
             }
         }
@@ -492,6 +489,31 @@ fn plain_run(rest: &[u8], text: &mut Vec<u8>) -> usize {
     let more = tail.iter().map(|b| PLAIN[*b as usize]);
     text.extend(more.take_while(|b| *b != 0));
     text.len() - start
+}
+
+/// `b` in each of eight bytes.
+const fn eight(b: u8) -> u64 {
+    u64::from_le_bytes([b; 8])
+}
+
+/// The highest bit of the first of these eight bytes that is 0 in [`PLAIN`],
+/// and maybe of some after it. All eight are looked at in one number: that a
+/// compiler finds this out by itself depends on how the program is built.
+fn closer_look(word: u64) -> u64 {
+    let is = |b: u8| {
+        let same_is_0 = word ^ eight(b);
+        same_is_0.wrapping_sub(eight(1)) & !same_is_0
+    };
+    (word | is(0) | is(b'<') | is(b'&') | is(b'\\') | is(b'"')) & eight(0x80)
+}
+
+/// Eight bytes with the letters of ASCII among them in lower case.
+fn lowercase(word: u64) -> u64 {
+    let low = word & eight(0x7f);
+    let from_a = low + eight(0x80 - b'A');
+    let after_z = low + eight(0x7f - b'Z');
+    let is_upper = (from_a ^ after_z) & !word & eight(0x80);
+    word | is_upper >> 2
 }
 
 impl Room {
@@ -859,6 +881,25 @@ mod tests {
     fn finds(query: &str, html: &str, found: &str) {
         let place = find(query, html).unwrap_or_else(|| panic!("{query} in {html}"));
         assert_eq!(place.found, found);
+    }
+
+    #[test]
+    fn eight_letters_at_once_are_read_like_one_after_the_other() {
+        for b in 0..=u8::MAX {
+            for next in [b'a', b'Z', b'"', b'[', 0, 1, 0x7f, 0x80, 0xff] {
+                for at in 0..8 {
+                    let mut all = [next; 8];
+                    all[at] = b;
+                    let word = u64::from_le_bytes(all);
+                    let lower = all.map(|b| b.to_ascii_lowercase());
+                    assert_eq!(lowercase(word).to_le_bytes(), lower, "{all:?}");
+                    let first = all.iter().position(|b| PLAIN[*b as usize] == 0);
+                    let marks = closer_look(word);
+                    let found = (marks != 0).then(|| marks.trailing_zeros() as usize / 8);
+                    assert_eq!(found, first, "{all:?}");
+                }
+            }
+        }
     }
 
     #[test]
