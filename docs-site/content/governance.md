@@ -40,7 +40,7 @@ On a page, editors without it and Contributors can:
 - remove such a plain block, a whole section, or a block with one like it beside it
 - undo, restore a version and go back to what is live, because the page looked like that before
 
-Everything else on a page asks for **May change the design**: styles, the level of a heading, what a list shows, boxes, embeds, and moving a block into another box. The server checks it for every way to write a page, also for the API, imports and suggestions. A suggestion of the AI or of an agent may hold such a change. Then somebody who may change the design has to keep it.
+Everything else on a page asks for **May change the design**: styles, the level of a heading, what a list shows, boxes, embeds, moving a block into another box, and rows of a table with different numbers of cells. The server checks it for every way to write a page, also for the API, imports and suggestions. A suggestion of the AI or of an agent may hold such a change. Then somebody who may change the design has to keep it.
 
 Before this version, a Contributor and an editor without the setting could change styles through the API. The server refuses that now.
 

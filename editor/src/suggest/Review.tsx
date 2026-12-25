@@ -145,7 +145,7 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, sta
             {!doc.lacks && !doc.trashed && !onlyClashes(doc) && does(t('suggest.keep'), 'keep')}
           </div>
         )}
-        {!alone && doc.status === 'kept' && doc.undo && does(t('suggest.undo.button'), 'undo', true)}
+        {!alone && doc.status === 'kept' && doc.undo && !(set.can.undo && !set.can.decide && set.docs.filter(({ status }) => status === 'kept').length === 1) && does(t('suggest.undo.button'), 'undo', true)}
         {!alone && doc.status === 'undone' && set.can.reopen && does(t('suggest.reopen'), 'reopen', true)}
         {doc.still ? <Badge tone="warn">{t('suggest.did.still')}</Badge> : isOnline(doc) ? <Badge tone="good">{t('suggest.did.online')}</Badge>
           : doc.status === 'kept' ? <Badge tone="good">{t('suggest.did.kept')}</Badge>

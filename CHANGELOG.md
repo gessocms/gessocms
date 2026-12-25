@@ -64,10 +64,12 @@ There is no release yet. This is what the first one will contain.
   keeps or discards, and publish what was kept when they are allowed to.
 - What an app suggests waits on **Home**. One screen shows who asked, each page
   before and after, and every new address outside your site. You keep or discard
-  it page by page. Looking at it asks no other computer for anything.
+  it page by page or change by change, and each page says before whether it can
+  go online. Looking at it asks no other computer for anything.
   The menu and the design are online as soon as you keep them, or wait for an
   approval where your site asks for one. What you kept can be taken back, and
-  what you discarded can be brought back.
+  what you discarded can be brought back. Activity, the audit log and the
+  history of a page lead back to it.
 - Apps and the built-in AI can suggest every block and section, dark mode, block
   styles and the looks of shared parts, as far as the person may set them. The
   review names each of these changes and shows both sides in light and dark.

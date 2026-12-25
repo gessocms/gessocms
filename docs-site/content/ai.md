@@ -19,7 +19,7 @@ The editor can ask an AI for help. You bring your own API key, and the provider 
 
 You see the words while the AI writes them, and **Cancel** stops it. Below the answer stands how many tokens it took, and how many you have used this month.
 
-Nothing goes online by itself. A change of a page is stored as a suggestion, with a dashed outline on the canvas, until you click **Keep** or **Discard**. If you publish before that, Gesso asks what to do with it. A text is put in when you choose **Use it**, and undo takes it out again. A page or a post is made as a draft. **Discard** removes it.
+Nothing goes online by itself. A change of a page is stored as a suggestion, until you click **Keep** or **Discard**. The panel lists every change with what is there now, also one that the answer of the AI does not mention. The canvas shows old words crossed out and new ones marked, with a dashed line around each block that changes. While it does, nothing on the page can be edited. If you publish before that, Gesso asks what to do with it. A text is put in when you choose **Use it**, and undo takes it out again. A page or a post is made as a draft. **Discard** removes it.
 
 Read what the AI wrote before you publish it. Where it does not know a fact, it is told to leave a place in square brackets, such as [price].
 
