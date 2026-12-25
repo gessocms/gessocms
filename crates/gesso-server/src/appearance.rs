@@ -273,6 +273,20 @@ impl StarterLook {
         self.document().valid()
     }
 
+    /// Leave out the picture that stands for the name of a site. True when
+    /// there was one.
+    pub(crate) fn take_logo(&mut self) -> bool {
+        let logo = self.header.as_mut().and_then(|header| header.logo.take());
+        logo.is_some()
+    }
+
+    /// Where the menu and the button in the header lead.
+    pub(crate) fn links_mut(&mut self) -> impl Iterator<Item = &mut String> {
+        let button = self.header.iter_mut().flat_map(|h| &mut h.button);
+        let links = self.links.iter_mut().map(|link| &mut link.href);
+        links.chain(button.map(|button| &mut button.href))
+    }
+
     pub(crate) fn footer_text(&self) -> Option<&str> {
         self.footer.as_ref().map(|footer| footer.text.as_str())
     }
@@ -768,6 +782,55 @@ fn menu(links: &[MenuEntry], offline: &HashSet<String>) -> Vec<MenuLink> {
         }
     }
     out
+}
+
+/// What a template file does with the look of a site.
+impl Appearance {
+    pub(crate) fn design(&self) -> &Design {
+        &self.design
+    }
+
+    pub(crate) fn set_design(&mut self, design: Design) {
+        self.design = design;
+    }
+
+    pub(crate) fn has_web_font(&self) -> bool {
+        self.webfont_url.is_some()
+    }
+
+    /// Theme, menu, header and footer as a starter has them. Nothing on a site
+    /// without a theme.
+    pub(crate) fn to_starter(&self) -> Option<StarterLook> {
+        Some(StarterLook {
+            theme: self.theme.clone()?,
+            links: self.links.clone(),
+            header: self.header.clone(),
+            footer: self.footer.clone(),
+        })
+    }
+
+    /// Take over how `look` looks. What this site says of its own stays: its
+    /// menu, the button and the logo in its header, and the text of its footer.
+    pub(crate) fn wear(&mut self, look: &StarterLook) {
+        self.start_current();
+        self.theme = Some(look.theme.clone());
+        self.webfont_url = None;
+        self.webfont_family = None;
+        self.webfont = None;
+        if let Some(mut header) = look.header.clone() {
+            if let Some(own) = self.header.take() {
+                header.logo = own.logo;
+                header.button = own.button.or(header.button);
+            }
+            self.header = Some(header);
+        }
+        if self.footer.is_none() {
+            self.footer.clone_from(&look.footer);
+        }
+        if self.links.is_empty() {
+            self.links.clone_from(&look.links);
+        }
+    }
 }
 
 /// Give a new site the look of its starter, in the transaction that makes it.

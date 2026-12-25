@@ -4,6 +4,7 @@ mod along;
 mod find;
 mod items;
 mod limits;
+mod page_templates;
 mod preview;
 mod publishing;
 mod schema;

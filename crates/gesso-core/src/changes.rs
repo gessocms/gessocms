@@ -694,6 +694,27 @@ fn drop_ids(node: &Node, ids: &mut HashSet<String>) {
     }
 }
 
+/// Whether a whole page from elsewhere holds only what an edit could have put
+/// there. `tree` is as [`editor_page_tree`] gives it: its root is the page.
+pub fn check_page(tree: &Node) -> Result<(), ChangeError> {
+    check_id(&tree.id)?;
+    if tree.kind != "page" || !tree.props.is_empty() || tree.content.is_some() {
+        return Err(ChangeError::InvalidKind);
+    }
+    for (key, value) in &tree.style {
+        check_style_key(&tree.kind, key, value, Caps::Page)?;
+    }
+    check_binding(tree.binding.as_ref())?;
+    if tree.children.len() > MAX_CHILDREN {
+        return Err(ChangeError::TooManyChildren);
+    }
+    let mut seen = HashSet::from([tree.id.as_str()]);
+    for child in &tree.children {
+        check_subtree(child, 1, &mut seen, Caps::Page)?;
+    }
+    Ok(())
+}
+
 fn check_new_subtree(
     tree_ids: &HashSet<String>,
     node: &Node,

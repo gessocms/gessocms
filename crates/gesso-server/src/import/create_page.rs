@@ -21,7 +21,7 @@ use gesso_core::repeat::OPTIONAL;
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
 use gesso_db::rights::{Because, Right};
-use gesso_db::{approvals, audit};
+use gesso_db::{approvals, audit, DbError};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
@@ -63,6 +63,8 @@ pub(crate) struct NewPage {
     site_id: Option<String>,
     starter: Option<String>,
     layout: Option<Layout>,
+    /// A page that somebody saved, by its id.
+    template: Option<String>,
     /// Zone of the browser, for a site that is made with its first page.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
@@ -77,6 +79,15 @@ impl WireBody for NewPage {
                 "layout",
                 "choose a site starter or a page layout",
             ));
+        }
+        if let Some(template) = &self.template {
+            if self.starter.is_some() || self.layout.is_some() {
+                return Err(Fail::field(
+                    "template",
+                    "choose a template or a page layout",
+                ));
+            }
+            validate_id(template).map_err(|_| Fail::field("template", "invalid id"))?;
         }
         let slug = self.slug.as_deref().unwrap_or_default().trim();
         if self.starter.is_some() && (self.site_id.is_some() || !slug.is_empty()) {
@@ -122,6 +133,11 @@ async fn create(
     right: Right<'_>,
 ) -> Res<Page> {
     let page = crate::templates::create_page_in(tx, page, right).await?;
+    note_made(tx, &page, by).await?;
+    Ok(page)
+}
+
+async fn note_made(tx: &mut SqliteConnection, page: &Page, by: Actor<'_>) -> Res<()> {
     approvals::note_editor(tx, &Target::page(&page.id), by.user).await?;
     audit::record(
         &mut *tx,
@@ -132,6 +148,34 @@ async fn create(
         None,
     )
     .await?;
+    Ok(())
+}
+
+/// The address somebody chose, or a free one made from the title.
+async fn free_or(
+    tx: &mut SqliteConnection,
+    site: &str,
+    slug: Option<String>,
+    title: &str,
+) -> Res<String> {
+    Ok(match slug {
+        Some(slug) => slug,
+        None => {
+            let base = address::slug_or(title, "page");
+            gesso_db::addresses::free_path_in(tx, site, &base).await?
+        }
+    })
+}
+
+/// The page is made: say whose its words are, and what waits for it.
+async fn finish(state: &AppState, mut tx: gesso_db::Tx, actor: Actor<'_>, page: Page) -> Res<Page> {
+    let made = Target::page(&page.id);
+    gesso_db::pending::made_by_in(&mut tx, &made, Some(actor.user)).await?;
+    // An entry of the menu that led nowhere waits for this draft from now on.
+    let waits = crate::appearance::waits_in(&mut tx, &page.site_id, &page.slug).await?;
+    let owed = crate::publish::owe_if(state, waits);
+    tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
     Ok(page)
 }
 
@@ -351,25 +395,39 @@ async fn write(
         }
         page.tree.children.push(text);
     }
-    page.slug = match slug {
-        Some(slug) => slug,
-        None => {
-            let base = address::slug_or(&title, "page");
-            gesso_db::addresses::free_path_in(&mut tx, &site_id, &base).await?
-        }
-    };
+    page.slug = free_or(&mut tx, &site_id, slug, &title).await?;
     page.site_id = site_id;
     page.title = title;
     page.updated_at = 0;
     let page = create(&mut tx, page, actor, Right::Allowed(Because::ServerMade)).await?;
-    let made = Target::page(&page.id);
-    gesso_db::pending::made_by_in(&mut tx, &made, Some(actor.user)).await?;
-    // An entry of the menu that led nowhere waits for this draft from now on.
-    let waits = crate::appearance::waits_in(&mut tx, &page.site_id, &page.slug).await?;
-    let owed = crate::publish::owe_if(state, waits);
-    tx.commit().await.map_err(gesso_db::DbError::from)?;
-    owed.pay().await;
-    Ok(page)
+    finish(state, tx, actor, page).await
+}
+
+/// A page like one that somebody saved, on the site it was saved on.
+async fn from_template(
+    state: &AppState,
+    (user, ip): (&AuthUser, &str),
+    site: Option<String>,
+    template: &str,
+    (title, slug): (String, Option<String>),
+) -> Res<Page> {
+    let actor = Actor::of(user, ip);
+    let mut tx = user.begin(&state.pool).await?;
+    let gone = || Fail::field("template", "This template is not there any more.");
+    let site = match site {
+        Some(site) => site,
+        None => gesso_db::sites::first_id_in(&mut tx)
+            .await?
+            .ok_or_else(gone)?,
+    };
+    let slug = free_or(&mut tx, &site, slug, &title).await?;
+    let page = gesso_db::page_templates::page_in(&mut tx, &site, template, (title, slug));
+    let page = page.await.map_err(|e| match e {
+        DbError::NotFound => gone(),
+        e => e.into(),
+    })?;
+    note_made(&mut tx, &page, actor).await?;
+    finish(state, tx, actor, page).await
 }
 
 pub async fn create_page(
@@ -395,6 +453,12 @@ pub async fn create_page(
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
     let ip = ip.to_string();
+    if let Some(template) = body.template {
+        let new = (title, slug);
+        let page = from_template(&state, (&user, &ip), site_id, &template, new).await?;
+        let page = load_editor(&state.pool, &page).await?;
+        return Ok((StatusCode::CREATED, Json(page)));
+    }
     let page = insert(
         &state,
         (&user, &ip),

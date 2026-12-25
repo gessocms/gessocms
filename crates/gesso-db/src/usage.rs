@@ -42,7 +42,8 @@ pub enum Target<'a> {
 pub struct Place {
     /// `page`, `part` for a shared part, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
     /// `form`, `plugin`, `site`, `field`, `captions` for a video of the library
-    /// that shows the file, or `review` for a change that waits for one.
+    /// that shows the file, `page_template` for a page saved to start others
+    /// from, or `review` for a change that waits for one.
     pub kind: &'static str,
     /// Of the page, item, field, form, plugin, video or review. The site for
     /// the rest.
@@ -92,6 +93,7 @@ impl Place {
             "component" => format!("the saved component \"{title}\""),
             "favicon" => "the site icon".into(),
             "appearance" | "site" => "the site settings".into(),
+            "page_template" => format!("the saved template \"{title}\""),
             "review" => format!("a change that waits for review: {title}"),
             "captions" => format!("the captions of \"{title}\""),
             kind => format!("the {kind} \"{title}\""),
@@ -179,6 +181,8 @@ const DOCUMENTS: &str = concat!(
       FROM site_extensions
     UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
       FROM review_requests WHERE status = 'pending'
+    UNION ALL SELECT 'page_template', id, site_id, name, NULL, 0, 0, snapshot_json
+      FROM page_templates
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json
       FROM versions WHERE plan_json IS NOT NULL
@@ -422,6 +426,7 @@ fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str
         "form" => "form",
         "plugin" => "plugin",
         "review" => "review",
+        "page_template" => "page_template",
         "site" => "site",
         _ => return in_appearance(body, target),
     };

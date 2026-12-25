@@ -200,7 +200,7 @@ impl WireBody for CreateCollection {
     }
 }
 
-fn check_name(name: &str) -> Res<()> {
+pub(super) fn check_name(name: &str) -> Res<()> {
     if name.trim().is_empty() {
         return Err(Fail::field("name", "required"));
     }

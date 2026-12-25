@@ -54,7 +54,7 @@ impl Drop for Spool {
     }
 }
 
-const SPOOL_PREFIX: &str = "upload-";
+pub(crate) const SPOOL_PREFIX: &str = "upload-";
 
 async fn create_spool(dir: &Path) -> std::io::Result<(Spool, tokio::fs::File)> {
     let mut nonce = [0u8; 8];

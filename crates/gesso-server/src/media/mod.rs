@@ -196,6 +196,20 @@ pub(crate) fn clean_name(raw: &str) -> String {
     }
 }
 
+/// What kind of picture this is, or `None` for anything the library would not
+/// store as one. Reads the size a picture says it has, and no pixel.
+pub(crate) fn picture_kind(bytes: &[u8], limits: &Limits) -> Option<sniff::Kind> {
+    let sniff::Family::Image(kind) = sniff::family(bytes)? else {
+        return None;
+    };
+    let fits = match kind {
+        _ if bytes.len() > limits.max_bytes => false,
+        sniff::Kind::Svg => svg::sanitize(bytes).is_ok(),
+        kind => raster::pixels(kind, bytes, limits).is_ok(),
+    };
+    fits.then_some(kind)
+}
+
 pub(crate) fn clean_alt(raw: &str) -> Result<String, ApiError> {
     let alt: String = raw.chars().filter(|c| !c.is_control()).collect();
     let alt = alt.trim().to_owned();
