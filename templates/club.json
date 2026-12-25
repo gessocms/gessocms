@@ -409,7 +409,7 @@
                         "kind": "text",
                         "props": { "look": "body", "format": "date:medium" },
                         "binding": { "collection": "dates", "field": "day" },
-                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-accent)", "flex": "0 0 9rem", "mobile:flex": "none" }
+                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-link)", "flex": "0 0 9rem", "mobile:flex": "none" }
                       },
                       {
                         "id": "date-words",
@@ -568,7 +568,7 @@
                         "kind": "text",
                         "props": { "look": "body", "format": "date:medium" },
                         "binding": { "collection": "dates", "field": "day" },
-                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-accent)", "flex": "0 0 9rem", "mobile:flex": "none" }
+                        "style": { "margin": "0", "font-weight": "700", "color": "var(--site-link)", "flex": "0 0 9rem", "mobile:flex": "none" }
                       },
                       {
                         "id": "date-words",

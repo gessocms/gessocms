@@ -189,3 +189,54 @@ async fn a_long_history_comes_in_parts() {
     }
     assert_eq!(names, ["e", "d", "c", "b", "a"]);
 }
+
+/// A shared part keeps its looks on its root and what they change on its
+/// blocks. Both are in its versions, and come back with the block they are on.
+#[tokio::test]
+async fn a_part_gets_its_looks_back() {
+    let desk = desk().await;
+    let box_of = json!({"id": NEW, "kind": "section", "props": {}, "style": {}, "children": [
+        {"id": ONE, "kind": "text", "props": {"text": "Call us"}, "style": {}, "children": []},
+        {"id": TWO, "kind": "text", "props": {"text": "Any day"}, "style": {}, "children": []},
+    ]});
+    let made = json!({"name": "Call", "node": box_of});
+    let made = desk.ana.post("/sites/s/parts", made).await.expect(201);
+    let made = made.json();
+    let (part, root) = (made["id"].as_str().unwrap(), &made["root"]);
+    let inside = &root["children"][0]["children"];
+    let (one, two) = (&inside[0]["id"], &inside[1]["id"]);
+    let base = format!("/sites/s/pages/{part}");
+    let save = |patch: Value| {
+        let body = json!({"patch": patch, "keep": true});
+        let to = format!("{base}/changes");
+        let ana = &desk.ana;
+        async move { ana.post(&to, body).await.expect(201) }
+    };
+    let set = |id: &Value, prop: &str, value: Value| json!({"op": "set", "id": id, "prop": prop, "value": value});
+    let looks = json!([{"id": "night", "name": "Night"}]);
+    let shared = json!({"name": "Line", "looks": {"night": {"look": "lead", "hidden": true}}});
+    save(json!([
+        set(&root["id"], "variants", looks.clone()),
+        set(one, "shared", shared.clone()),
+        set(two, "text", json!("Any time")),
+    ]))
+    .await;
+    let kept = json!({"name": "With a look"});
+    let kept = desk.ana.post(&format!("{base}/versions"), kept).await;
+    let kept = kept.expect(201).json()["id"].as_str().unwrap().to_owned();
+    save(json!([
+        set(&root["id"], "variants", json!([])),
+        set(one, "shared", json!({})),
+        set(two, "text", json!("On Mondays")),
+    ]))
+    .await;
+
+    let restore = format!("{base}/versions/{kept}/restore");
+    let only = json!({"only": [root["id"], one]});
+    desk.ana.post(&restore, only).await.expect(200);
+    let now = desk.ana.get(&format!("/pages/{part}")).await.json();
+    let inside = &now["root"]["children"][0]["children"];
+    assert_eq!(now["root"]["props"]["variants"], looks);
+    assert_eq!(inside[0]["props"]["shared"], shared);
+    assert_eq!(inside[1]["props"]["text"], "On Mondays");
+}

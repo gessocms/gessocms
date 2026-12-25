@@ -329,7 +329,7 @@ declare -A ON_DEMAND=(
   # Lists, quotes, tables, tabs and six more kinds, with what each starts with (1 KB).
   # Asks for the design of the site, to offer the switch between light and dark only where there is dark mode (0.3 KB).
   # Removes and moves several blocks, and searches what to add (0.2 KB).
-  # Counts the lines, tabs and columns of ten more kinds, and the way into looks of a shared part (0.8 KB).
+  # Weighed with what the other work on the editor added to the parts it shares (0.8 KB).
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-13696}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.

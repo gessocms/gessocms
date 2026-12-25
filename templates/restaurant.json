@@ -417,7 +417,7 @@
                         "id": "visit-when-icon",
                         "kind": "icon",
                         "props": { "icon": "clock" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-when-title",
@@ -444,7 +444,7 @@
                         "id": "visit-where-icon",
                         "kind": "icon",
                         "props": { "icon": "map-pin" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-where-title",
@@ -465,7 +465,7 @@
                         "id": "visit-phone-icon",
                         "kind": "icon",
                         "props": { "icon": "phone" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-accent)" }
+                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-phone-title",
@@ -539,7 +539,7 @@
                         "kind": "heading",
                         "text": "To begin",
                         "props": { "level": 2, "look": "heading" },
-                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-link)" }
                       },
                       {
                         "id": "first-list",
@@ -684,7 +684,7 @@
                         "kind": "heading",
                         "text": "From the fire",
                         "props": { "level": 2, "look": "heading" },
-                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-link)" }
                       },
                       {
                         "id": "main-list",
@@ -829,7 +829,7 @@
                         "kind": "heading",
                         "text": "To end",
                         "props": { "level": 2, "look": "heading" },
-                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-accent)" }
+                        "style": { "margin": "0", "font-weight": "400", "font-style": "italic", "color": "var(--site-link)" }
                       },
                       {
                         "id": "last-list",

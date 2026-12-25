@@ -552,6 +552,12 @@ mod tests {
         let uses = owner.get(&format!("{PATH}/uses")).await.expect(200).json();
         assert_eq!(uses["classes"], json!({"card": 1, "wide": 1}));
         assert_eq!(uses["names"]["--site-c-sand"], 1);
+        // A page saved to start others from wears them too.
+        let kept = json!({"page": page, "name": "Offer"});
+        let kept = owner.post(&format!("/sites/{SITE}/page-templates"), kept);
+        kept.await.expect(201);
+        let both = owner.get(&format!("{PATH}/uses")).await.expect(200).json();
+        assert_eq!(both["classes"], json!({"card": 2, "wide": 2}));
         let place = owner
             .get(&format!("{PATH}/uses?class=card"))
             .await
