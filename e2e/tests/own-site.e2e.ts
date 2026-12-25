@@ -25,7 +25,7 @@ test('a logo stands in the header in place of the name', { timeout: 120_000 }, a
 });
 
 test('the tools on the canvas leave the words readable, and an empty picture is one click away', { timeout: 180_000 }, async ({ app }) => {
-  expect(await readableWords(await browserOf(app), BIN)).toEqual({ over: [], enough: true, beside: true });
+  expect(await readableWords(await browserOf(app), BIN)).toEqual({ over: [], enough: true, whole: ['center', true, true], beside: true });
 });
 
 test('on a phone the tools leave the words readable too', { timeout: 180_000 }, async ({ app }) => {

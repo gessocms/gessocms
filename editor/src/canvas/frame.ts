@@ -35,8 +35,10 @@ const CHROME = [
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
   '[data-draft]::before{content:attr(data-draft);position:absolute;transform:translateY(-100%);white-space:nowrap;padding:2px 8px;border-radius:4px;font:400 12px/18px system-ui,sans-serif;letter-spacing:0;text-align:left;color:#5d5b54;background:#f4f3ee}',
   // Shown only where the published page has nothing, or a box without height.
-  '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
+  '[data-empty]{display:grid;place-items:center;min-height:48px;background:#f4f3ee;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',
+  // The whole box can be pressed.
+  '[data-choose]::before{width:auto;padding:9px 14px;border:1px solid;border-radius:7px;background:#fff}',
   '[data-note]>*{opacity:.5}',
   // Words to come, which visitors do not see. In the type of the page, so nothing moves when they are written.
   '[data-ghost]:empty::before,[data-ghost][contenteditable]:has(>br:only-child)::before{content:attr(data-ghost);opacity:.6}',
@@ -47,7 +49,7 @@ const CHROME = [
   '[data-card] b{color:#18181b;font-size:16px}',
   '#ui{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483647}',
   '#ui>*{position:absolute}',
-  '#ui>[hidden]{display:none}',
+  '#ui>[hidden],#plug[hidden],#tip:empty{display:none}',
   '#hover{outline:1px solid #918f86;outline-offset:-1px}',
   // With a light edge on both sides, for pages of the same colour.
   '#sel{outline:2px solid #d63614;outline-offset:-2px;box-shadow:0 0 0 1px #fffc,inset 0 0 0 3px #fffc}',
@@ -63,13 +65,10 @@ const CHROME = [
   '#ui .low>*{transform:none}',
   '#sel-label{background:#d63614}',
   '#tip{background:#5742cf}',
-  '#tip:empty{display:none}',
   '#plug{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:4px;border:0;margin:0 0 0 1px;padding:4px 8px;font:inherit;color:#fff;background:#a32508}',
-  '#plug[hidden]{display:none}',
   '#plug svg{display:block}',
-  '#plug:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
   '#lock-open{pointer-events:auto;cursor:pointer;border:0;padding:5px 10px;font-size:12px;background:#5742cf}',
-  '#lock-open:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
+  ':is(#plug,#lock-open):focus-visible{outline:2px solid #fff;outline-offset:-4px}',
 ].join('');
 
 /** A stylesheet the way a published page carries it: `stylesheet()` in gesso-render's richtext.rs. */

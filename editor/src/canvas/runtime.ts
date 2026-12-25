@@ -26,22 +26,15 @@ export function bootCanvas(
   /** What stands around the element of a block in each state, in the order a published page has them. */
   STATES: [id: string, before: string, after: string][],
 ): void {
-  const byId = (id: string) => document.getElementById(id);
-  const pageEl = byId('page');
-  const hoverEl = byId('hover');
-  const selEl = byId('sel');
-  const labelEl = byId('sel-label');
-  const tipEl = byId('tip');
-  const lockEl = byId('lock');
-  const plugEl = byId('plug');
-  if (!pageEl || !hoverEl || !selEl || !labelEl || !tipEl || !lockEl || !plugEl) return;
-  const page = pageEl;
-  const hover = hoverEl;
-  const sel = selEl;
-  const selLabel = labelEl;
-  const tip = tipEl;
-  const lock = lockEl;
-  const plug = plugEl;
+  // They are written beside this script, in frame.ts.
+  const byId = (id: string) => document.getElementById(id)!;
+  const page = byId('page');
+  const hover = byId('hover');
+  const sel = byId('sel');
+  const selLabel = byId('sel-label');
+  const tip = byId('tip');
+  const lock = byId('lock');
+  const plug = byId('plug');
 
   let tree: CanvasNode | null = null;
   let site: Site | null = null;

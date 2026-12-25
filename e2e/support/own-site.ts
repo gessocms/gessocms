@@ -121,7 +121,13 @@ export function readableWords(browser: Browser, bin: string) {
       const { store } = (globalThis as unknown as { __gesso: { store: { apply(patch: object[]): void } } }).__gesso;
       store.apply(['src', 'alt'].map((prop) => ({ op: 'unset', id, prop })));
     }, picture.id);
-    await blockAt(editor, picture.id).and(canvasOf(editor).locator('[data-empty]')).click();
+    const empty = blockAt(editor, picture.id).and(canvasOf(editor).locator('[data-empty]'));
+    // One tinted box with the button in its middle, all of which can be pressed.
+    steps.whole = await empty.evaluate((el) => {
+      const [box, button] = [getComputedStyle(el), getComputedStyle(el, '::before')];
+      return [box.placeItems, box.backgroundColor !== 'rgba(0, 0, 0, 0)', parseFloat(button.width) < el.clientWidth];
+    });
+    await empty.click({ position: { x: 12, y: 12 } });
     const chooser = editor.getByRole('dialog', { name: 'Choose a picture' });
     await chooser.waitFor();
     await chooser.getByRole('button').filter({ has: editor.locator('img') }).first().click();
