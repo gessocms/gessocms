@@ -132,6 +132,9 @@ pub(crate) async fn sign_in(
     pending::note_in(conn, target, (&before.1, after), revision, by).await?;
     if let Some(user) = by.user {
         crate::approvals::note_editor(conn, target, user).await?;
+        if by.agent.is_none() && by.suggestion.is_none() {
+            pending::taken_up_in(conn, target, after).await?;
+        }
     }
     crate::schedules::line_up_in(conn, target).await?;
     let touched = serde_json::to_string(&merge::diff(&before.1.node, &after.node))?;

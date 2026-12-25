@@ -472,6 +472,52 @@ async fn a_page_comes_from_a_prompt_as_a_draft_and_goes_again() {
     assert!(pages::get(&env.pool, id).await.unwrap().is_none());
 }
 
+/// The mark is for whoever asked, and ends when somebody writes in the draft.
+#[tokio::test]
+async fn a_draft_is_read_once_somebody_writes_in_it() {
+    let (env, editor, _) = says(&[]).await;
+    let (base, _) = provider(vec![Turn::Says(PAGE.into())]).await;
+    let client = designer(&env, &editor, base).await;
+    let ask = json!({ "do": "page", "prompt": "A page with our prices." });
+    let done = client.post(&env.ask(), ask).await.body;
+    let id = done["done"]["page"].as_str().unwrap();
+    let rows = async |who: &Client| {
+        let uri = format!("/api/editor/sites/{}/desk", env.site_id);
+        let desk = who.get(&uri).await.body;
+        let all = desk["waiting"].as_array().cloned().unwrap_or_default();
+        all.iter().filter(|row| row["kind"] == "unread").count()
+    };
+    let other = env.authed(Role::Editor).await;
+    assert_eq!((rows(&client).await, rows(&other).await), (1, 0));
+    let page = pages::get(&env.pool, id).await.unwrap().unwrap();
+    let uri = format!("/api/editor/sites/{}/pages/{id}/changes", env.site_id);
+    let write = async |kind: &str, props: Value| {
+        let node = json!({ "id": new_id(), "kind": kind, "children": [], "props": props });
+        let patch = json!([{ "op": "insert", "parent": page.tree.id, "index": 0, "node": node }]);
+        let reply = client
+            .post(&uri, json!({ "keep": true, "patch": patch }))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
+        node["id"].clone()
+    };
+    // Its canvas stays closed as long as opening it would tell another site.
+    let picture = write(
+        "image",
+        json!({ "src": "https://pictures.test/a.png", "alt": "" }),
+    )
+    .await;
+    assert_eq!(rows(&client).await, 1);
+    let patch = json!([{ "op": "remove", "id": picture }]);
+    client
+        .post(&uri, json!({ "keep": true, "patch": patch }))
+        .await;
+    let link = json!({ "text": "Mine", "href": "https://shop.test/" });
+    write("link", link).await;
+    assert_eq!(rows(&client).await, 0);
+    let checks = client.get(&format!("/api/editor/pages/{id}/checks")).await;
+    assert!(checks.text.contains("\"open_place\""), "{}", checks.text);
+}
+
 /// Closed at the last moment: the page would lie among the drafts, and nobody
 /// would know why.
 #[tokio::test]

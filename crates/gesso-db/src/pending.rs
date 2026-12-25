@@ -1162,7 +1162,7 @@ pub async fn kept_in(
 }
 
 /// An agent made this draft with `change`. It says so until somebody keeps
-/// that change, or opens the draft and publishes it.
+/// that change, or opens the draft and publishes it. See also [`taken_up_in`].
 pub async fn mark_unread_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -1196,6 +1196,38 @@ pub async fn unread_in(
             .fetch_optional(conn)
             .await?,
     )
+}
+
+/// A person writes in this draft. One that the AI of the editor made for
+/// somebody is read then. What an app suggests is decided in its review, and a
+/// draft that names a file of another site stays closed until somebody decides
+/// about it: opening it would tell that site.
+pub(crate) async fn taken_up_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    draft: &Text,
+) -> Result<(), DbError> {
+    let asked: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM unread_drafts JOIN change_sets s ON s.id = unread_from
+         WHERE target_id = ? AND s.connection_id IS NULL",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if asked.is_none() {
+        return Ok(());
+    }
+    let mut draft = serde_json::to_string(&draft.node)?;
+    // A link asks nobody before somebody follows it.
+    for link in [r#""href":"http"#, r#"href=\"http"#] {
+        for safe in ["s://", "://"] {
+            draft = draft.replace(&format!("{link}{safe}"), "");
+        }
+    }
+    if draft.contains("//") {
+        return Ok(());
+    }
+    read_in(conn, target).await
 }
 
 /// A person had this draft open and published it.

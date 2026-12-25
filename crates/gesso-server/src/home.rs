@@ -270,7 +270,9 @@ async fn waiting(
          SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
           t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0
          FROM unread_drafts d JOIN targets t ON t.id = d.target_id
+         LEFT JOIN change_sets s ON s.id = d.unread_from
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
+          AND (s.connection_id IS NOT NULL OR coalesce(s.user_id, ?3) = ?3)
          UNION ALL
          SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0
          FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
