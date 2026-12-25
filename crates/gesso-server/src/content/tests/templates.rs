@@ -82,6 +82,34 @@ async fn a_template_shows_the_item_that_was_chosen() {
         .expect(404);
 }
 
+/// The first layout has a line for every field. Without a value, its name would
+/// stand there alone.
+#[tokio::test]
+async fn the_first_layout_leaves_out_the_names_of_empty_fields() {
+    let desk = Desk::new().await;
+    let row = json!([{ "name": "Day", "key": "day", "type": "text" }]);
+    let fields = json!([
+        { "name": "Price", "key": "price", "type": "number" },
+        { "name": "Sessions", "key": "sessions", "type": "repeater", "options": { "fields": row } },
+    ]);
+    let courses = desk.collection("Courses", fields).await;
+    let route = json!({ "route": "courses", "singular_name": "course" });
+    let path = format!("/collections/{courses}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let made = format!("{path}/templates");
+    let made = desk.owner.post(&made, json!({})).await.expect(201).json();
+    let shown = async |data: Value| {
+        let item = desk.draft(&courses, data).await;
+        let path = format!("/pages/{}/preview?item={}", id(&made), id(&item));
+        let html = desk.owner.get(&path).await.expect(200).text;
+        ["Price", "Sessions"].map(|name| html.contains(&format!(">{name}</")))
+    };
+    let days = json!([{ "day": "Monday" }]);
+    let full = json!({ "title": "Throwing", "price": 0, "sessions": days });
+    assert_eq!(shown(full).await, [true, true]);
+    assert_eq!(shown(json!({ "title": "Glazing" })).await, [false, false]);
+}
+
 #[tokio::test]
 async fn a_template_can_be_tried_with_long_short_and_missing_values() {
     let desk = Desk::new().await;

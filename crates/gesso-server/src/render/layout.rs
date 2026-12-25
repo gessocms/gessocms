@@ -435,7 +435,7 @@ impl Layout<'_> {
         let mut heading = plain("heading", &[("font-size", "24px")], Vec::new());
         heading.props.insert("level".into(), json!(2));
         heading.content = Some(field.name.clone());
-        Some(plain(
+        let mut both = plain(
             "container",
             &[
                 ("display", "flex"),
@@ -443,7 +443,17 @@ impl Layout<'_> {
                 ("gap", "16px"),
             ],
             vec![heading, list],
-        ))
+        );
+        self.only_with(field, &mut both);
+        Some(both)
+    }
+
+    /// A name without a value says nothing. An item that is laid out for itself
+    /// has no such field to begin with.
+    fn only_with(&self, field: &Field, node: &mut Node) {
+        if self.item.is_none() {
+            node.binding = self.bound("", None, &[("shown", &field.key)]).binding;
+        }
     }
 
     /// Name and value on one line.
@@ -464,7 +474,7 @@ impl Layout<'_> {
         ];
         let mut label = plain("text", &css, Vec::new());
         label.content = Some(field.name.clone());
-        Some(plain(
+        let mut line = plain(
             "container",
             &[
                 ("display", "flex"),
@@ -475,7 +485,9 @@ impl Layout<'_> {
                 ("border-bottom", "1px solid var(--site-line)"),
             ],
             vec![label, value],
-        ))
+        );
+        self.only_with(field, &mut line);
+        Some(line)
     }
 }
 

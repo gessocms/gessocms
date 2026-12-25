@@ -31,6 +31,7 @@ export function bindingFacts({ kind, binding }: Pick<Node, 'kind' | 'binding'>):
     [t('versions.bindings.image_description_from'), props.alt && sourceName(props.alt)],
     [t('versions.bindings.links_to'), sourceName(props.href ?? href ?? '')],
     [t('versions.bindings.date_from'), props.datetime && sourceName(props.datetime)],
+    [t('versions.bindings.left_out_while_this_is'), props.shown && sourceName(props.shown)],
     [t('versions.bindings.order'), list.sort?.map(({ field: by, dir }) => sourceName(by) + (dir === 'desc' ? t('versions.bindings.last_to_first') : t('versions.bindings.first_to_last'))).join(', then ')],
     [t('versions.bindings.only_items_where'), list.filter?.map((f) => `${sourceName(f.field)} ${COMPARED[f.op]} ${value(f.value)}`.trim()).join(' and ')],
     [t('versions.bindings.items_left_out_at_the'), list.offset || undefined],

@@ -31,8 +31,9 @@ pub const SYSTEM: &[&str] = &[
 ];
 /// What a list can also sort by: the order items were put in by hand.
 pub const POSITION: &str = "$position";
-/// Parts of a node that take a value of their own.
-pub const BOUND_PROPS: &[&str] = &["alt", "datetime", "href", "label", "src"];
+/// Parts of a node that take a value of their own. `shown` is the whole node:
+/// it is left out while that field is empty.
+pub const BOUND_PROPS: &[&str] = &["alt", "datetime", "href", "label", "shown", "src"];
 
 /// What a node shows from a collection, resolved at publish time.
 ///
@@ -468,6 +469,8 @@ impl Schema {
                     matches!(kind, Kind::Moment | Kind::Of(T::Date | T::DateTime)),
                     "a date",
                 ),
+                // Whatever it holds, it can be empty.
+                "shown" => (true, ""),
                 _ => (
                     !matches!(kind, Kind::Of(ty) if !ty.binds() || ty == T::RichText),
                     "text",

@@ -1304,7 +1304,8 @@ impl<'a> Pass<'_, 'a> {
         if let Some(raw) = binding.prop("datetime") {
             out.datetime = values(raw).iter().find_map(|v| v.moment());
         }
-        out.hidden = hidden;
+        let nothing = |raw: &str| values(raw).is_empty();
+        out.hidden = hidden || binding.prop("shown").is_some_and(nothing);
         Some(out)
     }
 

@@ -23,6 +23,7 @@
   "bindings.items_on_a_page": "Items on a page",
   "bindings.items_shown": "Items shown",
   "bindings.last_to_first": ", last to first",
+  "bindings.left_out_while_this_is": "Left out while this is empty",
   "bindings.links_to": "Links to",
   "bindings.only_items_where": "Only items where",
   "bindings.order": "Order",
