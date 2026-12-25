@@ -1,0 +1,783 @@
+//! The languages of a site, and what a translation takes from its original.
+//!
+//! A site has one main language, and may have more. Whatever is in one of the
+//! others stands in a folder: `/pt-br/sobre/`. The address of a page or an item
+//! says its language, so there is nothing else to look up, and pages that
+//! somebody kept in such a folder before belong to the language at once. An
+//! item keeps the folder in its slug, `pt-br/ola`, and has its page in front of
+//! the path of the collection: `/pt-br/blog/ola/`.
+//!
+//! Translations are pages, items and shared parts of their own. A copy keeps
+//! the ids of the blocks, so that each text can be put beside the one it was
+//! translated from, and [`follow`] can bring over a new arrangement without
+//! touching the words.
+
+use crate::blocks::{self, PropType};
+use crate::changes::Node;
+use crate::content::{validate_slug, Field, FieldType, ValidationError, ITEM_KIND};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// Key in the settings of a site of its main language.
+pub const MAIN_KEY: &str = "lang";
+/// Key in the settings of a site of the others.
+pub const MORE_KEY: &str = "languages";
+/// Most languages a site can have besides the main one.
+pub const MAX_MORE: usize = 30;
+const DEFAULT: &str = "en";
+
+/// A BCP 47 language tag such as `en` or `pt-BR`.
+#[must_use]
+pub fn parse(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let mut parts = raw.split('-');
+    let primary = parts.next()?;
+    let ok = raw.len() <= 35
+        && (2..=3).contains(&primary.len())
+        && primary.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts
+            .all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
+    ok.then(|| raw.to_owned())
+}
+
+/// The folder of a language in addresses: `pt-br` for `pt-BR`.
+#[must_use]
+pub fn folder(lang: &str) -> String {
+    lang.to_ascii_lowercase()
+}
+
+/// Languages written from right to left, by primary subtag or by script.
+#[must_use]
+pub fn is_rtl(lang: &str) -> bool {
+    let lang = lang.to_ascii_lowercase();
+    let mut parts = lang.split('-');
+    let primary = parts.next().unwrap_or_default();
+    // The script comes before the country, and wins over the language.
+    match parts.find(|part| part.len() == 4 && part.bytes().all(|b| b.is_ascii_alphabetic())) {
+        Some(script) => matches!(
+            script,
+            "adlm" | "arab" | "aran" | "hebr" | "mand" | "nkoo" | "rohg" | "syrc" | "thaa"
+        ),
+        None => matches!(
+            primary,
+            "ar" | "arc" | "ckb" | "dv" | "fa" | "he" | "nqo" | "ps" | "sd" | "ug" | "ur" | "yi"
+        ),
+    }
+}
+
+/// The languages of one site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Languages {
+    main: String,
+    more: Vec<String>,
+}
+
+impl Default for Languages {
+    fn default() -> Self {
+        Self {
+            main: DEFAULT.into(),
+            more: Vec::new(),
+        }
+    }
+}
+
+impl Languages {
+    /// As the settings of the site have them. What is no language is left out.
+    #[must_use]
+    pub fn of(settings: &Map<String, Value>) -> Self {
+        let main = settings.get(MAIN_KEY).and_then(Value::as_str);
+        let main = main.and_then(parse).unwrap_or_else(|| DEFAULT.into());
+        let mut more: Vec<String> = Vec::new();
+        let listed = settings.get(MORE_KEY).and_then(Value::as_array);
+        for lang in listed.into_iter().flatten() {
+            let Some(lang) = lang.as_str().and_then(parse) else {
+                continue;
+            };
+            let known = |other: &String| folder(other) == folder(&lang);
+            if !known(&main) && !more.iter().any(known) && more.len() < MAX_MORE {
+                more.push(lang);
+            }
+        }
+        Self { main, more }
+    }
+
+    #[must_use]
+    pub fn main(&self) -> &str {
+        &self.main
+    }
+
+    /// The others, in the order somebody gave them.
+    #[must_use]
+    pub fn more(&self) -> &[String] {
+        &self.more
+    }
+
+    /// Whether there is more than one.
+    #[must_use]
+    pub fn several(&self) -> bool {
+        !self.more.is_empty()
+    }
+
+    /// The main one first.
+    pub fn all(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&*self.main).chain(self.more.iter().map(String::as_str))
+    }
+
+    /// The language as this site spells it.
+    #[must_use]
+    pub fn find(&self, lang: &str) -> Option<&str> {
+        self.all().find(|own| own.eq_ignore_ascii_case(lang.trim()))
+    }
+
+    /// The language of a page at this path, or of an item with this slug.
+    #[must_use]
+    pub fn at(&self, path: &str) -> &str {
+        let first = path.split('/').next().unwrap_or_default();
+        let own = self.more.iter().find(|lang| folder(lang) == first);
+        own.map_or(&*self.main, String::as_str)
+    }
+
+    /// The folder of `lang`, or `None` for the main language, which has none.
+    #[must_use]
+    pub fn folder(&self, lang: &str) -> Option<String> {
+        (!lang.eq_ignore_ascii_case(&self.main)).then(|| folder(lang))
+    }
+
+    /// `path` without the folder of its language.
+    #[must_use]
+    pub fn bare<'p>(&self, path: &'p str) -> &'p str {
+        match self.folder(self.at(path)) {
+            Some(_) => path.split_once('/').map_or("", |(_, rest)| rest),
+            None => path,
+        }
+    }
+
+    /// The path of a page, or the slug of an item, in the folder of `lang`.
+    #[must_use]
+    pub fn put(&self, lang: &str, bare: &str) -> String {
+        match self.folder(lang) {
+            Some(folder) if bare.is_empty() => folder,
+            Some(folder) => format!("{folder}/{bare}"),
+            None => bare.to_owned(),
+        }
+    }
+}
+
+/// The slug of an item: one part, or two with the folder of its language first.
+pub fn validate_item_slug(slug: &str) -> Result<(), ValidationError> {
+    let (lang, own) = split(slug);
+    let lang = lang.map_or(Ok(()), |lang| validate_slug(lang, false));
+    lang.and_then(|()| validate_slug(own, false))
+        .map_err(|_| ValidationError::InvalidSlug(slug.into()))
+}
+
+/// The folder in the slug of an item, if it has one, and the rest.
+#[must_use]
+pub fn split(slug: &str) -> (Option<&str>, &str) {
+    match slug.split_once('/') {
+        Some((lang, own)) => (Some(lang), own),
+        None => (None, slug),
+    }
+}
+
+/// Path of an item below `route`: `blog/hello`, or `pt/blog/ola`.
+#[must_use]
+pub fn item_path(route: &str, slug: &str) -> String {
+    match split(slug) {
+        (Some(lang), own) => format!("{lang}/{route}/{own}"),
+        (None, own) => format!("{route}/{own}"),
+    }
+}
+
+/// The routes and slugs that an item at `path` could have.
+#[must_use]
+pub fn places(path: &str) -> Vec<(String, String)> {
+    let Some((route, own)) = path.rsplit_once('/') else {
+        return Vec::new();
+    };
+    let mut out = vec![(route.to_owned(), own.to_owned())];
+    if let Some((lang, route)) = route.split_once('/') {
+        out.push((route.to_owned(), format!("{lang}/{own}")));
+    }
+    out
+}
+
+/// One text that a person or an app translates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Unit {
+    /// Where it stands: `block.text`, or the name of a field.
+    pub key: String,
+    pub text: String,
+    /// It is HTML.
+    pub rich: bool,
+    /// Kind of the block, or `field`.
+    pub kind: String,
+}
+
+/// What a text of a translation is worth now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    /// It still says what the original says, or is not there.
+    Missing,
+    /// The original has changed since somebody translated it.
+    Outdated,
+    Done,
+}
+
+/// The original as it was when each text was translated: a short print of the
+/// text, by its key.
+pub type Seen = BTreeMap<String, String>;
+
+/// A short print of a text, to notice that it changed.
+#[must_use]
+pub fn print(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut words = text.split_whitespace().peekable();
+    while let Some(word) = words.next() {
+        let gap = words.peek().map(|_| b' ');
+        for byte in word.bytes().chain(gap) {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
+}
+
+/// Whether there is anything to translate in it. A price or a telephone number
+/// is the same everywhere.
+#[must_use]
+pub fn has_words(text: &str, rich: bool) -> bool {
+    let mut tag = false;
+    let mut entity = false;
+    text.chars().any(|c| {
+        match c {
+            '<' if rich => tag = true,
+            '>' if rich => tag = false,
+            '&' if rich => entity = true,
+            ';' | ' ' => entity = false,
+            _ => return !tag && !entity && c.is_alphabetic(),
+        }
+        false
+    })
+}
+
+/// How the text `now` stands beside `original`.
+#[must_use]
+pub fn state(original: &Unit, now: Option<&str>, seen: Option<&String>) -> State {
+    let said = now.map(str::trim).filter(|now| !now.is_empty());
+    let same = seen.is_some_and(|seen| *seen == print(&original.text));
+    match said {
+        None => State::Missing,
+        // Somebody said that it stays as it is, such as a name.
+        Some(now) if now == original.text.trim() => match kept(seen) {
+            Some(print_then) if print_then == print(&original.text) => State::Done,
+            _ => State::Missing,
+        },
+        Some(_) if same || kept(seen).is_some_and(|then| then == print(&original.text)) => {
+            State::Done
+        }
+        Some(_) => State::Outdated,
+    }
+}
+
+/// How [`Seen`] has a text that is the same in both languages on purpose.
+#[must_use]
+pub fn keep(text: &str) -> String {
+    format!("={}", print(text))
+}
+
+fn kept(seen: Option<&String>) -> Option<&str> {
+    seen?.strip_prefix('=')
+}
+
+fn unit(key: String, text: &str, rich: bool, kind: &str) -> Option<Unit> {
+    has_words(text, rich).then(|| Unit {
+        key,
+        text: text.to_owned(),
+        rich,
+        kind: kind.to_owned(),
+    })
+}
+
+/// Every text of a page or a shared part that visitors read, from the top.
+#[must_use]
+pub fn units(tree: &Node) -> Vec<Unit> {
+    let mut out = Vec::new();
+    collect(tree, &mut out);
+    out
+}
+
+fn collect(node: &Node, out: &mut Vec<Unit>) {
+    if node.kind == "code" || node.binding.as_ref().is_some_and(|b| b.field.is_some()) {
+        // A program is the same in every language, and what comes from an item
+        // is translated there.
+        return node.children.iter().for_each(|child| collect(child, out));
+    }
+    let rich = node.props.get("rich") == Some(&Value::Bool(true));
+    if let Some(block) = blocks::block(&node.kind) {
+        for (name, prop) in blocks::props(block) {
+            if !is_words(name, prop) {
+                continue;
+            }
+            if let Some(text) = node.props.get(name).and_then(Value::as_str) {
+                let key = format!("{}.{name}", node.id);
+                out.extend(unit(key, text, rich && name == "text", &node.kind));
+            }
+        }
+    }
+    if let Some(own) = own(node) {
+        for (id, said) in own {
+            for name in ["text", "alt"] {
+                if let Some(text) = said[name].as_str() {
+                    let key = format!("{}.own.{id}.{name}", node.id);
+                    out.extend(unit(key, text, text.contains('<'), "part"));
+                }
+            }
+        }
+    }
+    node.children.iter().for_each(|child| collect(child, out));
+}
+
+fn is_words(name: &str, prop: &blocks::Prop) -> bool {
+    prop.content && prop.kind == PropType::Text && name != "format"
+}
+
+/// What a page says itself in a shared part.
+fn own(node: &Node) -> Option<&Map<String, Value>> {
+    (node.kind == crate::parts::KIND)
+        .then(|| node.props.get("own")?.as_object())
+        .flatten()
+}
+
+/// Every text in the fields of an item.
+#[must_use]
+pub fn field_units(fields: &[Field], data: &Map<String, Value>) -> Vec<Unit> {
+    let mut out = Vec::new();
+    for field in fields {
+        let Some(value) = data.get(&field.key) else {
+            continue;
+        };
+        match field.field_type {
+            FieldType::Repeater => {
+                let subs = field.options.fields.iter().filter(|sub| is_text(sub.field_type));
+                let subs: Vec<_> = subs.collect();
+                for (nr, row) in value.as_array().into_iter().flatten().enumerate() {
+                    for sub in &subs {
+                        let key = format!("{}.{nr}.{}", field.key, sub.key);
+                        let text = row[&*sub.key].as_str().unwrap_or_default();
+                        let rich = sub.field_type == FieldType::RichText;
+                        out.extend(unit(key, text, rich, "field"));
+                    }
+                }
+            }
+            kind if is_text(kind) => {
+                let text = value.as_str().unwrap_or_default();
+                let rich = kind == FieldType::RichText;
+                out.extend(unit(field.key.clone(), text, rich, "field"));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn is_text(kind: FieldType) -> bool {
+    matches!(
+        kind,
+        FieldType::Text | FieldType::LongText | FieldType::RichText
+    )
+}
+
+/// Put `text` where [`field_units`] found it. False when there is no such place.
+pub fn set_field(data: &mut Map<String, Value>, key: &str, text: &str) -> bool {
+    let mut parts = key.split('.');
+    let (Some(field), nr, sub) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let Some((nr, sub)) = nr.zip(sub) else {
+        data.insert(field.to_owned(), text.into());
+        return nr.is_none();
+    };
+    let row = nr.parse::<usize>().ok().and_then(|nr| {
+        let rows = data.get_mut(field)?.as_array_mut()?;
+        rows.get_mut(nr)?.as_object_mut()
+    });
+    row.map(|row| row.insert(sub.to_owned(), text.into()))
+        .is_some()
+}
+
+/// Put `text` where [`units`] found it. False when the block is not there.
+pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
+    let Some((id, name)) = key.split_once('.') else {
+        return false;
+    };
+    let Some(node) = find_mut(tree, id) else {
+        return false;
+    };
+    match name.strip_prefix("own.").and_then(|rest| rest.rsplit_once('.')) {
+        Some((place, name)) => {
+            let own = node.props.get_mut("own").and_then(Value::as_object_mut);
+            let said = own.and_then(|own| own.get_mut(place)?.as_object_mut());
+            said.map(|said| said.insert(name.to_owned(), text.into()))
+                .is_some()
+        }
+        None => {
+            let known = blocks::prop(&node.kind, name).is_some_and(|prop| is_words(name, prop));
+            if known {
+                node.props.insert(name.to_owned(), text.into());
+            }
+            known
+        }
+    }
+}
+
+fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children.iter_mut().find_map(|child| find_mut(child, id))
+}
+
+/// Lead the links of a tree somewhere else: `to` gets each address, and says
+/// the new one.
+pub fn relink(node: &mut Node, to: &dyn Fn(&str) -> Option<String>) {
+    if let Some(Value::String(href)) = node.props.get_mut("href") {
+        if let Some(new) = to(href) {
+            *href = new;
+        }
+    }
+    for value in node.props.values_mut() {
+        relink_text(value, to);
+    }
+    node.children
+        .iter_mut()
+        .for_each(|child| relink(child, to));
+}
+
+/// The same for the links in formatted text, wherever it is in `value`.
+pub fn relink_text(value: &mut Value, to: &dyn Fn(&str) -> Option<String>) {
+    match value {
+        Value::String(text) => {
+            const START: &str = "href=\"";
+            if !text.contains(START) {
+                return;
+            }
+            let mut out = String::with_capacity(text.len());
+            let mut rest = text.as_str();
+            while let Some((before, after)) = rest.split_once(START) {
+                let Some((href, tail)) = after.split_once('"') else {
+                    break;
+                };
+                out.push_str(before);
+                out.push_str(START);
+                out.push_str(&to(href).unwrap_or_else(|| href.to_owned()));
+                out.push('"');
+                rest = tail;
+            }
+            out.push_str(rest);
+            *text = out;
+        }
+        Value::Array(all) => all.iter_mut().for_each(|value| relink_text(value, to)),
+        Value::Object(all) => {
+            if let Some(Value::String(href)) = all.get_mut("href") {
+                if let Some(new) = to(href) {
+                    *href = new;
+                }
+            }
+            all.values_mut().for_each(|value| relink_text(value, to));
+        }
+        _ => {}
+    }
+}
+
+/// `original` with the words, links and pictures of `translation`: blocks that
+/// are new in the original come along, those it gave up go, and everything
+/// looks as it does there. A block that only the translation ever had stays
+/// behind the one it follows. `seen` tells the two apart.
+#[must_use]
+pub fn follow(original: &Node, translation: &Node, seen: &Seen) -> Node {
+    let mut said = HashMap::new();
+    index(translation, &mut said);
+    let mut there = HashSet::new();
+    ids(original, &mut there);
+    let known: HashSet<&str> = seen
+        .keys()
+        .filter_map(|key| key.split('.').next())
+        .collect();
+    follow_in(original, &said, &there, &known)
+}
+
+fn index<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
+    out.insert(&node.id, node);
+    node.children.iter().for_each(|child| index(child, out));
+}
+
+fn ids<'a>(node: &'a Node, out: &mut HashSet<&'a str>) {
+    out.insert(&node.id);
+    node.children.iter().for_each(|child| ids(child, out));
+}
+
+fn follow_in(
+    node: &Node,
+    said: &HashMap<&str, &Node>,
+    there: &HashSet<&str>,
+    known: &HashSet<&str>,
+) -> Node {
+    let mut out = Node {
+        children: Vec::with_capacity(node.children.len()),
+        ..node.clone()
+    };
+    let own = said.get(&*node.id).filter(|own| own.kind == node.kind);
+    if let (Some(own), Some(block)) = (own, blocks::block(&node.kind)) {
+        for (name, prop) in blocks::props(block) {
+            if !prop.content {
+                continue;
+            }
+            match own.props.get(name) {
+                Some(value) => out.props.insert(name.clone(), value.clone()),
+                None => out.props.remove(name),
+            };
+        }
+    }
+    for child in &node.children {
+        out.children.push(follow_in(child, said, there, known));
+    }
+    let Some(own) = own else {
+        return out;
+    };
+    for (at, extra) in own.children.iter().enumerate() {
+        let mut inside = HashSet::new();
+        ids(extra, &mut inside);
+        if inside.iter().any(|id| there.contains(id) || known.contains(id)) {
+            continue;
+        }
+        let before = own.children[..at].iter().rev();
+        let place = before
+            .filter_map(|before| out.children.iter().position(|child| child.id == before.id))
+            .next();
+        out.children
+            .insert(place.map_or(0, |place| place + 1), extra.clone());
+    }
+    out
+}
+
+/// Whether [`follow`] would change more than words: the two are not arranged,
+/// or do not look, the same.
+#[must_use]
+pub fn differs(original: &Node, translation: &Node, seen: &Seen) -> bool {
+    follow(original, translation, seen) != *translation
+}
+
+/// Kinds of the nodes whose units are fields.
+#[must_use]
+pub fn is_item(node: &Node) -> bool {
+    node.kind == ITEM_KIND
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn site(more: Value) -> Languages {
+        let settings = json!({ "lang": "en", "languages": more });
+        Languages::of(settings.as_object().unwrap())
+    }
+
+    fn node(id: &str, kind: &str, props: Value, children: Vec<Node>) -> Node {
+        serde_json::from_value(json!({
+            "id": id, "kind": kind, "props": props, "children": children,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_address_says_the_language() {
+        let site = site(json!(["pt-BR", "ar", "pt-br", "en", "nonsense!", 3]));
+        assert_eq!(site.more(), ["pt-BR", "ar"]);
+        for (path, lang, bare) in [
+            ("", "en", ""),
+            ("about", "en", "about"),
+            ("pt-br", "pt-BR", ""),
+            ("pt-br/sobre/equipe", "pt-BR", "sobre/equipe"),
+            ("pt/sobre", "en", "pt/sobre"),
+            ("ar/x", "ar", "x"),
+        ] {
+            assert_eq!((site.at(path), site.bare(path)), (lang, bare), "{path}");
+            assert_eq!(site.put(lang, bare), path);
+        }
+        assert_eq!(site.find("PT-br"), Some("pt-BR"));
+        assert!(!Languages::default().several());
+        assert_eq!(Languages::default().at("pt-br/sobre"), "en");
+    }
+
+    #[test]
+    fn an_item_stands_in_front_of_its_collection() {
+        assert_eq!(item_path("blog", "hello"), "blog/hello");
+        assert_eq!(item_path("a/blog", "pt-br/ola"), "pt-br/a/blog/ola");
+        assert!(places("pt-br/a/blog/ola").contains(&("a/blog".into(), "pt-br/ola".into())));
+        assert!(places("blog/hello").contains(&("blog".into(), "hello".into())));
+        assert!(places("hello").is_empty());
+        for ok in ["hello", "pt-br/ola"] {
+            validate_item_slug(ok).unwrap();
+        }
+        for bad in ["", "a/b/c", "/a", "a/", "A", "pt/Ola"] {
+            assert!(validate_item_slug(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn scripts_say_where_a_line_begins() {
+        for lang in ["ar", "he-IL", "fa", "az-Arab", "pa-Arab-PK"] {
+            assert!(is_rtl(lang), "{lang}");
+        }
+        for lang in ["en", "pt-BR", "az", "ku-Latn", "uz-Cyrl", "ar-Latn"] {
+            assert!(!is_rtl(lang), "{lang}");
+        }
+    }
+
+    #[test]
+    fn only_what_has_words_is_translated() {
+        assert!(has_words("Hello", false) && has_words("<p>Olá</p>", true));
+        assert!(has_words("السلام", false) && has_words("AT&T Bakery", true));
+        for nothing in ["", "€14", "+49 30 5550100", "<p>&nbsp;</p>", "<p><br></p>"] {
+            assert!(!has_words(nothing, true), "{nothing}");
+        }
+        let tree = node(
+            "root",
+            "page",
+            json!({}),
+            vec![
+                node("aaaa", "heading", json!({ "text": "Prices", "level": 1 }), vec![]),
+                node("bbbb", "text", json!({ "text": "€14" }), vec![]),
+                node("cccc", "button", json!({ "label": "Order", "href": "/order" }), vec![]),
+                node("dddd", "image", json!({ "src": "/media/x.png", "alt": "Roses" }), vec![]),
+                node("eeee", "code", json!({ "text": "let a = 1;" }), vec![]),
+                node(
+                    "ffff",
+                    "part",
+                    json!({ "part": "p", "own": { "gggg": { "text": "Call us" } } }),
+                    vec![],
+                ),
+            ],
+        );
+        let keys: Vec<String> = units(&tree).into_iter().map(|unit| unit.key).collect();
+        assert_eq!(keys, ["aaaa.text", "cccc.label", "dddd.alt", "ffff.own.gggg.text"]);
+        let mut said = tree.clone();
+        for key in &keys {
+            assert!(set_text(&mut said, key, "Olá"), "{key}");
+        }
+        assert!(units(&said).iter().all(|unit| unit.text == "Olá"));
+        for wrong in ["zzzz.text", "cccc.href", "aaaa", "ffff.own.zzzz.text"] {
+            assert!(!set_text(&mut said, wrong, "x"), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_text_is_missing_done_or_outdated() {
+        let unit = |text: &str| Unit {
+            key: "a.text".into(),
+            text: text.into(),
+            rich: false,
+            kind: "text".into(),
+        };
+        let (old, new) = (unit("Hello"), unit("Hello again"));
+        let seen = print(&old.text);
+        assert_eq!(state(&old, None, None), State::Missing);
+        assert_eq!(state(&old, Some("Hello "), Some(&seen)), State::Missing);
+        assert_eq!(state(&old, Some("Olá"), Some(&seen)), State::Done);
+        assert_eq!(state(&new, Some("Olá"), Some(&seen)), State::Outdated);
+        // A name is the same everywhere, until the original has another one.
+        let same = keep(&old.text);
+        assert_eq!(state(&old, Some("Hello"), Some(&same)), State::Done);
+        assert_eq!(state(&new, Some("Hello"), Some(&same)), State::Outdated);
+        assert_eq!(state(&new, Some("Hello again"), Some(&same)), State::Missing);
+        assert_eq!(print("a  b\n"), print(" a b"));
+        assert_ne!(print("ab"), print("a b"));
+    }
+
+    #[test]
+    fn a_new_arrangement_comes_over_without_the_words() {
+        let text = |id: &str, words: &str| node(id, "text", json!({ "text": words }), vec![]);
+        let page = |children| node("root", "page", json!({}), children);
+        let before = page(vec![text("aaaa", "One"), text("bbbb", "Two"), text("cccc", "Three")]);
+        let seen: Seen = (units(&before).into_iter())
+            .map(|unit| (unit.key, print(&unit.text)))
+            .collect();
+        let translated = page(vec![
+            text("aaaa", "Um"),
+            text("zzzz", "Só aqui"),
+            text("bbbb", "Dois"),
+            text("cccc", "Três"),
+        ]);
+        let mut first = text("aaaa", "One");
+        first.style.insert("color".into(), json!("red"));
+        // `cccc` first, `bbbb` gone, `dddd` new, and `aaaa` in another color.
+        let after = page(vec![text("cccc", "Three"), first, text("dddd", "Four")]);
+        let out = follow(&after, &translated, &seen);
+        let words: Vec<&str> = (out.children.iter())
+            .map(|child| child.props["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(words, ["Três", "Um", "Só aqui", "Four"]);
+        assert_eq!(out.children[1].style["color"], json!("red"));
+        assert!(differs(&after, &translated, &seen));
+        assert!(!differs(&after, &out, &seen));
+        assert!(!differs(&before, &translated, &seen));
+    }
+
+    #[test]
+    fn links_lead_to_the_other_language() {
+        let to = |href: &str| (href == "/about/").then(|| "/pt/sobre/".to_owned());
+        let rich = "<p>See <a href=\"/about/\">us</a> or <a href=\"/x/\">x</a></p>";
+        let mut tree = node(
+            "root",
+            "page",
+            json!({}),
+            vec![
+                node("aaaa", "button", json!({ "label": "x", "href": "/about/" }), vec![]),
+                node("bbbb", "text", json!({ "rich": true, "text": rich }), vec![]),
+                node("cccc", "part", json!({ "own": { "d": { "href": "/about/" } } }), vec![]),
+            ],
+        );
+        relink(&mut tree, &to);
+        assert_eq!(tree.children[0].props["href"], "/pt/sobre/");
+        let said = tree.children[1].props["text"].as_str().unwrap();
+        assert!(said.contains("href=\"/pt/sobre/\"") && said.contains("href=\"/x/\">x</a></p>"));
+        assert_eq!(tree.children[2].props["own"]["d"]["href"], "/pt/sobre/");
+    }
+
+    #[test]
+    fn fields_have_texts_too() {
+        let field = |key: &str, field_type, options: Value| Field {
+            key: key.into(),
+            field_type,
+            options: serde_json::from_value(options).unwrap(),
+            ..Field::default()
+        };
+        let fields = [
+            field("title", FieldType::Text, json!({})),
+            field("body", FieldType::RichText, json!({})),
+            field("price", FieldType::Number, json!({})),
+            field(
+                "steps",
+                FieldType::Repeater,
+                json!({ "fields": [{ "key": "name", "name": "Name", "type": "text" }] }),
+            ),
+        ];
+        let data = json!({
+            "title": "Bread", "body": "<p>Warm</p>", "price": 3,
+            "steps": [{ "name": "Mix" }, { "name": "Bake" }],
+        });
+        let mut data = data.as_object().unwrap().clone();
+        let units = field_units(&fields, &data);
+        let keys: Vec<&str> = units.iter().map(|unit| &*unit.key).collect();
+        assert_eq!(keys, ["title", "body", "steps.0.name", "steps.1.name"]);
+        assert!(units[1].rich);
+        assert!(set_field(&mut data, "steps.1.name", "Assar"));
+        assert!(set_field(&mut data, "title", "Pão"));
+        assert!(!set_field(&mut data, "steps.7.name", "x"));
+        assert_eq!(data["steps"][1]["name"], "Assar");
+        assert_eq!(data["title"], "Pão");
+    }
+}

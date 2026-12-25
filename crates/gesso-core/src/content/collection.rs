@@ -196,7 +196,8 @@ impl Collection {
 
     /// Path of an item with this slug, when items have pages.
     pub fn path_of(&self, slug: &str) -> Option<String> {
-        self.route.as_ref().map(|route| format!("{route}/{slug}"))
+        let route = self.route.as_ref()?;
+        Some(crate::languages::item_path(route, slug))
     }
 }
 

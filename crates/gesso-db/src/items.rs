@@ -952,9 +952,12 @@ pub async fn live_path_in(
                AND page_kind = 'page'"
         }
         TargetKind::Item => {
-            "SELECT c.route || '/' || i.published_slug
-             FROM items i JOIN collections c ON c.id = i.collection_id
-             WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
+            concat!(
+                "SELECT ",
+                crate::item_path!("c.route", "i.published_slug"),
+                " FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
+            )
         }
     };
     let path: Option<Option<String>> = sqlx::query_scalar(sql)

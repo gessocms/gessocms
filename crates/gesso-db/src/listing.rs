@@ -725,11 +725,12 @@ pub async fn find_in(
     if text.len() > MAX_TEXT {
         return Err(refused("This search is too long.".into()));
     }
-    let mut qb = QueryBuilder::<Sqlite>::new(
+    let mut qb = QueryBuilder::<Sqlite>::new(concat!(
         "SELECT id, collection_id, title, slug, path, state, updated_at FROM (
-           SELECT i.id, i.collection_id, i.slug, i.updated_at,
-             '/' || c.route || '/' || COALESCE(i.published_slug, i.slug) || '/' AS path, ",
-    );
+           SELECT i.id, i.collection_id, i.slug, i.updated_at, '/' || ",
+        crate::item_path!("c.route", "COALESCE(i.published_slug, i.slug)"),
+        " || '/' AS path, ",
+    ));
     qb.push(item_title!()).push(" AS title, ");
     qb.push(STATE).push(
         " AS state FROM items i JOIN collections c ON c.id = i.collection_id

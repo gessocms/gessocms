@@ -1,4 +1,4 @@
-use super::id::{now_ms, validate_id, validate_slug};
+use super::id::{now_ms, validate_id};
 use super::{value, Collection, Field, ValidationError};
 use crate::changes::{Node, Op, Patch};
 use serde::{Deserialize, Serialize};
@@ -105,7 +105,7 @@ impl Item {
     pub fn validate(&self, fields: &[Field]) -> Result<(), ValidationError> {
         validate_id(&self.id)?;
         validate_id(&self.collection_id)?;
-        validate_slug(&self.slug, false)?;
+        crate::languages::validate_item_slug(&self.slug)?;
         let mut problems = value::check_draft(fields, &self.data);
         problems.extend(check_seo(&self.seo));
         if problems.is_empty() {

@@ -14,6 +14,7 @@ pub mod design;
 pub mod find;
 pub mod guard;
 pub mod icons;
+pub mod languages;
 pub mod merge;
 pub mod names;
 pub mod parts;

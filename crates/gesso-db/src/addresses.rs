@@ -7,6 +7,7 @@
 use crate::targets::item_title;
 use crate::{redirects, DbError};
 use gesso_core::content::address::{self, Numbers, Source};
+use gesso_core::languages;
 use gesso_core::content::{validate_path, Target};
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -153,7 +154,7 @@ async fn look_past(
     if page.is_some() {
         return Ok(page.map(found("page")));
     }
-    if let Some((route, slug)) = path.rsplit_once('/') {
+    for (route, slug) in languages::places(path) {
         let item: Option<Holder> = sqlx::query_as(concat!(
             "SELECT i.id, ",
             item_title!(),
@@ -386,8 +387,8 @@ pub async fn item_paths(pool: &SqlitePool, site_id: &str) -> Result<Vec<(String,
     .await?;
     let mut out = Vec::with_capacity(found.len() * 2);
     for (route, slug, live) in found {
-        out.push((format!("{route}/{slug}"), false));
-        out.extend(live.map(|live| (format!("{route}/{live}"), true)));
+        out.push((languages::item_path(&route, &slug), false));
+        out.extend(live.map(|live| (languages::item_path(&route, &live), true)));
     }
     Ok(out)
 }
@@ -487,23 +488,27 @@ pub async fn there(
         }
     }
 
-    let below = paths.iter().filter_map(|path| path.rsplit_once('/'));
-    let below: Vec<(&str, &str)> = below.collect();
-    let items: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT c.route || '/' || i.slug, 0
+    let below = paths.iter().flat_map(|path| languages::places(path));
+    let below: Vec<(String, String)> = below.collect();
+    let items: Vec<(String, bool)> = sqlx::query_as(concat!(
+        "SELECT ",
+        crate::item_path!("c.route", "i.slug"),
+        ", 0
          FROM json_each(?2) v CROSS JOIN collections c
            ON c.site_id = ?1 AND c.route = v.value ->> 0
          CROSS JOIN items i ON i.collection_id = c.id AND i.slug = v.value ->> 1
          WHERE i.deleted_at IS NULL
          UNION ALL
-         SELECT c.route || '/' || i.published_slug, 1
+         SELECT ",
+        crate::item_path!("c.route", "i.published_slug"),
+        ", 1
          FROM json_each(?2) v CROSS JOIN collections c
            ON c.site_id = ?1 AND c.route = v.value ->> 0
          CROSS JOIN items i INDEXED BY items_published_slug_idx
            ON i.collection_id = c.id AND i.published_slug = v.value ->> 1
               AND i.published_at IS NOT NULL
          WHERE i.deleted_at IS NULL",
-    )
+    ))
     .bind(site_id)
     .bind(serde_json::to_string(&below)?)
     .fetch_all(&mut *conn)

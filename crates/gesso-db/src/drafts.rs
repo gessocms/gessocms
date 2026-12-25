@@ -5,6 +5,7 @@
 use crate::published::{LiveRow, PublishedRow};
 use crate::{parts, DbError};
 use futures_util::stream::BoxStream;
+use gesso_core::languages;
 use gesso_core::content::{Target, TargetKind};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -105,18 +106,19 @@ pub async fn at(
     .fetch_optional(&mut *conn)
     .await?;
     let found = page.map(|id| (TargetKind::Page, id));
-    let found = match (found, path.rsplit_once('/')) {
-        (None, Some((route, slug))) => sqlx::query_scalar(
-            "SELECT i.id FROM collections c JOIN items i ON i.collection_id = c.id
-             WHERE c.site_id = ? AND c.route = ? AND i.slug = ? AND i.deleted_at IS NULL",
+    let found = match found {
+        None => sqlx::query_scalar(
+            "SELECT i.id FROM json_each(?2) v
+             CROSS JOIN collections c ON c.site_id = ?1 AND c.route = v.value ->> 0
+             CROSS JOIN items i ON i.collection_id = c.id AND i.slug = v.value ->> 1
+             WHERE i.deleted_at IS NULL ORDER BY v.key LIMIT 1",
         )
         .bind(site_id)
-        .bind(route)
-        .bind(slug)
+        .bind(serde_json::to_string(&languages::places(path))?)
         .fetch_optional(conn)
         .await?
         .map(|id| (TargetKind::Item, id)),
-        (found, _) => found,
+        found => found,
     };
     Ok(found.map(|(kind, id)| Target { kind, id }))
 }
@@ -143,8 +145,12 @@ pub async fn path_of(
             "SELECT slug FROM pages WHERE id = ? AND page_kind = 'page' AND deleted_at IS NULL"
         }
         TargetKind::Item => {
-            "SELECT c.route || '/' || i.slug FROM items i JOIN collections c ON c.id = i.collection_id
-             WHERE i.id = ? AND i.deleted_at IS NULL AND c.route IS NOT NULL"
+            concat!(
+                "SELECT ",
+                crate::item_path!("c.route", "i.slug"),
+                " FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE i.id = ? AND i.deleted_at IS NULL AND c.route IS NOT NULL"
+            )
         }
     };
     Ok(sqlx::query_scalar(sql)

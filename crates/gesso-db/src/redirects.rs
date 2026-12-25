@@ -6,6 +6,7 @@
 //! in the trash stay for its return, and whoever wants such an address has it.
 
 use crate::{map_db_err, now_ms, DbError};
+use gesso_core::languages::item_path;
 use gesso_core::content::{new_id, validate_id, Target, TargetKind};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -58,7 +59,9 @@ macro_rules! select {
             "SELECT r.id, r.site_id, r.source, r.target_kind, r.target_id, r.created_at,
                 coalesce(iif(r.collection_id IS NULL, r.to_path, f.route || '/' || r.to_path),
                     CASE WHEN p.page_kind = 'page' THEN p.published_slug END,
-                    c.route || '/' || i.published_slug) AS \"to\"
+                    ",
+            crate::item_path!("c.route", "i.published_slug"),
+            ") AS \"to\"
              FROM redirects r
              LEFT JOIN pages p ON r.target_kind = 'page' AND p.id = r.target_id
                 AND p.deleted_at IS NULL
@@ -209,11 +212,12 @@ pub(crate) async fn claim_items_in(
     collection_id: &str,
     route: &str,
 ) -> Result<(), DbError> {
-    sqlx::query(
-        "DELETE FROM redirects WHERE site_id = ? AND source IN
-             (SELECT ? || '/' || published_slug FROM items
-              WHERE collection_id = ? AND published_at IS NOT NULL)",
-    )
+    sqlx::query(concat!(
+        "DELETE FROM redirects WHERE site_id = ?1 AND source IN
+             (SELECT ",
+        crate::item_path!("?2", "published_slug"),
+        " FROM items WHERE collection_id = ?3 AND published_at IS NOT NULL)",
+    ))
     .bind(site_id)
     .bind(route)
     .bind(collection_id)
@@ -240,7 +244,7 @@ pub(crate) async fn add_items_in(
     for part in live.chunks(500) {
         let rows = part
             .iter()
-            .map(|(id, slug)| [new_id(), format!("{route}/{slug}"), id.clone()]);
+            .map(|(id, slug)| [new_id(), item_path(route, slug), id.clone()]);
         let rows: Vec<[String; 3]> = rows.collect();
         sqlx::query(
             "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)

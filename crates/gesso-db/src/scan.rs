@@ -82,7 +82,11 @@ pub async fn scan_in(
                     qb.push(" AND c.route IS NOT NULL");
                 }
                 Some(Within::Path(path)) => {
-                    qb.push(" AND substr(c.route || '/' || i.slug || '/', 1, length(");
+                    qb.push(concat!(
+                        " AND substr(",
+                        crate::item_path!("c.route", "i.slug"),
+                        " || '/', 1, length("
+                    ));
                     qb.push_bind(path).push(") + 1) = ").push_bind(path);
                     qb.push(" || '/'");
                 }

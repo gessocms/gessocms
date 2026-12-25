@@ -133,15 +133,17 @@ async fn record(
     }
     let slug = slug.filter(|_| column == "viewed");
     let path = slug.as_deref().map(first_page);
-    let (route, item) = path.and_then(|p| p.rsplit_once('/')).unzip();
+    let places = path.map(gesso_core::languages::places).unwrap_or_default();
+    let places = serde_json::to_string(&places).map_err(gesso_db::DbError::from)?;
     // Vitals can arrive before the page view. Merge in either order.
     let day = today();
     let changed = sqlx::query(
         "INSERT INTO page_measurements(site_id,view_id,day,viewed,lcp,inp,cls,page_id,item_id)
       SELECT m.site_id,?,?,?,?,?,?,p.id,
-        (SELECT i.id FROM collections c JOIN items i ON i.collection_id=c.id
-         WHERE c.site_id=m.site_id AND c.route=? AND i.published_slug=?
-           AND i.published_at IS NOT NULL AND p.id IS NULL)
+        (SELECT i.id FROM json_each(?) v
+         JOIN collections c ON c.site_id=m.site_id AND c.route=v.value->>0
+         JOIN items i ON i.collection_id=c.id AND i.published_slug=v.value->>1
+         WHERE i.published_at IS NOT NULL AND p.id IS NULL LIMIT 1)
       FROM metric_sites m
       LEFT JOIN pages p ON p.site_id=m.site_id AND p.published_at IS NOT NULL AND p.published_slug=?
       WHERE m.site_id=?
@@ -157,8 +159,7 @@ async fn record(
     .bind((column == "lcp").then_some(value))
     .bind((column == "inp").then_some(value))
     .bind((column == "cls").then_some(value))
-    .bind(route)
-    .bind(item)
+    .bind(places)
     .bind(path)
     .bind(&site)
     .execute(&mut *gesso_db::turn(&state.pool).await?)
@@ -252,12 +253,14 @@ async fn page_counts(
     site: &str,
     first: i64,
 ) -> Result<Vec<PageCount>, sqlx::Error> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT coalesce(p.id,i.id),
           coalesce(p.published_title,
             nullif(trim(json_extract(i.published_data_json,'$.'||c.title_field)),''),
             i.published_slug),
-          coalesce(p.published_slug,c.route||'/'||i.published_slug),count(*)
+          coalesce(p.published_slug,",
+        gesso_db::item_path!("c.route", "i.published_slug"),
+        "),count(*)
         FROM page_measurements m
         LEFT JOIN pages p
           ON p.id=m.page_id AND p.site_id=m.site_id AND p.published_at IS NOT NULL
@@ -265,7 +268,7 @@ async fn page_counts(
           ON i.id=m.item_id AND c.site_id=m.site_id AND i.published_at IS NOT NULL
         WHERE m.site_id=? AND m.day>=? AND m.viewed=1
         GROUP BY 1 ORDER BY count(*) DESC,1",
-    )
+    ))
     .bind(site)
     .bind(first)
     .fetch_all(pool)
