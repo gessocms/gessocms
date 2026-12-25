@@ -211,6 +211,22 @@ impl Doc {
         }
     }
 
+    /// Whether this could take the place of `before`, which is what is stored:
+    /// what storing it asks, with nothing written.
+    pub async fn could_replace_in(
+        &self,
+        conn: &mut SqliteConnection,
+        before: &Self,
+    ) -> Result<(), DbError> {
+        self.check_in(conn).await?;
+        match (self, before) {
+            (Self::Page(page), Self::Page(before)) => {
+                crate::parts::check_in(conn, page, Some(before)).await
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Replace the stored draft and record who did it. `self` must have been
     /// read on `conn` in the same transaction. The fields of an item hold no
     /// look, so `right` is only for pages.

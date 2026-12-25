@@ -7,7 +7,7 @@ use super::address::{self, Thing};
 use super::build::{self, spaced};
 use super::names::Names;
 use super::outline::{
-    block_id, describe, field_value, is_rich, is_unseen, quoted, words, Outline, View,
+    block_id, describe, field_value, has_unseen, is_rich, quoted, words, Outline, View,
 };
 use super::read;
 use super::refs::{Found, Refs};
@@ -499,7 +499,7 @@ impl<'a> Planner<'a> {
         }
         let found: Vec<(&(String, String), Spans)> = places
             .iter()
-            .map(|place| (place, occurrences(&place.1, find_text)))
+            .map(|place| (place, written(&place.1, occurrences(&place.1, find_text))))
             .filter(|(_, at)| !at.is_empty())
             .collect();
         let count: usize = found.iter().map(|(_, at)| at.len()).sum();
@@ -532,10 +532,19 @@ impl<'a> Planner<'a> {
         let (from, to) = at[0];
         let new = format!("{}{with}{}", &old[..from], &old[to..]);
         let id = id.clone();
+        let of = |work: &Work| match work.fields.is_empty() {
+            true => find(&work.node, &id).map(|node| node.props.clone()),
+            false => Some(work.node.props.clone()),
+        };
+        let was = of(work);
         match work.fields.is_empty() {
             true => self.set(conn, index, number, &id, None, &json!(new)).await,
             false => self.field(conn, index, number, &id, &json!(new)).await,
+        }?;
+        if of(&self.plan.works[index]) == was {
+            return Err(refuse(Code::ValueRefused, text::SAME).into());
         }
+        Ok(())
     }
 
     async fn repeat(
@@ -798,7 +807,7 @@ pub(crate) fn whole_value(name: &str, value: &Value) -> Result<String, Refusal> 
         (Value::String(text), _) => text.trim().to_owned(),
         _ => return Err(refused(value_text::TEXT)),
     };
-    if said.contains(is_unseen) {
+    if has_unseen(&said) {
         return Err(refused(value_text::ONE_LINE));
     }
     match name {
@@ -989,6 +998,23 @@ fn occurrences(text: &str, find: &str) -> Spans {
     out
 }
 
+/// The places that are words of the text, and not inside of a line such as
+/// `{{keep k3f9: table 3x4}}`, which only stands for something.
+fn written(text: &str, mut spans: Spans) -> Spans {
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let sign = line.trim().trim_start_matches(['>', ' ']);
+        if sign.starts_with("{{keep ") && sign.ends_with("}}") {
+            let from = start + line.find("{{keep ").unwrap_or_default();
+            let to = start + line.trim_end().len();
+            let cuts = |&(a, b): &(usize, usize)| a < to && b > from && !(a <= from && b >= to);
+            spans.retain(|span| !cuts(span));
+        }
+        start += line.len();
+    }
+    spans
+}
+
 /// The line that has most words in common with `find`.
 fn closest_text(places: &[(String, String)], find: &str) -> Option<String> {
     let words = |text: &str| -> BTreeSet<String> {
@@ -1000,6 +1026,7 @@ fn closest_text(places: &[(String, String)], find: &str) -> Option<String> {
     };
     let want = words(find);
     let lines = places.iter().flat_map(|(_, text)| text.lines());
+    let lines = lines.filter(|line| !line.contains("{{keep "));
     let scored = lines.map(|line| {
         let have = words(line);
         let both = have.intersection(&want).count();
@@ -1307,6 +1334,11 @@ impl Work {
                 Op::Set { prop, .. } => matches!(prop.as_str(), "part" | "own" | "variant"),
                 _ => false,
             })
+    }
+
+    /// Whether it says anything that was not there before.
+    pub(crate) fn changes(&self) -> bool {
+        !self.beside.is_empty() || self.trash.is_some() || self.node != self.desk.doc.node()
     }
 
     pub(crate) fn has_edits(&self) -> bool {

@@ -559,12 +559,13 @@ async fn what_was_kept_can_go_online_later() {
 async fn an_app_can_do_what_its_person_can() {
     let mut bench = Bench::with("product-launch").await;
     let home = bench.read("/").await;
-    for (name, role, may) in [
-        ("Olive", Role::Owner, true),
-        ("Ed", Role::Editor, true),
-        ("Con", Role::Contributor, true),
-        ("Rob", Role::Reviewer, false),
-        ("Vic", Role::Viewer, false),
+    // A new price each time: one that is there already is no suggestion.
+    for (name, role, may, price) in [
+        ("Olive", Role::Owner, true, "$9"),
+        ("Ed", Role::Editor, true, "$10"),
+        ("Con", Role::Contributor, true, "$11"),
+        ("Rob", Role::Reviewer, false, "$12"),
+        ("Vic", Role::Viewer, false, "$12"),
     ] {
         bench.user = bench.colleague(name, role).await;
         let user = bench.user.0.user_id.clone();
@@ -575,7 +576,7 @@ async fn an_app_can_do_what_its_person_can() {
             ..NEW
         };
         let page = bench.create(new).await;
-        let edit = bench.edit(price_edit(&home, "$9")).await;
+        let edit = bench.edit(price_edit(&home, price)).await;
         match may {
             true => {
                 page.unwrap();

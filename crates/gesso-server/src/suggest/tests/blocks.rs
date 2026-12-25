@@ -793,3 +793,72 @@ async fn a_page_says_something_of_its_own_in_the_deepest_shared_part() {
     let body = json!({ "keep": true, "patch": [op] });
     bench.owner.post(&path, body).await.expect(422);
 }
+
+#[tokio::test]
+async fn suggestions_that_do_not_fit_together_say_so_before_somebody_decides() {
+    let bench = Bench::with("product-launch").await;
+    let lines = |times: usize| {
+        let text = json!({ "kind": "text", "text": "Line" });
+        json!({ "kind": "section", "blocks": vec![text; times] })
+    };
+    let add = |times: usize| json!([{ "at": "/", "do": "insert", "blocks": [lines(times)] }]);
+    let mut sets = Vec::new();
+    for _ in 0..6 {
+        let done = bench.edit(add(360)).await;
+        sets.push(done.unwrap_or_else(|no| panic!("{}", no.text())).set.id);
+    }
+    let review = |set: String| {
+        let path = format!("/sites/{}/changes/{set}", bench.site);
+        let bench = &bench;
+        async move { bench.owner.get(&path).await.expect(200).json() }
+    };
+    let last = sets.pop().unwrap();
+    let before = review(last.clone()).await;
+    assert_eq!(before["docs"][0]["problems"], json!([]), "{before}");
+    for set in &sets {
+        bench.keep(set, &BTreeMap::new()).await;
+    }
+    let after = review(last.clone()).await;
+    let doc = &after["docs"][0];
+    assert_eq!(doc["lacks"], "room", "{after}");
+    let why = doc["problems"][0].as_str().unwrap();
+    assert!(why.contains("more than one page can hold"), "{after}");
+
+    // Keeping it anyway says the same, and changes nothing.
+    let path = format!("/sites/{}/changes/{last}/keep", bench.site);
+    let no = bench
+        .owner
+        .post(&path, json!({ "seen": after["seen"] }))
+        .await;
+    assert!(
+        !no.text.contains("tree") && !no.text.contains("nodes"),
+        "{}",
+        no.text
+    );
+
+    // An app reads what is too much, and where the rest can go.
+    let no = bench.edit(add(360)).await.unwrap_err();
+    let said = no.text();
+    assert!(said.contains("A page holds up to 2048 blocks"), "{said}");
+    assert!(!said.contains("Correct this"), "{said}");
+}
+
+#[tokio::test]
+async fn a_suggestion_of_too_many_steps_says_where_the_rest_goes() {
+    let bench = Bench::with("product-launch").await;
+    let add = json!({ "at": "/", "do": "insert", "blocks": [{ "kind": "text", "text": "x" }] });
+    let mut set = None;
+    let mut said = String::new();
+    for _ in 0..8 {
+        let edit = Value::from(vec![add.clone(); 40]);
+        match bench.edit_in(set.as_deref(), edit, Map::new()).await {
+            Ok(done) => set = Some(done.set.id),
+            Err(no) => {
+                said = no.text();
+                break;
+            }
+        }
+    }
+    assert!(said.contains("One change holds up to 256 steps"), "{said}");
+    assert!(!said.contains("patch") && !said.contains("ops"), "{said}");
+}

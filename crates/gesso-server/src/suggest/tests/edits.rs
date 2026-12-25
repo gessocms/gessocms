@@ -404,6 +404,29 @@ async fn what_markdown_cannot_say_is_never_lost_by_accident() {
         .unwrap()
         .to_owned();
     assert_eq!(stored, html.replace("One", "First"));
+
+    // The line only stands for the table. Words in it are not on the page.
+    let replace = |find: &str, with: &str| json!({ "at": place, "do": "replace_text", "find": find, "with": with });
+    let sign = keep.trim_matches(['{', '}']);
+    let word = sign.split(": ").nth(1).unwrap().split(' ').next().unwrap();
+    for find in [word, sign] {
+        let (code, text) = refused(&bench, replace(find, "chart")).await;
+        assert_eq!(code, Code::TextNotFound, "{text}");
+        assert!(!text.contains("Closest"), "{text}");
+    }
+    let (_, text) = refused(&bench, replace("Two", "Two")).await;
+    assert!(text.contains("nothing to suggest"), "{text}");
+    let same = json!({ "at": place, "do": "set", "value": format!("One\n\n{keep}\n\nTwo") });
+    let (_, text) = refused(&bench, same).await;
+    assert!(text.contains("nothing to suggest"), "{text}");
+    let more = bench.edit(json!([replace(
+        &format!("{keep}\n\nTwo"),
+        &format!("{keep}\n\nThree")
+    )]));
+    let more = more.await.unwrap_or_else(|no| panic!("{}", no.text()));
+    let page = with_change(&bench, "/", &more.set.id).await;
+    let stored = node(&page, &id).unwrap().props["text"].clone();
+    assert_eq!(stored, html.replace("Two", "Three"));
 }
 
 #[tokio::test]

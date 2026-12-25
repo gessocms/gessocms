@@ -15,7 +15,7 @@ use crate::content::live::{self, Actor};
 use crate::http::AppState;
 use gesso_core::changes::{ChangeError, MAX_OPS};
 use gesso_core::content::address::slug_or;
-use gesso_core::content::{new_id, Item, Target, ValidationError};
+use gesso_core::content::{new_id, Item, Target, ValidationError, MAX_TREE_NODES};
 use gesso_core::roles::Permission;
 use gesso_db::change_sets::{
     self, part, set_field, ChangeSet, Hand, NewPart, NewSet, State, MAX_OPEN,
@@ -250,6 +250,10 @@ pub(crate) async fn edit(
     planner.rev = ask.rev;
     planner.all(conn, ask.edits).await?;
     let mut plan = planner.plan;
+    // Nobody could decide about a new suggestion that says what is there.
+    if ask.change.is_none() && plan.alts.is_empty() && !plan.works.iter().any(Work::changes) {
+        return Err(refuse(Code::ValueRefused, say::edit::SAME).into());
+    }
     for work in plan.works.iter().filter(|work| work.trash.is_some()) {
         let leading = super::find::leading_to(conn, &mut names, &work.address).await?;
         let note = whole::leading(&leading);
@@ -402,7 +406,28 @@ pub(super) fn steps_refused(why: &str) -> Refusal {
     if is(ChangeError::StringTooLong) || is(ChangeError::ValueTooLarge) {
         return refuse(Code::ValueRefused, whole::LONG_TEXT).next(whole::LONG_TEXT_NEXT);
     }
+    if is(ChangeError::TooManyOps) {
+        return refuse(Code::ValueRefused, whole::MANY_STEPS).next(whole::MUCH_ELSEWHERE);
+    }
+    if is(ChangeError::TreeTooLarge) {
+        return full();
+    }
+    if is(ChangeError::TreeTooDeep) {
+        return deep();
+    }
+    if is(ChangeError::TooManyChildren) {
+        return refuse(Code::ValueRefused, whole::FULL_BOX).next(whole::FULL_BOX_NEXT);
+    }
     refuse(Code::ValueRefused, why)
+}
+
+/// The page is at its end, and another change does not make more room on it.
+fn full() -> Refusal {
+    refuse(Code::ValueRefused, whole::full(MAX_TREE_NODES)).next(whole::FULL_NEXT)
+}
+
+fn deep() -> Refusal {
+    refuse(Code::ValueRefused, whole::DEEP).next(whole::DEEP_NEXT)
 }
 
 /// What the database refuses, in the words of the edit that asked for it.
@@ -435,12 +460,16 @@ fn refused(error: DbError, work: &Work, count: usize) -> Problem {
             let refusal = steps_refused(why);
             // A suggestion for a page is kept as one piece, however many calls
             // it took.
-            let refusal = match why == ChangeError::PatchTooLarge.reason() && !work.is_own() {
+            let much = [ChangeError::PatchTooLarge, ChangeError::TooManyOps];
+            let much = much.iter().any(|error| error.reason() == why);
+            let refusal = match much && !work.is_own() {
                 true => refusal.next(whole::MUCH_ELSEWHERE),
                 false => refusal,
             };
             at(None, refusal)
         }
+        DbError::Validation(ValidationError::TreeTooLarge) => at(None, full()),
+        DbError::Validation(ValidationError::TreeTooDeep) => at(None, deep()),
         DbError::Validation(why) => at(None, refuse(Code::ValueRefused, why.to_string())),
         DbError::Refused { field, message } => {
             let refusal = refuse(Code::ValueRefused, message);

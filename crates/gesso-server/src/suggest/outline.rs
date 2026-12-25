@@ -50,27 +50,61 @@ pub(crate) fn quoted(text: &str) -> String {
     seen(Value::from(text).to_string())
 }
 
-/// `text` with its hidden characters written out. Its lines stay lines.
+/// `text` with its hidden characters written out, as JSON would write them. Its
+/// lines stay lines.
 pub(crate) fn seen(text: String) -> String {
-    let hidden = |c: char| c != '\n' && is_unseen(c);
-    if !text.contains(hidden) {
+    if !text.contains(maybe_unseen) {
         return text;
     }
     let mut out = String::with_capacity(text.len() + 16);
-    for c in text.chars() {
-        match hidden(c) {
-            true => out.push_str(&format!("\\u{:04x}", u32::from(c))),
-            false => out.push(c),
+    let mut units = [0; 2];
+    for (c, unseen) in told_apart(&text) {
+        if !unseen || c == '\n' {
+            out.push(c);
+            continue;
+        }
+        for unit in c.encode_utf16(&mut units) {
+            out.push_str(&format!("\\u{unit:04x}"));
         }
     }
     out
 }
 
-/// Characters that nobody sees: line ends other than `\n`, control and
-/// direction characters, and spaces without a width.
-pub(crate) fn is_unseen(c: char) -> bool {
+/// Whether `text` has characters that nobody sees: line ends, control and
+/// direction characters, spaces without a width, and tags, which can spell out
+/// a whole sentence.
+pub(crate) fn has_unseen(text: &str) -> bool {
+    text.contains(maybe_unseen) && told_apart(text).any(|(_, unseen)| unseen)
+}
+
+fn maybe_unseen(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        || matches!(c, '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}')
+}
+
+/// The flags that are written with tags: a black flag, the letters of England,
+/// Scotland or Wales, and the end.
+const FLAGS: [&str; 3] = [
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}",
+];
+
+/// Every character, and whether nobody sees it. A flag, and the one sign that
+/// chooses a form of the ideograph before it, are seen.
+fn told_apart(text: &str) -> impl Iterator<Item = (char, bool)> + '_ {
+    let mut flag = 0;
+    let mut before = '\0';
+    text.char_indices().map(move |(at, c)| {
+        if FLAGS.iter().any(|flag| text[at..].starts_with(flag)) {
+            flag = at + FLAGS[0].len();
+        }
+        let form = matches!(c, '\u{e0100}'..='\u{e01ef}')
+            && matches!(before, '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}');
+        before = c;
+        (c, maybe_unseen(c) && !form && at >= flag)
+    })
 }
 
 /// A line of Markdown, which stays one line for every program.
@@ -549,4 +583,32 @@ fn styles(node: &Node) -> String {
         value => format!("{key}: {value}"),
     });
     styles.collect::<Vec<_>>().join("; ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_nobody_sees_is_written_out_and_flags_and_ideographs_stay() {
+        let tags: String = "Hi"
+            .chars()
+            .map(|c| char::from_u32(0xe0000 + c as u32).unwrap())
+            .collect();
+        let shown = quoted(&format!("Menu{tags}"));
+        assert_eq!(shown, "\"Menu\\udb40\\udc48\\udb40\\udc69\"");
+        // As JSON has it, so an app reads what is there.
+        let read: String = serde_json::from_str(&shown).unwrap();
+        assert_eq!(read, format!("Menu{tags}"));
+        for flag in FLAGS {
+            assert_eq!(seen(format!("Made in {flag}!")), format!("Made in {flag}!"));
+            assert!(!has_unseen(flag));
+            // Nothing can hide behind one.
+            assert!(has_unseen(&format!("{flag}{tags}")));
+        }
+        assert!(has_unseen(&format!("\u{1f3f4}{tags}\u{e007f}")));
+        assert!(!has_unseen("\u{845b}\u{e0100}"));
+        assert!(has_unseen("\u{845b}\u{e0100}\u{e0101}"));
+        assert!(has_unseen("a\u{e0100}"));
+    }
 }

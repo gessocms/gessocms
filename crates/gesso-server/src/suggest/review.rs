@@ -92,8 +92,9 @@ struct Shown {
     parts: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     standing: Option<Standing>,
-    /// What this person lacks to keep it: `design`, `publish`, `delete`, or
-    /// `approval` when only an owner can go ahead.
+    /// What this person lacks to keep it: `design`, `publish`, `delete`,
+    /// `approval` when only an owner can go ahead, or `room` when the page
+    /// cannot hold it.
     #[serde(skip_serializing_if = "Option::is_none")]
     lacks: Option<&'static str>,
     /// What visitors see of it once it is kept. Nothing for a draft.
@@ -238,7 +239,7 @@ async fn sides(
     for edit in change_sets::edits_in(conn, &set.id).await? {
         if edit.status == ChangeStatus::Proposed && edit.target == *target {
             let (patch, _, _) = changes::look_in(conn, &edit).await?;
-            after.apply(&patch)?;
+            after = tell::with(conn, &after, &patch).await?.0;
         }
     }
     let parts = change_sets::parts_in(conn, &set.id).await?;
@@ -365,6 +366,9 @@ async fn open_doc(
         approval: false,
     };
     let is_open = told.status == ChangeStatus::Proposed;
+    if !told.fits {
+        shown.lacks = Some("room");
+    }
     let mine = |one: &&Part| one.subject == told.subject && one.status == told.status;
     let mut leads: BTreeSet<Outside> = nothing();
     let mut now: Option<Doc> = None;
@@ -402,7 +406,9 @@ async fn open_doc(
                 if edit.status == ChangeStatus::Proposed && edit.target == *target {
                     shown.edited = true;
                     let (patch, _, clash) = changes::look_in(conn, &edit).await?;
-                    if !change_sets::may_keep_in(conn, &edit, around.user.design()).await? {
+                    if told.fits
+                        && !change_sets::may_keep_in(conn, &edit, around.user.design()).await?
+                    {
                         shown.lacks = Some("design");
                     }
                     shown.rest |= !patch.is_empty();

@@ -116,6 +116,8 @@ pub(crate) mod edit {
         "Give the ref of the block in \"at\", or a longer piece of the text.";
     pub(crate) const FIND_READ: &str =
         "Read the block again, and send the text exactly as it is there.";
+    pub(crate) const SAME: &str =
+        "Everything is like that already, so there is nothing to suggest.";
     pub(crate) const TRASHED: &str = "An edit before this one moves it to the trash.";
     pub(crate) const TRASH_WHOLE: &str =
         "trash is for a whole page or entry. Take a block away with remove.";
@@ -378,6 +380,16 @@ pub(crate) mod whole {
         "A page takes \"blocks\", and an entry of a collection takes \"fields\".";
     pub(crate) const MUCH: &str =
         "That is too much at once. About 60,000 characters fit, with everything around the words.";
+    pub(crate) const MANY_STEPS: &str = "One change holds up to 256 steps for one page.";
+    pub(crate) fn full(most: usize) -> String {
+        format!("A page holds up to {most} blocks, and this would be more, with everything that is on it now.")
+    }
+    pub(crate) const FULL_NEXT: &str =
+        "Take something out first, or put the rest on a page of its own with create_content.";
+    pub(crate) const DEEP: &str = "Blocks stand at most 32 deep in each other.";
+    pub(crate) const DEEP_NEXT: &str = "Leave out boxes that hold only one box.";
+    pub(crate) const FULL_BOX: &str = "One box holds up to 512 blocks.";
+    pub(crate) const FULL_BOX_NEXT: &str = "Put the rest into another box.";
     pub(crate) const MUCH_NEXT: &str =
         "Send the first part, and the rest in further calls with the same change.";
     pub(crate) const MUCH_ELSEWHERE: &str =

@@ -43,6 +43,9 @@ pub(crate) struct Told {
     pub draft: bool,
     /// The page or entry is in the trash.
     pub trashed: bool,
+    /// It could be stored. Others may have written so much since that both
+    /// are more than a page can hold.
+    pub fits: bool,
     /// Edited by a person since: of a draft, or of the same place that an edit
     /// is about.
     pub since: Option<String>,
@@ -186,6 +189,37 @@ async fn problems_in(
     Ok(())
 }
 
+/// `draft` with an edit, and why it is too much: the sentence for a person, and
+/// whether it could be stored all the same and only not go online. Suggestions
+/// that fit by themselves may not fit together.
+pub(super) async fn with(
+    conn: &mut SqliteConnection,
+    draft: &Doc,
+    patch: &[Op],
+) -> Result<(Doc, Option<(String, bool)>), DbError> {
+    let said = |error: DbError| match error {
+        DbError::Validation(why) => match crate::http::wire::too_much(&why) {
+            Some(why) => Ok(why.to_owned()),
+            None => Err(DbError::Validation(why)),
+        },
+        DbError::Refused { message, .. } => Ok(message),
+        error => Err(error),
+    };
+    let mut after = draft.clone();
+    if let Err(error) = after.apply(patch) {
+        return Ok((draft.clone(), Some((said(error)?, false))));
+    }
+    if let Err(error) = after.could_replace_in(conn, draft).await {
+        return Ok((after, Some((said(error)?, false))));
+    }
+    if let Doc::Page(page) = &after {
+        if let Err(error) = gesso_db::parts::check_size(conn, page).await {
+            return Ok((after, Some((said(error)?, true))));
+        }
+    }
+    Ok((after, None))
+}
+
 async fn edit_in(
     conn: &mut SqliteConnection,
     names: &mut Names,
@@ -200,9 +234,11 @@ async fn edit_in(
         Err(DbError::Refused { message, .. }) => told.problems.push(message),
         other => other?,
     }
-    let mut after = draft.clone();
-    after.apply(&patch)?;
-    let after_doc = after;
+    let (after_doc, no) = with(conn, &draft, &patch).await?;
+    if let Some((why, stored)) = no {
+        told.fits &= stored;
+        told.problems.push(why);
+    }
     let (before, after) = (draft.node(), after_doc.node());
     learn(conn, names, &draft, &before).await?;
     learn(conn, names, &draft, &after).await?;
@@ -437,6 +473,7 @@ pub(crate) async fn told_in(
                     status,
                     draft: false,
                     trashed: false,
+                    fits: true,
                     since: None,
                     still: false,
                     lines: Vec::new(),

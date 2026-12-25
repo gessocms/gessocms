@@ -11,6 +11,7 @@ use axum::http::header;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use gesso_core::changes::ChangeError;
 use gesso_core::content::value::Problem;
 use gesso_core::content::ValidationError;
 use gesso_db::usage::{Place, Usage};
@@ -166,7 +167,28 @@ impl IntoResponse for Fail {
     }
 }
 
+/// What does not fit on a page, for whoever wrote it.
+pub(crate) fn too_much(err: &ValidationError) -> Option<&'static str> {
+    let why = |error: ChangeError| *err == ValidationError::InvalidPatch(error.reason());
+    if *err == ValidationError::TreeTooLarge || why(ChangeError::TreeTooLarge) {
+        return Some("That is more than one page can hold. Take something out first, or put some of it on another page.");
+    }
+    if *err == ValidationError::TreeTooDeep || why(ChangeError::TreeTooDeep) {
+        return Some("These boxes would stand too deep in each other. Take some of the boxes around them away.");
+    }
+    if why(ChangeError::TooManyChildren) {
+        return Some("That is more than one box can hold. Put some of it into another box.");
+    }
+    if why(ChangeError::TooManyOps) || why(ChangeError::PatchTooLarge) {
+        return Some("That is too much at once. Do it in several steps.");
+    }
+    None
+}
+
 fn validation(err: ValidationError) -> Fail {
+    if let Some(message) = too_much(&err) {
+        return Fail::field("patch", message);
+    }
     match err {
         ValidationError::InvalidSlug(_) => Fail::field("slug", "invalid slug"),
         ValidationError::Empty(name) => Fail::field(name, "required"),
