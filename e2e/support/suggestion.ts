@@ -313,7 +313,8 @@ export function decideOnParts(browser: Browser, bin: string, look: (page: Page, 
     await editor.getByRole('button', { name: /^Keep: / }).click();
     await editor.getByText('Kept', { exact: true }).first().waitFor();
     const kept = await words();
-    // What was decided can still be read.
+    // What was decided can still be read, once each of the two has loaded its words.
+    await rows.nth(1).waitFor();
     const review = (await editor.locator('.review').innerText()).replace(/\s+/g, ' ');
     const readable = theirs.map((text) => review.includes(text));
     await look(editor, 'kept-one');
