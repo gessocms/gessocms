@@ -5,12 +5,14 @@
 
 mod devices;
 mod forgot;
+mod moving;
 mod password;
 mod session_rules;
 mod sso;
 mod two_factor;
 
 pub(crate) use forgot::reset_letter;
+pub(crate) use moving::Waiting;
 pub(crate) use password::{hash_for_link, opens_link};
 
 use super::arrival::{self, Cookies, Method};
@@ -136,6 +138,16 @@ pub fn router(state: AppState) -> Router<AppState> {
 }
 
 /// The way back from the identity provider can take longer than other requests.
+/// A whole site on its way here takes as long as any upload.
+pub fn moving_router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/move",
+            post(moving::bring).layer(DefaultBodyLimit::disable()),
+        )
+        .route("/move/finish", post(moving::settle))
+}
+
 pub fn callback_router() -> Router<AppState> {
     Router::new()
         .route("/sso/callback", get(sso::callback))
@@ -516,6 +528,9 @@ async fn status(
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": null,
     });
+    if let (true, Some(problem)) = (setup_required, state.config.handed.problem) {
+        body["moveProblem"] = problem.into();
+    }
     if user.is_none() && gesso_db::reset_mails::possible(&state.pool).await? {
         body["resetByMail"] = true.into();
     }
@@ -738,6 +753,42 @@ impl WireBody for LoginBody {
         check_b64(&self.authenticator_data, AUTH_DATA_MAX)?;
         check_b64(&self.signature, SIGNATURE_MAX)
     }
+}
+
+/// What somebody who is signed in shows once more before something that cannot
+/// be taken back: a passkey, or the current password.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Proof {
+    assertion: Option<LoginBody>,
+    current_password: Option<String>,
+}
+
+impl crate::http::wire::WireBody for Proof {
+    const MAX_BYTES: usize = 16 * 1024;
+
+    // [`prove`] looks at the assertion.
+    fn validate(&self) -> crate::http::wire::Res<()> {
+        Ok(())
+    }
+}
+
+/// [`password::prove`] for the rest of the server.
+pub(crate) async fn prove(
+    state: &AppState,
+    user: &str,
+    ip: IpAddr,
+    headers: &HeaderMap,
+    proof: Proof,
+) -> Result<(), Response> {
+    let done = async {
+        if let Some(assertion) = &proof.assertion {
+            assertion.validate()?;
+        }
+        let how = (proof.assertion, proof.current_password);
+        password::prove(state, user, ip, headers, how.0, how.1).await
+    };
+    done.await.map(drop).map_err(IntoResponse::into_response)
 }
 
 /// Verify a registration against its stored ceremony.

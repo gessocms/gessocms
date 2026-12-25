@@ -68,6 +68,44 @@ pub(crate) fn check_folder(config: &Config) -> Result<(), Problem> {
     Ok(())
 }
 
+/// Delete the published site and what builds left beside it. A folder Gesso
+/// did not make stays.
+pub(crate) fn remove(config: &Config) -> Result<(), std::io::Error> {
+    let failed = |e: PublishError| std::io::Error::other(e.to_string());
+    let root = out_dir::plan(&config.public_dir(), &protected(config)).map_err(failed)?;
+    if !root.exists() || out_dir::read_manifest(&root).is_none() {
+        return Ok(());
+    }
+    let mut lock = out_dir::lock(&root);
+    // A build that was under way ends when it cannot read the database.
+    for _ in 0..100 {
+        if !matches!(lock, Err(PublishError::Busy(_))) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        lock = out_dir::lock(&root);
+    }
+    let _lock = lock.map_err(failed)?;
+    std::fs::remove_dir_all(&root)?;
+    let (Some(parent), Some(name)) = (root.parent(), root.file_name()) else {
+        return Ok(());
+    };
+    let beside = format!(".{}.gesso-", name.to_string_lossy());
+    for entry in std::fs::read_dir(parent)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(&beside) || name.ends_with("-lock") {
+            continue;
+        }
+        match entry.file_type()?.is_dir() {
+            true => std::fs::remove_dir_all(entry.path())?,
+            false => std::fs::remove_file(entry.path())?,
+        }
+    }
+    Ok(())
+}
+
 fn probe(dir: &Path) -> std::io::Result<()> {
     let name = format!(".gesso-write-test-{}", gesso_core::content::new_id());
     let path = dir.join(name);

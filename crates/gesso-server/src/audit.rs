@@ -107,6 +107,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "site.rename",
             "site.settings",
             "site.switch",
+            "site.moved",
             "site.policy",
             "site.mail",
             "site.metrics",

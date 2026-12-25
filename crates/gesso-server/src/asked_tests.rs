@@ -655,8 +655,17 @@ fn no_request_writes_on_the_word_of_the_server() {
     found.retain(|(_, code)| code.contains("Asked::Here"));
     let found: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
     // The demo lets its visitors in before anybody has a session. Responses to
-    // a form expire on their own.
-    assert_eq!(found, ["auth/guest.rs", "auth/reset.rs", "forms/mod.rs"]);
+    // a form expire on their own. A site that moves here is not in place yet,
+    // and nobody owns this server.
+    assert_eq!(
+        found,
+        [
+            "auth/guest.rs",
+            "auth/reset.rs",
+            "forms/mod.rs",
+            "host/moving.rs"
+        ]
+    );
 }
 
 /// Functions with their names, cut where the next one begins.
@@ -767,6 +776,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "waits for its turn and writes nothing",
     ),
     ("publish/schedule.rs", "report", "the server's own work"),
+    ("secretbox.rs", "count", "takes back what it wrote"),
     (
         "secretbox.rs",
         "migrate",
@@ -814,9 +824,10 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("audit.rs", "export", READS),
     ("audit.rs", "kept", READS),
     ("audit.rs", "list", READS),
-    ("backup/routes.rs", "create", "`record` asks"),
+    ("backup/routes.rs", "create_with_key", "`record` asks"),
     ("backup/routes.rs", "download", "`record` asks"),
     ("backup/routes.rs", "list", READS),
+    ("backup/routes.rs", "make", "`record` asks"),
     ("backup/routes.rs", "require_owner", "the question itself"),
     (
         "backup/routes.rs",

@@ -524,7 +524,10 @@ async fn the_encryption_key_travels_only_when_it_was_asked_for() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
     seed(&data).await;
-    let cfg = cfg_for(&data);
+    let mut cfg = cfg_for(&data);
+    // Without GESSO_SECRET. With it a key is made for the copy, see
+    // `auth::tests::moving`.
+    cfg.secret = None;
     let key = "k".repeat(64);
     let (plain, full) = (tmp.path().join("a.tar.gz"), tmp.path().join("b.tar.gz"));
     assert!(write_backup(&cfg, &full, true).await.is_err());

@@ -3,7 +3,10 @@
 //! settings of its own, which then win.
 
 pub(crate) mod chores;
+pub(crate) mod erase;
 pub(crate) mod health;
+pub mod leave;
+pub(crate) mod moving;
 pub(crate) mod switch;
 
 use crate::config::Secret;

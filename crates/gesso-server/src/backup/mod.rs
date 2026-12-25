@@ -7,6 +7,7 @@
 //! `--include-key`. Unpacking verifies checksums and refuses path traversal and
 //! symlinks. Installing an archive is in [`restore`].
 
+pub(crate) mod erase;
 #[cfg(test)]
 mod http_tests;
 pub(crate) mod restore;
@@ -14,12 +15,13 @@ mod routes;
 #[cfg(test)]
 mod tests;
 
+pub use erase::EraseArgs;
 pub use restore::RestoreArgs;
 pub use routes::router;
 
 use crate::config::Config;
 use crate::datadir::{create_private_file, restrict_dir, restrict_file};
-use crate::secretbox::KEY_FILE;
+use crate::secretbox::{self, KEY_FILE};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -32,6 +34,8 @@ const MANIFEST_VERSION: u32 = 1;
 const BACKUPS_SUBDIR: &str = "backups";
 const ARCHIVE_SUFFIX: &str = ".tar.gz";
 const ARCHIVE_PREFIX: &str = "gesso-";
+/// At the end of the name of an archive that opens the saved passwords.
+const WITH_KEY: &str = "-key";
 
 /// Flags for `gesso backup`.
 #[derive(Debug, Clone, clap::Args)]
@@ -100,6 +104,8 @@ pub struct StoredBackup {
     pub filename: String,
     pub created_at: i64,
     pub bytes: u64,
+    /// Whoever has it can read the saved passwords.
+    pub with_key: bool,
 }
 
 /// Result of verifying an archive without installing it.
@@ -141,20 +147,17 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
     let _staging = RemoveOnDrop(staging_db.clone());
     let _archive = RemoveOnDrop(archive_tmp.clone());
-    let key = config.data_dir.join(KEY_FILE);
-    if include_key && !key.is_file() {
-        return Err(BackupError::Message(format!(
-            "there is no {} to include. The key is GESSO_SECRET when that is set",
-            key.display()
-        )));
-    }
-    let key = include_key.then_some(key);
     // Copy the database as it is. Migrating here would let the backup command
     // of a new version upgrade the data it is meant to protect.
     let pool = gesso_db::open::open(&database, false).await?;
     let copied = gesso_db::open::copy_into(&pool, &staging_db).await;
     pool.close().await;
     copied?;
+    let own_key = RemoveOnDrop(sibling_temp(out, "key")?);
+    let key = match include_key {
+        true => Some(key_for(config, &staging_db, &own_key.0).await?),
+        false => None,
+    };
 
     let out = out.to_path_buf();
     let media_dir = config.media_dir();
@@ -165,6 +168,36 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     .map_err(|_| BackupError::Message("backup worker failed".into()))??;
     note_backup(&database).await;
     Ok(())
+}
+
+/// The key that opens the saved passwords in `copy`: the one of this server, or
+/// where that is `GESSO_SECRET`, which stays here, a new one in `fresh`.
+async fn key_for(config: &Config, copy: &Path, fresh: &Path) -> Result<PathBuf, BackupError> {
+    let file = config.data_dir.join(KEY_FILE);
+    let secret = config.secret.as_ref().and_then(|s| s.expose());
+    let Some(secret) = secret else {
+        return match file.is_file() {
+            true => Ok(file),
+            false => Err(BackupError::Message(format!(
+                "there is no {} to include. The key is GESSO_SECRET when that is set",
+                file.display()
+            ))),
+        };
+    };
+    if secretbox::is_key(&file, secret) {
+        return Ok(file);
+    }
+    let database = gesso_db::Database::File(copy.to_path_buf());
+    let pool = gesso_db::open::open(&database, false).await?;
+    let schema = gesso_db::open::schema(&pool).await?;
+    if schema.pending > 0 || schema.unknown.is_some() {
+        return Err(BackupError::Message(
+            "start this version of Gesso once, then make the backup with the key".into(),
+        ));
+    }
+    secretbox::hand_over(&pool, secret, fresh).await?;
+    pool.close().await;
+    Ok(fresh.to_path_buf())
 }
 
 /// Write down that there is a new backup, for whoever watches over that. It is
@@ -296,6 +329,7 @@ pub fn list_stored(dir: &Path) -> Result<Vec<StoredBackup>, BackupError> {
             _ => continue,
         };
         out.push(StoredBackup {
+            with_key: id.ends_with(WITH_KEY),
             id,
             filename: name.to_owned(),
             created_at,
@@ -321,6 +355,7 @@ pub fn new_archive_id(now: i64) -> String {
 fn parse_archive_name(name: &str) -> Option<(String, i64)> {
     let stem = name.strip_suffix(ARCHIVE_SUFFIX)?;
     let rest = stem.strip_prefix(ARCHIVE_PREFIX)?;
+    let rest = rest.strip_suffix(WITH_KEY).unwrap_or(rest);
     if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

@@ -235,6 +235,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
     pub connect_test_allow_loopback: bool,
 
+    /// From the start before this one, in this process.
+    #[arg(skip)]
+    pub handed: crate::host::leave::Handed,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -260,6 +264,9 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Delete everything: the site, its files, accounts, key and backups. The
+    /// next start is like the first one. Gesso must not be running.
+    Erase(crate::backup::EraseArgs),
     /// Close the site to changes or to visitors, or open it again. Works while
     /// Gesso is running, and no owner can turn it back in the editor.
     Switch(crate::host::switch::SwitchArgs),
@@ -499,6 +506,7 @@ pub(crate) fn test_config() -> Config {
         .join("../../target/test-public")
         .join(gesso_core::content::new_id());
     Config {
+        handed: Default::default(),
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
         public_dir: Some(public),

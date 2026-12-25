@@ -37,6 +37,12 @@ pub fn claim_data_dir(config: &Config) -> Result<DataLock, Problem> {
         LockError::Held => in_use(dir),
         LockError::Io(e) => data_dir_problem(dir, &e),
     })?;
+    backup::erase::finish_interrupted(config).map_err(|e| {
+        Problem::new(format!(
+            "everything in {} is being deleted, and that could not be finished: {e}",
+            dir.display()
+        ))
+    })?;
     if let Some(report) =
         backup::restore::finish_interrupted(dir).map_err(|e| Problem::new(e.to_string()))?
     {
@@ -99,7 +105,7 @@ pub fn one_line(e: &dyn std::error::Error) -> String {
 
 /// `meta` key: the origin of the last start, for commands run in a shell that
 /// does not have the service's settings.
-const ORIGIN: &str = "origin";
+pub(crate) const ORIGIN: &str = "origin";
 
 pub async fn remember_origin(config: &Config, pool: &SqlitePool) {
     let known = gesso_db::meta::get(pool, ORIGIN).await.ok().flatten();

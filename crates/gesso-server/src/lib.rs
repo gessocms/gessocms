@@ -75,6 +75,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
+        Some(config::Command::Erase(args)) => backup::erase::run_cli(&config, &args),
         Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args),
         Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
         None => serve(config).await,
@@ -104,6 +105,23 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     // Taking the port before the database is upgraded means that a wrong
     // --addr changes nothing. Connections wait until `http::serve`.
     let listener = http::listen(config.addr).await?;
+    loop {
+        let Some(next) = serve_once(config.clone(), &listener).await? else {
+            return Ok(());
+        };
+        config.handed = host::leave::carry_out(&config, next).await;
+        config
+            .ensure_data_dirs()
+            .map_err(|e| startup::Problem::new(startup::plain(&e)))?;
+    }
+}
+
+/// From the database to the last answer. What to do before the next time, if
+/// there is one.
+async fn serve_once(
+    mut config: Config,
+    listener: &tokio::net::TcpListener,
+) -> Result<Option<host::leave::Next>, Box<dyn std::error::Error>> {
     publish::managed::check_folder(&config)?;
     let keys = secretbox::load(&config)?;
     let pool = startup::open_database(&config).await?;
@@ -121,7 +139,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     let (up, is_up) = tokio::sync::oneshot::channel();
     let router = http::app_with_state(state.clone());
     let result = tokio::select! {
-        result = http::serve(listener, router, up) => result,
+        result = http::serve(listener, router, &state.leaving, up) => result,
         () = async {
             // Work that could take the server down must not keep it from
             // answering at all.
@@ -130,7 +148,12 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
         } => unreachable!("background work must run until shutdown"),
     };
     import::jobs::pause(&state).await;
-    result
+    result?;
+    let next = state.leaving.take();
+    if next.is_some() {
+        state.pool.close().await;
+    }
+    Ok(next)
 }
 
 /// Work that runs beside the server until it stops.

@@ -1,0 +1,95 @@
+//! Work that needs the server out of the way: it stops answering, closes the
+//! database, does it, and starts again in the same process. Whoever keeps the
+//! process running notices nothing, and connections wait in the queue of the
+//! port.
+
+use super::moving::Arrived;
+use crate::backup::{erase, restore};
+use crate::config::{Config, Secret};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use tokio::sync::Notify;
+
+pub(crate) enum Next {
+    /// Put the site that arrived in place.
+    Install(Box<Arrived>),
+    /// Delete everything. The token opens the first screen after that.
+    Erase { token: Secret },
+}
+
+/// What a start gets from the one before it, in this process.
+#[derive(Debug, Clone, Default)]
+pub struct Handed {
+    /// Opens the first screen, beside the token the terminal has.
+    pub(crate) setup_token: Option<Secret>,
+    /// Why the server is as it was before.
+    pub(crate) problem: Option<&'static str>,
+}
+
+#[derive(Default)]
+pub(crate) struct Leaving {
+    next: Mutex<Option<Next>>,
+    bell: Notify,
+}
+
+impl Leaving {
+    fn next(&self) -> MutexGuard<'_, Option<Next>> {
+        self.next.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stop the server once the answers under way are given, and do `next`.
+    /// `false` when it is already about to do something.
+    pub fn leave(&self, next: Next) -> bool {
+        let mut slot = self.next();
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(next);
+        self.bell.notify_one();
+        true
+    }
+
+    /// Until somebody calls [`Self::leave`].
+    pub async fn wait(&self) {
+        while self.next().is_none() {
+            self.bell.notified().await;
+        }
+    }
+
+    pub fn take(&self) -> Option<Next> {
+        self.next().take()
+    }
+}
+
+/// Call with the data lock held, after the server has stopped.
+pub(crate) async fn carry_out(config: &Config, next: Next) -> Handed {
+    let mut handed = Handed::default();
+    if let Some(file) = config.database().file() {
+        // Work that was under way notices that the database is closed.
+        for _ in 0..100 {
+            if !file.is_file() || !gesso_db::open::in_use(&file).await {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+    match next {
+        Next::Install(arrived) => match restore::install(config, arrived.staged).await {
+            Ok(_) => tracing::info!("a site moved here; starting with it"),
+            Err(error) => {
+                tracing::error!(%error, "could not put the site that arrived in place");
+                handed.problem = Some(
+                    "The backup could not be put in place, and this server is as it was. The log of the server says why.",
+                );
+            }
+        },
+        Next::Erase { token } => {
+            handed.setup_token = Some(token);
+            match erase::everything(config) {
+                Ok(()) => tracing::warn!("an owner deleted everything on this server"),
+                // The start after this one goes on with it.
+                Err(error) => tracing::error!(%error, "could not delete everything"),
+            }
+        }
+    }
+    handed
+}

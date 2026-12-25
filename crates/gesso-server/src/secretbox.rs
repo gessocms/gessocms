@@ -208,7 +208,7 @@ pub fn load(config: &Config) -> std::io::Result<Keyring> {
     })
 }
 
-fn read_key(path: &Path) -> std::io::Result<Secret> {
+pub(crate) fn read_key(path: &Path) -> std::io::Result<Secret> {
     let mut text = Zeroizing::new(String::new());
     std::fs::File::open(path)?.read_to_string(&mut text)?;
     datadir::restrict_file(path)?;
@@ -223,11 +223,54 @@ fn read_key(path: &Path) -> std::io::Result<Secret> {
     Ok(Secret::new(key))
 }
 
-fn create_key(path: &Path) -> std::io::Result<Secret> {
+/// Whether the generated key in `file` is `secret`.
+pub(crate) fn is_key(file: &Path, secret: &str) -> bool {
+    read_key(file).is_ok_and(|key| key.expose() == Some(secret))
+}
+
+/// Seal every value in a copy of the database anew, with a key made for it in
+/// `path`. For a copy that leaves a server whose own key must stay there.
+pub(crate) async fn hand_over(
+    copy: &sqlx::SqlitePool,
+    secret: &str,
+    path: &Path,
+) -> Result<(), gesso_db::DbError> {
+    let keys = Keyring {
+        current: create_key(path).map_err(sqlx::Error::Io)?,
+        previous: Some(Secret::new(secret)),
+    };
+    migrate(copy, &keys).await.map(|_| ())
+}
+
+/// How many saved passwords and keys there are, and how many of them `key`
+/// does not open. Changes nothing.
+pub(crate) async fn count(
+    pool: &sqlx::SqlitePool,
+    key: Option<&str>,
+) -> Result<(usize, usize), gesso_db::DbError> {
+    // Nothing is sealed with this one, so every value is looked at.
+    let nobodys = Zeroizing::new(getrandom_hex()?);
+    let keys = Keyring {
+        current: Secret::new(nobodys.as_str()),
+        previous: key.map(Secret::new),
+    };
+    let mut tx = gesso_db::begin_immediate(pool).await?;
+    let tally = reseal(&mut tx, &keys).await?;
+    tx.rollback().await?;
+    Ok((tally.changed + tally.lost, tally.lost))
+}
+
+fn getrandom_hex() -> Result<String, sqlx::Error> {
     let mut raw = Zeroizing::new([0u8; 32]);
     getrandom::fill(raw.as_mut_slice())
-        .map_err(|_| std::io::Error::other("no entropy for the encryption key"))?;
-    let text = Zeroizing::new(raw.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        .map_err(|_| sqlx::Error::Io(std::io::Error::other("no entropy")))?;
+    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn create_key(path: &Path) -> std::io::Result<Secret> {
+    let text = Zeroizing::new(
+        getrandom_hex().map_err(|_| std::io::Error::other("no entropy for the encryption key"))?,
+    );
     match datadir::create_private_file(path) {
         Ok(mut file) => {
             file.write_all(text.as_bytes())?;
@@ -255,18 +298,7 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<Tally, g
     sqlx::query("PRAGMA secure_delete = ON")
         .execute(&mut *tx)
         .await?;
-    let mut tally = Tally::default();
-    crate::forms::migrate_secrets(&mut tx, keys, &mut tally).await?;
-    for (table, id, purpose) in [
-        ("webhooks", "id", Purpose::Webhook),
-        ("deploy_targets", "kind", Purpose::Deploy),
-        ("two_factor", "user_id", Purpose::TwoFactor),
-        ("sso", "id", Purpose::Sso),
-    ] {
-        reseal_table(&mut tx, keys, table, id, purpose, &mut tally).await?;
-    }
-    reseal_ai(&mut tx, keys, &mut tally).await?;
-    crate::webhooks::address::migrate(&mut tx, keys, &mut tally).await?;
+    let tally = reseal(&mut tx, keys).await?;
     if tally.changed > 0 {
         gesso_db::meta::set(&mut *tx, REWRITE, Some("1")).await?;
     }
@@ -282,6 +314,25 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<Tally, g
              GESSO_SECRET or restore {KEY_FILE}, or enter those passwords and API keys again"
         );
     }
+    Ok(tally)
+}
+
+async fn reseal(
+    conn: &mut sqlx::SqliteConnection,
+    keys: &Keyring,
+) -> Result<Tally, gesso_db::DbError> {
+    let mut tally = Tally::default();
+    crate::forms::migrate_secrets(conn, keys, &mut tally).await?;
+    for (table, id, purpose) in [
+        ("webhooks", "id", Purpose::Webhook),
+        ("deploy_targets", "kind", Purpose::Deploy),
+        ("two_factor", "user_id", Purpose::TwoFactor),
+        ("sso", "id", Purpose::Sso),
+    ] {
+        reseal_table(conn, keys, table, id, purpose, &mut tally).await?;
+    }
+    reseal_ai(conn, keys, &mut tally).await?;
+    crate::webhooks::address::migrate(conn, keys, &mut tally).await?;
     Ok(tally)
 }
 

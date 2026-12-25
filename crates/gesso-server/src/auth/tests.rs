@@ -24,6 +24,7 @@ mod crowd;
 mod ends;
 mod forgot;
 mod idp;
+mod moving;
 mod removed;
 mod sessions;
 mod shared_browser;

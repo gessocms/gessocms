@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 /// A folder for each job, below the data folder.
-const FOLDER: &str = "imports";
+pub(crate) const FOLDER: &str = "imports";
 /// The uploaded file, or the feed as it was fetched.
 const SOURCE: &str = "source";
 const NO_SOURCE: &str = "The file is not on the server any more. Uploads are not part of a backup. Delete this import and choose the file again.";

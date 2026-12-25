@@ -36,8 +36,8 @@ pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session, demo_ticket};
-pub use handlers::{callback_router, router};
-pub(crate) use handlers::{hash_for_link, opens_link, reset_letter};
+pub use handlers::{callback_router, moving_router, router};
+pub(crate) use handlers::{hash_for_link, opens_link, prove, reset_letter, Proof};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
 
@@ -106,6 +106,8 @@ pub struct Auth {
     /// How many of these are looked at behind the answer.
     forgotten: Arc<tokio::sync::Semaphore>,
     pub(crate) setup: setup::SetupGate,
+    /// A site from another server that waits for a yes.
+    arrived: handlers::Waiting,
     /// Set while the last use of a session is being written down.
     pub(crate) touching: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -125,6 +127,7 @@ impl Auth {
             forgot_lock: Lockout::new(Policy::FORGOT),
             forgotten: Arc::new(tokio::sync::Semaphore::new(16)),
             setup: setup::SetupGate::new(config),
+            arrived: Default::default(),
             touching: Default::default(),
         }
     }

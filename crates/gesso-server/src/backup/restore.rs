@@ -30,9 +30,9 @@ use std::fs::{self, File};
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
-const JOURNAL: &str = ".gesso-restore.json";
+pub(crate) const JOURNAL: &str = ".gesso-restore.json";
 const INCOMING: &str = "incoming";
-const PREVIOUS_PREFIX: &str = "pre-restore-";
+pub(crate) const PREVIOUS_PREFIX: &str = "pre-restore-";
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 
 /// Flags for `gesso restore`.
@@ -89,7 +89,7 @@ pub struct Restored {
     pub previous: Vec<PathBuf>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Media {
     pub files: usize,
     pub bytes: u64,
@@ -186,7 +186,7 @@ fn describe(r: &Restored) -> String {
     text
 }
 
-fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64) -> String {
     match bytes {
         0..1024 => format!("{bytes} B"),
         1024..1_048_576 => format!("{} KB", bytes / 1024),
@@ -272,11 +272,38 @@ async fn locked(
         LockError::Io(e) => message(format!("cannot use {}: {}", shown.display(), plain(&e))),
     })?;
     finish_interrupted(dest)?;
+    let staged = stage(dest, archive, kind).await?;
+    put(dest, shown, database, staged, confirm).await
+}
 
+/// An unpacked archive that was found to be good, in a folder of its own. Gone
+/// when dropped, unless [`put`] moved it into place.
+pub(crate) struct Staged {
+    pub dir: PathBuf,
+    /// When the backup was made. `None` for a plain database copy.
+    pub created_at: Option<i64>,
+    /// `None` when the archive says nothing about media.
+    pub media: Option<Media>,
+    cleanup: Cleanup,
+}
+
+impl Staged {
+    pub fn database(&self) -> PathBuf {
+        self.dir.join(DB_NAME)
+    }
+
+    pub fn key(&self) -> PathBuf {
+        self.dir.join(KEY_FILE)
+    }
+}
+
+/// Unpack `archive` below `dest`, check it, and end every sign-in it holds.
+/// Nothing live is touched.
+async fn stage(dest: &Path, archive: &Path, kind: Kind) -> Result<Staged, BackupError> {
     let incoming = super::child_temp(dest, INCOMING)?;
     fs::create_dir(&incoming)?;
     datadir::restrict_dir(&incoming)?;
-    let mut cleanup = Cleanup(vec![incoming.clone()]);
+    let cleanup = Cleanup(vec![incoming.clone()]);
 
     let created_at = match kind {
         Kind::Archive => {
@@ -301,6 +328,61 @@ async fn locked(
                 "cannot prepare the database in this backup: {e}. Nothing was changed"
             ))
         })?;
+    let media = match kind {
+        Kind::Archive => Some(measure(&incoming.join(MEDIA_PREFIX))?),
+        Kind::Database => None,
+    };
+    Ok(Staged {
+        dir: incoming,
+        created_at,
+        media,
+        cleanup,
+    })
+}
+
+/// [`stage`] for a server that arrives at a new place, which only takes whole
+/// archives.
+pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Staged, BackupError> {
+    if Kind::of(archive)? != Kind::Archive {
+        return Err(message(
+            "this is a copy of a database, not a backup. Choose the .tar.gz file",
+        ));
+    }
+    stage(
+        &super::resolve_dest(&config.data_dir)?,
+        archive,
+        Kind::Archive,
+    )
+    .await
+}
+
+/// Put what [`arrive`] unpacked in place. Call with the data lock held and the
+/// database closed.
+pub(crate) async fn install(config: &Config, staged: Staged) -> Result<Restored, BackupError> {
+    let dest = super::resolve_dest(&config.data_dir)?;
+    let database = config
+        .database()
+        .file()
+        .ok_or_else(|| message("restore needs a SQLite file (not an in-memory database)"))?;
+    let mut always = |_: &Restored| Ok(true);
+    put(&dest, &config.data_dir, &database, staged, &mut always)
+        .await?
+        .ok_or_else(|| message("nothing was restored"))
+}
+
+async fn put(
+    dest: &Path,
+    shown: &Path,
+    database: &Path,
+    staged: Staged,
+    confirm: Confirm<'_>,
+) -> Result<Option<Restored>, BackupError> {
+    let Staged {
+        dir: incoming,
+        created_at,
+        media,
+        mut cleanup,
+    } = staged;
     if database.is_file() && gesso_db::open::in_use(database).await {
         return Err(message(format!(
             "another program has {} open. Stop Gesso and close any database tool, then restore again. Nothing was changed",
@@ -313,10 +395,6 @@ async fn locked(
         let live = dest.join(&item.live);
         live.is_file() || fs::read_dir(&live).is_ok_and(|mut d| d.next().is_some())
     });
-    let media = match kind {
-        Kind::Archive => Some(measure(&incoming.join(MEDIA_PREFIX))?),
-        Kind::Database => None,
-    };
     let mut done = Restored {
         created_at,
         database_bytes: journal
@@ -630,11 +708,11 @@ pub(crate) fn finish_interrupted(dest: &Path) -> Result<Option<PathBuf>, BackupE
         // before it touched anything.
         for entry in fs::read_dir(dest)?.flatten() {
             let name = entry.file_name();
-            if name
-                .to_string_lossy()
-                .starts_with(&format!(".gesso-{INCOMING}-"))
-            {
+            let name = name.to_string_lossy();
+            if name.starts_with(&format!(".gesso-{INCOMING}-")) {
                 let _ = fs::remove_dir_all(entry.path());
+            } else if name.starts_with(".gesso-arriving-") {
+                let _ = fs::remove_file(entry.path());
             }
         }
         return Ok(None);

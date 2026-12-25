@@ -3,6 +3,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
+const CSRF: &str = "gesso_csrf";
+
 #[derive(Clone)]
 pub(super) struct Browser {
     app: Router,
@@ -10,6 +12,7 @@ pub(super) struct Browser {
     ip: IpAddr,
     /// A tab that nobody touches.
     pub(super) alone: bool,
+    pub(super) setup_token: Option<String>,
 }
 
 impl Browser {
@@ -19,10 +22,26 @@ impl Browser {
             cookies: BTreeMap::new(),
             ip: ip.parse().unwrap(),
             alone: false,
+            setup_token: None,
         }
     }
 
     pub(super) async fn call(&mut self, method: Method, uri: &str, body: Option<Value>) -> Reply {
+        let body = body.map(|b| ("application/json", b.to_string().into_bytes()));
+        let (status, headers, bytes) = self.send(method, uri, body).await;
+        Reply {
+            status,
+            headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    pub(super) async fn send(
+        &mut self,
+        method: Method,
+        uri: &str,
+        body: Option<(&str, Vec<u8>)>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
         let mut req = Request::builder()
             .method(method)
             .uri(uri)
@@ -37,13 +56,19 @@ impl Browser {
         if !jar.is_empty() {
             req = req.header(header::COOKIE, jar.join("; "));
         }
+        if let Some(token) = self.cookies.get(CSRF) {
+            req = req.header("x-csrf-token", token);
+        }
+        if let Some(token) = &self.setup_token {
+            req = req.header("x-gesso-setup-token", token);
+        }
         if !self.alone {
             req = req.header("x-gesso-in-use", "1");
         }
         let body = match body {
-            Some(b) => {
-                req = req.header(header::CONTENT_TYPE, "application/json");
-                Body::from(b.to_string())
+            Some((kind, bytes)) => {
+                req = req.header(header::CONTENT_TYPE, kind);
+                Body::from(bytes)
             }
             None => Body::empty(),
         };
@@ -57,9 +82,10 @@ impl Browser {
             let set = set.to_str().unwrap();
             let (name, value) = set.split(';').next().unwrap().split_once('=').unwrap();
             for must in ["Secure", "HttpOnly", "SameSite=Lax", "Path=/"] {
-                assert!(set.contains(must), "{set}");
+                // The page itself reads the other one.
+                assert!(name == CSRF || set.contains(must), "{set}");
             }
-            assert!(name.starts_with("__Host-") && !set.contains("Domain"));
+            assert!((name == CSRF || name.starts_with("__Host-")) && !set.contains("Domain"));
             if set.contains("Max-Age=0") {
                 self.cookies.remove(name);
             } else {
@@ -69,12 +95,7 @@ impl Browser {
         let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
             .await
             .unwrap();
-        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        Reply {
-            status,
-            headers,
-            body,
-        }
+        (status, headers, bytes.to_vec())
     }
 
     pub(super) async fn get(&mut self, uri: &str) -> Reply {
