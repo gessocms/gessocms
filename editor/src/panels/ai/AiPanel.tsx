@@ -545,7 +545,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       {refused && (inSettings(refused.code)
         ? <p class="load-problem" role="alert"><span>{refused.message}</span> <button type="button" class="g-button g-button--secondary" onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.edit')}</button></p>
         : <Trouble cause={refused} />)}
-      {use && !settingsOnly && <p class="ai-note">{usedText(use)}</p>}
+      {use && use.read + use.written > 0 && !settingsOnly && <p class="ai-note">{usedText(use)}</p>}
 
       {history.length > 0 && (
         <div class="ai-history">

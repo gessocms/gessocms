@@ -1,4 +1,3 @@
-import { assisted } from '../assist/offer';
 import { messageOf } from '../api/message';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -313,7 +312,7 @@ export function Canvas() {
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), ai: assisted(), opens: opens(), plug, heard, echo, picks });
+        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), ai: globalThis.__gesso?.ai === true, opens: opens(), plug, heard, echo, picks });
         if (page) startWriting(page);
         if (tree) setDrawn(true);
         // Plugin output, such as a table of contents, is built from the saved page.

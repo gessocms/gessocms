@@ -937,7 +937,7 @@ async fn a_key_that_does_not_work_and_a_limit_are_told_apart() {
         (
             "429 Too Many Requests",
             "limit",
-            "The provider is rate limiting requests. Wait a minute and try again.",
+            "The provider takes no more questions for a moment. Wait a minute and try again.",
         ),
     ] {
         let (base, hits) = mock_status(line, "{}").await;

@@ -181,7 +181,9 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
 
   // The panels start below the bar.
   await button(page, 'Inspector').click();
-  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  // AI has a tab for whoever has entered a key.
+  expect(await page.getByRole('tab', { name: 'AI', exact: true }).count()).toBe(0);
+  await page.getByRole('tab', { name: 'Pages', exact: true }).click();
   await page.getByRole('tab', { name: 'Design', exact: true }).click();
   await page.unroute('**/changes');
   // A phone has no room for the word. It says only what is wrong.

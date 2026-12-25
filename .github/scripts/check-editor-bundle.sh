@@ -302,14 +302,14 @@ declare -A ON_DEMAND=(
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
   # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
   # Weighs the free places, so that no tool lies over a text, a price, the menu or another button (0.5 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14336}"
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-14464}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
   # Marks what it added and brings it into view (0.4 KB).
   # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-24320}"
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-24448}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-9856}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it

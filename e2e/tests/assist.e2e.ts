@@ -22,7 +22,7 @@ test('a person with a key asks for a post, texts, a page, a summary and a descri
     undone: true,
     stopped: 0,
     heard: 1,
-    limit: 'The provider is rate limiting requests. Wait a minute and try again.',
+    limit: 'The provider takes no more questions for a moment. Wait a minute and try again.',
     refused: 'The model declined to answer this. Nothing was changed. Say it in another way, or choose another model.',
     translated: 'Frisch gebacken.',
     back: true,

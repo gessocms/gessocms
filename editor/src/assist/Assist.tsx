@@ -81,7 +81,7 @@ function Coming({ talk, retry }: { talk: Talk; retry?: () => void }) {
 function Foot({ talk, children }: { talk: Talk; children?: ComponentChildren }) {
   return (
     <footer class="assist-foot">
-      {talk.used && <small>{usedText(talk.used)}</small>}
+      {!!talk.used && talk.used.read + talk.used.written > 0 && <small>{usedText(talk.used)}</small>}
       {talk.busy ? <Button onClick={talk.stop}>{t('assist.Assist.cancel')}</Button> : children}
     </footer>
   );
@@ -123,7 +123,7 @@ function Text({ want, close }: { want: Extract<Want, { what: 'text' }>; close: C
     <Dialog title={want.part ? t('assist.Assist.part') : bare ? t('assist.Assist.write') : t('assist.Assist.text')} class="assist" onDismiss={() => close()}>
       {!bare && (
         <div class="assist-ways" role="group" aria-label={t('assist.Assist.what')}>
-          {HOWS.map(([way, label]) => <Button key={way} aria-pressed={how === way} onClick={() => pick(way)}>{label}</Button>)}
+          {HOWS.map(([way, label], at) => <Button key={way} autofocus={!at} aria-pressed={how === way} onClick={() => pick(way)}>{label}</Button>)}
         </div>
       )}
       {says && (

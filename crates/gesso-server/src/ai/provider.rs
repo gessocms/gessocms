@@ -337,7 +337,7 @@ impl ProviderError {
     pub fn message(self) -> &'static str {
         match self {
             Self::RejectedKey => "The provider rejected your API key. Enter it again in the AI settings.",
-            Self::RateLimited => "The provider is rate limiting requests. Wait a minute and try again.",
+            Self::RateLimited => "The provider takes no more questions for a moment. Wait a minute and try again.",
             Self::NoCredit => "Your account with the provider has no credit left, or reached its spending limit. Top it up there and try again.",
             Self::NoModel => "The provider does not have this model, or your key may not use it. Choose another one in the AI settings.",
             Self::TooLong => "This is too long for the model. Ask about a smaller part, or choose another model in the AI settings.",
