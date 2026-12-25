@@ -10,7 +10,8 @@
 use crate::DbError;
 use sqlx::{ConnectOptions, SqliteConnection, SqlitePool};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
-use tokio::sync::Mutex;
+use std::sync::Arc;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// The state of the database at one moment. Two that are equal have nothing
 /// stored between them.
@@ -25,7 +26,7 @@ pub struct Stamp {
 pub struct Stamps {
     /// How many looks have begun.
     begun: AtomicU64,
-    last: Mutex<Last>,
+    last: Arc<Mutex<Last>>,
 }
 
 #[derive(Default)]
@@ -46,35 +47,17 @@ impl Stamps {
             return Ok(None);
         }
         let asked = self.begun.load(SeqCst);
-        let mut last = self.last.lock().await;
+        let last = Arc::clone(&self.last).lock_owned().await;
         // One that began after we asked is as good as our own.
         if last.look > asked {
             return Ok(last.stamp);
         }
         let look = self.begun.fetch_add(1, SeqCst) + 1;
-        let mut conn = match last.conn.take() {
-            Some(conn) => conn,
-            None => {
-                last.opened += 1;
-                pool.connect_options().connect().await?
-            }
-        };
-        // After an error, and when whoever asks has left, the next one opens
-        // another connection.
-        let version = sqlx::query_scalar("PRAGMA data_version")
-            .fetch_one(&mut conn)
-            .await?;
-        let stamp = Stamp {
-            opened: last.opened,
-            version,
-        };
-        *last = Last {
-            conn: Some(conn),
-            opened: last.opened,
-            look,
-            stamp: Some(stamp),
-        };
-        Ok(Some(stamp))
+        // Whoever asks can leave at any moment. If the connection went with
+        // them, no stamp from before would be equal to a later one. So the look
+        // goes on without them.
+        let looked = tokio::spawn(once(last, look, pool.clone())).await;
+        Ok(Some(looked.map_err(|_| sqlx::Error::WorkerCrashed)??))
     }
 
     /// Close the connection until somebody asks again. No stamp from before is
@@ -84,11 +67,36 @@ impl Stamps {
     }
 }
 
+/// Ask the connection, or a new one when there is none. After an error there is
+/// none.
+async fn once(
+    mut last: OwnedMutexGuard<Last>,
+    look: u64,
+    pool: SqlitePool,
+) -> Result<Stamp, DbError> {
+    let mut conn = match last.conn.take() {
+        Some(conn) => conn,
+        None => {
+            last.opened += 1;
+            pool.connect_options().connect().await?
+        }
+    };
+    let version = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut conn)
+        .await?;
+    let stamp = Stamp {
+        opened: last.opened,
+        version,
+    };
+    last.conn = Some(conn);
+    (last.look, last.stamp) = (look, Some(stamp));
+    Ok(stamp)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{begin_immediate, Database};
-    use std::sync::Arc;
 
     async fn on_disk(name: &str) -> (std::path::PathBuf, SqlitePool) {
         let dir =
@@ -168,6 +176,32 @@ mod tests {
         for other in others {
             other.abort();
         }
+        pool.close().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Nothing is stored when somebody who asks leaves, wherever that was.
+    #[tokio::test]
+    async fn whoever_leaves_changes_nothing() {
+        let (dir, pool) = on_disk("stamp-left").await;
+        let stamps = Stamps::default();
+        let first = stamps.now(&pool).await.unwrap();
+        let mut left = 0;
+        for polls in (0..12).cycle().take(120) {
+            let mut asks = Box::pin(stamps.now(&pool));
+            let mut done = false;
+            for _ in 0..polls {
+                tokio::select! {
+                    biased;
+                    _ = &mut asks => { done = true; break }
+                    () = tokio::task::yield_now() => {}
+                }
+            }
+            left += usize::from(!done);
+            drop(asks);
+            assert_eq!(stamps.now(&pool).await.unwrap(), first, "{polls}");
+        }
+        assert!(left > 20, "{left}");
         pool.close().await;
         std::fs::remove_dir_all(dir).unwrap();
     }
