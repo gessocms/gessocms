@@ -439,6 +439,8 @@ pub(crate) mod whole {
         format!("{address} also holds {count} {edits} by {who} that nobody has published.")
     }
     pub(crate) const HOLDS_NEXT: &str = "A person can publish the page with everything in it.";
+    pub(crate) const UNSAID_NEXT: &str =
+        "Ask the person for what belongs there and suggest it. A person can also publish the page as it is.";
     pub(crate) const MAY_NOT_EDIT: &str =
         "The person this connection belongs to may not change drafts.";
     pub(crate) const ASK_OWNER: &str = "An owner can give them another role.";
@@ -476,6 +478,53 @@ pub(crate) mod whole {
         format!("The same place on \"{title}\" was changed by {by} since. Its history has every earlier version.")
     }
     pub(crate) const NOTHING_KEPT: &str = "Nothing of this change is waiting to go online.";
+}
+
+/// Of what an example or the AI left open in a text.
+pub(crate) mod unsaid {
+    /// Texts that are named. The rest is counted.
+    const SOME: usize = 4;
+
+    fn named(all: &[String]) -> String {
+        let some = all.iter().take(SOME);
+        let mut out: Vec<String> = some
+            .map(|text| super::clip(&crate::suggest::outline::seen(text.clone()), 60))
+            .collect();
+        if all.len() > SOME {
+            out.push(format!("{} more", all.len() - SOME));
+        }
+        out.join(", ")
+    }
+
+    /// "6 texts and 3 prices are still from an example: …"
+    pub(crate) fn examples(texts: usize, prices: usize, pictures: usize, all: &[String]) -> String {
+        let counts = [(texts, "text"), (prices, "price"), (pictures, "picture")];
+        let counted = counts.iter().filter(|(count, _)| *count > 0);
+        let counted: Vec<String> = counted
+            .map(|(count, one)| gesso_db::audit::counted(*count, one))
+            .collect();
+        let counted: Vec<&str> = counted.iter().map(String::as_str).collect();
+        let is = if texts + prices + pictures == 1 {
+            "is"
+        } else {
+            "are"
+        };
+        let named = match all {
+            [] => String::new(),
+            all => format!(": {}", named(all).replace('\n', " ")),
+        };
+        format!(
+            "{} {is} still from an example{named}.",
+            super::list(&counted)
+        )
+    }
+
+    pub(crate) fn open(all: &[String]) -> String {
+        match all {
+            [one] => format!("{one} is still to be filled in."),
+            all => format!("{} are still to be filled in.", named(all)),
+        }
+    }
 }
 
 /// Of a change that is there.

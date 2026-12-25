@@ -573,6 +573,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     let near = draft.site.near.as_ref();
     let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    findings.extend(left_open(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
     let mut hidden = linked.check(&near, &mut findings);
     hidden.around.extend(draft.site.menu_drafts);
@@ -647,6 +648,35 @@ fn hidden_parts(hidden: Vec<(String, String)>) -> Option<Finding> {
     );
     let found = Finding::new(Level::Warn, "part_draft", "Shared parts", message);
     Some(found.drafts(hidden.into_iter().map(|(id, _)| id).collect()))
+}
+
+/// Places in square brackets that the AI left to a person.
+async fn left_open(conn: &mut SqliteConnection, doc: &Doc) -> Result<Option<Finding>, DbError> {
+    use crate::suggest::{say, unsaid};
+    let open = unsaid::open_in(&doc.node());
+    if open.is_empty() || !unsaid::from_ai_in(conn, &doc.target()).await? {
+        return Ok(None);
+    }
+    let mut places: Vec<String> = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
+    for (at, text) in open {
+        if !places.contains(&at) {
+            places.push(at);
+        }
+        if !texts.contains(&text) {
+            texts.push(text);
+        }
+    }
+    let message = say::unsaid::open(&texts);
+    let found = Finding::new(Level::Warn, "open_place", "Left open by the AI", message);
+    Ok(Some(match doc {
+        Doc::Page(_) => {
+            // The title and what search engines read stand in no block.
+            places.retain(|at| !matches!(at.as_str(), "title" | "description"));
+            found.nodes(places)
+        }
+        Doc::Item { .. } => found.fields(places),
+    }))
 }
 
 /// Files of the library that a draft still shows, but nobody gets.

@@ -290,6 +290,21 @@ pub(crate) fn in_page(page: &Page, trade: Trade) -> Vec<Left> {
     left.collect()
 }
 
+/// What is made up in the fields of an entry, or in other values with a name.
+pub(crate) fn in_values(values: &Map<String, Value>, trade: Trade) -> Vec<Left> {
+    let mut texts: Vec<(&str, &str)> = Vec::new();
+    for (key, value) in values {
+        each(value, &mut |text| texts.push((key, text)));
+    }
+    let left = made_up(&texts, trade).into_iter().map(|made| Left {
+        sample: made.sample,
+        page_id: None,
+        node_id: None,
+        holds: made.holds,
+    });
+    left.collect()
+}
+
 /// The same with the shared parts that the page shows. `parts` keeps what was
 /// found in them, for the next page.
 pub(crate) async fn on_page(

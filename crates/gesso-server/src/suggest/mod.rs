@@ -32,6 +32,7 @@ pub(crate) mod say;
 pub(crate) mod site;
 pub(crate) mod tell;
 pub(crate) mod told;
+pub(crate) mod unsaid;
 pub(crate) mod value;
 
 #[cfg(test)]

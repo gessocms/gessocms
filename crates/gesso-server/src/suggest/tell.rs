@@ -11,6 +11,7 @@ use super::refs::Refs;
 use super::refusal::Problem;
 use super::say::{self, files, tell as say_tell, whole};
 use super::site;
+use super::unsaid::{self, Unsaid};
 use crate::http::AppState;
 use crate::notify::readable;
 use gesso_core::changes::{apply_mut, find, ChangeStatus, Node, Op};
@@ -195,13 +196,17 @@ async fn edit_in(
     let (patch, _, clash) = changes::look_in(conn, edit).await?;
     let mut after = draft.clone();
     after.apply(&patch)?;
-    let (before, after) = (draft.node(), after.node());
+    let after_doc = after;
+    let (before, after) = (draft.node(), after_doc.node());
     learn(conn, names, &draft, &before).await?;
     learn(conn, names, &draft, &after).await?;
     let fields = fields_of(names, &draft);
     told.lines
         .extend(lines((&before, &after), &patch, fields, names));
     problems_in(conn, names, &patch, told).await?;
+    let trade = unsaid::trade_in(conn, draft.site_id()).await?;
+    let left = Unsaid::of(&after_doc, Some(&draft), trade);
+    told.problems.splice(..0, left.told());
     if let Some(clash) = clash {
         let refs = Refs::of(&before);
         let all = clash.differences.iter();
@@ -241,6 +246,9 @@ async fn part_in(
                     node: doc.node(),
                 };
                 problems_in(conn, names, &[all], told).await?;
+                let trade = unsaid::trade_in(conn, doc.site_id()).await?;
+                let left = Unsaid::of(&doc, None, trade);
+                told.problems.splice(..0, left.told());
             }
         }
         part::TRASH => told.lines.push(whole::TO_TRASH.to_owned()),
@@ -264,6 +272,13 @@ async fn part_in(
         }
         part::FIELD => {
             told.lines.push(format!("[{}] {line}", part.name));
+            let open = unsaid::open_places(part.after.as_str().unwrap_or_default());
+            let open = open.into_iter().map(|open| (part.name.clone(), open));
+            let left = Unsaid {
+                open: open.collect(),
+                ..Unsaid::default()
+            };
+            told.problems.extend(left.told());
             let doc = match part.target() {
                 Some(target) => Doc::get_in(conn, &target).await?,
                 None => None,

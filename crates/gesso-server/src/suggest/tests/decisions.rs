@@ -615,3 +615,67 @@ async fn nobody_keeps_what_they_may_not_do_themselves() {
     assert_eq!(bench.doc(&bench.target("/").await).await, before);
     assert_eq!(bench.set(&id).await.state, State::Open);
 }
+
+/// What an example says, and what the AI did not know, is not the text of the
+/// person who agreed to the change.
+#[tokio::test]
+async fn an_app_puts_no_example_and_no_open_place_online() {
+    let bench = Bench::with("blog").await;
+    let sections = json!([
+        { "section": "opening" },
+        { "section": "prices" },
+    ]);
+    let new = New {
+        title: "Offers",
+        blocks: Some(sections.as_array().unwrap()),
+        ..NEW
+    };
+    let id = bench.create(new).await.unwrap().set.id;
+    let read = read_change(&bench, Some(&id)).await;
+    assert!(
+        read.contains("3 prices are still from an example"),
+        "{read}"
+    );
+    assert!(read.contains("$20"), "{read}");
+    bench.keep(&id, &BTreeMap::new()).await;
+    let why = bench.publish(&id).await.unwrap_err();
+    assert!(why.text().starts_with("needs_person: "), "{}", why.text());
+    assert!(
+        why.text().contains("still from an example"),
+        "{}",
+        why.text()
+    );
+
+    // A place that the AI left open, in a page that is online.
+    bench.go_live("/about").await;
+    let about = bench.read("/about").await;
+    let at = format!("/about#{}", find(&about, "h1"));
+    let set = |text: &str| json!([{ "at": at, "do": "set", "value": text }]);
+    let id = bench
+        .edit(set("We open at [opening time]"))
+        .await
+        .unwrap()
+        .set
+        .id;
+    let read = read_change(&bench, Some(&id)).await;
+    assert!(
+        read.contains("[opening time] is still to be filled in"),
+        "{read}"
+    );
+    bench.keep(&id, &BTreeMap::new()).await;
+    let why = bench.publish(&id).await.unwrap_err();
+    assert!(why.text().contains("[opening time]"), "{}", why.text());
+    // A person who publishes the page is told too, with the block.
+    let target = bench.target("/about").await;
+    let checks = format!("/api/editor/pages/{}/checks", target.id);
+    let checks = bench.owner.get(&checks).await.expect(200).json();
+    let mut found = checks["findings"].as_array().unwrap().iter();
+    let found = found.find(|found| found["code"] == "open_place").unwrap();
+    let block = find(&about, "h1");
+    assert_eq!(found["nodes"], json!([bench.block(&target, &block).await]));
+    assert_eq!(checks["atOnce"], false);
+    let id = bench.edit(set("We open at nine")).await.unwrap().set.id;
+    bench.keep(&id, &BTreeMap::new()).await;
+    let read = read_change(&bench, Some(&id)).await;
+    assert!(!read.contains("filled in"), "{read}");
+}

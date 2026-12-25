@@ -10,6 +10,7 @@ use super::read::called;
 use super::refusal::{Code, Problem};
 use super::say::whole;
 use super::site::{self, Stands};
+use super::unsaid::{self, Unsaid};
 use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
@@ -576,12 +577,18 @@ pub(crate) async fn publish(
     let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
     let mut targets: Vec<Target> = Vec::new();
     let mut seen = BTreeSet::new();
-    for edit in change_sets::edits_in(conn, &set.id).await? {
-        if kept(edit.status) && seen.insert(edit.target.id.clone()) {
-            targets.push(edit.target);
+    let mut drafts: Vec<Target> = Vec::new();
+    let mut edits = change_sets::edits_in(conn, &set.id).await?;
+    edits.retain(|edit| kept(edit.status));
+    for edit in &edits {
+        if seen.insert(edit.target.id.clone()) {
+            targets.push(edit.target.clone());
         }
     }
     for one in change_sets::parts_in(conn, &set.id).await? {
+        if one.kind == part::DRAFT {
+            drafts.extend(one.target());
+        }
         let counts = kept(one.status) && matches!(one.kind.as_str(), part::DRAFT | part::FIELD);
         let target = one.target().filter(|_| counts);
         targets.extend(target.filter(|target| seen.insert(target.id.clone())));
@@ -624,6 +631,28 @@ pub(crate) async fn publish(
         }
         docs.push(called);
         going.push(target);
+    }
+    let trade = unsaid::trade_in(conn, &set.site_id).await?;
+    for (target, (address, _)) in going.iter().zip(&docs) {
+        let Some(doc) = Doc::get_in(conn, target).await? else {
+            continue;
+        };
+        // Visitors have read what is online already.
+        let live = doc.live_in(conn).await?;
+        let mut left = Unsaid::of(&doc, live.as_ref(), trade);
+        // Of a page that was there before the app came, its person knows the
+        // words of the example. A fact that is made up is still one.
+        let mine = edits.iter().filter(|edit| edit.target == *target);
+        let mut before = doc.clone();
+        let known = !drafts.contains(target)
+            && (mine.rev()).all(|edit| before.apply(&edit.inverse).is_ok());
+        if known {
+            left.only_facts_or(&Unsaid::of(&doc, Some(&before), trade));
+        }
+        if let Some(what) = left.told().first() {
+            let why = person(format!("{address}: {what}"));
+            return Err(why.next(whole::UNSAID_NEXT).into());
+        }
     }
     if going.is_empty() {
         let parts = change_sets::parts_in(conn, &set.id).await?;
