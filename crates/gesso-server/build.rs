@@ -72,8 +72,8 @@ fn languages(dist: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Every browser takes compressed files, so the program does not need the plain
-/// ones as well. `editor_assets.rs` unpacks one for a client that asks for it.
+/// One copy of each file keeps the program small: the smallest one, which every
+/// browser takes over https. `editor_assets.rs` makes the others when asked.
 fn keep_compressed(root: &Path) -> io::Result<()> {
     let mut plain = Vec::new();
     collect_compressible(root, &mut plain)?;
@@ -136,9 +136,6 @@ fn compress_tree(root: &Path) -> io::Result<()> {
     collect_compressible(root, &mut files)?;
     for path in files {
         let data = fs::read(&path)?;
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-        gz.write_all(&data)?;
-        fs::write(gz_path(&path), gz.finish()?)?;
         fs::write(br_path(&path), brotli_bytes(&data)?)?;
     }
     Ok(())
@@ -172,12 +169,6 @@ fn collect_compressible(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn gz_path(path: &Path) -> PathBuf {
-    let mut s = path.as_os_str().to_os_string();
-    s.push(".gz");
-    PathBuf::from(s)
 }
 
 fn br_path(path: &Path) -> PathBuf {

@@ -163,7 +163,7 @@ What a site stores is in the language of whoever wrote it. Names that every site
 
 ## Frontend stack
 
-Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`. Canvas inline style/script hashes are baked into CSP at compile time (`GESSO_CANVAS_SCRIPT_HASH`, `GESSO_CANVAS_STYLE_HASH`).
+Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`, one brotli copy of each file; gzip is made when a browser asks for it, as over plain http. Canvas inline style/script hashes are baked into CSP at compile time (`GESSO_CANVAS_SCRIPT_HASH`, `GESSO_CANVAS_STYLE_HASH`).
 
 The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed iframe with its own policy. It draws the draft with the published stylesheet and gets the rest of the page (theme, web font, header, menu, footer, collection items) from `GET /api/editor/pages/{id}/canvas`, which runs the publishing code. Marks that only the editor needs are kept in `CHROME` in `src/canvas/frame.ts`. `e2e/tests/canvas-parity.e2e.ts` publishes every starter and compares each element's box, colors and font with the canvas at 390, 768 and 1280 px; more than 1 px apart fails. `e2e/tests/dark.e2e.ts` turns on dark mode in every starter and with every ready-made section and fails where text is hard to read. Words and icons in the accent take `--site-link`, which is worked out to be readable.
 

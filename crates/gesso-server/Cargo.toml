@@ -65,7 +65,6 @@ blake3 = { workspace = true, features = ["std"] }
 rustix.workspace = true
 
 [build-dependencies]
-flate2.workspace = true
 brotli.workspace = true
 
 [dev-dependencies]

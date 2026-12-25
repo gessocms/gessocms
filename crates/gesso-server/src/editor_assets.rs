@@ -7,7 +7,7 @@
 //! `pt-BR/assets/home.js`. What it lacks is the same in English. A cookie that
 //! the editor sets says which one a browser gets at `/editor/`.
 
-use crate::http::encoding::{negotiate, none_match, Coding};
+use crate::http::encoding::{compress, negotiate, none_match, Coding};
 use crate::http::ApiError;
 use axum::body::Body;
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -15,7 +15,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::Router;
-use flate2::read::GzDecoder;
 use rust_embed::Embed;
 use std::borrow::Cow;
 use std::fmt::Write;
@@ -78,7 +77,7 @@ fn language(headers: &HeaderMap) -> Option<&str> {
 
 /// Whether the program holds this file, plain or compressed.
 fn stored(path: &str) -> bool {
-    Assets::get(path).is_some() || Assets::get(&format!("{path}.gz")).is_some()
+    Assets::get(path).is_some() || Assets::get(&format!("{path}.br")).is_some()
 }
 
 /// `path` without the folder of its language.
@@ -124,23 +123,20 @@ const CLOSED: &str = "closed";
 fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
     let path = plain(asked);
     let file = if stored(asked) { asked } else { path };
-    let encoded = encoded(file, req_headers);
     let Some(whole) = Whole::get(file) else {
         return ApiError::not_found().into_response();
     };
-    let etag = etag_for(&whole.hash(), encoded.as_ref().map(|(coding, _)| *coding));
+    let coding = whole.coding(req_headers);
+    let etag = etag_for(&whole.hash(), coding);
     if none_match(req_headers, etag.to_str().unwrap_or("")) {
         return not_modified_response(path, etag, closed);
     }
-    let (encoding, data) = match encoded {
-        Some((coding, file)) => (Some(coding.token()), file.data),
-        None => match whole.data() {
-            Ok(data) => (None, data),
-            Err(e) => {
-                tracing::error!("could not unpack {file}: {e}");
-                return ApiError::internal().into_response();
-            }
-        },
+    let data = match whole.data(coding) {
+        Ok(data) => data,
+        Err(e) => {
+            tracing::error!("could not unpack {file}: {e}");
+            return ApiError::internal().into_response();
+        }
     };
     let body = match data {
         Cow::Borrowed(bytes) => Body::from(bytes),
@@ -159,8 +155,9 @@ fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
     );
     headers.insert(header::ETAG, etag);
     headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-    if let Some(coding) = encoding {
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
+    if let Some(coding) = coding {
+        let coding = HeaderValue::from_static(coding.token());
+        headers.insert(header::CONTENT_ENCODING, coding);
     }
     frame_headers(path, headers, closed);
     res
@@ -202,14 +199,6 @@ fn not_modified_response(path: &str, etag: HeaderValue, closed: bool) -> Respons
     res
 }
 
-fn encoded(path: &str, headers: &HeaderMap) -> Option<(Coding, rust_embed::EmbeddedFile)> {
-    let copy = |coding: Coding| Assets::get(&format!("{path}.{}", coding.suffix()));
-    let mut have = Coding::ALL.to_vec();
-    have.retain(|coding| copy(*coding).is_some());
-    let coding = negotiate(headers, &have)?;
-    Some((coding, copy(coding)?))
-}
-
 /// A file as it was built.
 struct Whole {
     file: rust_embed::EmbeddedFile,
@@ -219,7 +208,12 @@ struct Whole {
 impl Whole {
     fn get(path: &str) -> Option<Self> {
         let file = |path: &str, packed| Assets::get(path).map(|file| Self { file, packed });
-        file(path, false).or_else(|| file(&format!("{path}.gz"), true))
+        file(path, false).or_else(|| file(&format!("{path}.br"), true))
+    }
+
+    /// How to send it. What is stored plain, such as a font, stays so.
+    fn coding(&self, headers: &HeaderMap) -> Option<Coding> {
+        negotiate(headers, &Coding::ALL).filter(|_| self.packed)
     }
 
     /// What tells it from its next version.
@@ -227,20 +221,24 @@ impl Whole {
         self.file.metadata.sha256_hash()
     }
 
-    /// Unpacked only when somebody wants it.
-    fn data(self) -> std::io::Result<Cow<'static, [u8]>> {
-        if !self.packed {
+    /// Only brotli is stored. Browsers ask for gzip where a site has no https,
+    /// and keep what they get, so it is made when somebody wants it.
+    fn data(self, coding: Option<Coding>) -> std::io::Result<Cow<'static, [u8]>> {
+        if !self.packed || coding == Some(Coding::Br) {
             return Ok(self.file.data);
         }
-        let mut data = Vec::new();
-        GzDecoder::new(&*self.file.data).read_to_end(&mut data)?;
-        Ok(Cow::Owned(data))
+        let mut plain = Vec::new();
+        brotli::Decompressor::new(&*self.file.data, 16 * 1024).read_to_end(&mut plain)?;
+        Ok(Cow::Owned(match coding {
+            Some(coding) => compress(&plain, coding, 6)?,
+            None => plain,
+        }))
     }
 }
 
 /// A script that goes into published sites.
 fn script(path: &str) -> Option<Vec<u8>> {
-    Some(Whole::get(path)?.data().ok()?.into_owned())
+    Some(Whole::get(path)?.data(None).ok()?.into_owned())
 }
 
 /// The page-view script visitors run when a site measures its own traffic.
@@ -317,6 +315,7 @@ fn cache_control(path: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::encoding::unpacks_to;
     use crate::http::test_app;
     use axum::http::Request;
     use tower::ServiceExt;
@@ -329,14 +328,19 @@ mod tests {
         if !dist.join("index.html").is_file() {
             return; // The placeholder stands in.
         }
-        let copies = Coding::ALL.map(|coding| format!(".{}", coding.suffix()));
         let old: Vec<_> = Assets::iter()
             .filter(|name| {
-                let copy = copies.iter().find_map(|copy| name.strip_suffix(copy));
-                !dist.join(copy.unwrap_or(name)).is_file()
+                !dist
+                    .join(name.strip_suffix(".br").unwrap_or(name))
+                    .is_file()
             })
             .collect();
         assert!(old.is_empty(), "{} files, such as {}", old.len(), old[0]);
+        // One copy of each, or the program is larger than it may be.
+        for name in Assets::iter() {
+            assert!(!name.ends_with(".gz"), "{name}");
+            assert!(!stored(&format!("{name}.br")), "{name} is there twice");
+        }
     }
 
     #[test]
@@ -549,5 +553,29 @@ mod tests {
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers().get(header::CONTENT_ENCODING).unwrap(), "gzip");
         assert_eq!(res.headers().get(header::VARY).unwrap(), "Accept-Encoding");
+    }
+
+    /// Every way to send a file is the same file, with a tag of its own.
+    #[tokio::test]
+    async fn a_file_is_the_same_in_every_coding() {
+        let app = test_app().await;
+        let mut found = Vec::new();
+        for coding in ["", "gzip", "br"] {
+            let request = Request::get("/editor/")
+                .header(header::ACCEPT_ENCODING, coding)
+                .body(Body::empty())
+                .unwrap();
+            let res = app.clone().oneshot(request).await.unwrap();
+            let tag = res.headers()[header::ETAG].clone();
+            let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024).await;
+            found.push((tag, bytes.unwrap()));
+        }
+        let [(plain_tag, plain), (gzip_tag, gzip), (br_tag, br)] = &found[..] else {
+            unreachable!()
+        };
+        assert!(plain.starts_with(b"<!doctype html>"));
+        assert!(unpacks_to(gzip, Coding::Gzip, plain));
+        assert!(unpacks_to(br, Coding::Br, plain));
+        assert!(plain_tag != gzip_tag && gzip_tag != br_tag && plain_tag != br_tag);
     }
 }

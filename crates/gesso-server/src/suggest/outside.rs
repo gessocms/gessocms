@@ -253,6 +253,35 @@ mod tests {
         );
     }
 
+    /// A new block cannot bring an address that the review does not name.
+    #[test]
+    fn every_address_of_every_block_is_named_in_tables_and_tabs_too() {
+        use gesso_core::blocks::{all, props, PropType};
+        let mut seen = 0;
+        for (kind, block) in all() {
+            for (name, prop) in props(block) {
+                let (url, want) = match prop.kind {
+                    PropType::Picture => ("https://pics.test/a", What::Picture),
+                    PropType::Url if kind == "embed" => ("https://film.test/a", What::Embed),
+                    PropType::Url => ("https://shop.test/a", What::Link),
+                    _ => continue,
+                };
+                let block =
+                    json!({ "id": "b", "kind": kind, "props": { name: url }, "children": [] });
+                let row = json!({ "id": "r", "kind": "container", "children": [block] });
+                let table = json!({ "id": "t", "kind": "table", "children": [row] });
+                let tab = json!({ "id": "o", "kind": "accordion", "children": [table] });
+                let page = json!({ "id": "p", "kind": "tabs", "children": [tab] });
+                let found = of_node(&serde_json::from_value(page).unwrap(), OWN);
+                let url = url.to_owned();
+                let want = BTreeSet::from([Outside { what: want, url }]);
+                assert_eq!(found, want, "{kind}.{name}");
+                seen += 1;
+            }
+        }
+        assert!(seen >= 9, "{seen}");
+    }
+
     #[test]
     fn what_a_page_says_in_a_shared_part_is_read_too() {
         let page: Node = serde_json::from_value(json!({
