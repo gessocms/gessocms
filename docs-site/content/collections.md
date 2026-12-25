@@ -27,7 +27,7 @@ In the API and in exports a content type is called a `collection`. Choose **New 
 
 Posts offers to add Authors and Tags at the same time. Give the content type a name, and say what one item is called: buttons then read **New post** instead of **New item**. Everything it brings can be changed later.
 
-**Also make the pages visitors see** is on for templates whose items have a page, such as Posts and Products. It makes a design for one item and a page that lists them all, for posts at `/blog/`. You do not have to open either: the list goes online together with the first item you publish. Without it, items use a built-in layout, and you can [design their page](@/editor.md#post-layouts) later.
+**Also make the pages visitors see** is on for templates whose items have a page, such as Posts and Products. It makes a design for one item and a page that lists them all, for posts at `/blog/`. You do not have to open either: the list goes online together with the first item you publish. Without it, items use a built-in layout, and you can [design their page](@/editor.md#layouts) later.
 
 The same templates are under **Settings → Add-ons → Content types**.
 

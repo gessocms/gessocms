@@ -39,7 +39,11 @@ The copy has the look of its neighbour and empty words. Places that are still em
 
 ### Pictures
 
-Choose a picture, drop a file on it or paste one. It is uploaded and stands in its place at once. Then write what it shows, for people who cannot see it and for search engines, or choose **Only decoration**. Your library is in the same window.
+One click on an empty picture opens the library. Choose a picture, drop a file on it or paste one. It is uploaded and stands in its place at once. Then write what it shows, for people who cannot see it and for search engines, or choose **Only decoration**. Your library is in the same window.
+
+### Where a link leads
+
+**Leads to** beside a button or a link has your pages, **A file** and **Another address**. When you change a telephone number or a mail address on the page, a link that led to the old one leads to the new one.
 
 ### Move, copy and remove
 

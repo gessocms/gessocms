@@ -58,7 +58,7 @@ The menu holds what your role can use. Each kind of post has an entry of its own
 | **Settings** | **Site**, **People**, **AI**, **Add-ons**, **Connections**, **Import**, **Backups**, **Activity** |
 | Your name | Your account, and **Sign out** |
 
-Design is for owners and for editors who may change the design. Other editors find **Menu** in its place. Settings is for owners. **Settings → Site** has the web address, the language and the state of the live site. Renaming the site there does not change page titles or URLs. Links and bookmarks to the screens of earlier versions still work.
+Design is for owners and for editors who may change the design. Other editors find **Menu** in its place. Settings is for owners. **Settings → Site** has the web address, the language and the state of the live site. **Your own details** there changes a phone number, opening hours or an address in every place at once, as a draft that you publish. Renaming the site there does not change page titles or URLs. Links and bookmarks to the screens of earlier versions still work.
 
 **Settings → Add-ons** includes page layouts and content types bundled with Gesso. Choose **Use layout** to start a draft. For a content type, choose **Add**, name the content type, then select **Add it** and open it to add items. Installation creates an empty content type, the layout of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
 
@@ -74,7 +74,7 @@ A shared part can also stand at the top or at the bottom of every page. Choose t
 
 ### Header, footer and menu
 
-Under **Design → Menu and footer** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again, with its child links. Both take their font and colors from **Colors and fonts**. The menu on the live site leaves out links to pages that are not published yet. Gesso says below a link when its page is still a draft, or when no page has that address.
+Under **Design → Menu and footer** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. **Choose a logo** puts a picture of your library in place of the name; the name stays as its description. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again, with its child links. Both take their font and colors from **Colors and fonts**. The menu on the live site leaves out links to pages that are not published yet. Gesso says below a link when its page is still a draft, or when no page has that address.
 
 A site made with an earlier version keeps its plain list of links. Choose **Use the site header** to change it, then remove any header your pages have of their own.
 

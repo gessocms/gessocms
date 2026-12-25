@@ -82,6 +82,8 @@ Gesso looks at the page as visitors would get it. It names pictures without a de
 
 **Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It counts what that is: a phone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. A shared part of the page, or of a post layout, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
 
+If you change a phone number or a mail address that people can press, and another page still has the old one, **The same elsewhere** names those pages with a link to each. It does not hold you up.
+
 ## Web address and language
 
 Set the **Web address of the site** under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.

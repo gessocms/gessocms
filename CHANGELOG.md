@@ -49,6 +49,12 @@ There is no release yet. This is what the first one will contain.
   and the check before publishing read what they show, not every post. One
   visitor with slow questions to the API does not hold up the others.
 
+- A logo in the header, in place of the site name.
+- **Your own details** in the settings: a phone number, opening hours or an
+  address changes everywhere at once, also when the site is online.
+- The panel before publishing names pages that still have the old number.
+- Home names a page of your menu that is not online.
+
 - The server says no instead of overwriting: a program that writes a whole item
   over text of others that is not published yet gets `409` with `look_first`,
   and one that publishes made-up details of a starter without naming them can
