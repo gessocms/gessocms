@@ -3,7 +3,8 @@ import { parseSync, type Plugin } from 'vite';
 /**
  * Puts the texts of one language into the code that shows them. `t('pages.Site.save')`
  * becomes `"Save"` and `t('pages.Site.left', { count })` a template string, so a build
- * holds no catalogue and looks nothing up. Another language is another build.
+ * holds no catalogue and looks nothing up. Another language is another build: src/words/languages.ts
+ * lists them, and scripts/languages.mjs builds them. Its dates and numbers follow it as well.
  *
  * In JSX, what is filled in may be an element: `<p>{t('auth.Account.name', { name: <b>{user}</b> })}</p>`.
  */
@@ -11,6 +12,12 @@ import { parseSync, type Plugin } from 'vite';
 /** A message is a text, or one for each plural form of what is called `count` in it. */
 export type Message = string | Record<string, string>;
 export type Words = Record<string, Message>;
+/** In a language other than English: the English text that was translated, and the translation. */
+export type Translated = Record<string, [english: Message, own: Message]>;
+
+/** Says in which language dates, numbers and lists are written. See `localeModule`. */
+const LOCALE = 'virtual:locale';
+const FORMATS = /^(DateTimeFormat|NumberFormat|RelativeTimeFormat|ListFormat|DisplayNames|Segmenter)$/;
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
 
@@ -28,11 +35,26 @@ const quoted = (text: string) => JSON.stringify(text).replaceAll('\u2028', '\\u2
 const inTemplate = (text: string) => text.replace(/[\\`]|\$(?=\{)/g, '\\$&').replaceAll('\n', '\\n');
 
 export function fillIn(file: string, code: string, words: Words, language = 'en'): string {
-  if (!/\bt\(\s*['"]/.test(code)) return code;
+  const other = language !== 'en';
+  if (!/\bt\(\s*['"]/.test(code) && !(other && /\bIntl\.|\.toLocale/.test(code))) return code;
   const { program, errors } = parseSync(file, code);
   if (errors.length) return code; // Vite says it better.
   const fail = (node: Node, why: string): never => {
     throw new Error(`${file}:${code.slice(0, node.start).split('\n').length}: ${why}`);
+  };
+
+  let located = false;
+  /** What a call leaves to the browser, as in `n.toLocaleString()`, or writes the English way: the place for the language. */
+  const locale = (node: Node): { start: number; end: number; code: string } | undefined => {
+    const callee = node.callee as (Node & { object: Node & { name?: string }; property: { name?: string } }) | undefined;
+    if (!other || callee?.type !== 'MemberExpression') return;
+    const name = callee.property.name ?? '';
+    const [first] = node.arguments as (Node & { name?: string; value?: unknown })[];
+    const open = !first || first.name === 'undefined';
+    const wanted = /^toLocale(String|DateString|TimeString)$/.test(name) ? open : callee.object.name === 'Intl' && FORMATS.test(name) && !!first && (open || (name === 'ListFormat' && String(first.value).startsWith('en')));
+    if (!wanted) return;
+    located = true;
+    return first ? { start: first.start, end: first.end, code: 'inLocale' } : { start: node.end - 1, end: node.end - 1, code: 'inLocale' };
   };
 
   /** The code from `start` to `end`, with the calls inside replaced. */
@@ -47,6 +69,10 @@ export function fillIn(file: string, code: string, words: Words, language = 'en'
         const container = here.type === 'JSXExpressionContainer' && inChild ? (here.expression as Node) : undefined;
         if (container && isCall(container)) return void edits.push({ start: here.start, end: here.end, code: call(container, true) });
         if (isCall(here)) return void edits.push({ start: here.start, end: here.end, code: call(here, false) });
+      }
+      if (here.type === 'CallExpression' || here.type === 'NewExpression') {
+        const place = locale(here);
+        if (place) edits.push(place);
       }
       for (const [key, value] of Object.entries(here)) if (value && typeof value === 'object') look(value, key === 'children' && /^JSX(Element|Fragment)$/.test(here.type));
     };
@@ -111,36 +137,69 @@ export function fillIn(file: string, code: string, words: Words, language = 'en'
     if (!count) return fail(node, `"${key}" depends on how many there are, so it needs "count"`);
     const forms = Object.entries(message).filter(([form]) => form !== 'other');
     const amount = isCall(count) ? call(count, false) : between(count);
-    const test = (form: string) => (language === 'en' ? `(${amount}) === 1` : `new Intl.PluralRules(${quoted(language)}).select(${amount}) === ${quoted(form)}`);
+    const test = (form: string) => (/^(en|es|pt)\b/.test(language) ? `(${amount}) === 1` : `new Intl.PluralRules(${quoted(language)}).select(${amount}) === ${quoted(form)}`);
     const wrap = (text: string) => (child ? `<>${text}</>` : text);
     const chosen = forms.map(([form, text]) => `${test(form)} ? ${wrap(fill(text))} : `).join('') + wrap(fill(message.other ?? ''));
     return child ? `{${chosen}}` : `(${chosen})`;
   };
 
-  return between(program as unknown as Node, 0, code.length);
+  const filled = between(program as unknown as Node, 0, code.length);
+  return located ? `import { inLocale } from '${LOCALE}';\n${filled}` : filled;
 }
 
 type Files = { readdirSync(dir: string): string[]; readFileSync(file: string, encoding: 'utf8'): string };
 
-/** Every text of a language by its whole name. What it lacks is taken from English. */
+/** Every text of a language by its whole name. What it lacks is taken from English, and so is what no longer fits it. */
 export function readWords(fs: Files, dir: string, language: string): Words {
-  const read = (lang: string): Words =>
-    Object.fromEntries(
-      fs
-        .readdirSync(`${dir}/${lang}`)
-        .filter((file) => file.endsWith('.json'))
-        .flatMap((file) => Object.entries(JSON.parse(fs.readFileSync(`${dir}/${lang}/${file}`, 'utf8')) as Words).map(([key, text]) => [`${file.slice(0, -5)}.${key}`, text])),
-    );
-  return language === 'en' ? read('en') : { ...read('en'), ...read(language) };
+  const read = <T,>(lang: string): [string, T][] =>
+    fs
+      .readdirSync(`${dir}/${lang}`)
+      .filter((file) => file.endsWith('.json') && !BY_ENGLISH.test(file))
+      .flatMap((file) => Object.entries(JSON.parse(fs.readFileSync(`${dir}/${lang}/${file}`, 'utf8')) as Record<string, T>).map(([key, text]): [string, T] => [`${file.slice(0, -5)}.${key}`, text]));
+  const words: Words = Object.fromEntries(read<Message>('en'));
+  if (language !== 'en') for (const [key, [, own]] of read<Translated[string]>(language)) if (key in words && sameHoles(words[key], own)) words[key] = own;
+  return words;
 }
+
+/** Two files of a language go by the English text: `names.json` has blocks, sections and icons, `server.json` what the server says. */
+export const BY_ENGLISH = /^(names|server)\.json$/;
+
+/** Names in the language, for those that have one. */
+export function readNames(fs: Files, dir: string, language: string): (english: string) => string {
+  const names: Record<string, string> = language === 'en' ? {} : JSON.parse(fs.readFileSync(`${dir}/${language}/names.json`, 'utf8'));
+  return (english) => names[english] ?? english;
+}
+
+const forms = (message: Message) => (typeof message === 'string' ? [message] : Object.values(message));
+const holes = (text: string) => (text.match(new RegExp(HOLE, 'g')) ?? []).sort().join();
+/** Whether two texts have the same places to fill in, and the same way to count. */
+export function sameHoles(one: Message, two: Message): boolean {
+  if (typeof one !== typeof two) return false;
+  const all = (message: Message) => [...new Set(forms(message).flatMap((text) => text.match(new RegExp(HOLE, 'g')) ?? []))].sort().join();
+  return typeof one === 'string' ? holes(one) === holes(two as string) : all(one) === all(two);
+}
+
+/** People in the same language write dates in more than one way, so the first way of the browser that fits is taken. */
+const localeModule = (language: string) =>
+  `export const inLocale = navigator.languages.find((one) => one.split('-')[0] === ${quoted(language.split('-')[0])}) ?? ${quoted(language)};`;
 
 export function wordCatalogue(fs: Files, dir: string, language = 'en'): Plugin {
   let words: Words = {};
+  let name = (english: string) => english;
+  const read = () => {
+    words = readWords(fs, dir, language);
+    name = readNames(fs, dir, language);
+  };
   return {
     name: 'word-catalogue',
     enforce: 'pre',
-    buildStart() {
-      words = readWords(fs, dir, language);
+    buildStart: read,
+    resolveId: (id) => (id === LOCALE ? '\0' + LOCALE : undefined),
+    load: (id) => (id === '\0' + LOCALE ? localeModule(language) : undefined),
+    // The first page has no script yet that could say it, so its texts stand in the document.
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => (language === 'en' ? html : html.replace('<html lang="en">', `<html lang="${language}">`).replace(/>([^<>]*\p{L}[^<>]*)</gu, (_, text: string) => `>${text.replace(text.trim(), name(text.trim()))}<`)),
     },
     transform: {
       filter: { id: { include: /\/src\/.*\.tsx?$/, exclude: /\.test\.tsx?$/ } },
@@ -151,7 +210,7 @@ export function wordCatalogue(fs: Files, dir: string, language = 'en'): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (!file.startsWith(dir) || !file.endsWith('.json')) return;
-      words = readWords(fs, dir, language);
+      read();
       server.moduleGraph.invalidateAll();
       server.ws.send({ type: 'full-reload' });
       return [];

@@ -2,6 +2,10 @@
 //!
 //! Assets are staged in `build.rs` from `editor/dist`, or a placeholder when
 //! that folder is missing so `cargo build` never runs Node.
+//!
+//! Another language is a folder in there with the files that differ, such as
+//! `pt-BR/assets/home.js`. What it lacks is the same in English. A cookie that
+//! the editor sets says which one a browser gets at `/editor/`.
 
 use crate::http::encoding::{negotiate, none_match, Coding};
 use crate::http::ApiError;
@@ -11,9 +15,11 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::Router;
+use flate2::read::GzDecoder;
 use rust_embed::Embed;
 use std::borrow::Cow;
 use std::fmt::Write;
+use std::io::Read;
 
 #[derive(Embed)]
 #[folder = "$OUT_DIR/editor"]
@@ -34,7 +40,14 @@ async fn redirect_slash() -> Redirect {
 }
 
 async fn index(headers: HeaderMap) -> Response {
-    serve("index.html", &headers)
+    let page = language(&headers).map_or_else(
+        || "index.html".to_owned(),
+        |language| format!("{language}/index.html"),
+    );
+    let mut res = serve(&page, &headers);
+    res.headers_mut()
+        .append(header::VARY, HeaderValue::from_static("Cookie"));
+    res
 }
 
 async fn file(
@@ -45,9 +58,36 @@ async fn file(
         return ApiError::not_found().into_response();
     };
     if path.is_empty() || path.ends_with('/') {
-        return serve("index.html", &headers);
+        return index(headers).await;
     }
     serve(path, &headers)
+}
+
+/// The language this browser asked for, when the editor has it.
+fn language(headers: &HeaderMap) -> Option<&str> {
+    let wanted = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .find_map(|part| part.trim().strip_prefix("gesso_language="))?;
+    let tag = wanted.len() <= 8 && wanted.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-');
+    (tag && stored(&format!("{wanted}/index.html"))).then_some(wanted)
+}
+
+/// Whether the program holds this file, plain or compressed.
+fn stored(path: &str) -> bool {
+    Assets::get(path).is_some() || Assets::get(&format!("{path}.gz")).is_some()
+}
+
+/// `path` without the folder of its language.
+fn plain(path: &str) -> &str {
+    match path.split_once('/') {
+        Some((folder, rest)) if folder != "assets" && stored(&format!("{folder}/index.html")) => {
+            rest
+        }
+        _ => path,
+    }
 }
 
 fn safe_path(path: &str) -> Option<&str> {
@@ -63,21 +103,26 @@ fn safe_path(path: &str) -> Option<&str> {
     Some(path)
 }
 
-fn serve(path: &str, req_headers: &HeaderMap) -> Response {
-    let Some(file) = Assets::get(path) else {
+fn serve(asked: &str, req_headers: &HeaderMap) -> Response {
+    let path = plain(asked);
+    let file = if stored(asked) { asked } else { path };
+    let encoded = encoded(file, req_headers);
+    let Some((data, hash)) = whole(file) else {
         return ApiError::not_found().into_response();
     };
-    let encoded = encoded(path, req_headers);
-    let etag = etag_for(
-        &file.metadata.sha256_hash(),
-        encoded.as_ref().map(|(coding, _)| *coding),
-    );
+    let etag = etag_for(&hash, encoded.as_ref().map(|(coding, _)| *coding));
     if none_match(req_headers, etag.to_str().unwrap_or("")) {
         return not_modified_response(path, etag);
     }
     let (encoding, data) = match encoded {
         Some((coding, file)) => (Some(coding.token()), file.data),
-        None => (None, file.data),
+        None => match data() {
+            Ok(data) => (None, data),
+            Err(e) => {
+                tracing::error!("could not unpack {file}: {e}");
+                return ApiError::internal().into_response();
+            }
+        },
     };
     let body = match data {
         Cow::Borrowed(bytes) => Body::from(bytes),
@@ -145,6 +190,25 @@ fn encoded(path: &str, headers: &HeaderMap) -> Option<(Coding, rust_embed::Embed
     have.retain(|coding| copy(*coding).is_some());
     let coding = negotiate(headers, &have)?;
     Some((coding, copy(coding)?))
+}
+
+/// A file as it was built, unpacked only when somebody wants it, and what tells
+/// it from its next version.
+fn whole(path: &str) -> Option<(impl Fn() -> std::io::Result<Cow<'static, [u8]>>, [u8; 32])> {
+    let (file, packed) = match Assets::get(path) {
+        Some(file) => (file, false),
+        None => (Assets::get(&format!("{path}.gz"))?, true),
+    };
+    let hash = file.metadata.sha256_hash();
+    let data = move || {
+        if !packed {
+            return Ok(file.data.clone());
+        }
+        let mut data = Vec::new();
+        GzDecoder::new(&*file.data).read_to_end(&mut data)?;
+        Ok(Cow::Owned(data))
+    };
+    Some((data, hash))
 }
 
 /// The page-view script visitors run when a site measures its own traffic.
@@ -332,6 +396,56 @@ mod tests {
         assert!(!csp.contains("https:") && !csp.contains("sha256-"), "{csp}");
         assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
         assert_eq!(editor.headers()[header::X_FRAME_OPTIONS], "DENY");
+    }
+
+    /// Rust tests run without an editor build too, and then there is one page only.
+    #[tokio::test]
+    async fn a_browser_gets_the_language_it_chose() {
+        let app = test_app().await;
+        let get = |path: &'static str, cookie: &'static str, coding: &'static str| {
+            let request = Request::get(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ACCEPT_ENCODING, coding)
+                .body(Body::empty())
+                .unwrap();
+            let answer = app.clone().oneshot(request);
+            async move {
+                let res = answer.await.unwrap();
+                let (parts, body) = res.into_parts();
+                let body = axum::body::to_bytes(body, 1024 * 1024).await.unwrap();
+                (parts.status, parts.headers, body)
+            }
+        };
+        let english = get("/editor/", "", "").await;
+        assert_eq!(english.1.get_all(header::VARY).iter().count(), 2);
+        for other in ["xx", "../assets", "assets", ""] {
+            let cookie = Box::leak(format!("gesso_language={other}").into_boxed_str());
+            assert_eq!(get("/editor/", cookie, "").await.2, english.2, "{other}");
+        }
+        if !stored("es/index.html") {
+            return;
+        }
+        let spanish = get("/editor/", "a=b; gesso_language=es", "").await;
+        assert!(spanish
+            .2
+            .starts_with(b"<!doctype html>\n<html lang=\"es\">"));
+        assert_ne!(spanish.1[header::ETAG], english.1[header::ETAG]);
+        let packed = get("/editor/", "gesso_language=es", "gzip").await;
+        assert_eq!(packed.1[header::CONTENT_ENCODING], "gzip");
+
+        // Its own files, and those that are the same in English.
+        let own = get("/editor/es/assets/home.js", "", "").await;
+        assert_eq!(own.0, StatusCode::OK);
+        assert_ne!(own.2, get("/editor/assets/home.js", "", "").await.2);
+        assert_eq!(own.1[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        let same = get("/editor/es/icon.svg", "", "").await;
+        assert_eq!(same.2, get("/editor/icon.svg", "", "").await.2);
+        let canvas = get("/editor/es/canvas.html", "", "br").await;
+        assert_eq!(canvas.0, StatusCode::OK);
+        assert_eq!(canvas.1[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+        for nothing in ["/editor/xx/icon.svg", "/editor/es/es/icon.svg"] {
+            assert_eq!(get(nothing, "", "").await.0, StatusCode::NOT_FOUND);
+        }
     }
 
     #[tokio::test]

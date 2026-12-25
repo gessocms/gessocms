@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/languages.mjs",
     "lint": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run"

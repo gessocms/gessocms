@@ -2,7 +2,7 @@ import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
 import { sectionCatalogue } from './plugins/sections.ts';
-import { wordCatalogue } from './plugins/words.ts';
+import { readNames, wordCatalogue } from './plugins/words.ts';
 
 type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
 
@@ -155,14 +155,10 @@ type Chunk = {
 // URL to nobody. Let each such file bring its own: its exports are ready once
 // the styles are, so a screen never shows without them.
 function linkOwnStyles(): Plugin {
-  let base = '/';
   return {
     name: 'link-own-styles',
     apply: 'build',
     enforce: 'post',
-    configResolved(config) {
-      base = config.base;
-    },
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
@@ -181,7 +177,7 @@ function linkOwnStyles(): Plugin {
           for (const file of styles) {
             chunk.code +=
               `\nawait new Promise(r=>document.head.append(Object.assign(document.createElement("link"),` +
-              `{rel:"stylesheet",href:${JSON.stringify(base + file)},onload:r,onerror:r})));`;
+              `{rel:"stylesheet",href:${JSON.stringify('/editor/' + file)},onload:r,onerror:r})));`;
           }
         }
       },
@@ -240,14 +236,21 @@ function canvasDocument(): Plugin {
 }
 
 type WordFiles = Parameters<typeof wordCatalogue>[0];
-const words = wordCatalogue(await load<WordFiles>('node:fs'), decodeURIComponent(new URL('./src/words', import.meta.url).pathname));
+const files = await load<WordFiles>('node:fs');
+const WORDS = decodeURIComponent(new URL('./src/words', import.meta.url).pathname);
+// `npm run build` builds English, and scripts/languages.mjs each other language beside it.
+const { GESSO_LANGUAGE: language = 'en' } = (await load<{ env: Record<string, string | undefined> }>('node:process')).env;
+const names = language === 'en' ? undefined : readNames(files, WORDS, language);
 
 export default defineConfig({
-  plugins: [words, preact(), blockRegistry(), sectionCatalogue(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [wordCatalogue(files, WORDS, language), preact(), blockRegistry(names), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
-  base: '/editor/',
+  base: language === 'en' ? '/editor/' : `/editor/${language}/`,
+  define: { 'import.meta.env.LANGUAGE': JSON.stringify(language) },
+  // A style finds its fonts beside it, so it is the same file in every language.
+  experimental: { renderBuiltUrl: (_, { hostType }) => (hostType === 'css' ? { relative: true } : undefined) },
   build: {
-    outDir: 'dist',
+    outDir: language === 'en' ? 'dist' : `dist/${language}`,
     emptyOutDir: true,
     target: 'es2022',
     // All of them know light-dark(). The stand-in for older ones does not work in the sandbox of the canvas.

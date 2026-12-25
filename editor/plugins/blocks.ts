@@ -15,7 +15,13 @@ type Block = Named & {
   choices?: (Named & { id: string })[];
 };
 
-const blocks = Object.entries(source as Record<string, Block>);
+/** The words of `one` in another language. People may still look for it in English. */
+export function named<T extends { name: string; about?: string; search?: string }>(one: T, say: (english: string) => string): T {
+  const search = one.search && say(one.search);
+  return { ...one, name: say(one.name), ...(one.about && { about: say(one.about) }), ...(search && { search: search === one.search ? search : `${search} ${one.name.toLowerCase()} ${one.search}` }) };
+}
+
+let blocks = Object.entries(source as Record<string, Block>);
 
 /** One prop name means the same on every block, so what it takes is written once. */
 function props(): Record<string, Omit<Prop, 'required' | 'content'>> {
@@ -38,7 +44,9 @@ function menu(): object[] {
 // The registry of blocks belongs to gesso-core. The part that every page needs
 // is small: what a new block starts with, what an agent may do and the
 // sentences of the menu stay out of it.
-export function blockRegistry(): Plugin {
+export function blockRegistry(say?: (english: string) => string): Plugin {
+  if (say) blocks = blocks.map(([kind, block]) => [kind, { ...named(block, say), ...(block.choices && { choices: block.choices.map((one) => named(one, say)) }) }]);
+  const drawn = say ? Object.fromEntries(Object.entries(icons).map(([id, icon]) => [id, named(icon, say)])) : icons;
   const json = (name: string, value: object) => `export const ${name} = ${JSON.stringify(value)};`;
   const modules: Record<string, () => string> = {
     'virtual:blocks': () =>
@@ -55,7 +63,7 @@ export function blockRegistry(): Plugin {
     'virtual:blocks/menu': () => json('menu', menu()),
     'virtual:blocks/start': () => json('start', Object.fromEntries(blocks.map(([kind, { start }]) => [kind, start]))),
     'virtual:blocks/content': () => `export default ${JSON.stringify(content)}`,
-    'virtual:icons': () => json('icons', icons),
+    'virtual:icons': () => json('icons', drawn),
     'virtual:icons/sites': () => `export default ${JSON.stringify(Object.entries(icons).flatMap(([id, icon]) => ('sites' in icon ? [id] : [])))}`,
   };
   return {
