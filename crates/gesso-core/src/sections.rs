@@ -366,7 +366,7 @@ mod tests {
     use crate::blocks;
     use crate::changes::apply_to_page;
     use crate::design::Design;
-    use serde_json::json;
+    use serde_json::{json, Map};
 
     fn stored(node: Node) -> Result<(), String> {
         let page = json!({ "id": "page", "kind": "page" });

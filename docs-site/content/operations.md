@@ -133,7 +133,7 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 
 One core and 512 MB of memory are enough for a site with thousands of posts, and need no settings:
 
-- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database. Form responses past their retention period are deleted once an hour.
+- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database. Form responses past their retention period are deleted once an hour, and suggestions that nobody decided about in 30 days are cleared away with them.
 - Publishing, imports and pictures use as many threads as there are cores.
 - Pictures are decoded one after the other when the memory for them is short, and one that needs more than the budget is decoded alone. The largest, 24 megapixels in a file of 25 MB, reserves 471 MiB. To keep more memory for other programs, lower `--media-max-pixels` and `--media-max-bytes`: with 12000000 and 10485760 no picture reserves more than 221 MiB.
 - If you set `--media-memory-mib` yourself, a picture that does not fit in it is refused. Gesso logs a warning at start when the two limits above allow such pictures.

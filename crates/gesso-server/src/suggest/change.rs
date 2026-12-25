@@ -174,6 +174,10 @@ pub(crate) async fn take(
     change: Option<&str>,
     note: Option<&str>,
 ) -> Result<ChangeSet, Problem> {
+    if !who.user.can(Permission::Edit) {
+        let refusal = refuse(Code::NeedsPerson, whole::MAY_NOT_EDIT);
+        return Err(refusal.next(whole::ASK_OWNER).into());
+    }
     let note = note.map(str::trim).filter(|note| !note.is_empty());
     let long = |note: &str| note.chars().count() > MAX_NOTE || note.contains('\0');
     if note.is_some_and(long) {

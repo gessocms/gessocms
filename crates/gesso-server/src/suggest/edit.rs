@@ -32,6 +32,9 @@ const KEYS: [&str; 10] = [
     "at", "do", "name", "value", "find", "with", "place", "blocks", "from", "texts",
 ];
 
+/// Where a text stands in another one: from which byte to which.
+type Spans = Vec<(usize, usize)>;
+
 /// What the answer says about an edit.
 enum Told {
     /// A block that is there still, and its line before.
@@ -470,7 +473,7 @@ impl<'a> Planner<'a> {
                 places.extend(text.map(|text| (field.key.clone(), text)));
             }
         }
-        let found: Vec<(&(String, String), Vec<(usize, usize)>)> = places
+        let found: Vec<(&(String, String), Spans)> = places
             .iter()
             .map(|place| (place, occurrences(&place.1, find_text)))
             .filter(|(_, at)| !at.is_empty())
@@ -759,12 +762,13 @@ pub(crate) async fn check_slug(
 }
 
 /// What an edit made of a block: its line before and now, and its styles where
-/// only those are others.
+/// those are others.
 pub(crate) fn looks(was: &Node, now: &Node, names: &Names) -> String {
     let (before, after) = (line_of(was, names), line_of(now, names));
-    if before != after {
-        return say::whole::from_to(&before, &after);
-    }
+    with_styles(&before, &after, was, now)
+}
+
+fn with_styles(before: &str, after: &str, was: &Node, now: &Node) -> String {
     let keys: BTreeSet<&String> = was.style.keys().chain(now.style.keys()).collect();
     let shown = |node: &Node, key: &str| match node.style.get(key) {
         Some(Value::String(text)) => text.clone(),
@@ -778,9 +782,13 @@ pub(crate) fn looks(was: &Node, now: &Node, names: &Names) -> String {
             styles.push(format!("style.{key}: {}", say::whole::from_to(&was, &now)));
         }
     }
+    let line = match before == after && !styles.is_empty() {
+        true => after.to_owned(),
+        false => say::whole::from_to(before, after),
+    };
     match styles.is_empty() {
-        true => say::whole::from_to(&before, &after),
-        false => format!("{after}  {}", styles.join("; ")),
+        true => line,
+        false => format!("{line}  {}", styles.join("; ")),
     }
 }
 
@@ -859,7 +867,7 @@ fn folded(c: char) -> char {
 }
 
 /// Where `find` is in `text`, exactly, or else with other quotes and spaces.
-fn occurrences(text: &str, find: &str) -> Vec<(usize, usize)> {
+fn occurrences(text: &str, find: &str) -> Spans {
     let exact: Vec<_> = text
         .match_indices(find)
         .map(|(at, found)| (at, at + found.len()))
@@ -1098,8 +1106,8 @@ impl Work {
                     let Some(now) = find(&node, id) else { continue };
                     let short = refs.short(id);
                     let line = line_of(now, names);
-                    let line = match find(&before, id).filter(|_| line == *was) {
-                        Some(before) => looks(before, now, names),
+                    let line = match find(&before, id) {
+                        Some(before) => with_styles(was, &line, before, now),
                         None => say::whole::from_to(was, &line),
                     };
                     out.push(format!("[{short}] {line}"));

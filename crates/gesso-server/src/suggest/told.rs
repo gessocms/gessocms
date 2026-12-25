@@ -72,8 +72,10 @@ pub(crate) fn sections() -> &'static str {
         let mut out = String::new();
         for (id, section) in sections::all() {
             let example = section.texts.values().find_map(|text| match &text.default {
-                Said::Words(words) => Some(words.chars().take(EXAMPLE).collect::<String>()),
-                Said::Entries(_) => None,
+                Said::Words(words) if !words.is_empty() => {
+                    Some(words.chars().take(EXAMPLE).collect::<String>())
+                }
+                _ => None,
             });
             let example = example.map(|words| format!(" Such as \"{words}\"."));
             out.push_str(&format!(

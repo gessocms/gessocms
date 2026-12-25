@@ -459,6 +459,24 @@ async fn the_look_is_for_people_who_may_change_the_design() {
             "{text}"
         );
     }
+    let pages = bench.count("pages").await;
+    let blocks = [json!({ "kind": "columns", "style": { "gap": "3px" }, "blocks": [] })];
+    let new = New {
+        blocks: Some(&blocks),
+        ..NEW
+    };
+    let refusal = bench.create(new).await.unwrap_err();
+    assert_eq!(refusal.code, Code::NeedsDesign, "{}", refusal.text());
+    assert_eq!(bench.count("pages").await, pages);
+    let blocks = [
+        json!({ "section": "prices" }),
+        json!({ "kind": "text", "text": "x" }),
+    ];
+    let new = New {
+        blocks: Some(&blocks),
+        ..NEW
+    };
+    bench.create(new).await.unwrap();
     let free = json!([
         { "at": price, "do": "set", "value": "$9" },
         { "at": faq, "do": "repeat", "texts": ["One more?", "Yes."] },

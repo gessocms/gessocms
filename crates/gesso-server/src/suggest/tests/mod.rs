@@ -226,11 +226,21 @@ impl Bench {
         id: &str,
         overlaps: &BTreeMap<String, Overlaps>,
     ) -> Result<Kept, StatusCode> {
+        self.keep_some(user, id, Which::All, overlaps).await
+    }
+
+    pub async fn keep_some(
+        &self,
+        user: &AuthUser,
+        id: &str,
+        which: Which<'_>,
+        overlaps: &BTreeMap<String, Overlaps>,
+    ) -> Result<Kept, StatusCode> {
         let set = self.set(id).await;
         let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
         let state = &self.app.state;
-        let (bypass, all) = (Bypass::default(), Which::All);
-        let kept = decide::keep(&mut tx, state, (user, None), &bypass, &set, all, overlaps).await;
+        let bypass = Bypass::default();
+        let kept = decide::keep(&mut tx, state, (user, None), &bypass, &set, which, overlaps).await;
         let (kept, after) = kept.map_err(|fail| fail.into_response().status())?;
         tx.commit().await.unwrap();
         after.run(state).await;
@@ -247,10 +257,14 @@ impl Bench {
     }
 
     pub async fn publish(&self, id: &str) -> Result<Published, Refusal> {
+        self.publish_at(id, None).await
+    }
+
+    pub async fn publish_at(&self, id: &str, due: Option<i64>) -> Result<Published, Refusal> {
         let set = self.set(id).await;
         let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
         let state = &self.app.state;
-        let done = decide::publish(&mut tx, state, self.who(), &set, None).await;
+        let done = decide::publish(&mut tx, state, self.who(), &set, due).await;
         let (published, after) = refusal(done)?;
         tx.commit().await.unwrap();
         after.run(state).await;

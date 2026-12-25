@@ -7,7 +7,7 @@
 
 use super::address::{self, Thing};
 use super::names::{self, Names};
-use super::outline::{form_of, is_rich, markdown, words};
+use super::outline::{form_of, is_rich, markdown};
 use super::refusal::{Code, Problem, Refusal};
 use super::say::value as say;
 use gesso_core::blocks::{self, Prop, PropType};
@@ -666,11 +666,6 @@ async fn reference(
 pub(crate) fn problem(problem: &FieldProblem) -> Refusal {
     let what = format!("{}: {}", problem.field, problem.message);
     refuse(Code::ValueRefused, what)
-}
-
-/// The words of a block or a field as they are read, for `replace_text`.
-pub(crate) fn text_of(node: &Node, names: &Names) -> String {
-    words(node, names)
 }
 
 pub(crate) fn field_text(kind: FieldType, value: &Value, names: &Names) -> Option<String> {

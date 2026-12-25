@@ -13,7 +13,6 @@ pub(crate) const DECORATION: &str = "(decoration)";
 pub(crate) const WAITS: &str = "(not shown until it has words)";
 pub(crate) const PART: &str = "(shared part)";
 pub(crate) const REPEATS: &str = "(its blocks repeat for each entry)";
-pub(crate) const FIX: &str = "Correct it and send all edits again.";
 pub(crate) const NO_DESCRIPTION: &str = "(missing)";
 
 pub(crate) fn no_file(address: &str) -> String {
@@ -126,7 +125,6 @@ pub(crate) mod edit {
     pub(crate) fn cannot_hold(kind: &str) -> String {
         format!("A {kind} holds no other blocks.")
     }
-    pub(crate) const NOT_REPEATED: &str = "This block cannot be repeated by itself.";
 }
 
 /// Of a value.
@@ -277,7 +275,6 @@ pub(crate) mod whole {
         "Wait until a person has decided about some of them, or take one back with undo_change.";
     pub(crate) const READ_AGAIN: &str = "Read it again and suggest it for what is there now.";
     pub(crate) const REVIEW: &str = "Ask the person to look at the change and keep it.";
-    pub(crate) const NOTHING_NEW: &str = "All of this is there already.";
     pub(crate) const FIELDS_OF_PAGE: &str =
         "A page takes \"blocks\", and an entry of a collection takes \"fields\".";
     pub(crate) const LONG: &str = "Split the change into several.";
@@ -370,6 +367,9 @@ pub(crate) mod whole {
         format!("{address} also holds {count} {edits} by {who} that nobody has published.")
     }
     pub(crate) const HOLDS_NEXT: &str = "A person can publish the page with everything in it.";
+    pub(crate) const MAY_NOT_EDIT: &str =
+        "The person this connection belongs to may not change drafts.";
+    pub(crate) const ASK_OWNER: &str = "An owner can give them another role.";
     pub(crate) const MAY_NOT_PUBLISH: &str =
         "The person this connection belongs to may not publish.";
     pub(crate) const SOMEBODY: &str = "somebody";

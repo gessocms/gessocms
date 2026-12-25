@@ -5,6 +5,14 @@
 //! translated here, against one validator, and what comes out is a change that
 //! a person decides about. Nothing in here knows how a call came in.
 
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the tools of connected apps and the review screen use the rest of it"
+    )
+)]
+
 pub(crate) mod address;
 pub(crate) mod build;
 pub(crate) mod change;

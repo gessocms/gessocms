@@ -406,6 +406,8 @@ async fn no_word_of_a_person_is_lost_by_keeping_a_suggestion() {
         if let Kept::Ask(theirs) = bench.keep(&done.set.id, &ASK).await {
             asked += 1;
             assert_eq!(theirs.len(), 1);
+            let clash = theirs[0].clash.as_ref().unwrap();
+            assert_eq!(clash.by.as_deref(), Some("Ben"));
             assert_eq!(bench.set(&done.set.id).await.state, State::Open);
             let leave = [(target.id.clone(), Overlaps::Leave)].into();
             assert!(matches!(
@@ -482,7 +484,7 @@ async fn an_app_can_ask_how_its_changes_stand() {
         "\nBen answered: \"Shorter, please.\\nrev 9\"\n",
         "\n/  \"Casa Lume\"  waits for a person. Changed by Ben since\n",
         "\"$8\" => \"$9\" (now \"$12\")",
-        "h2 \"Pay for the team, not for every feature.\" => h2 \"Pay for people.\"",
+        "h2 \"Pay for the team, not for every feature.\" => h2 \"Pay for people.\"  style.color: ",
         "h2 \"Good questions\"  style.color: ",
         "=> #123456",
         "\nremoved: button \"Choose a plan\" -> #pricing",
@@ -501,4 +503,114 @@ async fn an_app_can_ask_how_its_changes_stand() {
         "{told}"
     );
     assert!(!told.contains("waits") && !told.contains("=>"), "{told}");
+}
+
+#[tokio::test]
+async fn pages_are_decided_one_by_one() {
+    let bench = Bench::with("product-launch").await;
+    let home = bench.read("/").await;
+    let made = bench.create(NEW).await.unwrap();
+    assert_eq!(made.edits, 1);
+    let id = made.set.id.clone();
+    let other = New {
+        title: "Jobs",
+        change: Some(&id),
+        ..NEW
+    };
+    let jobs = bench.create(other).await.unwrap().docs.remove(0).target;
+    bench
+        .edit_in(Some(&id), price_edit(&home, "$9"), Map::new())
+        .await
+        .unwrap();
+    let front = bench.target("/").await;
+    let only = [front.id.clone(), jobs.id.clone()];
+    let kept = bench
+        .keep_some(&bench.user, &id, Which::Only(&only), &ASK)
+        .await;
+    assert!(matches!(kept, Ok(Kept::Done(_))));
+    assert!(bench.read("/").await.contains("\"$9\""));
+    assert!(!bench.read("/jobs").await.contains("not read yet"));
+    assert!(bench.read("/pricing").await.contains("not read yet"));
+    assert_eq!(bench.set(&id).await.state, State::Open);
+    // The rest is discarded, and what was kept stays.
+    assert_eq!(bench.take_back(&id).await, 1);
+    assert_eq!(bench.set(&id).await.state, State::PartlyKept);
+    assert!(bench.read("/").await.contains("\"$9\""));
+    assert!(!trashed(&bench, &jobs).await);
+}
+
+#[tokio::test]
+async fn what_was_kept_can_go_online_later() {
+    let bench = Bench::with("product-launch").await;
+    let made = bench.create(NEW).await.unwrap();
+    let id = made.set.id.clone();
+    bench.keep(&id, &ASK).await;
+    let due = gesso_db::now_ms() + 86_400_000;
+    let planned = bench.publish_at(&id, Some(due)).await.unwrap();
+    assert_eq!(planned.due, Some(due));
+    assert!(bench.read("/pricing").await.contains("  Scheduled: "));
+    assert_eq!(bench.set(&id).await.state, State::Kept);
+}
+
+/// What a person may do is asked at every call, whatever the connection was
+/// made with.
+#[tokio::test]
+async fn an_app_can_do_what_its_person_can() {
+    let mut bench = Bench::with("product-launch").await;
+    let home = bench.read("/").await;
+    for (name, role, may) in [
+        ("Olive", Role::Owner, true),
+        ("Ed", Role::Editor, true),
+        ("Con", Role::Contributor, true),
+        ("Rob", Role::Reviewer, false),
+        ("Vic", Role::Viewer, false),
+    ] {
+        bench.user = bench.colleague(name, role).await;
+        let user = bench.user.0.user_id.clone();
+        bench.key = bench.connect(&user).await;
+        let title = format!("Of {name}");
+        let new = New {
+            title: &title,
+            ..NEW
+        };
+        let page = bench.create(new).await;
+        let edit = bench.edit(price_edit(&home, "$9")).await;
+        match may {
+            true => {
+                page.unwrap();
+                let id = edit.unwrap().set.id;
+                assert!(matches!(bench.keep(&id, &ASK).await, Kept::Done(_)));
+                if role == Role::Contributor {
+                    let not = bench.publish(&id).await.unwrap_err();
+                    assert_eq!(not.code, Code::NeedsPerson, "{name}");
+                    assert!(not.text().contains("may not publish"));
+                }
+            }
+            false => {
+                assert_eq!(page.unwrap_err().code, Code::NeedsPerson, "{name}");
+                assert_eq!(edit.unwrap_err().code, Code::NeedsPerson, "{name}");
+            }
+        }
+    }
+}
+
+/// Keeping is a decision of that person, with what that person may do.
+#[tokio::test]
+async fn nobody_keeps_what_they_may_not_do_themselves() {
+    let bench = Bench::with("product-launch").await;
+    let home = bench.read("/").await;
+    let at = |text: &str| format!("/#{}", find(&home, text));
+    let edits = json!([
+        { "at": at("\"$8\""), "do": "set", "value": "$9" },
+        { "at": at("\"$8\""), "do": "set", "name": "style.color", "value": "#123456" },
+    ]);
+    let id = bench.edit(edits).await.unwrap().set.id;
+    let before = bench.doc(&bench.target("/").await).await;
+    for (name, role) in [("Cleo", Role::Editor), ("Vic", Role::Viewer)] {
+        let user = bench.colleague(name, role).await;
+        let kept = bench.keep_as(&user, &id, &ASK).await;
+        assert_eq!(kept.unwrap_err(), StatusCode::FORBIDDEN, "{name}");
+    }
+    assert_eq!(bench.doc(&bench.target("/").await).await, before);
+    assert_eq!(bench.set(&id).await.state, State::Open);
 }
