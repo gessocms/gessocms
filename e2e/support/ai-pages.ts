@@ -8,7 +8,8 @@ import { zipStore } from './zip.ts';
 
 type Shot = (page: Page, name: string) => Promise<unknown>;
 const DIR = join(import.meta.dirname, 'ai-pages');
-export const WIDTHS = [1440, 768, 390];
+/** Many pages change at 768. Blocks change just above it, so the middle one is below. */
+export const WIDTHS = [1440, 760, 390];
 const TYPES: Record<string, string> = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [relative(DIR, join(dir, name))]));
@@ -112,7 +113,7 @@ export function importAiPages(browser: Browser, bin: string, shot: Shot = async 
   return withSite(browser, bin, 'blank', async ({ base, editor, visitor }) => {
     const all = files(DIR);
     const pages = all.filter((name) => /^[^/]+\.html$/.test(name) && (!only || name === `${only}.html`));
-    const named = [...new Set(pages.flatMap((name) => [readFileSync(join(DIR, name), 'utf8')]).join().match(/[\w/]+\.png/g))];
+    const named = [...new Set(pages.flatMap((name) => [readFileSync(join(DIR, name), 'utf8')]).join().match(/\w[\w/]*\.png/g))];
     const drawn = await pictures(editor, named);
     const found: Record<string, Imported> = {};
     const context = await browser.newContext({ bypassCSP: true });

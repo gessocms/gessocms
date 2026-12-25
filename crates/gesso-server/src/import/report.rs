@@ -53,6 +53,8 @@ pub enum WarningKind {
     Remote,
     Collection,
     Link,
+    /// Only a script would show it.
+    Script,
 }
 
 impl Warning {
@@ -96,6 +98,14 @@ impl Warning {
         }
     }
 
+    pub fn script(path: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            kind: WarningKind::Script,
+            detail: detail.into(),
+        }
+    }
+
     pub fn link(path: impl Into<String>, detail: impl Into<String>) -> Self {
         Self {
             path: path.into(),
@@ -113,7 +123,11 @@ pub struct Warnings {
 }
 
 impl Warnings {
+    /// The same thing twice says nothing new.
     pub fn push(&mut self, w: Warning) {
+        if self.items.contains(&w) {
+            return;
+        }
         if self.items.len() < MAX_WARNINGS {
             self.items.push(w);
         } else {
