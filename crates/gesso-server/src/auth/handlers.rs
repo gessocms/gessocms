@@ -22,8 +22,8 @@ use super::guard::{self, AuthUser};
 use super::session;
 use super::setup::Requester;
 use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
+use crate::http::wire::json_text;
 use crate::http::{ApiError, AppState, ClientIp};
-use axum::body::to_bytes;
 use axum::extract::{DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
@@ -218,38 +218,12 @@ fn bad_request() -> Reply {
     ApiError::unprocessable("invalid request").into()
 }
 
-fn is_json(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
-}
-
 impl<T: WireBody> FromRequest<AppState> for Wire<T> {
     type Rejection = Reply;
 
     async fn from_request(req: Request, _: &AppState) -> Res<Self> {
-        if !is_json(req.headers()) {
-            return Err(ApiError::unsupported_media_type().into());
-        }
-        // Reject on the declared length before reading anything.
-        let declared = req
-            .headers()
-            .get(header::CONTENT_LENGTH)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<usize>().ok());
-        if declared.is_some_and(|n| n > T::MAX_BYTES) {
-            return Err(ApiError::payload_too_large().into());
-        }
-        // Chunked bodies carry no length: the read itself is capped.
-        let bytes = to_bytes(req.into_body(), T::MAX_BYTES)
-            .await
-            .map_err(|_| Reply::Api(ApiError::payload_too_large()))?;
-        if bytes.len() > T::MAX_BYTES {
-            return Err(ApiError::payload_too_large().into());
-        }
-        let value: T = serde_json::from_slice(&bytes).map_err(|_| bad_request())?;
+        let text = json_text(req, T::MAX_BYTES).await?;
+        let value: T = serde_json::from_str(&text).map_err(|_| bad_request())?;
         value.validate()?;
         Ok(Wire(value))
     }
