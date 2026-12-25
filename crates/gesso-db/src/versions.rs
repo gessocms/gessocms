@@ -8,6 +8,7 @@
 use crate::changes::{self, SaveError, Saved};
 use crate::pending::{self, Who};
 use crate::revisions::{self, Author, Base, Clash};
+use crate::rights::{Because, Right};
 use crate::sessions::Asked;
 use crate::targets::Doc;
 use crate::{audit, clamp_limit, now_ms, DbError};
@@ -833,6 +834,51 @@ pub async fn restore(
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Saved, SaveError> {
+    let all = (site_id, target, version_id, None);
+    bring_back(pool, asked, all, base, actor, ip).await
+}
+
+/// Single blocks of a page, or fields of an item, out of a version.
+pub struct Picked<'a> {
+    pub site_id: &'a str,
+    pub target: &'a Target,
+    pub version_id: &'a str,
+    /// Ids of blocks, or keys of fields.
+    pub only: &'a [String],
+    /// Each of them was here before, but the page never looked like this.
+    pub right: Right<'a>,
+}
+
+/// [`restore`] for what [`Picked`] names. Everything else stays as it is, the
+/// title and the settings too.
+pub async fn restore_some(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    some: Picked<'_>,
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
+    let only = Some((some.only, some.right));
+    let some = (some.site_id, some.target, some.version_id, only);
+    bring_back(pool, asked, some, base, actor, ip).await
+}
+
+type What<'a> = (
+    &'a str,
+    &'a Target,
+    &'a str,
+    Option<(&'a [String], Right<'a>)>,
+);
+
+async fn bring_back(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    (site_id, target, version_id, only): What<'_>,
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
     let mut tx = asked.begin(pool).await?;
     if let Some(done) = changes::repeated_in(&mut tx, site_id, target, &base).await? {
         return Ok(done);
@@ -861,6 +907,11 @@ pub async fn restore(
     let authors = authors_of(&mut tx, &version).await?;
     let mut old = doc.clone();
     old.load_in(&mut tx, version.snapshot).await?;
+    let mut right = Right::Allowed(Because::WasHere);
+    if let Some((ids, given)) = only {
+        old = doc.with(&old, ids)?;
+        right = given;
+    }
     let by = Author {
         user: actor,
         client: base.client,
@@ -868,16 +919,14 @@ pub async fn restore(
         back: Some(&authors),
         ..Author::default()
     };
-    let change = changes::replace_in(&mut tx, site_id, &doc, &old, &by, ip).await?;
-    audit::record(
-        &mut *tx,
-        "version_restore",
-        actor,
-        Some(&target.id),
-        ip,
-        Some(&version.name),
-    )
-    .await?;
+    let change = changes::replace_in(&mut tx, site_id, &doc, &old, (&by, right), ip).await?;
+    let detail = match (only, target.kind) {
+        (None, _) => version.name,
+        (Some((ids, _)), TargetKind::Page) => audit::counted(ids.len(), "block"),
+        (Some((ids, _)), TargetKind::Item) => audit::counted(ids.len(), "field"),
+    };
+    let (event, id) = ("version_restore", Some(target.id.as_str()));
+    audit::record(&mut *tx, event, actor, id, ip, Some(&detail)).await?;
     let revision = revisions::current_in(&mut tx, target).await?;
     tx.commit().await?;
     Ok(Saved {

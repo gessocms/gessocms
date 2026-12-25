@@ -273,6 +273,8 @@ const WAYS: &[(&str, Need)] = &[
     ("keep a ready-made section", EDIT),
     ("take back a style", EDIT),
     ("restore a version", EDIT),
+    ("put back a block of a version", EDIT),
+    ("put back the style of a block", EDIT),
     ("back to live", EDIT),
     ("put back", (Permission::Publish, false)),
     ("own facts for made-up ones", (Permission::Publish, false)),
@@ -415,6 +417,22 @@ impl Desk {
                 let version = made["id"].as_str().unwrap();
                 person
                     .post(&format!("{versions}/{version}/restore"), empty)
+                    .await
+            }
+            "put back a block of a version" | "put back the style of a block" => {
+                let versions = format!("/sites/s/pages/{id}/versions");
+                let body = json!({"name": "Before"});
+                let made = self.owner.post(&versions, body).await.expect(201).json();
+                let since = match way {
+                    "put back the style of a block" => red(title),
+                    _ => json!([{"op": "remove", "id": cards.id}, words[0]]),
+                };
+                save(&self.owner, &id, since).await.expect(201);
+                before = draft(&self.app, &id).await;
+                let body = json!({"only": [cards.id, title]});
+                let version = made["id"].as_str().unwrap();
+                person
+                    .post(&format!("{versions}/{version}/restore"), body)
                     .await
             }
             "back to live" | "put back" => {
