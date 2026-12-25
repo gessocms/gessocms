@@ -278,6 +278,8 @@ pub async fn talks_by_link(
 #[derive(Debug, sqlx::FromRow)]
 pub struct GuestMessage {
     pub thread_id: String,
+    /// The words it is about, or nothing.
+    pub quote: String,
     pub resolved: bool,
     /// `None` for somebody who has left the team.
     pub name: Option<String>,
@@ -294,7 +296,7 @@ pub async fn talks_in(
     target: &Target,
 ) -> Result<Vec<GuestMessage>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT t.id AS thread_id, t.resolved_at IS NOT NULL AS resolved,
+        "SELECT t.id AS thread_id, t.quote, t.resolved_at IS NOT NULL AS resolved,
                 coalesce(m.guest_name, u.display_name, u.name) AS name,
                 m.guest_name IS NOT NULL AS guest, m.body, m.created_at
          FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
@@ -339,6 +341,7 @@ pub async fn say_in(
     link_id: &str,
     target: &Target,
     thread: Option<&str>,
+    (part, quote): (Option<&str>, &str),
     name: &str,
     body: &str,
 ) -> Result<Written, DbError> {
@@ -373,13 +376,15 @@ pub async fn say_in(
         None => {
             let id = new_id();
             sqlx::query(
-                "INSERT INTO comment_threads (id, target_kind, target_id, link_id)
-                 VALUES (?, ?, ?, ?)",
+                "INSERT INTO comment_threads (id, target_kind, target_id, link_id, node_id, quote)
+                 VALUES (?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(target.kind.as_str())
             .bind(&target.id)
             .bind(link_id)
+            .bind(part)
+            .bind(quote)
             .execute(&mut *conn)
             .await?;
             id

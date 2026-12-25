@@ -188,6 +188,57 @@ h2:focus {
 .reply {
   justify-self: start;
 }
+/* Pointing at a place of the draft */
+.quote {
+  overflow: hidden;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: left;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+#spot {
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sheet {
+  position: fixed;
+  z-index: 2;
+  cursor: crosshair;
+  touch-action: none;
+}
+.mark {
+  position: fixed;
+  z-index: 1;
+  outline: 3px solid light-dark(#2563eb, #60a5fa);
+  outline-offset: 3px;
+  pointer-events: none;
+}
+.pointing {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  max-height: 5em;
+  padding: 8px 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--back);
+  transform: translateX(-50%);
+}
 #write {
   display: grid;
   gap: 10px;

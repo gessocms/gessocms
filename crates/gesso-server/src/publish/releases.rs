@@ -11,7 +11,7 @@ mod review;
 #[cfg(test)]
 mod tests;
 
-pub(super) use go::fire_due;
+pub(super) use go::{fire_due, plan_moved};
 
 use super::draft::{others_in, Others};
 use super::seen;

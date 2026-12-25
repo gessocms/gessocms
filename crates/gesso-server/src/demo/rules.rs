@@ -76,6 +76,7 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/items/{id}/restore"),
     ("GET POST DELETE", "/api/editor/items/{id}/schedule"),
     ("POST", "/api/editor/items/{id}/unpublish"),
+    ("GET POST", "/api/editor/items/{target}/suggestions"),
     ("GET POST", "/api/editor/items/{target}/comments"),
     (
         "POST DELETE",
@@ -118,6 +119,8 @@ const OPEN: &[(&str, &str)] = &[
     ("GET POST DELETE", "/api/editor/items/{id}/end"),
     ("GET PUT", "/api/editor/pages/{id}/seo"),
     ("POST", "/api/editor/pages/{id}/unpublish"),
+    ("GET POST", "/api/editor/pages/{target}/suggestions"),
+    ("POST", "/api/editor/sites/{site}/calendar"),
     ("GET POST", "/api/editor/pages/{target}/comments"),
     (
         "POST DELETE",

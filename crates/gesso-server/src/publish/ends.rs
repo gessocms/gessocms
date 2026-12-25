@@ -194,6 +194,29 @@ async fn cancel(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Another day for `end`. Whoever chose the first one still answers for it.
+pub(super) async fn shift(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    target: &Target,
+    end: End,
+    (end_at, due_at): (&str, i64),
+    (me, ip): (&str, &str),
+) -> Result<(), DbError> {
+    let about = Facts::of(conn, target).await?;
+    let actor = end.actor.clone().unwrap_or_else(|| me.to_owned());
+    ends::set_in(conn, target, &actor, (end_at, due_at), end.bypass).await?;
+    let event = target.event("end.plan");
+    let id = Some(target.id.as_str());
+    audit::record(&mut *conn, &event, Some(me), id, Some(ip), Some(end_at)).await?;
+    if actor != me {
+        let zone = gesso_db::sites::zone_in(conn, &about.site).await?;
+        let why = format!("It is now set for {}.", notify::readable(end_at, &zone));
+        tell_cancelled(conn, state, &about, Some(end), me, &why).await?;
+    }
+    Ok(())
+}
+
 /// Tell whoever chose the day that somebody else ended that.
 async fn tell_cancelled(
     conn: &mut SqliteConnection,

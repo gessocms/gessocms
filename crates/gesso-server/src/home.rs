@@ -239,7 +239,8 @@ const TASKS: &str =
 macro_rules! suggested {
     () => {
         "SELECT id FROM change_sets
-         WHERE site_id = ?1 AND state = 'open' AND connection_id IS NOT NULL AND expires_at > ?6"
+         WHERE site_id = ?1 AND state = 'open' AND (connection_id IS NOT NULL OR by_person = 1)
+          AND expires_at > ?6"
     };
 }
 

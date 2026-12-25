@@ -15,6 +15,7 @@ mod approval;
 pub(crate) mod archive;
 mod back;
 mod build;
+mod calendar;
 mod draft;
 mod ends;
 mod jobs;
@@ -301,6 +302,7 @@ pub fn editor_routes() -> Router<AppState> {
         .merge(jobs::routes())
         .merge(schedule::routes())
         .merge(ends::routes())
+        .merge(calendar::routes())
 }
 
 /// Reviews of drafts. Reviewers cannot edit, so these sit outside the editor

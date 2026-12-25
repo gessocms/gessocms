@@ -393,6 +393,22 @@ async fn answer(state: &AppState, view: View, owed: Owed) -> Res<Json<Value>> {
 }
 
 /// Tell whoever planned the release that somebody else ended that.
+pub(in crate::publish) async fn plan_moved(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    release: &Release,
+    at: &str,
+    (me, ip): (&str, &str),
+) -> Result<(), DbError> {
+    note(conn, "release.plan", (me, ip), release, at).await?;
+    if release.actor.as_deref() == Some(me) {
+        return Ok(());
+    }
+    let zone = gesso_db::sites::zone_in(conn, &release.site_id).await?;
+    let why = format!("It is now set for {}.", notify::readable(at, &zone));
+    plan_ended(conn, state, release, me, &why).await
+}
+
 async fn plan_ended(
     conn: &mut SqliteConnection,
     state: &AppState,

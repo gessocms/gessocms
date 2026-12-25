@@ -396,6 +396,27 @@ pub async fn unplan_in(
     Ok(())
 }
 
+/// Another moment for a planned release and every draft in it.
+pub async fn move_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    publish_at: &str,
+    due: i64,
+) -> Result<(), DbError> {
+    let schedules = "UPDATE schedules SET publish_at = ?, due_at = ?
+        WHERE release_id = ? AND status = 'pending'";
+    let release = "UPDATE releases SET publish_at = ?, due_at = ? WHERE id = ?";
+    for sql in [schedules, release] {
+        sqlx::query(sql)
+            .bind(publish_at)
+            .bind(due)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// What the way back of one entry needs.
 pub async fn went_in(
     conn: &mut SqliteConnection,

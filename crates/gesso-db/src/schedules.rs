@@ -393,6 +393,41 @@ pub async fn cancel_in(
     Ok(waiting)
 }
 
+/// A plan that got another moment: who made it for when, and whether it went
+/// past the approval that the site asks for.
+pub struct Moved {
+    pub by: Cancelled,
+    pub bypass: bool,
+}
+
+/// Another moment for a plan. What it publishes stays as it was planned.
+pub async fn move_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    publish_at: &str,
+    due_at: i64,
+) -> Result<Option<Moved>, DbError> {
+    let old: Option<(Option<String>, String, bool)> = sqlx::query_as(
+        "SELECT actor, publish_at, bypass FROM schedules
+         WHERE target_id = ? AND status = 'pending'",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let sql = "UPDATE schedules SET publish_at = ?, due_at = ?
+        WHERE target_id = ? AND status = 'pending'";
+    sqlx::query(sql)
+        .bind(publish_at)
+        .bind(due_at)
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
+    Ok(old.map(|(actor, publish_at, bypass)| Moved {
+        by: Cancelled { actor, publish_at },
+        bypass,
+    }))
+}
+
 /// The release that this draft goes live with, and what it is called.
 pub async fn release_in(
     conn: &mut SqliteConnection,

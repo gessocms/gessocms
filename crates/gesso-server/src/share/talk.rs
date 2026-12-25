@@ -71,6 +71,7 @@ async fn threads(conn: &mut SqliteConnection, link: &Link, target: &Target) -> R
             last.clone_from(&message.thread_id);
             out.push(json!({
                 "id": message.thread_id, "resolved": message.resolved, "messages": [],
+                "quote": message.quote,
             }));
         }
         let said = json!({
@@ -103,7 +104,13 @@ pub(super) struct Said {
     name: String,
     body: String,
     thread: Option<String>,
+    /// The words it is about, as they stand on the page.
+    #[serde(default)]
+    quote: String,
 }
+
+/// Characters of the words that somebody points at.
+const MAX_QUOTE: usize = 300;
 
 impl WireBody for Said {
     const MAX_BYTES: usize = 24 * 1024;
@@ -113,6 +120,9 @@ impl WireBody for Said {
         let body = self.body.trim();
         if !(1..=2000).contains(&body.chars().count()) || body.contains('\0') {
             return Err(Fail::field("body", words::BODY_LENGTH));
+        }
+        if self.quote.chars().count() > MAX_QUOTE || self.quote.contains('\0') {
+            return Err(Fail::field("quote", words::QUOTE_LENGTH));
         }
         Ok(())
     }
@@ -146,11 +156,14 @@ pub(super) async fn write(
     if links::is_flooded(&mut tx, &link.id).await? {
         return slow_down();
     }
-    let facts = Facts::of(&mut tx, &target).await?;
+    let (doc, facts) = Facts::draft(&mut tx, &target).await?;
+    let quote = said.quote.split_whitespace().collect::<Vec<_>>().join(" ");
+    let part = crate::suggest::person::place_of(&mut tx, &doc, &quote).await?;
+    let about = (part.as_deref(), quote.as_str());
     let (name, body) = (said.name()?, said.body.trim());
     let name = name.as_str();
     let thread = said.thread.as_deref();
-    let written = links::say_in(&mut tx, &link.id, &target, thread, name, body).await;
+    let written = links::say_in(&mut tx, &link.id, &target, thread, about, name, body).await;
     let written = written.map_err(|err| match err {
         DbError::NotFound => ApiError::conflict(words::THREAD_GONE).into(),
         DbError::Conflict => ApiError::conflict(words::FULL).into(),

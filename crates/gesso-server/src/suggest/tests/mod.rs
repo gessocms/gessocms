@@ -11,6 +11,7 @@ mod finding;
 mod gone;
 mod history;
 mod outlines;
+mod people;
 mod reviews;
 mod site;
 
@@ -138,6 +139,7 @@ impl Bench {
             user: &self.user,
             app: "Claude",
             connection: Some(&self.key),
+            person: false,
             ip: None,
         }
     }

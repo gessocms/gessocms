@@ -64,8 +64,10 @@ pub struct ChangeSet {
     /// For whom the app works, and their name today.
     pub user_id: Option<String>,
     pub user_name: Option<String>,
-    /// `None` for the AI of the editor.
+    /// `None` for the AI of the editor, and for people.
     pub connection_id: Option<String>,
+    /// Somebody typed it. `app` is what they were called.
+    pub by_person: bool,
     pub app: String,
     pub note: String,
     pub state: State,
@@ -81,6 +83,7 @@ struct Row {
     user_id: Option<String>,
     user_name: Option<String>,
     connection_id: Option<String>,
+    by_person: bool,
     app: String,
     note: String,
     state: String,
@@ -98,6 +101,7 @@ impl From<Row> for ChangeSet {
             user_id: row.user_id,
             user_name: row.user_name,
             connection_id: row.connection_id,
+            by_person: row.by_person,
             app: row.app,
             note: row.note,
             created_at: row.created_at,
@@ -110,7 +114,7 @@ impl From<Row> for ChangeSet {
 macro_rules! select {
     () => {
         "SELECT s.id, s.site_id, s.user_id, coalesce(u.display_name, u.name) AS user_name,
-        s.connection_id, s.app, s.note, s.state, s.created_at, s.updated_at, s.expires_at
+        s.connection_id, s.by_person, s.app, s.note, s.state, s.created_at, s.updated_at, s.expires_at
     FROM change_sets s LEFT JOIN users u ON u.id = s.user_id "
     };
 }
@@ -119,6 +123,7 @@ pub struct NewSet<'a> {
     pub site_id: &'a str,
     pub user_id: &'a str,
     pub connection_id: Option<&'a str>,
+    pub by_person: bool,
     pub app: &'a str,
     pub note: &'a str,
 }
@@ -133,13 +138,15 @@ pub async fn create_in(
     let now = now_ms();
     sqlx::query(
         "INSERT INTO change_sets
-            (id, site_id, user_id, connection_id, app, note, created_at, updated_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (id, site_id, user_id, connection_id, by_person, app, note, created_at, updated_at,
+             expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(new.site_id)
     .bind(new.user_id)
     .bind(new.connection_id)
+    .bind(new.by_person)
     .bind(new.app)
     .bind(new.note)
     .bind(now)
@@ -213,6 +220,18 @@ pub async fn open_count_in(conn: &mut SqliteConnection, connection: &str) -> Res
          WHERE connection_id = ? AND state = 'open' AND expires_at > ?",
     )
     .bind(connection)
+    .bind(now_ms())
+    .fetch_one(conn)
+    .await?)
+}
+
+/// How many suggestions of this person wait.
+pub async fn open_of_in(conn: &mut SqliteConnection, user: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM change_sets
+         WHERE user_id = ? AND by_person = 1 AND state = 'open' AND expires_at > ?",
+    )
+    .bind(user)
     .bind(now_ms())
     .fetch_one(conn)
     .await?)

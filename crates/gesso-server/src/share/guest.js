@@ -92,8 +92,24 @@
       list.replaceChildren(...(threads.length ? threads.map(thread) : [make('p', words.none, { className: 'hint' })]));
     }
 
-    function thread({ id, resolved, messages }) {
+    function thread({ id, resolved, quote, messages }) {
       const box = make('article', '', { className: resolved ? 'thread resolved' : 'thread' });
+      if (quote) {
+        const at = make('button', words.about + quote, { type: 'button', className: 'quote' });
+        at.addEventListener('click', () => {
+          const small = matchMedia('(max-width: 720px)').matches;
+          if (small) show(false);
+          const there = places().find((one) => one.quote === quote);
+          if (!there) {
+            if (small) show(true);
+            return tell(words.nowhere, true);
+          }
+          there.node.scrollIntoView({ block: 'center' });
+          mark(there.node);
+          setTimeout(unmark, 2500);
+        });
+        box.append(at);
+      }
       for (const message of messages) {
         const by = make('p', '', { className: 'by' });
         const who = make('strong');
@@ -116,6 +132,120 @@
       return box;
     }
 
+    // The draft runs no script of ours, and some browsers call none on it from
+    // here. So a sheet lies over it while somebody points at a place.
+    const point = document.getElementById('point');
+    const spot = document.getElementById('spot');
+    const ring = document.createElement('div');
+    ring.className = 'mark';
+    let about = '';
+
+    const wordsOf = (node) => node.textContent.replace(/\s+/g, ' ').trim().slice(0, 300);
+
+    /** Every text that can be pointed at, in the order of the page. */
+    function places() {
+      const all = [...(frame.contentDocument?.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,a,button,td,th,label,span,div') ?? [])];
+      const holds = (node) => [...node.childNodes].some((one) => one.nodeType === 3 && one.data.trim());
+      const inline = 'p,li,blockquote,figcaption,h1,h2,h3,h4,h5,h6,a,button,td,th,label';
+      return all
+        .filter((node) => holds(node) && !node.parentElement?.closest(inline) && node.getClientRects().length)
+        .map((node) => ({ node, quote: wordsOf(node) }));
+    }
+
+    function mark(node) {
+      const at = node.getBoundingClientRect();
+      const base = frame.getBoundingClientRect();
+      Object.assign(ring.style, {
+        left: base.left + at.left + 'px', top: base.top + at.top + 'px', width: at.width + 'px', height: at.height + 'px',
+      });
+      document.body.append(ring);
+    }
+    const unmark = () => ring.remove();
+
+    function choose(quote) {
+      about = quote;
+      point.textContent = quote ? words.whole : words.point;
+      spot.textContent = quote ? words.about + quote : '';
+    }
+
+    point.addEventListener('click', () => {
+      if (about) return choose('');
+      const small = matchMedia('(max-width: 720px)').matches;
+      const talking = (yes) => {
+        if (!small) return;
+        panel.hidden = !yes;
+        document.body.classList.toggle('talking', yes);
+      };
+      talking(false);
+      const sheet = make('div', '', { className: 'sheet', tabIndex: 0 });
+      sheet.setAttribute('role', 'application');
+      sheet.setAttribute('aria-label', words.pointing);
+      const hint = make('p', words.pointing, { className: 'pointing' });
+      hint.setAttribute('role', 'status');
+      sheet.append(hint);
+      const base = frame.getBoundingClientRect();
+      Object.assign(sheet.style, { left: base.left + 'px', top: base.top + 'px', width: base.width + 'px', height: base.height + 'px' });
+      const all = places();
+      let now = -1;
+      let from;
+      const at = (event) => {
+        const found = frame.contentDocument.elementFromPoint(event.clientX - base.left, event.clientY - base.top);
+        return all.findIndex(({ node }) => node === found || node.contains(found));
+      };
+      const go = (to) => {
+        now = to;
+        if (all[now]) mark(all[now].node);
+        else unmark();
+      };
+      const done = (take) => {
+        sheet.remove();
+        unmark();
+        window.removeEventListener('resize', cancel);
+        talking(true);
+        if (take && all[now]) choose(all[now].quote);
+        (take && all[now] ? form.elements.body : point).focus();
+      };
+      const cancel = () => done(false);
+      window.addEventListener('resize', cancel);
+      sheet.addEventListener('pointerdown', (event) => (from = { y: event.clientY, moved: false }));
+      sheet.addEventListener('pointermove', (event) => {
+        if (from && event.pointerType === 'touch') {
+          if (Math.abs(event.clientY - from.y) > 6 || from.moved) {
+            frame.contentWindow.scrollBy(0, from.y - event.clientY);
+            from = { y: event.clientY, moved: true };
+            unmark();
+          }
+        } else go(at(event));
+      });
+      sheet.addEventListener('pointerup', (event) => {
+        const moved = from?.moved;
+        from = undefined;
+        if (moved) return;
+        go(at(event));
+        if (all[now]) done(true);
+      });
+      sheet.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        frame.contentWindow.scrollBy(0, event.deltaY);
+        go(at(event));
+      }, { passive: false });
+      sheet.addEventListener('keydown', (event) => {
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+        if (step && all.length) {
+          const next = Math.min(all.length - 1, Math.max(0, now + step));
+          all[next].node.scrollIntoView({ block: 'center' });
+          go(next);
+          hint.textContent = all[next].quote;
+        } else if (event.key === 'Enter' && all[now]) done(true);
+        else if (event.key === 'Escape') cancel();
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      document.body.append(sheet);
+      sheet.focus();
+    });
+
     // One form serves for both: it moves below the thread that is answered.
     function answer(box, reply, id) {
       home();
@@ -125,6 +255,8 @@
         reply.focus();
       });
       form.dataset.thread = id;
+      choose('');
+      point.parentElement.hidden = true;
       form.append(cancel);
       reply.hidden = true;
       box.append(form);
@@ -135,6 +267,7 @@
       form.querySelector('.cancel')?.remove();
       for (const button of list.querySelectorAll('.reply')) button.hidden = false;
       delete form.dataset.thread;
+      point.parentElement.hidden = false;
       panel.append(form);
       tell('');
     }
@@ -154,9 +287,10 @@
         const answer = await ask({
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ path, name: name.value, body: body.value, thread: form.dataset.thread }),
+          body: JSON.stringify({ path, name: name.value, body: body.value, thread: form.dataset.thread, quote: about }),
         });
         home();
+        choose('');
         body.value = '';
         draw(answer);
         tell(words.sent);
@@ -178,6 +312,7 @@
       async load() {
         const mine = ++asked;
         home();
+        choose('');
         count.textContent = '';
         list.replaceChildren(make('p', words.loading, { className: 'hint' }));
         form.hidden = false;

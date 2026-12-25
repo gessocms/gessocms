@@ -56,7 +56,7 @@ async fn read(
 
 /// Refuse to move the plan of one draft out of a release: all of that goes
 /// online at one moment.
-async fn not_in_release(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+pub(super) async fn not_in_release(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
     let Some((id, name)) = schedules::release_in(conn, target).await? else {
         return Ok(());
     };

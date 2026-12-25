@@ -160,7 +160,7 @@ async fn one_link_takes_so_many_comments_in_a_while() {
         let mut conn = desk.app.pool.acquire().await.unwrap();
         let target = gesso_core::content::Target::page(&page);
         let said = format!("Number {n}");
-        links::say_in(&mut conn, &id, &target, None, "Gus", &said)
+        links::say_in(&mut conn, &id, &target, None, (None, ""), "Gus", &said)
             .await
             .unwrap();
     }

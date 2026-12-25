@@ -8,6 +8,7 @@ pub(super) const FRAME: &str = "The draft";
 
 pub(super) const NAME: &str = "Your name";
 pub(super) const COMMENT: &str = "Your comment";
+pub(super) const POINT: &str = "Point at a place";
 pub(super) const SEND: &str = "Send";
 pub(super) const WHO_READS: &str = "The team and everyone with this link can read it.";
 /// For the script of the page, as JSON.
@@ -15,6 +16,14 @@ pub(super) const SCRIPT: &[(&str, &str)] = &[
     ("guest", "guest"),
     ("former", "Former member"),
     ("reply", "Reply"),
+    ("point", POINT),
+    (
+        "pointing",
+        "Choose a text on the page. The arrow keys go from one to the next, Enter takes it and Escape goes back.",
+    ),
+    ("about", "About: "),
+    ("nowhere", "This text is not on the page any more."),
+    ("whole", "The whole page"),
     ("cancel", "Cancel"),
     ("resolved", "Resolved"),
     ("none", "No comments on this page yet."),
@@ -58,6 +67,7 @@ pub(super) const NOT_HERE: &str = "This page has moved or takes no comments. \
 pub(super) const FAILED_HERE: &str = "That did not work. Try again in a moment.";
 pub(super) const TOO_FAST: &str = "That was a lot at once. Wait a few minutes and send it again.";
 pub(super) const NAME_LENGTH: &str = "Enter a name of 1 to 60 characters.";
+pub(super) const QUOTE_LENGTH: &str = "Point at a shorter text.";
 pub(super) const BODY_LENGTH: &str = "Enter a comment of 1 to 2000 characters.";
 pub(super) const NO_COMMENTS: &str = "This link does not take comments.";
 pub(super) const FULL: &str = "This link has taken as many comments as it can.";

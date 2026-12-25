@@ -38,6 +38,8 @@ pub(crate) struct Who<'a> {
     pub app: &'a str,
     /// Its connection. `None` for the AI of the editor.
     pub connection: Option<&'a str>,
+    /// The person typed it, and nothing else had a hand in it.
+    pub person: bool,
     pub ip: Option<&'a str>,
 }
 
@@ -169,6 +171,7 @@ pub(crate) async fn own(
     let set = change_sets::get_in(conn, site, id.trim()).await?;
     let set = set.filter(|set| {
         set.connection_id.as_deref() == who.connection
+            && set.by_person == who.person
             && (who.connection.is_some() || set.user_id.as_deref() == Some(who.id()))
     });
     let missing = || refuse(Code::RefNotFound, whole::no_change(id)).next(whole::NEW_CHANGE);
@@ -183,7 +186,11 @@ pub(crate) async fn take(
     change: Option<&str>,
     note: Option<&str>,
 ) -> Result<ChangeSet, Problem> {
-    if !who.user.can(Permission::Edit) {
+    let needed = match who.person {
+        true => Permission::Comment,
+        false => Permission::Edit,
+    };
+    if !who.user.can(needed) {
         let refusal = refuse(Code::NeedsPerson, whole::MAY_NOT_EDIT);
         return Err(refusal.next(whole::ASK_OWNER).into());
     }
@@ -222,6 +229,7 @@ pub(crate) async fn take(
         site_id: site,
         user_id: who.id(),
         connection_id: who.connection,
+        by_person: who.person,
         app: who.app,
         note,
     };

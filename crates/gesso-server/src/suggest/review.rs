@@ -192,6 +192,8 @@ struct View {
 #[derive(Serialize)]
 struct Can {
     decide: bool,
+    /// Take back what this person suggested.
+    withdraw: bool,
     publish: bool,
     reply: bool,
     undo: bool,
@@ -593,6 +595,7 @@ async fn view(
         replies: change_sets::replies_in(conn, &set.id).await?,
         can: Can {
             decide: open && edits,
+            withdraw: open && mine(user, &set),
             publish: edits && user.can(Permission::Publish),
             reply: open && user.can(Permission::Comment),
             undo: edits && decide::can_undo(&edits_kept, &parts),
@@ -895,6 +898,11 @@ impl WireBody for Discarding {
     }
 }
 
+/// Whether this person typed it: they may take it back, whatever their role.
+fn mine(user: &AuthUser, set: &ChangeSet) -> bool {
+    set.by_person && set.user_id.as_ref() == Some(&user.0.user_id) && user.can(Permission::Comment)
+}
+
 async fn discard(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -902,9 +910,12 @@ async fn discard(
     Path(at): Path<At>,
     Wire(body): Wire<Discarding>,
 ) -> Res<Json<View>> {
-    user.require(Permission::Edit)?;
+    user.require(Permission::Comment)?;
     let mut tx = user.begin(&state.pool).await?;
     let set = as_seen(&mut tx, &at, &body.seen).await?;
+    if !mine(&user, &set) {
+        user.require(Permission::Edit)?;
+    }
     let ip = ip.to_string();
     let me = Some(user.0.user_id.as_str());
     match (&body.places, body.only.as_deref()) {

@@ -127,27 +127,37 @@ async fn calendar(
         return Err(ApiError::bad_request("invalid calendar window").into());
     }
 
-    let due = dashboard::due(&state.pool, &window.site, window.start, window.end).await?;
-    let waiting = dashboard::in_review(&state.pool, &window.site).await?;
+    let at = (window.site.as_str(), window.start, window.end);
+    let due = dashboard::due(&state.pool, at.0, at.1, at.2).await?;
+    let ending = dashboard::ending(&state.pool, at.0, at.1, at.2).await?;
+    let releases = dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?;
+    let waiting = dashboard::in_review(&state.pool, at.0).await?;
     let mut conn = state
         .pool
         .acquire()
         .await
         .map_err(gesso_db::DbError::from)?;
-    let mut schedules = Vec::with_capacity(due.len());
-    for due in &due {
-        let mut out = entry(&mut conn, &due.about).await?;
-        out["at"] = due.due_at.into();
-        out["status"] = json!(due.status);
-        schedules.push(out);
+    let mut days = [Vec::new(), Vec::new()];
+    for (out, all) in days.iter_mut().zip([&due, &ending]) {
+        for due in all {
+            let mut one = entry(&mut conn, &due.about).await?;
+            one["at"] = due.due_at.into();
+            one["status"] = json!(due.status);
+            out.push(one);
+        }
     }
+    let [starts, ends] = days;
     let mut approvals = Vec::with_capacity(waiting.len());
-    for about in &waiting {
-        approvals.push(entry(&mut conn, about).await?);
+    for one in &waiting {
+        let mut out = entry(&mut conn, &one.about).await?;
+        if let Some(day) = &one.due_on {
+            out["dueOn"] = json!(day);
+        }
+        approvals.push(out);
     }
-    Ok(Json(
-        json!({"schedules": schedules, "approvals": approvals}),
-    ))
+    Ok(Json(json!({
+        "schedules": starts, "ends": ends, "releases": releases, "approvals": approvals,
+    })))
 }
 
 #[derive(Deserialize)]
