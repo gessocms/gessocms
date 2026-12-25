@@ -49,6 +49,10 @@
       "means": "Adds what was just described."
     },
     {
+      "label": "Add it at the cursor",
+      "means": "Put what the AI wrote into the text, beside what is there."
+    },
+    {
       "label": "Add something here",
       "means": "Put one more thing into this section, from the list."
     },
@@ -99,6 +103,10 @@
     {
       "label": "Another address",
       "means": "Type where the link leads: a web address, a mail address or a telephone number."
+    },
+    {
+      "label": "Another one",
+      "means": "Ask the AI the same thing again."
     },
     {
       "label": "Approve",
@@ -173,8 +181,16 @@
       "means": "Put another picture in the place of this one."
     },
     {
+      "label": "Change the selected text with AI",
+      "means": "Heading of the window that asks the AI about the selected part of a text."
+    },
+    {
       "label": "Change them everywhere",
       "means": "Write the new details into every place of the site that has them, as drafts."
+    },
+    {
+      "label": "Change this text with AI",
+      "means": "Heading of the window that asks the AI about a whole text."
     },
     {
       "label": "Changes not published",
@@ -331,6 +347,18 @@
     {
       "label": "Don’t remind me",
       "means": "Leave out this line about what is still open, in this browser."
+    },
+    {
+      "label": "Draft a page with AI",
+      "means": "Heading of the window where the AI drafts a page."
+    },
+    {
+      "label": "Draft a with AI",
+      "means": "Heading of the window where the AI drafts a post."
+    },
+    {
+      "label": "Draft it",
+      "means": "Have the AI make the draft that was described."
     },
     {
       "label": "Duplicate",
@@ -641,6 +669,10 @@
       "means": "Go to the place where a finding is solved."
     },
     {
+      "label": "Open it",
+      "means": "Go to the draft that the AI made."
+    },
+    {
       "label": "Open the page that visitors see",
       "means": "Opens the live page in a new tab."
     },
@@ -921,6 +953,10 @@
       "means": "Ends the counting and removes what was counted."
     },
     {
+      "label": "Suggest",
+      "means": "Ask the AI for a text."
+    },
+    {
       "label": "Take all off the schedule",
       "means": "None of what was planned together goes live by itself."
     },
@@ -969,6 +1005,10 @@
       "means": "The add-ons that give the site something it could not do before."
     },
     {
+      "label": "Translate",
+      "means": "Have the AI put a text into another language."
+    },
+    {
       "label": "Trash",
       "means": "What was taken away and can come back."
     },
@@ -1005,12 +1045,20 @@
       "means": "A file from this device goes up and stands on the page at once."
     },
     {
+      "label": "Use it",
+      "means": "Take over what the AI suggests."
+    },
+    {
       "label": "Use the suggestion",
       "means": "Put the suggested text in place of yours."
     },
     {
       "label": "Use what the part says",
       "means": "Take back what this page says itself."
+    },
+    {
+      "label": "Uses the AI key from your settings",
+      "means": "Hint on what asks the AI: whose key pays for it."
     },
     {
       "label": "Video",
@@ -1091,6 +1139,14 @@
     {
       "label": "Write news or posts",
       "means": "Makes a place for posts on a site that has none, and opens the first one."
+    },
+    {
+      "label": "Write something new",
+      "means": "Have the AI write a text that is not there yet."
+    },
+    {
+      "label": "Write with AI",
+      "means": "Open the window that asks the AI about a text, from the tools of the text."
     },
     {
       "label": "Yes, do that",

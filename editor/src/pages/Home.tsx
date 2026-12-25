@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { AskAi } from '../assist/offer';
 import { firstPost, newItemUrl } from '../collections/newItem';
 import { Icon, PLUS } from '../collections/Icon';
 import { lower, sinceText, singular, type Collection } from '../collections/model';
@@ -182,6 +183,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       actions={writer && <>
         <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
         {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
+        {main && <AskAi class="g-button g-button--ghost" want={() => ({ what: 'entry', collection: main.id, one: lower(singular(main)) })}>{t('pages.home.draft_one', { one: lower(singular(main)) })}</AskAi>}
         {lacksPosts && can('manageSchema') && <Button variant="secondary" disabled={making} onClick={() => { make(true); void firstPost(siteId).finally(() => make(false)); }}><Icon path={PLUS} /> {t('collections.posts.start')}</Button>}
       </>}>
       {asked && <Asked key={asked} id={asked} decided={reload} />}

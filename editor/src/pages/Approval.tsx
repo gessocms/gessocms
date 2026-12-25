@@ -1,6 +1,8 @@
 import { readable } from '../ui/time';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { AskAi } from '../assist/offer';
 import { isRecord } from '../state/guards';
+import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -177,6 +179,9 @@ export function Approval({
             />
             {errors.note('note')}
           </label>
+        )}
+        {can('edit') && (value.can_submit || value.can_approve) && (
+          <AskAi disabled={busy} want={() => ({ what: 'summary', kind, id, keep: value.can_submit })} done={write}>{t('pages.Approval.summary')}</AskAi>
         )}
         <div>
           {value.can_submit && (

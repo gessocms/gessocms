@@ -443,6 +443,7 @@ export function Canvas() {
       }
       if (type === 'gesso:go') return toBar();
       if (type === 'gesso:editing') dispatchEvent(new CustomEvent('gesso:writing', { detail: typeof (data as { id?: unknown }).id === 'string' }));
+      if (type === 'gesso:editing' && globalThis.__gesso?.ai) post({ type: 'gesso:ai' });
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;

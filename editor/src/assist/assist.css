@@ -1,0 +1,20 @@
+.assist { width: min(620px, calc(100vw - 32px)); }
+.assist form, .assist label { display: grid; gap: 6px; }
+.assist form { gap: 10px; margin-block-start: 14px; }
+.assist form:first-child { margin-block-start: 0; }
+.assist form > .g-button { justify-self: end; }
+.assist textarea { resize: vertical; }
+.assist small { color: var(--muted); }
+.assist-ways { display: flex; flex-wrap: wrap; gap: 6px; }
+.assist-ways [aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.assist-state { min-height: 1.5em; margin: 10px 0 6px; color: var(--muted); }
+.assist-state:empty { min-height: 0; margin: 0; }
+.assist-answer { max-height: min(46vh, 420px); overflow: auto; margin-block-start: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); overflow-wrap: anywhere; }
+.assist-answer > :first-child { margin-block-start: 0; }
+.assist-answer > :last-child { margin-block-end: 0; }
+.assist-answer.is-coming { white-space: pre-wrap; color: var(--muted); }
+.assist-answer img { max-width: 100%; height: auto; }
+.assist-made p { margin: 0 0 8px; }
+.assist-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-block-start: 16px; }
+.assist-foot small { flex: 1 1 200px; }
+.assist-foot:empty { display: none; }

@@ -1,5 +1,5 @@
 import { messageOf } from '../api/message';
-import { request } from '../api/request';
+import { AskAi, assisted } from '../assist/offer';
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
@@ -316,11 +316,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const unpublishing = busy && note === 'unpublish';
   const designer = can('design');
   // Suggestions need a key. Without one there is nothing to offer beside the page: it is entered in the settings.
-  const [suggests, suggest] = useState(false);
-  useEffect(() => {
-    if (dashboard || designer || !writer) return;
-    void request<{ configured?: boolean }>('/ai/key').then((key) => suggest(!!key.configured), () => {});
-  }, [dashboard, designer, writer]);
+  const suggests = writer && !designer && assisted();
   const other = build ? 'edit' : designer ? 'build' : suggests ? 'ai' : undefined;
   return (
     <>
@@ -638,6 +634,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
             {slugProblem ?? (shown ? '/' + shown : title.trim() || edited ? t('pages.entry.homepage') : t('pages.entry.follows_the_title'))}
           </small>}
+          <AskAi want={() => ({ what: 'page' })}>{t('pages.entry.draft_with_ai')}</AskAi>
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>

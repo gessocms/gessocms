@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import { messageOf } from '../api/message';
 import { Button } from '../ui/controls';
 import { isDark } from '../ui/theme';
 import type { MediaKind } from '../media/formats';
@@ -13,9 +14,10 @@ import { Float } from './Float';
 import { slash } from './slash';
 import { Tool, Toolbar } from './Toolbar';
 import { Uploads, type Picture } from './uploads';
-import { createView, hold, retype, showValue } from './view';
+import { createView, hold, putIn, retype, showValue } from './view';
 import { selectedFigure } from './views';
 import { minutesToRead, wordsIn } from './words';
+import type { Answer } from '../assist/offer';
 import { t } from '../words';
 
 export type RichTextProps = {
@@ -38,6 +40,8 @@ export type RichTextProps = {
   pickMedia?: (kind: MediaKind) => Promise<Picture | null>;
   /** Let the person choose a page to link to. */
   pickLink?: PickLink;
+  /** Let the person ask the AI about the whole text, or the selected part of it. */
+  askAi?: (html: string, part: boolean) => Promise<Answer | undefined>;
   /** Files still going up. They are not in the value yet. */
   onUploading?: (count: number) => void;
   placeholder?: string;
@@ -121,6 +125,16 @@ export function RichText(props: RichTextProps) {
   latestBlocks.current = blocks;
 
   const openLink = (pos: number | null = null) => setPanel({ kind: 'link', pos });
+  const askAi = async () => {
+    const v = view.current!;
+    const { from, to, empty } = v.state.selection;
+    const part = !empty && !(v.state.selection instanceof AllSelection);
+    const answer = await latest.current.askAi!(serialize(part ? v.state.doc.cut(from, to) : v.state.doc), part).catch((cause: unknown) => setNotice(messageOf(cause)));
+    if (v.isDestroyed) return;
+    if (answer) putIn(v, answer.text, part || answer.added);
+    v.focus();
+  };
+  const ai = props.askAi && !readOnly ? () => void askAi() : undefined;
   const leaveFull = () => {
     setPanel(null);
     if (mode === 'full') latest.current.onDone?.();
@@ -309,7 +323,7 @@ export function RichText(props: RichTextProps) {
   );
   const toolbar = editing && (
     <div class="rt-top">
-      <Toolbar view={v} state={state} blocks={blocks} onUndo={props.onUndo} onLink={() => openLink(onFigure ? selection.from : null)}
+      <Toolbar view={v} state={state} blocks={blocks} onUndo={props.onUndo} onAi={ai} onLink={() => openLink(onFigure ? selection.from : null)}
         onFind={full ? undefined : () => setFinding(true)} onExpand={full ? undefined : () => setFull(true)} />
     </div>
   );
@@ -335,7 +349,7 @@ export function RichText(props: RichTextProps) {
       {idle && onLink && <LinkCard view={v} state={state} edit={() => openLink()} />}
       {idle && onText && mode_ !== 'field' && (
         <Float at={atSelection(v)} class="rt-tools" side={window.matchMedia?.('(pointer: coarse)').matches ? 'bottom' : 'top'}>
-          <Toolbar floating view={v} state={state} blocks={blocks} onLink={() => openLink()} />
+          <Toolbar floating view={v} state={state} blocks={blocks} onAi={ai} onLink={() => openLink()} />
         </Float>
       )}
       {editing && near && <SlashMenu view={v} state={state} id={slashId} blocks={blocks} />}

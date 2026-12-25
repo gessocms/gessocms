@@ -9,6 +9,7 @@ import { RichText } from './RichText';
 import tools from './richtext.css?inline';
 import text from './text.css?inline';
 import type { Picture } from './uploads';
+import type { Answer } from '../assist/offer';
 import { t } from '../words';
 
 /**
@@ -31,7 +32,7 @@ export interface Place {
   /** The person is done, by Escape. */
   leave(): void;
   /** Ask the editor around the canvas for a file of one kind from the library, or for a page. */
-  ask(what: MediaKind | 'link', words?: string): Promise<unknown>;
+  ask(what: MediaKind | 'link' | 'ai' | 'ai-part', words?: string): Promise<unknown>;
   upload(file: File): Promise<Picture>;
   /** Nothing holds the text any more: the last file has arrived. */
   settled(): void;
@@ -105,6 +106,14 @@ export function write(place: Place): Writing {
   let value = wrap(place.html);
   let uploading = 0;
   const into = root;
+  let ai = false;
+  // Said by the editor around the canvas once the text is open, to whoever has set up an AI.
+  const heard = (e: MessageEvent) => {
+    if (e.source !== parent || e.data?.type !== 'gesso:ai') return;
+    ai = true;
+    draw();
+  };
+  addEventListener('message', heard);
   const draw = () =>
     render(
       <RichText
@@ -130,6 +139,7 @@ export function write(place: Place): Writing {
           if (over) place.settled();
         }}
         onUpload={place.upload}
+        askAi={ai ? (html, part) => place.ask(part ? 'ai-part' : 'ai', html) as Promise<Answer | undefined> : undefined}
         pickMedia={(kind) => place.ask(kind) as Promise<Picture | null>}
         pickLink={(words) => place.ask('link', words) as Promise<{ href: string; label: string } | null>}
       />,
@@ -142,7 +152,10 @@ export function write(place: Place): Writing {
       draw();
     },
     busy: () => uploading > 0,
-    stop: () => render(null, into),
+    stop: () => {
+      removeEventListener('message', heard);
+      render(null, into);
+    },
   };
 }
 

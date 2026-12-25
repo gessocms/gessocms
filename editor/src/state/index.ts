@@ -49,6 +49,8 @@ export interface GessoHost {
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
   permissions: Permission[];
+  /** This person has entered a key for the AI of the editor. */
+  ai?: boolean;
   openPage?: (id: string | null, mode?: 'push' | 'replace' | 'none') => Promise<Page | null>;
   showPage?: (page: Page, mode?: 'push' | 'replace' | 'none') => Promise<void>;
   /** `whole`: clean formatted text, to keep as it is or not at all. */

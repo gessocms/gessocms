@@ -17,6 +17,7 @@ const ENTRIES = {
   account: 'src/auth/Account.tsx',
   preferences: 'src/pages/Preferences.tsx',
   ai: 'src/panels/ai/AiPanel.tsx',
+  assist: 'src/assist/Assist.tsx',
   calendar: 'src/pages/Calendar.tsx',
   comments: 'src/pages/Comments.tsx',
   bell: 'src/pages/Bell.tsx',

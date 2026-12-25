@@ -8,9 +8,11 @@ import CONTENT from 'virtual:blocks/content';
 import { blockName, blockOf, type BlockKind } from '../blocks/registry';
 import type { Act } from '../canvas/stage';
 import { messageOf } from '../api/message';
+import { AskAi } from '../assist/offer';
 import { toPicked, uploadMedia, type PickedImage } from '../media/api';
 import { kindOfFile } from '../media/formats';
 import { loadMediaPicker } from '../media/load';
+import { mediaId } from '../media/id';
 import type { Anchor } from '../panels/design/anchor';
 import { applyAlt, applyDecoration } from '../panels/design/content';
 import { Popover } from '../panels/design/Popover';
@@ -140,6 +142,7 @@ function Describe({ id, anchor }: { id: string; anchor: Anchor }) {
               close();
             }} />
         </label>
+        {!plain && mediaId(image.src) && <AskAi want={() => ({ what: 'picture', media: mediaId(image.src)! })} done={(alt) => applyAlt(id, alt)}>{t('assist.offer.describe')}</AskAi>}
         <small id={hint}>{t('layers.act.for_people_who_cannot_see')}</small>
         <label class="is-check">
           <input type="checkbox" checked={plain} onChange={(e) => applyDecoration(id, e.currentTarget.checked)} />
