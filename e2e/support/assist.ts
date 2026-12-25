@@ -117,7 +117,7 @@ export async function askAi(browser: Browser, bin: string, shot: Shot = async ()
       await button(editor, 'Open it').waitFor();
       await shot(editor, 'post-done');
       seen.post = await dialog.locator('strong').innerText();
-      seen.used = await dialog.getByText(/tokens for this answer/).innerText();
+      seen.used = await dialog.getByText(/This answer took/).innerText();
       await button(editor, 'Open it').click();
       const body = editor.locator('.rt-text[contenteditable=true]').first();
       await body.waitFor();

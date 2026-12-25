@@ -13,6 +13,7 @@
   "ai.AiPanel.model": "Model{value}{customModel}{note}",
   "ai.AiPanel.model_id": "model id",
   "ai.AiPanel.no_api_key": "no API key",
+  "ai.AiPanel.only_you": "This key is only for you. Everybody else enters their own, under Account.",
   "ai.AiPanel.optional": " (optional)",
   "ai.AiPanel.provider": "Provider",
   "ai.AiPanel.rather_connect": "Use Claude or ChatGPT without a key",

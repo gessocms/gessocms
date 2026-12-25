@@ -47,7 +47,7 @@ it('reads the words as they come, starts over with the second answer, and tells 
   const { done, used } = await talk('one', { do: 'text' }, { signal: new AbortController().signal, text: (piece) => heard.push(piece), again: () => heard.push('|') });
   expect(heard.join('')).toBe('Grüße|Hallo');
   expect(done).toEqual({ text: 'Hallo' });
-  expect(usedText(used!)).toBe('12 tokens for this answer. 2,500 this month, in 2 questions.');
+  expect(usedText(used!)).toBe('This answer took 12 tokens, the unit that your provider charges by. 2,500 this month, in 2 questions.');
 });
 
 it('says why there is no answer, also when the connection breaks off', async () => {

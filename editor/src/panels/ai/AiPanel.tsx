@@ -418,6 +418,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       {showSetup ? (
         <form class="ai-setup" onSubmit={saveKey}>
           {settingsOnly && <p>{t('panels.ai.AiPanel.what_it_is_for')} <a href="?tab=AI%20apps">{t('panels.ai.AiPanel.rather_connect')}</a></p>}
+          {settingsOnly && <p>{t('panels.ai.AiPanel.only_you')}</p>}
           <label class="field">
             {t('panels.ai.AiPanel.provider')}
             <select
@@ -515,7 +516,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
         </p>
       )}
 
-      {settingsOnly && key.configured && !showSetup && <p class="ai-note">{t('panels.ai.AiPanel.where')}</p>}
+      {settingsOnly && key.configured && !showSetup && <p class="ai-note">{t('panels.ai.AiPanel.where')} {t('panels.ai.AiPanel.only_you')}</p>}
       {settingsOnly && key.used && <p class="ai-note">{t('panels.ai.AiPanel.used', { count: key.used.asked, asked: key.used.asked.toLocaleString(), tokens: (key.used.read + key.used.written).toLocaleString() })}</p>}
 
       {!settingsOnly && key.configured && <form class="ai-form" onSubmit={(e) => {

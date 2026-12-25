@@ -107,7 +107,7 @@ export const screen = {
   example: t('connect.words.which_pages_have_pictures_without'),
   may: t('connect.words.what_it_may_do'),
   mayIntro: t('connect.words.you_choose_this_when_the'),
-  suggested: t('connect.words.suggested'),
+  recommended: t('connect.words.recommended'),
   tools: (names: string[]) => t('connect.words.now', { names: names.join(', ') }),
   notYours: t('connect.words.your_role_does_not_allow'),
   connected: t('connect.words.connected'),

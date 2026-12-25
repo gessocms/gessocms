@@ -196,6 +196,10 @@ const listed = (names: string[]) => new Intl.ListFormat('en').format([...new Set
 /** What of the menu, the design, the redirects and the files is in it, in words. */
 const siteNames = (docs: Doc[]) => docs.flatMap(({ parts }) => parts.flatMap(({ kind }) => SITE[kind] ?? []));
 
+/** "The design", for the card of what belongs to the whole site. */
+export const ofSite = (doc: Doc) => capital(listed(siteNames([doc])));
+const capital = (one: string) => one.charAt(0).toUpperCase() + one.slice(1);
+
 /** What visitors see as soon as somebody keeps these: "the menu and the design". */
 export function atOnce(docs: Doc[]): { names: string; count: number; gone: number } {
   const now = docs.filter((doc) => doc.atOnce === 'online');
@@ -240,7 +244,7 @@ export function whereItStands({ state, docs, can }: Pick<Suggestion, 'state' | '
   if (waits.length) said.push(sentences.waiting(named(waits)));
   if (drafts.length) said.push(sentences.draft(named(drafts)));
   // A sentence that begins with "the menu".
-  return said.map((one) => one.charAt(0).toUpperCase() + one.slice(1)).join(' ') + entry;
+  return said.map(capital).join(' ') + entry;
 }
 
 /** How much a suggestion changes: "12 changes on 1 page". */

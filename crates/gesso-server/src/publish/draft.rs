@@ -658,7 +658,7 @@ fn hidden_parts(hidden: Vec<(String, String)>) -> Option<Finding> {
 /// Places in square brackets that the AI left to a person.
 async fn left_open(conn: &mut SqliteConnection, doc: &Doc) -> Result<Option<Finding>, DbError> {
     use crate::suggest::{say, unsaid};
-    let open = unsaid::open_in(&doc.node());
+    let open = unsaid::open_in(doc);
     if open.is_empty() || !unsaid::from_ai_in(conn, &doc.target()).await? {
         return Ok(None);
     }

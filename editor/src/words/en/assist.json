@@ -43,7 +43,7 @@
   "offer.withAi": "Uses the AI key from your settings",
   "talk.brokeOff": "The connection broke off. Nothing was changed. Try again.",
   "talk.used": {
-    "one": "{tokens} tokens for this answer. {month} this month, in one question.",
-    "other": "{tokens} tokens for this answer. {month} this month, in {asked} questions."
+    "one": "This answer took {tokens} tokens, the unit that your provider charges by. {month} this month, in one question.",
+    "other": "This answer took {tokens} tokens, the unit that your provider charges by. {month} this month, in {asked} questions."
   }
 }

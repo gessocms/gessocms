@@ -91,9 +91,9 @@ describe('where an address belongs', () => {
     for (const tab of [...Object.keys(SETTINGS_TABS), 'Team', 'Marketplace', 'Plugins', 'Integrations', 'AI apps', 'AI settings', 'Import', 'Activity']) expect(at('?tab=' + tab)).toBe('settings');
   });
 
-  it('leads those without settings to their own AI apps from their account', () => {
+  it('leads those without settings to their own AI apps and AI key from their account', () => {
     const few = entries(sorted, (permission) => ROLES.contributor.includes(permission), true);
-    expect(entryOf('?tab=AI%20apps', few, sorted)).toBe('Account');
+    for (const tab of ['AI%20apps', 'AI%20settings']) expect(entryOf('?tab=' + tab, few, sorted)).toBe('Account');
   });
 
   it('marks nothing while the kind of a post is not known', () => {

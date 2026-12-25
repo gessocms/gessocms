@@ -310,6 +310,12 @@ async fn nobody_approves_a_draft_they_changed_themselves() {
     // The approval covers that draft and no other.
     let publish = format!("/pages/{page}/publish");
     rename(&ben, &page, "Free").await.expect(200);
+    // Somebody still had the review on screen.
+    let gone = review(&cat, &page, "approve").await.expect(409);
+    assert_eq!(
+        gone.json()["message"],
+        "ben changed this after it was sent for a review. It has to be sent again."
+    );
     let late = ben.post(&publish, json!({})).await.expect(409);
     assert_eq!(late.json()["error"], "approval_required");
     // Told who can help: whoever approves and has not changed it.

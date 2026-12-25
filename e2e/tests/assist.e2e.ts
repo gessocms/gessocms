@@ -16,7 +16,7 @@ test('a person with a key asks for a post, texts, a page, a summary and a descri
   expect(await askAi(browser, BIN)).toEqual({
     silent: true,
     post: '“Open on Sunday” is ready.',
-    used: '1,280 tokens for this answer. 1,280 this month, in one question.',
+    used: 'This answer took 1,280 tokens, the unit that your provider charges by. 1,280 this month, in one question.',
     body: 'From May we open on Sundays too.\n\nBread\n\nRolls',
     shorter: 'Baked before sunrise.',
     undone: true,

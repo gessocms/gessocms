@@ -74,6 +74,7 @@ const NAMES: Record<string, string> = {
   'change.keep': t('pages.auditLogic.change_kept'),
   'change.publish': t('pages.auditLogic.change_published'),
   'change.discard': t('pages.auditLogic.change_discarded'),
+  'change.reopen': t('pages.auditLogic.change_reopened'),
   'change.undo': t('pages.auditLogic.change_taken_back'),
   'change.picture': t('pages.auditLogic.change_picture'),
   'change.expire': t('pages.auditLogic.change_expired'),

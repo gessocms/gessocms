@@ -28,6 +28,7 @@ it('asks for a key everywhere else', async () => {
 
 it('says in the settings what the key is for, that it costs, and what works without one', async () => {
   await show({ configured: false });
+  expect(box.textContent).toContain('This key is only for you.');
   const [line] = box.querySelectorAll('form.ai-setup p');
   expect(line!.textContent).toMatch(/With a key.*charges you for each request/);
   expect(line!.querySelector('a')!.getAttribute('href')).toBe('?tab=AI%20apps');

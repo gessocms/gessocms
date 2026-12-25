@@ -152,7 +152,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';
   if (partOf(screen) && has('settings')) return 'settings';
   if (screen === 'Collections') return has('More') ? 'More' : '';
-  // Everybody has apps of their own, and the way there from their account.
-  if (screen === 'AI apps') return 'Account';
+  // Everybody has a key and apps of their own, and the way there from their account.
+  if (screen === 'AI apps' || screen === 'AI settings') return 'Account';
   return screen;
 }

@@ -1006,6 +1006,7 @@
   "auditLogic.change_kept": "Suggested change kept",
   "auditLogic.change_picture": "Picture of a suggestion loaded",
   "auditLogic.change_published": "Suggested change published",
+  "auditLogic.change_reopened": "Discarded change brought back",
   "auditLogic.change_sent_for_review": "Change sent for review",
   "auditLogic.change_suggested": "Change suggested",
   "auditLogic.change_taken_back": "Suggested change taken back",

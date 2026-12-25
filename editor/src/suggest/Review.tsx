@@ -20,7 +20,7 @@ import { useUnsaved } from '../ui/unsaved';
 import { describeBlocks, type Detail } from '../versions/describe';
 import { shorten, textDiff } from '../versions/textDiff';
 import {
-  answer, atOnce, byHost, clashText, describeParts, discard, editUrl, howMuch, isLoaded, isOnline, isOpen, isStale, isTouched, keep, keepable, loadPicture, mayGoOnline, movedFields, onlyClashes,
+  answer, atOnce, byHost, clashText, describeParts, discard, editUrl, howMuch, isLoaded, isOnline, isOpen, isStale, isTouched, keep, keepable, loadPicture, mayGoOnline, movedFields, ofSite, onlyClashes,
   publishDrafts, readSides, readSuggestion, reopen, stops, takeBack, whereItStands, yours, type Brought, type Clashing, type Doc, type Lead, type Outcome, type Sides as Both, type Suggestion,
 } from './model';
 import { Load, Sides } from './Sides';
@@ -186,7 +186,7 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
       <header>
         <div>
           <h2 id={heading}>{href ? <a href={href} onClick={go}>{name}</a> : name}</h2>
-          <p>{KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && !isOnline(doc) && ` · ${t('suggest.new')}`}</p>
+          <p>{(doc.kind === 'site' && ofSite(doc)) || KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && !isOnline(doc) && ` · ${t('suggest.new')}`}</p>
         </div>
         {open && set.can.decide && !alone && (
           <div class="review-does">

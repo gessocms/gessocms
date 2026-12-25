@@ -297,7 +297,7 @@ export function Connect() {
         <p>{screen.mayIntro}</p>
         <ul class="connect-may">
           {data.levels.map(({ level, allowed, tools }) => <li key={level}>
-            <strong>{LEVELS[level].name}</strong>{data.levels.length > 1 && level === chosen && <span>{screen.suggested}</span>}
+            <strong>{LEVELS[level].name}</strong>{data.levels.length > 1 && level === chosen && <span>{screen.recommended}</span>}
             <p>{LEVELS[level].detail}</p>
             <small>{allowed ? screen.tools(tools) : screen.notYours}</small>
           </li>)}

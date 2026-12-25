@@ -30,7 +30,7 @@ impl Unsaid {
     pub(crate) fn of(doc: &Doc, known: Option<&Doc>, trade: Trade) -> Self {
         let mut out = Self {
             examples: examples(doc, trade),
-            open: open_in(&doc.node()),
+            open: open_in(doc),
         };
         if let Some(known) = known {
             let was = Self::of(known, None, trade);
@@ -114,7 +114,7 @@ pub(crate) async fn from_ai_in(
 
 /// The places in square brackets of a page or an entry, from top to bottom,
 /// each with its block or field.
-pub(crate) fn open_in(node: &Node) -> Vec<(String, String)> {
+pub(crate) fn open_in(doc: &Doc) -> Vec<(String, String)> {
     fn texts(value: &Value, see: &mut impl FnMut(&str)) {
         match value {
             Value::String(text) => see(text),
@@ -140,8 +140,16 @@ pub(crate) fn open_in(node: &Node) -> Vec<(String, String)> {
             .for_each(|child| visit(child, false, out));
     }
     let mut out = Vec::new();
-    // The names of the fields, and of what search engines read.
-    visit(node, true, &mut out);
+    // The name of a page and what search engines read stand in no block.
+    if let Doc::Page(page) = doc {
+        let read = |key| page.seo.get(key).and_then(Value::as_str);
+        let said = ["title", "description"].map(|key| (key, read(key)));
+        for (at, text) in [("title", Some(&*page.title))].into_iter().chain(said) {
+            let open = open_places(text.unwrap_or_default());
+            out.extend(open.into_iter().map(|open| (at.to_owned(), open)));
+        }
+    }
+    visit(&doc.node(), true, &mut out);
     out
 }
 

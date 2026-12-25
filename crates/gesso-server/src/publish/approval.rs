@@ -1,12 +1,13 @@
 //! Sending the draft of a page or an item for review, and deciding it.
 
 use crate::auth::AuthUser;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::subject::{Facts, Subject};
 use crate::suggest::outside::{self, Outside};
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
@@ -246,7 +247,29 @@ impl WireBody for Change {
 }
 
 /// Permission first, then the state of the review.
-fn check_allowed(user: &AuthUser, action: &Action, current: &ApprovalView) -> Res<()> {
+/// What has happened to a draft whose review somebody still had on screen.
+fn moved_on(status: &str, writer: Option<&str>) -> String {
+    match status {
+        "draft" => {
+            let who = writer.unwrap_or("Somebody");
+            format!("{who} changed this after it was sent for a review. It has to be sent again.")
+        }
+        "in_review" => "This was sent for a review already.".into(),
+        "changes_requested" => {
+            "Somebody has already asked for changes. It has to be sent again after that.".into()
+        }
+        "approved" => "This is approved already.".into(),
+        _ => "Nobody has sent this for a review.".into(),
+    }
+}
+
+/// `writer` is who wrote in the draft last.
+fn check_allowed(
+    user: &AuthUser,
+    action: &Action,
+    current: &ApprovalView,
+    writer: Option<&str>,
+) -> Res<()> {
     let (permission, possible) = match action {
         Action::Submit => (Permission::Edit, current.can_submit),
         Action::Approve => (Permission::Approve, current.can_approve),
@@ -269,7 +292,11 @@ fn check_allowed(user: &AuthUser, action: &Action, current: &ApprovalView) -> Re
         (Action::Approve | Action::RequestChanges, Some(_)) => {
             ApiError::forbidden("A different editor must review this submission.")
         }
-        _ => ApiError::conflict("This action is unavailable for the current approval status."),
+        _ => {
+            let message = moved_on(&current.status, writer);
+            let body = json!({ "error": "conflict", "message": message });
+            return Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)));
+        }
     }
     .into())
 }
@@ -283,7 +310,8 @@ async fn change(
 ) -> Res<Json<ApprovalView>> {
     let mut tx = user.begin(&state.pool).await?;
     let current = view(&mut tx, &target, &user).await?;
-    check_allowed(&user, &input.action, &current)?;
+    let writer = gesso_db::revisions::head_in(&mut tx, &target).await?.name;
+    check_allowed(&user, &input.action, &current, writer.as_deref())?;
     if input.revision != current.revision {
         return Err(
             ApiError::conflict("Draft changed. Reload before updating the approval.").into(),

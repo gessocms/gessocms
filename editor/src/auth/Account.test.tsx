@@ -24,3 +24,10 @@ it('offers no way to sign in where the note says that there is none', async () =
   expect(await links({ demo: 'Accounts are switched off in the demo.' })).toEqual(['Devices', 'Email notifications']);
   expect(host.textContent).toContain('Accounts are switched off in the demo.');
 });
+
+it('leads whoever writes to their own key for the AI', async () => {
+  vi.stubGlobal('__gesso', { permissions: ['edit'] });
+  expect(await links({ connections: 2 })).toContain('AI settings');
+  render(null, host);
+  expect(await links({ connections: 2, demo: 'Not in the demo.' })).not.toContain('AI settings');
+});

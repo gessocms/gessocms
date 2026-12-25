@@ -211,6 +211,8 @@ pub(super) async fn look(
     near.look(&mut conn, links.map(String::as_str)).await?;
     for read in &mut all {
         others(&mut conn, &going, &schema, &near, read).await?;
+        let open = super::left_open(&mut conn, &read.doc).await?;
+        read.found.extend(open);
         for f in &mut read.found {
             // Any item of the collection fills its list.
             if f.code == "list_drafts" {
@@ -253,7 +255,7 @@ pub(super) async fn look(
                 (read.found.iter()).any(|f| matches!(&*f.code, "sample_address" | "sample_fact"))
             }
         };
-        let keeps = |f: &Finding| f.level == Level::Stop;
+        let keeps = |f: &Finding| f.level == Level::Stop || f.code == "open_place";
         let held = held(&mut conn, &user.0.user_id, &read.doc.target()).await?;
         offer.ready = !held.is_held() && !made_up && !read.found.iter().any(keeps);
         offer.unread_by = held.unread_by;
