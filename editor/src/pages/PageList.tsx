@@ -51,9 +51,14 @@ function loadTrash(): Promise<typeof import('./Trash')> {
   return import.meta.env.DEV ? import('./Trash') : import(/* @vite-ignore */ url);
 }
 
+function loadSaved(): Promise<typeof import('./SavedTemplates')> {
+  const url = './savedTemplates.js';
+  return import.meta.env.DEV ? import('./SavedTemplates') : import(/* @vite-ignore */ url);
+}
+
 /** Everything that can be done with a page beyond opening it. */
-function CardMenu({ page, siteId, look, done, trashed, fail }: {
-  page: Card; siteId: string; look: () => void; done: () => void; trashed: () => void; fail: (problem: string) => void;
+function CardMenu({ page, siteId, look, done, trashed, templated, fail }: {
+  page: Card; siteId: string; look: () => void; done: () => void; trashed: () => void; templated: () => void; fail: (problem: string) => void;
 }) {
   async function run(act: () => Promise<unknown>, then = done) {
     fail('');
@@ -75,6 +80,7 @@ function CardMenu({ page, siteId, look, done, trashed, fail }: {
       <a href={historyUrl(page.id)} onClick={follow}>{t('pages.Library.history')}</a>
       {can('edit') && <>
         <hr />
+        {can('design') && <button type="button" onClick={() => void run(async () => (await loadSaved()).saveAsTemplate(ref), templated)}>{t('pages.SavedTemplates.save_as_template')}</button>}
         <button type="button" onClick={() => void run(async () => (await actions()).renamePage(ref))}>{t('pages.Library.rename_or_change_address')}</button>
         {page.slug && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>{t('pages.Library.make_home_page')}</button>}
         <button type="button" class="danger" onClick={() => void run(async () => (await loadTrash()).moveToTrash(ref), trashed)}>{t('pages.Library.move_to_trash')}</button>
@@ -150,6 +156,7 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
             </span>
           </a>
           <CardMenu page={p} siteId={siteId} look={() => setPreview(p)} done={() => refresh(n => n + 1)} fail={tell}
+            templated={() => say(t('pages.SavedTemplates.is_a_template_now', { name: p.name }))}
             trashed={() => { say(t('pages.Library.is_in_the_trash', { name: p.name })); refresh(n => n + 1); }} />
         </article>)}
       </div>}

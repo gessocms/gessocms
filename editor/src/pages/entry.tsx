@@ -23,7 +23,9 @@ import { NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
 import { slugify } from '../slug';
 
+import { TEMPLATE } from './api';
 import { signOut } from './signOut';
+import type { Saved } from './savedApi';
 import { showPage } from '../nav';
 import { SHARE, sharePreview } from '../share/open';
 import { Button, Close, Input } from '../ui/controls';
@@ -538,9 +540,13 @@ function mending(root: Node, reveal: () => void, google?: () => void): Mending {
   };
 }
 
-export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: { initialLayout?: string; onClose: () => void; dashboard?: boolean }) {
+export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'blank' }: { initialLayout?: string; onClose: () => void; dashboard?: boolean; siteId?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [layout, setLayout] = useState(initialLayout);
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const site = siteId ?? host().store.getState().page?.siteId;
+  // Without them a page can still start from one of the others.
+  useEffect(() => { if (site) void request<{ templates: Saved[] }>(`/sites/${encodeURIComponent(site)}/page-templates`).then(({ templates }) => setSaved(templates), () => {}); }, [site]);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [edited, setEdited] = useState(false);
@@ -645,6 +651,12 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
               <span class="layout-drawing" aria-hidden="true">{DRAWN[value].map(part => <i key={part} class={part} />)}</span>
               <span>{LAYOUTS[value]}</span>
             </label>)}
+            {saved.length > 0 && <div class="layout-saved" role="group" aria-label={t('pages.SavedTemplates.templates')}>
+              {saved.map(({ id, name }) => <label key={id}>
+                <input type="radio" name="layout" checked={layout === TEMPLATE + id} onChange={() => setLayout(TEMPLATE + id)} />
+                <span>{name}</span>
+              </label>)}
+            </div>}
           </fieldset>
           {errors.rest()}
           <div class="confirm-actions">

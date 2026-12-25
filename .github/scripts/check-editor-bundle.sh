@@ -15,6 +15,8 @@
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
+# assets/savedTemplates.js, loaded by Layouts and by the menu of a page, and
+# assets/templateFiles.js, loaded from there to use or make a template file;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/connect.js, loaded by AI apps: how to connect one, and the list;
 # assets/consent.js, loaded when an app asks a person to connect it;
@@ -115,8 +117,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
-  # the way to a preview link (0.3 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62976}"
+  # the way to a preview link (0.3 KB). What it shares with a page also makes one from a
+  # saved template (0.1 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-63104}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -218,6 +221,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-33536}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-13824}"
+  # Pages that others can start from: the list of them, and saving one.
+  ["${DIST}/assets/savedTemplates.js"]="${SAVED_TEMPLATES_BUDGET_BYTES:-11264}"
+  # Templates as files: what is in one, its preview, and making one.
+  ["${DIST}/assets/templateFiles.js"]="${TEMPLATE_FILES_BUDGET_BYTES:-13312}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
   # Its menus can open beside what they are about (0.1 KB).
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8448}"
@@ -230,8 +237,8 @@ declare -A ON_DEMAND=(
   # the workspace load with it (4 KB); they used to be in the initial CSS.
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
-  # goes into the menu (0.2 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27392}"
+  # goes into the menu (0.2 KB). A new page can start from a saved template (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27520}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.

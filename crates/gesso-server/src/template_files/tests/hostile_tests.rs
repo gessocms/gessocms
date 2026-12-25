@@ -213,7 +213,7 @@ fn archives_that_attack_the_reader_are_refused() {
         .contains("too many files"));
     let twice = zipped(&[("template.json", document), ("TEMPLATE.JSON", document)]);
     assert!(taken(&twice).is_err());
-    assert!(taken(&vec![0; 100]).is_err());
+    assert!(taken(&[0; 100]).is_err());
     assert!(taken(&vec![0; MAX_FILE + 1])
         .unwrap_err()
         .contains("too large"));

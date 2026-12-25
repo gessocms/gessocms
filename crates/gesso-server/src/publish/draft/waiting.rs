@@ -125,7 +125,9 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         true => {
             let used = gesso_db::parts::uses(&mut conn, &facts.site, &target.id).await?;
             let live = || used.places.iter().filter(|place| place.live);
-            unseen = live().next().is_none() && !used.places.is_empty();
+            // A saved template shows it to nobody.
+            let drafts = used.places.iter().any(|p| p.kind != "page_template");
+            unseen = live().next().is_none() && drafts;
             Some(ShownOn {
                 pages: live().filter(|place| place.kind == "page").count(),
                 everywhere: live().any(|place| matches!(place.kind, "header" | "footer")),

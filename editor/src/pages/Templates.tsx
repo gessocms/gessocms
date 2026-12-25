@@ -15,7 +15,7 @@ import './page-address.css';
 import './templates.css';
 import { Icon, MORE } from '../collections/Icon';
 import { Menu } from '../ui/Menu';
-import { LoadError, Problem } from '../ui/loaded';
+import { LoadError, Problem, startAgain, useScreen } from '../ui/loaded';
 import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
@@ -121,6 +121,17 @@ function Start({ collection, close }: { collection: Designed; close: () => void 
 }
 
 
+const loadSaved = () => {
+  const url = './savedTemplates.js';
+  return (import.meta.env.DEV ? import('./SavedTemplates') : (import(/* @vite-ignore */ url) as Promise<typeof import('./SavedTemplates')>)).then((mod) => mod.SavedTemplates);
+};
+/** The pages somebody saved to start others from. */
+function Saved({ siteId }: { siteId: string }) {
+  const { screen: List, failed } = useScreen(loadSaved);
+  if (List) return <List siteId={siteId} />;
+  return failed ? <LoadError retry={startAgain}>{t('pages.SavedTemplates.couldnt_load')}</LoadError> : null;
+}
+
 /** The designs of every collection of the site, apart from its pages. */
 export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: ComponentType<{ page: { id: string } }> }) {
   const [state, setState] = useState<{ collections: Designed[]; templates: Template[] }>();
@@ -141,7 +152,8 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
   const waits = failed ? <LoadError retry={() => reload(turn + 1)}>{t('pages.Templates.couldnt_load_the_item_templates')}</LoadError>
     : !state ? <Skeleton rows label={t('pages.frame.opening')} />
     : (!state.collections.length || (!designer && !state.templates.length)) && <Empty title={t('pages.Templates.none_yet')} />;
-  if (waits || !state) return <Screen>{waits}</Screen>;
+  const saved = can('design') && <Saved siteId={siteId} />;
+  if (waits || !state) return <Screen>{waits}{!failed && state && saved}</Screen>;
   const rows = state.collections.map((collection) => ({ collection, designs: state.templates.filter((t) => t.collection_id === collection.id) }));
   return (
     <Screen class="item-designs" about={t('pages.Templates.one_design_for_every_item')}>
@@ -172,6 +184,7 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
           </div>
         ))}
       </div>
+      {saved}
     </Screen>
   );
 }

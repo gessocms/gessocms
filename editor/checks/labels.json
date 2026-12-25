@@ -53,8 +53,16 @@
       "means": "Put one more thing into this section, from the list."
     },
     {
+      "label": "Add to the site",
+      "means": "Put the pages of a template file on the site, as drafts."
+    },
+    {
       "label": "Add-ons",
       "means": "What can be added to the site: layouts, sets of fields and small programs."
+    },
+    {
+      "label": "Adding",
+      "means": "The pages of a file are being put on the site."
     },
     {
       "label": "Address of the editor",
@@ -197,6 +205,10 @@
       "means": "The page is looked at before it goes live."
     },
     {
+      "label": "Choose a file",
+      "means": "Pick a file of this computer."
+    },
+    {
       "label": "Choose a logo",
       "means": "Pick the picture that stands in place of the site name in the header."
     },
@@ -303,6 +315,10 @@
     {
       "label": "Delete messages?",
       "means": "The question before messages are deleted."
+    },
+    {
+      "label": "Delete this template?",
+      "means": "Asks before a saved template is gone for good."
     },
     {
       "label": "Deploy without a web address?",
@@ -517,6 +533,10 @@
       "means": "Turn this section into one that can stand on several pages."
     },
     {
+      "label": "Make a template file",
+      "means": "Put pages into a file for another site."
+    },
+    {
       "label": "Map",
       "means": "A place on Google Maps."
     },
@@ -607,6 +627,10 @@
     {
       "label": "No, they are exact times",
       "means": "Imported dates are moments, so visitors may read another day in the time zone of the site."
+    },
+    {
+      "label": "Not included",
+      "means": "What a template file leaves out."
     },
     {
       "label": "Not yet",
@@ -769,6 +793,10 @@
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
+      "label": "Reading",
+      "means": "A chosen file is being looked at."
+    },
+    {
       "label": "Redo",
       "means": "Do the edit again that was taken back."
     },
@@ -807,6 +835,10 @@
     {
       "label": "Save",
       "means": "Keep what was typed in this form."
+    },
+    {
+      "label": "Save as template",
+      "means": "Keep a copy of a page that new pages can start from."
     },
     {
       "label": "Save changes",
@@ -1005,6 +1037,10 @@
       "means": "The time zone is being stored."
     },
     {
+      "label": "Use a template file",
+      "means": "Look at a file with pages from another site, and add them."
+    },
+    {
       "label": "Use an own value for",
       "means": "Stop following a name and keep the value it has now."
     },
@@ -1093,6 +1129,10 @@
       "means": "The pages that show it."
     },
     {
+      "label": "Which pages",
+      "means": "Asks which pages go into a template file."
+    },
+    {
       "label": "While editing",
       "means": "A page or an item as an hour of editing left it."
     },
@@ -1131,6 +1171,10 @@
     {
       "label": "Your site is online",
       "means": "Visitors can see the site from now on."
+    },
+    {
+      "label": "Your templates",
+      "means": "The list of pages that new pages can start from."
     },
     {
       "label": "Your work",
