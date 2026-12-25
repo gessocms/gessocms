@@ -122,14 +122,14 @@ function FirstSite() {
             <input required disabled={busy} value={name} placeholder={t('pages.Dashboard.eg_north_studio')} onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
             {errors.note('title')}
           </label>
-          {ASKS && (
+          {ASKS && <>
             <label class="site-name">{t('pages.Dashboard.site_language')}
               <select disabled={busy} value={lang} aria-describedby="examples-in" onChange={(e) => setLang(e.currentTarget.value)}>
                 {SITE_LANGUAGES.map((tag) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
               </select>
-              <small id="examples-in">{t('pages.Dashboard.examples_in_english')}</small>
             </label>
-          )}
+            <small id="examples-in">{t('pages.Dashboard.examples_in_english')}</small>
+          </>}
         </div>
         <div aria-hidden="true">{brush && <brush.BrushPanel code={name.trim() ? brush.brushCode(name.trim()) : undefined} />}</div>
       </div>

@@ -12,7 +12,10 @@
 .dashboard main [role=alert] { color: var(--bad); }
 .dashboard main .load-problem { margin: 0 0 var(--space-4); font-size: var(--text-body); }
 .site-name, .dashboard legend { display: block; font-size: 15px; font-weight: var(--medium); padding: 0; }
-.site-name input, .page-tools input {
+.site-name + .site-name { margin-top: 18px; }
+.site-name select { max-width: 100%; }
+.site-name + small { display: block; margin-top: 8px; color: var(--muted); font-size: var(--text-ui); }
+.site-name :is(input, select), .page-tools input {
   display: block; width: min(100%, 460px); font-size: var(--text-lead); font-weight: var(--regular); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: 9px; padding: 12px 14px; margin-top: 8px;
 }

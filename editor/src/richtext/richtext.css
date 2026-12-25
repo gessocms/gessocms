@@ -22,6 +22,7 @@
 .rt-top .rt-bar { flex-wrap: nowrap; overflow: hidden; padding: 4px; }
 .rt-top .rt-bar > * { flex: none; }
 .rt-group { display: flex; align-items: center; gap: 1px; }
+.rt-group:empty { display: none; }
 .rt-group--end { margin-inline-start: auto; }
 .rt-bar .rt-tool, .rt-find .rt-tool, .rt-notice .rt-tool, .rt--full > header .rt-tool { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-ui); white-space: nowrap; cursor: pointer; }
 .rt .rt-tool:enabled:hover, .rt .rt-tool[aria-expanded=true] { background: var(--wash); }
