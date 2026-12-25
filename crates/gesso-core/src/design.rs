@@ -1,8 +1,8 @@
-//! The names of a site theme: colours, type sizes, spaces and corners, and the
-//! text and button styles made from them.
+//! The names of a site theme: colours, type sizes, spaces and so on, and the
+//! text, button and block styles made from them.
 //!
 //! A block refers to a name with `var(--site-...)`, or wears a style through
-//! its `look`. So a value changed here changes everywhere. Every site has the
+//! its `look` or `classes`. So a value changed here changes everywhere. Every site has the
 //! names of `design.json`; it stores only what it changed or added.
 
 use crate::blocks::{is_name, Looks};
@@ -24,10 +24,27 @@ pub enum Group {
     Type,
     Space,
     Radius,
+    Shadow,
+    Width,
+    Font,
+    Weight,
+    Line,
+    Gradient,
 }
 
 impl Group {
-    pub const ALL: [Self; 4] = [Self::Color, Self::Type, Self::Space, Self::Radius];
+    pub const ALL: [Self; 10] = [
+        Self::Color,
+        Self::Type,
+        Self::Space,
+        Self::Radius,
+        Self::Shadow,
+        Self::Width,
+        Self::Font,
+        Self::Weight,
+        Self::Line,
+        Self::Gradient,
+    ];
 
     /// As in `styles.json`.
     #[must_use]
@@ -37,6 +54,12 @@ impl Group {
             Self::Type => "type",
             Self::Space => "space",
             Self::Radius => "radius",
+            Self::Shadow => "shadow",
+            Self::Width => "width",
+            Self::Font => "font",
+            Self::Weight => "weight",
+            Self::Line => "line",
+            Self::Gradient => "gradient",
         }
     }
 
@@ -48,6 +71,12 @@ impl Group {
             Self::Type => "font-size",
             Self::Space => "padding-top",
             Self::Radius => "border-radius",
+            Self::Shadow => "box-shadow",
+            Self::Width => "max-width",
+            Self::Font => "font-family",
+            Self::Weight => "font-weight",
+            Self::Line => "line-height",
+            Self::Gradient => "background-image",
         }
     }
 
@@ -58,10 +87,19 @@ impl Group {
             Self::Color if is_built_in(self, id) => format!("--site-{id}"),
             Self::Color => format!("--site-c-{id}"),
             Self::Type => format!("--site-text-{id}"),
-            Self::Space => format!("--site-space-{id}"),
-            Self::Radius => format!("--site-radius-{id}"),
+            other => format!("--site-{}-{id}", other.as_str()),
         }
     }
+}
+
+/// Whether visitors see the site in dark colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dark {
+    /// As their device is set.
+    Device,
+    /// As their device is set, until they choose on the site.
+    Choice,
 }
 
 /// A name and its value.
@@ -73,12 +111,15 @@ pub struct Named {
     /// Absent for a colour that is worked out from the theme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
-    /// Keys of a later version, such as `dark`. See [`Design::check`].
+    /// Of a colour, in dark mode. Worked out from the theme when it is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark: Option<String>,
+    /// Keys of a later version. See [`Design::check`].
     #[serde(flatten)]
     pub later: Map<String, Value>,
 }
 
-/// A text or button style.
+/// A text, button or block style.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub id: String,
@@ -92,6 +133,8 @@ pub struct Look {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Design {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dark: Option<Dark>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<Named>,
     #[serde(rename = "type", skip_serializing_if = "Vec::is_empty")]
@@ -101,9 +144,23 @@ pub struct Design {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub radius: Vec<Named>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shadow: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub width: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub font: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub weight: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub line: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gradient: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub text: Vec<Look>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<Look>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<Look>,
     #[serde(flatten)]
     pub later: Map<String, Value>,
 }
@@ -135,6 +192,27 @@ impl Design {
             Group::Type => &self.sizes,
             Group::Space => &self.space,
             Group::Radius => &self.radius,
+            Group::Shadow => &self.shadow,
+            Group::Width => &self.width,
+            Group::Font => &self.font,
+            Group::Weight => &self.weight,
+            Group::Line => &self.line,
+            Group::Gradient => &self.gradient,
+        }
+    }
+
+    fn names_mut(&mut self, group: Group) -> &mut Vec<Named> {
+        match group {
+            Group::Color => &mut self.colors,
+            Group::Type => &mut self.sizes,
+            Group::Space => &mut self.space,
+            Group::Radius => &mut self.radius,
+            Group::Shadow => &mut self.shadow,
+            Group::Width => &mut self.width,
+            Group::Font => &mut self.font,
+            Group::Weight => &mut self.weight,
+            Group::Line => &mut self.line,
+            Group::Gradient => &mut self.gradient,
         }
     }
 
@@ -143,6 +221,7 @@ impl Design {
         match family {
             Looks::Text => &self.text,
             Looks::Button => &self.buttons,
+            Looks::Block => &self.classes,
         }
     }
 
@@ -210,23 +289,31 @@ impl Design {
                     Some(value) if !is_plain(group, value) => {
                         return Err(format!("\"{value}\" is no value for \"{}\".", n.name));
                     }
+                    Some(value) => self.known(value, &n.name, previous)?,
                     None if group != Group::Color || !is_built_in(group, &n.id) => {
                         return Err(format!("\"{}\" has no value.", n.name));
                     }
                     _ => {}
                 }
+                if let Some(dark) = &n.dark {
+                    if group != Group::Color || !is_plain(group, dark) {
+                        return Err(format!("\"{dark}\" is no dark value for \"{}\".", n.name));
+                    }
+                }
             }
         }
-        for family in [Looks::Text, Looks::Button] {
+        for family in Looks::ALL {
             let looks = self.looks(family);
             check_ids(looks.iter().map(|l| (l.id.as_str(), l.name.as_str())))?;
+            // A block says only the id of its look, so one id cannot mean both.
+            // Its block styles stand elsewhere.
             let other = match family {
-                Looks::Text => Looks::Button,
-                Looks::Button => Looks::Text,
+                Looks::Text => Some(Looks::Button),
+                Looks::Button => Some(Looks::Text),
+                Looks::Block => None,
             };
             for look in looks {
-                // A block says only the id, so one id cannot mean both.
-                if self.look(other, &look.id).is_some() {
+                if other.is_some_and(|other| self.look(other, &look.id).is_some()) {
                     return Err(format!("\"{}\" cannot be used as an id.", look.id));
                 }
                 let was = previous.looks(family).iter().find(|p| p.id == look.id);
@@ -239,17 +326,22 @@ impl Design {
                     if !kept && !(known && sanitize_style(key, value).is_some()) {
                         return Err(format!("\"{}\" cannot have {key}: {value}.", look.name));
                     }
-                    if let Some(name) = self.unknown_name(value) {
-                        let called = previous.label_of(name).unwrap_or(name);
-                        return Err(format!(
-                            "\"{}\" uses \"{called}\", which is gone. Choose something else there first.",
-                            look.name
-                        ));
-                    }
+                    self.known(value, &look.name, previous)?;
                 }
             }
         }
         Ok(())
+    }
+
+    /// Whether every name in `value` is there. `user` is what holds the value.
+    fn known(&self, value: &str, user: &str, previous: &Self) -> Result<(), String> {
+        let Some(name) = self.unknown_name(value) else {
+            return Ok(());
+        };
+        let called = previous.label_of(name).unwrap_or(name);
+        Err(format!(
+            "\"{user}\" uses \"{called}\", which is gone. Choose something else there first."
+        ))
     }
 
     /// The first name in a style value that this site does not have.
@@ -267,7 +359,7 @@ impl Design {
             let gone = self.names(group).iter().filter(|n| !left.contains(&*n.id));
             out.extend(gone.map(|n| Used::Variable(group.variable(&n.id), n.name.clone())));
         }
-        for family in [Looks::Text, Looks::Button] {
+        for family in Looks::ALL {
             let left: HashSet<&str> = next.all_looks(family).iter().map(|l| &*l.id).collect();
             let gone = self.looks(family).iter().filter(|l| !left.contains(&*l.id));
             out.extend(gone.map(|l| Used::Look(family, l.id.clone(), l.name.clone())));
@@ -286,6 +378,7 @@ impl Design {
                     let looks = match family {
                         Looks::Text => &mut self.text,
                         Looks::Button => &mut self.buttons,
+                        Looks::Block => &mut self.classes,
                     };
                     let Some(look) = from.looks(*family).iter().find(|l| l.id == *id) else {
                         continue;
@@ -296,17 +389,20 @@ impl Design {
                 }
             }
         }
+        // A gradient or a shadow refers to colours.
+        let used = |group: Group, name: &Named| variables.contains(&group.variable(&name.id));
+        let values = Group::ALL.iter().flat_map(|group| {
+            let names = from.names(*group).iter();
+            names.filter(|n| used(*group, n))
+        });
+        let refers = values.flat_map(|n| self::variables(n.value.as_deref().unwrap_or_default()));
+        let colors: Vec<String> = refers.map(str::to_owned).collect();
+        variables.extend(colors);
         for group in Group::ALL {
             for name in from.names(group) {
                 let variable = group.variable(&name.id);
                 if variables.contains(&variable) && !self.names_variable(&variable) {
-                    match group {
-                        Group::Color => &mut self.colors,
-                        Group::Type => &mut self.sizes,
-                        Group::Space => &mut self.space,
-                        Group::Radius => &mut self.radius,
-                    }
-                    .push(name.clone());
+                    self.names_mut(group).push(name.clone());
                 }
             }
         }
@@ -349,15 +445,27 @@ fn check_ids<'a>(names: impl Iterator<Item = (&'a str, &'a str)>) -> Result<(), 
     Ok(())
 }
 
-/// A value of its own, not another name.
+/// A value of its own. Only a gradient or a shadow may refer to a name, and
+/// then to a colour.
 fn is_plain(group: Group, value: &str) -> bool {
-    let one = !value.contains("var(") && !value.trim().contains(' ');
-    let function = value.contains('(');
-    (one || function && !value.contains("var("))
+    let value = value.trim();
+    let mixed = matches!(group, Group::Gradient | Group::Shadow);
+    let is_color = |name: &str| {
+        let id = name.strip_prefix("--site-").unwrap_or_default();
+        is_built_in(Group::Color, id) || id.starts_with("c-")
+    };
+    let lower = value.to_ascii_lowercase();
+    let refers = lower.contains("var(");
+    if refers && !(mixed && !lower.starts_with("var(") && variables(value).all(is_color)) {
+        return false;
+    }
+    let one = mixed || group == Group::Font || !value.contains(' ') || value.contains('(');
+    let fits = group != Group::Gradient || lower.contains("-gradient(");
+    one && fits
         && sanitize_css(group.property(), value).is_some()
         && !matches!(
-            value.trim(),
-            "auto" | "none" | "inherit" | "initial" | "unset"
+            &*lower,
+            "auto" | "none" | "inherit" | "initial" | "unset" | "normal" | "bold"
         )
 }
 
@@ -393,10 +501,10 @@ mod tests {
     fn the_built_in_names_are_valid() {
         let all = Design::built_in();
         assert_eq!(all.check(&Design::default()), Ok(()));
-        for family in [Looks::Text, Looks::Button] {
+        for family in Looks::ALL {
             for look in all.looks(family) {
                 for key in look.style.keys() {
-                    let state = !crate::css::Key::split(key).state.is_empty();
+                    let state = crate::css::Key::split(key).state.is_some();
                     assert!(!state || family == Looks::Button, "{}", look.id);
                 }
             }
@@ -469,7 +577,7 @@ mod tests {
             .collect();
         was.take(&now, &looks);
         assert_eq!(was.buttons, now.buttons);
-        assert_eq!(was.colors, now.colors, "with the value of a later version");
+        assert_eq!(was.colors, now.colors, "with the dark value");
         let space: Vec<&str> = was.space.iter().map(|n| &*n.id).collect();
         assert_eq!(space, ["s", "wide"]);
         assert_eq!(was.check(&now), Ok(()));
@@ -518,18 +626,63 @@ mod tests {
                 json!({"buttons": [{"id": "x", "name": "X", "style": {"disabled:color": "#fff"}}]}),
                 "cannot have",
             ),
+            (
+                json!({"space": [{"id": "x", "name": "X", "value": "4px", "dark": "#000000"}]}),
+                "no dark value",
+            ),
+            (
+                json!({"colors": [{"id": "ink", "name": "Text", "dark": "red()"}]}),
+                "no dark value",
+            ),
+            (
+                json!({"gradient": [{"id": "x", "name": "X", "value": "linear-gradient(var(--site-c-mud), #ffffff)"}]}),
+                "which is gone",
+            ),
+            (
+                json!({"gradient": [{"id": "x", "name": "X", "value": "#ffffff"}]}),
+                "no value for",
+            ),
+            (
+                json!({"classes": [{"id": "x", "name": "X", "style": {"color": "var(--site-c-mud)"}}]}),
+                "which is gone",
+            ),
         ] {
             let refused = design(value.clone()).check(&Design::default()).unwrap_err();
             assert!(refused.contains(why), "{value}: {refused}");
         }
     }
 
-    /// Dark values, more states and new settings arrive in a later version. A
+    #[test]
+    fn dark_values_block_styles_and_every_kind_of_name_are_taken() {
+        let own = design(json!({
+            "dark": "choice",
+            "colors": [{"id": "ink", "name": "Words", "dark": "#eeeeee"},
+                       {"id": "sand", "name": "Sand", "value": "#eeddcc", "dark": "#332211"}],
+            "shadow": [{"id": "deep", "name": "Deep", "value": "0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px var(--site-c-sand)"}],
+            "width": [{"id": "read", "name": "Column", "value": "64ch"}],
+            "font": [{"id": "head", "name": "Headings", "value": "Georgia, serif"}],
+            "weight": [{"id": "fat", "name": "Fat", "value": "800"}],
+            "line": [{"id": "airy", "name": "Airy", "value": "1.8"}],
+            "gradient": [{"id": "dusk", "name": "Dusk", "value": "linear-gradient(90deg, var(--site-accent), #000000)"}],
+            "classes": [{"id": "main", "name": "Card", "style": {
+                "box-shadow": "var(--site-shadow-deep)", "dark:hover:opacity": "0.9", "enter:opacity": "0"}}],
+        }));
+        assert_eq!(own.check(&Design::default()), Ok(()));
+        let dropped = own.dropped(&Design::default());
+        assert!(dropped.contains(&Used::Look(Looks::Block, "main".into(), "Card".into())));
+        let mut next = Design::default();
+        next.take(&own, &dropped[7..]);
+        assert_eq!(next.classes, own.classes);
+        assert_eq!(next.shadow, own.shadow);
+        assert_eq!(next.colors, own.colors[1..], "that the shadow refers to");
+    }
+
+    /// More states and new settings arrive in a later version. A
     /// site that has them keeps them through an edit made without knowing them.
     #[test]
     fn settings_of_a_later_version_are_kept_and_cannot_be_written() {
         let stored = json!({
-            "colors": [{"id": "sand", "name": "Sand", "value": "#eeddcc", "dark": "#332211"}],
+            "colors": [{"id": "sand", "name": "Sand", "value": "#eeddcc", "print": "#332211"}],
             "buttons": [{"id": "main", "name": "Main", "ease": "fast",
                          "style": {"color": "#ffffff", "disabled:opacity": "0.5"}}],
             "shadows": [{"id": "soft", "name": "Soft", "value": "0 1px 2px"}],
@@ -540,7 +693,7 @@ mod tests {
         next.colors[0].name = "Beach".into();
         assert_eq!(next.check(&previous), Ok(()));
         assert!(next.check(&Design::default()).is_err());
-        next.colors[0].later.insert("dark".into(), json!("#000000"));
+        next.colors[0].later.insert("print".into(), json!("#000000"));
         assert!(next.check(&previous).unwrap_err().contains("does not know"));
     }
 }

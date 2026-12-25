@@ -839,9 +839,10 @@ fn check_style_key(kind: &str, prop: &str, v: &Value, caps: Caps) -> Result<Stri
     if caps != Caps::Off && blocks::block(kind).is_some_and(|block| !block.styled) {
         return Err(ChangeError::InvalidProp);
     }
-    let state = !crate::css::Key::split(&key).state.is_empty();
-    if state && !blocks::block(kind).is_some_and(|block| block.states) {
-        return Err(ChangeError::InvalidProp);
+    if let Some(state) = crate::css::Key::split(&key).when() {
+        if !blocks::block(edited_as(kind)).is_some_and(|block| block.has_state(state)) {
+            return Err(ChangeError::InvalidProp);
+        }
     }
     match v {
         Value::String(s) if crate::css::sanitize_style(&key, s).is_some() => Ok(key),
@@ -1858,10 +1859,18 @@ mod tests {
             prop: prop.into(),
             value: json!("#112233"),
         };
-        assert!(apply_inverse_is_identity(&tree, &[hover("go", "hover:color")]).unwrap());
         for (id, prop) in [
+            ("go", "focus:color"),
+            ("go", "tablet:dark:hover:color"),
             ("hero-title", "hover:color"),
-            ("go", "dark:color"),
+            ("hero-title", "dark:color"),
+        ] {
+            assert!(apply_inverse_is_identity(&tree, &[hover(id, prop)]).unwrap());
+        }
+        for (id, prop) in [
+            ("hero-title", "focus:color"),
+            ("hero-title", "open:color"),
+            ("go", "enter:color"),
             ("go", "disabled:color"),
         ] {
             let refused = apply(&tree, &[hover(id, prop)]);
@@ -1869,8 +1878,8 @@ mod tests {
         }
     }
 
-    /// What step two adds to a page: other states, dark values, variants, free
-    /// style classes, movement and new blocks. An edit made without knowing
+    /// What a later step adds to a page: other states, variants, movement and
+    /// new blocks. An edit made without knowing
     /// them leaves every one where it is, and undo brings a removed one back.
     #[test]
     fn a_page_from_a_later_version_loses_nothing() {
@@ -1891,7 +1900,7 @@ mod tests {
         .unwrap();
         tree.validate().unwrap();
         let nodes = json!({
-            "01ARZ3NDEKTSV4RRFFQ69G5FAW": {"href": "/", "classes": ["card", "wide"],
+            "01ARZ3NDEKTSV4RRFFQ69G5FAW": {"href": "/", "classes": "card wide",
                 "variant": "large", "motion": {"enter": "fade", "delay": 200}},
             "01ARZ3NDEKTSV4RRFFQ69G5FAX": {"autoplay": true, "slides": [1, 2]}
         });
@@ -1928,7 +1937,10 @@ mod tests {
         }
         // Visitors get what this version knows, and nothing of the rest.
         let shown = merge_extras_into_tree(&serde_json::to_value(&tree).unwrap(), &seo);
-        assert_eq!(shown["children"][0]["props"], json!({"href": "/"}));
+        assert_eq!(
+            shown["children"][0]["props"],
+            json!({"href": "/", "classes": "card wide"})
+        );
         assert_eq!(shown["children"][1].get("props"), None);
     }
 

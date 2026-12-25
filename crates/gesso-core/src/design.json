@@ -32,6 +32,27 @@
     { "id": "l", "name": "Very round", "value": "16px" },
     { "id": "full", "name": "Pill", "value": "999px" }
   ],
+  "shadow": [
+    { "id": "s", "name": "Slight shadow", "value": "0 1px 3px rgb(0 0 0 / 16%)" },
+    { "id": "m", "name": "Shadow", "value": "0 2px 4px rgb(0 0 0 / 8%), 0 8px 20px rgb(0 0 0 / 12%)" },
+    { "id": "l", "name": "Deep shadow", "value": "0 4px 8px rgb(0 0 0 / 8%), 0 20px 48px rgb(0 0 0 / 20%)" }
+  ],
+  "width": [
+    { "id": "narrow", "name": "Narrow", "value": "480px" },
+    { "id": "text", "name": "Column of text", "value": "68ch" },
+    { "id": "wide", "name": "Wide", "value": "1120px" }
+  ],
+  "weight": [
+    { "id": "normal", "name": "Normal", "value": "400" },
+    { "id": "medium", "name": "Medium", "value": "500" },
+    { "id": "strong", "name": "Strong", "value": "600" },
+    { "id": "bold", "name": "Bold", "value": "700" }
+  ],
+  "line": [
+    { "id": "tight", "name": "Tight", "value": "1.15" },
+    { "id": "normal", "name": "Normal", "value": "1.5" },
+    { "id": "loose", "name": "Loose", "value": "1.75" }
+  ],
   "text": [
     { "id": "title", "name": "Page title", "style": {
       "font-size": "var(--site-text-heading-l)", "font-weight": "700", "line-height": "1.08", "letter-spacing": "-0.02em", "mobile:font-size": "var(--site-text-heading-m)" } },

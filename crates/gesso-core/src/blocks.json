@@ -200,6 +200,7 @@
     "box": true,
     "text": "text",
     "looks": "text",
+    "opens": true,
     "props": {
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "open": { "type": "flag", "name": "Open from the start", "agent": true },

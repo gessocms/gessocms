@@ -7,6 +7,7 @@
 //! the canvas.
 
 use crate::changes::{looks_like_anchor, looks_like_href, looks_like_img, FORMATS};
+use crate::css::{Applies, State};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -15,9 +16,12 @@ use std::sync::LazyLock;
 /// Longest word for "Add another ...".
 const MAX_WORD: usize = 40;
 
-/// Property names a later version will use: variants of a shared part, free
-/// style classes, and movement. No block may take one for something else.
-pub const RESERVED_PROPS: &[&str] = &["classes", "motion", "variant"];
+/// Property names a later version will use, such as variants of a shared part.
+/// No block may take one for something else.
+pub const RESERVED_PROPS: &[&str] = &["motion", "variant"];
+
+/// Longest list of block styles on one block.
+pub const MAX_CLASSES: usize = 8;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,9 +46,13 @@ pub struct Block {
     /// Which styles of the site theme it can wear.
     #[serde(default)]
     pub looks: Option<Looks>,
-    /// Whether it looks different while it is pointed at or focused.
+    /// Whether a visitor can press it, so that it looks different when it has
+    /// the focus or leads to where they are.
     #[serde(default)]
     pub states: bool,
+    /// Whether a visitor opens and closes it.
+    #[serde(default)]
+    pub opens: bool,
     /// Whether it can have styles. A shared part has none: its blocks do.
     #[serde(default = "yes")]
     pub styled: bool,
@@ -86,6 +94,12 @@ fn yes() -> bool {
 pub enum Looks {
     Text,
     Button,
+    /// Block styles. Any block can wear them, several at a time, in `classes`.
+    Block,
+}
+
+impl Looks {
+    pub const ALL: [Self; 3] = [Self::Text, Self::Button, Self::Block];
 }
 
 /// What a new one starts with.
@@ -160,6 +174,8 @@ pub enum PropType {
     Format,
     /// A text or button style of the site theme.
     Look,
+    /// Block styles of the site theme, with a space between them.
+    Classes,
     /// A short plain word for a button of the editor.
     Word,
     /// The name of a drawing in `icons.json`.
@@ -189,6 +205,10 @@ impl Prop {
             PropType::Anchor => text.is_some_and(looks_like_anchor),
             PropType::Format => text.is_some_and(|s| FORMATS.contains(&s)),
             PropType::Look => text.is_some_and(is_name),
+            PropType::Classes => text.is_some_and(|s| {
+                let names = s.split(' ').collect::<Vec<_>>();
+                names.len() <= MAX_CLASSES && names.into_iter().all(is_name)
+            }),
             PropType::Word => text.is_some_and(is_word),
             PropType::Icon => text.is_some_and(|s| crate::icons::icon(s).is_some()),
             PropType::Part | PropType::Form => {
@@ -255,9 +275,16 @@ static BLOCKS: LazyLock<BTreeMap<String, Block>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("blocks.json")).expect("blocks.json describes every block")
 });
 
+/// Properties of every block that can have styles.
+static SHARED: LazyLock<BTreeMap<String, Prop>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("shared-props.json"))
+        .expect("shared-props.json describes properties")
+});
+
 /// Properties by name, whichever block has them.
 static PROPS: LazyLock<BTreeMap<&'static str, &'static Prop>> = LazyLock::new(|| {
     let props = BLOCKS.values().flat_map(|block| &block.props);
+    let props = props.chain(SHARED.iter());
     props.map(|(name, prop)| (name.as_str(), prop)).collect()
 });
 
@@ -275,7 +302,44 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static Block)> {
 /// A property of a kind of block.
 #[must_use]
 pub fn prop(kind: &str, name: &str) -> Option<&'static Prop> {
-    block(kind)?.props.get(name)
+    let block = block(kind)?;
+    let shared = || SHARED.get(name).filter(|_| block.styled);
+    block.props.get(name).or_else(shared)
+}
+
+/// The block styles that a block wears.
+pub fn classes(props: &impl Lookup) -> impl Iterator<Item = &str> {
+    let worn = props.text("classes").unwrap_or_default();
+    worn.split(' ').filter(|id| is_name(id))
+}
+
+/// The properties of a block, however they are kept.
+pub trait Lookup {
+    fn text(&self, name: &str) -> Option<&str>;
+}
+
+impl Lookup for BTreeMap<String, Value> {
+    fn text(&self, name: &str) -> Option<&str> {
+        self.get(name)?.as_str()
+    }
+}
+
+impl Lookup for Map<String, Value> {
+    fn text(&self, name: &str) -> Option<&str> {
+        self.get(name)?.as_str()
+    }
+}
+
+impl Block {
+    /// Whether it can have a style for this state.
+    #[must_use]
+    pub fn has_state(&self, state: &State) -> bool {
+        match state.on {
+            Applies::Blocks => self.styled,
+            Applies::Links => self.states,
+            Applies::Folds => self.opens,
+        }
+    }
 }
 
 /// The property to read a stored value with. Imports left some on blocks of
@@ -344,8 +408,23 @@ mod tests {
         for (key, value) in style {
             let value = value.as_str().unwrap();
             assert!(sanitize_style(key, value).is_some(), "{kind} {key}");
-            assert!(block.states || Key::split(key).state.is_empty());
+            let state = Key::split(key).when();
+            assert!(state.is_none_or(|state| block.has_state(state)), "{key}");
         }
+    }
+
+    #[test]
+    fn every_block_with_styles_wears_block_styles() {
+        for (kind, block) in all() {
+            assert_eq!(prop(kind, "classes").is_some(), block.styled, "{kind}");
+        }
+        let classes = prop("container", "classes").unwrap();
+        assert!(classes.accepts(&json!("card wide-2")));
+        for bad in ["", " card", "card  wide", "Card", "a b c d e f g h i"] {
+            assert!(!classes.accepts(&json!(bad)), "{bad}");
+        }
+        let worn: BTreeMap<String, Value> = [("classes".into(), json!("card WIDE x"))].into();
+        assert_eq!(super::classes(&worn).collect::<Vec<_>>(), ["card", "x"]);
     }
 
     #[test]

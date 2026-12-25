@@ -7,6 +7,7 @@
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::LazyLock;
 
 /// What is known about one property, from `styles.json`. That file is the only
@@ -18,10 +19,43 @@ pub struct StyleProp {
     pub agent: bool,
     /// Whether a bare number means pixels.
     pub px: bool,
-    /// The names of the site theme that fit: `color`, `type`, `space` or `radius`.
+    /// The names of the site design that fit, as in
+    /// [`Group::as_str`](crate::design::Group::as_str).
     pub theme: Option<String>,
-    /// Whether it may differ while a link or button is pointed at or focused.
+    /// Whether it may differ in a state, such as while a link is pointed at.
     pub states: bool,
+    /// What it takes. Any safe text when it is absent.
+    pub value: Option<Takes>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Takes {
+    Kind(Kind),
+    OneOf(Vec<String>),
+}
+
+/// Kinds of value. The editor checks the same ones in `editor/src/state/values.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Color,
+    /// A colour or a gradient.
+    Paint,
+    Length,
+    /// One to four lengths.
+    Box,
+    /// One or two lengths.
+    Gap,
+    Line,
+    Opacity,
+    Weight,
+    Integer,
+    /// One or more, with commas between them.
+    Shadow,
+    Filter,
+    Transform,
+    Transition,
 }
 
 static STYLES: LazyLock<BTreeMap<String, StyleProp>> = LazyLock::new(|| {
@@ -38,21 +72,107 @@ pub fn style_prop(name: &str) -> Option<&'static StyleProp> {
     STYLES.get(name)
 }
 
-const FUNCS: &[&str] = &[
-    "calc",
-    "clamp",
-    "hsl",
-    "hsla",
-    "linear-gradient",
-    "max",
-    "min",
-    "minmax",
-    "radial-gradient",
-    "repeat",
-    "rgb",
-    "rgba",
-    "var",
-];
+/// What may stand before and in a style, from `grammar.json`. The editor and
+/// the canvas read the same file.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Grammar {
+    widths: Widths,
+    /// In the order they are written: a later one wins.
+    states: Vec<State>,
+    /// Conditions a later version will know. A key that names one is refused in
+    /// an edit, kept where it is already stored, and never published, so pages
+    /// need no migration once it gets a meaning.
+    later: Vec<String>,
+    functions: Functions,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Widths {
+    tablet: u32,
+    mobile: u32,
+}
+
+/// Functions every property takes, and those of one kind of value.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Functions {
+    any: Vec<String>,
+    paint: Vec<String>,
+    filter: Vec<String>,
+    transform: Vec<String>,
+    transition: Vec<String>,
+}
+
+/// When a style applies that is not there all the time.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct State {
+    pub id: String,
+    /// What stands before and after the class of a block in a selector. Neither
+    /// for `enter`, which is where a block comes from when it scrolls into view.
+    #[serde(default)]
+    pub before: String,
+    #[serde(default)]
+    pub after: String,
+    #[serde(default)]
+    pub media: String,
+    pub on: Applies,
+    /// The only properties it takes. Those with `states` when it is empty.
+    #[serde(default)]
+    only: Vec<String>,
+    /// Properties it takes besides.
+    #[serde(default)]
+    also: Vec<String>,
+}
+
+/// Which blocks have a state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Applies {
+    Blocks,
+    /// Those a visitor can press.
+    Links,
+    /// Those that open.
+    Folds,
+}
+
+impl State {
+    fn takes(&self, prop: &str) -> bool {
+        if !self.only.is_empty() {
+            return self.only.iter().any(|one| one == prop);
+        }
+        self.also.iter().any(|one| one == prop) || style_prop(prop).is_some_and(|p| p.states)
+    }
+
+    /// Whether it says where a block comes from, not how it looks.
+    #[must_use]
+    pub fn is_enter(&self) -> bool {
+        self.id == "enter"
+    }
+}
+
+static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("grammar.json")).expect("grammar.json says how styles read")
+});
+
+/// Every state in the order it is written.
+#[must_use]
+pub fn states() -> &'static [State] {
+    &GRAMMAR.states
+}
+
+/// The window widths up to which a style applies, by [`Key::width`]. A key
+/// without one applies at every width, and `mobile:` wins over `tablet:`.
+#[must_use]
+pub fn widths() -> [Option<u32>; 3] {
+    [
+        None,
+        Some(GRAMMAR.widths.tablet),
+        Some(GRAMMAR.widths.mobile),
+    ]
+}
 
 const NAMED_COLOR: &[&str] = &[
     "black",
@@ -64,74 +184,89 @@ const NAMED_COLOR: &[&str] = &[
     "white",
 ];
 
-/// A style key without a prefix applies at every width. `tablet:` and `mobile:`
-/// keys apply at or below these viewport widths, mobile over tablet over base.
-pub const TABLET_MAX_PX: u32 = 768;
-pub const MOBILE_MAX_PX: u32 = 480;
+const WIDTH_NAMES: [&str; 3] = ["", "tablet:", "mobile:"];
+const DARK: &str = "dark:";
 
-/// Conditions a later version will know. A key that names one is refused in an
-/// edit, kept where it is already stored, and never published, so pages need no
-/// migration once it gets a meaning.
-const RESERVED: &[&str] = &[
-    "active",
-    "checked",
-    "current",
-    "dark",
-    "disabled",
-    "enter",
-    "open",
-    "parent-hover",
-    "visited",
-];
-
-/// A style key: `[tablet:|mobile:][hover:|focus:]property`.
+/// A style key: `[tablet:|mobile:][dark:][state:]property`. What stands further
+/// back in this list of conditions wins: a state over dark over a width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key<'a> {
-    /// `""`, `"tablet:"` or `"mobile:"`.
-    pub width: &'static str,
-    /// `""`, `"hover:"` or `"focus:"`.
-    pub state: &'static str,
+    /// 0 for every width, 1 for `tablet:`, 2 for `mobile:`.
+    pub width: usize,
+    /// Only in dark mode.
+    pub dark: bool,
+    /// The number of the state in [`states`].
+    pub state: Option<usize>,
     pub prop: &'a str,
 }
 
 impl<'a> Key<'a> {
     #[must_use]
     pub fn split(key: &'a str) -> Self {
-        fn take(rest: &mut &str, known: [&'static str; 2]) -> &'static str {
-            for prefix in known {
-                if let Some(after) = rest.strip_prefix(prefix) {
-                    *rest = after;
-                    return prefix;
-                }
-            }
-            ""
+        let (width, rest) = (1..WIDTH_NAMES.len())
+            .find_map(|width| Some((width, key.strip_prefix(WIDTH_NAMES[width])?)))
+            .unwrap_or((0, key));
+        let (dark, rest) = match rest.strip_prefix(DARK) {
+            Some(rest) => (true, rest),
+            None => (false, rest),
+        };
+        let found = rest.split_once(':').and_then(|(id, prop)| {
+            let state = states().iter().position(|state| state.id == id)?;
+            Some((state, prop))
+        });
+        let (state, prop) = found.map_or((None, rest), |(state, prop)| (Some(state), prop));
+        Self {
+            width,
+            dark,
+            state,
+            prop,
         }
-        let mut prop = key;
-        let width = take(&mut prop, ["tablet:", "mobile:"]);
-        let state = take(&mut prop, ["hover:", "focus:"]);
-        Self { width, state, prop }
+    }
+
+    #[must_use]
+    pub fn when(&self) -> Option<&'static State> {
+        states().get(self.state?)
+    }
+}
+
+impl fmt::Display for Key<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(WIDTH_NAMES[self.width])?;
+        if self.dark {
+            f.write_str(DARK)?;
+        }
+        if let Some(state) = self.when() {
+            write!(f, "{}:", state.id)?;
+        }
+        f.write_str(self.prop)
     }
 }
 
 /// [`normalize_prop`] for a style-map key, keeping its prefixes. A state only
-/// takes the properties that `styles.json` lists for it.
+/// takes the properties that are listed for it.
 pub fn normalize_style_key(raw: &str) -> Option<String> {
     let key = Key::split(raw);
     let prop = normalize_prop(key.prop)?;
-    if !key.state.is_empty() && !style_prop(&prop)?.states {
-        return None;
+    if let Some(state) = key.when() {
+        let anywhere = key.width == 0 && !key.dark;
+        if !state.takes(&prop) || (state.is_enter() && !anywhere) {
+            return None;
+        }
     }
-    Some(format!("{}{}{prop}", key.width, key.state))
+    Some(Key { prop: &prop, ..key }.to_string())
 }
 
-/// Whether `key` is written for a later version: see [`RESERVED`].
+/// Whether `key` is written for a later version: see `later` in `grammar.json`.
 #[must_use]
 pub fn is_reserved_key(key: &str) -> bool {
     let mut parts: Vec<&str> = key.split(':').collect();
     let prop = parts.pop().unwrap_or_default();
-    let known = |p: &&str| matches!(*p, "tablet" | "mobile" | "hover" | "focus");
+    let known = |p: &&str| {
+        matches!(*p, "tablet" | "mobile" | "dark") || states().iter().any(|state| state.id == **p)
+    };
+    let later = |p: &&str| GRAMMAR.later.iter().any(|one| one == *p);
     normalize_prop(prop).is_some()
-        && parts.iter().all(|p| known(p) || RESERVED.contains(p))
+        && parts.iter().all(|p| known(p) || later(p))
         && !parts.iter().all(known)
 }
 
@@ -190,30 +325,32 @@ pub fn normalize_prop(raw: &str) -> Option<String> {
 /// Generic token allowlist (no property kind). Used when the key is unknown.
 pub fn sanitize_css_value(raw: &str) -> Option<&str> {
     let v = raw.trim();
-    if tokens_ok(v) {
-        Some(v)
-    } else {
-        None
-    }
+    tokens_ok(v, &[]).then_some(v)
 }
 
 /// Per-property allowlist: tokens must be safe *and* match the property.
 pub fn sanitize_css<'a>(prop: &str, raw: &'a str) -> Option<&'a str> {
-    let v = sanitize_css_value(raw)?;
-    if kind_ok(prop, v) {
-        Some(v)
-    } else {
-        None
-    }
+    let v = raw.trim();
+    let takes = style_prop(prop).and_then(|prop| prop.value.as_ref());
+    let functions = &GRAMMAR.functions;
+    let more: &[String] = match takes {
+        Some(Takes::Kind(Kind::Paint)) => &functions.paint,
+        Some(Takes::Kind(Kind::Filter)) => &functions.filter,
+        Some(Takes::Kind(Kind::Transform)) => &functions.transform,
+        Some(Takes::Kind(Kind::Transition)) => &functions.transition,
+        _ => &[],
+    };
+    (tokens_ok(v, more) && takes.is_none_or(|takes| value_ok(takes, v))).then_some(v)
 }
 
-fn tokens_ok(v: &str) -> bool {
+fn tokens_ok(v: &str, more: &[String]) -> bool {
     if v.is_empty() || v.len() > 256 || v.contains("/*") {
         return false;
     }
     if v.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return false;
     }
+    let known = |word: &str| GRAMMAR.functions.any.iter().chain(more).any(|f| f == word);
     let mut depth = 0u32;
     let mut word = String::new();
     let mut chars = v.chars();
@@ -224,7 +361,7 @@ fn tokens_ok(v: &str) -> bool {
         }
         match c {
             '(' => {
-                if !FUNCS.contains(&word.as_str()) {
+                if !known(&word) {
                     return false;
                 }
                 depth += 1;
@@ -258,95 +395,30 @@ fn tokens_ok(v: &str) -> bool {
     depth == 0
 }
 
-fn kind_ok(prop: &str, v: &str) -> bool {
+fn value_ok(takes: &Takes, v: &str) -> bool {
     if v.len() >= 4 && v.as_bytes()[..4].eq_ignore_ascii_case(b"var(") {
         return true;
     }
-    match prop {
-        "color" | "background-color" | "border-color" => is_color(v),
-        "background" | "background-image" => is_color(v) || is_gradient(v),
-        "width" | "height" | "min-width" | "min-height" | "max-width" | "max-height"
-        | "font-size" | "letter-spacing" | "row-gap" | "column-gap" | "top" | "right"
-        | "bottom" | "left" | "flex-basis" | "padding-top" | "padding-right" | "padding-bottom"
-        | "padding-left" | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
-            is_length(v)
+    let kind = match takes {
+        Takes::OneOf(options) => return options.iter().any(|o| eq(v, o)),
+        Takes::Kind(kind) => kind,
+    };
+    match kind {
+        Kind::Color => is_color(v),
+        Kind::Paint => is_color(v) || is_gradient(v),
+        Kind::Length => is_length(v),
+        Kind::Box => is_box(v),
+        Kind::Gap => is_box(v) && parts(v).count() <= 2,
+        Kind::Line => is_length(v) || is_number(v),
+        Kind::Opacity => is_opacity(v),
+        Kind::Weight => is_weight(v),
+        Kind::Integer => is_int(v) || eq(v, "auto"),
+        Kind::Shadow => eq(v, "none") || layers(v).all(is_shadow),
+        // Older pages hold words here that a browser ignores.
+        Kind::Filter | Kind::Transform => {
+            !v.contains('(') || parts(v).all(|part| part.ends_with(')'))
         }
-        "padding" | "margin" | "border-width" | "border-radius" => is_box(v),
-        "gap" => is_box(v) && parts(v).count() <= 2,
-        "line-height" => is_length(v) || is_number(v),
-        "opacity" => is_opacity(v),
-        "font-weight" => is_weight(v),
-        "z-index" | "order" | "flex-grow" | "flex-shrink" => is_int(v) || eq(v, "auto"),
-        "box-shadow" => is_shadow(v),
-        "font-family" => true,
-        "display" => one_of(
-            v,
-            &[
-                "block",
-                "flex",
-                "grid",
-                "inline",
-                "inline-block",
-                "inline-flex",
-                "contents",
-                "none",
-            ],
-        ),
-        "flex-direction" => one_of(v, &["row", "column", "row-reverse", "column-reverse"]),
-        "flex-wrap" => one_of(v, &["nowrap", "wrap", "wrap-reverse"]),
-        "align-items" | "align-self" => one_of(
-            v,
-            &[
-                "flex-start",
-                "flex-end",
-                "center",
-                "stretch",
-                "baseline",
-                "start",
-                "end",
-            ],
-        ),
-        "justify-content" => one_of(
-            v,
-            &[
-                "flex-start",
-                "flex-end",
-                "center",
-                "space-between",
-                "space-around",
-                "space-evenly",
-                "start",
-                "end",
-            ],
-        ),
-        "text-align" => one_of(v, &["left", "center", "right", "justify", "start", "end"]),
-        "border-style" => one_of(
-            v,
-            &["none", "solid", "dashed", "dotted", "hidden", "double"],
-        ),
-        "overflow" | "overflow-x" | "overflow-y" => {
-            one_of(v, &["visible", "hidden", "scroll", "auto", "clip"])
-        }
-        "position" => one_of(v, &["static", "relative", "absolute", "fixed", "sticky"]),
-        "visibility" => one_of(v, &["visible", "hidden", "collapse"]),
-        "font-style" => one_of(v, &["normal", "italic", "oblique"]),
-        "text-decoration" => one_of(v, &["none", "underline", "line-through", "overline"]),
-        "text-transform" => one_of(v, &["none", "uppercase", "lowercase", "capitalize"]),
-        "white-space" => one_of(v, &["normal", "nowrap", "pre", "pre-wrap", "pre-line"]),
-        "object-fit" => one_of(v, &["contain", "cover", "fill", "none", "scale-down"]),
-        "cursor" => one_of(
-            v,
-            &[
-                "auto",
-                "default",
-                "pointer",
-                "text",
-                "move",
-                "not-allowed",
-                "grab",
-            ],
-        ),
-        _ => true,
+        Kind::Transition => true,
     }
 }
 
@@ -360,19 +432,26 @@ fn one_of(v: &str, opts: &[&str]) -> bool {
 
 fn is_gradient(v: &str) -> bool {
     let l = v.to_ascii_lowercase();
-    l.starts_with("linear-gradient(") || l.starts_with("radial-gradient(")
+    ["linear-", "radial-", "conic-", "repeating-linear-", "repeating-radial-"]
+        .iter()
+        .any(|kind| {
+            l.strip_prefix(kind)
+                .is_some_and(|rest| rest.starts_with("gradient("))
+        })
 }
 
 fn is_color(v: &str) -> bool {
     if v.as_bytes().first() == Some(&b'#') {
         let h = &v[1..];
-        return matches!(h.len(), 3 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit());
+        return matches!(h.len(), 3 | 4 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit());
     }
     let l = v.to_ascii_lowercase();
     if l.starts_with("rgb(")
         || l.starts_with("rgba(")
         || l.starts_with("hsl(")
         || l.starts_with("hsla(")
+        || l.starts_with("oklch(")
+        || l.starts_with("color-mix(")
     {
         return true;
     }
@@ -410,14 +489,23 @@ fn is_length(v: &str) -> bool {
     )
 }
 
-/// Parts between spaces, leaving the spaces inside `clamp(1px, 2vw, 3px)` alone.
-fn parts(v: &str) -> impl Iterator<Item = &str> {
+/// Split where `at` says so, but not inside brackets.
+fn split_outside(v: &str, at: impl Fn(char) -> bool) -> impl Iterator<Item = &str> {
     let mut depth = 0i32;
     v.split(move |c: char| {
         depth += i32::from(c == '(') - i32::from(c == ')');
-        depth == 0 && c.is_ascii_whitespace()
+        depth == 0 && at(c)
     })
-    .filter(|part| !part.is_empty())
+}
+
+/// Parts between spaces, leaving the spaces inside `clamp(1px, 2vw, 3px)` alone.
+fn parts(v: &str) -> impl Iterator<Item = &str> {
+    split_outside(v, |c| c.is_ascii_whitespace()).filter(|part| !part.is_empty())
+}
+
+/// Several values with commas between them.
+fn layers(v: &str) -> impl Iterator<Item = &str> {
+    split_outside(v, |c| c == ',').map(str::trim)
 }
 
 fn is_box(v: &str) -> bool {
@@ -463,28 +551,22 @@ fn is_weight(v: &str) -> bool {
 }
 
 fn is_shadow(v: &str) -> bool {
-    if eq(v, "none") {
-        return true;
-    }
     let mut rest = v;
-    if rest.len() >= 6 && rest[..6].eq_ignore_ascii_case("inset ") {
+    if rest.len() >= 6 && rest.as_bytes()[..6].eq_ignore_ascii_case(b"inset ") {
         rest = rest[6..].trim_start();
     }
-    let mut lens = 0;
-    for part in rest.split_whitespace() {
-        if is_length(part) {
-            lens += 1;
-            if lens > 4 {
-                return false;
-            }
-            continue;
+    let all: Vec<&str> = parts(rest).collect();
+    // The colour comes last. A name can stand for either.
+    let (lengths, color) = match all.split_last() {
+        Some((last, lengths)) if is_color(last) || !is_length(last) || all.len() > 4 => {
+            (lengths, Some(*last))
         }
-        if lens >= 2 && is_color(part) {
-            return true;
-        }
-        return false;
-    }
-    lens >= 2
+        _ => (&all[..], None),
+    };
+    let named = |v: &str| v.to_ascii_lowercase().starts_with("var(--");
+    (2..=4).contains(&lengths.len())
+        && lengths.iter().all(|v| is_length(v))
+        && color.is_none_or(|v| is_color(v) || named(v))
 }
 
 fn split_num(v: &str) -> Option<(&str, &str)> {
@@ -624,6 +706,42 @@ mod tests {
     }
 
     #[test]
+    fn effects_take_their_own_functions_and_no_others() {
+        for (prop, value) in [
+            ("filter", "blur(4px) brightness(80%)"),
+            ("backdrop-filter", "blur(12px)"),
+            ("transform", "translateY(-4px) rotate(2deg)"),
+            ("transition", "transform 200ms cubic-bezier(.2, 0, 0, 1)"),
+            (
+                "background-image",
+                "conic-gradient(from 45deg, var(--site-accent), #fff)",
+            ),
+            (
+                "box-shadow",
+                "0 1px 2px rgb(0 0 0 / 12%), inset 0 0 0 1px var(--site-line)",
+            ),
+            ("box-shadow", "0 8px 24px 0 var(--site-line)"),
+            ("color", "oklch(from #222 max(.78, l) c h)"),
+            ("text-wrap", "balance"),
+        ] {
+            assert_eq!(sanitize_css(prop, value), Some(value), "{prop}: {value}");
+        }
+        for (prop, value) in [
+            ("color", "blur(4px)"),
+            ("filter", "url(#x)"),
+            ("filter", "blur(4px) red"),
+            ("transform", "perspective(4px)"),
+            ("background-color", "conic-gradient(#000, #fff)"),
+            ("box-shadow", "0 1px 2px 0 0 #000"),
+            ("box-shadow", "none, 0 1px 2px"),
+            ("text-wrap", "tidy"),
+            ("mix-blend-mode", "lighter"),
+        ] {
+            assert!(sanitize_css(prop, value).is_none(), "{prop}: {value}");
+        }
+    }
+
+    #[test]
     fn css_prop_names() {
         assert!(is_css_prop("font-size"));
         assert!(is_css_prop("padding"));
@@ -644,14 +762,35 @@ mod tests {
             Some("mobile:hover:background-color")
         );
         assert_eq!(sanitize_style("focus:color", "#fff"), Some("#fff"));
-        for bad in ["hover:padding", "hover:mobile:color", "hover:focus:color"] {
+        for good in [
+            "tablet:dark:hover:color",
+            "dark:background-color",
+            "parent-hover:transform",
+            "current:font-weight",
+            "visited:color",
+            "enter:opacity",
+        ] {
+            assert_eq!(normalize_style_key(good).as_deref(), Some(good));
+        }
+        for bad in [
+            "hover:padding",
+            "hover:mobile:color",
+            "hover:focus:color",
+            "hover:dark:color",
+            "dark:tablet:color",
+            "hover:font-weight",
+            "visited:opacity",
+            "enter:color",
+            "mobile:enter:opacity",
+            "dark:enter:opacity",
+        ] {
             assert!(normalize_style_key(bad).is_none(), "{bad}");
         }
     }
 
     #[test]
     fn a_key_for_a_later_version_is_kept_but_has_no_meaning_yet() {
-        for key in ["dark:color", "tablet:dark:hover:color", "disabled:opacity"] {
+        for key in ["checked:color", "tablet:dark:checked:color", "disabled:opacity"] {
             assert!(is_reserved_key(key), "{key}");
             assert!(normalize_style_key(key).is_none(), "{key}");
             assert!(may_store(key, "#fff"), "{key}");
@@ -661,8 +800,8 @@ mod tests {
             "color",
             "mobile:color",
             "print:color",
-            "dark:onclick",
-            "dark:",
+            "disabled:onclick",
+            "disabled:",
         ] {
             assert!(!is_reserved_key(key), "{key}");
         }
