@@ -66,6 +66,35 @@ export function offerLanguage(browser: Browser, bin: string): Promise<Record<str
   });
 }
 
+/** The bar of a page that is online and has changes says the most. Tells where the saved note stands over the buttons beside it. */
+export function savedNote(browser: Browser, bin: string): Promise<string[]> {
+  return withSite(browser, bin, 'journal', async (site) => {
+    const { base, editor, pages } = site;
+    const home = pages.find((page) => !page.slug)!;
+    await publishAndVisit(site, home);
+    await call(editor, 'PATCH', `/api/editor/pages/${home.id}`, { title: 'Start' });
+    const wrong: string[] = [];
+    for (const language of ['en', ...LANGUAGES]) {
+      await editor.context().addCookies([{ name: 'gesso_language', value: language, url: `${base}/editor/` }]);
+      await editor.setViewportSize({ width: 1440, height: 900 });
+      await editor.goto(`${base}/editor/?page=${home.id}`);
+      await editor.locator('.save-state[data-state=saved]').waitFor();
+      await editor.locator('.edit-status').getByText({ en: 'Changes not published', 'pt-BR': 'não publicadas', es: 'sin publicar' }[language]!).first().waitFor();
+      for (const width of [761, 768, 820, 1024, 1120, 1121]) {
+        await editor.setViewportSize({ width, height: 900 });
+        await editor.waitForTimeout(200);
+        const [status, note, buttons] = await editor.evaluate(() => ['.edit-status', '.save-state', '.history'].map((part) => {
+          const el = document.querySelector(`.topbar ${part}`)!;
+          const { left } = el.getBoundingClientRect();
+          return { left, right: left + el.scrollWidth, shown: el.checkVisibility() };
+        }));
+        if (note.shown && (note.right > buttons.left + 1 || status.right > note.left + 1)) wrong.push(`${language} ${width}`);
+      }
+    }
+    return wrong;
+  });
+}
+
 /** Texts that do not fit where they stand. Runs inside the page, so it can use nothing from this module. */
 function cutOff(): string[] {
   const found: string[] = [];

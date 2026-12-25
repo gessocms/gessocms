@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { changeLanguage, checkLanguages, offerLanguage } from '../support/languages.ts';
+import { changeLanguage, checkLanguages, offerLanguage, savedNote } from '../support/languages.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -26,6 +26,11 @@ test('the language is chosen in the account, holds for what the server says, and
 test('the sign-in page offers the language of the browser', { timeout: 60_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await offerLanguage(browser(), BIN)).toEqual({ before: 'en', after: 'es', offers: [] });
+});
+
+test('the saved note never stands over the buttons of the bar', { timeout: 60_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await savedNote(browser(), BIN)).toEqual([]);
 });
 
 test('no screen cuts off a text in Portuguese or Spanish', { timeout: 300_000 }, async ({ app }) => {
