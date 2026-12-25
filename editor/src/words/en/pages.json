@@ -1073,7 +1073,6 @@
   "auditLogic.signed_out_other_sessions": "Signed out other sessions",
   "auditLogic.site_address_language_or_time": "Site address, language or time zone changed",
   "auditLogic.site_renamed": "Site renamed",
-  "auditLogic.suggested_change_taken_back": "Suggested change taken back",
   "auditLogic.times_since": "{text}, {edits} times since {since}",
   "auditLogic.turned_off": "turned off",
   "auditLogic.turned_on": "turned on",

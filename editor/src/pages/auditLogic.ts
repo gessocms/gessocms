@@ -71,7 +71,6 @@ const NAMES: Record<string, string> = {
   change_keep: t('pages.auditLogic.draft_edited'),
   change_undo: t('pages.auditLogic.edit_undone'),
   'change.suggest': t('pages.auditLogic.change_suggested'),
-  'change.undo': t('pages.auditLogic.suggested_change_taken_back'),
   'change.keep': t('pages.auditLogic.change_kept'),
   'change.publish': t('pages.auditLogic.change_published'),
   'change.discard': t('pages.auditLogic.change_discarded'),
