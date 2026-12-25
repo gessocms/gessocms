@@ -35,6 +35,7 @@ export function names() {
   };
   for (const section of Object.values(load(join(CORE, 'sections.json')))) {
     take(section);
+    found.add(section.group);
     words(section.tree);
   }
   for (const icon of Object.values(load(join(CORE, 'icons.json')))) take(icon);
