@@ -207,6 +207,18 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
         extra: &[(&str, &str)],
         body: &[u8],
     ) -> Result<HttpReply, DeployError> {
+        let reply = self.ask(method, url, extra, body).await?;
+        accept("The bucket", DENIED, reply)
+    }
+
+    /// The answer as it is, whatever it says.
+    async fn ask(
+        &self,
+        method: &str,
+        url: &Url,
+        extra: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<HttpReply, DeployError> {
         let now = chrono_like_now();
         let payload = sha256_hex(body);
         let auth = sign(self.target, method, url, &payload, &now)?;
@@ -222,8 +234,7 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
             headers: &headers,
             body,
         };
-        let reply = self.client.send(HostPolicy::Open, &request).await?;
-        accept("The bucket", DENIED, reply)
+        self.client.send(HostPolicy::Open, &request).await
     }
 
     /// Send one file; returns the ETag the bucket gave it.
@@ -277,7 +288,16 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
             }
             list += "</CompleteMultipartUpload>";
             let finish = at(&[("uploadId", &id)])?;
-            let done = self.call("POST", &finish, &[], list.as_bytes()).await?;
+            let done = self.ask("POST", &finish, &[], list.as_bytes()).await?;
+            // The answer to the first request was lost, and there is no upload
+            // to end any more: the bucket has the file, unless somebody else
+            // ended it. Its name comes from what is in it.
+            if done.status == 404 {
+                if let Some(etag) = self.find(key, file.len).await? {
+                    return Ok(etag);
+                }
+            }
+            let done = accept("The bucket", DENIED, done)?;
             let xml = std::str::from_utf8(&done.body).unwrap_or_default();
             // S3 can also refuse with status 200.
             tag(xml, "ETag")
@@ -295,6 +315,25 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
             }
         }
         sent
+    }
+
+    /// The ETag of the object with this key, if it is this large.
+    async fn find(&self, key: &str, len: u64) -> Result<Option<String>, DeployError> {
+        let query = [
+            ("list-type".to_owned(), "2".to_owned()),
+            ("prefix".to_owned(), key.to_owned()),
+        ];
+        let url = object_url(&self.target.endpoint, &self.target.bucket, "", Some(&query))?;
+        let reply = self.call("GET", &url, &[], b"").await?;
+        let text = String::from_utf8_lossy(&reply.body);
+        // In the order of their names, so the one that is the prefix is first.
+        let first = text.split("<Contents>").nth(1).filter(|object| {
+            tag(object, "Key").as_deref() == Some(key)
+                && tag(object, "Size").is_some_and(|size| size == len.to_string())
+        });
+        Ok(first
+            .and_then(|object| tag(object, "ETag"))
+            .map(|etag| bare_etag(&etag)))
     }
 
     async fn delete(&self, key: &str) -> Result<(), DeployError> {

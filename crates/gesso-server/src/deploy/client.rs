@@ -189,7 +189,8 @@ impl<R: Resolve, D: Dial> Client<R, D> {
     }
 
     /// Send, and try again when the provider is busy or the connection breaks.
-    /// Everything a deploy sends can safely arrive twice.
+    /// Everything a deploy sends can safely arrive twice. Only the end of an
+    /// upload in parts is answered differently then, see `s3::put_in_parts`.
     pub(super) async fn send(
         &self,
         policy: HostPolicy<'_>,

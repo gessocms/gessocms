@@ -619,6 +619,117 @@ async fn files_under_the_prefix_that_we_do_not_know_are_removed() {
     assert_eq!(log.last().unwrap(), "DELETE site/ancient.html");
 }
 
+/// A bucket that puts a large file together, and whose answer gets lost.
+#[derive(Default)]
+struct Forgetful {
+    /// Key and size.
+    film: Option<(String, u64)>,
+    waiting: u64,
+    begun: bool,
+    /// The connection breaks instead of a server error.
+    breaks: bool,
+    /// Nothing was put together: somebody ended the upload.
+    gone: bool,
+    finished: usize,
+    begins: usize,
+}
+
+impl Provider for Forgetful {
+    fn answer(&mut self, sent: &Sent) -> Answer {
+        let xml = |status, body: String| (status, vec![], body.into_bytes());
+        match (sent.method.as_str(), sent.path.contains("uploads")) {
+            ("GET", _) => {
+                let listed = self.film.as_ref().map(|(key, size)| {
+                    format!("<Contents><Key>{key}</Key><ETag>\"whole-3\"</ETag><Size>{size}</Size></Contents>")
+                });
+                let listed = listed.unwrap_or_default();
+                xml(
+                    200,
+                    format!("<ListBucketResult>{listed}</ListBucketResult>"),
+                )
+            }
+            ("POST", true) => {
+                (self.begun, self.waiting) = (true, 0);
+                self.begins += 1;
+                xml(200, "<R><UploadId>one</UploadId></R>".into())
+            }
+            ("PUT", _) => {
+                if sent.path.contains("partNumber") {
+                    self.waiting += sent.body.len() as u64;
+                }
+                (200, vec![("ETag".into(), "\"part\"".into())], vec![])
+            }
+            ("POST", false) => {
+                self.finished += 1;
+                if !self.begun {
+                    let why = "The specified multipart upload does not exist";
+                    let code = "<Code>NoSuchUpload</Code>";
+                    return xml(
+                        404,
+                        format!("<Error>{code}<Message>{why}</Message></Error>"),
+                    );
+                }
+                self.begun = false;
+                if !self.gone {
+                    self.film = Some(("media/film.mp4".into(), self.waiting));
+                }
+                let lost = if self.breaks { 0 } else { 500 };
+                (lost, vec![], vec![])
+            }
+            _ => (204, vec![], vec![]),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_large_file_is_there_although_the_answer_that_says_so_was_lost() {
+    let site = Site::new(PAGES);
+    site.write("media/film.mp4", "");
+    let film = site.0.path().join("public/media/film.mp4");
+    let film = std::fs::File::options().write(true).open(film).unwrap();
+    film.set_len(20 << 20).unwrap();
+    let target = s3::Target {
+        endpoint: "https://s3.example".into(),
+        bucket: "bucket".into(),
+        region: "auto".into(),
+        prefix: String::new(),
+        access_key: "AKIA".into(),
+        secret_key: "secretsecret".into(),
+    };
+    let site = site.snapshot().await;
+    let deploy = async |bucket: Forgetful| {
+        let (client, pool) = (client(bucket), crate::http::test_pool().await);
+        let progress = Progress::default();
+        let mut all = Vec::new();
+        for _ in 0..2 {
+            let done = s3::deploy(&client, &target, &pool, &site, &progress).await;
+            all.push(done.map_err(|e| e.to_string()));
+        }
+        let bucket = client.dial.0.into_inner().unwrap();
+        (all, bucket)
+    };
+    for breaks in [false, true] {
+        let bucket = Forgetful {
+            breaks,
+            ..Forgetful::default()
+        };
+        let (done, bucket) = deploy(bucket).await;
+        assert_eq!(done, [Ok(()), Ok(())]);
+        assert_eq!((bucket.finished, bucket.begins), (2, 1), "sent once");
+    }
+    // Something else of the same name is not the film.
+    for film in [None, Some(("media/film.mp4".to_owned(), 5))] {
+        let bucket = Forgetful {
+            film,
+            gone: true,
+            ..Forgetful::default()
+        };
+        let (done, _) = deploy(bucket).await;
+        let why = done[0].as_ref().unwrap_err();
+        assert!(why.contains("does not exist"), "{why}");
+    }
+}
+
 // --- size ----------------------------------------------------------------
 
 /// Eleven images of 20 MB each, stored as holes, so they take no disk space.
