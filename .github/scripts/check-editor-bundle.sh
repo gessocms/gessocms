@@ -19,6 +19,7 @@
 # choose the item it is shown with;
 # assets/savedTemplates.js, loaded by Layouts and by the menu of a page, and
 # assets/templateFiles.js, loaded from there to use or make a template file;
+# assets/addonFiles.js, loaded by Add-ons for those that other people made;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/connect.js, loaded by AI apps: how to connect one, and the list;
 # assets/consent.js, loaded when an app asks a person to connect it;
@@ -51,7 +52,8 @@
 # assets/partFields.js for what a page says itself in a shared part and
 # assets/partLooks.js for the other looks of one,
 # assets/sections.js to choose a ready-made section, assets/sectionTrees.js with its blocks,
-# assets/ownFields.js for icons, videos, forms and the like, with
+# assets/ownFields.js for icons, videos, forms and the like, assets/addonFields.js for
+# blocks of add-ons, with
 # assets/iconPicker.js to choose an icon,
 # assets/bind.js for the menu that connects a block to a field and
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
@@ -224,7 +226,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   # Not of the editor: the script behind a search box on a published page.
   ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1536}"
-  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11264}"
+  # A tab for the add-ons of others, which loads addonFiles.js (0.1 KB).
+  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11520}"
+  # Add-ons of others: a file to look at, its blocks, what its program may do, its versions. Loads with their tab.
+  ["${DIST}/assets/addonFiles.js"]="${ADDON_FILES_BUDGET_BYTES:-14336}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-18944}"
@@ -255,6 +260,8 @@ declare -A ON_DEMAND=(
   # Settings of lists, tables with their columns, code, recordings and tables of contents (0.8 KB).
   # Names an entry in the language of the editor (0.1 KB).
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-9472}"
+  # The fields and options that the block of an add-on names. Loads when somebody selects such a block.
+  ["${DIST}/assets/addonFields.js"]="${ADDON_FIELDS_BUDGET_BYTES:-8192}"
   # The other looks of a shared part, and what its blocks leave to pages. Loads above a shared part in Build.
   ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-7168}"
   # Every icon that can be chosen comes with it (10 KB).
@@ -713,7 +720,8 @@ done
 CANVAS_DOC="${DIST}/canvas.html"
 # Reads the whole grammar of styles, draws block styles, a chosen moment, dark mode and the switch
 # for it, and checks filters, gradients and movements as the server does (1 KB).
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-18432}"
+# The name of a block that an add-on brings, for one whose add-on is gone (19 bytes over the budget before).
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-18464}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

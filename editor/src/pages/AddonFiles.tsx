@@ -7,6 +7,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
+import { readable } from '../ui/time';
 import { differs, useUnsaved } from '../ui/unsaved';
 import * as api from './addonFilesApi';
 import type { About, Every, Installed, Looked, Newest, Offer, Use } from './addonFilesApi';
@@ -24,7 +25,6 @@ const USES: Record<Use, { name: string; about: string }> = {
 };
 const EVERY: Record<Every, string> = { hour: t('pages.AddonFiles.every_hour'), day: t('pages.AddonFiles.every_day'), week: t('pages.AddonFiles.every_week') };
 
-const moment = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Only the web: an address in somebody else's file could be anything. */
 const website = (address?: string | null) => (address && /^https?:\/\//.test(address) ? address : undefined);
 
@@ -175,7 +175,7 @@ function Program({ siteId, of, mayChange, canRun, changed }: { siteId: string; o
         ))}
         {settings.map((one) => <SettingField key={one.id} class="addon-field" setting={one} value={draft.settings[one.id]} onChange={(value) => set({ ...draft, settings: { ...draft.settings, [one.id]: value } })} />)}
       </fieldset>
-      {state.isOn && !!state.lastRun && <p>{t('pages.AddonFiles.last_run', { when: moment.format(state.lastRun) })}</p>}
+      {state.isOn && !!state.lastRun && <p>{t('pages.AddonFiles.last_run', { when: readable(state.lastRun) })}</p>}
       {errors.rest()}
       {mayChange && <div class="addon-actions">
         <Button type="submit" variant="primary" disabled={busy || !canRun || !differs(draft, saved)}>{t('pages.AddonFiles.save')}</Button>
@@ -280,7 +280,7 @@ function One({ siteId, of, mayChange, all, set, update, gone }: {
           <p>{t('pages.AddonFiles.sha')} <code>{of.sha256}</code></p>
           <ul>{of.earlier.map((one) => (
             <li key={one.sha256}>
-              {t('pages.AddonFiles.version_of', { version: one.version, when: moment.format(one.installedAt) })}{' '}
+              {t('pages.AddonFiles.version_of', { version: one.version, when: readable(one.installedAt) })}{' '}
               {mayChange && <button type="button" class="d-link" disabled={busy} onClick={() => void run(async () => {
                 const done = await withApproval('manageSettings', null, (headers) => api.goBack(siteId, of.id, one.sha256, headers));
                 if (done) set(done.value);

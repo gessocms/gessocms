@@ -63,12 +63,3 @@ export const addonChoice = ({ block, name, about, search, addon, start }: AddonB
   search: `${search ?? ''} ${addon}`,
   start: { props: { block, fields: start } },
 });
-
-/** The first words in it, by which people know it. */
-export function firstWords(fields: Values | undefined): string {
-  for (const value of Object.values(fields ?? {})) {
-    const found = value.text?.trim() || value.list?.map(firstWords).find(Boolean);
-    if (found) return found;
-  }
-  return '';
-}

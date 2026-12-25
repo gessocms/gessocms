@@ -1,7 +1,7 @@
 import { blockLabel, kindLabel } from '../canvas/kinds';
 import { mainSource, sourceName } from '../canvas/names';
 import type { Parts } from '../parts/parts';
-import { firstWords } from '../blocks/addons';
+import type { Values } from '../blocks/addons';
 import type { Node } from '../state';
 
 function ownString(props: object, key: string): string | undefined {
@@ -17,6 +17,12 @@ function clip(v: string | undefined, rich?: unknown): string {
   if (rich) t = t?.replace(/&(\w+);/g, (all, name) => SIGNS[name] ?? all);
   t = t?.replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 80) : '';
+}
+
+/** By which people know a block of an add-on. */
+function firstWords(fields: Values = {}): string {
+  const all = Object.values(fields);
+  return all.map(({ text }) => text?.trim()).find(Boolean) ?? all.flatMap(({ list = [] }) => list.map(firstWords)).find(Boolean) ?? '';
 }
 
 export function extraText(node: Node): string {

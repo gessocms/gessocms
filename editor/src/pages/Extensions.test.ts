@@ -42,8 +42,8 @@ describe('Extensions page', () => {
     expect(typeof Extensions).toBe('function');
   });
 
-  it('has two tabs', () => {
-    expect(TABS.map((t) => t.label)).toEqual(['Discover', 'Installed']);
+  it('keeps the built-in ones apart from those of others', () => {
+    expect(TABS.map((t) => t.label)).toEqual(['Discover', 'Installed', 'From others']);
   });
 
   it('viewer catalog still lists extensions', async () => {

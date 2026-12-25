@@ -33,10 +33,10 @@ function props(): Record<string, Omit<Prop, 'required' | 'content'>> {
 /** What a block says. The rest of it is design. */
 const content = [...new Set(blocks.flatMap(([, block]) => Object.keys(block.props).filter((name) => block.props[name].content)))];
 
-/** What the menus offer, in their order. A shared part is chosen by its own name. */
+/** What the menus offer, in their order. A shared part and a block of an add-on are chosen by their own names. */
 function menu(): object[] {
   return blocks
-    .filter(([kind]) => kind !== 'part')
+    .filter(([kind]) => kind !== 'part' && kind !== 'addon')
     .flatMap(([kind, block]) =>
       (block.choices ?? [{ id: kind, ...block }]).map(({ id, name, about, search, start }) => ({ id, kind, name, about, search, start: start ?? block.start })),
     );

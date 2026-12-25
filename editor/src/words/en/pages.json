@@ -76,7 +76,7 @@
   "AddonFiles.version": "Version {version}",
   "AddonFiles.version_of": "Version {version}, here since {when}",
   "AddonFiles.version_there": "Version {version} is there",
-  "AddonFiles.versions_and_source": "Versions and where it is from",
+  "AddonFiles.versions_and_source": "History and source",
   "AddonFiles.website": "Website",
   "AddonFiles.what_adding_does": "Choose the file of an add-on. You see what it brings and what it asks for before anything is on your site.",
   "Address.ask_an_owner_to_add": "Ask an owner to add it in Settings.",

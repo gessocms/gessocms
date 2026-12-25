@@ -137,7 +137,7 @@ function Fields({ fields, values, onChange }: { fields: AddonField[]; values: Va
   return <>{fields.map((field) => (
     <One key={field.id} field={field} value={values[field.id]} onChange={(value) => {
       const { [field.id]: _, ...rest } = values;
-      onChange(value ? { ...rest, [field.id]: value } : rest);
+      onChange(value ? { ...values, [field.id]: value } : rest);
     }} />
   ))}</>;
 }

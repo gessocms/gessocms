@@ -102,6 +102,14 @@ lto = "fat"
 codegen-units = 1
 strip = true
 
+# What runs the programs of add-ons is there for few sites, so it is built small.
+[profile.release.package]
+wasmi.opt-level = "z"
+wasmi_ir.opt-level = "z"
+wasmi_core.opt-level = "z"
+wasmi_collections.opt-level = "z"
+wasmparser.opt-level = "z"
+
 # Measured often, and built once for each suite.
 [profile.bench]
 lto = "thin"

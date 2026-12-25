@@ -156,7 +156,7 @@ describe('insertOp / removeOp', () => {
 
 describe('makeBlock', () => {
   it('gives every block a style the server publishes, and no made-up address', () => {
-    for (const kind of BLOCK_KINDS.filter((each) => each !== 'part')) {
+    for (const kind of BLOCK_KINDS.filter((each) => each !== 'part' && each !== 'addon')) {
       const node = makeBlock(kind);
       const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
       expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node }])).not.toThrow();
