@@ -2,6 +2,10 @@
 //! much a site may store, and what monitors ask for. A site can have mail
 //! settings of its own, which then win.
 
+pub(crate) mod chores;
+pub(crate) mod health;
+pub(crate) mod switch;
+
 use crate::config::Secret;
 
 /// Local backups kept when nobody chose a number.
@@ -178,23 +182,9 @@ impl HostConfig {
     }
 }
 
-/// `4.9 GB`, for people.
-pub(crate) fn size(bytes: u64) -> String {
-    match bytes {
-        0..1024 => format!("{bytes} B"),
-        1024..1_048_576 => format!("{} KB", bytes / 1024),
-        1_048_576..1_073_741_824 => tenths(bytes, 1_048_576, "MB"),
-        _ => tenths(bytes, 1_073_741_824, "GB"),
-    }
-}
-
-fn tenths(bytes: u64, unit: u64, name: &str) -> String {
-    let tenths = bytes / (unit / 10);
-    match tenths % 10 {
-        0 => format!("{} {name}", tenths / 10),
-        rest => format!("{}.{rest} {name}", tenths / 10),
-    }
-}
+#[cfg(test)]
+#[path = "tests.rs"]
+mod uses;
 
 #[cfg(test)]
 mod tests {
@@ -278,19 +268,6 @@ mod tests {
         ] {
             let problem = wrong.problem().unwrap();
             assert!(problem.contains(says), "{problem}");
-        }
-    }
-
-    #[test]
-    fn sizes_read_well() {
-        for (bytes, text) in [
-            (0, "0 B"),
-            (2048, "2 KB"),
-            (5 << 20, "5 MB"),
-            (5 << 30, "5 GB"),
-            ((5 << 30) - (100 << 20), "4.9 GB"),
-        ] {
-            assert_eq!(size(bytes), text);
         }
     }
 }

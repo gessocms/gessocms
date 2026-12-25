@@ -225,6 +225,8 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("sessions", "DELETE FROM sessions"),
         ("password_resets", "DELETE FROM password_resets"),
         ("reset_mails", "DELETE FROM reset_mails"),
+        // A site that was closed to be moved is open where it arrives.
+        ("meta", "DELETE FROM meta WHERE key IN ('switch', 'last_backup')"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
         ("sso_attempts", "DELETE FROM sso_attempts"),

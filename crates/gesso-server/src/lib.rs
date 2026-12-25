@@ -75,6 +75,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
+        Some(config::Command::Switch(args)) => host::switch::run_cli(&config, args),
         Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
         None => serve(config).await,
     }
@@ -114,6 +115,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     startup::remember_origin(&config, &pool).await;
     mail::note_server(&config, &pool).await?;
     let state = AppState::new(&config, pool);
+    state.switch.load(&state.pool).await?;
     publish::start(&state).await;
     startup::greet_first_owner(&config, &state).await;
     let (up, is_up) = tokio::sync::oneshot::channel();
@@ -136,6 +138,7 @@ async fn background(state: AppState) {
     tokio::join!(
         work_inside(state.clone()),
         mail::run(state.clone()),
+        host::chores::run(state.clone()),
         deploy::run(state)
     );
 }

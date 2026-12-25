@@ -314,6 +314,8 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST DELETE", "/api/auth/users/{id}/reset", words::OWNER),
     ("GET", "/api/editor/audit", words::OWNER),
     ("GET", "/api/editor/audit.csv", words::OWNER),
+    ("GET PUT", "/api/editor/audit/keep", words::OWNER),
+    ("GET PUT", "/api/editor/switch", words::OWNER),
     ("GET POST", "/api/editor/backups", words::OWNER),
     ("POST", "/api/editor/backups/verify", words::OWNER),
     ("GET", "/api/editor/backups/{id}", words::OWNER),
@@ -404,6 +406,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ),
     ("POST", "/api/editor/webhooks/{id}/test", words::OWNER),
     ("GET", "/metrics", words::OWNER),
+    ("GET", "/healthz/details", words::OWNER),
     (
         "GET",
         "/.well-known/oauth-authorization-server",
@@ -664,7 +667,12 @@ mod tests {
     #[test]
     fn every_worker_has_a_decision() {
         const RUNS: &[&str] = &["forms/mod.rs", "import/jobs/mod.rs", "publish/schedule.rs"];
-        const RESTS: &[&str] = &["deploy/mod.rs", "mail.rs", "webhooks/deliver.rs"];
+        const RESTS: &[&str] = &[
+            "deploy/mod.rs",
+            "host/chores.rs",
+            "mail.rs",
+            "webhooks/deliver.rs",
+        ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut folders = vec![src.clone()];
         let mut found = BTreeSet::new();

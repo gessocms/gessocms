@@ -78,6 +78,8 @@ pub struct AppState {
     pub backup_slots: Arc<Semaphore>,
     /// Process config used by online backup (data dir, SQLite URL, media).
     pub config: Arc<Config>,
+    /// Whether anything may be changed, and whether visitors get the site.
+    pub(crate) switch: Arc<crate::host::switch::Switch>,
     /// Wakes the webhook worker. The worker stops when the last live `AppState`
     /// is dropped.
     pub(crate) webhook_wake: Arc<crate::webhooks::Lifeline>,
@@ -140,6 +142,7 @@ impl AppState {
             heavy: Arc::default(),
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
+            switch: Arc::new(crate::host::switch::Switch::new(config)),
             webhook_wake: Arc::default(),
             secret: config.secret.clone(),
             ai_test: config
@@ -196,6 +199,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let quick = Router::new()
         .route("/", get(crate::site::root))
         .route("/healthz", get(healthz))
+        .route("/healthz/details", get(prom::details))
         .route("/metrics", get(crate::http::prom::metrics))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
@@ -250,6 +254,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(prompts)
         .merge(uploads)
         .merge(backups)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::host::switch::guard,
+        ))
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -286,6 +294,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::mail::router())
         .merge(crate::policy::routes())
         .merge(crate::audit::router())
+        .merge(crate::host::switch::router())
 }
 
 /// Routes for people who may take part without editing. The guard only asks for

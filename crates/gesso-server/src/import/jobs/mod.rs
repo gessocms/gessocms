@@ -244,6 +244,7 @@ pub(crate) async fn pause(state: &AppState) {
 async fn work(state: &AppState, states: &[State]) {
     let alarm = Alarm::new(&state.pool, &["import_jobs"]);
     loop {
+        state.switch.writable().await;
         match step(state, states).await {
             Ok(true) => {}
             Ok(false) => alarm.wait(None).await,

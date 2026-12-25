@@ -1295,6 +1295,8 @@
   "auditLogic.recovery_failed": "Recovery failed",
   "auditLogic.removed_person_let_in_again": "Removed person let in again",
   "auditLogic.reset_link_created": "Reset link created",
+  "auditLogic.site_switched": "Read-only or offline switched",
+  "auditLogic.time_the_log_is_kept": "How long activity is kept changed",
   "auditLogic.reset_link_ended": "Reset link ended",
   "auditLogic.link_to_a_new_password": "Link to a new password asked for by mail",
   "auditLogic.new_passwords_by_mail_switched": "Links to a new password by mail switched on or off",

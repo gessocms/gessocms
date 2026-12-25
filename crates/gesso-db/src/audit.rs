@@ -184,6 +184,71 @@ async fn grow(
         == 1)
 }
 
+/// `meta` key: for how many days rows stay. Without it they stay forever.
+const KEEP_KEY: &str = "audit_keep_days";
+/// The shortest time somebody can choose. What happened last month has to be
+/// there when somebody finds out about it.
+pub const LEAST_KEEP_DAYS: u32 = 30;
+pub const MOST_KEEP_DAYS: u32 = 3650;
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+/// Rows deleted in one transaction.
+const PURGE_BATCH: i64 = 2000;
+
+/// For how many days rows stay. `None` is forever.
+pub async fn keep_days(pool: &SqlitePool) -> Result<Option<u32>, DbError> {
+    let stored = crate::meta::get(pool, KEEP_KEY).await?;
+    Ok(stored
+        .and_then(|days| days.parse().ok())
+        .filter(|days| (LEAST_KEEP_DAYS..=MOST_KEEP_DAYS).contains(days)))
+}
+
+/// Choose how long rows stay. The change itself is a row.
+pub async fn set_keep_days(
+    pool: &SqlitePool,
+    asked: crate::sessions::Asked<'_>,
+    days: Option<u32>,
+    by: crate::users::Audit<'_>,
+) -> Result<(), DbError> {
+    let text = |days: Option<u32>| days.map_or("forever".to_owned(), |days| format!("{days} days"));
+    let before = keep_days(pool).await?;
+    if before == days {
+        return Ok(());
+    }
+    let mut tx = asked.begin(pool).await?;
+    let value = days.map(|days| days.to_string());
+    crate::meta::set(&mut *tx, KEEP_KEY, value.as_deref()).await?;
+    let detail = changes(&[("kept", &text(before), &text(days))]);
+    record(&mut *tx, "audit.keep", by.actor, None, by.ip, Some(&detail)).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Delete the rows that are older than anybody wants. When to look again, if
+/// there is a limit.
+pub async fn purge(pool: &SqlitePool, now: i64) -> Result<Option<i64>, DbError> {
+    let Some(days) = keep_days(pool).await? else {
+        return Ok(None);
+    };
+    let keep = i64::from(days) * DAY_MS;
+    loop {
+        let gone = sqlx::query(
+            "DELETE FROM audit_log WHERE id IN
+                 (SELECT id FROM audit_log WHERE at < ? ORDER BY id LIMIT ?)",
+        )
+        .bind(now - keep)
+        .bind(PURGE_BATCH)
+        .execute(&mut *crate::turn(pool).await?)
+        .await?;
+        if gone.rows_affected() < PURGE_BATCH.unsigned_abs() {
+            break;
+        }
+    }
+    let oldest: Option<i64> = sqlx::query_scalar("SELECT min(at) FROM audit_log")
+        .fetch_one(pool)
+        .await?;
+    Ok(oldest.map(|at| at + keep))
+}
+
 /// `3 pages`, `1 page`.
 pub fn counted(count: usize, one: &str) -> String {
     format!("{count} {one}{}", if count == 1 { "" } else { "s" })

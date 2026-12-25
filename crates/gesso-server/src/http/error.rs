@@ -98,6 +98,24 @@ impl ApiError {
         Self::too_many("Too many attempts. Wait a moment and try again.")
     }
 
+    /// 503: nothing may be changed for now, see [`crate::host::switch`].
+    pub const fn read_only() -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "read_only",
+            message: "Nothing can be changed right now: this site is set to read-only.",
+        }
+    }
+
+    /// 507: the files here may not take more.
+    pub const fn no_room(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::INSUFFICIENT_STORAGE,
+            error: "no_room",
+            message,
+        }
+    }
+
     pub const fn unavailable(message: &'static str) -> Self {
         Self {
             status: StatusCode::SERVICE_UNAVAILABLE,

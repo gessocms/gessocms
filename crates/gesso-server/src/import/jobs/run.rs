@@ -1837,6 +1837,9 @@ fn refused(e: MediaError) -> String {
         MediaError::TooLarge => "It is larger than the library allows.",
         MediaError::TooManyPixels => "The picture has too many pixels.",
         MediaError::TooMuchMemory => "It takes more memory than the server has for pictures.",
+        MediaError::NoRoom => {
+            "There is no room for it: pictures and files have reached the limit of this server."
+        }
         MediaError::Busy | MediaError::Internal => "The server could not store it.",
     }
     .to_owned()

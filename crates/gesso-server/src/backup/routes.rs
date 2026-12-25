@@ -4,7 +4,7 @@
 
 use super::{
     archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, RemoveOnDrop, MAX_STORED_BACKUPS,
+    BackupError, RemoveOnDrop,
 };
 use crate::auth::AuthUser;
 use crate::config::Config;
@@ -79,6 +79,8 @@ struct RestoreOut {
 
 #[derive(Serialize)]
 struct ListBody {
+    /// How many stay here.
+    keep: u32,
     backups: Vec<BackupOut>,
     restore: RestoreOut,
 }
@@ -203,6 +205,7 @@ async fn list(
     let backups = join(tokio::task::spawn_blocking(move || list_stored(&stored)).await)?;
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
     Ok(Json(ListBody {
+        keep: state.config.host.backups_keep,
         backups: backups.into_iter().map(to_out).collect(),
         restore: restore_help(&state.config, newest.as_deref()),
     }))
@@ -240,7 +243,7 @@ fn snapshot(handle: &tokio::runtime::Handle, config: &Config) -> Result<BackupOu
     let id = unique_id(&dir);
     let path = dir.join(format!("{id}.tar.gz"));
     handle.block_on(super::backup(config, &path))?;
-    prune_stored(&dir, MAX_STORED_BACKUPS)?;
+    prune_stored(&dir, config.host.backups_keep as usize)?;
     let meta = std::fs::metadata(&path)?;
     let created_at = id
         .strip_prefix("gesso-")

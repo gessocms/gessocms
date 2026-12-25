@@ -640,6 +640,7 @@ pub(crate) async fn run_retention(state: AppState) {
 
 async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
     loop {
+        state.switch.writable().await;
         match sweep(state, gesso_db::now_ms()).await {
             Ok(false) => {
                 alarm.wait(None).await;

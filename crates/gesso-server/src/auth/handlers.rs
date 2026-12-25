@@ -539,6 +539,9 @@ async fn status(
         }
         Some(u) => {
             body["user"] = me_json(&u);
+            if let Some(told) = state.switch.now().told() {
+                body["switch"] = told;
+            }
             // The page asks for the list only when there is something on it.
             if session_rules::has_strangers(&state, &u.user_id, &headers).await? {
                 body["newBrowser"] = true.into();

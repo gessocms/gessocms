@@ -1,0 +1,325 @@
+//! What whoever runs the server sets, as the people on it see it.
+
+use super::health::LAST_BACKUP;
+use super::switch::Flags;
+use crate::testkit::{App, Person};
+use axum::http::{header, Method, StatusCode};
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn noise(seed: u8) -> Vec<u8> {
+    let mut at = u32::from(seed) + 1;
+    let picture = image::RgbImage::from_fn(200, 200, |_, _| {
+        at = at.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, _] = at.to_le_bytes();
+        image::Rgb([r, g, b])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+#[tokio::test]
+async fn uploads_stop_at_the_limit_and_go_on_when_there_is_room_again() {
+    let app = App::with(|c| c.host.storage_limit_mib = Some(1)).await;
+    let owner = app.person("olga", "owner").await;
+    let mut kept = Vec::new();
+    let refused = loop {
+        let sent = owner
+            .send_file("/media", "a.png", &noise(kept.len() as u8), &[])
+            .await;
+        if sent.status != 201 {
+            break sent.expect(507);
+        }
+        kept.push(sent.json()["id"].as_str().unwrap().to_owned());
+        assert!(kept.len() < 20);
+    };
+    assert_eq!(refused.json()["error"], "no_room");
+    assert!(kept.len() >= 2, "{}", kept.len());
+    let used = app.state.media.space.used().await;
+    assert_eq!(used, crate::media::space::size_of(&app.state.media.dir));
+    assert!(used <= 1 << 20 && used > 1 << 19);
+
+    let one = format!("/media/{}", kept[0]);
+    owner.delete(&one).await.expect(204);
+    let again = owner.send_file("/media", "b.png", &noise(0), &[]).await;
+    again.expect(201);
+}
+
+#[tokio::test]
+async fn as_many_backups_stay_as_somebody_chose() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().to_owned();
+    let app = App::on_disk(dir.path(), move |c| {
+        c.host.backups_keep = 2;
+        c.database_url = Some(format!("sqlite://{}", data.join("gesso.db").display()));
+        c.data_dir = data;
+    })
+    .await;
+    let owner = app.person("olga", "owner").await;
+    let mut made = Vec::new();
+    for _ in 0..3 {
+        let one = owner.post("/backups", Value::Null).await.expect(201).json();
+        made.push(one["id"].as_str().unwrap().to_owned());
+    }
+    let list = owner.get("/backups").await.json();
+    let left: Vec<_> = list["backups"].as_array().unwrap().iter().collect();
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|b| b["id"] != made[0].as_str()));
+    assert_eq!(list["keep"], 2);
+    let noted = gesso_db::meta::get(&app.pool, LAST_BACKUP).await.unwrap();
+    assert!(noted.unwrap().parse::<i64>().unwrap() > gesso_db::now_ms() - 60_000);
+}
+
+async fn details(app: &App, header: Option<(&str, &str)>) -> (StatusCode, Value) {
+    use tower::ServiceExt;
+    let mut request = axum::http::Request::get("/healthz/details");
+    if let Some((name, value)) = header {
+        request = request.header(name, value);
+    }
+    let request = request.body(axum::body::Body::empty()).unwrap();
+    let router = crate::http::app_for_test(app.state.clone());
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn a_monitor_with_the_key_hears_what_is_wrong_and_nobody_else_does() {
+    let app = App::with(|c| {
+        c.metrics_token = Some(crate::config::Secret::new("monitor-token-123456"));
+        c.host.backup_max_age_hours = Some(24);
+    })
+    .await;
+    let key = Some((
+        header::AUTHORIZATION.as_str(),
+        "Bearer monitor-token-123456",
+    ));
+    assert_eq!(details(&app, None).await.0, 401);
+    let wrong = Some((
+        header::AUTHORIZATION.as_str(),
+        "Bearer monitor-token-000000",
+    ));
+    assert_eq!(details(&app, wrong).await.0, 401);
+    let editor = app.person("ann", "editor").await;
+    let asked = |who: Person| async move { who.whole("/healthz/details").await.status };
+    assert_eq!(asked(editor).await, 403);
+    let owner = app.person("olga", "owner").await;
+    assert_eq!(asked(owner).await, 200);
+
+    std::fs::create_dir_all(&app.state.config.data_dir).unwrap();
+    let (status, well) = details(&app, key).await;
+    assert_eq!(
+        (status.as_u16(), &well["ok"]),
+        (200, &json!(true)),
+        "{well}"
+    );
+    assert!(well["disk"]["freeBytes"].as_u64().unwrap() > 0 && well.get("switch").is_none());
+
+    let old = (gesso_db::now_ms() - 30 * 3_600_000).to_string();
+    gesso_db::meta::set(&app.pool, LAST_BACKUP, Some(&old))
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO mail_outbox (site_id, recipient, subject, body, status, next_attempt_at, created_at)
+         SELECT id, 'a@b.test', 'S', 'B', 'failed', 1, 1 FROM sites",
+        "INSERT INTO deploy_targets (kind, config, auto_deploy, last_status, last_error, updated_at)
+         VALUES ('netlify', '{}', 1, 'failed', 'no', 1)",
+    ] {
+        sqlx::query(sql).execute(&app.pool).await.unwrap();
+    }
+    let (status, ill) = details(&app, key).await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        ill["problems"],
+        json!(["deploy", "backup", "mail"]),
+        "{ill}"
+    );
+    assert_eq!(ill["mail"]["failed"], 1);
+    let owner = app.person("ola", "owner").await;
+    let gauges = owner.whole("/metrics").await.expect(200).text;
+    for line in [
+        "gesso_ok{part=\"mail\"} 0",
+        "gesso_ok{part=\"disk\"} 1",
+        "gesso_mail_failed 1",
+        "gesso_last_backup_timestamp_seconds ",
+    ] {
+        assert!(gauges.contains(line), "{gauges}");
+    }
+}
+
+#[tokio::test]
+async fn the_log_forgets_what_is_older_than_the_owners_want() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let day = 24 * 3_600_000;
+    let now = gesso_db::now_ms();
+    for (days, event) in [(40, "login"), (20, "logout")] {
+        sqlx::query("INSERT INTO audit_log (at, event) VALUES (?, ?)")
+            .bind(now - days * day)
+            .bind(event)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let once = || super::chores::once(&app.state, now);
+    assert_eq!(once().await.unwrap(), None);
+    assert_eq!(app.events("log%").await.len(), 2, "forever, unless told");
+
+    let editor = app.person("ann", "editor").await;
+    let month = json!({ "days": 30 });
+    editor.put("/audit/keep", month.clone()).await.expect(403);
+    owner
+        .put("/audit/keep", json!({ "days": 1 }))
+        .await
+        .expect(422);
+    owner.put("/audit/keep", month).await.expect(200);
+    let due = once().await.unwrap().unwrap();
+    assert_eq!(app.events("log%").await, ["logout"]);
+    assert!((now + 9 * day..now + 11 * day).contains(&due));
+    let said = app.audit("audit.keep").await.remove(0).2.unwrap();
+    assert!(said.contains("\"forever\" to \"30 days\""), "{said}");
+}
+
+fn host_switch(app: &App, flags: &Flags) {
+    let dir = &app.state.config.data_dir;
+    std::fs::create_dir_all(dir).unwrap();
+    let text = serde_json::to_vec(flags).unwrap();
+    std::fs::write(dir.join("switch.json"), text).unwrap();
+}
+
+#[tokio::test]
+async fn nothing_changes_while_it_is_read_only_and_everybody_can_still_look() {
+    let app = App::with(|c| c.rate_limit_burst = 100_000).await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let page = format!("/pages/{}", app.page("about").await);
+    let on = json!({ "readOnly": true, "offline": false, "message": "We are moving <today>" });
+    ann.put("/switch", on.clone()).await.expect(403);
+    let said = owner.put("/switch", on).await.expect(200).json();
+    assert_eq!(said["readOnly"], true);
+
+    // Every address that takes a change, by whoever.
+    let before = app.events("%").await.len();
+    let mut refused = 0;
+    for path in crate::http::gate::tests::addresses() {
+        if !path.starts_with("/api/editor/") {
+            continue;
+        }
+        for method in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+            let open = super::switch::only_asks(&method, &path);
+            let answer = owner.call(method, &path, json!({})).await;
+            if !open {
+                assert_eq!(answer.status, 503, "{path}");
+                assert_eq!(answer.json()["error"], "read_only", "{path}");
+                refused += 1;
+            }
+        }
+    }
+    assert!(refused > 400, "{refused}");
+    assert_eq!(app.events("%").await.len(), before, "nothing happened");
+    ann.get(&page).await.expect(200);
+    let status = owner.get("/api/auth/status").await.expect(200).json();
+    assert_eq!(status["switch"]["readOnly"], true);
+    assert_eq!(status["switch"]["byHost"], false);
+    let seen = app.visit(Method::GET, "/api/auth/status", "", "").await;
+    assert!(seen.json().get("switch").is_none(), "nobody else is told");
+
+    let off = json!({ "readOnly": false, "offline": false });
+    owner.put("/switch", off).await.expect(200);
+    ann.patch(&page, json!({ "title": "New" }))
+        .await
+        .expect(200);
+    assert_eq!(app.events("site.switch").await.len(), 2);
+}
+
+#[tokio::test]
+async fn visitors_get_a_page_in_their_language_while_it_is_offline() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    owner
+        .patch("/sites/s", json!({ "lang": "pt-BR" }))
+        .await
+        .expect(200);
+    let look = |path: &'static str| app.visit(Method::GET, path, "", "http://localhost:4848");
+    assert_ne!(look("/about").await.status, 503);
+    let on = json!({ "readOnly": false, "offline": true, "message": "" });
+    owner.put("/switch", on).await.expect(200);
+    for path in ["/", "/about", "/forms/x", "/sitemap.xml"] {
+        let answer = look(path).await;
+        assert_eq!(answer.status, 503, "{path}");
+        assert_eq!(answer.headers[header::RETRY_AFTER], "3600");
+        assert!(
+            answer.text.contains("<html lang=\"pt-BR\">"),
+            "{}",
+            answer.text
+        );
+        assert!(answer.text.contains("Indisponível no momento"));
+    }
+    assert_eq!(look("/api/v1/pages").await.json()["error"], "unavailable");
+    assert_eq!(look("/healthz").await.status, 200);
+    assert_eq!(look("/editor/").await.status, 200);
+    owner.get("/sites").await.expect(200);
+    owner
+        .post("/pages", json!({ "title": "A", "slug": "a" }))
+        .await
+        .expect(201);
+}
+
+#[tokio::test]
+async fn what_the_host_switched_no_owner_turns_back() {
+    let app = App::new().await;
+    host_switch(
+        &app,
+        &Flags {
+            read_only: true,
+            offline: true,
+            message: "Closed by the host".into(),
+        },
+    );
+    let app = app.changed(|state| {
+        state.switch = std::sync::Arc::new(super::switch::Switch::new(&state.config));
+    });
+    let owner = app.person("olga", "owner").await;
+    let off = json!({ "readOnly": false, "offline": false });
+    let view = owner.put("/switch", off).await.expect(200).json();
+    assert_eq!(view["host"]["message"], "Closed by the host");
+    let refused = owner
+        .post("/pages", json!({ "title": "A", "slug": "a" }))
+        .await;
+    assert_eq!(refused.json()["error"], "read_only");
+    let page = app.visit(Method::GET, "/about", "", "").await;
+    assert_eq!(page.status, 503);
+    assert!(page.text.contains("Closed by the host"));
+}
+
+#[test]
+fn the_command_writes_the_file_and_takes_it_away() {
+    use super::switch::{run_cli, SwitchArgs};
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Line {
+        #[command(flatten)]
+        args: SwitchArgs,
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = crate::config::test_config();
+    config.data_dir = dir.path().to_owned();
+    let file: &Path = &dir.path().join("switch.json");
+    let run = |line: &[&str]| {
+        let line = Line::parse_from([&["x"], line].concat());
+        run_cli(&config, line.args).unwrap();
+    };
+    run(&["--read-only", "on", "--message", " We\nmove "]);
+    let flags: Flags = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert!(flags.read_only && !flags.offline && flags.message == "We move");
+    run(&["--offline", "on"]);
+    run(&["--read-only", "off"]);
+    let flags: Flags = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert!(!flags.read_only && flags.offline);
+    run(&["--offline", "off"]);
+    assert!(!file.exists());
+}

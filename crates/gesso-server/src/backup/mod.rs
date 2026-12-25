@@ -32,8 +32,6 @@ const MANIFEST_VERSION: u32 = 1;
 const BACKUPS_SUBDIR: &str = "backups";
 const ARCHIVE_SUFFIX: &str = ".tar.gz";
 const ARCHIVE_PREFIX: &str = "gesso-";
-/// Newest editor-created archives kept on disk.
-pub const MAX_STORED_BACKUPS: usize = 20;
 
 /// Flags for `gesso backup`.
 #[derive(Debug, Clone, clap::Args)]
@@ -164,7 +162,26 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
         pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out, key.as_deref())
     })
     .await
-    .map_err(|_| BackupError::Message("backup worker failed".into()))?
+    .map_err(|_| BackupError::Message("backup worker failed".into()))??;
+    note_backup(&database).await;
+    Ok(())
+}
+
+/// Write down that there is a new backup, for whoever watches over that. It is
+/// done already, so this can only be missing from the note.
+async fn note_backup(database: &gesso_db::Database) {
+    let done = async {
+        let pool = gesso_db::open::open(database, false).await?;
+        let now = gesso_db::now_ms().to_string();
+        let mut turn = gesso_db::turn(&pool).await?;
+        gesso_db::meta::set(&mut *turn, crate::host::health::LAST_BACKUP, Some(&now)).await?;
+        drop(turn);
+        pool.close().await;
+        Ok::<_, gesso_db::DbError>(())
+    };
+    if let Err(error) = done.await {
+        tracing::warn!(%error, "could not write down when this backup was made");
+    }
 }
 
 fn pack_snapshot(

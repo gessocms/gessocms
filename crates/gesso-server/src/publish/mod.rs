@@ -58,6 +58,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use draft::{but_me_in, held, offers, page_path, samples as whole, shown, Others};
+pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::start;

@@ -2,7 +2,7 @@
 
 use crate::auth::AuthUser;
 use crate::forms::csv::{escape_cell, timestamp};
-use crate::http::wire::Res;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderValue};
@@ -11,6 +11,8 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::audit::{self, AuditEntry, Filter};
+use gesso_db::sessions::Asked;
+use gesso_db::users::Audit;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -104,6 +106,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
         &[
             "site.rename",
             "site.settings",
+            "site.switch",
             "site.policy",
             "site.mail",
             "site.metrics",
@@ -126,6 +129,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "form.submissions.*",
             "backup.*",
             "audit.export",
+            "audit.keep",
         ],
     ),
 ];
@@ -137,6 +141,7 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/audit", get(list))
         .route("/audit.csv", get(export))
+        .route("/audit/keep", get(kept).put(keep))
 }
 
 #[derive(Default, Deserialize)]
@@ -217,6 +222,51 @@ async fn list(
         "nextBefore": next,
         "categories": CATEGORIES.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
     })))
+}
+
+async fn kept(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    Ok(Json(
+        json!({ "days": audit::keep_days(&state.pool).await? }),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keep {
+    /// `null` is forever.
+    days: Option<u32>,
+}
+
+impl WireBody for Keep {
+    const MAX_BYTES: usize = 64;
+
+    fn validate(&self) -> Res<()> {
+        let possible = audit::LEAST_KEEP_DAYS..=audit::MOST_KEEP_DAYS;
+        match self.days.is_none_or(|days| possible.contains(&days)) {
+            true => Ok(()),
+            false => Err(Fail::field("days", "Choose between 30 and 3650 days.")),
+        }
+    }
+}
+
+async fn keep(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Wire(wanted): Wire<Keep>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&user.0.user_id),
+        ip: Some(&ip),
+    };
+    audit::set_keep_days(&state.pool, Asked::By(&user.0), wanted.days, by).await?;
+    Ok(Json(json!({ "days": wanted.days })))
 }
 
 async fn export(

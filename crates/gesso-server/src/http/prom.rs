@@ -6,11 +6,14 @@
 
 use super::error::ApiError;
 use super::AppState;
+use crate::host::health;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::header::{self, HeaderMap};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::Json;
 use gesso_core::roles::Permission;
+use serde_json::json;
 use std::net::SocketAddr;
 
 const CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
@@ -33,6 +36,25 @@ pub async fn metrics(State(state): State<AppState>, req: Request) -> Response {
         },
         Err(err) => err.into_response(),
     }
+}
+
+/// `GET /healthz/details`: one look at everything, for a monitor. 503 when
+/// something needs somebody.
+pub async fn details(State(state): State<AppState>, req: Request) -> Response {
+    let headers = req.headers().clone();
+    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().cloned();
+    if let Err(err) = authorize(&state, &headers, peer).await {
+        return err.into_response();
+    }
+    let (ok, body) = match health::look(&state).await {
+        Ok(health) => (health.ok, json!(health)),
+        Err(error) => (false, health::unknown(&error)),
+    };
+    let status = match ok {
+        true => StatusCode::OK,
+        false => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
 async fn authorize(
@@ -91,6 +113,7 @@ async fn render(state: &AppState) -> Result<String, gesso_db::DbError> {
     let now = gesso_db::now_ms();
     let sessions = gesso_db::sessions::count_unexpired(&state.pool, now).await?;
     let version = env!("CARGO_PKG_VERSION");
+    let rest = health::gauges(&health::look(state).await?);
     Ok(format!(
         "# HELP gesso_up 1 while this process is serving.\n\
          # TYPE gesso_up gauge\n\
@@ -106,7 +129,7 @@ async fn render(state: &AppState) -> Result<String, gesso_db::DbError> {
          gesso_users {users}\n\
          # HELP gesso_sessions Number of unexpired sessions.\n\
          # TYPE gesso_sessions gauge\n\
-         gesso_sessions {sessions}\n",
+         gesso_sessions {sessions}\n{rest}",
         state.started_at
     ))
 }

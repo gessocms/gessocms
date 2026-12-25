@@ -385,6 +385,13 @@ impl Person {
         reply(&self.router, request).await
     }
 
+    /// What is at an address outside of any API.
+    pub async fn whole(&self, uri: &str) -> Reply {
+        let nothing = Body::empty();
+        self.send_body(Method::GET, uri, "text/plain", nothing)
+            .await
+    }
+
     /// Any body, to the whole address `uri`.
     pub async fn send_body(&self, method: Method, uri: &str, kind: &str, body: Body) -> Reply {
         let request = Request::builder()

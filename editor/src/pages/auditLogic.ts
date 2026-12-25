@@ -103,6 +103,8 @@ const NAMES: Record<string, string> = {
   'page.home': t('pages.auditLogic.home_page_changed'),
   'page.put_back': t('pages.auditLogic.page_put_back_to_the'),
   'site.metrics': t('pages.auditLogic.page_view_counting_changed'),
+  'site.switch': t('pages.auditLogic.site_switched'),
+  'audit.keep': t('pages.auditLogic.time_the_log_is_kept'),
   'site.policy': t('pages.auditLogic.approval_rule_changed'),
   'site.facts': t('pages.auditLogic.details_put_in'),
   'site.facts.undo': t('pages.auditLogic.details_taken_out'),

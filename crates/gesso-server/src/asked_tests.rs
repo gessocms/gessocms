@@ -812,6 +812,7 @@ fn a_write_in_somebodys_name_asks_for_them() {
 const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("appearance.rs", "save_analytics", "`commit` asks"),
     ("audit.rs", "export", READS),
+    ("audit.rs", "kept", READS),
     ("audit.rs", "list", READS),
     ("backup/routes.rs", "create", "`record` asks"),
     ("backup/routes.rs", "download", "`record` asks"),
@@ -831,6 +832,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("forms/mod.rs", "remove_submission", "`erase` asks"),
     ("forms/mod.rs", "remove_submissions", "`erase` asks"),
     ("forms/mod.rs", "submissions", READS),
+    ("host/switch.rs", "show", READS),
     ("mail.rs", "read", READS),
     ("mail.rs", "test", "writes to the address of whoever asks"),
     ("webhooks/routes.rs", "deliveries", READS),

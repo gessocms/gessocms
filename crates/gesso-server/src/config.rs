@@ -260,6 +260,9 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Close the site to changes or to visitors, or open it again. Works while
+    /// Gesso is running, and no owner can turn it back in the editor.
+    Switch(crate::host::switch::SwitchArgs),
     /// Connect a desktop AI app on this computer to the running Gesso, over
     /// standard input and output.
     Mcp(crate::connect::McpArgs),
