@@ -51,6 +51,8 @@ export interface MediaPage {
   /** Pass as `before` to get the next page; `null` on the last one. */
   next: string | null;
   limits: MediaLimits;
+  /** Only where the server has a limit for all files together. */
+  space?: { used: number; limit: number };
 }
 
 /** What the picker hands back; shaped like the renderer's `ImageAsset`. */
@@ -103,7 +105,8 @@ export function isMediaPage(v: unknown): v is MediaPage {
     v.items.every(isMediaItem) &&
     isRecord(v.limits) &&
     KINDS.every((kind) => isRecord(v.limits) && isNum(v.limits[kind])) &&
-    (v.next === null || typeof v.next === 'string')
+    (v.next === null || typeof v.next === 'string') &&
+    (v.space === undefined || (isRecord(v.space) && isNum(v.space.used) && isNum(v.space.limit)))
   );
 }
 

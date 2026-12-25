@@ -152,7 +152,7 @@ a.content-link:hover { text-decoration: underline; }
 .signin p, .account p { color: var(--muted); margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
 :is(.signin, .account) .field-error { margin-top: var(--space-2); }
-.signin input, .account input, .account select {
+:is(.signin, .account) :is(input, select) {
   display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: var(--regular);
   font-size: var(--text-lead); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control);
 }

@@ -16,6 +16,8 @@ import { readable } from '../ui/time';
 import { LoadError, Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
+import { HostPart } from './hostParts';
+import { can } from '../state/role';
 import { t } from '../words';
 
 
@@ -23,6 +25,7 @@ export function Backups() {
   const file = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<Backup[]>();
   const [restore, setRestore] = useState<RestoreHelp>();
+  const [keep, setKeep] = useState(20);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -31,6 +34,7 @@ export function Backups() {
     const data = await listBackups();
     setRows(data.backups);
     setRestore(data.restore);
+    setKeep(data.keep);
   }
 
   async function run(action: () => Promise<void>) {
@@ -50,7 +54,7 @@ export function Backups() {
 
   return <Screen class="settings-screen" about={t('pages.Backups.download_the_database_and_media')} actions={<Button variant="primary" disabled={busy} onClick={() => void run(async () => {
     const created = await createBackup();
-    setRows((current) => keepRecent(current, created));
+    setRows((current) => keepRecent(current, created, keep));
     downloadBackup(created.id, created.filename);
     setNotice(t('pages.Backups.backup_downloaded'));
   })}>{busy && rows ? t('pages.Backups.working') : t('pages.Backups.create_download_backup')}</Button>}>
@@ -58,13 +62,14 @@ export function Backups() {
     {notice && <p role="status">{notice}</p>}
     <section class="settings-card">
       <h2>{t('pages.Backups.recent_backups')}</h2>
+      {rows && rows.length > 0 && <p>{t('pages.Backups.this_server_keeps_the_newest', { keep })}</p>}
       {!rows && busy && <Skeleton label={t('pages.Backups.loading_backups')} />}
       {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}</p>}
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
         <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.file')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
           <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time></td>
-          <td><code>{row.filename}</code></td>
+          <td><code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
           <td>{formatBytes(row.bytes)}</td>
           <td><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a></td>
         </tr>)}</tbody>
@@ -91,5 +96,6 @@ export function Backups() {
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>
     </section>
+    {can('manageSettings') && <HostPart part="MoreBackups" made={() => void run(refresh)} />}
   </Screen>;
 }

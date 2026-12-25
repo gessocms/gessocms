@@ -60,6 +60,7 @@ export type Site = {
 
 export const HOSTS: Record<string, string> = {
   cloudflare: t('pages.liveApi.cloudflare_pages'),
+  workers: t('pages.liveApi.cloudflare_workers'),
   netlify: t('pages.liveApi.netlify'),
   s3: t('pages.liveApi.s3_or_r2'),
   webhook: t('pages.liveApi.the_deploy_webhook'),

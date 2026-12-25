@@ -65,6 +65,11 @@ pub(super) async fn list(
         let connected = gesso_db::sso::identity(&state.pool, id).await?.is_some();
         body["sso"] = json!({ "label": label, "connected": connected });
     }
+    body["about"] = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "license": env!("CARGO_PKG_LICENSE"),
+        "source": state.config.host.source(),
+    });
     Ok(Json(body))
 }
 

@@ -8,12 +8,12 @@ import {
   isBackupList,
   keepRecent,
   listBackups,
-  MAX_STORED_BACKUPS,
   verifyBackup,
 } from './backupsApi';
 
 const backup = { id: 'gesso-10', filename: 'gesso-10.tar.gz', createdAt: 10, bytes: 2048 };
 const list = {
+  keep: 20,
   backups: [backup],
   restore: { stop: 'Stop first.', command: 'gesso restore --data-dir ./data ./gesso-<timestamp>.tar.gz', dataDir: './data' },
 };
@@ -29,6 +29,8 @@ describe('backup shapes', () => {
     expect(isBackup({ ...backup, id: '../gesso.db' })).toBe(false);
     expect(isBackup({ ...backup, id: 'gesso-10.tar.gz' })).toBe(false);
     expect(isBackupList({ backups: [backup] })).toBe(false);
+    expect(isBackupList({ ...list, keep: undefined })).toBe(false);
+    expect(isBackup({ ...backup, id: 'gesso-10-key', withKey: true })).toBe(true);
   });
 });
 
@@ -66,15 +68,15 @@ describe('backup client', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the newest twenty rows after create', () => {
-    const rows = Array.from({ length: MAX_STORED_BACKUPS }, (_, i) => ({
+  it('keeps as many rows as the server after create', () => {
+    const rows = Array.from({ length: 20 }, (_, i) => ({
       ...backup,
       id: `gesso-${i + 1}`,
       filename: `gesso-${i + 1}.tar.gz`,
       createdAt: i + 1,
     }));
     const created = { ...backup, id: 'gesso-99', filename: 'gesso-99.tar.gz', createdAt: 99 };
-    const next = keepRecent(rows, created);
+    const next = keepRecent(rows, created, 20);
     expect(next).toHaveLength(20);
     expect(next[0]?.id).toBe('gesso-99');
     expect(next.at(-1)?.id).toBe('gesso-19');

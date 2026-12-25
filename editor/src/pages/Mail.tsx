@@ -50,7 +50,7 @@ export function Mail({ siteId }: { siteId: string }) {
     setDraft({ ...draft, ...change });
   };
   const kept = keepsPassword(view, draft);
-  const ready = view.resendConfigured || !!view.smtpHost;
+  const ready = view.fromServer || view.resendConfigured || !!view.smtpHost;
   return (
     <section class="settings-panel">
       <p class="screen-about">{t('pages.Mail.email_about_reviews_comments_mentions')}</p>
@@ -74,6 +74,18 @@ export function Mail({ siteId }: { siteId: string }) {
           {t('pages.Mail.send_email_notifications')}
         </label>
         <label>
+          {t('pages.Mail.send_with')}
+          <Select
+            value={draft.method}
+            onChange={(event) => set({ method: event.currentTarget.value as MailDraft['method'] })}
+          >
+            {view.server && <option value="server">{t('pages.Mail.the_mail_of_this_server')}</option>}
+            <option value="smtp">{t('pages.Mail.smtp_server')}</option>
+            <option value="resend">{t('pages.Mail.resend')}</option>
+          </Select>
+          {draft.method === 'server' && view.server && <small>{t('pages.Mail.mail_comes_from', { from: view.server.from })}</small>}
+        </label>
+        {draft.method !== 'server' && <label>
           {t('pages.Mail.from_address')}
           <Input
             type="email"
@@ -83,18 +95,8 @@ export function Mail({ siteId }: { siteId: string }) {
             {...errors.at('from')}
           />
           {errors.note('from')}
-        </label>
-        <label>
-          {t('pages.Mail.send_with')}
-          <Select
-            value={draft.method}
-            onChange={(event) => set({ method: event.currentTarget.value === 'resend' ? 'resend' : 'smtp' })}
-          >
-            <option value="smtp">{t('pages.Mail.smtp_server')}</option>
-            <option value="resend">{t('pages.Mail.resend')}</option>
-          </Select>
-        </label>
-        {draft.method === 'resend' ? (
+        </label>}
+        {draft.method === 'server' ? null : draft.method === 'resend' ? (
           <label>
             {t('pages.Mail.resend_api_key')} {view.resendConfigured && t('pages.Mail.saved')}
             <Input

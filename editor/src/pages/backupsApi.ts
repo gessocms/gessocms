@@ -1,13 +1,20 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
+import { formatBytes } from '../ui/bytes';
 import { t } from '../words';
+
+export { formatBytes };
 
 export interface Backup {
   id: string;
   filename: string;
   createdAt: number;
   bytes: number;
+  /** Has the key to the saved passwords in it. */
+  withKey?: boolean;
 }
+
+const ID = /^gesso-\d+(-key)?$/;
 
 export interface RestoreHelp {
   stop: string;
@@ -18,6 +25,8 @@ export interface RestoreHelp {
 export interface BackupList {
   backups: Backup[];
   restore: RestoreHelp;
+  /** How many of them stay on this server. */
+  keep: number;
 }
 
 export interface VerifyReport {
@@ -31,7 +40,7 @@ export function isBackup(v: unknown): v is Backup {
   return (
     isRecord(v) &&
     typeof v.id === 'string' &&
-    /^gesso-\d+$/.test(v.id) &&
+    ID.test(v.id) &&
     typeof v.filename === 'string' &&
     typeof v.createdAt === 'number' &&
     typeof v.bytes === 'number' &&
@@ -50,7 +59,7 @@ export function isRestoreHelp(v: unknown): v is RestoreHelp {
 }
 
 export function isBackupList(v: unknown): v is BackupList {
-  return isRecord(v) && Array.isArray(v.backups) && v.backups.every(isBackup) && isRestoreHelp(v.restore);
+  return isRecord(v) && Array.isArray(v.backups) && v.backups.every(isBackup) && isRestoreHelp(v.restore) && typeof v.keep === 'number';
 }
 
 export function isVerifyReport(v: unknown): v is VerifyReport {
@@ -61,13 +70,6 @@ export function isVerifyReport(v: unknown): v is VerifyReport {
     typeof v.files === 'number' &&
     typeof v.bytes === 'number'
   );
-}
-
-const amount = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1, useGrouping: false });
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return amount(bytes / 1024) + ' KB';
-  return amount(bytes / (1024 * 1024)) + ' MB';
 }
 
 async function failure(res: Response): Promise<Error> {
@@ -96,14 +98,12 @@ export async function createBackup(cookie = document.cookie, post: typeof fetch 
   return data;
 }
 
-export const MAX_STORED_BACKUPS = 20;
-
 export function backupDownloadHref(id: string): string {
-  if (!/^gesso-\d+$/.test(id)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
+  if (!ID.test(id)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
   return '/api/editor/backups/' + encodeURIComponent(id);
 }
 
-export function keepRecent(rows: Backup[] | undefined, created: Backup, cap = MAX_STORED_BACKUPS): Backup[] {
+export function keepRecent(rows: Backup[] | undefined, created: Backup, cap: number): Backup[] {
   return [created, ...(rows ?? []).filter((row) => row.id !== created.id)].slice(0, cap);
 }
 

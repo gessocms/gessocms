@@ -7,9 +7,10 @@ import { t } from '../words';
 /**
  * `recover` runs on the sign-in page; `back` gets the name to sign in with, `refused` hears that the key was wrong.
  * `instead` is another way to use the link. It goes away with the link.
+ * `byMail` is the address typed so far, where a link can come by mail.
  */
 export type AccessProps = { mode: 'settings'; back: () => void }
-  | { mode: 'recover'; resetKey: string; instead?: ComponentChildren; back: (signInAs?: string) => void; refused: () => void };
+  | { mode: 'recover'; resetKey: string; instead?: ComponentChildren; byMail?: string; back: (signInAs?: string) => void; refused: () => void };
 
 export function PasswordAccess(props: AccessProps) {
   const [Form, setForm] = useState<typeof import('./Password').Password | null>(null);

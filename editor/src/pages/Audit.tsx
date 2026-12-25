@@ -6,6 +6,8 @@ import { readable } from '../ui/time';
 import { LoadError } from '../ui/loaded';
 import { Empty, Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
+import { can } from '../state/role';
+import { HostPart } from './hostParts';
 import { t } from '../words';
 
 interface Entry {
@@ -180,6 +182,7 @@ export function Audit() {
           {t('pages.Audit.older_entries')}
         </Button>
       )}
+      {can('manageSettings') && <HostPart part="KeepLog" />}
     </Screen>
   );
 }

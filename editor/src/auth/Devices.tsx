@@ -13,6 +13,8 @@ export interface AccountInfo extends Has {
   displayName: string;
   name: string;
   email?: string | null;
+  /** What runs here, and where its source is. */
+  about?: { version: string; license: string; source: string };
   role: string;
   passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];

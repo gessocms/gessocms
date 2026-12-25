@@ -79,7 +79,7 @@ describe('audit log', () => {
 describe('mail settings', () => {
   const saved: MailView = {
     enabled: true, from: 'cms@example.com', resendConfigured: false, smtpHost: 'mail.example.com', smtpPort: null,
-    smtpUsername: 'cms', smtpConfigured: true, waiting: 0, failures: [],
+    smtpUsername: 'cms', smtpConfigured: true, waiting: 0, failures: [], fromServer: false, server: null,
   };
   const draft = mailDraft(saved);
 
@@ -92,10 +92,19 @@ describe('mail settings', () => {
     expect(keepsPassword({ ...saved, smtpConfigured: false }, draft)).toBe(false);
   });
 
+  it('offers the mail of the server first where nothing was entered', () => {
+    const none = { ...saved, enabled: false, from: '', smtpHost: '', smtpUsername: '', smtpConfigured: false };
+    expect(mailDraft(none)).toMatchObject({ method: 'smtp', enabled: false });
+    expect(mailDraft({ ...none, server: { from: 'host@example.com' } })).toMatchObject({ method: 'server', enabled: false });
+    expect(mailDraft({ ...none, server: { from: 'host@example.com' }, fromServer: true })).toMatchObject({ method: 'server', enabled: true });
+  });
+
   it('sends a secret only when it was typed, and clears the method not used', () => {
     expect(mailPayload(draft)).toEqual({
-      enabled: true, from: 'cms@example.com', smtpHost: 'mail.example.com', smtpUsername: 'cms', clearResendApiKey: true,
+      enabled: true, fromServer: false, from: 'cms@example.com', smtpHost: 'mail.example.com', smtpUsername: 'cms', clearResendApiKey: true,
     });
+    expect(mailPayload({ ...draft, method: 'server' })).toEqual({ enabled: false, fromServer: true });
+    expect(mailPayload({ ...draft, method: 'server', enabled: false })).toEqual({ enabled: false, fromServer: false });
     expect(mailPayload({ ...draft, method: 'resend', resendApiKey: 'key' })).toMatchObject({
       resendApiKey: 'key', smtpHost: '', clearSmtpPassword: true,
     });

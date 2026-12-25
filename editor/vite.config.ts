@@ -64,6 +64,8 @@ const ENTRIES = {
   sso: 'src/auth/SsoPanel.tsx',
   ssoAccount: 'src/auth/SsoAccount.tsx',
   arrivals: 'src/auth/Arrivals.tsx',
+  arrive: 'src/auth/Arrive.tsx',
+  host: 'src/pages/Host.tsx',
   signInRules: 'src/pages/SignInRules.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   namesMenu: 'src/panels/design/NamesMenu.tsx',

@@ -1,0 +1,4 @@
+.signin .steps { margin: var(--space-4) 0 0; padding-left: 20px; color: var(--muted); font-size: var(--text-body); line-height: 1.55; }
+.signin .steps li + li { margin-top: var(--space-2); }
+.signin progress { display: block; width: 100%; margin-top: var(--space-2); accent-color: var(--ink); }
+.signin label small { display: block; margin-top: 6px; color: var(--muted); font-weight: var(--regular); line-height: 1.5; }

@@ -103,6 +103,7 @@
   "MediaPicker.no_match_these_filters": "No {several} match these filters.",
   "MediaPicker.no_other_found": "No other {several} found.",
   "MediaPicker.no_saved_drafts_still_use": "No saved drafts still use this file.",
+  "MediaPicker.of_used": "{used} of {limit} used.",
   "MediaPicker.recordings_2": "recordings",
   "MediaPicker.reference": "reference",
   "MediaPicker.references": "references",
