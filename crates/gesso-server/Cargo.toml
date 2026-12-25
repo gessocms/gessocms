@@ -35,12 +35,10 @@ tower.workspace = true
 tower-http.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+gesso-pictures.workspace = true
 gesso-render.workspace = true
 async-graphql.workspace = true
 thiserror.workspace = true
-image.workspace = true
-png.workspace = true
-webp-lossy.workspace = true
 quick-xml.workspace = true
 tokio-stream.workspace = true
 pulldown-cmark.workspace = true
@@ -69,6 +67,9 @@ rustix.workspace = true
 brotli.workspace = true
 
 [dev-dependencies]
+image.workspace = true
+png.workspace = true
+webp-lossy.workspace = true
 wat.workspace = true
 flate2.workspace = true
 tower.workspace = true

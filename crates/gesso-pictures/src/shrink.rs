@@ -8,7 +8,7 @@ use image::{DynamicImage, ImageBuffer, Pixel};
 use std::collections::VecDeque;
 
 /// `img` in a smaller size. Samples of 8 bits only, others as `image` does it.
-pub(super) fn shrink(img: &DynamicImage, width: u32, height: u32) -> DynamicImage {
+pub(crate) fn shrink(img: &DynamicImage, width: u32, height: u32) -> DynamicImage {
     match img {
         DynamicImage::ImageLuma8(px) => DynamicImage::ImageLuma8(rows::<_, 1>(px, width, height)),
         DynamicImage::ImageLumaA8(px) => DynamicImage::ImageLumaA8(rows::<_, 2>(px, width, height)),

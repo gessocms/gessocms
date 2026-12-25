@@ -60,6 +60,7 @@ Don't add an "ai-generated" label.
 
 - `crates/gesso-core`: domain model, no I/O
 - `crates/gesso-db`: SQLite, migrations
+- `crates/gesso-pictures`: reads pictures and writes them in the sizes of a site, built for speed
 - `crates/gesso-render`: page tree → static HTML/CSS, sitemap, output-folder writer
 - `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
 - `packages/client`: the TypeScript client for the APIs of a site, MIT

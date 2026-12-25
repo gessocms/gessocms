@@ -16,8 +16,10 @@ This is the map for people building GessoCMS. Change it in a PR when reality dis
 ```
 gessocms/
   crates/
+    gesso-addon/    for whoever writes the program of an add-on in Rust.
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
+    gesso-pictures/ reads pictures and writes them in the sizes of a site. No I/O.
     gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
@@ -36,6 +38,7 @@ Dependencies point one way:
 gesso-server ──▶ gesso-db ──▶ gesso-core
       │                           ▲
       ├──────────▶ gesso-render ──┘
+      ├──────────▶ gesso-pictures │
       └───────────────────────────┘
 ```
 
@@ -70,6 +73,10 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings, once SQLite is done, also when the request was cut off. Whoever writes need not know who waits.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
+
+### `gesso-pictures`
+
+Decodes JPEG, PNG, WebP and GIF within limits, and encodes them again in the sizes of a site. Only pixels go in and out. It is a crate of its own because the release builds the server small and this fast (`[profile.release]` in `Cargo.toml`): keep generic functions out of what it offers, since those are built by the crate that calls them.
 
 ### `gesso-render`
 

@@ -6,8 +6,8 @@
 //!   (never the client's `Content-Type`).
 //! - `inspect`: the final verdict on everything that is not an image, by its
 //!   structure, with the size and length of audio and video.
-//! - `raster`: size-checked decode, EXIF orientation, metadata-free re-encode
-//!   and the 480 / 960 / 1600 px variants.
+//! - `raster`: pictures through `gesso_pictures`: size-checked decode, EXIF
+//!   orientation, metadata-free re-encode and the 480 / 960 / 1600 px variants.
 //! - `svg`: strict allow-list sanitizer built on a real XML parser.
 //! - `store`: strict file names, atomic writes under `<data>/media/<aa>/`.
 //! - `upload`: receives, checks and stores files; also for imports.
@@ -41,7 +41,6 @@ pub(crate) mod memtest;
 mod raster;
 mod replace;
 pub(crate) mod serve;
-mod shrink;
 pub(crate) mod sniff;
 pub(crate) mod space;
 pub(crate) mod store;
@@ -208,7 +207,7 @@ pub(crate) async fn small(dir: &std::path::Path, path: &str) -> Option<(&'static
 }
 
 /// Widths of the generated variants. Never upscaled.
-pub const VARIANT_WIDTHS: [u32; 3] = [480, 960, 1600];
+pub use gesso_pictures::VARIANT_WIDTHS;
 
 /// Multipart framing and the small text fields ride on top of the file cap.
 pub(crate) const BODY_OVERHEAD: usize = 64 * 1024;

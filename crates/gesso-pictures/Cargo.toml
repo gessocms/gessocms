@@ -1,0 +1,14 @@
+[package]
+name = "gesso-pictures"
+description = "Reads pictures and writes them again in the sizes of a GessoCMS site."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+image.workspace = true
+png.workspace = true
+webp-lossy.workspace = true

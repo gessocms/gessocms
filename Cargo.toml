@@ -4,6 +4,7 @@ members = [
     "crates/gesso-addon",
     "crates/gesso-core",
     "crates/gesso-db",
+    "crates/gesso-pictures",
     "crates/gesso-render",
     "crates/gesso-server",
 ]
@@ -24,6 +25,7 @@ wat = "1"
 argon2 = { version = "0.5.3", features = ["zeroize"] }
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
+gesso-pictures = { path = "crates/gesso-pictures" }
 gesso-render = { path = "crates/gesso-render" }
 
 axum = { version = "0.8", features = ["multipart"] }
@@ -101,7 +103,8 @@ blake3 = { version = "1.5", default-features = false }
 # The server is built small, so that the program stays below 40 MiB. What draws
 # pages and the libraries that do the work of an answer are built fast below.
 # It is said here and not in a line for gesso-server: with one, cargo leaves the
-# symbols in the program, which are 8 MB.
+# symbols in the program, which are 8 MB. The last step puts everything together
+# at this level too, so pictures take about a tenth longer than with 3.
 opt-level = "s"
 # One tenth smaller than "thin" and as fast. Only the build takes longer.
 lto = "fat"
@@ -111,6 +114,7 @@ strip = true
 [profile.release.package]
 "*".opt-level = 3
 gesso-render.opt-level = 3
+gesso-pictures.opt-level = 3
 # What runs once at the start, waits for the disk or runs the programs of
 # add-ons, which few sites have, is built small too.
 gesso-core.opt-level = "s"
