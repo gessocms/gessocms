@@ -25,7 +25,7 @@ pub(crate) fn canvas_policy() -> HeaderValue {
     VALUE
         .get_or_init(|| {
             // The hashes are the editor build's `canvas-csp.json`: the canvas
-            // document's one style and one script.
+            // document's one style, and its script in each language.
             let script = hash_source(option_env!("GESSO_CANVAS_SCRIPT_HASH"));
             let style = hash_source(option_env!("GESSO_CANVAS_STYLE_HASH"));
             let policy = format!(
@@ -36,9 +36,18 @@ pub(crate) fn canvas_policy() -> HeaderValue {
         .clone()
 }
 
-fn hash_source(hash: Option<&str>) -> String {
-    hash.filter(|h| is_csp_hash(h))
-        .map_or_else(|| "'none'".into(), |hash| format!("'{hash}'"))
+fn hash_source(hashes: Option<&str>) -> String {
+    let known: Vec<_> = hashes
+        .unwrap_or_default()
+        .split(' ')
+        .filter(|hash| is_csp_hash(hash))
+        .map(|hash| format!("'{hash}'"))
+        .collect();
+    if known.is_empty() {
+        "'none'".into()
+    } else {
+        known.join(" ")
+    }
 }
 
 fn is_csp_hash(value: &str) -> bool {

@@ -92,9 +92,9 @@ function Vitals({ vitals }: { vitals: Report['vitals'] }) {
                 {p75 === null
                   ? '—'
                   : key === 'cls'
-                    ? p75.toFixed(3)
+                    ? p75.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
                     : key === 'lcp'
-                      ? (p75 / 1000).toFixed(2) + ' s'
+                      ? (p75 / 1000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s'
                       : Math.round(p75) + t('pages.Traffic.ms')}
               </strong>
               <div class={`traffic-rating traffic-rating--${rating}`}>
@@ -231,7 +231,7 @@ export function Traffic({ siteId, days, speed }: { siteId: string; days: string;
                     )}
                   </th>
                   <td>{count.toLocaleString()}</td>
-                  <td>{((count * 100) / all).toFixed(1)}%</td>
+                  <td>{((count * 100) / all).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
                 </tr>
               ))}
             </tbody>

@@ -151,13 +151,13 @@ export function DesignPanel() {
       <div class={mine.length ? 'd-cell is-own' : 'd-cell'}>
         {field}
         {mine.length > 0 && (
-          <button type="button" class="d-link" aria-label={t('panels.design.DesignPanel.reset') + label}
+          <button type="button" class="d-link" aria-label={t('panels.design.DesignPanel.reset', { label })}
             title={at ? t('panels.design.DesignPanel.use_the_value_from_wider') : t('panels.design.DesignPanel.use_the_value_it_has')}
             onClick={() => write(Object.fromEntries(mine.map((prop) => [prop, ''])))}>
             {t('panels.design.DesignPanel.reset_2')}
           </button>
         )}
-        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.map((id) => DEVICES.find((d) => d.id === id)!.label.toLowerCase()).join(' and ') })}</small>}
+        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.map((id) => DEVICES.find((d) => d.id === id)!.label.toLowerCase()).join(t('panels.design.DesignPanel.and')) })}</small>}
       </div>
     );
   };

@@ -112,7 +112,7 @@ export function sourcesFor(part: Part, kind: Node['kind'], { collection, row, li
   });
   own.unshift(...system.filter((s) => s.source === '$title' || s.source === '$url' && part === 'href'));
   const rest = system.filter((s) => !own.includes(s));
-  if (rest.length) groups.push({ name: t('panels.design.bind.every', { singular: (collection.singular || 'item').toLowerCase() }), sources: rest });
+  if (rest.length) groups.push({ name: t('panels.design.bind.every', { singular: (collection.singular || t('collections.model.item')).toLowerCase() }), sources: rest });
   return groups.filter((g) => g.sources.length);
 }
 

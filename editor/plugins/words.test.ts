@@ -34,12 +34,23 @@ describe('texts in the code', () => {
     expect(() => fill(`x = t('a.save', { name })`)).toThrow('no place for {name}');
   });
 
+  it('leave dates, numbers and lists to the language, and English as it was', () => {
+    const code = 'x = [n.toLocaleString(), n.toLocaleString(undefined, more), new Intl.DateTimeFormat(undefined, { day }), new Intl.ListFormat("en-GB")]';
+    expect(fill(code)).toBe(code);
+    expect(fill(code, 'es')).toBe(
+      "import { inLocale } from 'virtual:locale';\nx = [n.toLocaleString(inLocale), n.toLocaleString(inLocale, more), new Intl.DateTimeFormat(inLocale, { day }), new Intl.ListFormat(inLocale)]",
+    );
+    const kept = 'x = [Intl.DateTimeFormat(), new Intl.DateTimeFormat("en-US"), d.toLocaleString("de"), s.toLocaleUpperCase()]';
+    expect(fill(kept, 'es')).toBe(kept);
+    expect(fill(`x = t('a.save', {}) + t('a.hi', { name: n.toLocaleString(), b: 1 })`, 'es')).toContain('${n.toLocaleString(inLocale)}');
+  });
+
   it('are English where a language has none yet', () => {
-    const files: Record<string, string> = { '/w/en/a.json': '{"save":"Save","stop":"Stop"}', '/w/pt/a.json': '{"save":"Salvar"}' };
+    const files: Record<string, string> = { '/w/en/a.json': '{"save":"Save","stop":"Stop","hi":"Hi {name}"}', '/w/pt/a.json': '{"save":["Save","Salvar"],"hi":["Hi","Oi"]}', '/w/pt/names.json': '{"Save":"no"}' };
     const fs = {
       readdirSync: (dir: string) => Object.keys(files).filter((file) => file.startsWith(`${dir}/`)).map((file) => file.slice(dir.length + 1)),
       readFileSync: (file: string) => files[file] ?? '',
     };
-    expect(readWords(fs, '/w', 'pt')).toEqual({ 'a.save': 'Salvar', 'a.stop': 'Stop' });
+    expect(readWords(fs, '/w', 'pt')).toEqual({ 'a.save': 'Salvar', 'a.stop': 'Stop', 'a.hi': 'Hi {name}' });
   });
 });

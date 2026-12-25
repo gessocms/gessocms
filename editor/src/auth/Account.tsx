@@ -12,6 +12,10 @@ import { Skeleton } from '../ui/kit';
 import { Button, Close } from '../ui/controls';
 import { Screen } from '../ui/Screen';
 import { t } from '../words';
+import { LANGUAGES, type Language } from '../words/languages';
+import { LANGUAGE, speak } from '../words/speak';
+
+const UNREAD = LANGUAGES.filter(({ read }) => !read).map(({ name }) => name).join(', ');
 
 function isAccount(data: unknown): data is AccountInfo {
   const item = (v: unknown) => isRecord(v) && typeof v.id === 'string' && typeof v.label === 'string' && typeof v.created === 'number';
@@ -132,6 +136,12 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
                 <option value="light">{t('auth.Account.light')}</option>
                 <option value="dark">{t('auth.Account.dark')}</option>
               </select>
+            </label>
+            <label>{t('auth.Account.language_of_the_editor')}
+              <select value={LANGUAGE} aria-describedby="account-language" onChange={(e) => speak(e.currentTarget.value as Language)}>
+                {LANGUAGES.map(({ tag, name }) => <option value={tag} lang={tag} key={tag}>{name}</option>)}
+              </select>
+              <small id="account-language">{t('auth.Account.on_this_browser_not_yet', { UNREAD })}</small>
             </label>
           </>}
       </> : !error && <Skeleton label={t('auth.Account.loading_account')} lines={5} />}

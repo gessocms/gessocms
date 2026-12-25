@@ -1,0 +1,464 @@
+{
+  "AddSheet.prices_questions_opening_hours_and": [
+    "Prices, questions, opening hours and more, ready to fill in.",
+    "Preços, perguntas, horários de funcionamento e mais, prontos para preencher."
+  ],
+  "EditTools.add": [
+    "Add",
+    "Adicionar"
+  ],
+  "EditTools.add_block": [
+    "Add block",
+    "Adicionar bloco"
+  ],
+  "EditTools.block": [
+    "Block",
+    "Bloco"
+  ],
+  "EditTools.couldnt_load_page_content_try": [
+    "Couldn’t load page content. Try Build or reload.",
+    "Não foi possível carregar o conteúdo da página. Tente em Montar ou recarregue."
+  ],
+  "EditTools.gesso_not_booted": [
+    "gesso not booted",
+    "o gesso não foi iniciado"
+  ],
+  "EditTools.loading_content": [
+    "Loading content…",
+    "Carregando o conteúdo…"
+  ],
+  "EditTools.make_a_shared_part": [
+    "Make a shared part",
+    "Criar uma parte compartilhada"
+  ],
+  "EditTools.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "EditTools.remove_block": [
+    "Remove block",
+    "Remover bloco"
+  ],
+  "EditTools.shared_parts": [
+    "Shared parts",
+    "Partes compartilhadas"
+  ],
+  "LayersPanel.collapse": [
+    "Collapse",
+    "Recolher"
+  ],
+  "LayersPanel.connection_broken": [
+    "{block}. Connection broken: {problem}",
+    "{block}. Ligação quebrada: {problem}"
+  ],
+  "LayersPanel.couldnt_load_editing_tools": [
+    "Couldn’t load editing tools.",
+    "Não foi possível carregar as ferramentas de edição."
+  ],
+  "LayersPanel.drag_to_reorder_altarrow_moves": [
+    "Drag to reorder. Alt+Arrow moves among siblings.",
+    "Arraste para reordenar. Alt+Seta move entre os vizinhos."
+  ],
+  "LayersPanel.expand": [
+    "Expand",
+    "Expandir"
+  ],
+  "LayersPanel.page_layers": [
+    "Page layers",
+    "Camadas da página"
+  ],
+  "MakePart.call_to_action": [
+    "Call to action",
+    "Chamada para ação"
+  ],
+  "MakePart.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "MakePart.creating": [
+    "Creating…",
+    "Criando…"
+  ],
+  "MakePart.make_a_shared_part": [
+    "Make a shared part",
+    "Criar uma parte compartilhada"
+  ],
+  "MakePart.name": [
+    "Name",
+    "Nome"
+  ],
+  "MakePart.this_section_can_then_stand": [
+    "This section can then stand on several pages. Editing it changes all of them once it is published. Undo takes it back on this page.",
+    "Esta seção poderá então ficar em várias páginas. Editá-la muda todas quando for publicada. Desfazer a traz de volta nesta página."
+  ],
+  "MakePart.this_section_is_not_on": [
+    "This section is not on the page any more.",
+    "Esta seção não está mais na página."
+  ],
+  "QuickEdit.add_content": [
+    "Add content",
+    "Adicionar conteúdo"
+  ],
+  "QuickEdit.add_something_here": [
+    "Add something here",
+    "Adicionar algo aqui"
+  ],
+  "QuickEdit.add_to_the_end_of": [
+    "Add to the end of the page",
+    "Adicionar ao fim da página"
+  ],
+  "QuickEdit.choose_a_different_place_to": [
+    "Choose a different place to insert this block.",
+    "Escolha outro lugar para inserir este bloco."
+  ],
+  "QuickEdit.choose_an_item_to_view": [
+    "Choose a section to see what is in it.",
+    "Escolha uma seção para ver o que há nela."
+  ],
+  "QuickEdit.click_text_on_the_page": [
+    "Click a text on the page to change it.",
+    "Clique em um texto na página para mudá-lo."
+  ],
+  "QuickEdit.close": [
+    "Close",
+    "Fechar"
+  ],
+  "QuickEdit.copy": [
+    "Copy",
+    "Copiar"
+  ],
+  "QuickEdit.couldnt_open_the_media_library": [
+    "Couldn’t open the media library. Try again.",
+    "Não foi possível abrir a biblioteca de mídia. Tente de novo."
+  ],
+  "QuickEdit.move_down": [
+    "Move down",
+    "Mover para baixo"
+  ],
+  "QuickEdit.move_up": [
+    "Move up",
+    "Mover para cima"
+  ],
+  "QuickEdit.nothing_to_write_in_this": [
+    "There is nothing to write in this section.",
+    "Não há nada para escrever nesta seção."
+  ],
+  "QuickEdit.only_decoration": [
+    "Only decoration",
+    "Só decoração"
+  ],
+  "QuickEdit.page_content": [
+    "On this page",
+    "Nesta página"
+  ],
+  "QuickEdit.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "QuickEdit.remove_this": [
+    "Remove this {word}",
+    "Remover: {word}"
+  ],
+  "QuickEdit.theres_no_editable_content_here": [
+    "There’s no editable content here yet.",
+    "Ainda não há conteúdo editável aqui."
+  ],
+  "QuickEdit.what_each_item_shows": [
+    "What each one shows ({count})",
+    "O que cada um mostra ({count})"
+  ],
+  "act.checking": [
+    "Checking {name}",
+    "Verificando {name}"
+  ],
+  "act.copied": [
+    "{kind} copied. You are on the copy.",
+    "Cópia feita: {kind}. Você está na cópia."
+  ],
+  "act.cut": [
+    "{kind} cut",
+    "Recortado: {kind}"
+  ],
+  "act.describe_the_picture": [
+    "Describe the picture",
+    "Descrever a imagem"
+  ],
+  "act.done": [
+    "Done",
+    "Concluir"
+  ],
+  "act.for_people_who_cannot_see": [
+    "For people who cannot see the picture, and for search engines.",
+    "Para quem não vê a imagem e para os buscadores."
+  ],
+  "act.it_goes_below": [
+    "It goes below “{words}”.",
+    "Vai para baixo de “{words}”."
+  ],
+  "act.it_goes_into": [
+    "It goes into “{words}”.",
+    "Vai para dentro de “{words}”."
+  ],
+  "act.only_decoration": [
+    "Only decoration",
+    "Só decoração"
+  ],
+  "act.only_pictures_can_be_put": [
+    "Only pictures can be put on the page this way. Other files go to the library first.",
+    "Só imagens podem ser colocadas na página assim. Outros arquivos vão primeiro para a biblioteca."
+  ],
+  "act.only_somebody_who_may_change": [
+    "Only somebody who may change the design can paste this here.",
+    "Só quem pode mudar o design pode colar isto aqui."
+  ],
+  "act.only_somebody_who_may_change_2": [
+    "Only somebody who may change the design can remove this.",
+    "Só quem pode mudar o design pode remover isto."
+  ],
+  "act.removed": [
+    "{kind} removed",
+    "Removido: {kind}"
+  ],
+  "act.stop": [
+    "Stop",
+    "Parar"
+  ],
+  "act.this_could_not_be_pasted": [
+    "This could not be pasted here.",
+    "Não foi possível colar isto aqui."
+  ],
+  "act.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "act.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "act.uploading": [
+    "Uploading {name}",
+    "Enviando {name}"
+  ],
+  "act.was_not_uploaded": [
+    "{name} was not uploaded. {cause}",
+    "{name} não foi enviado. {cause}"
+  ],
+  "act.what_somebody_would_miss": [
+    "What somebody would miss who cannot see it",
+    "O que perderia quem não consegue ver"
+  ],
+  "counts.button": [
+    {
+      "one": "{count} button",
+      "other": "{count} buttons"
+    },
+    {
+      "one": "{count} botão",
+      "other": "{count} botões"
+    }
+  ],
+  "counts.class": [
+    {
+      "one": "{count} class",
+      "other": "{count} classes"
+    },
+    {
+      "one": "{count} aula",
+      "other": "{count} aulas"
+    }
+  ],
+  "counts.day": [
+    {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
+    {
+      "one": "{count} dia",
+      "other": "{count} dias"
+    }
+  ],
+  "counts.detail": [
+    {
+      "one": "{count} detail",
+      "other": "{count} details"
+    },
+    {
+      "one": "{count} detalhe",
+      "other": "{count} detalhes"
+    }
+  ],
+  "counts.feature": [
+    {
+      "one": "{count} feature",
+      "other": "{count} features"
+    },
+    {
+      "one": "{count} recurso",
+      "other": "{count} recursos"
+    }
+  ],
+  "counts.line": [
+    {
+      "one": "{count} line",
+      "other": "{count} lines"
+    },
+    {
+      "one": "{count} linha",
+      "other": "{count} linhas"
+    }
+  ],
+  "counts.link": [
+    {
+      "one": "{count} link",
+      "other": "{count} links"
+    },
+    {
+      "one": "{count} link",
+      "other": "{count} links"
+    }
+  ],
+  "counts.logo": [
+    {
+      "one": "{count} logo",
+      "other": "{count} logos"
+    },
+    {
+      "one": "{count} logotipo",
+      "other": "{count} logotipos"
+    }
+  ],
+  "counts.occasion": [
+    {
+      "one": "{count} occasion",
+      "other": "{count} occasions"
+    },
+    {
+      "one": "{count} ocasião",
+      "other": "{count} ocasiões"
+    }
+  ],
+  "counts.offer": [
+    {
+      "one": "{count} offer",
+      "other": "{count} offers"
+    },
+    {
+      "one": "{count} oferta",
+      "other": "{count} ofertas"
+    }
+  ],
+  "counts.person": [
+    {
+      "one": "{count} person",
+      "other": "{count} people"
+    },
+    {
+      "one": "{count} pessoa",
+      "other": "{count} pessoas"
+    }
+  ],
+  "counts.picture": [
+    {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "{count} imagem",
+      "other": "{count} imagens"
+    }
+  ],
+  "counts.plan": [
+    {
+      "one": "{count} plan",
+      "other": "{count} plans"
+    },
+    {
+      "one": "{count} plano",
+      "other": "{count} planos"
+    }
+  ],
+  "counts.price": [
+    {
+      "one": "{count} price",
+      "other": "{count} prices"
+    },
+    {
+      "one": "{count} preço",
+      "other": "{count} preços"
+    }
+  ],
+  "counts.project": [
+    {
+      "one": "{count} project",
+      "other": "{count} projects"
+    },
+    {
+      "one": "{count} projeto",
+      "other": "{count} projetos"
+    }
+  ],
+  "counts.question": [
+    {
+      "one": "{count} question",
+      "other": "{count} questions"
+    },
+    {
+      "one": "{count} pergunta",
+      "other": "{count} perguntas"
+    }
+  ],
+  "counts.quote": [
+    {
+      "one": "{count} quote",
+      "other": "{count} quotes"
+    },
+    {
+      "one": "{count} citação",
+      "other": "{count} citações"
+    }
+  ],
+  "counts.service": [
+    {
+      "one": "{count} service",
+      "other": "{count} services"
+    },
+    {
+      "one": "{count} serviço",
+      "other": "{count} serviços"
+    }
+  ],
+  "counts.step": [
+    {
+      "one": "{count} step",
+      "other": "{count} steps"
+    },
+    {
+      "one": "{count} passo",
+      "other": "{count} passos"
+    }
+  ],
+  "move.block": [
+    "block",
+    "bloco"
+  ],
+  "move.dragging_drop_on_a_layer": [
+    "Dragging. Drop on a layer to reorder.",
+    "Arrastando. Solte sobre uma camada para reordenar."
+  ],
+  "move.drop_after": [
+    "Drop after {label}",
+    "Soltar depois de {label}"
+  ],
+  "move.drop_before": [
+    "Drop before {label}",
+    "Soltar antes de {label}"
+  ],
+  "move.drop_inside": [
+    "Drop inside {label}",
+    "Soltar dentro de {label}"
+  ],
+  "move.moved": [
+    "Moved",
+    "Movido"
+  ]
+}

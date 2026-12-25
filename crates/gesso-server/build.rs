@@ -22,11 +22,29 @@ fn main() {
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", dist.display());
-    let csp = dist.join("canvas-csp.json");
-    println!("cargo:rerun-if-changed={}", csp.display());
-    if let Some((style, script)) = read_canvas_hashes(&csp) {
-        println!("cargo:rustc-env=GESSO_CANVAS_STYLE_HASH={style}");
-        println!("cargo:rustc-env=GESSO_CANVAS_SCRIPT_HASH={script}");
+    // The canvas says a few words itself, so each language has a script of its own.
+    let languages = languages(&dist).expect("read editor/dist");
+    let mut styles = Vec::new();
+    let mut scripts = Vec::new();
+    for folder in std::iter::once(&dist).chain(&languages) {
+        let csp = folder.join("canvas-csp.json");
+        println!("cargo:rerun-if-changed={}", csp.display());
+        if let Some((style, script)) = read_canvas_hashes(&csp) {
+            styles.push(style);
+            scripts.push(script);
+        }
+    }
+    styles.dedup();
+    scripts.dedup();
+    if !scripts.is_empty() {
+        println!(
+            "cargo:rustc-env=GESSO_CANVAS_STYLE_HASH={}",
+            styles.join(" ")
+        );
+        println!(
+            "cargo:rustc-env=GESSO_CANVAS_SCRIPT_HASH={}",
+            scripts.join(" ")
+        );
     }
 
     if dist.join("index.html").is_file() {
@@ -36,6 +54,33 @@ fn main() {
         write_placeholder(&dest).expect("write editor placeholder");
     }
     compress_tree(&dest).expect("precompress editor assets");
+    for language in languages {
+        let name = language.file_name().expect("a folder has a name");
+        keep_compressed(&dest.join(name)).expect("keep the compressed files of a language");
+    }
+}
+
+/// The editor in other languages: folders with a page of their own.
+fn languages(dist: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    if dist.is_dir() {
+        for entry in fs::read_dir(dist)? {
+            let path = entry?.path();
+            if path.join("index.html").is_file() {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Every browser takes compressed files, so a language does not need the plain
+/// ones as well. `editor_assets.rs` unpacks one for a client that asks for it.
+fn keep_compressed(language: &Path) -> io::Result<()> {
+    let mut plain = Vec::new();
+    collect_compressible(language, &mut plain)?;
+    plain.iter().try_for_each(fs::remove_file)
 }
 
 /// `{"style":"sha256-...","script":"sha256-..."}` written by the editor build.

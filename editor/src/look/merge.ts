@@ -1,6 +1,7 @@
 import builtIn from '../../../crates/gesso-core/src/design.json';
 import type { Theme } from '../pages/Appearance';
 import { palette } from '../pages/themeColors';
+import { called, inOwn } from './called';
 import { cssOf, GROUPS, type Family, type Group, type LookStyle, type Named, type Own, type OwnLook, type OwnName } from './names';
 
 const every = builtIn as unknown as Own;
@@ -20,7 +21,7 @@ function merged<T extends { id: string }>(first: readonly T[], own: readonly T[]
 /** Every name of a group, with the value it has in a theme that may not be saved yet. */
 export function names(own: Own, group: Group, theme: Theme): Named[] {
   const worked: Record<string, string> = group === 'colors' ? palette(theme) : {};
-  return merged<OwnName>(every[group] ?? [], own[group]).map(({ value, ...one }) => ({
+  return inOwn(merged<OwnName>(every[group] ?? [], own[group])).map(({ value, ...one }) => ({
     ...one,
     value: value ?? worked[one.id] ?? '',
     css: cssOf(group, one.id, one.builtIn),
@@ -28,7 +29,13 @@ export function names(own: Own, group: Group, theme: Theme): Named[] {
 }
 
 export const styles = (own: Own, family: Family): LookStyle[] =>
-  merged<OwnLook>(every[family] ?? [], own[family]);
+  inOwn(merged<OwnLook>(every[family] ?? [], own[family]));
+
+/** The name to store for one that may be shown in another language. */
+export const stored = (kind: Group | Family, id: string, name: string): string => {
+  const english = (every[kind] as { id: string; name: string }[] | undefined)?.find((one) => one.id === id)?.name;
+  return english !== undefined && called(english) === name ? english : name;
+};
 
 /** The value a name has when the site says nothing about it. */
 export const startOf = (group: Group, id: string): string | undefined =>

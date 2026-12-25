@@ -2,8 +2,9 @@ import type {
   Choices, CollectionChoice, FieldChoice, Job, JobRow, Note, Plan, PlannedCollection, PlannedField, Progress, Step,
 } from './api';
 import { t } from '../words';
+import { asSaid } from '../api/said';
 
-export const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** Every export has another name for its things, so these are the ones of this site. */
 export const STEPS: Record<Step, string> = {
@@ -87,9 +88,9 @@ export function found(plan: Plan): string {
     // The names of an export are the plural, in any language. A file has any name.
     .map((c) => (c.counts.total === 1 || c.kind === 'other' ? t('imports.logic.in', { total: count(c.counts.total, t('imports.logic.entry_2'), t('imports.logic.entries_2')), value: c.kind === 'other' ? c.name : c.name.toLowerCase() })
       : `${c.counts.total.toLocaleString()} ${c.name.toLowerCase()}`));
-  if (plan.pages.counts.total) parts.push(count(plan.pages.counts.total, t('imports.logic.page_2')));
-  if (plan.files.total) parts.push(count(plan.files.total, t('imports.logic.file_2')));
-  return listOf(parts) || 'nothing';
+  if (plan.pages.counts.total) parts.push(count(plan.pages.counts.total, t('imports.logic.page_2'), t('imports.logic.pages_2')));
+  if (plan.files.total) parts.push(count(plan.files.total, t('imports.logic.file_2'), t('imports.logic.files_2')));
+  return listOf(parts) || t('imports.logic.nothing');
 }
 
 export function listOf(parts: string[]): string {
@@ -108,19 +109,19 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   };
   const codes = [...of('shortcode'), ...of('block').filter((note) => note.name !== 'Elementor')];
   const types = of('content_type').filter((note) => note.name !== 'trash');
-  if (plan.comments.total) out.push(t('imports.logic.by_visitors_this_site_has', { total: count(plan.comments.total, t('imports.logic.comment')) }));
+  if (plan.comments.total) out.push(t('imports.logic.by_visitors_this_site_has', { total: count(plan.comments.total, t('imports.logic.comment'), t('imports.logic.comments')) }));
   if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push(t('imports.logic.forms_and_what_people_sent'));
   if (types.some((note) => note.name.startsWith('shop_'))) out.push(t('imports.logic.orders_coupons_and_other_data'));
   const plugins = codes.filter((note) => !FORMS.test(note.name));
   if (plugins.length) out.push(t('imports.logic.what_plugins_showed_inside_the', { plugins: names(plugins) }));
-  const fields = of('field').filter((note) => note.detail.startsWith('Pages have no'));
+  const fields = of('field').filter((note) => asSaid(note.detail).startsWith('Pages have no'));
   if (fields.length) out.push(t('imports.logic.custom_fields_of_pages_those', { fields: names(fields) }));
   for (const c of plan.collections) {
     const lost = c.target === 'skip' ? [] : c.fields.filter((f) => f.target === 'skip' && f.filled);
     if (lost.length) out.push(t('imports.logic.fields_of_that_go_nowhere', { name: c.name, lost: listOf(lost.map((f) => f.name)) }));
   }
   // What is here already shows its files.
-  if (plan.files.unused && !plan.known) out.push(t('imports.logic.of_the_old_library_that', { unused: count(plan.files.unused, t('imports.logic.file_2')) }));
+  if (plan.files.unused && !plan.known) out.push(t('imports.logic.of_the_old_library_that', { unused: count(plan.files.unused, t('imports.logic.file_2'), t('imports.logic.files_2')) }));
   if (format === 'WordPress') out.push(t('imports.logic.the_theme_plugins_and_their'));
   if (format === 'Ghost') out.push(t('imports.logic.the_theme_and_its_settings'));
   return out;
@@ -130,7 +131,8 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
 export function listPages(plan: Plan): string {
   return listOf(plan.lists.filter((list) => list.place !== 'taken').map((list) => {
     const name = plan.collections.find((c) => c.source === list.collection)?.name ?? list.collection;
-    return `${name} ${typeof list.place === 'object' ? t('imports.logic.on_your_page') : 'at'} /${list.path}${list.path && '/'}`;
+    const path = `/${list.path}${list.path && '/'}`;
+    return typeof list.place === 'object' ? t('imports.logic.list_on_your_page', { name, path }) : t('imports.logic.list_at', { name, path });
   }));
 }
 
@@ -252,7 +254,7 @@ export function linkTo(kind: string | null, id: string | null): string {
 export function results(job: Pick<Job, 'progress'>): string[] {
   const of = (step: Step) => job.progress.find((p) => p.step === step);
   const lines: string[] = [];
-  const say = (step: Step, one: string, many = one + 's', fresh = '') => {
+  const say = (step: Step, one: string, many: string, made = [one, many] as const) => {
     const p = of(step);
     if (!p?.total) return;
     if (p.reused === p.total) {
@@ -265,12 +267,12 @@ export function results(job: Pick<Job, 'progress'>): string[] {
       p.skipped && t('imports.logic.left_out', { skipped: p.skipped.toLocaleString() }),
       p.failed && t('imports.logic.failed', { failed: p.failed.toLocaleString() }),
     ].filter((part): part is string => !!part);
-    lines.push(count(p.done, fresh + one, fresh + many) + (extra.length ? ` (${extra.join(', ')})` : ''));
+    lines.push(count(p.done, ...made) + (extra.length ? ` (${extra.join(', ')})` : ''));
   };
-  say('collection', t('imports.logic.content_type_2'), t('imports.logic.content_types'), 'new ');
-  say('item', 'item', 'items');
-  say('page', 'page');
-  say('file', 'file');
+  say('collection', t('imports.logic.content_type_2'), t('imports.logic.content_types'), [t('imports.logic.new_content_type'), t('imports.logic.new_content_types')]);
+  say('item', t('imports.logic.item'), t('imports.logic.items'));
+  say('page', t('imports.logic.page_2'), t('imports.logic.pages_2'));
+  say('file', t('imports.logic.file_2'), t('imports.logic.files_2'));
   say('redirect', t('imports.logic.old_address_leads_to_its'), t('imports.logic.old_addresses_lead_to_their'));
   if (of('look')?.done) lines.push(t('imports.logic.the_menu_of_the_site'));
   return lines;

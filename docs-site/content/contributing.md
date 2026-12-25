@@ -40,7 +40,24 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-Editor changes also need `npm run lint`, `npm test` and `npm run build` in `editor/`. New texts of the editor go into its catalogue: run `node scripts/words.mjs` there. Docs-only changes need `zola build` in `docs-site/`.
+Editor changes also need `npm run lint`, `npm test` and `npm run build` in `editor/`. New texts of the editor go into its catalogue: run `node scripts/words.mjs` there, and [translate them](#languages-of-the-editor). Docs-only changes need `zola build` in `docs-site/`.
+
+## Languages of the editor
+
+The editor is in English, Portuguese (Brazil) and Spanish. The two translations have not been read by a native speaker yet, and we would be glad if you did. Correct the second text of a pair in `editor/src/words/pt-BR/` or `editor/src/words/es/`. `GLOSSARY.md` in the same folder has the word for each thing. If a word is wrong everywhere, change it there too.
+
+A change that adds or rewrites an English text also needs its translations, or `npm test` fails. In `editor/`:
+
+```sh
+node scripts/translate.mjs                  # what is missing or no longer fits
+node scripts/translate.mjs es > todo.json   # these texts, to fill in
+node scripts/translate.mjs es todo.json     # put them into the catalogue
+node scripts/translate.mjs --tidy           # take out what nothing shows any more
+```
+
+What stands in braces, such as `{name}`, is filled in and stays as it is. If you do not speak the language, say so in the pull request.
+
+For a new language, add a line to `editor/src/words/languages.ts` and a folder with a `GLOSSARY.md`. The commands above list everything there is to translate. It adds about 1.5 MB to the program.
 
 ## Where things live
 

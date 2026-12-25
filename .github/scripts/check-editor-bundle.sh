@@ -106,8 +106,9 @@ INDEX="${DIST}/index.html"
 # the first load does without. AI apps, preview links, sessions and the identity provider
 # have that frame too.
 declare -A ON_DEMAND=(
-  # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
+  # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
+  # editor (0.4 KB).
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10752}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
@@ -393,7 +394,8 @@ declare -A ON_DEMAND=(
   # brush beside the form with its still picture (2.8 KB, see brushPanel.js), and
   # room for the identity provider (0.3 KB; what it shows is in sso.js).
   # An invitation says who invites to which site, and when it is over (0.4 KB).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-13824}"
+  # Offers the language that the browser asks for (0.3 KB).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-14080}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
   # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the
@@ -637,5 +639,9 @@ if ((size > MAX_CANVAS_BYTES)); then
   echo "canvas.html is ${size} bytes gzipped; budget is ${MAX_CANVAS_BYTES}" >&2
   status=1
 fi
+
+# The other languages. Their texts are longer, and accents take room, so the canvas has 0.5 KB more than in English.
+echo "gzip -9 sizes (other languages):"
+node "${ROOT}/editor/scripts/languages.mjs" --check || status=1
 
 exit "$status"

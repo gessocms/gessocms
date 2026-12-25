@@ -489,7 +489,7 @@ export function bootCanvas(
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
     if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
     if (main && !place.region) v.attrs['data-bound'] = '';
-    if (!v.children.length && !v.text && !words && !awaited) v.hollow = t('canvas.runtime.empty') + (names[kind] ?? kind);
+    if (!v.children.length && !v.text && !words && !awaited) v.hollow = t('canvas.runtime.empty', { kind: names[kind] ?? kind });
     const day = str(shown?.datetime);
     if (v.text && (day || to || v.children.length)) {
       let run = day

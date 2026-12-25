@@ -170,17 +170,17 @@ const FILLED: [FilterOp, string][] = [['not_empty', t('panels.design.lists.is_fi
 export function comparisons(type: string): [FilterOp, string][] {
   switch (type) {
     case 'text': case 'longtext': case 'url': case 'email': case 'color':
-      return [['contains', 'contains'], ['eq', 'is'], ['ne', t('panels.design.lists.is_not')], ...FILLED];
+      return [['contains', t('panels.design.lists.contains')], ['eq', t('panels.design.lists.is')], ['ne', t('panels.design.lists.is_not')], ...FILLED];
     case 'number':
-      return [['eq', 'is'], ['ne', t('panels.design.lists.is_not')], ['gt', t('panels.design.lists.is_more_than')], ['gte', t('panels.design.lists.is_at_least')], ['lt', t('panels.design.lists.is_less_than')], ['lte', t('panels.design.lists.is_at_most')], ...FILLED];
+      return [['eq', t('panels.design.lists.is')], ['ne', t('panels.design.lists.is_not')], ['gt', t('panels.design.lists.is_more_than')], ['gte', t('panels.design.lists.is_at_least')], ['lt', t('panels.design.lists.is_less_than')], ['lte', t('panels.design.lists.is_at_most')], ...FILLED];
     case 'date': case 'datetime':
       return [['gte', t('panels.design.lists.is_on_or_after')], ['gt', t('panels.design.lists.is_after')], ['lte', t('panels.design.lists.is_on_or_before')], ['lt', t('panels.design.lists.is_before')], ...FILLED];
     case 'bool':
-      return [['eq', 'is']];
+      return [['eq', t('panels.design.lists.is')]];
     case 'item':
-      return [['ne', t('panels.design.lists.is_not')], ['eq', 'is']];
+      return [['ne', t('panels.design.lists.is_not')], ['eq', t('panels.design.lists.is')]];
     case 'select': case 'ref': case 'multiref':
-      return [['eq', type === 'multiref' ? 'has' : 'is'], ['ne', type === 'multiref' ? t('panels.design.lists.does_not_have') : t('panels.design.lists.is_not')], ...FILLED];
+      return [['eq', type === 'multiref' ? t('panels.design.lists.has') : t('panels.design.lists.is')], ['ne', type === 'multiref' ? t('panels.design.lists.does_not_have') : t('panels.design.lists.is_not')], ...FILLED];
     default:
       return FILLED;
   }

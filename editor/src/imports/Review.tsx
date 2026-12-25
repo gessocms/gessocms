@@ -267,7 +267,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {pages.counts.total > 0 && <section class="settings-section">
       <h2>{t('imports.Review.pages')}</h2>
-      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>{t('imports.Review.import', { total: count(pages.counts.total, t('imports.Review.page')) })}</Check>
+      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>{t('imports.Review.import', { total: count(pages.counts.total, t('imports.Review.page'), t('imports.Review.pages_2')) })}</Check>
       {choices.pages && <Fold title={t('imports.Review.pages_and_their_addresses')}><Samples list={pages.list} total={pages.counts.total} /></Fold>}
     </section>}
     {(conflicts.total > 0 || aside.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
@@ -287,11 +287,11 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {(files.total > 0 || (files.unused > 0 && !known)) && <section class="settings-section">
       <h2>{t('imports.Review.pictures_and_files')}</h2>
-      <p>{t('imports.Review.into_your_media_library', { total: count(files.total, t('imports.Review.file')), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
+      <p>{t('imports.Review.into_your_media_library', { total: count(files.total, t('imports.Review.file'), t('imports.Review.files_2')), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
         {files.unused > 0 && t('imports.Review.in_the_old_library_but', { unused: count(files.unused, t('imports.Review.more_file_is'), t('imports.Review.more_files_are')), value: files.unused === 1 ? t('imports.Review.it') : t('imports.Review.them') })}</p>
       {hosts.length > 0 && <fieldset class="import-checks"><legend>{t('imports.Review.fetch_files_from')}</legend>
         {hosts.map((h) => <Check key={h.name} on={!choices.skip_hosts.includes(h.name)}
-          change={(on) => void change({ ...choices, skip_hosts: toggled(choices.skip_hosts, h.name, !on) })}>{h.name} ({count(h.files, t('imports.Review.file'))})</Check>)}
+          change={(on) => void change({ ...choices, skip_hosts: toggled(choices.skip_hosts, h.name, !on) })}>{h.name} ({count(h.files, t('imports.Review.file'), t('imports.Review.files_2'))})</Check>)}
       </fieldset>}
     </section>}
     {people.length > 0 && <section class="settings-section">
@@ -330,7 +330,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <div class="settings-actions">
         <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? t('imports.Review.starting') : t('imports.Review.start_the_import')}</Button>
         <span role="status">{busy ? t('imports.Review.working_it_out_again')
-          : t('imports.Review.and_you_can_take_it', { items: count(plan.counts.items, t('imports.Review.entry'), t('imports.Review.entries_2')), pages: count(plan.counts.pages, t('imports.Review.page')) })}</span>
+          : t('imports.Review.and_you_can_take_it', { items: count(plan.counts.items, t('imports.Review.entry'), t('imports.Review.entries_2')), pages: count(plan.counts.pages, t('imports.Review.page'), t('imports.Review.pages_2')) })}</span>
       </div>
     </section>
   </>;

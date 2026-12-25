@@ -217,7 +217,7 @@
 .as-list .page-card + .page-card { border-top: 1px solid var(--line); }
 .as-list .page-card:hover { background: var(--bg); }
 .as-list .page-card > a { flex: 1; }
-.as-list .card-meta { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(120px, 1fr) 120px; padding: 0 0 0 14px; }
+.as-list .card-meta { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(120px, 1fr) 150px; padding: 0 0 0 14px; }
 .as-list .card-meta strong { font-size: var(--text-body); }
 .as-list .card-state { order: 1; justify-content: flex-start; }
 .as-list .card-meta time { order: 2; text-align: left; }

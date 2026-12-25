@@ -230,7 +230,7 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
   const picture = node.type === schema.nodes.figure;
   const file = node.type === schema.nodes.file;
   if (!(picture ? mediaId(attrs.src) : !file || fileKind(attrs.src.split(/[?#]/)[0]))) return null;
-  const noun = picture ? 'image' : nounOf(node);
+  const noun = picture ? t('richtext.Panels.image') : nounOf(node);
   const words = file ? 'name' : 'alt';
   const player = file && attrs.kind !== 'file' ? (view.nodeDOM(pos) as Element | null)?.querySelector<HTMLMediaElement>('video,audio') : null;
   const set = (values: Record<string, unknown>) => setAttrs(pos, values)(view.state, view.dispatch);

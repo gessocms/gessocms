@@ -1,0 +1,382 @@
+{
+  "Look.aa": [
+    "Aa",
+    "Aa"
+  ],
+  "Look.accent": [
+    "Accent",
+    "Acento"
+  ],
+  "Look.add": [
+    "Add",
+    "Añadir"
+  ],
+  "Look.add_a_button_style": [
+    "Add a button style",
+    "Añadir un estilo de botón"
+  ],
+  "Look.add_a_colour": [
+    "Add a color",
+    "Añadir un color"
+  ],
+  "Look.add_a_corner": [
+    "Add a corner",
+    "Añadir una esquina"
+  ],
+  "Look.add_a_space": [
+    "Add a space",
+    "Añadir un espacio"
+  ],
+  "Look.add_a_text_size": [
+    "Add a text size",
+    "Añadir un tamaño de texto"
+  ],
+  "Look.add_a_text_style": [
+    "Add a text style",
+    "Añadir un estilo de texto"
+  ],
+  "Look.add_the_other_colours_of": [
+    "Add the other colors of your brand. Pages refer to them by name, so you change them here only.",
+    "Añade los demás colores de tu marca. Las páginas los usan por su nombre, así que solo los cambias aquí."
+  ],
+  "Look.background": [
+    "Background",
+    "Fondo"
+  ],
+  "Look.buttons": [
+    "Button styles",
+    "Estilos de botón"
+  ],
+  "Look.buttons_and_links": [
+    "Buttons and links",
+    "Botones y enlaces"
+  ],
+  "Look.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Look.choose_a_style_for_a": [
+    "Choose a style for a text in Build. Change it here, and every text with it follows.",
+    "Elige un estilo para un texto en Construir. Cámbialo aquí, y lo siguen todos los textos que lo usan."
+  ],
+  "Look.choose_a_style_for_a_2": [
+    "Choose a style for a button in Build. Change it here, and every button with it follows.",
+    "Elige un estilo para un botón en Construir. Cámbialo aquí, y lo siguen todos los botones que lo usan."
+  ],
+  "Look.colours_and_font": [
+    "Basics",
+    "Básico"
+  ],
+  "Look.corners": [
+    "Corners",
+    "Esquinas"
+  ],
+  "Look.font": [
+    "Font",
+    "Fuente"
+  ],
+  "Look.hard_to_read_on": [
+    "Hard to read on “{behind}”.",
+    "Difícil de leer sobre “{behind}”."
+  ],
+  "Look.hard_to_read_on_its_2": [
+    "Hard to read on its background.",
+    "Difícil de leer sobre su fondo."
+  ],
+  "Look.hex_value": [
+    "{label}, hex value",
+    "{label}, valor hexadecimal"
+  ],
+  "Look.icon_and_web_font": [
+    "Icon and web font",
+    "Icono y fuente web"
+  ],
+  "Look.its_contrast_is_most_people": [
+    "Its contrast is {ratio}. Most people can read {needed} or more.",
+    "Su contraste es {ratio}. La mayoría de la gente puede leer con {needed} o más."
+  ],
+  "Look.name": [
+    "Name",
+    "Nombre"
+  ],
+  "Look.name_of": [
+    "Name of {name}",
+    "Nombre de {name}"
+  ],
+  "Look.one_change_here_reaches_every": [
+    "One change here reaches every page that uses it. Visitors see it when you publish.",
+    "Un cambio aquí llega a todas las páginas que lo usan. Los visitantes lo ven cuando publiques."
+  ],
+  "Look.paper_color": [
+    "Paper color",
+    "Color del papel"
+  ],
+  "Look.parts_of_the_look": [
+    "Parts of the look",
+    "Partes de la apariencia"
+  ],
+  "Look.put_back": [
+    "Put {name} back",
+    "Volver al original: {name}"
+  ],
+  "Look.put_back_2": [
+    "Put back",
+    "Volver al original"
+  ],
+  "Look.px": [
+    "{spacing}px",
+    "{spacing}px"
+  ],
+  "Look.read_more": [
+    "Read more",
+    "Leer más"
+  ],
+  "Look.remove": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "Look.remove_2": [
+    "Remove",
+    "Quitar"
+  ],
+  "Look.remove_this_style": [
+    "Remove this style",
+    "Quitar este estilo"
+  ],
+  "Look.reset_theme": [
+    "Reset colors and fonts",
+    "Restablecer colores y fuentes"
+  ],
+  "Look.same_as_text": [
+    "Same as text",
+    "La del texto"
+  ],
+  "Look.sizes_and_spaces": [
+    "Sizes",
+    "Tamaños"
+  ],
+  "Look.space_around_pages": [
+    "Space around pages",
+    "Espacio alrededor de las páginas"
+  ],
+  "Look.spaces": [
+    "Spaces",
+    "Espacios"
+  ],
+  "Look.swatch": [
+    "{name}, swatch",
+    "{name}, muestra"
+  ],
+  "Look.text": [
+    "Text",
+    "Texto"
+  ],
+  "Look.text_color": [
+    "Text color",
+    "Color del texto"
+  ],
+  "Look.text_sizes": [
+    "Text sizes",
+    "Tamaños de texto"
+  ],
+  "Look.text_styles": [
+    "Text styles",
+    "Estilos de texto"
+  ],
+  "Look.the_quick_brown_fox": [
+    "The quick brown fox",
+    "El veloz murciélago hindú comía feliz"
+  ],
+  "Look.these_follow_the_three_above": [
+    "These follow the three above, so text stays readable on them. Give one a value of its own and it stays as it is.",
+    "Estos siguen a los tres de arriba, para que el texto se lea bien sobre ellos. Dale a uno su propio valor y se queda como está."
+  ],
+  "Look.three_colours_to_choose": [
+    "Three colors to choose",
+    "Tres colores para elegir"
+  ],
+  "Look.value": [
+    "{name}, value",
+    "{name}, valor"
+  ],
+  "Look.while_pointed_at_it_is": [
+    "While pointed at it is hard to read on “{behind}”.",
+    "Con el puntero encima, es difícil de leer sobre “{behind}”."
+  ],
+  "Look.while_pointed_at_it_is_2": [
+    "While pointed at it is hard to read on its background.",
+    "Con el puntero encima, es difícil de leer sobre su fondo."
+  ],
+  "Look.with_the_keyboard_focus_it": [
+    "With the keyboard focus it is hard to read on “{behind}”.",
+    "Con el foco del teclado, es difícil de leer sobre “{behind}”."
+  ],
+  "Look.with_the_keyboard_focus_it_2": [
+    "With the keyboard focus it is hard to read on its background.",
+    "Con el foco del teclado, es difícil de leer sobre su fondo."
+  ],
+  "Look.worked_out_from_them": [
+    "Worked out from them",
+    "Calculados a partir de ellos"
+  ],
+  "Look.your_colours": [
+    "Your colors",
+    "Tus colores"
+  ],
+  "Look.your_web_font_replaces_this": [
+    "Your web font replaces this one.",
+    "Tu fuente web reemplaza esta."
+  ],
+  "LookPreview.computer": [
+    "Desktop",
+    "Escritorio"
+  ],
+  "LookPreview.could_not_load_this_page": [
+    "Could not load this page. ",
+    "No se pudo cargar esta página. "
+  ],
+  "LookPreview.loading_pages": [
+    "Loading pages…",
+    "Cargando las páginas…"
+  ],
+  "LookPreview.loading_the_preview": [
+    "Loading the preview",
+    "Cargando la vista previa"
+  ],
+  "LookPreview.make_a_page_and_it": [
+    "Make a page, and it shows here what your colors and styles do.",
+    "Crea una página y aquí mostrará el efecto de tus colores y estilos."
+  ],
+  "LookPreview.no_page_to_show_yet": [
+    "No page to show yet",
+    "Aún no hay ninguna página que mostrar"
+  ],
+  "LookPreview.page_to_show": [
+    "Page to show",
+    "Página que se muestra"
+  ],
+  "LookPreview.phone": [
+    "Phone",
+    "Teléfono"
+  ],
+  "LookPreview.preview": [
+    "Preview",
+    "Vista previa"
+  ],
+  "LookPreview.preview_of": [
+    "Preview of {name}",
+    "Vista previa de {name}"
+  ],
+  "LookPreview.this_is_how_it_looks": [
+    "This is how it looks when you publish. Visitors still see the old look.",
+    "Así se verá cuando publiques. Los visitantes aún ven la apariencia anterior."
+  ],
+  "LookPreview.visitors_see_it_once_your": [
+    "Visitors see it once your site is online.",
+    "Los visitantes la verán cuando tu sitio esté en línea."
+  ],
+  "LookPreview.visitors_see_this_look_now": [
+    "Visitors see this look now.",
+    "Los visitantes ven esta apariencia ahora."
+  ],
+  "StyleEditor.background": [
+    "Background",
+    "Fondo"
+  ],
+  "StyleEditor.border": [
+    "Border",
+    "Borde"
+  ],
+  "StyleEditor.border_style": [
+    "Border style",
+    "Estilo del borde"
+  ],
+  "StyleEditor.border_width": [
+    "Border width",
+    "Ancho del borde"
+  ],
+  "StyleEditor.corners": [
+    "Corners",
+    "Esquinas"
+  ],
+  "StyleEditor.every_screen": [
+    "Every screen",
+    "Todas las pantallas"
+  ],
+  "StyleEditor.is_none": [
+    "none",
+    "ninguna"
+  ],
+  "StyleEditor.is_underline": [
+    "underline",
+    "subrayado"
+  ],
+  "StyleEditor.letter_spacing": [
+    "Letter spacing",
+    "Espacio entre letras"
+  ],
+  "StyleEditor.line": [
+    "Line",
+    "Línea"
+  ],
+  "StyleEditor.line_height": [
+    "Line height",
+    "Altura de línea"
+  ],
+  "StyleEditor.line_through": [
+    "line through",
+    "tachado"
+  ],
+  "StyleEditor.normal": [
+    "Normal",
+    "Normal"
+  ],
+  "StyleEditor.on": [
+    "On",
+    "En"
+  ],
+  "StyleEditor.only_links_and_buttons_change": [
+    " Only links and buttons change.",
+    " Solo cambian los enlaces y los botones."
+  ],
+  "StyleEditor.phones": [
+    "Phones",
+    "Teléfonos"
+  ],
+  "StyleEditor.size": [
+    "Size",
+    "Tamaño"
+  ],
+  "StyleEditor.space_above_and_below": [
+    "Space above and below",
+    "Espacio arriba y abajo"
+  ],
+  "StyleEditor.space_on_the_sides": [
+    "Space on the sides",
+    "Espacio a los lados"
+  ],
+  "StyleEditor.tablets_and_phones": [
+    "Tablets and phones",
+    "Tabletas y teléfonos"
+  ],
+  "StyleEditor.text": [
+    "Text",
+    "Texto"
+  ],
+  "StyleEditor.weight": [
+    "Weight",
+    "Grosor"
+  ],
+  "StyleEditor.what_changes_when_a_visitor": [
+    "What changes when a visitor reaches it with the keyboard. The browser adds a ring around it.",
+    "Lo que cambia cuando un visitante llega aquí con el teclado. El navegador añade un contorno alrededor."
+  ],
+  "StyleEditor.what_changes_while_a_visitor": [
+    "What changes while a visitor points at it.",
+    "Lo que cambia mientras un visitante apunta a esto."
+  ],
+  "StyleEditor.when_these_values_show": [
+    "When these values show",
+    "Cuándo se aplican estos valores"
+  ]
+}

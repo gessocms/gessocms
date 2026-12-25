@@ -383,7 +383,8 @@ export function Threads({
             <p class="comments-empty">
               {scope === 'selected' && !selected
                 ? about.hint
-                : t('pages.Threads.no_comments_on_this', { status, value: scope === 'selected' ? part : noun })}
+                : status === 'open' ? t('pages.Threads.no_open_comments_on_this', { value: scope === 'selected' ? part : noun })
+                : t('pages.Threads.no_resolved_comments_on_this', { value: scope === 'selected' ? part : noun })}
             </p>
           )}
         </div>

@@ -1,0 +1,586 @@
+{
+  "Connect.authorization_bearer": [
+    "Authorization: Bearer {key}",
+    "Authorization: Bearer {key}"
+  ],
+  "Consent.gesso": [
+    "gesso",
+    "gesso"
+  ],
+  "ending.1_ai_app_or_key": [
+    "1 AI app or key",
+    "1 aplicación o clave de IA"
+  ],
+  "ending.ai_apps_and_keys": [
+    "{count} AI apps and keys",
+    "{count} aplicaciones y claves de IA"
+  ],
+  "ending.also_disconnect_my": [
+    "Also disconnect my {has}",
+    "Desconectar también: {has}"
+  ],
+  "ending.connect_them_again_to_use": [
+    "Connect them again to use them.",
+    "Vuelve a conectarlas para usarlas."
+  ],
+  "ending.of_them": [
+    "{stopped} of them",
+    "{stopped} de ellas"
+  ],
+  "ending.stopped_because_your_role_needs": [
+    "{value} stopped because your role needs two-step sign-in. ",
+    "{value} sin funcionar, porque tu rol necesita la verificación en dos pasos. "
+  ],
+  "ending.they_have_access_of_their": [
+    "They have access of their own and keep it unless you disconnect them here.",
+    "Tienen acceso propio y lo conservan, a menos que las desconectes aquí."
+  ],
+  "ending.they_work_again_once_it": [
+    "They work again once it is on, unless you disconnect them here. An app may ask you to connect it again.",
+    "Volverán a funcionar cuando esté activada, a menos que las desconectes aquí. Una aplicación puede pedirte que la conectes de nuevo."
+  ],
+  "ending.was": [
+    "was",
+    "se quedó"
+  ],
+  "ending.were": [
+    "were",
+    "se quedaron"
+  ],
+  "ending.when_i_remove_a_passkey": [
+    "When I remove a passkey, also disconnect my {has}",
+    "Al quitar una clave de acceso, desconectar también: {has}"
+  ],
+  "ending.when_i_sign_out_a": [
+    "When I sign out a session, also disconnect my {has}",
+    "Al cerrar una sesión, desconectar también: {has}"
+  ],
+  "ending.your_disconnected": [
+    " Your {has} {value} disconnected.",
+    " {has} {value} sin acceso."
+  ],
+  "ending.your_will_be_disconnected_too": [
+    " Your {has} will be disconnected too.",
+    " También pierde el acceso: {has}."
+  ],
+  "ending.your_will_keep_access": [
+    " Your {connections} will keep access.",
+    " Conserva el acceso: {connections}."
+  ],
+  "logic.claude_mcp_add_transport_http": [
+    "claude mcp add --transport http gesso '{address}'",
+    "claude mcp add --transport http gesso '{address}'"
+  ],
+  "logic.of": [
+    "{value} of {count}",
+    "{value} de {count}"
+  ],
+  "notice.new_app_connected_to_your": [
+    "New app connected to your account",
+    "Nueva aplicación conectada a tu cuenta"
+  ],
+  "notice.new_key_for_an_ai": [
+    "New key for an AI app or script on your account",
+    "Nueva clave para una aplicación o un script de IA en tu cuenta"
+  ],
+  "words.30_days": [
+    "30 days",
+    "30 días"
+  ],
+  "words.90_days": [
+    "90 days",
+    "90 días"
+  ],
+  "words.add_a_custom_connector_and": [
+    "Add a custom connector and paste the address. On a company plan, an owner has to add it.",
+    "Añade un conector personalizado y pega la dirección. En un plan de empresa, tiene que añadirlo un propietario."
+  ],
+  "words.address_for_ai_apps": [
+    "Address for AI apps",
+    "Dirección para aplicaciones de IA"
+  ],
+  "words.after_this_you_go_back": [
+    "After this you go back to",
+    "Después vuelves a"
+  ],
+  "words.an_app_on_this_computer": [
+    "an app on this computer ({host})",
+    "una aplicación de este equipo ({host})"
+  ],
+  "words.another_site_or_a_sign": [
+    "Another site or a sign-in page may stand in front of this one. The setting GESSO_ORIGIN has to be the address of the editor.",
+    "Puede que otro sitio o una página de inicio de sesión esté delante de este. El ajuste GESSO_ORIGIN debe ser la dirección del editor."
+  ],
+  "words.any_program_on_this_computer": [
+    "Any program on this computer can call itself {app}. Go on only if you just started this there yourself.",
+    "Cualquier programa de este equipo puede llamarse {app}. Continúa solo si acabas de iniciar esto allí."
+  ],
+  "words.app": [
+    "App",
+    "Aplicación"
+  ],
+  "words.apps_on_the_web_only": [
+    "Apps on the web only connect to a secure address. Ask the person who set up this site to add a certificate.",
+    "Las aplicaciones web solo se conectan a una dirección segura. Pide a quien instaló este sitio que añada un certificado."
+  ],
+  "words.apps_that_cannot_sign_in": [
+    "Apps that cannot sign in",
+    "Aplicaciones que no pueden iniciar sesión"
+  ],
+  "words.ask_claude_or_chatgpt_about": [
+    "Ask Claude or ChatGPT about your site. It can read, and it cannot change anything.",
+    "Pregunta a Claude o a ChatGPT sobre tu sitio. Puede leer y no puede cambiar nada."
+  ],
+  "words.ask_claude_or_chatgpt_to": [
+    "Ask Claude or ChatGPT to work on your site. It suggests, you decide.",
+    "Pide a Claude o a ChatGPT que trabaje en tu sitio. Él sugiere, tú decides."
+  ],
+  "words.because_the_role_of_the": [
+    "{level}, because the role of the person changed",
+    "{level}, porque el rol de la persona cambió"
+  ],
+  "words.calls_in_a_day": [
+    "Calls in a day",
+    "Llamadas al día"
+  ],
+  "words.calls_in_a_minute": [
+    "Calls in a minute",
+    "Llamadas por minuto"
+  ],
+  "words.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "words.chatgpt_and_claude_for_companies": [
+    "ChatGPT and Claude for companies also offer a tunnel. That is a job for a technical person.",
+    "ChatGPT y Claude para empresas también ofrecen un túnel. Eso es tarea de una persona técnica."
+  ],
+  "words.check_again": [
+    "Check again",
+    "Comprobar de nuevo"
+  ],
+  "words.check_the_name_with_the": [
+    "Check the name with the company where you registered it. A new name can take some hours to work.",
+    "Revisa el nombre con la empresa donde lo registraste. Un nombre nuevo puede tardar unas horas en funcionar."
+  ],
+  "words.checking_the_app": [
+    "Checking the app…",
+    "Comprobando la aplicación…"
+  ],
+  "words.checking_whether_the_address_answers": [
+    "Checking whether the address answers…",
+    "Comprobando si la dirección responde…"
+  ],
+  "words.choose_this_only_if_you": [
+    "Choose this only if you will remember to disconnect it.",
+    "Elige esto solo si te acordarás de desconectarla."
+  ],
+  "words.claude": [
+    "Claude",
+    "Claude"
+  ],
+  "words.claude_code": [
+    "Claude Code",
+    "Claude Code"
+  ],
+  "words.claude_on_the_web_and": [
+    "Claude on the web and ChatGPT cannot reach this site directly. Use Claude Code on the same computer.",
+    "Claude en la web y ChatGPT no pueden llegar a este sitio directamente. Usa Claude Code en el mismo equipo."
+  ],
+  "words.claude_on_the_web_and_2": [
+    "Claude on the web and ChatGPT cannot reach this site directly. Use Claude Code on a computer in the same network.",
+    "Claude en la web y ChatGPT no pueden llegar a este sitio directamente. Usa Claude Code en un equipo de la misma red."
+  ],
+  "words.command_for_claude_code": [
+    "Command for Claude Code",
+    "Comando para Claude Code"
+  ],
+  "words.connect": [
+    "Connect",
+    "Conectar"
+  ],
+  "words.connect_it_again": [
+    " Connect it again.",
+    " Vuelve a conectarla."
+  ],
+  "words.connect_to": [
+    "Connect {app} to {site}?",
+    "¿Conectar {app} a {site}?"
+  ],
+  "words.connected": [
+    "Connected",
+    "Conectado"
+  ],
+  "words.connected_2": [
+    "{app}, {person}, connected {since}{value}",
+    "{app}, {person}, conectada desde {since}{value}"
+  ],
+  "words.connecting": [
+    "Connecting…",
+    "Conectando…"
+  ],
+  "words.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "words.copy": [
+    "Copy",
+    "Copiar"
+  ],
+  "words.copy_it_now_it_will": [
+    "Copy it now. It will not be shown again. The app sends it with each request, like this:",
+    "Cópiala ahora. No se volverá a mostrar. La aplicación la envía con cada solicitud, así:"
+  ],
+  "words.copy_this_address": [
+    "Copy this address",
+    "Copia esta dirección"
+  ],
+  "words.couldnt_check_the_address": [
+    "Couldn’t check the address.",
+    "No se pudo comprobar la dirección."
+  ],
+  "words.couldnt_load_the_connections": [
+    "Couldn’t load the connections.",
+    "No se pudieron cargar las conexiones."
+  ],
+  "words.disconnect": [
+    "Disconnect",
+    "Desconectar"
+  ],
+  "words.disconnect_2": [
+    "Disconnect {app}",
+    "Desconectar {app}"
+  ],
+  "words.ends_after": [
+    "Ends after",
+    "Termina después de"
+  ],
+  "words.for_example_cursor": [
+    "For example, Cursor",
+    "Por ejemplo, Cursor"
+  ],
+  "words.go_back_to": [
+    "Go back to {host}",
+    "Volver a {host}"
+  ],
+  "words.going_back_to_the_app": [
+    "Going back to the app. You can close this page.",
+    "Volviendo a la aplicación. Puedes cerrar esta página."
+  ],
+  "words.header_with_the_key": [
+    "Header with the key",
+    "Encabezado con la clave"
+  ],
+  "words.how_to_by_the_makers": [
+    "How to, by the makers of {app}",
+    "Instrucciones de los creadores de {app}"
+  ],
+  "words.if_an_app_still_cannot": [
+    "If an app still cannot reach it, a firewall may let only some visitors in.",
+    "Si una aplicación aún no llega, puede que un cortafuegos solo deje pasar a algunos visitantes."
+  ],
+  "words.is_disconnected": [
+    "{app} is disconnected.",
+    "{app} se desconectó."
+  ],
+  "words.it_asks_you_to_go": [
+    "It asks you to go back to",
+    "Pide volver a"
+  ],
+  "words.it_can_also_publish_changes": [
+    "It can also publish changes that a person has kept. Nothing goes live that nobody looked at.",
+    "También puede publicar cambios que una persona haya conservado. No se publica nada que nadie haya mirado."
+  ],
+  "words.it_can_also_suggest_changes": [
+    "It can also suggest changes. Nothing changes until a person keeps them.",
+    "También puede sugerir cambios. No cambia nada hasta que una persona los conserve."
+  ],
+  "words.it_can_read_about_your": [
+    "It can read about your site, drafts too. It cannot change anything.",
+    "Puede leer sobre tu sitio, también los borradores. No puede cambiar nada."
+  ],
+  "words.it_may_have_ended_or": [
+    "It may have ended, or belong to another name. Ask the person who set up this site to renew it.",
+    "Puede que haya caducado o que pertenezca a otro nombre. Pide a quien instaló este sitio que lo renueve."
+  ],
+  "words.it_never_sees_messages_from": [
+    "It never sees messages from visitors, passwords or the people in your team.",
+    "Nunca ve los mensajes de los visitantes, las contraseñas ni las personas de tu equipo."
+  ],
+  "words.it_works_with_your_account": [
+    "It works with your account, {person}, and never gets more rights than you have.",
+    "Trabaja con tu cuenta, {person}, y nunca tiene más derechos que tú."
+  ],
+  "words.ive_saved_it": [
+    "I’ve saved it",
+    "Ya la guardé"
+  ],
+  "words.key": [
+    "Key",
+    "Clave"
+  ],
+  "words.key_ended": [
+    "Key, ended {day}",
+    "Clave, terminó el {day}"
+  ],
+  "words.key_ends": [
+    "Key, ends {day}",
+    "Clave, termina el {day}"
+  ],
+  "words.largest_request_in_kb": [
+    "Largest request, in KB",
+    "Solicitud más grande, en KB"
+  ],
+  "words.last_used": [
+    "Last used",
+    "Último uso"
+  ],
+  "words.leave_this_off_if_you": [
+    "Leave this off if you also use the app on another computer. It would lose access there.",
+    "Déjalo sin marcar si también usas la aplicación en otro equipo. Allí perdería el acceso."
+  ],
+  "words.limits_for_each_connection": [
+    "Limits for each connection",
+    "Límites para cada conexión"
+  ],
+  "words.limits_saved": [
+    "Limits saved.",
+    "Límites guardados."
+  ],
+  "words.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "words.loading_connections": [
+    "Loading connections…",
+    "Cargando las conexiones…"
+  ],
+  "words.look": [
+    "Look",
+    "Ver"
+  ],
+  "words.loses_access_at_once_what": [
+    "{app} loses access at once. What it did so far stays. It can only come back when somebody connects it again.",
+    "{app} pierde el acceso al instante. Lo que hizo hasta ahora se queda. Solo puede volver cuando alguien la conecte de nuevo."
+  ],
+  "words.make_a_key": [
+    "Make a key",
+    "Crear una clave"
+  ],
+  "words.make_key": [
+    "Make key",
+    "Crear clave"
+  ],
+  "words.making": [
+    "Making…",
+    "Creando…"
+  ],
+  "words.may_do": [
+    "May do",
+    "Puede hacer"
+  ],
+  "words.name": [
+    "Name",
+    "Nombre"
+  ],
+  "words.no_app_is_connected_yet": [
+    "No app is connected yet.",
+    "Aún no hay ninguna aplicación conectada."
+  ],
+  "words.no_end": [
+    "No end",
+    "Sin fin"
+  ],
+  "words.not_yet": [
+    "Not yet",
+    "Aún no"
+  ],
+  "words.nothing_answered_at_this_address": [
+    "Nothing answered at this address.",
+    "Nada respondió en esta dirección."
+  ],
+  "words.now": [
+    "Now: {names}.",
+    "Ahora: {names}."
+  ],
+  "words.one_year": [
+    "One year",
+    "Un año"
+  ],
+  "words.open_ai_apps": [
+    "Open AI apps",
+    "Abrir Aplicaciones de IA"
+  ],
+  "words.open_the_editor": [
+    "Open the editor",
+    "Abrir el editor"
+  ],
+  "words.paste_it_in_your_app": [
+    "Paste it in your app",
+    "Pégala en tu aplicación"
+  ],
+  "words.person": [
+    "Person",
+    "Persona"
+  ],
+  "words.replace_my_connection_from": [
+    "Replace my connection from {since}",
+    "Reemplazar mi conexión de {since}"
+  ],
+  "words.replace_my_connections_with_this": [
+    "Replace my {count} connections with this app",
+    "Reemplazar mis {count} conexiones con esta aplicación"
+  ],
+  "words.run_this_in_a_terminal": [
+    "Run this in a terminal. Then type /mcp in Claude Code to sign in.",
+    "Ejecuta esto en una terminal. Después escribe /mcp en Claude Code para iniciar sesión."
+  ],
+  "words.save_limits": [
+    "Save limits",
+    "Guardar límites"
+  ],
+  "words.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "words.select_the_text_and_copy": [
+    "Select the text and copy it.",
+    "Selecciona el texto y cópialo."
+  ],
+  "words.show_more": [
+    "Show more",
+    "Mostrar más"
+  ],
+  "words.signed_in_through": [
+    "Signed in through {host}",
+    "Inició sesión a través de {host}"
+  ],
+  "words.signed_in_through_described_by": [
+    "Signed in through {host}, described by {source}",
+    "Inició sesión a través de {host}, descrita por {source}"
+  ],
+  "words.some_apps_and_scripts_ask": [
+    "Some apps and scripts ask for a key instead. A key works like a password for this site: give it to one app only.",
+    "Algunas aplicaciones y scripts piden una clave. Una clave funciona como una contraseña para este sitio: dásela a una sola aplicación."
+  ],
+  "words.something_else_answered_at_this": [
+    "Something else answered at this address.",
+    "Otra cosa respondió en esta dirección."
+  ],
+  "words.stopped_role_needs_two_step": [
+    "Stopped: {value} role needs two-step sign-in, and this was connected without it.{value2}",
+    "Detenida: el rol {value} necesita la verificación en dos pasos, y esta conexión se hizo sin ella.{value2}"
+  ],
+  "words.suggest_and_publish_what_people": [
+    "Suggest, and publish what people kept",
+    "Sugerir y publicar lo que se conservó"
+  ],
+  "words.suggest_changes": [
+    "Suggest changes",
+    "Sugerir cambios"
+  ],
+  "words.suggested": [
+    "Suggested",
+    "Sugerido"
+  ],
+  "words.the_app_calls_itself_its": [
+    "The app calls itself {app}. Its description comes from",
+    "La aplicación se llama a sí misma {app}. Su descripción viene de"
+  ],
+  "words.the_certificate_of_this_address": [
+    "The certificate of this address is not accepted.",
+    "El certificado de esta dirección no se acepta."
+  ],
+  "words.the_name_in_this_address": [
+    "The name in this address leads nowhere.",
+    "El nombre de esta dirección no lleva a ninguna parte."
+  ],
+  "words.their": [
+    "their",
+    "de la persona"
+  ],
+  "words.they_keep_a_busy_app": [
+    "They keep a busy app from slowing down your site. An app that reaches a limit is told to wait.",
+    "Evitan que una aplicación muy activa ralentice tu sitio. A la que llega a un límite se le pide que espere."
+  ],
+  "words.this_address_does_not_start": [
+    "This address does not start with https.",
+    "Esta dirección no empieza por https."
+  ],
+  "words.this_address_only_works_in": [
+    "This address only works in your own network.",
+    "Esta dirección solo funciona en tu propia red."
+  ],
+  "words.this_address_only_works_on": [
+    "This address only works on this computer.",
+    "Esta dirección solo funciona en este equipo."
+  ],
+  "words.this_app_cannot_be_connected": [
+    "This app cannot be connected",
+    "No se puede conectar esta aplicación"
+  ],
+  "words.this_can_also_mean_that": [
+    "This can also mean that the server cannot call itself. Open the address on a phone without Wi-Fi to be sure.",
+    "También puede significar que el servidor no puede llamarse a sí mismo. Para estar seguro, abre la dirección en un teléfono sin Wi-Fi."
+  ],
+  "words.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "words.try_this_sentence": [
+    "Try this sentence",
+    "Prueba esta frase"
+  ],
+  "words.turn_on_developer_mode_make": [
+    "Turn on developer mode, make a new app and paste the address.",
+    "Activa el modo de desarrollador, crea una aplicación nueva y pega la dirección."
+  ],
+  "words.turn_this_off_if_you": [
+    "Turn this off if you also use the app with another account. It would lose access there.",
+    "Desmárcalo si también usas la aplicación con otra cuenta. Allí perdería el acceso."
+  ],
+  "words.what_it_may_do": [
+    "What it may do",
+    "Qué puede hacer"
+  ],
+  "words.which_pages_does_my_site": [
+    "Which pages does my site have, and which of them can visitors see?",
+    "¿Qué páginas tiene mi sitio y cuáles pueden ver los visitantes?"
+  ],
+  "words.you": [
+    "You",
+    "Tú"
+  ],
+  "words.you_can_disconnect_it_at": [
+    "You can disconnect it at any time under AI apps.",
+    "Puedes desconectarla en cualquier momento en Aplicaciones de IA."
+  ],
+  "words.you_choose_this_when_the": [
+    "You choose this when the app asks to connect. It never gets more rights than you have.",
+    "Eliges esto cuando la aplicación pide conectarse. Nunca tiene más derechos que tú."
+  ],
+  "words.you_have_as_many_connections": [
+    "You have as many connections as one person may have. Disconnect one you no longer use, then try again.",
+    "Ya tienes todas las conexiones que puede tener una persona. Desconecta una que ya no uses e inténtalo de nuevo."
+  ],
+  "words.your": [
+    "your",
+    "que tienes"
+  ],
+  "words.your_new_key": [
+    "Your new key",
+    "Tu clave nueva"
+  ],
+  "words.your_role_does_not_allow": [
+    "Your role does not allow this.",
+    "Tu rol no permite esto."
+  ],
+  "words.your_site_answers_at_this": [
+    "Your site answers at this address.",
+    "Tu sitio responde en esta dirección."
+  ],
+  "words.your_team_has_more_connections": [
+    "Your team has more connections than this list shows.",
+    "Tu equipo tiene más conexiones de las que muestra esta lista."
+  ]
+}

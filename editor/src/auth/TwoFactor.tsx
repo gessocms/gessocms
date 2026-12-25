@@ -8,6 +8,7 @@ import { csrfFromCookie, isRecord } from './webauthn';
 import { Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
+import { asSaid } from '../api/said';
 
 interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
 interface Enrolment { secret: string; size: number; path: string }
@@ -29,7 +30,7 @@ async function request(path: string, body?: object): Promise<unknown> {
 
 /** The server says it in words only. */
 export const refusedField = (message: string) =>
-  message.startsWith('That password') ? 'current' : message.startsWith('That code') ? 'code' : '';
+  asSaid(message).startsWith('That password') ? 'current' : asSaid(message).startsWith('That code') ? 'code' : '';
 
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'
@@ -180,7 +181,7 @@ export function TwoFactor({ back, done, refused, ways }: {
       {codeField(t('auth.TwoFactor.code_from_the_app_or'))}
     </> : state?.enabled ? <>
       <p>{t('auth.TwoFactor.on_signing_in_with_your')}</p>
-      <p>{state.codesLeft === 1 ? t('auth.TwoFactor.1_recovery_code') : state.codesLeft + t('auth.TwoFactor.recovery_codes_2')} {t('auth.TwoFactor.left')}</p>
+      <p>{t('auth.TwoFactor.codes_left', { count: state.codesLeft })}</p>
     </> : state?.password ? <>
       <p>{done ? t('auth.TwoFactor.this_site_asks_your_role_2')
         : t('auth.TwoFactor.protect_your_account_even_if')}</p>

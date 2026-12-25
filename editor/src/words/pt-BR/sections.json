@@ -1,0 +1,42 @@
+{
+  "AddSection.add_a_section": [
+    "Add a section",
+    "Adicionar uma seção"
+  ],
+  "AddSection.couldnt_load_the_sections_try": [
+    "Couldn’t load the sections. Try again.",
+    "Não foi possível carregar as seções. Tente de novo."
+  ],
+  "Chooser.add_a_section": [
+    "Add a section",
+    "Adicionar uma seção"
+  ],
+  "Chooser.close": [
+    "Close",
+    "Fechar"
+  ],
+  "Chooser.no_section_fits_these_words": [
+    "No section fits these words.",
+    "Nenhuma seção combina com essas palavras."
+  ],
+  "Chooser.search_for_example_prices": [
+    "Search, for example prices",
+    "Pesquise, por exemplo, preços"
+  ],
+  "Chooser.search_sections": [
+    "Search sections",
+    "Pesquisar seções"
+  ],
+  "Chooser.they_take_the_colours_and": [
+    "They take the colors and the type of your site. You put in your own words and pictures.",
+    "Elas usam as cores e as letras do seu site. Você coloca suas próprias palavras e imagens."
+  ],
+  "Chooser.this_section_could_not_be": [
+    "This section could not be added here.",
+    "Não foi possível adicionar esta seção aqui."
+  ],
+  "Chooser.you_need_a_list_of": [
+    "You need a list of posts for this one.",
+    "Para esta você precisa de uma lista de posts."
+  ]
+}

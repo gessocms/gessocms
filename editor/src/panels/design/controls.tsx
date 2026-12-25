@@ -38,6 +38,15 @@ export const namesFor = ({ names }: Surface, prop: StyleName): Named[] => {
 const WORDS: Record<string, string> = {
   'flex-start': t('panels.design.controls.start'), 'flex-end': t('panels.design.controls.end'), 'space-between': t('panels.design.controls.between'), 'space-around': t('panels.design.controls.around'), 'space-evenly': t('panels.design.controls.evenly'),
   nowrap: t('panels.design.controls.one_line'), wrap: t('panels.design.controls.several_lines'), 'line-through': t('panels.design.controls.line_through'),
+  block: t('panels.design.controls.is_block'), flex: t('panels.design.controls.is_flex'), grid: t('panels.design.controls.is_grid'), inline: t('panels.design.controls.is_inline'),
+  'inline-block': t('panels.design.controls.is_inline_block'), 'inline-flex': t('panels.design.controls.is_inline_flex'), none: t('panels.design.controls.is_none'), row: t('panels.design.controls.is_row'),
+  column: t('panels.design.controls.is_column'), 'row-reverse': t('panels.design.controls.is_row_reverse'), 'column-reverse': t('panels.design.controls.is_column_reverse'), center: t('panels.design.controls.is_center'),
+  stretch: t('panels.design.controls.is_stretch'), baseline: t('panels.design.controls.is_baseline'), left: t('panels.design.controls.is_left'), right: t('panels.design.controls.is_right'),
+  justify: t('panels.design.controls.is_justify'), solid: t('panels.design.controls.is_solid'), dashed: t('panels.design.controls.is_dashed'), dotted: t('panels.design.controls.is_dotted'),
+  underline: t('panels.design.controls.is_underline'), normal: t('panels.design.controls.is_normal'), italic: t('panels.design.controls.is_italic'), double: t('panels.design.controls.is_double'),
+  visible: t('panels.design.controls.is_visible'), hidden: t('panels.design.controls.is_hidden'), uppercase: t('panels.design.controls.is_uppercase'), lowercase: t('panels.design.controls.is_lowercase'),
+  capitalize: t('panels.design.controls.is_capitalize'), auto: t('panels.design.controls.is_auto'), cover: t('panels.design.controls.is_cover'), contain: t('panels.design.controls.is_contain'),
+  fill: t('panels.design.controls.is_fill'), light: t('panels.design.controls.is_light'), dark: t('panels.design.controls.is_dark'),
 };
 const UNITLESS = ['', 'px', '%', 'rem', 'em'] as const;
 

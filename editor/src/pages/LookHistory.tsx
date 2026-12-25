@@ -1,6 +1,7 @@
 import { request } from '../api/request';
 import { History, type Rows, type VersionRow } from '../versions/History';
 import { PagePreview } from '../canvas/PagePreview';
+import { called } from '../look/called';
 import type { Own } from '../look/names';
 import { listPages, mainPage, tryLook } from '../look/shown';
 import type { Node } from '../state/types';
@@ -36,7 +37,7 @@ function namesThatDiffer(a: Own = {}, b: Own = {}): string[] {
   const all = (own: Own) => new Map((Object.keys(own) as (keyof Own)[]).flatMap((group) => (Array.isArray(own[group]) ? own[group] : []).map((one) => [`${group} ${one.id}`, one] as const)));
   const [was, now] = [all(a), all(b)];
   const ids = new Set([...was.keys(), ...now.keys()]);
-  return [...ids].filter((id) => plain(was.get(id)) !== plain(now.get(id))).map((id) => (now.get(id) ?? was.get(id))!.name);
+  return [...ids].filter((id) => plain(was.get(id)) !== plain(now.get(id))).map((id) => called((now.get(id) ?? was.get(id))!.name));
 }
 
 type Shown = { id: string; root: Node };

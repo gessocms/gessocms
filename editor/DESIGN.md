@@ -86,6 +86,8 @@ Texts are in `src/words/en`; see [the architecture](../docs/ARCHITECTURE.md#edit
 - `retired`: words we no longer use in labels, and what to say instead.
 - `old` and `undescribed`: labels from before the list. They may only get fewer.
 
+The same holds in every language: `src/words/<language>/GLOSSARY.md` has the one word for each thing. Leave room for it. Portuguese and Spanish are about a quarter longer than English, so a label may wrap but is not cut off. A sentence is one text with places to fill in, never put together from parts.
+
 ## The brush
 
 Gesso is the white coat that a painter brushes on a canvas before the first color. The picture beside the sign-in form is that moment: a round brush in thin lines that has just laid a stroke, and under its tip the first color, the orange dot, which is also the full stop of the wordmark. Everything the brush does follows from that.

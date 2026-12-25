@@ -14,6 +14,7 @@ import { sourceName } from './names';
 import { BLOCKS, richNodes, RULES } from './rich';
 import { bootCanvas } from './runtime';
 import { publishedUrl } from './url';
+import { t } from '../words';
 
 /**
  * Editor-only marks. The page itself is styled by the published stylesheets above, so a rule
@@ -89,7 +90,7 @@ export const FRAME_HTML =
   '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Canvas</title><style>' +
   FRAME_STYLE +
   '</style></head><body><div id="page"></div><div id="ui"><div id="hover" hidden><span id="tip"></span></div>' +
-  '<div id="sel" hidden><div id="sel-bar"><span id="sel-label" role="status"></span><button id="plug" type="button" title="Choose what this block shows from an item" hidden>' +
+  '<div id="sel" hidden><div id="sel-bar"><span id="sel-label" role="status"></span><button id="plug" type="button" title="' + t('canvas.frame.choose_what_this_block_shows') + '" hidden>' +
   '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 1v4M10 1v4M3 5h10v2a5 5 0 0 1-10 0zM8 12v3"/></svg>' +
   '<span id="plug-text"></span></button></div></div>' +
   '<div id="lock" hidden><button id="lock-open" type="button"></button></div><div id="tools"></div></div><script>' +

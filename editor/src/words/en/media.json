@@ -80,6 +80,7 @@
   "MediaPicker.drafts": "drafts",
   "MediaPicker.drop": "Or drop a file here.",
   "MediaPicker.file_format": "File format",
+  "MediaPicker.files": "{n} files",
   "MediaPicker.files_2": "files",
   "MediaPicker.files_to_upload": "Files to upload",
   "MediaPicker.image_format": "Picture format",

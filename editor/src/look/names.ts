@@ -37,7 +37,8 @@ export interface Weak {
 export const GROUPS = ['colors', 'type', 'space', 'radius', 'shadow', 'width', 'font', 'weight', 'line', 'gradient'] as const;
 export type Group = (typeof GROUPS)[number];
 /** `classes` are the block styles. Every kind of block can wear them, and several at once. */
-export type Family = 'text' | 'buttons' | 'classes';
+export const FAMILIES = ['text', 'buttons', 'classes'] as const;
+export type Family = (typeof FAMILIES)[number];
 
 export type OwnName = { id: string; name: string; value?: string; dark?: string };
 export type OwnLook = { id: string; name: string; style: Record<string, string> };

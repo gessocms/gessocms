@@ -11,6 +11,12 @@ The top bar has **Undo**, **Redo**, **Edit** and **Build**, **View** and **Publi
 
 On a phone the page has the whole width. **Undo** and **Redo** are at the bottom, and **Page** and **List** switch between the page and the list of what is on it. While you write, **Done** stands there, with **Add another …** where one is possible.
 
+### Language
+
+The editor speaks English, Portuguese (Brazil) and Spanish. Choose one under **Account → Language of the editor**. It counts for this browser only, so everybody in a team can use their own. The sign-in page offers the language of the browser. Dates and numbers follow the choice.
+
+Your site stays in the language you write it in: **Settings → Site → Language** says which one that is. The example texts of a new site and of ready-made sections, emails from Gesso, the page that guests see behind a preview link and a few technical messages are in English for now. The translations have not been read by a native speaker yet. [Corrections are welcome](@/contributing.md#languages-of-the-editor).
+
 ### Get there from the public page
 
 Add `?edit` to any address of the site that Gesso serves, as in `/about/?edit`. After you sign in, that page or post is open for editing. Nothing on the public page points to it: it has no script, cookie or button for this. On a host that only holds the [exported files](@/publish.md) `?edit` does nothing. The address of the editor works in both cases. It stands with a **Copy** button under **Settings**, below an invitation link, and beside **View** after you publish.

@@ -7,7 +7,7 @@ import { t } from '../words';
  */
 export function sourceName(raw: string): string {
   const named: Record<string, string> = {
-    $url: 'address',
+    $url: t('canvas.names.address'),
     $slug: t('canvas.names.last_part_of_the_address'),
     $index: t('canvas.names.number_in_the_list'),
     $published_at: t('canvas.names.date_published'),

@@ -40,7 +40,7 @@ function reads(text) {
   if (/^[\d.]+(px|fr|em|rem|%)(\s|$)|^(Mod|Ctrl|Shift|Alt)-|\b\d*fr\b|, (serif|sans-serif|monospace)$/.test(bare)) return false; // Measures, fonts and keys.
   if (/^(https?:|\/|\.\/|#|data:|\.[a-z]|--|@|\[|<)/.test(bare) || /[{};=]|=>|::|^var\(|^calc\(|px\b.*[;)]|\b(rgba?|minmax|repeat|translate|linear-gradient)\(|^all \d+ms /.test(bare)) return false;
   if (/^[A-Z][a-z]+(?:[A-Z][a-z]*)+$/.test(bare)) return false; // ArrowDown
-  if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare)) return true;
+  if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare) || /^\([\p{Ll} ]+\)$/u.test(bare)) return true; // “(draft)” after a title
   return /\p{L}[\p{L}’']*[,.:;!?]?\s+([·&–—]\s+)?[\p{L}\d“"(‘’{]/u.test(bare);
 }
 
@@ -143,6 +143,8 @@ export function texts(file, code) {
     if (name === 'Error' && /^\p{Ll}/u.test(text)) return false; // For whoever reads the code.
     if (place === 'child') return context.direct || reads(text);
     if (/^(name|value|step)$/.test(name) && place !== 'call' && /^\p{Lu}\S* \S|^(\S+ ){2}/u.test(text)) return reads(text);
+    if (place === 'prop' && /^(label|noun|doing|done)$/.test(name) && /^\p{Ll}+([ -]\p{Ll}+)*$/u.test(text)) return true; // One word of a list, or in a sentence.
+    if (place === 'prop' && /^(LABELS|OWN|DONE|COMPARED|PAGE_FIELDS)$/.test(context.constant)) return true;
     if (place === 'prop' && /^(url|href|src|style|slug|path|tab|content|keys)$/.test(name) && /^\p{Lu}\p{Ll}+( |$)/u.test(text)) return reads(text); // What a table calls them.
     if (place !== 'call' && NEVER.test(name) && !(name === 'name' && (place === 'prop' || /^[A-Z]/.test(context.element ?? '')))) return false;
     if (place === 'call' && LOOKUP.test(name)) return false;

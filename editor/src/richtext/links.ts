@@ -29,13 +29,15 @@ const siteId = () => {
   return site;
 };
 
+const named = (title: string, state?: string) => (state === 'draft' ? t('richtext.links.a_draft', { title }) : title);
+
 /** Posts, products and other items with a page of their own. */
 async function findItems(q: string, signal: AbortSignal): Promise<Target[]> {
   const id = await siteId();
   if (!id) return [];
   const { items } = await request<{ items: Item[] }>(`/sites/${encodeURIComponent(id)}/find?${new URLSearchParams({ q, limit: '20' })}`, { signal });
   return items.flatMap(({ id, title, path, state }) =>
-    path ? { id, href: path, label: title || path, title: (title || t('richtext.links.untitled')) + (state === 'draft' ? ' (draft)' : ''), note: path } : []);
+    path ? { id, href: path, label: title || path, title: named(title || t('richtext.links.untitled'), state), note: path } : []);
 }
 
 /** Files of the library. Only for a word, as the library has its own screen to look around in. */

@@ -50,10 +50,10 @@ export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | 
 }
 
 export function dropAnnounce(where: DropWhere, kind: string): string {
-  const label = kind ? kindLabel(kind) : 'block';
-  if (where === 'inside') return t('layers.move.drop_inside') + label;
-  if (where === 'before') return t('layers.move.drop_before') + label;
-  return t('layers.move.drop_after') + label;
+  const label = kind ? kindLabel(kind) : t('layers.move.block');
+  if (where === 'inside') return t('layers.move.drop_inside', { label });
+  if (where === 'before') return t('layers.move.drop_before', { label });
+  return t('layers.move.drop_after', { label });
 }
 
 export function dropWhere(kind: string, yInRow: number, height: number): DropWhere {

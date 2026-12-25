@@ -53,7 +53,7 @@ export function ListFields({ node, page, collections, canEdit }: { node: Node; p
         <select class="g-select" aria-label={t('panels.design.ListFields.collection')} data-doc-input value={value} disabled={!canEdit || !collections}
           onChange={(e) => e.currentTarget.value && store.apply(chooseSource(node, e.currentTarget.value, all))}>
           <option value="">{t('panels.design.ListFields.choose')}</option>
-          {value && !known && <option value={value}>{collections ? value + t('panels.design.ListFields.missing') : value}</option>}
+          {value && !known && <option value={value}>{collections ? t('panels.design.ListFields.missing', { value }) : value}</option>}
           {fields.length > 0 && <optgroup label={t('panels.design.ListFields.values_of_one_item')}>{fields.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
           {whole.length > 0 && <optgroup label={t('panels.design.ListFields.collections')}>{whole.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
         </select>
@@ -230,7 +230,7 @@ function FilterInput({ column, op, label, value, current, siteId, all, set }: {
   if (target) {
     // An item is named by the last part of its address, which filters read as well as its id.
     const known = items?.find((item) => item.slug === value || item.id === value);
-    const name = all.find((c) => c.slug === target)?.singular.toLowerCase() ?? 'item';
+    const name = all.find((c) => c.slug === target)?.singular.toLowerCase() ?? t('collections.model.item');
     return (
       <select class="g-select" aria-label={label} value={known?.slug ?? value} onChange={(e) => set(e.currentTarget.value)}>
         <option value="">{items ? t('panels.design.ListFields.choose') : t('panels.design.ListFields.loading')}</option>

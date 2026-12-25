@@ -29,7 +29,7 @@ const setAttr = (el: Element, name: string, value: unknown) => {
 
 /** What a figure is about, in words. */
 export const nounOf = ({ type, attrs }: Node): string =>
-  type.name === 'file' ? (attrs.kind === 'audio' ? 'recording' : attrs.kind) : type.name === 'figure' ? 'picture' : 'embed';
+  type.name === 'file' ? (attrs.kind === 'audio' ? t('richtext.views.recording') : attrs.kind === 'video' ? t('richtext.views.video') : t('richtext.views.file')) : type.name === 'figure' ? t('richtext.views.picture') : t('richtext.views.embed');
 
 /** A picture, a film, a recording, a file or an embed with its caption. The caption is ordinary text. */
 class FigureView implements NodeView {

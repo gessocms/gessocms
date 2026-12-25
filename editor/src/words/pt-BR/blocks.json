@@ -1,0 +1,170 @@
+{
+  "IconPicker.choose_an_icon": [
+    "Choose an icon",
+    "Escolher um ícone"
+  ],
+  "IconPicker.icon": [
+    "Icon",
+    "Ícone"
+  ],
+  "IconPicker.icons": [
+    "Icons",
+    "Ícones"
+  ],
+  "IconPicker.no_icon_fits_these_words": [
+    "No icon fits these words.",
+    "Nenhum ícone combina com essas palavras."
+  ],
+  "IconPicker.search_for_example_phone": [
+    "Search, for example phone",
+    "Pesquise, por exemplo, telefone"
+  ],
+  "IconPicker.search_icons": [
+    "Search icons",
+    "Pesquisar ícones"
+  ],
+  "OwnFields.a_form_that_was_deleted": [
+    "A form that was deleted",
+    "Um formulário que foi excluído"
+  ],
+  "OwnFields.change": [
+    "Change {name}",
+    "Mudar {name}"
+  ],
+  "OwnFields.change_2": [
+    "Change",
+    "Mudar"
+  ],
+  "OwnFields.change_the_menu": [
+    "Change the menu",
+    "Mudar o menu"
+  ],
+  "OwnFields.choose": [
+    "Choose {name}",
+    "Escolher {name}"
+  ],
+  "OwnFields.choose_2": [
+    "Choose",
+    "Escolher"
+  ],
+  "OwnFields.choose_a_form": [
+    "Choose a form",
+    "Escolher um formulário"
+  ],
+  "OwnFields.content": [
+    "Content",
+    "Conteúdo"
+  ],
+  "OwnFields.couldnt_load_the_icons_open": [
+    "Couldn’t load the icons. Open the page again to try once more.",
+    "Não foi possível carregar os ícones. Abra a página de novo para tentar outra vez."
+  ],
+  "OwnFields.couldnt_load_your_forms": [
+    "Couldn’t load your forms.",
+    "Não foi possível carregar seus formulários."
+  ],
+  "OwnFields.couldnt_open_the_library_try": [
+    "Couldn’t open the library. Try again.",
+    "Não foi possível abrir a biblioteca. Tente de novo."
+  ],
+  "OwnFields.form": [
+    "Form",
+    "Formulário"
+  ],
+  "OwnFields.leads_to": [
+    "Leads to",
+    "Leva para"
+  ],
+  "OwnFields.links_below_each_other": [
+    "Links below each other",
+    "Links um abaixo do outro"
+  ],
+  "OwnFields.loading_the_icons": [
+    "Loading the icons…",
+    "Carregando os ícones…"
+  ],
+  "OwnFields.loading_your_forms": [
+    "Loading your forms…",
+    "Carregando seus formulários…"
+  ],
+  "OwnFields.make_a_form": [
+    "Make a form",
+    "Criar um formulário"
+  ],
+  "OwnFields.map": [
+    "Map",
+    "Mapa"
+  ],
+  "OwnFields.meaning": [
+    "Meaning",
+    "Significado"
+  ],
+  "OwnFields.open_from_the_start": [
+    "Open from the start",
+    "Aberto desde o início"
+  ],
+  "OwnFields.open_your_forms": [
+    "Open your forms",
+    "Abrir seus formulários"
+  ],
+  "OwnFields.picture": [
+    "Picture",
+    "Imagem"
+  ],
+  "OwnFields.picture_before_it_plays": [
+    "Picture before it plays",
+    "Imagem antes de tocar"
+  ],
+  "OwnFields.place": [
+    "Place",
+    "Lugar"
+  ],
+  "OwnFields.read_out_to_people_who": [
+    "Read out to people who cannot see the icon. Leave it empty when the words next to it say the same.",
+    "É lido em voz alta para quem não vê o ícone. Deixe vazio quando as palavras ao lado dizem o mesmo."
+  ],
+  "OwnFields.read_out_to_people_who_2": [
+    "Read out to people who cannot see the video. You add subtitles to a video in the library.",
+    "É lido em voz alta para quem não vê o vídeo. As legendas são adicionadas ao vídeo na biblioteca."
+  ],
+  "OwnFields.remove": [
+    "Remove {name}",
+    "Remover {name}"
+  ],
+  "OwnFields.remove_2": [
+    "Remove",
+    "Remover"
+  ],
+  "OwnFields.street_and_town_as_you": [
+    "Street and town, as you would look for it. Google shows the map, and learns who looks at the page.",
+    "Rua e cidade, como você procuraria. O Google mostra o mapa e fica sabendo quem olha a página."
+  ],
+  "OwnFields.this_form_is_closed_visitors": [
+    "This form is closed. Visitors read that it takes no messages now.",
+    "Este formulário está fechado. Os visitantes leem que ele não recebe mensagens agora."
+  ],
+  "OwnFields.video": [
+    "Video",
+    "Vídeo"
+  ],
+  "OwnFields.what_it_shows": [
+    "What it shows",
+    "O que mostra"
+  ],
+  "OwnFields.without_a_picture_visitors_read": [
+    "Without a picture, visitors read the name of your site.",
+    "Sem uma imagem, os visitantes leem o nome do seu site."
+  ],
+  "OwnFields.words": [
+    "Words",
+    "Palavras"
+  ],
+  "OwnFields.write_only_the_street_and": [
+    "Write only the street and the town.",
+    "Escreva só a rua e a cidade."
+  ],
+  "OwnFields.you_have_no_forms_yet": [
+    "You have no forms yet.",
+    "Você ainda não tem formulários."
+  ]
+}

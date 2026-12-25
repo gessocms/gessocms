@@ -11,6 +11,7 @@ import { passwordProblem } from './passwordRule';
 import { invitedAs } from './roles';
 import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, readInvite, type Invitation, type Status } from './api';
 import { t } from '../words';
+import { asked, speak } from '../words/speak';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
 function takeInvite(): string | null {
@@ -149,6 +150,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     ? <section><p role="alert">{error}</p><button onClick={refresh}>{t('auth.AuthGate.try_again')}</button></section>
     : <p role="status">{t('auth.AuthGate.opening_gesso')}</p>);
 
+  const own = asked();
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
@@ -377,6 +379,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         )}
         {error && <p role="alert">{error}</p>}
         {errors.rest()}
+        {own && code === undefined && <button type="button" class="secondary" lang={own.tag} disabled={busy}
+          onClick={() => speak(own.tag, invite ? `/editor/?invite=${encodeURIComponent(invite)}` : undefined)}>{own.offer}</button>}
         <p class="auth-note">{create
           ? t('auth.AuthGate.you_can_add_a_passkey')
           : code !== undefined ? t('auth.AuthGate.lost_your_phone_and_your')

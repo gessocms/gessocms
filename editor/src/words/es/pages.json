@@ -1,0 +1,6916 @@
+{
+  "Address.ask_an_owner_to_add": [
+    "Ask an owner to add it in Settings.",
+    "Pide a un propietario que la añada en Ajustes."
+  ],
+  "Address.public_address": [
+    "Web address of the site",
+    "Dirección web del sitio"
+  ],
+  "Address.save_address": [
+    "Save address",
+    "Guardar dirección"
+  ],
+  "Address.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Address.search_engines_and_shared_links": [
+    "Search engines and shared links need its web address.",
+    "Los buscadores y los enlaces compartidos necesitan su dirección web."
+  ],
+  "Address.until_you_add_it_gesso": [
+    "Until you add it, Gesso leaves it out of your pages.",
+    "Hasta que la añadas, Gesso la deja fuera de tus páginas."
+  ],
+  "Address.where_will_visitors_find_this": [
+    "Where will visitors find this site?",
+    "¿Dónde encontrarán los visitantes este sitio?"
+  ],
+  "Analytics.could_not_load_reload_the": [
+    "This part of the statistics did not open.",
+    "Esta parte de las estadísticas no se abrió."
+  ],
+  "Analytics.couldnt_load_activity": [
+    "We could not load what was done.",
+    "No se pudo cargar lo que se hizo."
+  ],
+  "Analytics.count_with_another_service": [
+    "Count with another service",
+    "Contar con otro servicio"
+  ],
+  "Analytics.created": [
+    "New pages",
+    "Páginas nuevas"
+  ],
+  "Analytics.daily_publishing_activity": [
+    "Daily publishing activity",
+    "Publicaciones por día"
+  ],
+  "Analytics.day": [
+    "Day",
+    "Día"
+  ],
+  "Analytics.edits": [
+    "Edits",
+    "Ediciones"
+  ],
+  "Analytics.google": [
+    "Google",
+    "Google"
+  ],
+  "Analytics.last_days": [
+    "Last {n} days",
+    "Últimos {n} días"
+  ],
+  "Analytics.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Analytics.loading_2": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Analytics.no_publishing_activity_in_this": [
+    "No publishing activity in this period.",
+    "Ninguna publicación en este periodo."
+  ],
+  "Analytics.pages_created": [
+    "New pages",
+    "Páginas nuevas"
+  ],
+  "Analytics.publishes": [
+    "Published",
+    "Publicado"
+  ],
+  "Analytics.reporting_period": [
+    "Reporting period",
+    "Periodo"
+  ],
+  "Analytics.speed": [
+    "Speed",
+    "Velocidad"
+  ],
+  "Analytics.visitors": [
+    "Visitors",
+    "Visitantes"
+  ],
+  "Analytics.your_work": [
+    "Your work",
+    "Tu trabajo"
+  ],
+  "Appearance.choose_an_image_from_the": [
+    "Choose a picture from the media library.",
+    "Elige una imagen de la biblioteca de medios."
+  ],
+  "Appearance.choose_from_library": [
+    "Choose from library",
+    "Elegir de la biblioteca"
+  ],
+  "Appearance.could_not_load_appearance_settings": [
+    "Could not load the design settings.",
+    "No se pudieron cargar los ajustes del diseño."
+  ],
+  "Appearance.custom_head_html": [
+    "Custom head HTML",
+    "HTML propio en el head"
+  ],
+  "Appearance.family": [
+    "Family",
+    "Familia"
+  ],
+  "Appearance.favicon": [
+    "Favicon",
+    "Favicon"
+  ],
+  "Appearance.favicon_path": [
+    "Favicon path",
+    "Ruta del favicon"
+  ],
+  "Appearance.file": [
+    "file",
+    "archivo"
+  ],
+  "Appearance.files": [
+    "files",
+    "archivos"
+  ],
+  "Appearance.give_the_button_a_label": [
+    "Give the button a label of up to 60 characters.",
+    "Pon al botón un texto de hasta 60 caracteres."
+  ],
+  "Appearance.give_this_link_a_label": [
+    "Give this link a label of up to 60 characters.",
+    "Pon a este enlace un texto de hasta 60 caracteres."
+  ],
+  "Appearance.head_html": [
+    "Head HTML",
+    "HTML del head"
+  ],
+  "Appearance.link_destination": [
+    "Link destination",
+    "Destino del enlace"
+  ],
+  "Appearance.link_label": [
+    "Link label",
+    "Texto del enlace"
+  ],
+  "Appearance.loaded_from_the_font_service": [
+    "Loaded from the font service. {reason}",
+    "Se carga desde el servicio de fuentes. {reason}"
+  ],
+  "Appearance.owner_only_for_meta_and": [
+    "Owner only. For meta and verification tags. Add analytics by ID in Statistics → Services instead of pasting a script.",
+    "Solo para propietarios. Para metaetiquetas y etiquetas de verificación. Añade los servicios de estadísticas por su ID en Estadísticas → Servicios en lugar de pegar un script."
+  ],
+  "Appearance.paste_the_stylesheet_address_from": [
+    "Paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso copies the font to your site, except Adobe’s, whose licence does not allow it.",
+    "Pega la dirección de la hoja de estilos de Google Fonts, Bunny Fonts, Fontshare o Adobe Fonts. Gesso copia la fuente a tu sitio, excepto las de Adobe, cuya licencia no lo permite."
+  ],
+  "Appearance.pick_an_image_from_the": [
+    "Pick a picture from the media library. Published pages link it as the site icon.",
+    "Elige una imagen de la biblioteca de medios. Las páginas publicadas la usan como icono del sitio."
+  ],
+  "Appearance.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "Appearance.served_from_your_own_site": [
+    "Served from your own site: {files} {value}, {ceil} KB. Visitors never contact the font service.",
+    "Se sirve desde tu propio sitio: {files} {value}, {ceil} KB. Los visitantes nunca contactan con el servicio de fuentes."
+  ],
+  "Appearance.start_with_for_a_page": [
+    "Start with / for a page of this site, or with https://.",
+    "Empieza con / para una página de este sitio, o con https://."
+  ],
+  "Appearance.start_with_for_a_page_2": [
+    "Start with / for a page of this site, or with https:// or mailto:.",
+    "Empieza con / para una página de este sitio, o con https:// o mailto:."
+  ],
+  "Appearance.stylesheet_url": [
+    "Stylesheet URL",
+    "URL de la hoja de estilos"
+  ],
+  "Appearance.these_tags_were_not_saved": [
+    "These tags were not saved:",
+    "Estas etiquetas no se guardaron:"
+  ],
+  "Appearance.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "Appearance.use_a_hex_color_with": [
+    "Use a hex color with six digits, such as #18181b.",
+    "Usa un color hexadecimal de seis dígitos, como #18181b."
+  ],
+  "Appearance.webfont": [
+    "Webfont",
+    "Fuente web"
+  ],
+  "Appearance.webfont_family": [
+    "Webfont family",
+    "Familia de la fuente web"
+  ],
+  "Appearance.webfont_stylesheet_url": [
+    "Webfont stylesheet URL",
+    "URL de la hoja de estilos de la fuente web"
+  ],
+  "Approval.can_approve_it": [
+    "{who} can approve it.",
+    "{who} puede aprobarlo."
+  ],
+  "Approval.nobody_else_can_approve_it": [
+    "Nobody else can approve it now. An owner can end the review.",
+    "Nadie más puede aprobarlo ahora. Un propietario puede terminar la revisión."
+  ],
+  "Approval.post": [
+    "post",
+    "entrada"
+  ],
+  "Approval.this_was_changed_after_it": [
+    "This was changed after it was approved, so somebody else has to look at it once more.",
+    "Esto cambió después de aprobarse, así que otra persona tiene que mirarlo una vez más."
+  ],
+  "Approval.this_was_changed_after_it_2": [
+    "This was changed after it was sent for review, so it has to be sent again.",
+    "Esto cambió después de enviarse a revisión, así que hay que enviarlo de nuevo."
+  ],
+  "ApprovalDialog.approval_required": [
+    "Approval required",
+    "Se necesita aprobación"
+  ],
+  "ApprovalDialog.done": [
+    "Done",
+    "Listo"
+  ],
+  "ApprovalDialog.go_ahead_without_approval": [
+    "Go ahead without approval",
+    "Seguir sin aprobación"
+  ],
+  "ApprovalDialog.make_this_change_now": [
+    "Make this change now",
+    "Hacer este cambio ahora"
+  ],
+  "ApprovalDialog.message_for_the_reviewer": [
+    "Message for the reviewer",
+    "Mensaje para quien revisa"
+  ],
+  "ApprovalDialog.nothing_has_changed_on_the": [
+    "Nothing has changed on the site yet. The change is made when somebody else approves it. You hear on Home what came of it.",
+    "Aún no ha cambiado nada en el sitio. El cambio se hace cuando otra persona lo aprueba. En Inicio sabrás qué pasó."
+  ],
+  "ApprovalDialog.optional": [
+    "Optional",
+    "Opcional"
+  ],
+  "ApprovalDialog.reason": [
+    "Reason",
+    "Motivo"
+  ],
+  "ApprovalDialog.send_for_review": [
+    "Send for review",
+    "Enviar a revisión"
+  ],
+  "ApprovalDialog.sent_for_review": [
+    "Sent for review",
+    "Enviado a revisión"
+  ],
+  "ApprovalDialog.the_reason_is_kept_in": [
+    "The reason is kept in the audit log.",
+    "El motivo queda en el registro de auditoría."
+  ],
+  "ApprovalDialog.this_change_would_be_visible": [
+    "This change would be visible on the site, so somebody else has to approve it first.",
+    "Este cambio se vería en el sitio, así que otra persona tiene que aprobarlo antes."
+  ],
+  "ApprovalDialog.this_would_change_the_live": [
+    "This would change the live site without a review. Only an owner can go ahead.",
+    "Esto cambiaría el sitio en línea sin revisión. Solo un propietario puede seguir."
+  ],
+  "Audit.access": [
+    "Access",
+    "Acceso"
+  ],
+  "Audit.address": [
+    "Address",
+    "Dirección"
+  ],
+  "Audit.anyone": [
+    "Anyone",
+    "Cualquiera"
+  ],
+  "Audit.audit_log": [
+    "Audit log",
+    "Registro de auditoría"
+  ],
+  "Audit.category": [
+    "Category",
+    "Categoría"
+  ],
+  "Audit.clear_filters": [
+    "Clear filters",
+    "Borrar filtros"
+  ],
+  "Audit.content": [
+    "Content",
+    "Contenido"
+  ],
+  "Audit.data": [
+    "Data",
+    "Datos"
+  ],
+  "Audit.detail": [
+    "Detail",
+    "Detalle"
+  ],
+  "Audit.everything": [
+    "Everything",
+    "Todo"
+  ],
+  "Audit.export_csv": [
+    "Export CSV",
+    "Exportar CSV"
+  ],
+  "Audit.failed": [
+    "The activity couldn’t be loaded.",
+    "No se pudo cargar la actividad."
+  ],
+  "Audit.former_member": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "Audit.from": [
+    "From",
+    "De"
+  ],
+  "Audit.loading_the_audit_log": [
+    "Loading the audit log…",
+    "Cargando el registro de auditoría…"
+  ],
+  "Audit.nothing_matches_these_filters": [
+    "Nothing matches these filters.",
+    "Nada coincide con estos filtros."
+  ],
+  "Audit.nothing_recorded_yet": [
+    "Nothing recorded yet.",
+    "Aún no hay nada registrado."
+  ],
+  "Audit.older_entries": [
+    "Older entries",
+    "Registros anteriores"
+  ],
+  "Audit.on": [
+    "On",
+    "Sobre"
+  ],
+  "Audit.people": [
+    "People",
+    "Personas"
+  ],
+  "Audit.person": [
+    "Person",
+    "Persona"
+  ],
+  "Audit.publishing": [
+    "Publishing",
+    "Publicación"
+  ],
+  "Audit.search": [
+    "Search",
+    "Buscar"
+  ],
+  "Audit.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Audit.show_undone_edits_and_ai": [
+    "Show undone edits and AI suggestions",
+    "Mostrar cambios deshechos y sugerencias de IA"
+  ],
+  "Audit.sign_ins_changes_to_people": [
+    "Sign-ins, changes to people and settings, publishing, deletions and exports. Entries cannot be changed here. The export has the entries that you see.",
+    "Inicios de sesión, cambios en personas y ajustes, publicaciones, eliminaciones y exportaciones. Los registros no se pueden cambiar aquí. La exportación contiene los que ves."
+  ],
+  "Audit.until": [
+    "Until",
+    "Hasta"
+  ],
+  "Audit.what": [
+    "What",
+    "Qué"
+  ],
+  "Audit.when": [
+    "When",
+    "Cuándo"
+  ],
+  "Audit.who": [
+    "Who",
+    "Quién"
+  ],
+  "Backups.archive_is_valid": [
+    "Archive is valid · {files} files · {size}.",
+    "El archivo es válido · {files} archivos · {size}."
+  ],
+  "Backups.backup_archive": [
+    "Backup archive",
+    "Copia de seguridad"
+  ],
+  "Backups.backup_downloaded": [
+    "Backup downloaded.",
+    "Copia de seguridad descargada."
+  ],
+  "Backups.check_checksums_without_replacing_anythi": [
+    "Check checksums without replacing anything. Use this before you restore.",
+    "Comprueba las sumas de verificación sin reemplazar nada. Úsalo antes de restaurar."
+  ],
+  "Backups.choose_archive": [
+    "Choose archive…",
+    "Elegir archivo…"
+  ],
+  "Backups.create_download_backup": [
+    "Create and download",
+    "Crear y descargar"
+  ],
+  "Backups.created": [
+    "Created",
+    "Creación"
+  ],
+  "Backups.download": [
+    "Download",
+    "Descargar"
+  ],
+  "Backups.download_the_database_and_media": [
+    "Download the database and media library in one file. The newest backups also stay on this server.",
+    "Descarga la base de datos y la biblioteca de medios en un solo archivo. Las copias más nuevas también quedan en este servidor."
+  ],
+  "Backups.failed": [
+    "The backups couldn’t be loaded.",
+    "No se pudieron cargar las copias de seguridad."
+  ],
+  "Backups.file": [
+    "File",
+    "Archivo"
+  ],
+  "Backups.loading_backups": [
+    "Loading backups…",
+    "Cargando las copias de seguridad…"
+  ],
+  "Backups.no_backups_on_this_server": [
+    "No backups on this server yet.",
+    "Aún no hay copias de seguridad en este servidor."
+  ],
+  "Backups.recent_backups": [
+    "Recent backups",
+    "Copias de seguridad recientes"
+  ],
+  "Backups.restore": [
+    "Restore",
+    "Restaurar"
+  ],
+  "Backups.size": [
+    "Size",
+    "Tamaño"
+  ],
+  "Backups.use_the_same_as_this": [
+    "Use the same {code} as this process ({dataDir}). Gesso does not restore from the browser.",
+    "Usa el mismo {code} que este proceso ({dataDir}). Gesso no restaura desde el navegador."
+  ],
+  "Backups.verify_an_archive": [
+    "Verify an archive",
+    "Verificar un archivo"
+  ],
+  "Backups.working": [
+    "Working…",
+    "Trabajando…"
+  ],
+  "Changes.added": [
+    "Added",
+    "Añadido"
+  ],
+  "Changes.changed": [
+    "Changed",
+    "Modificado"
+  ],
+  "Changes.draft_preview": [
+    "Draft preview",
+    "Vista previa del borrador"
+  ],
+  "Changes.live_page_preview": [
+    "Live page preview",
+    "Vista previa de la página en línea"
+  ],
+  "Changes.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "Changes.nothing": [
+    "Nothing",
+    "Nada"
+  ],
+  "Changes.removed": [
+    "Removed",
+    "Quitado"
+  ],
+  "Changes.show_more": [
+    "Show {value} more",
+    "Mostrar {value} más"
+  ],
+  "Comments.save_the_page_before_commenting": [
+    "Save the page before commenting on this block.",
+    "Guarda la página antes de comentar este bloque."
+  ],
+  "Comments.select_a_block_on_the": [
+    "Select a block on the canvas to see its comments.",
+    "Selecciona un bloque en la página para ver sus comentarios."
+  ],
+  "Dashboard.a_shop_a_cafe_or": [
+    "A shop, a café or a salon that people visit: what you sell, prices, opening hours, and where you are.",
+    "Una tienda, un café o un salón que la gente visita: qué vendes, precios, horarios y dónde estás."
+  ],
+  "Dashboard.architecture_or_design_practice_selected": [
+    "Architecture or design practice: selected work, the studio, and how to get in touch.",
+    "Estudio de arquitectura o diseño: trabajos seleccionados, el estudio y cómo ponerse en contacto."
+  ],
+  "Dashboard.blank": [
+    "Blank",
+    "En blanco"
+  ],
+  "Dashboard.blog": [
+    "Blog",
+    "Blog"
+  ],
+  "Dashboard.changelog": [
+    "Changelog",
+    "Registro de cambios"
+  ],
+  "Dashboard.choose_a_starting_point": [
+    "What is your site for?",
+    "¿Para qué es tu sitio?"
+  ],
+  "Dashboard.couldnt_open_the_dashboard": [
+    "Home did not open.",
+    "Inicio no se abrió."
+  ],
+  "Dashboard.create_site": [
+    "Create site",
+    "Crear sitio"
+  ],
+  "Dashboard.create_your_first_site": [
+    "Create your first site",
+    "Crea tu primer sitio"
+  ],
+  "Dashboard.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "Dashboard.ctrl_k": [
+    "Ctrl K",
+    "Ctrl K"
+  ],
+  "Dashboard.eg_north_studio": [
+    "e.g. Rosa Flowers",
+    "p. ej., Flores Rosa"
+  ],
+  "Dashboard.essays_and_notes_by_one": [
+    "Essays and notes by one person, each on a quiet page of its own.",
+    "Ensayos y notas de una persona, cada uno en una página tranquila para él solo."
+  ],
+  "Dashboard.gesso": [
+    "gesso",
+    "gesso"
+  ],
+  "Dashboard.import_your_content": [
+    "import your content",
+    "importa tu contenido"
+  ],
+  "Dashboard.journal": [
+    "Journal",
+    "Diario"
+  ],
+  "Dashboard.kind": [
+    "What does your business do?",
+    "¿A qué se dedica tu negocio?"
+  ],
+  "Dashboard.kind_flowers": [
+    "Flowers",
+    "Flores"
+  ],
+  "Dashboard.kind_food": [
+    "Food and drink",
+    "Comida y bebida"
+  ],
+  "Dashboard.kind_hair": [
+    "Hair and beauty",
+    "Peluquería y belleza"
+  ],
+  "Dashboard.kind_hint": [
+    "Your pages begin with texts and pictures for it. You change them as you like.",
+    "Tus páginas empiezan con textos e imágenes para eso. Los cambias como quieras."
+  ],
+  "Dashboard.kind_missing": [
+    "Choose what comes closest.",
+    "Elige lo que más se parezca."
+  ],
+  "Dashboard.kind_other": [
+    "Something else",
+    "Otra cosa"
+  ],
+  "Dashboard.kind_repairs": [
+    "Repairs and trades",
+    "Reparaciones y oficios"
+  ],
+  "Dashboard.local_business": [
+    "Local business",
+    "Negocio local"
+  ],
+  "Dashboard.metak_controlk": [
+    "Meta+K Control+K",
+    "Meta+K Control+K"
+  ],
+  "Dashboard.more_starters": [
+    "More starting points",
+    "Más puntos de partida"
+  ],
+  "Dashboard.nobody_sees_it_yet": [
+    "Nobody sees your site until you put it online.",
+    "Nadie ve tu sitio hasta que lo publiques."
+  ],
+  "Dashboard.north_studio": [
+    "North Studio",
+    "North Studio"
+  ],
+  "Dashboard.one_heading_nothing_else": [
+    "One heading. Nothing else.",
+    "Un título. Nada más."
+  ],
+  "Dashboard.one_page_for_a_product": [
+    "One page for a product: what it does, what it costs, and answers to the first questions.",
+    "Una página para un producto: qué hace, cuánto cuesta y respuestas a las primeras preguntas."
+  ],
+  "Dashboard.portfolio": [
+    "Portfolio",
+    "Portafolio"
+  ],
+  "Dashboard.posts_with_authors_and_tags": [
+    "Posts with authors and tags, each on a page of its own, and a feed for readers.",
+    "Entradas con autores y etiquetas, cada una en su propia página, y un feed para los lectores."
+  ],
+  "Dashboard.product_launch": [
+    "Product launch",
+    "Lanzamiento de producto"
+  ],
+  "Dashboard.release_notes_and_a_short": [
+    "Release notes and a short guide for software, on a dark page.",
+    "Notas de versión y una guía breve para software, en una página oscura."
+  ],
+  "Dashboard.selected_work_for_one_person": [
+    "Selected work for one person or a small team, with pages about you and how to reach you.",
+    "Trabajos seleccionados de una persona o un equipo pequeño, con páginas sobre ti y cómo contactarte."
+  ],
+  "Dashboard.site_name": [
+    "Site name",
+    "Nombre del sitio"
+  ],
+  "Dashboard.start_with_a_draft_you": [
+    "Start with a draft. You decide when to publish. Coming from WordPress or another system? Give your site a name and {button}.",
+    "Empieza con un borrador. Tú decides cuándo publicar. ¿Vienes de WordPress u otro sistema? Ponle nombre a tu sitio e {button}."
+  ],
+  "Dashboard.title": [
+    "Title",
+    "Título"
+  ],
+  "Deploy.access_key": [
+    "Access key",
+    "Clave de acceso del bucket"
+  ],
+  "Deploy.account_id": [
+    "Account ID",
+    "ID de la cuenta"
+  ],
+  "Deploy.address_to_call": [
+    "Address to call",
+    "Dirección a la que llamar"
+  ],
+  "Deploy.api_token": [
+    "API token",
+    "Token de la API"
+  ],
+  "Deploy.bearer_token": [
+    "Bearer token",
+    "Token Bearer"
+  ],
+  "Deploy.bucket": [
+    "Bucket",
+    "Bucket"
+  ],
+  "Deploy.calls_an_address_after_publishing": [
+    "Calls an address after publishing, so your own build can take over.",
+    "Llama a una dirección después de publicar, para que tu propio build siga desde ahí."
+  ],
+  "Deploy.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Deploy.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "Deploy.cloudflare_pages": [
+    "Cloudflare Pages",
+    "Cloudflare Pages"
+  ],
+  "Deploy.copies_the_site_to_a": [
+    "Copies the site to a storage bucket at Amazon, Cloudflare or another provider.",
+    "Copia el sitio a un bucket de almacenamiento en Amazon, Cloudflare u otro proveedor."
+  ],
+  "Deploy.couldnt_load_the_deploy_settings": [
+    "Couldn’t load the deploy settings.",
+    "No se pudieron cargar los ajustes de despliegue."
+  ],
+  "Deploy.deploy": [
+    "Deploy",
+    "Despliegue"
+  ],
+  "Deploy.deploy_now": [
+    "Deploy now",
+    "Desplegar ahora"
+  ],
+  "Deploy.deploy_to": [
+    "Deploy to {name}",
+    "Desplegar en {name}"
+  ],
+  "Deploy.deploy_webhook": [
+    "Deploy webhook",
+    "Webhook de despliegue"
+  ],
+  "Deploy.deploy_whenever_the_live_site": [
+    "Deploy whenever the live site changes",
+    "Desplegar siempre que cambie el sitio en línea"
+  ],
+  "Deploy.deploy_without_a_public_address": [
+    "Deploy without a web address?",
+    "¿Desplegar sin una dirección web?"
+  ],
+  "Deploy.deploy_without_it": [
+    "Deploy without it",
+    "Desplegar sin ella"
+  ],
+  "Deploy.deployed": [
+    "Deployed {lastDeployedAt}",
+    "Desplegado: {lastDeployedAt}"
+  ],
+  "Deploy.deploying": [
+    "Deploying…",
+    "Desplegando…"
+  ],
+  "Deploy.endpoint": [
+    "Endpoint",
+    "Endpoint"
+  ],
+  "Deploy.files_sent_to": [
+    "Files sent to {name}",
+    "Archivos enviados a {name}"
+  ],
+  "Deploy.folder_in_the_bucket": [
+    "Folder in the bucket",
+    "Carpeta en el bucket"
+  ],
+  "Deploy.for_example_httpss3eu_west_1amazonawscom": [
+    "For example, https://s3.eu-west-1.amazonaws.com",
+    "Por ejemplo, https://s3.eu-west-1.amazonaws.com"
+  ],
+  "Deploy.gesso_removes_files_it_did": [
+    "Gesso removes files it did not send from this folder. Without a folder it only touches its own files.",
+    "Gesso quita de esta carpeta los archivos que no envió. Sin una carpeta, solo toca sus propios archivos."
+  ],
+  "Deploy.gesso_serves_the_live_site": [
+    "Gesso serves the live site itself. Add a host here to send it a copy too. Only files that changed are sent.",
+    "Gesso sirve él mismo el sitio en línea. Añade aquí un host para enviarle también una copia. Solo se envían los archivos que cambiaron."
+  ],
+  "Deploy.last_deploy_failed": [
+    "Last deploy failed. {lastError}",
+    "El último despliegue falló. {lastError}"
+  ],
+  "Deploy.loading_deploy_settings": [
+    "Loading deploy settings…",
+    "Cargando los ajustes de despliegue…"
+  ],
+  "Deploy.needs_the_permission_cloudflare_pages": [
+    "Needs the permission “Cloudflare Pages: Edit”.",
+    "Necesita el permiso “Cloudflare Pages: Edit”."
+  ],
+  "Deploy.netlify": [
+    "Netlify",
+    "Netlify"
+  ],
+  "Deploy.new_changes_are_not_sent": [
+    "New changes are not sent yet. Deployed {lastDeployedAt}",
+    "Los cambios nuevos aún no se han enviado. Desplegado: {lastDeployedAt}"
+  ],
+  "Deploy.not_set_up": [
+    "Not set up",
+    "Sin configurar"
+  ],
+  "Deploy.optional": [
+    " (optional)",
+    " (opcional)"
+  ],
+  "Deploy.personal_access_token": [
+    "Personal access token",
+    "Token de acceso personal"
+  ],
+  "Deploy.project_id": [
+    "Project ID",
+    "ID del proyecto"
+  ],
+  "Deploy.project_name": [
+    "Project name",
+    "Nombre del proyecto"
+  ],
+  "Deploy.ready_never_deployed": [
+    "Ready, never deployed",
+    "Listo, nunca desplegado"
+  ],
+  "Deploy.region": [
+    "Region",
+    "Región"
+  ],
+  "Deploy.s3_or_r2": [
+    "S3 or R2",
+    "S3 o R2"
+  ],
+  "Deploy.save": [
+    "Save",
+    "Guardar"
+  ],
+  "Deploy.saved_leave_empty_to_keep": [
+    "Saved, {hint}. Leave empty to keep it.",
+    "Guardado, {hint}. Déjalo vacío para conservarlo."
+  ],
+  "Deploy.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Deploy.secret_key": [
+    "Secret key",
+    "Clave secreta"
+  ],
+  "Deploy.sends_the_site_to_a": [
+    "Sends the site to a Pages project you created.",
+    "Envía el sitio a un proyecto de Pages que hayas creado."
+  ],
+  "Deploy.sends_the_site_to_a_2": [
+    "Sends the site to a Netlify project.",
+    "Envía el sitio a un proyecto de Netlify."
+  ],
+  "Deploy.set_up": [
+    "Set up",
+    "Configurar"
+  ],
+  "Deploy.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Deploy.shown_in_netlify_under_project": [
+    "Shown in Netlify under Project configuration.",
+    "Aparece en Netlify, en Project configuration."
+  ],
+  "Deploy.the_connection_was_interrupted_what": [
+    "The connection was interrupted. What you see may be out of date.",
+    "Se interrumpió la conexión. Lo que ves puede no estar al día."
+  ],
+  "Deploy.the_deploy_did_not_start": [
+    "The deploy did not start.",
+    "El despliegue no empezó."
+  ],
+  "Deploy.the_server_said": [
+    "{problem} The server said: {message}.",
+    "{problem} El servidor dijo: {message}."
+  ],
+  "Deploy.the_settings_were_not_saved": [
+    "The settings were not saved.",
+    "No se guardaron los ajustes."
+  ],
+  "Deploy.tokens_and_keys_are_stored": [
+    "Tokens and keys are stored encrypted.",
+    "Los tokens y las claves se guardan cifrados."
+  ],
+  "Deploy.try_again": [
+    "{problem} Try again.",
+    "{problem} Inténtalo de nuevo."
+  ],
+  "Details.change_them_everywhere": [
+    "Change them everywhere",
+    "Cambiarlos en todas partes"
+  ],
+  "Details.changed_in_the_drafts_visitors": [
+    "Changed in the drafts. Visitors read it once you publish these pages: {a}.",
+    "Cambiado en los borradores. Los visitantes lo leerán cuando publiques estas páginas: {a}."
+  ],
+  "Details.changing": [
+    "Changing…",
+    "Cambiando…"
+  ],
+  "Details.see_your_drafts": [
+    "see your drafts",
+    "ver tus borradores"
+  ],
+  "Details.they_stand_in_several_places": [
+    "They stand in several places of your site. Change one here, and every place follows.",
+    "Aparecen en varios lugares de tu sitio. Cambia uno aquí, y lo siguen todos los lugares."
+  ],
+  "EditorAddress.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "EditorAddress.copy": [
+    "Copy",
+    "Copiar"
+  ],
+  "EditorAddress.copy_the_address": [
+    "Copy the address of the editor",
+    "Copiar la dirección del editor"
+  ],
+  "EditorAddress.select_it_and_copy_it": [
+    "Select it and copy it",
+    "Selecciónala y cópiala"
+  ],
+  "Extensions.configure": [
+    "Configure",
+    "Configurar"
+  ],
+  "Extensions.connect_apps_to_published_content": [
+    "Connect apps to published content on this host. These read-only endpoints work without an editor session.",
+    "Conecta aplicaciones al contenido publicado en este host. Estos endpoints de solo lectura funcionan sin una sesión del editor."
+  ],
+  "Extensions.couldnt_load_extensions": [
+    "We could not load the add-ons.",
+    "No se pudieron cargar los complementos."
+  ],
+  "Extensions.disable": [
+    "Disable",
+    "Desactivar"
+  ],
+  "Extensions.enable": [
+    "Enable",
+    "Activar"
+  ],
+  "Extensions.endpoint_unavailable_check_the_public": [
+    "Endpoint unavailable. Check the public site configuration.",
+    "El endpoint no está disponible. Revisa la configuración del sitio público."
+  ],
+  "Extensions.export_time_content_stats": [
+    "— export-time content stats",
+    "— estadísticas del contenido al exportar"
+  ],
+  "Extensions.head_tags_and_crawl_files": [
+    "— head tags and crawl files",
+    "— etiquetas del head y archivos para rastreadores"
+  ],
+  "Extensions.insert_markup_into_published_pages": [
+    "— insert markup into published pages",
+    "— insertar marcado en las páginas publicadas"
+  ],
+  "Extensions.install": [
+    "Install",
+    "Instalar"
+  ],
+  "Extensions.install_this_extension_to_edit": [
+    "Install this add-on to edit its settings.",
+    "Instala este complemento para editar sus ajustes."
+  ],
+  "Extensions.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Extensions.no_extensions_match": [
+    "No add-ons match.",
+    "Ningún complemento coincide."
+  ],
+  "Extensions.no_settings": [
+    "No settings.",
+    "Sin ajustes."
+  ],
+  "Extensions.nothing_installed_yet": [
+    "Nothing installed yet.",
+    "Aún no hay nada instalado."
+  ],
+  "Extensions.official": [
+    "Official",
+    "Oficial"
+  ],
+  "Extensions.permission_scopes": [
+    "Permission scopes",
+    "Permisos"
+  ],
+  "Extensions.request_failed": [
+    "That did not work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "Extensions.save": [
+    "Save",
+    "Guardar"
+  ],
+  "Extensions.search": [
+    "Search",
+    "Buscar"
+  ],
+  "Extensions.search_extensions": [
+    "Search add-ons",
+    "Buscar complementos"
+  ],
+  "Extensions.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Extensions.static_form_actions": [
+    "— static form actions",
+    "— acciones de formularios estáticos"
+  ],
+  "Extensions.test_endpoint": [
+    "Test endpoint",
+    "Probar el endpoint"
+  ],
+  "Extensions.uninstall": [
+    "Uninstall",
+    "Desinstalar"
+  ],
+  "Extensions.verified": [
+    "Verified",
+    "Verificado"
+  ],
+  "FormSettings.allowed_origins": [
+    "Allowed origins",
+    "Orígenes permitidos"
+  ],
+  "FormSettings.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "FormSettings.delete_responses_after_days": [
+    "Delete messages after (days)",
+    "Eliminar los mensajes después de (días)"
+  ],
+  "FormSettings.from_address": [
+    "From address",
+    "Dirección del remitente"
+  ],
+  "FormSettings.httpswwwexamplecom_one_per_line_the": [
+    "https://www.example.com — one per line. The hosted form origin is always allowed.",
+    "https://www.example.com — uno por línea. El origen del formulario alojado siempre está permitido."
+  ],
+  "FormSettings.keep_until_deleted": [
+    "Keep until deleted",
+    "Conservar hasta eliminarlos"
+  ],
+  "FormSettings.maximum_submissions": [
+    "Most messages",
+    "Máximo de mensajes"
+  ],
+  "FormSettings.notify_email": [
+    "Mail each message to",
+    "Enviar cada mensaje por correo a"
+  ],
+  "FormSettings.remove_the_saved_resend_key": [
+    "Remove the saved Resend key",
+    "Quitar la clave de Resend guardada"
+  ],
+  "FormSettings.resend_api_key": [
+    "Resend API key",
+    "Clave de API de Resend"
+  ],
+  "FormSettings.save_settings": [
+    "Save settings",
+    "Guardar ajustes"
+  ],
+  "FormSettings.saved": [
+    "(saved)",
+    "(guardada)"
+  ],
+  "FormSettings.settings": [
+    "{title} settings",
+    "Ajustes de {title}"
+  ],
+  "FormSettings.smtp_host": [
+    "SMTP host",
+    "Host SMTP"
+  ],
+  "FormSettings.smtp_password": [
+    "SMTP password",
+    "Contraseña SMTP"
+  ],
+  "FormSettings.smtp_port": [
+    "SMTP port",
+    "Puerto SMTP"
+  ],
+  "FormSettings.smtp_username": [
+    "SMTP username",
+    "Usuario SMTP"
+  ],
+  "FormSettings.the_saved_password_belongs_to": [
+    "The saved password belongs to the previous server and account. Enter it again.",
+    "La contraseña guardada pertenece al servidor y la cuenta anteriores. Escríbela de nuevo."
+  ],
+  "FormSettings.turnstile_secret": [
+    "Turnstile secret",
+    "Clave secreta de Turnstile"
+  ],
+  "FormSettings.turnstile_site_key": [
+    "Turnstile site key",
+    "Clave del sitio en Turnstile"
+  ],
+  "Forms.accepting_responses": [
+    "Open",
+    "Abrir"
+  ],
+  "Forms.answers_are_for_owners": [
+    "Owners can read the messages.",
+    "Los propietarios pueden leer los mensajes."
+  ],
+  "Forms.close_form": [
+    "Close form",
+    "Cerrar formulario"
+  ],
+  "Forms.closed": [
+    "Closed",
+    "Cerrado"
+  ],
+  "Forms.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "Forms.delete_and_every_response_to": [
+    "Delete “{title}” and every message that came with it? Its address stops working. Nobody can bring it back.",
+    "¿Eliminar “{title}” y todos los mensajes que llegaron con él? Su dirección deja de funcionar. Nadie puede recuperarlo."
+  ],
+  "Forms.delete_form": [
+    "Delete form",
+    "Eliminar formulario"
+  ],
+  "Forms.delete_messages": [
+    "Delete all messages",
+    "Eliminar todos los mensajes"
+  ],
+  "Forms.every_message_goes": [
+    "Delete every message that came with “{title}”? Nobody can bring them back.",
+    "¿Eliminar todos los mensajes que llegaron con “{title}”? Nadie puede recuperarlos."
+  ],
+  "Forms.export_csv": [
+    "Download as a table",
+    "Descargar como tabla"
+  ],
+  "Forms.field": [
+    "question",
+    "pregunta"
+  ],
+  "Forms.fields": [
+    "questions",
+    "preguntas"
+  ],
+  "Forms.form_closed": [
+    "Form closed.",
+    "Formulario cerrado."
+  ],
+  "Forms.form_created": [
+    "Form created.",
+    "Formulario creado."
+  ],
+  "Forms.form_deleted": [
+    "Form deleted.",
+    "Formulario eliminado."
+  ],
+  "Forms.form_link_copied": [
+    "Form link copied.",
+    "Enlace del formulario copiado."
+  ],
+  "Forms.form_reopened": [
+    "Form reopened.",
+    "Formulario reabierto."
+  ],
+  "Forms.form_settings_saved": [
+    "Form settings saved.",
+    "Ajustes del formulario guardados."
+  ],
+  "Forms.forms": [
+    "Forms",
+    "Formularios"
+  ],
+  "Forms.loading_forms": [
+    "Loading forms…",
+    "Cargando los formularios…"
+  ],
+  "Forms.messages_deleted": [
+    "The messages were deleted.",
+    "Se eliminaron los mensajes."
+  ],
+  "Forms.new_form": [
+    "New form",
+    "Formulario nuevo"
+  ],
+  "Forms.no_forms_yet": [
+    "No messages yet",
+    "Aún no hay mensajes"
+  ],
+  "Forms.not_loaded": [
+    "We could not load the forms.",
+    "No se pudieron cargar los formularios."
+  ],
+  "Forms.open_form": [
+    "Open form",
+    "Abrir formulario"
+  ],
+  "Forms.read": [
+    "Read messages",
+    "Leer mensajes"
+  ],
+  "Forms.reopen_form": [
+    "Reopen form",
+    "Reabrir formulario"
+  ],
+  "Forms.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Forms.to_copy_the_link_open": [
+    "To copy the link, open the form and copy its address.",
+    "Para copiar el enlace, abre el formulario y copia su dirección."
+  ],
+  "Forms.what_a_form_does": [
+    "With a form, visitors write to you from your site. What they write arrives here.",
+    "Con un formulario, los visitantes te escriben desde tu sitio. Lo que escriben llega aquí."
+  ],
+  "Goal.about_or_https": [
+    "/about or https://",
+    "/acerca-de o https://"
+  ],
+  "Goal.choose": [
+    "Choose",
+    "Elegir"
+  ],
+  "Goal.choose_a_page_for": [
+    "Choose a page for {name}",
+    "Elige una página para {name}"
+  ],
+  "Goal.the_list_of_pages_could": [
+    "The list of pages could not be opened. Try again.",
+    "No se pudo abrir la lista de páginas. Inténtalo de nuevo."
+  ],
+  "Library.all_activity": [
+    "← All activity",
+    "← Toda la actividad"
+  ],
+  "Library.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "Library.couldnt_load_history": [
+    "Couldn’t load history.",
+    "No se pudo cargar el historial."
+  ],
+  "Library.couldnt_load_pages": [
+    "Couldn’t load pages.",
+    "No se pudieron cargar las páginas."
+  ],
+  "Library.couldnt_open_the_trash_reload": [
+    "Couldn’t open the trash. Reload to try again.",
+    "No se pudo abrir la papelera. Recarga para intentarlo de nuevo."
+  ],
+  "Library.couldnt_open_this_reload_and": [
+    "Couldn’t open this. Reload and try again.",
+    "No se pudo abrir esto. Recarga e inténtalo de nuevo."
+  ],
+  "Library.desktop": [
+    "Desktop",
+    "Escritorio"
+  ],
+  "Library.draft_preview": [
+    "Draft preview",
+    "Vista previa del borrador"
+  ],
+  "Library.draft_thumbnail": [
+    "Draft thumbnail",
+    "Miniatura del borrador"
+  ],
+  "Library.edited": [
+    "Edited {updatedAt}",
+    "Editado: {updatedAt}"
+  ],
+  "Library.gesso": [
+    "Gesso",
+    "Gesso"
+  ],
+  "Library.grid": [
+    "Grid",
+    "Cuadrícula"
+  ],
+  "Library.history": [
+    "History",
+    "Historial"
+  ],
+  "Library.is_in_the_trash": [
+    "“{name}” is in the trash.",
+    "“{name}” está en la papelera."
+  ],
+  "Library.list": [
+    "List",
+    "Lista"
+  ],
+  "Library.loading_history": [
+    "Loading history…",
+    "Cargando el historial…"
+  ],
+  "Library.loading_pages": [
+    "Loading pages…",
+    "Cargando las páginas…"
+  ],
+  "Library.make_home_page": [
+    "Make home page",
+    "Usar como página de inicio"
+  ],
+  "Library.more_actions_for": [
+    "More actions for {name}",
+    "Más acciones para {name}"
+  ],
+  "Library.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "Library.next": [
+    "Next",
+    "Siguiente"
+  ],
+  "Library.no_page_activity_yet": [
+    "No page activity yet.",
+    "Aún no hay actividad en las páginas."
+  ],
+  "Library.no_pages_match_these_filters": [
+    "No pages match these filters.",
+    "Ninguna página coincide con estos filtros."
+  ],
+  "Library.no_pages_yet": [
+    "No pages yet.",
+    "Aún no hay páginas."
+  ],
+  "Library.older_activity": [
+    "Older activity",
+    "Actividad anterior"
+  ],
+  "Library.only_owners_can_manage_the": [
+    "Only owners can manage the team.",
+    "Solo los propietarios pueden administrar el equipo."
+  ],
+  "Library.page": [
+    "Page {value}",
+    "Página {value}"
+  ],
+  "Library.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Library.phone": [
+    "Phone",
+    "Teléfono"
+  ],
+  "Library.preview": [
+    "Preview",
+    "Vista previa"
+  ],
+  "Library.preview_unavailable": [
+    "Preview unavailable",
+    "Vista previa no disponible"
+  ],
+  "Library.previous": [
+    "Previous",
+    "Anterior"
+  ],
+  "Library.publication_status": [
+    "Publication status",
+    "Estado de publicación"
+  ],
+  "Library.rename_or_change_address": [
+    "Rename or change address",
+    "Cambiar el nombre o la dirección"
+  ],
+  "Library.search_pages": [
+    "Search pages",
+    "Buscar páginas"
+  ],
+  "Library.trash": [
+    "Trash",
+    "Papelera"
+  ],
+  "Library.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "Library.view_live_2": [
+    "View",
+    "Ver"
+  ],
+  "Library.what_a_page_is": [
+    "Every page of your site.",
+    "Todas las páginas de tu sitio."
+  ],
+  "Library.your_changes_are_not_saved": [
+    "Your changes are not saved yet, and are kept in this browser:",
+    "Tus cambios aún no están guardados y se conservan en este navegador:"
+  ],
+  "Live.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "Live.copy_it_from_the_page": [
+    "Copy it from the page",
+    "Cópialo de la página"
+  ],
+  "Live.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "Live.dismiss": [
+    "Dismiss",
+    "Descartar"
+  ],
+  "Live.is_off_the_site": [
+    "“{name}” is off the site",
+    "“{name}” ya no está en el sitio"
+  ],
+  "Live.it_is_the_only_live": [
+    "It is the only live page, so visitors will find no site at all until you publish again.",
+    "Es la única página en línea, así que los visitantes no encontrarán ningún sitio hasta que vuelvas a publicar."
+  ],
+  "Live.its_current_address_keeps_working": [
+    "Its current address keeps working and leads to the home page.",
+    "Su dirección actual sigue funcionando y lleva a la página de inicio."
+  ],
+  "Live.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "Live.move_to_the_trash": [
+    "Move {what} to the trash?",
+    "¿Mover {what} a la papelera?"
+  ],
+  "Live.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "Live.new_home_page": [
+    "New home page",
+    "Nueva página de inicio"
+  ],
+  "Live.none_show_a_list_of": [
+    "None, show a list of all pages",
+    "Ninguna, mostrar una lista de todas las páginas"
+  ],
+  "Live.one_moment": [
+    "One moment…",
+    "Un momento…"
+  ],
+  "Live.sending_the_site_to_your": [
+    "Sending the site to your host…",
+    "Enviando el sitio a tu host…"
+  ],
+  "Live.the_live_site_is_up": [
+    "The live site is up to date",
+    "El sitio en línea está al día"
+  ],
+  "Live.the_live_site_was_not": [
+    "The live site was not updated",
+    "El sitio en línea no se actualizó"
+  ],
+  "Live.the_site_was_not_sent": [
+    "The site was not sent to your host",
+    "El sitio no se envió a tu host"
+  ],
+  "Live.this_page": [
+    "this page",
+    "esta página"
+  ],
+  "Live.this_page_is_the_front": [
+    "This is the home page of your site. Choose what visitors see there instead.",
+    "Esta es la página de inicio de tu sitio. Elige qué verán los visitantes allí en su lugar."
+  ],
+  "Live.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "Live.trying": [
+    "Trying…",
+    "Intentando…"
+  ],
+  "Live.undo": [
+    "Undo",
+    "Deshacer"
+  ],
+  "Live.unpublish": [
+    "Unpublish",
+    "Retirar del sitio"
+  ],
+  "Live.unpublish_2": [
+    "Unpublish {what}?",
+    "¿Retirar {what} del sitio?"
+  ],
+  "Live.unpublish_this_page_its_draft": [
+    "Unpublish this page? Its draft will stay in the editor.",
+    "¿Retirar esta página del sitio? Su borrador se queda en el editor."
+  ],
+  "Live.updating_the_live_site": [
+    "Updating the live site…",
+    "Actualizando el sitio en línea…"
+  ],
+  "Live.visitors_see_this_page_at": [
+    "Visitors see this page at {path} now. They will find nothing there from then on, also when they follow a link. Restoring it from the trash brings it back as a draft.",
+    "Los visitantes ven esta página en {path} ahora. A partir de entonces no encontrarán nada allí, tampoco si siguen un enlace. Al restaurarla desde la papelera vuelve como borrador."
+  ],
+  "Live.you_can_keep_working_this": [
+    "You can keep working. This takes longer on a large site.",
+    "Puedes seguir trabajando. En un sitio grande esto tarda más."
+  ],
+  "Live.your_changes_are_saved_visitors": [
+    "{error} Your changes are saved. Visitors still see the previous version.",
+    "{error} Tus cambios están guardados. Los visitantes aún ven la versión anterior."
+  ],
+  "Live.your_home_page": [
+    "your home page",
+    "tu página de inicio"
+  ],
+  "LookHistory.aa": [
+    "Aa",
+    "Aa"
+  ],
+  "Mail.a_test_mail_was_sent": [
+    "A test mail was sent to {to}.",
+    "Se envió un correo de prueba a {to}."
+  ],
+  "Mail.delivery": [
+    "Delivery",
+    "Entrega"
+  ],
+  "Mail.email_about_reviews_comments_mentions": [
+    "Email about reviews, comments, mentions, scheduled pages and messages from the site. Everyone chooses in their account what they receive.",
+    "Correos sobre revisiones, comentarios, menciones, páginas programadas y mensajes del sitio. Cada persona elige en su cuenta qué recibe."
+  ],
+  "Mail.failed": [
+    "The mail settings couldn’t be loaded.",
+    "No se pudieron cargar los ajustes de correo."
+  ],
+  "Mail.from_address": [
+    "From address",
+    "Dirección del remitente"
+  ],
+  "Mail.host": [
+    "Host",
+    "Host"
+  ],
+  "Mail.loading_mail_settings": [
+    "Loading mail settings…",
+    "Cargando los ajustes de correo…"
+  ],
+  "Mail.mail_is": [
+    "mail is",
+    "correo"
+  ],
+  "Mail.mail_server": [
+    "Mail server",
+    "Servidor de correo"
+  ],
+  "Mail.mail_settings_saved": [
+    "Mail settings saved.",
+    "Ajustes de correo guardados."
+  ],
+  "Mail.mails_are": [
+    "mails are",
+    "correos"
+  ],
+  "Mail.mails_that_could_not_be": [
+    "Mails that could not be sent",
+    "Correos que no se pudieron enviar"
+  ],
+  "Mail.password": [
+    "Password",
+    "Contraseña"
+  ],
+  "Mail.port": [
+    "Port",
+    "Puerto"
+  ],
+  "Mail.problem": [
+    "Problem",
+    "Problema"
+  ],
+  "Mail.resend": [
+    "Resend",
+    "Resend"
+  ],
+  "Mail.resend_api_key": [
+    "Resend API key",
+    "Clave de API de Resend"
+  ],
+  "Mail.save_changes": [
+    "Save changes",
+    "Guardar cambios"
+  ],
+  "Mail.saved": [
+    "(saved)",
+    "(guardada)"
+  ],
+  "Mail.send_a_test_to_me": [
+    "Send a test to me",
+    "Enviarme una prueba"
+  ],
+  "Mail.send_email_notifications": [
+    "Send email notifications",
+    "Enviar avisos por correo"
+  ],
+  "Mail.send_with": [
+    "Send with",
+    "Enviar con"
+  ],
+  "Mail.smtp_server": [
+    "SMTP server",
+    "Servidor SMTP"
+  ],
+  "Mail.subject": [
+    "Subject",
+    "Asunto"
+  ],
+  "Mail.the_saved_password_belongs_to": [
+    "The saved password belongs to the previous server and account. Enter it again.",
+    "La contraseña guardada pertenece al servidor y la cuenta anteriores. Escríbela de nuevo."
+  ],
+  "Mail.the_test_mail_to": [
+    "The test mail to {to} failed: {error}",
+    "El correo de prueba a {to} falló: {error}"
+  ],
+  "Mail.to": [
+    "To",
+    "Para"
+  ],
+  "Mail.username": [
+    "Username",
+    "Nombre de usuario"
+  ],
+  "Mail.waiting_a_failed_mail_is": [
+    "{waiting} {value} waiting. A failed mail is tried again for about nine hours.",
+    "{waiting} {value} en espera. Un correo que falla se vuelve a intentar durante unas nueve horas."
+  ],
+  "Mail.when": [
+    "When",
+    "Cuándo"
+  ],
+  "Messages.answer": [
+    "Answer by mail",
+    "Responder por correo"
+  ],
+  "Messages.arrive_here": [
+    "What visitors write in your forms arrives here.",
+    "Lo que los visitantes escriben en tus formularios llega aquí."
+  ],
+  "Messages.call": [
+    "Call {number}",
+    "Llamar al {number}"
+  ],
+  "Messages.change_mail": [
+    "Change that",
+    "Cambiar eso"
+  ],
+  "Messages.choose": [
+    "Choose the message of {who}",
+    "Seleccionar el mensaje de {who}"
+  ],
+  "Messages.choose_all": [
+    "Choose all",
+    "Seleccionar todo"
+  ],
+  "Messages.chosen": [
+    "Chosen messages",
+    "Mensajes seleccionados"
+  ],
+  "Messages.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Messages.deleted": [
+    {
+      "one": "The message was deleted.",
+      "other": "{count} messages were deleted."
+    },
+    {
+      "one": "Se eliminó el mensaje.",
+      "other": "Se eliminaron {count} mensajes."
+    }
+  ],
+  "Messages.failed": [
+    "We could not load the messages.",
+    "No se pudieron cargar los mensajes."
+  ],
+  "Messages.for_good": [
+    "Nobody can bring them back.",
+    "Nadie puede recuperarlos."
+  ],
+  "Messages.keep": [
+    "Keep",
+    "Conservar"
+  ],
+  "Messages.loading": [
+    "Loading the messages…",
+    "Cargando los mensajes…"
+  ],
+  "Messages.mailed": [
+    "Each new message is mailed to {address}.",
+    "Cada mensaje nuevo se envía por correo a {address}."
+  ],
+  "Messages.mailed_form": [
+    "Each new message of “{form}” is mailed to {address}.",
+    "Cada mensaje nuevo de “{form}” se envía por correo a {address}."
+  ],
+  "Messages.none": [
+    "No messages yet",
+    "Aún no hay mensajes"
+  ],
+  "Messages.not_mailed": [
+    "You get no mail when a message arrives.",
+    "No recibes ningún correo cuando llega un mensaje."
+  ],
+  "Messages.number": [
+    {
+      "one": "1 message",
+      "other": "{count} messages"
+    },
+    {
+      "one": "1 mensaje",
+      "other": "{count} mensajes"
+    }
+  ],
+  "Messages.older": [
+    "Older messages",
+    "Mensajes anteriores"
+  ],
+  "Messages.read": [
+    "Mark as read",
+    "Marcar como leído"
+  ],
+  "Messages.read_all": [
+    "Mark all as read",
+    "Marcar todo como leído"
+  ],
+  "Messages.set_mail": [
+    "Set up mail",
+    "Configurar el correo"
+  ],
+  "Messages.sure": [
+    {
+      "one": "Delete this message?",
+      "other": "Delete {count} messages?"
+    },
+    {
+      "one": "¿Eliminar este mensaje?",
+      "other": "¿Eliminar {count} mensajes?"
+    }
+  ],
+  "Messages.you_are_mailed": [
+    "You get a mail for each new message.",
+    "Recibes un correo por cada mensaje nuevo."
+  ],
+  "Metadata.old_post_201905my_posthtml": [
+    "/old-post\n/2019/05/My_Post.html",
+    "/entrada-antigua\n/2019/05/Mi_Entrada.html"
+  ],
+  "Metadata.the_page_changed_while_you": [
+    "The page changed while you were editing. Copy your changes before reloading.",
+    "La página cambió mientras editabas. Copia tus cambios antes de recargar."
+  ],
+  "Metadata.use_a_complete_address_that": [
+    "Use a complete address that starts with https:// or http://",
+    "Usa una dirección completa que empiece por https:// o http://"
+  ],
+  "Metadata.without_a_part": [
+    ", without a # part.",
+    ", sin una parte con #."
+  ],
+  "NewForm.add_field": [
+    "Add a question",
+    "Añadir una pregunta"
+  ],
+  "NewForm.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "NewForm.create_form": [
+    "Create form",
+    "Crear formulario"
+  ],
+  "NewForm.field": [
+    "Question {value}",
+    "Pregunta {value}"
+  ],
+  "NewForm.form_name": [
+    "Form name",
+    "Nombre del formulario"
+  ],
+  "NewForm.label": [
+    "Question",
+    "Pregunta"
+  ],
+  "NewForm.new_form": [
+    "New form",
+    "Formulario nuevo"
+  ],
+  "NewForm.one_option_per_line": [
+    "One choice per line",
+    "Una opción por línea"
+  ],
+  "NewForm.options": [
+    "Choices",
+    "Opciones"
+  ],
+  "NewForm.remove_field": [
+    "Remove question {value}",
+    "Quitar la pregunta {value}"
+  ],
+  "NewForm.required": [
+    "Needed",
+    "Obligatoria"
+  ],
+  "NewForm.type": [
+    "Answer",
+    "Respuesta"
+  ],
+  "PageAddress.address": [
+    "Address",
+    "Dirección"
+  ],
+  "PageAddress.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "PageAddress.checking_the_live_site": [
+    "Checking the live site…",
+    "Comprobando el sitio en línea…"
+  ],
+  "PageAddress.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "PageAddress.couldnt_check_where_this_page": [
+    "Couldn’t check where this page is live. Close this and try again.",
+    "No se pudo comprobar dónde está en línea esta página. Cierra esto e inténtalo de nuevo."
+  ],
+  "PageAddress.goes_back_to_an_address": [
+    "“{front}” goes back to an address of its own. ",
+    "“{front}” vuelve a tener una dirección propia. "
+  ],
+  "PageAddress.is_the_home_page_already": [
+    "“{name}” is the home page already.",
+    "“{name}” ya es la página de inicio."
+  ],
+  "PageAddress.links_to_keep_working_and": [
+    "Links to {path} keep working and lead to the home page.",
+    "Los enlaces a {path} siguen funcionando y llevan a la página de inicio."
+  ],
+  "PageAddress.lowercase_letters_numbers_and_hyphens": [
+    "Lowercase letters, numbers and hyphens.",
+    "Letras minúsculas, números y guiones."
+  ],
+  "PageAddress.make_home_page": [
+    "Make home page",
+    "Usar como página de inicio"
+  ],
+  "PageAddress.one_moment": [
+    "One moment…",
+    "Un momento…"
+  ],
+  "PageAddress.only_people_who_edit_the": [
+    "Only people who edit the site see this name.",
+    "Solo ve este nombre quien edita el sitio."
+  ],
+  "PageAddress.publish_first_only_a_page": [
+    "Publish “{name}” first. Only a page that visitors can see can become the home page.",
+    "Publica primero “{name}”. Solo una página que los visitantes puedan ver puede ser la página de inicio."
+  ],
+  "PageAddress.rename": [
+    "Rename",
+    "Cambiar nombre"
+  ],
+  "PageAddress.rename_or_change_address": [
+    "Rename or change address",
+    "Cambiar el nombre o la dirección"
+  ],
+  "PageAddress.save": [
+    "Save",
+    "Guardar"
+  ],
+  "PageAddress.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "PageAddress.this_is_the_home_page": [
+    "This is the home page. It gets an address of its own when another page becomes the home page.",
+    "Esta es la página de inicio. Recibe una dirección propia cuando otra página pasa a ser la de inicio."
+  ],
+  "PageAddress.title": [
+    "Title",
+    "Título"
+  ],
+  "PageAddress.visitors_find_this_page_at": [
+    "Visitors find this page at {path} once you publish it again. {path2} will lead there.",
+    "Los visitantes encontrarán esta página en {path} cuando la publiques de nuevo. {path2} llevará allí."
+  ],
+  "PageAddress.visitors_who_open_your_site": [
+    "Visitors who open your site will see “{name}”, as it was last published.",
+    "Quien abra tu sitio verá “{name}”, tal como se publicó la última vez."
+  ],
+  "Preferences.back_to_account": [
+    "Back to account",
+    "Volver a la cuenta"
+  ],
+  "Preferences.email_notifications": [
+    "Email notifications",
+    "Avisos por correo"
+  ],
+  "Preferences.form_responses": [
+    "Messages from your site",
+    "Mensajes de tu sitio"
+  ],
+  "Preferences.loading_your_choices": [
+    "Loading your choices…",
+    "Cargando tus elecciones…"
+  ],
+  "Preferences.new_comments_and_replies": [
+    "New comments and replies",
+    "Comentarios y respuestas nuevos"
+  ],
+  "Preferences.review_requests_and_decisions": [
+    "Review requests and decisions",
+    "Solicitudes de revisión y decisiones"
+  ],
+  "Preferences.saved": [
+    "Saved.",
+    "Guardado."
+  ],
+  "Preferences.scheduled_pages_published_stopped_or": [
+    "Scheduled pages: published, stopped or failed",
+    "Páginas programadas: publicadas, detenidas o con error"
+  ],
+  "Preferences.sent_to": [
+    "Sent to {email}.",
+    "Enviado a {email}."
+  ],
+  "Preferences.someone_mentions_me": [
+    "Someone mentions me",
+    "Alguien te menciona"
+  ],
+  "Preferences.this_site_does_not_send": [
+    "This site does not send email yet. An owner can turn it on in Settings, under Mail. Your choices are kept until then.",
+    "Este sitio aún no envía correos. Un propietario puede activarlo en Ajustes, en Correo. Tus elecciones se conservan hasta entonces."
+  ],
+  "Preferences.your_account_has_no_email": [
+    "Your account has no email address, so nothing can be sent to you.",
+    "Tu cuenta no tiene dirección de correo, así que no se te puede enviar nada."
+  ],
+  "Requests.after": [
+    "After",
+    "Después"
+  ],
+  "Requests.and_more_differences": [
+    "And {moreChanges} more differences.",
+    "Y {moreChanges} diferencias más."
+  ],
+  "Requests.approve_and_apply": [
+    "Approve and apply",
+    "Aprobar y aplicar"
+  ],
+  "Requests.decline": [
+    "Decline",
+    "Rechazar"
+  ],
+  "Requests.former_member": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "Requests.gesso": [
+    "Gesso",
+    "Gesso"
+  ],
+  "Requests.loading_decisions": [
+    "Loading decisions…",
+    "Cargando las decisiones…"
+  ],
+  "Requests.loading_the_request": [
+    "Loading the request…",
+    "Cargando la solicitud…"
+  ],
+  "Requests.no_decisions_yet": [
+    "No decisions yet.",
+    "Aún no hay decisiones."
+  ],
+  "Requests.note": [
+    "Note",
+    "Nota"
+  ],
+  "Requests.now": [
+    "Now",
+    "Ahora"
+  ],
+  "Requests.older_decisions": [
+    "Older decisions",
+    "Decisiones anteriores"
+  ],
+  "Requests.optional_the_person_who_asked": [
+    "Optional. The person who asked can read it.",
+    "Opcional. Quien lo pidió puede leerla."
+  ],
+  "Requests.replaces": [
+    "Replaces unpublished text:",
+    "Reemplaza texto sin publicar:"
+  ],
+  "Requests.review_request": [
+    "Review request",
+    "Solicitud de revisión"
+  ],
+  "Requests.what": [
+    "What",
+    "Qué"
+  ],
+  "Requests.what_would_change": [
+    "What would change",
+    "Qué cambiaría"
+  ],
+  "Requests.withdraw_request": [
+    "Withdraw request",
+    "Retirar la solicitud"
+  ],
+  "Seo.add_a_descriptive_h1_heading": [
+    "Add a descriptive H1 heading to the page.",
+    "Añade a la página un título H1 descriptivo."
+  ],
+  "Seo.add_a_descriptive_title": [
+    "Add a descriptive title.",
+    "Añade un título descriptivo."
+  ],
+  "Seo.add_a_title_that_distinguishes": [
+    "Add a title that distinguishes this page from other pages.",
+    "Añade un título que distinga esta página de las demás."
+  ],
+  "Seo.another_page_uses_this_title": [
+    "Another page uses this title. Give this page a distinct title.",
+    "Otra página usa este título. Pon a esta un título distinto."
+  ],
+  "Seo.checking_page": [
+    "Checking page…",
+    "Comprobando la página…"
+  ],
+  "Seo.choose_a_page": [
+    "Choose a page",
+    "Elige una página"
+  ],
+  "Seo.choose_a_page_to_check": [
+    "Choose a page to check its headings and pictures.",
+    "Elige una página para comprobar sus títulos e imágenes."
+  ],
+  "Seo.consider_a_shorter_more_descriptive": [
+    "Consider a shorter, more descriptive URL.",
+    "Considera una URL más corta y descriptiva."
+  ],
+  "Seo.couldnt_inspect_this_page_recheck": [
+    "We could not look at this page.",
+    "No se pudo revisar esta página."
+  ],
+  "Seo.couldnt_load_page_data": [
+    "Couldn’t load page data.",
+    "No se pudieron cargar los datos de las páginas."
+  ],
+  "Seo.edit_page": [
+    "Edit page",
+    "Editar página"
+  ],
+  "Seo.image_descriptions": [
+    "Picture descriptions",
+    "Descripciones de las imágenes"
+  ],
+  "Seo.image_has": [
+    "picture has",
+    "imagen"
+  ],
+  "Seo.images_have": [
+    "pictures have",
+    "imágenes"
+  ],
+  "Seo.improvement_checklist": [
+    "Improvement checklist",
+    "Qué mejorar"
+  ],
+  "Seo.inspect_page": [
+    "Inspect page",
+    "Revisar página"
+  ],
+  "Seo.keep_one_main_heading_and": [
+    "Keep one main heading and change the others to subheadings.",
+    "Conserva un título principal y convierte los demás en subtítulos."
+  ],
+  "Seo.loading_metadata": [
+    "Loading metadata…",
+    "Cargando los metadatos…"
+  ],
+  "Seo.loading_pages": [
+    "Loading pages…",
+    "Cargando las páginas…"
+  ],
+  "Seo.main_heading": [
+    "Main heading",
+    "Título principal"
+  ],
+  "Seo.needs_attention": [
+    "Needs attention",
+    "Requiere atención"
+  ],
+  "Seo.no_alt_text_describe_meaningful": [
+    "{missingAlt} {value} no description. Describe pictures that say something, and mark the others as only decoration.",
+    "{missingAlt} {value} sin descripción. Describe las imágenes que dicen algo y marca las demás como solo decoración."
+  ],
+  "Seo.no_missing_image_descriptions": [
+    "No missing picture descriptions.",
+    "Ninguna imagen sin descripción."
+  ],
+  "Seo.no_other_page_uses_this": [
+    "No other page uses this title.",
+    "Ninguna otra página usa este título."
+  ],
+  "Seo.no_pages_yet_create_a": [
+    "No pages yet. Create a page to start reviewing SEO.",
+    "Aún no hay páginas. Crea una página para empezar a revisar el SEO."
+  ],
+  "Seo.no_title_or_url_issues": [
+    "No title or URL issues found.",
+    "No se encontraron problemas de título ni de URL."
+  ],
+  "Seo.of_checks_passed": [
+    "{passed} of {count} checks passed",
+    "{passed} de {count} comprobaciones superadas"
+  ],
+  "Seo.page_title": [
+    "Page title",
+    "Título de la página"
+  ],
+  "Seo.passed": [
+    "Passed",
+    "Correcto"
+  ],
+  "Seo.recheck_page": [
+    "Recheck page",
+    "Comprobar de nuevo"
+  ],
+  "Seo.refreshing_page_list": [
+    "Refreshing page list…",
+    "Actualizando la lista de páginas…"
+  ],
+  "Seo.reload_the_editor_to_open": [
+    "This part did not open.",
+    "Esta parte no se abrió."
+  ],
+  "Seo.replace_underscores_with_hyphens": [
+    "Replace underscores with hyphens.",
+    "Cambia los guiones bajos por guiones."
+  ],
+  "Seo.review_titles_urls_headings_and": [
+    "Review titles, URLs, headings and picture descriptions in your page drafts.",
+    "Revisa los títulos, las URL, los encabezados de texto y las descripciones de imágenes en los borradores de tus páginas."
+  ],
+  "Seo.seo_checks_passed": [
+    "SEO checks passed",
+    "Comprobaciones de SEO superadas"
+  ],
+  "Seo.shorten_the_title_to_about": [
+    "Shorten the title to about 60 characters.",
+    "Acorta el título a unos 60 caracteres."
+  ],
+  "Seo.the_page_has_one_main": [
+    "The page has one main heading.",
+    "La página tiene un título principal."
+  ],
+  "Seo.the_title_is_60_characters": [
+    "The title is 60 characters or fewer.",
+    "El título tiene 60 caracteres o menos."
+  ],
+  "Seo.the_url_is_concise_and": [
+    "The URL is concise and contains no underscores.",
+    "La URL es breve y no contiene guiones bajos."
+  ],
+  "Seo.titles_and_urls_to_review": [
+    "Titles and URLs to review",
+    "Títulos y URL por revisar"
+  ],
+  "Seo.unique_title": [
+    "Unique title",
+    "Título único"
+  ],
+  "Seo.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "Seo.untitled_page": [
+    "Untitled page",
+    "Página sin título"
+  ],
+  "Seo.url_slug": [
+    "Web address",
+    "Dirección web"
+  ],
+  "Services.32_letters_and_digits": [
+    "32 letters and digits",
+    "32 letras y dígitos"
+  ],
+  "Services.add_service": [
+    "Add service",
+    "Añadir servicio"
+  ],
+  "Services.all_changes_saved": [
+    "All changes saved",
+    "Todos los cambios guardados"
+  ],
+  "Services.choose_a_service_and_paste": [
+    "Choose a service and paste its ID. Gesso adds the tag to every page and allows that service, and nothing else, in the site’s security policy.",
+    "Elige un servicio y pega su ID. Gesso añade la etiqueta a todas las páginas y permite ese servicio, y nada más, en la política de seguridad del sitio."
+  ],
+  "Services.code": [
+    "Code",
+    "Código"
+  ],
+  "Services.domain_optional": [
+    "Domain (optional)",
+    "Dominio (opcional)"
+  ],
+  "Services.domain_or_pa_code": [
+    "Domain or pa-… code",
+    "Dominio o código pa-…"
+  ],
+  "Services.loading_analytics_services": [
+    "Loading analytics services…",
+    "Cargando los servicios de estadísticas…"
+  ],
+  "Services.measurement_id": [
+    "Measurement ID",
+    "ID de medición"
+  ],
+  "Services.no_services_yet_page_views": [
+    "No services yet. Gesso counts visits by itself, under Visitors and Speed.",
+    "Aún no hay servicios. Gesso cuenta las visitas por sí mismo, en Visitantes y Velocidad."
+  ],
+  "Services.only_a_site_owner_can": [
+    "Only a site owner can change these.",
+    "Solo un propietario del sitio puede cambiar esto."
+  ],
+  "Services.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "Services.remove_service": [
+    "Remove service {value}",
+    "Quitar el servicio {value}"
+  ],
+  "Services.save_services": [
+    "Save services",
+    "Guardar servicios"
+  ],
+  "Services.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Services.service": [
+    "Service {value}",
+    "Servicio {value}"
+  ],
+  "Services.service_2": [
+    "{label}, service {value}",
+    "{label}, servicio {value}"
+  ],
+  "Services.site_id": [
+    "Site ID",
+    "ID del sitio"
+  ],
+  "Services.site_token": [
+    "Site token",
+    "Token del sitio"
+  ],
+  "Services.unable_to_load_analytics_services": [
+    "We could not load the services.",
+    "No se pudieron cargar los servicios."
+  ],
+  "Services.unsaved_changes": [
+    "Unsaved changes",
+    "Cambios sin guardar"
+  ],
+  "Services.website_id": [
+    "Website ID",
+    "ID del sitio web"
+  ],
+  "SharedParts.a_shared_part_stands_on": [
+    "A shared part stands on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.",
+    "Una parte compartida está en varias páginas. Edítala una vez, publícala, y todas las páginas muestran el cambio. Una página aún puede usar en ella sus propias palabras, enlace e imagen."
+  ],
+  "SharedParts.at_the_bottom_of_every": [
+    "At the bottom of every page",
+    "Al final de todas las páginas"
+  ],
+  "SharedParts.at_the_top_of_every": [
+    "At the top of every page",
+    "Al principio de todas las páginas"
+  ],
+  "SharedParts.call_to_action": [
+    "Call to action",
+    "Llamada a la acción"
+  ],
+  "SharedParts.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "SharedParts.choose_a_section": [
+    "Choose a section",
+    "Elegir una sección"
+  ],
+  "SharedParts.could_not_load_the_shared": [
+    "Could not load the shared parts. ",
+    "No se pudieron cargar las partes compartidas. "
+  ],
+  "SharedParts.could_not_load_this_list": [
+    "Could not load this list. ",
+    "No se pudo cargar esta lista. "
+  ],
+  "SharedParts.could_not_load_this_page": [
+    "Could not load this page. ",
+    "No se pudo cargar esta página. "
+  ],
+  "SharedParts.could_not_load_this_shared": [
+    "Could not load this shared part. ",
+    "No se pudo cargar esta parte compartida. "
+  ],
+  "SharedParts.could_not_load_your_pages": [
+    "Could not load your pages. ",
+    "No se pudieron cargar tus páginas. "
+  ],
+  "SharedParts.create_and_edit": [
+    "Create and edit",
+    "Crear y editar"
+  ],
+  "SharedParts.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "SharedParts.delete_2": [
+    "Delete",
+    "Eliminar"
+  ],
+  "SharedParts.delete_3": [
+    "Delete “{name}”?",
+    "¿Eliminar “{name}”?"
+  ],
+  "SharedParts.deleting": [
+    "Deleting…",
+    "Eliminando…"
+  ],
+  "SharedParts.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "SharedParts.it_can_start_as_a": [
+    "It can start as a copy of a section you have. The page keeps its own.",
+    "Puede empezar como copia de una sección que tienes. La página conserva la suya."
+  ],
+  "SharedParts.it_is_empty_edit_it": [
+    "It is empty. Edit it to put something in.",
+    "Está vacía. Edítala para poner algo."
+  ],
+  "SharedParts.it_moves_to_the_trash": [
+    "It moves to the trash, where you can bring it back.",
+    "Pasa a la papelera, desde donde puedes recuperarla."
+  ],
+  "SharedParts.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "SharedParts.loading_pages": [
+    "Loading pages…",
+    "Cargando las páginas…"
+  ],
+  "SharedParts.loading_sections": [
+    "Loading sections…",
+    "Cargando las secciones…"
+  ],
+  "SharedParts.loading_shared_parts": [
+    "Loading shared parts…",
+    "Cargando las partes compartidas…"
+  ],
+  "SharedParts.more_pages": [
+    "More pages",
+    "Más páginas"
+  ],
+  "SharedParts.name": [
+    "Name",
+    "Nombre"
+  ],
+  "SharedParts.new_shared_part": [
+    "New shared part",
+    "Parte compartida nueva"
+  ],
+  "SharedParts.no_shared_parts_yet": [
+    "No shared parts yet",
+    "Aún no hay partes compartidas"
+  ],
+  "SharedParts.not_live_yet": [
+    ", not live yet",
+    ", aún no está en línea"
+  ],
+  "SharedParts.nowhere_yet": [
+    "Nowhere yet.",
+    "Aún en ninguna parte."
+  ],
+  "SharedParts.only_on_the_live_page": [
+    ", only on the live page",
+    ", solo en la página en línea"
+  ],
+  "SharedParts.only_where_you_add_it": [
+    "Only where you add it",
+    "Solo donde la añadas"
+  ],
+  "SharedParts.open": [
+    "Open",
+    "Abrir"
+  ],
+  "SharedParts.page": [
+    "Page",
+    "Página"
+  ],
+  "SharedParts.preview_of": [
+    "Preview of {name}",
+    "Vista previa de {name}"
+  ],
+  "SharedParts.previous_pages": [
+    "Previous pages",
+    "Páginas anteriores"
+  ],
+  "SharedParts.rename_2": [
+    "Rename",
+    "Cambiar nombre"
+  ],
+  "SharedParts.section": [
+    "Section",
+    "Sección"
+  ],
+  "SharedParts.start_empty": [
+    "Start empty",
+    "Empezar vacía"
+  ],
+  "SharedParts.there_are_no_shared_parts": [
+    "Make one from a section you already have, or select a section while you edit a page and choose “Make a shared part”.",
+    "Crea una a partir de una sección que ya tengas, o selecciona una sección mientras editas una página y elige “Crear una parte compartida”."
+  ],
+  "SharedParts.these_still_show_it_take": [
+    "These still show it. Take it out there first, or choose “Use as a normal section” there to keep what visitors see.",
+    "Estas aún la muestran. Quítala primero de allí, o elige allí “Usar como sección normal” para conservar lo que ven los visitantes."
+  ],
+  "SharedParts.this_page_is_empty": [
+    "This page is empty",
+    "Esta página está vacía"
+  ],
+  "SharedParts.where_it_is_used": [
+    "Where it is used",
+    "Dónde se usa"
+  ],
+  "SharedParts.where_stands": [
+    "Where “{name}” stands",
+    "Dónde aparece “{name}”"
+  ],
+  "Site.address_of_the_editor": [
+    "Address of the editor",
+    "Dirección del editor"
+  ],
+  "Site.another_language": [
+    "Another language…",
+    "Otro idioma…"
+  ],
+  "Site.checking": [
+    "Checking…",
+    "Comprobando…"
+  ],
+  "Site.couldnt_load_the_deploy_settings": [
+    "Couldn’t load the deploy settings.",
+    "No se pudieron cargar los ajustes de despliegue."
+  ],
+  "Site.download_static_site_zip": [
+    "Download static site (.zip)",
+    "Descargar el sitio estático (.zip)"
+  ],
+  "Site.edit": [
+    "?edit",
+    "?edit"
+  ],
+  "Site.failed": [
+    "The site settings couldn’t be loaded.",
+    "No se pudieron cargar los ajustes del sitio."
+  ],
+  "Site.for_example_ca_or_sr": [
+    "For example, ca or sr-Latn",
+    "Por ejemplo, ca o sr-Latn"
+  ],
+  "Site.general": [
+    "General",
+    "General"
+  ],
+  "Site.language": [
+    "Language",
+    "Idioma"
+  ],
+  "Site.language_code": [
+    "Language code",
+    "Código del idioma"
+  ],
+  "Site.live_site": [
+    "Live site",
+    "Sitio en línea"
+  ],
+  "Site.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Site.loading_deploy_settings": [
+    "Loading deploy settings…",
+    "Cargando los ajustes de despliegue…"
+  ],
+  "Site.no_public_address_yet": [
+    "No web address yet.",
+    "Aún sin dirección web."
+  ],
+  "Site.not_up_to_date": [
+    "Not up to date. {error}",
+    "No está al día. {error}"
+  ],
+  "Site.nothing_published_yet": [
+    "Nothing published yet.",
+    "Aún no hay nada publicado."
+  ],
+  "Site.only_owners_can_change_these": [
+    "Only owners can change these settings.",
+    "Solo los propietarios pueden cambiar estos ajustes."
+  ],
+  "Site.page": [
+    "page",
+    "página"
+  ],
+  "Site.pages": [
+    "pages",
+    "páginas"
+  ],
+  "Site.pages_collection_items_forms_the": [
+    "Pages, posts and other items, forms, the design, unpublishing and deleting then wait until somebody else has approved exactly that change. Owners can go ahead alone with a reason, which the audit log keeps. They also give a reason to change these site settings or an add-on.",
+    "Las páginas, entradas y otros elementos, los formularios, el diseño, retirar del sitio y eliminar esperan entonces a que otra persona apruebe exactamente ese cambio. Los propietarios pueden seguir solos con un motivo, que queda en el registro de auditoría. También dan un motivo para cambiar estos ajustes del sitio o un complemento."
+  ],
+  "Site.public_address": [
+    "Web address of the site",
+    "Dirección web del sitio"
+  ],
+  "Site.publish_a_search_file": [
+    "Publish a search file",
+    "Publicar un archivo de búsqueda"
+  ],
+  "Site.publishing": [
+    "Publishing",
+    "Publicando"
+  ],
+  "Site.put_edit_behind_an_address": [
+    "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
+    "En este sitio, {code} detrás de la dirección de una página o entrada la abre aquí. Eso no funciona en un host que solo guarda los archivos exportados."
+  ],
+  "Site.puts_the_titles_and_texts": [
+    "Only needed for a search box on this site or in another app: puts the titles and texts of everything public in one file, {code}. Pages hidden from search engines and private content types are left out.",
+    "Solo hace falta para un buscador en este sitio o en otra aplicación: pone los títulos y textos de todo lo público en un archivo, {code}. Las páginas ocultas para los buscadores y los tipos de contenido privados quedan fuera."
+  ],
+  "Site.require_approval_before_publishing": [
+    "Require approval before publishing",
+    "Exigir aprobación antes de publicar"
+  ],
+  "Site.save_changes": [
+    "Save changes",
+    "Guardar cambios"
+  ],
+  "Site.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Site.set_by_the_server_enter": [
+    "Set by the server: {preset}. Enter another address to use that instead.",
+    "Definido por el servidor: {preset}. Escribe otra dirección para usarla en su lugar."
+  ],
+  "Site.settings_saved": [
+    "Settings saved.",
+    "Ajustes guardados."
+  ],
+  "Site.sign_in_here": [
+    "Sign in here to change the site:",
+    "Inicia sesión aquí para cambiar el sitio:"
+  ],
+  "Site.site_id": [
+    "Site ID",
+    "ID del sitio"
+  ],
+  "Site.site_name": [
+    "Site name",
+    "Nombre del sitio"
+  ],
+  "Site.take_the_published_site_with": [
+    "Take the published site with you, to keep a copy or to host it yourself.",
+    "Llévate el sitio publicado, para guardar una copia o alojarlo tú mismo."
+  ],
+  "Site.tells_browsers_and_screen_readers": [
+    "Tells browsers and screen readers how to read your pages aloud and translate them.",
+    "Indica a los navegadores y lectores de pantalla cómo leer tus páginas en voz alta y traducirlas."
+  ],
+  "Site.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "Site.up_to_date": [
+    "Up to date, {pages} {value}.",
+    "Al día, {pages} {value}."
+  ],
+  "Site.update_now": [
+    "Update now",
+    "Actualizar ahora"
+  ],
+  "Site.updating": [
+    "Updating…",
+    "Actualizando…"
+  ],
+  "Site.view_site": [
+    "View site",
+    "Ver sitio"
+  ],
+  "Site.where_visitors_find_this_site": [
+    "Where visitors find this site. Search engines, feeds and shared links use it. Without it, search engines get no list of your pages, and cannot tell which address of a page is the right one.",
+    "Dónde encuentran los visitantes este sitio. La usan los buscadores, los feeds y los enlaces compartidos. Sin ella, los buscadores no reciben la lista de tus páginas ni saben qué dirección de una página es la correcta."
+  ],
+  "SiteHeader.a_line_about_you_or": [
+    "A line about you, or your address",
+    "Una línea sobre ti, o tu dirección"
+  ],
+  "SiteHeader.button_label_like_book_a": [
+    "Button label, like Book a table",
+    "Texto del botón, como Reservar mesa"
+  ],
+  "SiteHeader.center_the_name_above_the": [
+    "Center the name above the menu",
+    "Centrar el nombre sobre el menú"
+  ],
+  "SiteHeader.change_the_logo": [
+    "Change the logo",
+    "Cambiar el logotipo"
+  ],
+  "SiteHeader.choose_a_logo": [
+    "Choose a logo",
+    "Elegir un logotipo"
+  ],
+  "SiteHeader.footer": [
+    "Footer",
+    "Pie de página"
+  ],
+  "SiteHeader.footer_text": [
+    "Footer text",
+    "Texto del pie de página"
+  ],
+  "SiteHeader.gesso_can_put_it_in": [
+    "Gesso can put it in a header with the name of your site instead. The header takes its font and colors from “Colors and fonts” and folds into a menu button on phones. If your pages already have a header of their own, remove it from them.",
+    "Gesso puede ponerlo en un encabezado con el nombre de tu sitio. El encabezado toma la fuente y los colores de “Colores y fuentes” y se pliega en un botón de menú en los teléfonos. Si tus páginas ya tienen un encabezado propio, quítalo de ellas."
+  ],
+  "SiteHeader.header": [
+    "Header",
+    "Encabezado"
+  ],
+  "SiteHeader.header_button_destination": [
+    "Header button destination",
+    "Destino del botón del encabezado"
+  ],
+  "SiteHeader.header_button_label": [
+    "Header button label",
+    "Texto del botón del encabezado"
+  ],
+  "SiteHeader.it_stands_in_place_of": [
+    "It stands in place of the site name. The name describes it to people who cannot see it.",
+    "Aparece en lugar del nombre del sitio. El nombre lo describe a quien no puede verlo."
+  ],
+  "SiteHeader.line_under_the_header": [
+    "Line under the header",
+    "Línea bajo el encabezado"
+  ],
+  "SiteHeader.logo": [
+    "Logo",
+    "Logotipo"
+  ],
+  "SiteHeader.remove_the_logo": [
+    "Remove the logo",
+    "Quitar el logotipo"
+  ],
+  "SiteHeader.repeat_the_menu_in_the": [
+    "Repeat the menu in the footer",
+    "Repetir el menú en el pie de página"
+  ],
+  "SiteHeader.show_a_footer_with_the": [
+    "Show a footer with the site name",
+    "Mostrar un pie de página con el nombre del sitio"
+  ],
+  "SiteHeader.show_the_site_name_and": [
+    "Show the site name and menu on top of every page",
+    "Mostrar el nombre del sitio y el menú al principio de todas las páginas"
+  ],
+  "SiteHeader.use_the_site_header": [
+    "Use the site header",
+    "Usar el encabezado del sitio"
+  ],
+  "SiteHeader.without_one_the_site_name": [
+    "Without one, the site name stands there as text.",
+    "Sin él, el nombre del sitio aparece allí como texto."
+  ],
+  "SiteHeader.your_menu_is_a_plain": [
+    "Your menu is a plain list of links above each page",
+    "Tu menú es una lista sencilla de enlaces encima de cada página"
+  ],
+  "Team.accepted": [
+    "Accepted",
+    "Aceptada"
+  ],
+  "Team.accepted_2": [
+    "Accepted {when}",
+    "Aceptada: {when}"
+  ],
+  "Team.afterwards_they_sign_in_at": [
+    "Afterwards they sign in at",
+    "Después inician sesión en"
+  ],
+  "Team.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Team.change": [
+    "Change {name} to {role}?",
+    "¿Cambiar el rol de {name} a {role}?"
+  ],
+  "Team.change_role": [
+    "Change role",
+    "Cambiar rol"
+  ],
+  "Team.choose_what_they_can_do": [
+    "Choose what they can do on this site.",
+    "Elige qué puede hacer en este sitio."
+  ],
+  "Team.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "Team.couldnt_update_the_team_view": [
+    "Couldn’t update the team view. Refresh to check the latest changes.",
+    "No se pudo actualizar la vista del equipo. Recarga para ver los últimos cambios."
+  ],
+  "Team.create_invite_link": [
+    "Create invite link",
+    "Crear enlace de invitación"
+  ],
+  "Team.created_by": [
+    "Created by {sender} · {createdAt}",
+    "Creada por {sender} · {createdAt}"
+  ],
+  "Team.done": [
+    "Done",
+    "Listo"
+  ],
+  "Team.expired": [
+    "Expired",
+    "Caducada"
+  ],
+  "Team.expired_2": [
+    "Expired {when}",
+    "Caducó: {when}"
+  ],
+  "Team.expires": [
+    "Expires {when}",
+    "Caduca: {when}"
+  ],
+  "Team.failed": [
+    "The team couldn’t be loaded.",
+    "No se pudo cargar el equipo."
+  ],
+  "Team.former_member": [
+    "former member",
+    "exmiembro"
+  ],
+  "Team.invitation": [
+    "{role} invitation",
+    "Invitación de {role}"
+  ],
+  "Team.invitation_link": [
+    "Invitation link",
+    "Enlace de invitación"
+  ],
+  "Team.invitation_revoked": [
+    "Invitation revoked.",
+    "Invitación retirada."
+  ],
+  "Team.invitations": [
+    "Invitations",
+    "Invitaciones"
+  ],
+  "Team.invite_a_teammate": [
+    "Invite a teammate",
+    "Invitar a alguien al equipo"
+  ],
+  "Team.invite_role": [
+    "Invite role",
+    "Rol de la invitación"
+  ],
+  "Team.joined": [
+    "Joined {value}",
+    "Se unió: {value}"
+  ],
+  "Team.link_copied": [
+    "Link copied.",
+    "Enlace copiado."
+  ],
+  "Team.loading": [
+    "Loading the team",
+    "Cargando el equipo"
+  ],
+  "Team.local_links_work_on_this": [
+    "Your site runs only on this computer, so the link works only here. Try it in a private window.",
+    "Tu sitio solo funciona en este equipo, así que el enlace solo sirve aquí. Pruébalo en una ventana privada."
+  ],
+  "Team.member_removed": [
+    "Member removed.",
+    "Miembro quitado."
+  ],
+  "Team.members": [
+    "Members · {count}",
+    "Miembros · {count}"
+  ],
+  "Team.no_invitations_yet": [
+    "No invitations yet.",
+    "Aún no hay invitaciones."
+  ],
+  "Team.older_invitations": [
+    "Older invitations",
+    "Invitaciones anteriores"
+  ],
+  "Team.owner": [
+    "Owner",
+    "Propietario"
+  ],
+  "Team.owners_have_full_administrative_access": [
+    "Owners have full administrative access.",
+    "Los propietarios tienen acceso administrativo completo."
+  ],
+  "Team.pending": [
+    "Pending",
+    "Pendiente"
+  ],
+  "Team.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "Team.remove_member": [
+    "Remove member",
+    "Quitar miembro"
+  ],
+  "Team.reset_sign_in": [
+    "Reset sign-in",
+    "Restablecer el acceso"
+  ],
+  "Team.reset_sign_in_for": [
+    "Reset sign-in for {name}",
+    "Restablecer el acceso de {name}"
+  ],
+  "Team.revoke": [
+    "Revoke",
+    "Retirar"
+  ],
+  "Team.revoke_invitation": [
+    "Revoke invitation",
+    "Retirar la invitación"
+  ],
+  "Team.role_for": [
+    "Role for {name}",
+    "Rol de {name}"
+  ],
+  "Team.role_updated": [
+    "Role updated.",
+    "Rol actualizado."
+  ],
+  "Team.select_the_link_and_copy": [
+    "Select the link and copy it manually.",
+    "Selecciona el enlace y cópialo a mano."
+  ],
+  "Team.share_this_link_privately_it": [
+    "Share this {role} link privately. It works once and expires in 72 hours.",
+    "Envía este enlace de {role} en privado. Sirve una vez y caduca en 72 horas."
+  ],
+  "Team.the_invitation_link_will_stop": [
+    "The invitation link will stop working immediately.",
+    "El enlace de invitación dejará de funcionar al instante."
+  ],
+  "Team.two_step_sign_in_on": [
+    " · Two-step sign-in on",
+    " · Verificación en dos pasos activada"
+  ],
+  "Team.uses_a_passkey": [
+    " · Uses a passkey",
+    " · Usa una clave de acceso"
+  ],
+  "Team.you": [
+    " (you)",
+    " (tú)"
+  ],
+  "TeamAccess.also_turn_off_two_step": [
+    "Also turn off two-step sign-in, for a lost phone",
+    "Desactivar también la verificación en dos pasos, por un teléfono perdido"
+  ],
+  "TeamAccess.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "TeamAccess.contributors": [
+    "Contributors",
+    "Colaboradores"
+  ],
+  "TeamAccess.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "TeamAccess.create_link": [
+    "Create link",
+    "Crear enlace"
+  ],
+  "TeamAccess.done": [
+    "Done",
+    "Listo"
+  ],
+  "TeamAccess.editors": [
+    "Editors",
+    "Editores"
+  ],
+  "TeamAccess.give_this_link_to_privately": [
+    "Give this link to {name} privately. It works once and expires in 24 hours.",
+    "Da este enlace a {name} en privado. Sirve una vez y caduca en 24 horas."
+  ],
+  "TeamAccess.link_copied": [
+    "Link copied.",
+    "Enlace copiado."
+  ],
+  "TeamAccess.owners": [
+    "Owners",
+    "Propietarios"
+  ],
+  "TeamAccess.people_with_these_roles_need": [
+    "People with these roles need a passkey, or a password and a code from an app on their phone. Anyone without it sets it up the next time they open Gesso.",
+    "Las personas con estos roles necesitan una clave de acceso, o una contraseña y un código de una aplicación del teléfono. Quien no lo tenga lo configura la próxima vez que abra Gesso."
+  ],
+  "TeamAccess.require_two_step_sign_in": [
+    "Require two-step sign-in",
+    "Exigir la verificación en dos pasos"
+  ],
+  "TeamAccess.reset_link": [
+    "Reset link",
+    "Enlace de restablecimiento"
+  ],
+  "TeamAccess.reset_sign_in": [
+    "Reset sign-in",
+    "Restablecer el acceso"
+  ],
+  "TeamAccess.reviewers": [
+    "Reviewers",
+    "Revisores"
+  ],
+  "TeamAccess.saved": [
+    "Saved.",
+    "Guardado."
+  ],
+  "TeamAccess.select_the_link_and_copy": [
+    "Select the link and copy it manually.",
+    "Selecciona el enlace y cópialo a mano."
+  ],
+  "TeamAccess.that_didnt_work_reload_and": [
+    "That didn’t work. Reload and try again.",
+    "No funcionó. Recarga e inténtalo de nuevo."
+  ],
+  "TeamAccess.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "TeamAccess.viewers": [
+    "Viewers",
+    "Lectores"
+  ],
+  "Templates.address_of_every": [
+    "Address of every {one}",
+    "Dirección de cada elemento ({one})"
+  ],
+  "Templates.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Templates.couldnt_load_the_item_templates": [
+    "Couldn’t load the post layouts.",
+    "No se pudieron cargar las maquetaciones de entradas."
+  ],
+  "Templates.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "Templates.delete_2": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Templates.design_the_page": [
+    "Set up the {one} layout",
+    "Crear la maquetación: {one}"
+  ],
+  "Templates.duplicate_2": [
+    "Duplicate",
+    "Duplicar"
+  ],
+  "Templates.edit_the_page_design": [
+    "Edit the {one} layout",
+    "Editar la maquetación: {one}"
+  ],
+  "Templates.edited": [
+    "Edited {updated_at}",
+    "Editado: {updated_at}"
+  ],
+  "Templates.have_no_page_of_their": [
+    "have no page of their own yet.",
+    "aún no tienen página propia."
+  ],
+  "Templates.items_of": [
+    "Items of “{name}”",
+    "Elementos de “{name}”"
+  ],
+  "Templates.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "Templates.no_address_yet": [
+    " · no address yet",
+    " · aún sin dirección"
+  ],
+  "Templates.no_item_is_shown_with": [
+    "No item is shown with “{title}”. You can restore it from the trash in the Content panel of any page.",
+    "Ningún elemento se muestra con “{title}”. Puedes restaurarla desde la papelera en el panel Contenido de cualquier página."
+  ],
+  "Templates.none_yet": [
+    "Every content type that you add gets a layout here. There is none yet.",
+    "Cada tipo de contenido que añades recibe una maquetación aquí. Aún no hay ninguna."
+  ],
+  "Templates.not_in_use": [
+    " · not in use",
+    " · sin usar"
+  ],
+  "Templates.one_design_for_every_item": [
+    "One layout for every post or other item of the same content type. These have no address of their own.",
+    "Una maquetación para todas las entradas u otros elementos del mismo tipo de contenido. No tienen dirección propia."
+  ],
+  "Templates.one_design_shows_every_it": [
+    "One layout shows every {one}. It starts with the fields you have, and you can change it like any page.",
+    "Una maquetación muestra cada elemento ({one}). Empieza con los campos que tienes, y puedes cambiarla como cualquier página."
+  ],
+  "Templates.start_designing": [
+    "Start with this layout",
+    "Empezar con esta maquetación"
+  ],
+  "Templates.the_last_part_is_the": [
+    "The last part is the address of each {one}.",
+    "La última parte es la dirección de cada elemento ({one})."
+  ],
+  "Templates.use_the_built_in_layout": [
+    "use the built-in layout.",
+    "usan la maquetación incluida."
+  ],
+  "Templates.use_this": [
+    "Use this",
+    "Usar esta"
+  ],
+  "ThemeLook.1_page": [
+    "1 page",
+    "1 página"
+  ],
+  "ThemeLook.and": [
+    "{titles} and {last}",
+    "{titles} y {last}"
+  ],
+  "ThemeLook.changing_pages": [
+    "Changing pages…",
+    "Cambiando las páginas…"
+  ],
+  "ThemeLook.could_not_check_which_pages": [
+    "Could not check which pages follow these colors and fonts.",
+    "No se pudo comprobar qué páginas siguen estos colores y fuentes."
+  ],
+  "ThemeLook.do": [
+    "do",
+    "no siguen"
+  ],
+  "ThemeLook.does": [
+    "does",
+    "no sigue"
+  ],
+  "ThemeLook.follow": [
+    "follow",
+    "siguen"
+  ],
+  "ThemeLook.follows": [
+    "follows",
+    "sigue"
+  ],
+  "ThemeLook.font": [
+    "font",
+    "fuente"
+  ],
+  "ThemeLook.font_and_colors": [
+    "font and colors",
+    "fuente y colores"
+  ],
+  "ThemeLook.font_or_colors": [
+    "font or colors",
+    "fuente o colores"
+  ],
+  "ThemeLook.gesso_saves_a_version_of": [
+    "Gesso saves a version of each page first, then changes the drafts. Nothing goes live until you publish.",
+    "Gesso guarda primero una versión de cada página y luego cambia los borradores. No se publica nada hasta que tú publiques."
+  ],
+  "ThemeLook.has_its": [
+    "has its",
+    "usa valores"
+  ],
+  "ThemeLook.have_their": [
+    "have their",
+    "usan valores"
+  ],
+  "ThemeLook.it": [
+    "it",
+    "esa página"
+  ],
+  "ThemeLook.more": [
+    "{more} more",
+    "{more} más"
+  ],
+  "ThemeLook.not_follow_the_theme": [
+    "{count} {value} not follow these colors and fonts",
+    "{count} {value} estos colores y fuentes"
+  ],
+  "ThemeLook.now_the_theme_publish_to_2": [
+    "{done} now {value} these colors and fonts. Publish {value2} to update your site. To go back, open the page and choose History.",
+    "{done} ahora {value} estos colores y fuentes. Publica {value2} para actualizar tu sitio. Para volver atrás, abre la página y elige Historial."
+  ],
+  "ThemeLook.on": [
+    "On {title}, {note}",
+    "En {title}, {note}"
+  ],
+  "ThemeLook.open_the_page_and_change": [
+    "Open the page and change the color in Build → Design. The checklist before publishing names them too.",
+    "Abre la página y cambia el color en Construir → Diseño. La lista de comprobación antes de publicar también los menciona."
+  ],
+  "ThemeLook.own_so_changes_here_do": [
+    "{pages} {value} own {what}, so changes here do not show there.",
+    "{pages} {value} propios ({what}), así que los cambios de aquí no se ven allí."
+  ],
+  "ThemeLook.pages": [
+    "{n} pages",
+    "{n} páginas"
+  ],
+  "ThemeLook.save_a_theme_first": [
+    "Save your colors and fonts first.",
+    "Guarda primero tus colores y fuentes."
+  ],
+  "ThemeLook.some_texts_keep_a_color": [
+    "Some texts keep a color of their own",
+    "Algunos textos conservan un color propio"
+  ],
+  "ThemeLook.start_from_the_look_of": [
+    "Start from the look of the home page",
+    "Partir de la apariencia de la página de inicio"
+  ],
+  "ThemeLook.them": [
+    "them",
+    "esas páginas"
+  ],
+  "ThemeLook.use_the_theme_on": [
+    "Use these colors and fonts on {count}",
+    "Usar estos colores y fuentes en {count}"
+  ],
+  "Threads.all_comments": [
+    "‹ All comments",
+    "‹ Todos los comentarios"
+  ],
+  "Threads.all_on_this": [
+    "All on this {noun}",
+    "Todos aquí ({noun})"
+  ],
+  "Threads.close_comments": [
+    "Close comments",
+    "Cerrar comentarios"
+  ],
+  "Threads.comment": [
+    "{noun} comment",
+    "Comentario: {noun}"
+  ],
+  "Threads.comment_2": [
+    "Comment",
+    "Comentario"
+  ],
+  "Threads.comment_on": [
+    "Comment on {noun}",
+    "Comentar: {noun}"
+  ],
+  "Threads.comment_on_2": [
+    "Comment on {part}",
+    "Comentar: {part}"
+  ],
+  "Threads.comment_scope": [
+    "Comment scope",
+    "Qué comentarios"
+  ],
+  "Threads.comments": [
+    "Comments",
+    "Comentarios"
+  ],
+  "Threads.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Threads.delete_this_conversation": [
+    "Delete this conversation",
+    "Eliminar esta conversación"
+  ],
+  "Threads.delete_this_conversation_with_every": [
+    "Delete this conversation, with every answer in it, for good?",
+    "¿Eliminar para siempre esta conversación, con todas sus respuestas?"
+  ],
+  "Threads.former_member": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "Threads.guest": [
+    " (guest)",
+    " (invitado)"
+  ],
+  "Threads.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "Threads.loading_comments": [
+    "Loading comments…",
+    "Cargando los comentarios…"
+  ],
+  "Threads.mention_somebody": [
+    "Mention somebody",
+    "Mencionar a alguien"
+  ],
+  "Threads.message": [
+    "message",
+    "mensaje"
+  ],
+  "Threads.messages": [
+    "messages",
+    "mensajes"
+  ],
+  "Threads.new_comment": [
+    "New comment",
+    "Comentario nuevo"
+  ],
+  "Threads.no_longer_on_this": [
+    "{part} no longer on this {noun}",
+    "{part} que ya no existe ({noun})"
+  ],
+  "Threads.no_open_comments_on_this": [
+    "No open comments on this {value}.",
+    "Ningún comentario abierto aquí: {value}."
+  ],
+  "Threads.no_resolved_comments_on_this": [
+    "No resolved comments on this {value}.",
+    "Ningún comentario resuelto aquí: {value}."
+  ],
+  "Threads.open": [
+    "Open",
+    "Abiertos"
+  ],
+  "Threads.post_comment": [
+    "Post comment",
+    "Publicar comentario"
+  ],
+  "Threads.post_reply": [
+    "Post reply",
+    "Publicar respuesta"
+  ],
+  "Threads.reopen": [
+    "Reopen",
+    "Reabrir"
+  ],
+  "Threads.reply": [
+    "Reply",
+    "Responder"
+  ],
+  "Threads.reply_guests_with_the_preview": [
+    "Reply. Guests with the preview link can read it.",
+    "Responde. Los invitados con el enlace de la vista previa pueden leerlo."
+  ],
+  "Threads.resolve": [
+    "Resolve",
+    "Resolver"
+  ],
+  "Threads.resolved": [
+    "Resolved",
+    "Resueltos"
+  ],
+  "Threads.retry": [
+    "Retry",
+    "Reintentar"
+  ],
+  "Threads.selected": [
+    "Selected {part}",
+    "Seleccionado: {part}"
+  ],
+  "Threads.this_comment_thread_is_unavailable": [
+    "This comment thread is unavailable.",
+    "Esta conversación de comentarios no está disponible."
+  ],
+  "Threads.thread": [
+    "Thread",
+    "Conversación"
+  ],
+  "Threads.thread_status": [
+    "Thread status",
+    "Estado de la conversación"
+  ],
+  "Threads.unable_to_load_comments": [
+    "Unable to load comments.",
+    "No se pudieron cargar los comentarios."
+  ],
+  "Threads.unable_to_update_comments_try": [
+    "Unable to update comments. Try again.",
+    "No se pudieron actualizar los comentarios. Inténtalo de nuevo."
+  ],
+  "Traffic.75th_percentile_across_reported_page": [
+    "So it was for three out of four visits.",
+    "Así fue en tres de cada cuatro visitas."
+  ],
+  "Traffic.all_pages": [
+    "All pages",
+    "Todas las páginas"
+  ],
+  "Traffic.answers_a_click_after": [
+    "Answers a click after",
+    "Responde a un clic en"
+  ],
+  "Traffic.collection_is_off_a_site": [
+    "Visits are not counted yet. An owner can switch it on: without names and without cookies.",
+    "Las visitas aún no se cuentan. Un propietario puede activarlo: sin nombres y sin cookies."
+  ],
+  "Traffic.daily_page_views_in_utc": [
+    "Daily page views in UTC",
+    "Visitas a páginas por día en UTC"
+  ],
+  "Traffic.date": [
+    "Date",
+    "Fecha"
+  ],
+  "Traffic.disable_and_delete_data": [
+    "Stop counting and delete the numbers",
+    "Dejar de contar y eliminar los números"
+  ],
+  "Traffic.enable_measurements": [
+    "Count visits",
+    "Contar visitas"
+  ],
+  "Traffic.gesso_adds_a_small_script": [
+    "Gesso adds a small script to the pages it serves. Each page load gets a new random ID. Gesso stores no cookies and no full addresses, and respects Do Not Track.",
+    "Gesso añade un pequeño script a las páginas que sirve. Cada carga de página recibe un nuevo ID aleatorio. Gesso no guarda cookies ni direcciones completas y respeta Do Not Track."
+  ],
+  "Traffic.good": [
+    "Good",
+    "Bien"
+  ],
+  "Traffic.loading_traffic": [
+    "Loading the visits…",
+    "Cargando las visitas…"
+  ],
+  "Traffic.measurement_settings": [
+    "How visits are counted",
+    "Cómo se cuentan las visitas"
+  ],
+  "Traffic.moves_while_it_loads_by": [
+    "Moves while it loads by",
+    "Se mueve al cargar en"
+  ],
+  "Traffic.ms": [
+    " ms",
+    " ms"
+  ],
+  "Traffic.needs_improvement": [
+    "Could be better",
+    "Puede mejorar"
+  ],
+  "Traffic.no_data": [
+    "No data",
+    "Sin datos"
+  ],
+  "Traffic.no_views_received_for_this": [
+    "Nobody came in this time.",
+    "Nadie vino en este tiempo."
+  ],
+  "Traffic.page": [
+    "Page",
+    "Página"
+  ],
+  "Traffic.page_traffic": [
+    "Views by page",
+    "Visitas por página"
+  ],
+  "Traffic.page_views": [
+    "Page views",
+    "Visitas a páginas"
+  ],
+  "Traffic.poor": [
+    "Poor",
+    "Mal"
+  ],
+  "Traffic.sample": [
+    "sample",
+    "muestra"
+  ],
+  "Traffic.samples": [
+    "samples",
+    "muestras"
+  ],
+  "Traffic.select_a_page_to_filter": [
+    "Choose a page to see only its visits.",
+    "Elige una página para ver solo sus visitas."
+  ],
+  "Traffic.selected_page": [
+    "Selected page",
+    "Página seleccionada"
+  ],
+  "Traffic.share": [
+    "Share",
+    "Proporción"
+  ],
+  "Traffic.shows_its_main_part_after": [
+    "Shows its main part after",
+    "Muestra su parte principal en"
+  ],
+  "Traffic.stop_collecting_measurements_and_permane": [
+    "Stop counting, and delete all numbers of this site for good?",
+    "¿Dejar de contar y eliminar para siempre todos los números de este sitio?"
+  ],
+  "Traffic.unable_to_update_traffic_data": [
+    "We could not load the visits.",
+    "No se pudieron cargar las visitas."
+  ],
+  "Traffic.unassigned": [
+    "Other pages",
+    "Otras páginas"
+  ],
+  "Traffic.unassigned_views_come_from_pages": [
+    "Other pages are those that are not published in Gesso, or that count with a script added by hand.",
+    "Las otras páginas son las que no se publican en Gesso, o que cuentan con un script añadido a mano."
+  ],
+  "Traffic.view_daily_counts": [
+    "Every day as a number",
+    "Cada día en cifras"
+  ],
+  "Traffic.views": [
+    "{date} · {count} views",
+    "{date} · {count} visitas"
+  ],
+  "Traffic.views_2": [
+    "Views",
+    "Vistas"
+  ],
+  "Traffic.views_by_page": [
+    "Views by page",
+    "Visitas por página"
+  ],
+  "Traffic.zip_exports_and_deploys_to": [
+    "ZIP exports and deploys to static hosts leave the script out, because nothing there can receive the numbers. For your own pages on this address, add:",
+    "Las exportaciones ZIP y los despliegues en hosts estáticos dejan fuera el script, porque allí nada puede recibir los números. Para tus propias páginas en esta dirección, añade:"
+  ],
+  "Trash.delete_forever": [
+    "Delete forever",
+    "Eliminar para siempre"
+  ],
+  "Trash.delete_forever_2": [
+    "Delete “{title}” forever?",
+    "¿Eliminar “{title}” para siempre?"
+  ],
+  "Trash.failed": [
+    "The trash couldn’t be loaded.",
+    "No se pudo cargar la papelera."
+  ],
+  "Trash.is_back_as_a_draft": [
+    "“{title}” is back as a draft. Visitors see it once you publish it.",
+    "“{title}” ha vuelto como borrador. Los visitantes la verán cuando la publiques."
+  ],
+  "Trash.its_content_saved_versions_comments": [
+    "Its content, saved versions, comments and reviews are deleted too. This cannot be undone.",
+    "También se eliminan su contenido, las versiones guardadas, los comentarios y las revisiones. No se puede deshacer."
+  ],
+  "Trash.keep_it_in_the_trash": [
+    "Keep it in the trash",
+    "Dejarla en la papelera"
+  ],
+  "Trash.loading_the_trash": [
+    "Loading the trash…",
+    "Cargando la papelera…"
+  ],
+  "Trash.open_the_page": [
+    "Open the page",
+    "Abrir la página"
+  ],
+  "Trash.pages_in_the_trash": [
+    "Pages in the trash",
+    "Páginas en la papelera"
+  ],
+  "Trash.restore": [
+    "Restore",
+    "Restaurar"
+  ],
+  "Trash.the_trash_is_empty": [
+    "The trash is empty.",
+    "La papelera está vacía."
+  ],
+  "Trash.trash": [
+    "Trash",
+    "Papelera"
+  ],
+  "Trash.visitors_cannot_see_these_pages": [
+    "Visitors cannot see these pages. Restore one to work on it again.",
+    "Los visitantes no pueden ver estas páginas. Restaura una para volver a trabajar en ella."
+  ],
+  "Webhooks.actions": [
+    "Actions",
+    "Acciones"
+  ],
+  "Webhooks.active": [
+    "Active",
+    "Activo"
+  ],
+  "Webhooks.all_of_these": [
+    "All of these",
+    "Todos estos"
+  ],
+  "Webhooks.attempts_2": [
+    "Attempts",
+    "Intentos"
+  ],
+  "Webhooks.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Webhooks.code": [
+    "Code",
+    "Código"
+  ],
+  "Webhooks.copy_secret": [
+    "Copy secret",
+    "Copiar el secreto"
+  ],
+  "Webhooks.copy_this_now_gesso_will": [
+    "Copy this now. Gesso will not show it again.",
+    "Cópialo ahora. Gesso no lo volverá a mostrar."
+  ],
+  "Webhooks.create_webhook": [
+    "Create webhook",
+    "Crear webhook"
+  ],
+  "Webhooks.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Webhooks.delete_webhook": [
+    "Delete webhook",
+    "Eliminar webhook"
+  ],
+  "Webhooks.deliveries": [
+    "Deliveries",
+    "Entregas"
+  ],
+  "Webhooks.delivery": [
+    "Delivery",
+    "Entrega"
+  ],
+  "Webhooks.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "Webhooks.edit_webhook": [
+    "Edit webhook",
+    "Editar webhook"
+  ],
+  "Webhooks.endpoint_url": [
+    "Endpoint URL",
+    "URL del endpoint"
+  ],
+  "Webhooks.event": [
+    "Event",
+    "Evento"
+  ],
+  "Webhooks.failed": [
+    "The webhooks couldn’t be loaded.",
+    "No se pudieron cargar los webhooks."
+  ],
+  "Webhooks.from_the_next_event_on": [
+    "From the next event on. What is in the list of deliveries stays as it is, also when you send it again.",
+    "A partir del próximo evento. Lo que está en la lista de entregas queda como está, también cuando lo envías de nuevo."
+  ],
+  "Webhooks.hide_deliveries": [
+    "Hide deliveries",
+    "Ocultar entregas"
+  ],
+  "Webhooks.http": [
+    " · HTTP ",
+    " · HTTP "
+  ],
+  "Webhooks.ive_saved_it": [
+    "I’ve saved it",
+    "Ya la guardé"
+  ],
+  "Webhooks.loading_deliveries": [
+    "Loading deliveries…",
+    "Cargando las entregas…"
+  ],
+  "Webhooks.loading_webhooks": [
+    "Loading webhooks…",
+    "Cargando los webhooks…"
+  ],
+  "Webhooks.new_webhook": [
+    "New webhook",
+    "Webhook nuevo"
+  ],
+  "Webhooks.next_attempt": [
+    "Next attempt {nextAttemptAt}",
+    "Próximo intento: {nextAttemptAt}"
+  ],
+  "Webhooks.no_deliveries_yet": [
+    "No deliveries yet.",
+    "Aún no hay entregas."
+  ],
+  "Webhooks.no_webhooks_yet": [
+    "No webhooks yet.",
+    "Aún no hay webhooks."
+  ],
+  "Webhooks.pause": [
+    "Pause",
+    "Pausar"
+  ],
+  "Webhooks.paused": [
+    "Paused",
+    "En pausa"
+  ],
+  "Webhooks.queued_again": [
+    "Queued again.",
+    "De nuevo en la cola."
+  ],
+  "Webhooks.recent_deliveries": [
+    "Recent deliveries",
+    "Entregas recientes"
+  ],
+  "Webhooks.replace_secret": [
+    "Replace secret",
+    "Reemplazar el secreto"
+  ],
+  "Webhooks.requests_are_signed_with_the": [
+    "Requests are signed with the new secret at once. Whoever checks the old one refuses them until it is replaced there too.",
+    "Las solicitudes se firman con el secreto nuevo al instante. Quien compruebe el anterior las rechaza hasta que también se cambie allí."
+  ],
+  "Webhooks.resume": [
+    "Resume",
+    "Reanudar"
+  ],
+  "Webhooks.save_webhook": [
+    "Save webhook",
+    "Guardar webhook"
+  ],
+  "Webhooks.secret_copied": [
+    "Secret copied.",
+    "Secreto copiado."
+  ],
+  "Webhooks.select_the_secret_and_copy": [
+    "Select the secret and copy it manually.",
+    "Selecciona el secreto y cópialo a mano."
+  ],
+  "Webhooks.send_a_signed_https_request_2": [
+    "Send a signed HTTPS request, or a message to Slack or Discord, when something happens on the site. A request that fails is tried again for about 15 hours.",
+    "Envía una solicitud HTTPS firmada, o un mensaje a Slack o Discord, cuando pasa algo en el sitio. Una solicitud que falla se vuelve a intentar durante unas 15 horas."
+  ],
+  "Webhooks.send_again": [
+    "Send again",
+    "Enviar de nuevo"
+  ],
+  "Webhooks.sent_again": [
+    " · sent again",
+    " · enviado de nuevo"
+  ],
+  "Webhooks.signing_secret": [
+    "Signing secret",
+    "Secreto de firma"
+  ],
+  "Webhooks.status": [
+    "Status",
+    "Estado"
+  ],
+  "Webhooks.stop_sending_events_to_this": [
+    "Stop sending events to this URL? Recent delivery history is removed.",
+    "¿Dejar de enviar eventos a esta URL? Se quita el historial reciente de entregas."
+  ],
+  "Webhooks.test_delivery": [
+    "Test delivery",
+    "Probar la entrega"
+  ],
+  "Webhooks.test_delivery_failed": [
+    "Test delivery failed.",
+    "La entrega de prueba falló."
+  ],
+  "Webhooks.test_delivery_succeeded": [
+    "Test delivery succeeded.",
+    "La entrega de prueba funcionó."
+  ],
+  "Webhooks.the_body_of_this_delivery": [
+    "The body of this delivery is no longer kept.",
+    "El contenido de esta entrega ya no se conserva."
+  ],
+  "Webhooks.tried": [
+    {
+      "one": "{count} attempt",
+      "other": "{count} attempts"
+    },
+    {
+      "one": "{count} intento",
+      "other": "{count} intentos"
+    }
+  ],
+  "Webhooks.view": [
+    "View",
+    "Ver"
+  ],
+  "Webhooks.webhook_created": [
+    "Webhook created.",
+    "Webhook creado."
+  ],
+  "Webhooks.webhook_deleted": [
+    "Webhook deleted.",
+    "Webhook eliminado."
+  ],
+  "Webhooks.webhook_paused": [
+    "Webhook paused.",
+    "Webhook en pausa."
+  ],
+  "Webhooks.webhook_resumed": [
+    "Webhook resumed.",
+    "Webhook reanudado."
+  ],
+  "Webhooks.webhook_saved": [
+    "Webhook saved.",
+    "Webhook guardado."
+  ],
+  "Webhooks.what_it_sends": [
+    "What it sends",
+    "Qué envía"
+  ],
+  "Webhooks.when": [
+    "When",
+    "Cuándo"
+  ],
+  "Workspace.a_starting_point_for_long": [
+    "A starting point for long-form writing",
+    "Un punto de partida para textos largos"
+  ],
+  "Workspace.aa": [
+    "Aa",
+    "Aa"
+  ],
+  "Workspace.all": [
+    "All",
+    "Todo"
+  ],
+  "Workspace.article": [
+    "Article",
+    "Artículo"
+  ],
+  "Workspace.bundled_by_gesso_start_a": [
+    "Layouts for new pages, content types with their fields ready, and small programs for the site.",
+    "Maquetaciones para páginas nuevas, tipos de contenido con sus campos listos y pequeños programas para el sitio."
+  ],
+  "Workspace.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "Workspace.collection_kit": [
+    "Content type",
+    "Tipo de contenido"
+  ],
+  "Workspace.collection_name": [
+    "Name",
+    "Nombre"
+  ],
+  "Workspace.connection_interrupted_check_your_change": [
+    "Connection interrupted. Check your changes before retrying.",
+    "Se interrumpió la conexión. Revisa tus cambios antes de reintentar."
+  ],
+  "Workspace.couldnt_load_settings_reload_to": [
+    "This screen did not open.",
+    "Esta pantalla no se abrió."
+  ],
+  "Workspace.couldnt_load_the_collection_kits": [
+    "We could not load the content types.",
+    "No se pudieron cargar los tipos de contenido."
+  ],
+  "Workspace.headline_introduction_and_call_to": [
+    "Headline, introduction and call to action",
+    "Titular, introducción y llamada a la acción"
+  ],
+  "Workspace.install_kit": [
+    "Add it",
+    "Añadirlo"
+  ],
+  "Workspace.installed": [
+    "“{name}” was added.",
+    "Se añadió “{name}”."
+  ],
+  "Workspace.landing_page": [
+    "Offer",
+    "Oferta"
+  ],
+  "Workspace.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Workspace.only_owners_can_manage": [
+    "Only owners can manage {tab}.",
+    "Solo los propietarios pueden administrar {tab}."
+  ],
+  "Workspace.open": [
+    "Open {name} →",
+    "Abrir {name} →"
+  ],
+  "Workspace.page_layout": [
+    "Page layout",
+    "Maquetación de página"
+  ],
+  "Workspace.page_layouts": [
+    "Page layouts",
+    "Maquetaciones de página"
+  ],
+  "Workspace.plugins": [
+    "Tools",
+    "Herramientas"
+  ],
+  "Workspace.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Workspace.set_up_kit": [
+    "Add",
+    "Añadir"
+  ],
+  "Workspace.that_collection_already_exists_choose": [
+    "You have one with this name. Choose another.",
+    "Ya tienes uno con este nombre. Elige otro."
+  ],
+  "Workspace.use_layout": [
+    "Use layout",
+    "Usar maquetación"
+  ],
+  "activity.approved": [
+    "approved",
+    "aprobó"
+  ],
+  "activity.cancelled_the_schedule_of": [
+    "cancelled the schedule of",
+    "canceló la programación de"
+  ],
+  "activity.could_not_publish_on_schedule": [
+    "could not publish on schedule",
+    "no pudo publicar a la hora prevista"
+  ],
+  "activity.created": [
+    "created",
+    "creó"
+  ],
+  "activity.deleted_a_version_of": [
+    "deleted a version of",
+    "eliminó una versión de"
+  ],
+  "activity.duplicated": [
+    "duplicated",
+    "duplicó"
+  ],
+  "activity.edited": [
+    "edited",
+    "editó"
+  ],
+  "activity.former_member": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "activity.gesso": [
+    "Gesso",
+    "Gesso"
+  ],
+  "activity.kept_a_version_of": [
+    "kept a version of",
+    "guardó una versión de"
+  ],
+  "activity.made_the_home_page": [
+    "made the home page",
+    "hizo página de inicio"
+  ],
+  "activity.moved_to_trash": [
+    "moved to trash",
+    "movió a la papelera"
+  ],
+  "activity.permanently_deleted": [
+    "permanently deleted",
+    "eliminó para siempre"
+  ],
+  "activity.published": [
+    "published",
+    "publicó"
+  ],
+  "activity.put_the_old_version_back": [
+    "put the old version back online of",
+    "volvió a publicar la versión anterior de"
+  ],
+  "activity.renamed": [
+    "renamed",
+    "cambió el nombre de"
+  ],
+  "activity.requested_changes_to": [
+    "asked for changes to",
+    "pidió cambios en"
+  ],
+  "activity.restored": [
+    "restored",
+    "restauró"
+  ],
+  "activity.restored_a_version_of": [
+    "restored a version of",
+    "restauró una versión de"
+  ],
+  "activity.scheduled": [
+    "scheduled",
+    "programó"
+  ],
+  "activity.sent_for_review": [
+    "sent for review",
+    "enviado a revisión"
+  ],
+  "activity.stopped_the_schedule_of": [
+    "stopped the schedule of",
+    "detuvo la programación de"
+  ],
+  "activity.the_shared_part": [
+    "{what} the shared part",
+    "{what} la parte compartida"
+  ],
+  "activity.took_offline": [
+    "unpublished",
+    "retiró del sitio"
+  ],
+  "activity.undid_an_edit_on": [
+    "undid an edit on",
+    "deshizo un cambio en"
+  ],
+  "activity.updated": [
+    "updated",
+    "actualizó"
+  ],
+  "activity.went_back_to_what_is": [
+    "went back to what is live on",
+    "volvió a lo que está en línea en"
+  ],
+  "activity.withdrew_the_review_of": [
+    "withdrew the review of",
+    "retiró la revisión de"
+  ],
+  "addresses.no_page_has_the_address": [
+    "No page has the address {path}, so visitors who follow this link find nothing.",
+    "Ninguna página tiene la dirección {path}, así que quien sigue este enlace no encuentra nada."
+  ],
+  "addresses.the_page_at_is_a": [
+    "The page at {path} is a draft. Visitors see this link once it is published.",
+    "La página en {path} es un borrador. Los visitantes ven este enlace cuando se publique."
+  ],
+  "api.the_server_answered": [
+    "The server answered {status}.",
+    "El servidor respondió {status}."
+  ],
+  "api.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "auditLogic.access_changed": [
+    "Access changed",
+    "Acceso modificado"
+  ],
+  "auditLogic.account_made_by_the_identity": [
+    "Account made by the identity provider",
+    "Cuenta creada por el proveedor de identidad"
+  ],
+  "auditLogic.ai_app_disconnected_its_token": [
+    "AI app disconnected, its token was used twice",
+    "Aplicación de IA desconectada, su token se usó dos veces"
+  ],
+  "auditLogic.ai_app_or_key_connected": [
+    "AI app or key connected",
+    "Aplicación o clave de IA conectada"
+  ],
+  "auditLogic.ai_app_or_key_disconnected": [
+    "AI app or key disconnected",
+    "Aplicación o clave de IA desconectada"
+  ],
+  "auditLogic.ai_app_replaced": [
+    "AI app replaced",
+    "Aplicación de IA reemplazada"
+  ],
+  "auditLogic.ai_asked": [
+    "AI asked",
+    "Petición a la IA"
+  ],
+  "auditLogic.approval_rule_changed": [
+    "Approval rule changed",
+    "Regla de aprobación modificada"
+  ],
+  "auditLogic.approval_skipped": [
+    "Approval skipped",
+    "Aprobación omitida"
+  ],
+  "auditLogic.before": [
+    "Before: {text}",
+    "Antes: {text}"
+  ],
+  "auditLogic.change_approved": [
+    "Change approved",
+    "Cambio aprobado"
+  ],
+  "auditLogic.change_declined": [
+    "Change declined",
+    "Cambio rechazado"
+  ],
+  "auditLogic.change_sent_for_review": [
+    "Change sent for review",
+    "Cambio enviado a revisión"
+  ],
+  "auditLogic.changed": [
+    "Changed: {fields}",
+    "Modificado: {fields}"
+  ],
+  "auditLogic.comment_of_a_guest_deleted": [
+    "Comment of a guest deleted",
+    "Comentario de un invitado eliminado"
+  ],
+  "auditLogic.details_put_in": [
+    "Own details put into the example",
+    "Datos propios puestos en el ejemplo"
+  ],
+  "auditLogic.details_taken_out": [
+    "Own details taken out again",
+    "Datos propios retirados"
+  ],
+  "auditLogic.done_approved": [
+    "approved",
+    "aprobado"
+  ],
+  "auditLogic.done_cancelled": [
+    "cancelled",
+    "cancelado"
+  ],
+  "auditLogic.done_changed": [
+    "changed",
+    "modificados"
+  ],
+  "auditLogic.done_closed": [
+    "closed",
+    "cerrado"
+  ],
+  "auditLogic.done_created": [
+    "created",
+    "creado"
+  ],
+  "auditLogic.done_declined": [
+    "declined",
+    "rechazado"
+  ],
+  "auditLogic.done_deleted": [
+    "deleted",
+    "eliminados"
+  ],
+  "auditLogic.done_downloaded": [
+    "downloaded",
+    "descargado"
+  ],
+  "auditLogic.done_duplicated": [
+    "duplicated",
+    "duplicado"
+  ],
+  "auditLogic.done_expired": [
+    "expired",
+    "caducado"
+  ],
+  "auditLogic.done_exported": [
+    "exported",
+    "exportado"
+  ],
+  "auditLogic.done_finished": [
+    "finished",
+    "terminado"
+  ],
+  "auditLogic.done_imported": [
+    "imported",
+    "importado"
+  ],
+  "auditLogic.done_installed": [
+    "installed",
+    "instalado"
+  ],
+  "auditLogic.done_opened": [
+    "opened",
+    "abierto"
+  ],
+  "auditLogic.done_published": [
+    "published",
+    "publicados"
+  ],
+  "auditLogic.done_removed": [
+    "removed",
+    "quitado"
+  ],
+  "auditLogic.done_replaced": [
+    "replaced",
+    "reemplazado"
+  ],
+  "auditLogic.done_restored": [
+    "restored",
+    "restaurado"
+  ],
+  "auditLogic.done_saved": [
+    "saved",
+    "guardado"
+  ],
+  "auditLogic.done_started": [
+    "started",
+    "empezado"
+  ],
+  "auditLogic.done_uploaded": [
+    "uploaded",
+    "subido"
+  ],
+  "auditLogic.done_withdrawn": [
+    "withdrawn",
+    "retirado"
+  ],
+  "auditLogic.draft_edit_received": [
+    "Draft edit received",
+    "Cambio del borrador recibido"
+  ],
+  "auditLogic.draft_edited": [
+    "Draft edited",
+    "Borrador editado"
+  ],
+  "auditLogic.draft_set_back_to_what": [
+    "Draft set back to what is live",
+    "Borrador devuelto a lo que está en línea"
+  ],
+  "auditLogic.edit_undone": [
+    "Edit undone",
+    "Cambio deshecho"
+  ],
+  "auditLogic.field_title": [
+    "title",
+    "título"
+  ],
+  "auditLogic.first_owner_created": [
+    "First owner created",
+    "Primer propietario creado"
+  ],
+  "auditLogic.form_is_full": [
+    "Form is full",
+    "El formulario está lleno"
+  ],
+  "auditLogic.home_page_changed": [
+    "Home page changed",
+    "Página de inicio modificada"
+  ],
+  "auditLogic.identity_provider_connected": [
+    "Identity provider connected",
+    "Proveedor de identidad conectado"
+  ],
+  "auditLogic.identity_provider_disconnected": [
+    "Identity provider disconnected",
+    "Proveedor de identidad desconectado"
+  ],
+  "auditLogic.identity_provider_no_longer_required": [
+    "Identity provider no longer required",
+    "El proveedor de identidad ya no se exige"
+  ],
+  "auditLogic.identity_provider_removed": [
+    "Identity provider removed",
+    "Proveedor de identidad quitado"
+  ],
+  "auditLogic.identity_provider_required": [
+    "Identity provider required",
+    "Proveedor de identidad exigido"
+  ],
+  "auditLogic.identity_provider_set_up": [
+    "Identity provider set up",
+    "Proveedor de identidad configurado"
+  ],
+  "auditLogic.image_description_changed": [
+    "Picture description changed",
+    "Descripción de la imagen modificada"
+  ],
+  "auditLogic.item": [
+    "Item",
+    "Elemento"
+  ],
+  "auditLogic.item_changed": [
+    "Item changed",
+    "Elemento modificado"
+  ],
+  "auditLogic.length_of_sessions_changed": [
+    "Length of sessions changed",
+    "Duración de las sesiones modificada"
+  ],
+  "auditLogic.limits_for_ai_apps_changed": [
+    "Limits for AI apps changed",
+    "Límites de las aplicaciones de IA modificados"
+  ],
+  "auditLogic.mail_settings_changed": [
+    "mail settings changed",
+    "ajustes de correo modificados"
+  ],
+  "auditLogic.new_browser_answered_for": [
+    "New browser answered for",
+    "Navegador nuevo confirmado"
+  ],
+  "auditLogic.new_recovery_codes": [
+    "New recovery codes",
+    "Nuevos códigos de recuperación"
+  ],
+  "auditLogic.order_changed": [
+    "order changed",
+    "orden modificado"
+  ],
+  "auditLogic.page": [
+    "Page",
+    "Página"
+  ],
+  "auditLogic.page_approved": [
+    "Page approved",
+    "Página aprobada"
+  ],
+  "auditLogic.page_changes_requested": [
+    "Page changes requested",
+    "Cambios pedidos en la página"
+  ],
+  "auditLogic.page_moved_to_trash": [
+    "Page moved to trash",
+    "Página movida a la papelera"
+  ],
+  "auditLogic.page_put_back_to_the": [
+    "Page put back to the version before",
+    "Página devuelta a la versión anterior"
+  ],
+  "auditLogic.page_renamed_or_moved": [
+    "Page renamed or moved",
+    "Página renombrada o movida"
+  ],
+  "auditLogic.page_review_withdrawn": [
+    "Page review withdrawn",
+    "Revisión de la página retirada"
+  ],
+  "auditLogic.page_scheduled": [
+    "Page scheduled",
+    "Página programada"
+  ],
+  "auditLogic.page_sent_for_review": [
+    "Page sent for review",
+    "Página enviada a revisión"
+  ],
+  "auditLogic.page_taken_offline": [
+    "Page unpublished",
+    "Página retirada del sitio"
+  ],
+  "auditLogic.page_view_counting_changed": [
+    "Page view counting changed",
+    "Recuento de visitas modificado"
+  ],
+  "auditLogic.pages_set_to_follow_the": [
+    "Pages set to follow the colors and fonts",
+    "Páginas puestas a seguir los colores y fuentes"
+  ],
+  "auditLogic.password_reset": [
+    "Password reset",
+    "Contraseña restablecida"
+  ],
+  "auditLogic.preview_link_made": [
+    "Preview link made",
+    "Enlace de vista previa creado"
+  ],
+  "auditLogic.preview_link_withdrawn": [
+    "Preview link withdrawn",
+    "Enlace de vista previa retirado"
+  ],
+  "auditLogic.recovery_failed": [
+    "Recovery failed",
+    "La recuperación falló"
+  ],
+  "auditLogic.removed_person_let_in_again": [
+    "Removed person let in again",
+    "Persona quitada admitida de nuevo"
+  ],
+  "auditLogic.reset_link_created": [
+    "Reset link created",
+    "Enlace de restablecimiento creado"
+  ],
+  "auditLogic.reset_link_ended": [
+    "Reset link ended",
+    "Enlace de restablecimiento anulado"
+  ],
+  "auditLogic.saves_since": [
+    "{edits} saves since {since}",
+    "{edits} guardados desde {since}"
+  ],
+  "auditLogic.scheduled_publish_failed": [
+    "Scheduled publish failed",
+    "La publicación programada falló"
+  ],
+  "auditLogic.scheduled_publish_stopped": [
+    "Scheduled publish stopped",
+    "Publicación programada detenida"
+  ],
+  "auditLogic.search_settings_changed": [
+    "Search settings changed",
+    "Ajustes de búsqueda modificados"
+  ],
+  "auditLogic.sent_for_review": [
+    "sent for review",
+    "enviado a revisión"
+  ],
+  "auditLogic.sessions_ended_by_an_owner": [
+    "Sessions ended by an owner",
+    "Sesiones cerradas por un propietario"
+  ],
+  "auditLogic.settings_changed": [
+    "settings changed",
+    "ajustes modificados"
+  ],
+  "auditLogic.sign_in_failed": [
+    "Sign-in failed",
+    "El inicio de sesión falló"
+  ],
+  "auditLogic.sign_in_with_the_identity": [
+    "Sign-in with the identity provider failed",
+    "El inicio con el proveedor de identidad falló"
+  ],
+  "auditLogic.signed_in": [
+    "Signed in",
+    "Inicio de sesión"
+  ],
+  "auditLogic.signed_in_from_a_new": [
+    "Signed in from a new browser",
+    "Inicio de sesión desde un navegador nuevo"
+  ],
+  "auditLogic.signed_in_with_a_password": [
+    "Signed in with a password",
+    "Inició con una contraseña"
+  ],
+  "auditLogic.signed_in_with_the_identity": [
+    "Signed in with the identity provider",
+    "Inicio con el proveedor de identidad"
+  ],
+  "auditLogic.signed_out": [
+    "Signed out",
+    "Sesión cerrada"
+  ],
+  "auditLogic.signed_out_everywhere": [
+    "Signed out everywhere",
+    "Sesión cerrada en todas partes"
+  ],
+  "auditLogic.signed_out_other_sessions": [
+    "Signed out other sessions",
+    "Otras sesiones cerradas"
+  ],
+  "auditLogic.site_address_language_or_time": [
+    "Site address, language or time zone changed",
+    "Dirección, idioma o zona horaria del sitio modificados"
+  ],
+  "auditLogic.site_renamed": [
+    "Site renamed",
+    "Sitio renombrado"
+  ],
+  "auditLogic.times_since": [
+    "{text}, {edits} times since {since}",
+    "{text}, {edits} veces desde {since}"
+  ],
+  "auditLogic.turned_off": [
+    "turned off",
+    "desactivado"
+  ],
+  "auditLogic.turned_on": [
+    "turned on",
+    "activado"
+  ],
+  "auditLogic.two_step_sign_in_requirement": [
+    "Two-step sign-in requirement changed",
+    "Exigencia de la verificación en dos pasos modificada"
+  ],
+  "auditLogic.two_step_sign_in_turned": [
+    "Two-step sign-in turned on",
+    "Verificación en dos pasos activada"
+  ],
+  "auditLogic.two_step_sign_in_turned_2": [
+    "Two-step sign-in turned off",
+    "Verificación en dos pasos desactivada"
+  ],
+  "auditLogic.webhook_sent_again": [
+    "Webhook sent again",
+    "Webhook enviado de nuevo"
+  ],
+  "auditLogic.webhook_test_sent": [
+    "Webhook test sent",
+    "Prueba de webhook enviada"
+  ],
+  "backupsApi.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "backupsApi.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "calendar.after": [
+    "Next month",
+    "Mes siguiente"
+  ],
+  "calendar.before": [
+    "Previous month",
+    "Mes anterior"
+  ],
+  "calendar.day": [
+    "{date}, {count} planned",
+    "{date}, {count} programados"
+  ],
+  "calendar.failed": [
+    "Couldn’t load the calendar.",
+    "No se pudo cargar el calendario."
+  ],
+  "calendar.hint": [
+    "What goes online by itself, and what waits for a review. Days and times are in {place}.",
+    "Lo que se publica por sí solo y lo que espera una revisión. Días y horas: {place}."
+  ],
+  "calendar.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "calendar.noQueue": [
+    "What waits for review did not load.",
+    "No se cargó lo que espera revisión."
+  ],
+  "calendar.none": [
+    "Nothing is planned for this day.",
+    "No hay nada programado para este día."
+  ],
+  "calendar.noneWaiting": [
+    "Nothing waits for a review.",
+    "Nada espera una revisión."
+  ],
+  "calendar.status.failed": [
+    "Did not go online",
+    "No se publicó"
+  ],
+  "calendar.status.published": [
+    "Went online",
+    "Se publicó"
+  ],
+  "calendar.status.stale": [
+    "Changed since, so it did not go online",
+    "Cambió desde entonces, así que no se publicó"
+  ],
+  "calendar.title": [
+    "Calendar",
+    "Calendario"
+  ],
+  "calendar.today": [
+    "Today",
+    "Hoy"
+  ],
+  "calendar.waiting": [
+    "Waiting for review",
+    "En espera de revisión"
+  ],
+  "design.ask": [
+    "You write and publish without it. An owner can switch it on for you under Settings → People.",
+    "Escribes y publicas sin él. Un propietario puede activártelo en Ajustes → Personas."
+  ],
+  "design.given": [
+    "{name} may change the design from now on.",
+    "{name} puede cambiar el diseño de ahora en adelante."
+  ],
+  "design.locked": [
+    "This is part of the design",
+    "Esto forma parte del diseño"
+  ],
+  "design.may": [
+    "May change the design",
+    "Puede cambiar el diseño"
+  ],
+  "design.mayHint": [
+    "Colors and fonts, layouts, and what kinds of posts there are. Without it, Gesso does not show those screens.",
+    "Colores y fuentes, maquetaciones y qué tipos de entradas hay. Sin ello, Gesso no muestra esas pantallas."
+  ],
+  "design.modes.ai.hint": [
+    "Ask for a suggestion",
+    "Pedir una sugerencia"
+  ],
+  "design.modes.ai.name": [
+    "AI",
+    "IA"
+  ],
+  "design.modes.build.hint": [
+    "Change the layout, and what the page shows",
+    "Cambiar la maquetación y lo que muestra la página"
+  ],
+  "design.modes.build.name": [
+    "Build",
+    "Construir"
+  ],
+  "design.modes.edit.hint": [
+    "Change words, links and pictures",
+    "Cambiar palabras, enlaces e imágenes"
+  ],
+  "design.modes.edit.name": [
+    "Edit",
+    "Editar"
+  ],
+  "design.short": [
+    "with the design",
+    "con el diseño"
+  ],
+  "design.taken": [
+    "{name} writes and publishes as before, without the design.",
+    "{name} escribe y publica como antes, sin el diseño."
+  ],
+  "entry.account": [
+    "Account",
+    "Cuenta"
+  ],
+  "entry.canvas": [
+    "Page",
+    "Página"
+  ],
+  "entry.canvas_width": [
+    "Canvas width",
+    "Ancho de la página"
+  ],
+  "entry.close_new_page": [
+    "Close new page",
+    "Cerrar página nueva"
+  ],
+  "entry.comments": [
+    "Comments",
+    "Comentarios"
+  ],
+  "entry.couldnt_sign_out_check_your": [
+    "Couldn’t sign out. Check your connection and try again.",
+    "No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "entry.create": [
+    "Create",
+    "Crear"
+  ],
+  "entry.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "entry.done": [
+    "Done",
+    "Listo"
+  ],
+  "entry.editing_mode": [
+    "Editing mode",
+    "Modo de edición"
+  ],
+  "entry.editor_panels": [
+    "Editor panels",
+    "Paneles del editor"
+  ],
+  "entry.follows_the_title": [
+    "The address follows the title.",
+    "La dirección sigue al título."
+  ],
+  "entry.gesso_not_booted": [
+    "gesso not booted",
+    "gesso no se ha iniciado"
+  ],
+  "entry.hide_panels": [
+    "Hide panels",
+    "Ocultar paneles"
+  ],
+  "entry.homepage": [
+    "This will be the home page of the site.",
+    "Esta será la página de inicio del sitio."
+  ],
+  "entry.inspector": [
+    "Inspector",
+    "Inspector"
+  ],
+  "entry.layers": [
+    "Layers",
+    "Capas"
+  ],
+  "entry.make_home_page": [
+    "Make home page",
+    "Usar como página de inicio"
+  ],
+  "entry.menu": [
+    "Menu",
+    "Menú"
+  ],
+  "entry.new_page": [
+    "New page",
+    "Página nueva"
+  ],
+  "entry.page_content": [
+    "List",
+    "Lista"
+  ],
+  "entry.page_path": [
+    "Address",
+    "Dirección"
+  ],
+  "entry.page_slug": [
+    "Page address",
+    "Dirección de la página"
+  ],
+  "entry.page_title": [
+    "Page title",
+    "Título de la página"
+  ],
+  "entry.rename": [
+    "Rename",
+    "Cambiar nombre"
+  ],
+  "entry.rename_or_change_address": [
+    "Rename or change address",
+    "Cambiar el nombre o la dirección"
+  ],
+  "entry.retry_account": [
+    "Retry account",
+    "Reintentar la cuenta"
+  ],
+  "entry.show_panels": [
+    "Show the panels",
+    "Mostrar los paneles"
+  ],
+  "entry.show_panels_esc": [
+    "Show the panels (Esc)",
+    "Mostrar los paneles (Esc)"
+  ],
+  "entry.sign_out": [
+    "Sign out",
+    "Cerrar sesión"
+  ],
+  "entry.some_edits_arent_saved_yet": [
+    "Some edits aren’t saved yet. They stay in this browser and are sent when you sign in here again. Sign out anyway?",
+    "Algunos cambios aún no están guardados. Se quedan en este navegador y se envían cuando vuelvas a iniciar sesión aquí. ¿Cerrar sesión de todos modos?"
+  ],
+  "entry.starting_layout": [
+    "Starting layout",
+    "Maquetación inicial"
+  ],
+  "entry.title": [
+    "Title",
+    "Título"
+  ],
+  "entry.unable_to_open_comments_try": [
+    "Unable to open comments. Try again.",
+    "No se pudieron abrir los comentarios. Inténtalo de nuevo."
+  ],
+  "entry.unpublish": [
+    "Unpublish",
+    "Retirar del sitio"
+  ],
+  "entry.unpublishing": [
+    "Unpublishing…",
+    "Retirando del sitio…"
+  ],
+  "entry.view": [
+    "View",
+    "Ver"
+  ],
+  "entry.view_draft": [
+    "See it as visitors will",
+    "Ver como la verán los visitantes"
+  ],
+  "entry.view_live": [
+    "Open the page that visitors see",
+    "Abrir la página que ven los visitantes"
+  ],
+  "exportNote.saved_but_the_site_could": [
+    "Saved, but the site could not be rebuilt. Publish a page to try again.",
+    "Guardado, pero no se pudo regenerar el sitio. Publica una página para intentarlo de nuevo."
+  ],
+  "exportNote.saved_it_applies_when_you": [
+    "Saved. It applies when you publish your first page.",
+    "Guardado. Se aplica cuando publiques tu primera página."
+  ],
+  "exportNote.saved_your_site_is_up": [
+    "Saved. Your site is up to date.",
+    "Guardado. Tu sitio está al día."
+  ],
+  "extensionsApi.invalid_response": [
+    "invalid response",
+    "respuesta no válida"
+  ],
+  "extensionsApi.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "flow.open_a_page_before_publishing": [
+    "Open a page before publishing.",
+    "Abre una página antes de publicar."
+  ],
+  "flow.slug_is_too_long": [
+    "This address is too long.",
+    "Esta dirección es demasiado larga."
+  ],
+  "flow.that_slug_is_reserved": [
+    "Gesso needs this address itself. Choose another one.",
+    "Gesso necesita esta dirección. Elige otra."
+  ],
+  "flow.title_has_characters_that_are": [
+    "Title has characters that are not allowed.",
+    "El título tiene caracteres no permitidos."
+  ],
+  "flow.title_is_required": [
+    "Title is required.",
+    "El título es obligatorio."
+  ],
+  "flow.title_is_too_long": [
+    "Title is too long.",
+    "El título es demasiado largo."
+  ],
+  "flow.use_at_most_six_levels": [
+    "Use at most six levels.",
+    "Usa como máximo seis niveles."
+  ],
+  "flow.use_lowercase_letters_numbers_and": [
+    "Use lowercase letters, numbers, and hyphens, and “/” between levels.",
+    "Usa letras minúsculas, números y guiones, y “/” entre niveles."
+  ],
+  "flow.you_dont_have_permission_to": [
+    "You don’t have permission to do that.",
+    "No tienes permiso para hacer eso."
+  ],
+  "formFields.checkbox": [
+    "Checkbox",
+    "Casilla"
+  ],
+  "formFields.dropdown": [
+    "Dropdown",
+    "Lista desplegable"
+  ],
+  "formFields.email": [
+    "Email",
+    "Correo"
+  ],
+  "formFields.long_answer": [
+    "Long answer",
+    "Respuesta larga"
+  ],
+  "formFields.number": [
+    "Number",
+    "Número"
+  ],
+  "formFields.phone": [
+    "Phone",
+    "Teléfono"
+  ],
+  "formFields.short_answer": [
+    "Short answer",
+    "Respuesta corta"
+  ],
+  "frame.failed": [
+    "This screen did not open.",
+    "Esta pantalla no se abrió."
+  ],
+  "frame.find": [
+    "Find a text, a page, a setting",
+    "Encuentra un texto, una página, un ajuste"
+  ],
+  "frame.opening": [
+    "Opening…",
+    "Abriendo…"
+  ],
+  "frame.skip": [
+    "Skip to the screen",
+    "Ir a la pantalla"
+  ],
+  "frame.view_site": [
+    "View site",
+    "Ver sitio"
+  ],
+  "google.canonical": [
+    "Original address, when this page is a copy",
+    "Dirección original, cuando esta página es una copia"
+  ],
+  "google.description": [
+    "Short description",
+    "Descripción corta"
+  ],
+  "google.failed": [
+    "Couldn’t load this. Try again.",
+    "No se pudo cargar esto. Inténtalo de nuevo."
+  ],
+  "google.hidden": [
+    "The draft asks search engines to leave this page out.",
+    "El borrador pide a los buscadores que dejen fuera esta página."
+  ],
+  "google.hide": [
+    "Keep this page out of search results",
+    "Dejar esta página fuera de los resultados de búsqueda"
+  ],
+  "google.intro": [
+    "How this page looks in search results and when somebody shares it. Visitors get it once you publish. The pictures here come close to what those sites show.",
+    "Cómo se ve esta página en los resultados de búsqueda y cuando alguien la comparte. Los visitantes lo reciben cuando publicas. Las imágenes de aquí se acercan a lo que muestran esos sitios."
+  ],
+  "google.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "google.old": [
+    "Old web addresses",
+    "Direcciones web antiguas"
+  ],
+  "google.oldHint": [
+    "One per line, as visitors know it: a path, with a query such as /?p=12 if the old site used one. Up to 25.",
+    "Una por línea, como la conocen los visitantes: una ruta, con una consulta como /?p=12 si el sitio anterior la usaba. Hasta 25."
+  ],
+  "google.oldLabel": [
+    "Addresses that lead here",
+    "Direcciones que llevan aquí"
+  ],
+  "google.outside": [
+    "Picture from {host}",
+    "Imagen de {host}"
+  ],
+  "google.reload": [
+    "Leave my changes and reload",
+    "Abandonar mis cambios y recargar"
+  ],
+  "google.retry": [
+    "Try the picture again",
+    "Reintentar la imagen"
+  ],
+  "google.save": [
+    "Save",
+    "Guardar"
+  ],
+  "google.saveFailed": [
+    "Couldn’t save this. Try again.",
+    "No se pudo guardar esto. Inténtalo de nuevo."
+  ],
+  "google.saved": [
+    "Saved in the draft.",
+    "Guardado en el borrador."
+  ],
+  "google.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "google.search": [
+    "In Google",
+    "En Google"
+  ],
+  "google.sharing": [
+    "When somebody shares it",
+    "Cuando alguien la comparte"
+  ],
+  "google.show": [
+    "Show the picture",
+    "Mostrar la imagen"
+  ],
+  "google.socialDescription": [
+    "Description when shared",
+    "Descripción al compartir"
+  ],
+  "google.socialImage": [
+    "Address of the picture when shared",
+    "Dirección de la imagen al compartir"
+  ],
+  "google.socialTitle": [
+    "Name when shared",
+    "Nombre al compartir"
+  ],
+  "google.title": [
+    "Name in search results",
+    "Nombre en los resultados de búsqueda"
+  ],
+  "home.add_address": [
+    "Add the web address",
+    "Añadir la dirección web"
+  ],
+  "home.afternoon": [
+    "Good afternoon",
+    "Buenas tardes"
+  ],
+  "home.all_drafts": [
+    "All drafts",
+    "Todos los borradores"
+  ],
+  "home.asks": [
+    "Setting up your site",
+    "Preparando tu sitio"
+  ],
+  "home.calendar": [
+    "Calendar",
+    "Calendario"
+  ],
+  "home.drafts": [
+    "Your drafts",
+    "Tus borradores"
+  ],
+  "home.edited": [
+    "{kind}, edited {when}",
+    "{kind}, editado: {when}"
+  ],
+  "home.evening": [
+    "Good evening",
+    "Buenas noches"
+  ],
+  "home.failed": [
+    "This did not load.",
+    "Esto no se cargó."
+  ],
+  "home.hello": [
+    "{hello}, {name}",
+    "{hello}, {name}"
+  ],
+  "home.loading": [
+    "Loading your drafts…",
+    "Cargando tus borradores…"
+  ],
+  "home.morning": [
+    "Good morning",
+    "Buenos días"
+  ],
+  "home.new_one": [
+    "New {one}",
+    "Nuevo: {one}"
+  ],
+  "home.new_page": [
+    "New page",
+    "Página nueva"
+  ],
+  "home.next": [
+    "Going live next",
+    "Próximas publicaciones"
+  ],
+  "home.no_address": [
+    "Google and shared links need the web address of your site.",
+    "Google y los enlaces compartidos necesitan la dirección web de tu sitio."
+  ],
+  "home.no_drafts": [
+    "What you write and do not publish yet stands here.",
+    "Lo que escribes y aún no publicas aparece aquí."
+  ],
+  "home.no_next": [
+    "Nothing is planned. When you publish, you can choose a day.",
+    "No hay nada programado. Al publicar puedes elegir un día."
+  ],
+  "home.not_counted": [
+    "Views are not counted. You can turn it on.",
+    "Las visitas no se cuentan. Puedes activarlo."
+  ],
+  "home.not_counted_owner": [
+    "Views are not counted. An owner can turn it on.",
+    "Las visitas no se cuentan. Un propietario puede activarlo."
+  ],
+  "home.offline": [
+    "Nobody can see your site yet.",
+    "Nadie puede ver tu sitio todavía."
+  ],
+  "home.online": [
+    "Your site is online.",
+    "Tu sitio está en línea."
+  ],
+  "home.page": [
+    "Page",
+    "Página"
+  ],
+  "home.part": [
+    "Shared part",
+    "Parte compartida"
+  ],
+  "home.post": [
+    "Post",
+    "Entrada"
+  ],
+  "home.statistics": [
+    "Statistics",
+    "Estadísticas"
+  ],
+  "home.statistics_hint": [
+    "What visitors look at.",
+    "Lo que miran los visitantes."
+  ],
+  "home.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "home.views": [
+    {
+      "one": "One view in the last 7 days.",
+      "other": "{number} views in the last 7 days."
+    },
+    {
+      "one": "Una visita en los últimos 7 días.",
+      "other": "{number} visitas en los últimos 7 días."
+    }
+  ],
+  "home.waits": [
+    {
+      "one": "One thing is waiting for you.",
+      "other": "{count} things are waiting for you."
+    },
+    {
+      "one": "Una cosa te espera.",
+      "other": "{count} cosas te esperan."
+    }
+  ],
+  "layouts.article": [
+    "Article",
+    "Artículo"
+  ],
+  "layouts.blank": [
+    "Blank",
+    "En blanco"
+  ],
+  "liveApi.an_owner_can_see_why": [
+    "An owner can see why in Settings.",
+    "Un propietario puede ver el motivo en Ajustes."
+  ],
+  "liveApi.cloudflare_pages": [
+    "Cloudflare Pages",
+    "Cloudflare Pages"
+  ],
+  "liveApi.connection_interrupted_try_again": [
+    "Connection interrupted. Try again.",
+    "Se interrumpió la conexión. Inténtalo de nuevo."
+  ],
+  "liveApi.create_a_page_first": [
+    "Create a page first.",
+    "Crea primero una página."
+  ],
+  "liveApi.has_no_ending_such_as": [
+    "“{host}” has no ending such as .com, so visitors cannot find it on the internet. Save again if it is right.",
+    "“{host}” no tiene una terminación como .com, así que los visitantes no pueden encontrarlo en internet. Guarda de nuevo si es correcto."
+  ],
+  "liveApi.netlify": [
+    "Netlify",
+    "Netlify"
+  ],
+  "liveApi.no_page_is_live_now": [
+    "No page is live now, so visitors find no site until you publish one.",
+    "No hay ninguna página en línea ahora, así que los visitantes no encuentran ningún sitio hasta que publiques una."
+  ],
+  "liveApi.s3_or_r2": [
+    "S3 or R2",
+    "S3 o R2"
+  ],
+  "liveApi.sending_to": [
+    "Sending to {host}…",
+    "Enviando a {host}…"
+  ],
+  "liveApi.sending_to_failed": [
+    "Sending to {host} failed. {error}",
+    "El envío a {host} falló. {error}"
+  ],
+  "liveApi.sending_to_of_files": [
+    "Sending to {host}: {done} of {total} files",
+    "Enviando a {host}: {done} de {total} archivos"
+  ],
+  "liveApi.still_has_the_previous_version": [
+    "{host}{host2} still has the previous version. An owner can deploy it under Settings.",
+    "{host}{host2} aún tiene la versión anterior. Un propietario puede desplegarlo en Ajustes."
+  ],
+  "liveApi.the_deploy_webhook": [
+    "the deploy webhook",
+    "el webhook de despliegue"
+  ],
+  "liveApi.your_home_page_is": [
+    "Your home page is “{front}”.",
+    "Tu página de inicio es “{front}”."
+  ],
+  "liveApi.your_site_has_no_home": [
+    "Your site has no home page now, so visitors see a list of its pages there.",
+    "Tu sitio no tiene página de inicio ahora, así que los visitantes ven allí una lista de sus páginas."
+  ],
+  "look.add": [
+    "Add an entry",
+    "Añadir una entrada"
+  ],
+  "look.empty": [
+    "The menu is empty. Visitors reach a page through the menu, a link, or its address.",
+    "El menú está vacío. Los visitantes llegan a una página por el menú, un enlace o su dirección."
+  ],
+  "look.familyLater": [
+    "Filled in when you publish",
+    "Se rellena al publicar"
+  ],
+  "look.fields": [
+    "Check the names, colors and links. A link starts with / or https://.",
+    "Revisa los nombres, los colores y los enlaces. Un enlace empieza por / o https://."
+  ],
+  "look.history": [
+    "History",
+    "Historial"
+  ],
+  "look.historyFirst": [
+    "Publish your changes or reload the page before you look at earlier ones.",
+    "Publica tus cambios o recarga la página antes de mirar los anteriores."
+  ],
+  "look.live": [
+    "Visitors see it like this",
+    "Los visitantes lo ven así"
+  ],
+  "look.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "look.menuHint": [
+    "What you publish here is on every page at once. A link to a draft appears once its page is published.",
+    "Lo que publicas aquí aparece en todas las páginas al instante. Un enlace a un borrador aparece cuando se publica su página."
+  ],
+  "look.moved": [
+    "Somebody published another change to the look in the meantime. Reload the page, then make yours again.",
+    "Alguien publicó otro cambio de la apariencia mientras tanto. Recarga la página y vuelve a hacer el tuyo."
+  ],
+  "look.notUnder": [
+    "Move out from under it",
+    "Sacarla de debajo"
+  ],
+  "look.open": [
+    "Not published yet",
+    "Aún sin publicar"
+  ],
+  "look.publish": [
+    "Publish changes",
+    "Publicar cambios"
+  ],
+  "look.published": [
+    "Published. Visitors see it now.",
+    "Publicado. Los visitantes ya lo ven."
+  ],
+  "look.publishing": [
+    "Publishing…",
+    "Publicando…"
+  ],
+  "look.ready": [
+    "Ready. Visitors see it once your site is online.",
+    "Listo. Los visitantes lo verán cuando tu sitio esté en línea."
+  ],
+  "look.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "look.under": [
+    "Put under the entry above",
+    "Poner debajo de la entrada anterior"
+  ],
+  "marketplace.discover": [
+    "Discover",
+    "Descubrir"
+  ],
+  "marketplace.installed": [
+    "Installed",
+    "Instalados"
+  ],
+  "memberSessionsWords.also_turns_off_two_step": [
+    ", also turns off two-step sign-in",
+    ", también desactiva la verificación en dos pasos"
+  ],
+  "memberSessionsWords.by": [
+    " by {by}",
+    " por {by}"
+  ],
+  "memberSessionsWords.by_group": [
+    "{role}, by group",
+    "{role}, por grupo"
+  ],
+  "memberSessionsWords.couldnt_load_this_try_again": [
+    "Couldn’t load this. Try again.",
+    "No se pudo cargar esto. Inténtalo de nuevo."
+  ],
+  "memberSessionsWords.end_link": [
+    "End link",
+    "Anular enlace"
+  ],
+  "memberSessionsWords.end_the_reset_link_of": [
+    "End the reset link of {name}",
+    "Anular el enlace de restablecimiento de {name}"
+  ],
+  "memberSessionsWords.gesso_has_no_email_address": [
+    "Gesso has no email address of them, so it may not recognize them at a provider.",
+    "Gesso no tiene el correo de esta persona, así que quizá no la reconozca en un proveedor."
+  ],
+  "memberSessionsWords.has_the_same_email_address": [
+    "{other} has the same email address as {name}, here or at the provider, and stays a member.",
+    "{other} tiene el mismo correo que {name}, aquí o en el proveedor, y sigue siendo miembro."
+  ],
+  "memberSessionsWords.lost_a_laptop_or_left": [
+    "Lost a laptop, or left the team? End every session of {name}, disconnect their AI apps and keys, and end reset links they made. How they sign in does not change.",
+    "¿Perdió un portátil o dejó el equipo? Cierra todas las sesiones de {name}, desconecta sus aplicaciones y claves de IA y anula los enlaces de restablecimiento que creó. Su forma de iniciar sesión no cambia."
+  ],
+  "memberSessionsWords.made_on_the_server": [
+    ", made on the server",
+    ", creado en el servidor"
+  ],
+  "memberSessionsWords.make_a_one_time_link": [
+    "Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out, and its AI apps and keys are disconnected.",
+    "Crea un enlace de un solo uso para que {name} elija una contraseña nueva. No cambia nada hasta que se use. Entonces se cierra la sesión en todos los dispositivos de esta cuenta y se desconectan sus aplicaciones y claves de IA."
+  ],
+  "memberSessionsWords.make_a_one_time_link_2": [
+    "Make a one-time link that lets {name} connect {it} to this account. Owners who may use a password can choose a new one instead. Nothing changes until it is used. Then the old password stops working, every device is signed out, and AI apps and keys are disconnected.",
+    "Crea un enlace de un solo uso para que {name} conecte {it} a esta cuenta. Los propietarios que puedan usar contraseña pueden elegir una nueva en su lugar. No cambia nada hasta que se use. Entonces la contraseña anterior deja de funcionar, se cierra la sesión en todos los dispositivos y se desconectan las aplicaciones y claves de IA."
+  ],
+  "memberSessionsWords.open_invitations_and_reset_links": [
+    "Open invitations and reset links end too, because one of them could be theirs.",
+    "También se anulan las invitaciones y los enlaces de restablecimiento abiertos, porque uno podría ser suyo."
+  ],
+  "memberSessionsWords.open_reset_link_expires": [
+    "Open reset link{value}{value2} · Expires {until}",
+    "Enlace de restablecimiento abierto{value}{value2} · Caduca: {until}"
+  ],
+  "memberSessionsWords.permanently_remove_and_their_sign": [
+    "Permanently remove {name} and their sign-in credentials?",
+    "¿Quitar definitivamente a {name} y sus credenciales de acceso?"
+  ],
+  "memberSessionsWords.reset_link_ended": [
+    "Reset link ended.",
+    "Enlace de restablecimiento anulado."
+  ],
+  "memberSessionsWords.sessions_and_identity_provider": [
+    "Sessions and identity provider",
+    "Sesiones y proveedor de identidad"
+  ],
+  "memberSessionsWords.sessions_ended": [
+    {
+      "one": "{count} session ended.",
+      "other": "{count} sessions ended."
+    },
+    {
+      "one": "{count} sesión cerrada.",
+      "other": "{count} sesiones cerradas."
+    }
+  ],
+  "memberSessionsWords.sign_out_everywhere": [
+    "Sign out everywhere",
+    "Cerrar sesión en todas partes"
+  ],
+  "memberSessionsWords.the_sign_in_has_or": [
+    "The sign-in {name} has or had at the provider opens the account of {other}. Removing {name2} does not change that: ask {other2} to disconnect it, or remove that account too.",
+    "El acceso que {name} tiene o tenía en el proveedor abre la cuenta de {other}. Quitar a {name2} no cambia eso: pide a {other2} que lo desconecte, o quita también esa cuenta."
+  ],
+  "memberSessionsWords.their_role_comes_from_a": [
+    "Their role comes from a group at the identity provider. As long as that group gives a role here, it decides again at their next sign-in with the provider, so change the group there too.",
+    "Su rol viene de un grupo del proveedor de identidad. Mientras ese grupo dé un rol aquí, vuelve a decidir en su próximo inicio de sesión con el proveedor, así que cambia también el grupo allí."
+  ],
+  "memberSessionsWords.there_was_no_session_to": [
+    "There was no session to end.",
+    "No había ninguna sesión que cerrar."
+  ],
+  "memberSessionsWords.they_stay_out_also_with": [
+    "They stay out, also with an identity provider, until an owner invites them or lets them in again under Sessions and identity provider.",
+    "Se queda fuera, también con un proveedor de identidad, hasta que un propietario la invite o la admita de nuevo en Sesiones y proveedor de identidad."
+  ],
+  "memberSessionsWords.whoever_has_the_link_cannot": [
+    "Whoever has the link cannot use it any more. How they sign in does not change.",
+    "Quien tenga el enlace ya no puede usarlo. Su forma de iniciar sesión no cambia."
+  ],
+  "menu.ai": [
+    "AI",
+    "IA"
+  ],
+  "menu.connections": [
+    "Connections",
+    "Conexiones"
+  ],
+  "menu.design": [
+    "Design",
+    "Diseño"
+  ],
+  "menu.go_to": [
+    "Go to",
+    "Ir a"
+  ],
+  "menu.menu": [
+    "Menu",
+    "Menú"
+  ],
+  "menu.more": [
+    "More content",
+    "Más contenido"
+  ],
+  "menu.near": [
+    "Shortcuts",
+    "Accesos directos"
+  ],
+  "menu.new": [
+    "new",
+    "nuevo"
+  ],
+  "menu.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "menu.site": [
+    "Site",
+    "Sitio"
+  ],
+  "pageName.untitled_page": [
+    "Untitled page",
+    "Página sin título"
+  ],
+  "readable.and_are": [
+    "{named} and {last} are",
+    "{named} y {last}"
+  ],
+  "readable.hard_to_read_against_the": [
+    "{value} hard to read against the color behind.",
+    "{value}: difícil de leer sobre el color de detrás."
+  ],
+  "readable.is": [
+    "{last} is",
+    "{last}"
+  ],
+  "readable.more": [
+    "{more} more",
+    "{more} más"
+  ],
+  "reminders.button": [
+    "“{says}” on “{on}” leads there.",
+    "“{says}” en “{on}” lleva allí."
+  ],
+  "reminders.hide": [
+    "Don’t remind me",
+    "No me lo recuerdes"
+  ],
+  "reminders.in_menu": [
+    "“{list}” is in the menu.",
+    "“{list}” está en el menú."
+  ],
+  "reminders.link": [
+    "A link on “{on}” leads there.",
+    "Un enlace en “{on}” lleva allí."
+  ],
+  "reminders.made_up": [
+    "Visitors read details that we made up: {list}.",
+    "Los visitantes leen datos que inventamos nosotros: {list}."
+  ],
+  "reminders.menu_waits": [
+    "Your menu leads there, and visitors do not see that entry until then.",
+    "Tu menú lleva allí, y los visitantes no ven esa entrada hasta entonces."
+  ],
+  "reminders.not_in_menu": [
+    "“{list}” is not in the menu, so visitors do not find it.",
+    "“{list}” no está en el menú, así que los visitantes no lo encuentran."
+  ],
+  "reminders.not_online": [
+    "“{page}” is not online yet.",
+    "“{page}” aún no está en línea."
+  ],
+  "reminders.on": [
+    "{list} on “{page}”",
+    "{list} en “{page}”"
+  ],
+  "reminders.open": [
+    "Open it",
+    "Abrirla"
+  ],
+  "reminders.ours": [
+    "Visitors still read our words: {list}.",
+    "Los visitantes aún leen nuestras palabras: {list}."
+  ],
+  "reminders.own": [
+    "Put in your own",
+    "Poner los tuyos"
+  ],
+  "reminders.right": [
+    "That is right",
+    "Está bien así"
+  ],
+  "reminders.same": [
+    "Visitors read the same as in our example: {list}. Is that right for you?",
+    "Los visitantes leen lo mismo que en nuestro ejemplo: {list}. ¿Es correcto para ti?"
+  ],
+  "reminders.title": [
+    "Still open on your site",
+    "Aún pendiente en tu sitio"
+  ],
+  "reminders.to_menu": [
+    "Put it in the menu",
+    "Ponerla en el menú"
+  ],
+  "requestLogic.accepts_responses": [
+    "Takes messages",
+    "Recibe mensajes"
+  ],
+  "requestLogic.address": [
+    "Address",
+    "Dirección"
+  ],
+  "requestLogic.allowed_origins": [
+    "Allowed origins",
+    "Orígenes permitidos"
+  ],
+  "requestLogic.approved": [
+    "Approved",
+    "Aprobado"
+  ],
+  "requestLogic.approving_makes_this_change_on": [
+    "Approving makes this change on the site at once.",
+    "Al aprobarlo, este cambio se hace en el sitio al instante."
+  ],
+  "requestLogic.bot_check": [
+    "Bot check",
+    "Protección contra bots"
+  ],
+  "requestLogic.declined": [
+    "Declined",
+    "Rechazado"
+  ],
+  "requestLogic.empty": [
+    "(empty)",
+    "(vacío)"
+  ],
+  "requestLogic.everything": [
+    "Everything",
+    "Todo"
+  ],
+  "requestLogic.fields": [
+    "Fields",
+    "Campos"
+  ],
+  "requestLogic.home_page": [
+    "Home page",
+    "Página de inicio"
+  ],
+  "requestLogic.in_the_trash": [
+    "In the trash",
+    "En la papelera"
+  ],
+  "requestLogic.items": [
+    "Items",
+    "Elementos"
+  ],
+  "requestLogic.last_change": [
+    "Last change",
+    "Último cambio"
+  ],
+  "requestLogic.maximum_submissions": [
+    "Most messages",
+    "Máximo de mensajes"
+  ],
+  "requestLogic.name": [
+    "Name",
+    "Nombre"
+  ],
+  "requestLogic.neither_of_you_may_design": [
+    "Neither of you may make this change. Somebody who may change the design has to approve it.",
+    "Ninguno de los dos puede hacer este cambio. Tiene que aprobarlo alguien que pueda cambiar el diseño."
+  ],
+  "requestLogic.neither_of_you_may_make": [
+    "Neither of you may make this change. An editor or owner has to approve it.",
+    "Ninguno de los dos puede hacer este cambio. Tiene que aprobarlo un editor o propietario."
+  ],
+  "requestLogic.no": [
+    "no",
+    "no"
+  ],
+  "requestLogic.nothing": [
+    "nothing",
+    "nada"
+  ],
+  "requestLogic.on_the_live_site": [
+    "On the live site",
+    "En el sitio"
+  ],
+  "requestLogic.out_of_date": [
+    "Out of date",
+    "Desactualizado"
+  ],
+  "requestLogic.planned_for": [
+    "Planned for",
+    "Programado para"
+  ],
+  "requestLogic.published": [
+    "Published",
+    "Publicado"
+  ],
+  "requestLogic.published_items": [
+    "Published items",
+    "Elementos publicados"
+  ],
+  "requestLogic.required": [
+    "required",
+    "obligatorio"
+  ],
+  "requestLogic.status": [
+    "Status",
+    "Estado"
+  ],
+  "requestLogic.this_request_waits_for_somebody": [
+    "This request waits for somebody who can approve it.",
+    "Esta solicitud espera a alguien que pueda aprobarla."
+  ],
+  "requestLogic.title": [
+    "Title",
+    "Título"
+  ],
+  "requestLogic.turnstile_site_key": [
+    "Turnstile site key",
+    "Clave del sitio en Turnstile"
+  ],
+  "requestLogic.used_in": [
+    "Used in",
+    "Se usa en"
+  ],
+  "requestLogic.waiting_for_approval": [
+    "Waiting for approval",
+    "En espera de aprobación"
+  ],
+  "requestLogic.what_this_would_change_is": [
+    "What this would change is different now, so it cannot be approved. Ask for it to be sent again.",
+    "Lo que esto cambiaría ahora es distinto, así que no se puede aprobar. Pide que se envíe de nuevo."
+  ],
+  "requestLogic.withdrawn": [
+    "Withdrawn",
+    "Retirado"
+  ],
+  "requestLogic.yes": [
+    "yes",
+    "sí"
+  ],
+  "requestLogic.you_sent_this_request_so": [
+    "You sent this request, so somebody else has to approve it.",
+    "Enviaste tú esta solicitud, así que tiene que aprobarla otra persona."
+  ],
+  "review.approve": [
+    "Approve",
+    "Aprobar"
+  ],
+  "review.ask": [
+    "Ask for changes",
+    "Pedir cambios"
+  ],
+  "review.did.approve": [
+    "You approved it. You can publish it now.",
+    "Lo aprobaste. Ahora puedes publicarlo."
+  ],
+  "review.did.approveOnly": [
+    "You approved it. Somebody who publishes can put it online now.",
+    "Lo aprobaste. Quien publica ya puede ponerlo en línea."
+  ],
+  "review.did.noLonger": [
+    "It can go online without a review now.",
+    "Ahora se puede publicar sin revisión."
+  ],
+  "review.did.request_changes": [
+    "You asked for changes. {author} finds your note here and on Home.",
+    "Pediste cambios. {author} encuentra tu nota aquí y en Inicio."
+  ],
+  "review.did.request_changes_author": [
+    "You asked for changes. The author finds your note here and on Home.",
+    "Pediste cambios. Quien lo escribió encuentra tu nota aquí y en Inicio."
+  ],
+  "review.did.submit": [
+    "You sent it for review. Somebody else can approve it now.",
+    "Lo enviaste a revisión. Ahora otra persona puede aprobarlo."
+  ],
+  "review.did.takenBack": [
+    "You took it back.",
+    "Lo retiraste."
+  ],
+  "review.failed": [
+    "Couldn’t save this. Check your connection and try again.",
+    "No se pudo guardar esto. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "review.former": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "review.history": [
+    "What happened so far",
+    "Qué ha pasado hasta ahora"
+  ],
+  "review.keep": [
+    "Leave it",
+    "Dejarlo así"
+  ],
+  "review.look": [
+    "Review",
+    "Revisar"
+  ],
+  "review.lookedAt": [
+    "Looked at by {name}",
+    "Mirado por {name}"
+  ],
+  "review.noLonger": [
+    "Publish without a review",
+    "Publicar sin revisión"
+  ],
+  "review.noLongerSure": [
+    "This {one} can go online without an approval from then on.",
+    "A partir de entonces se puede publicar sin aprobación ({one})."
+  ],
+  "review.note": [
+    "Note",
+    "Nota"
+  ],
+  "review.noteToAuthor": [
+    "What should change",
+    "Qué debería cambiar"
+  ],
+  "review.noteToReviewer": [
+    "What is new, or what you are not sure about",
+    "Qué hay de nuevo, o qué te genera dudas"
+  ],
+  "review.open": [
+    "Open the review",
+    "Abrir la revisión"
+  ],
+  "review.optional": [
+    "Somebody else then has to approve it before it goes online, also on a day that is planned.",
+    "Otra persona tiene entonces que aprobarlo antes de que se publique, también en un día programado."
+  ],
+  "review.required": [
+    "On this site, somebody else approves a {one} before it goes online.",
+    "En este sitio, otra persona aprueba antes de publicar ({one})."
+  ],
+  "review.send": [
+    "Send for review",
+    "Enviar a revisión"
+  ],
+  "review.sentBy": [
+    "Sent by {name}",
+    "Enviado por {name}"
+  ],
+  "review.skip": [
+    "Publish without the approval",
+    "Publicar sin la aprobación"
+  ],
+  "review.skipHint": [
+    "Only owners can do this. The reason is kept in the audit log.",
+    "Solo los propietarios pueden hacer esto. El motivo queda en el registro de auditoría."
+  ],
+  "review.skipNow": [
+    "Publish now",
+    "Publicar ahora"
+  ],
+  "review.skipReason": [
+    "Why",
+    "Por qué"
+  ],
+  "review.state.approved": [
+    "Approved",
+    "Aprobado"
+  ],
+  "review.state.changes_requested": [
+    "Changes asked for",
+    "Cambios pedidos"
+  ],
+  "review.state.draft": [
+    "It changed after the review, so somebody has to look again",
+    "Cambió después de la revisión, así que alguien tiene que mirarlo de nuevo"
+  ],
+  "review.state.in_review": [
+    "Waiting for review",
+    "En espera de revisión"
+  ],
+  "review.state.needed": [
+    "Somebody else has to look at it first",
+    "Otra persona tiene que mirarlo antes"
+  ],
+  "review.state.unenrolled": [
+    "Ask somebody to look at it first",
+    "Pedir a alguien que lo mire antes"
+  ],
+  "review.steps.approved": [
+    "approved it",
+    "lo aprobó"
+  ],
+  "review.steps.changes_requested": [
+    "asked for changes",
+    "pidió cambios"
+  ],
+  "review.steps.submitted": [
+    "sent it for review",
+    "lo envió a revisión"
+  ],
+  "review.steps.withdrawn": [
+    "ended the review",
+    "terminó la revisión"
+  ],
+  "review.takeBack": [
+    "Take it back",
+    "Revertir"
+  ],
+  "review.takeBackSure": [
+    "The review starts over. The {one} still has to be approved before it goes online.",
+    "La revisión empieza de nuevo. Aún hace falta una aprobación antes de publicar ({one})."
+  ],
+  "review.thisVersion": [
+    "as it is now",
+    "como está ahora"
+  ],
+  "review.wait.edited": [
+    "You changed it since it was last approved, so somebody else has to approve it.",
+    "Lo cambiaste desde la última aprobación, así que tiene que aprobarlo otra persona."
+  ],
+  "review.wait.others": [
+    "Whoever can approve it finds it on Home and in the calendar.",
+    "Quien puede aprobarlo lo encuentra en Inicio y en el calendario."
+  ],
+  "review.wait.submitted": [
+    "You sent it, so somebody else has to approve it.",
+    "Lo enviaste tú, así que tiene que aprobarlo otra persona."
+  ],
+  "review.yes": [
+    "Yes, do that",
+    "Sí, hacerlo"
+  ],
+  "sections.section": [
+    "Section {value}",
+    "Sección {value}"
+  ],
+  "settingsTabs.account": [
+    "Account",
+    "Cuenta"
+  ],
+  "settingsTabs.activity": [
+    "Activity",
+    "Actividad"
+  ],
+  "settingsTabs.ai_apps": [
+    "AI apps",
+    "Aplicaciones de IA"
+  ],
+  "settingsTabs.ai_settings": [
+    "AI settings",
+    "Ajustes de IA"
+  ],
+  "settingsTabs.analytics": [
+    "Statistics",
+    "Estadísticas"
+  ],
+  "settingsTabs.audit_log": [
+    "Audit log",
+    "Registro de auditoría"
+  ],
+  "settingsTabs.backups": [
+    "Backups",
+    "Copias de seguridad"
+  ],
+  "settingsTabs.calendar": [
+    "Calendar",
+    "Calendario"
+  ],
+  "settingsTabs.collections": [
+    "Content types",
+    "Tipos de contenido"
+  ],
+  "settingsTabs.forms": [
+    "Messages",
+    "Mensajes"
+  ],
+  "settingsTabs.import": [
+    "Import",
+    "Importar"
+  ],
+  "settingsTabs.integrations": [
+    "Content API",
+    "API de contenido"
+  ],
+  "settingsTabs.mail": [
+    "Mail",
+    "Correo"
+  ],
+  "settingsTabs.marketplace": [
+    "Add-ons",
+    "Complementos"
+  ],
+  "settingsTabs.media": [
+    "Media",
+    "Medios"
+  ],
+  "settingsTabs.navigation": [
+    "Menu and footer",
+    "Menú y pie de página"
+  ],
+  "settingsTabs.overview": [
+    "Home",
+    "Inicio"
+  ],
+  "settingsTabs.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "settingsTabs.preview_links": [
+    "Preview links",
+    "Enlaces de vista previa"
+  ],
+  "settingsTabs.shared_parts": [
+    "Shared parts",
+    "Partes compartidas"
+  ],
+  "settingsTabs.site_settings": [
+    "Site settings",
+    "Ajustes del sitio"
+  ],
+  "settingsTabs.team": [
+    "People",
+    "Personas"
+  ],
+  "settingsTabs.templates": [
+    "Layouts",
+    "Maquetaciones"
+  ],
+  "settingsTabs.themes": [
+    "Colors and fonts",
+    "Colores y fuentes"
+  ],
+  "settingsTabs.webhooks": [
+    "Webhooks",
+    "Webhooks"
+  ],
+  "signInRulesWords.1_person_has_a_role": [
+    "1 person has a role",
+    "1 persona tiene un rol"
+  ],
+  "signInRulesWords.a_person_gets_the_role": [
+    "A person gets the role of their groups at every sign-in with the provider. Of several, the one that may do the most. Somebody who leaves all of them is signed out everywhere at the next one. People who also have a password or a passkey keep their role until then.",
+    "La persona recibe el rol de sus grupos en cada inicio de sesión con el proveedor. De varios, el que puede hacer más. A quien deja todos los grupos se le cierra la sesión en todas partes en el siguiente. Quien también tiene una contraseña o una clave de acceso conserva su rol hasta entonces."
+  ],
+  "signInRulesWords.add_a_group": [
+    "Add a group",
+    "Añadir un grupo"
+  ],
+  "signInRulesWords.advanced": [
+    "Advanced",
+    "Avanzado"
+  ],
+  "signInRulesWords.an_owner_needs_a_password": [
+    "An owner needs a password or a passkey for this.",
+    "Un propietario necesita una contraseña o una clave de acceso para esto."
+  ],
+  "signInRulesWords.as_long_as_other_sessions": [
+    "As long as other sessions",
+    "Tanto como las demás sesiones"
+  ],
+  "signInRulesWords.ask_the_provider_again_after": [
+    "Ask the provider again after",
+    "Volver a preguntar al proveedor después de"
+  ],
+  "signInRulesWords.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "signInRulesWords.checking_the_provider": [
+    "Checking the provider…",
+    "Comprobando el proveedor…"
+  ],
+  "signInRulesWords.claim_with_the_groups": [
+    "Claim with the groups",
+    "Claim con los grupos"
+  ],
+  "signInRulesWords.client_id": [
+    "Client ID",
+    "ID de cliente"
+  ],
+  "signInRulesWords.client_secret": [
+    "Client secret",
+    "Secreto de cliente"
+  ],
+  "signInRulesWords.connect_existing_accounts_by_email": [
+    "Connect existing accounts by email address the first time",
+    "Conectar las cuentas existentes por su correo la primera vez"
+  ],
+  "signInRulesWords.connect_my_account": [
+    "Connect my account",
+    "Conectar mi cuenta"
+  ],
+  "signInRulesWords.connected": [
+    {
+      "one": "{issuer} · 1 person connected",
+      "other": "{issuer} · {count} people connected"
+    },
+    {
+      "one": "{issuer} · 1 persona conectada",
+      "other": "{issuer} · {count} personas conectadas"
+    }
+  ],
+  "signInRulesWords.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "signInRulesWords.copy": [
+    "Copy",
+    "Copiar"
+  ],
+  "signInRulesWords.days": [
+    {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
+    {
+      "one": "{count} día",
+      "other": "{count} días"
+    }
+  ],
+  "signInRulesWords.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "signInRulesWords.email_domains_of_your_team": [
+    "Email domains of your team",
+    "Dominios de correo de tu equipo"
+  ],
+  "signInRulesWords.enter_this_at_the_provider": [
+    "Enter this at the provider as the allowed redirect address of a web application.",
+    "Indica esto en el proveedor como la dirección de redirección permitida de una aplicación web."
+  ],
+  "signInRulesWords.everybody_else_who_came_in": [
+    "Everybody else who came in with a password or passkey is signed out now.",
+    "A los demás que entraron con contraseña o clave de acceso se les cierra la sesión ahora."
+  ],
+  "signInRulesWords.everybody_signs_in_with_these": [
+    "Everybody signs in with {it}. These owners can also use their password or passkey:",
+    "Todos inician sesión con {it}. Estos propietarios también pueden usar su contraseña o su clave de acceso:"
+  ],
+  "signInRulesWords.for_google_it_is_httpsaccountsgooglecom": [
+    "For Google it is https://accounts.google.com. For Entra it is https://login.microsoftonline.com/ with your tenant ID and /v2.0.",
+    "En Google es https://accounts.google.com. En Entra es https://login.microsoftonline.com/ con tu tenant ID y /v2.0."
+  ],
+  "signInRulesWords.from_a_group_without_groups": [
+    "{value} from a group. Without groups they can’t sign in with the provider until you give them a role under Members.",
+    "{value} que viene de un grupo. Sin grupos, no se podrá iniciar sesión con el proveedor hasta que asignes un rol en Miembros."
+  ],
+  "signInRulesWords.group": [
+    "Group",
+    "Grupo"
+  ],
+  "signInRulesWords.has_no_password_or_passkey": [
+    "has no password or passkey",
+    "no tiene contraseña ni clave de acceso"
+  ],
+  "signInRulesWords.hours": [
+    {
+      "one": "{count} hour",
+      "other": "{count} hours"
+    },
+    {
+      "one": "{count} hora",
+      "other": "{count} horas"
+    }
+  ],
+  "signInRulesWords.identity_provider": [
+    "Identity provider",
+    "Proveedor de identidad"
+  ],
+  "signInRulesWords.in_all": [
+    "In all",
+    "En total"
+  ],
+  "signInRulesWords.is_no_longer_kept_out": [
+    "{name} is no longer kept out.",
+    "{name} ya no está fuera."
+  ],
+  "signInRulesWords.is_off_the_list_but": [
+    "{name} is off the list, but shared an address or ID at the provider with {others}. Whoever comes with that stays out until {others2} may come back too.",
+    "{name} ya no está en la lista, pero compartía una dirección o un ID en el proveedor con {others}. Quien venga con ellos sigue fuera hasta que {others2} también pueda volver."
+  ],
+  "signInRulesWords.issuer": [
+    "Issuer",
+    "Emisor"
+  ],
+  "signInRulesWords.leave_empty_only_for_a": [
+    "Leave empty only for a client without a secret.",
+    "Déjalo vacío solo para un cliente sin secreto."
+  ],
+  "signInRulesWords.let_in_again": [
+    "Let in again",
+    "Admitir de nuevo"
+  ],
+  "signInRulesWords.let_in_again_2": [
+    "Let {name} in again",
+    "Admitir de nuevo a {name}"
+  ],
+  "signInRulesWords.let_your_team_sign_in": [
+    "Let your team sign in with Google Workspace, Microsoft Entra, Okta, Keycloak or any other OpenID Connect provider.",
+    "Permite que tu equipo inicie sesión con Google Workspace, Microsoft Entra, Okta, Keycloak o cualquier otro proveedor de OpenID Connect."
+  ],
+  "signInRulesWords.make_an_account_for_people": [
+    "Make an account for people who have none",
+    "Crear una cuenta para quien no la tenga"
+  ],
+  "signInRulesWords.minutes": [
+    {
+      "one": "{count} minute",
+      "other": "{count} minutes"
+    },
+    {
+      "one": "{count} minuto",
+      "other": "{count} minutos"
+    }
+  ],
+  "signInRulesWords.more_scopes": [
+    "More scopes",
+    "Más ámbitos"
+  ],
+  "signInRulesWords.name_on_the_button": [
+    "Name on the button",
+    "Nombre en el botón"
+  ],
+  "signInRulesWords.new_people_without_a_listed": [
+    "New people without a listed group come in as {role}.",
+    "Las personas nuevas sin un grupo de la lista entran como {role}."
+  ],
+  "signInRulesWords.not_set_up_people_sign": [
+    "Not set up. People sign in with a password or a passkey.",
+    "Sin configurar. Las personas inician sesión con una contraseña o una clave de acceso."
+  ],
+  "signInRulesWords.only_for_addresses_the_provider": [
+    "Only for addresses the provider has checked, and never for owners. When it doesn’t say so, somebody whose address belongs to an account here has to confirm it there first. Everybody else comes in as usual.",
+    "Solo para direcciones que el proveedor ha comprobado, y nunca para propietarios. Cuando no lo indica, quien tenga una dirección que pertenece a una cuenta de aquí debe confirmarla allí primero. Los demás entran como siempre."
+  ],
+  "signInRulesWords.only_what_their_group_says": [
+    "Only what their group says",
+    "Solo lo que dice su grupo"
+  ],
+  "signInRulesWords.otherwise_they_need_an_invitation": [
+    "Otherwise they need an invitation.",
+    "De lo contrario, necesitan una invitación."
+  ],
+  "signInRulesWords.passwords_and_passkeys_stop_working": [
+    "Passwords and passkeys stop working for everybody except the owners you choose here. They are the way back in when the provider is down.",
+    "Las contraseñas y las claves de acceso dejan de funcionar para todos, excepto los propietarios que elijas aquí. Son la forma de volver a entrar cuando el proveedor no responde."
+  ],
+  "signInRulesWords.passwords_and_passkeys_work_again": [
+    "Passwords and passkeys work again for everybody.",
+    "Las contraseñas y las claves de acceso vuelven a funcionar para todos."
+  ],
+  "signInRulesWords.people_have_a_role": [
+    "{n} people have a role",
+    "{n} personas tienen un rol"
+  ],
+  "signInRulesWords.people_sign_in_again_after": [
+    "People sign in again after this time. A shorter time also ends sessions that are open now.",
+    "Las personas vuelven a iniciar sesión después de este tiempo. Un tiempo menor también cierra las sesiones abiertas ahora."
+  ],
+  "signInRulesWords.people_without_a_listed_group": [
+    "People without a listed group stay out.",
+    "Las personas sin un grupo de la lista se quedan fuera."
+  ],
+  "signInRulesWords.provider_removed": [
+    "Provider removed.",
+    "Proveedor quitado."
+  ],
+  "signInRulesWords.provider_saved": [
+    "Provider saved.",
+    "Proveedor guardado."
+  ],
+  "signInRulesWords.redirect_address": [
+    "Redirect address",
+    "Dirección de redirección"
+  ],
+  "signInRulesWords.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "signInRulesWords.remove_2": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "signInRulesWords.remove_people_who_only_signed": [
+    "Remove {it}? People who only signed in with it can’t sign in until you send them a reset link.",
+    "¿Quitar {it}? Quien solo iniciaba sesión con él no podrá entrar hasta que le envíes un enlace de restablecimiento."
+  ],
+  "signInRulesWords.removed": [
+    "Removed {day}",
+    "Quitado: {day}"
+  ],
+  "signInRulesWords.removed_people": [
+    "Removed people",
+    "Personas quitadas"
+  ],
+  "signInRulesWords.require": [
+    "Require {it}",
+    "Exigir {it}"
+  ],
+  "signInRulesWords.required_from_now_on": [
+    "Required from now on.",
+    "Exigido de ahora en adelante."
+  ],
+  "signInRulesWords.role": [
+    "Role",
+    "Rol"
+  ],
+  "signInRulesWords.role_of_new_people": [
+    "Role of new people",
+    "Rol de las personas nuevas"
+  ],
+  "signInRulesWords.roles_by_group": [
+    "Roles by group",
+    "Roles por grupo"
+  ],
+  "signInRulesWords.save": [
+    "Save",
+    "Guardar"
+  ],
+  "signInRulesWords.save_owners": [
+    "Save owners",
+    "Guardar propietarios"
+  ],
+  "signInRulesWords.save_provider": [
+    "Save provider",
+    "Guardar proveedor"
+  ],
+  "signInRulesWords.saved": [
+    "Saved.",
+    "Guardado."
+  ],
+  "signInRulesWords.saved_now_connect_your_own": [
+    "Saved. Now connect your own account to see that it works.",
+    "Guardado. Ahora conecta tu propia cuenta para ver que funciona."
+  ],
+  "signInRulesWords.separate_them_with_spaces_needed": [
+    "Separate them with spaces. Needed where anybody can have an account, such as Google. It counts only when the provider says that it has checked the address. Leave it empty when all accounts there belong to your team, such as an Entra tenant.",
+    "Sepáralos con espacios. Hace falta donde cualquiera puede tener una cuenta, como en Google. Solo cuenta cuando el proveedor indica que ha comprobado la dirección. Déjalo vacío cuando todas las cuentas de allí son de tu equipo, como en un tenant de Entra."
+  ],
+  "signInRulesWords.sessions": [
+    "Sessions",
+    "Sesiones"
+  ],
+  "signInRulesWords.set_up_a_provider": [
+    "Set up a provider",
+    "Configurar un proveedor"
+  ],
+  "signInRulesWords.shared_an_address_or_id": [
+    "Shared an address or ID at the provider with {name}. Whoever comes with that stays out while one of them is on this list.",
+    "Compartía una dirección o un ID en el proveedor con {name}. Quien venga con ellos se queda fuera mientras uno de los dos esté en esta lista."
+  ],
+  "signInRulesWords.sign_in_with_once_as": [
+    "Sign in with {it} once as an owner first. Then you can require it.",
+    "Inicia sesión primero una vez con {it} como propietario. Después podrás exigirlo."
+  ],
+  "signInRulesWords.some_providers_send_groups_only": [
+    "Some providers send groups only when asked for the scope groups.",
+    "Algunos proveedores solo envían grupos cuando se pide el ámbito groups."
+  ],
+  "signInRulesWords.stop_requiring_it": [
+    "Stop requiring it",
+    "Dejar de exigirlo"
+  ],
+  "signInRulesWords.stored_leave_empty_to_keep": [
+    "Stored. Leave empty to keep it.",
+    "Guardado. Déjalo vacío para conservarlo."
+  ],
+  "signInRulesWords.their_sign_in_at_the": [
+    "Their sign-in at the provider opens the account of {name}, who is a member. Ask {name2} to disconnect it, or remove that account too.",
+    "Su acceso en el proveedor abre la cuenta de {name}, que es miembro. Pide a {name2} que lo desconecte, o quita también esa cuenta."
+  ],
+  "signInRulesWords.then_it_counts_where_you": [
+    "Then it counts where you require two-step sign-in.",
+    "Así cuenta donde exiges la verificación en dos pasos."
+  ],
+  "signInRulesWords.then_people_sign_in_with": [
+    "Then people sign in with it again. Until then somebody who was removed there can still be in here.",
+    "Después las personas vuelven a iniciar sesión con él. Hasta entonces, quien fue quitado allí aún puede estar aquí dentro."
+  ],
+  "signInRulesWords.they_get_no_account_with": [
+    "They get no account with an identity provider until you let them in again. Then what Gesso keeps to recognize them is deleted.",
+    "No reciben cuenta con un proveedor de identidad hasta que las admitas de nuevo. Entonces se elimina lo que Gesso guarda para reconocerlas."
+  ],
+  "signInRulesWords.this_group": [
+    "this group",
+    "este grupo"
+  ],
+  "signInRulesWords.this_provider_asks_everybody_for": [
+    "This provider asks everybody for a second step",
+    "Este proveedor pide un segundo paso a todos"
+  ],
+  "signInRulesWords.usually_groups_entra_sends_the": [
+    "Usually groups. Entra sends the object ID of a group in it, not its name.",
+    "Normalmente groups. Entra envía en él el ID de objeto de un grupo, no su nombre."
+  ],
+  "signInRulesWords.what_your_team_calls_it": [
+    "What your team calls it, such as Google or Company login.",
+    "Cómo lo llama tu equipo, como Google o Acceso de la empresa."
+  ],
+  "signInRulesWords.who_is_a_member_has": [
+    "{name}, who is a member, has the same address. If {name2} can’t connect the provider because of that, let this person in again.",
+    "{name}, que es miembro, tiene la misma dirección. Si {name2} no puede conectar el proveedor por eso, admite de nuevo a esta persona."
+  ],
+  "signInRulesWords.who_may_come_in": [
+    "Who may come in",
+    "Quién puede entrar"
+  ],
+  "signInRulesWords.without_use": [
+    "Without use",
+    "Sin uso"
+  ],
+  "start.address": [
+    "Address",
+    "Dirección"
+  ],
+  "start.busy": [
+    "Working…",
+    "Trabajando…"
+  ],
+  "start.change": [
+    "Change it",
+    "Cambiarlo"
+  ],
+  "start.choose": [
+    "Choose a page",
+    "Elige una página"
+  ],
+  "start.dead": [
+    "Links on these pages lead to {list}, which visitors cannot open yet. Add it too, or change the links.",
+    "Los enlaces de estas páginas llevan a {list}, que los visitantes aún no pueden abrir. Añádela también, o cambia los enlaces."
+  ],
+  "start.done": [
+    "Your site is online",
+    "Tu sitio está en línea"
+  ],
+  "start.done_hint": [
+    "Visitors can see it now.",
+    "Los visitantes ya pueden verlo."
+  ],
+  "start.every_page": [
+    "On every page it says: “{text}”",
+    "En todas las páginas pone: “{text}”"
+  ],
+  "start.example": [
+    "In the example: {text}",
+    "En el ejemplo: {text}"
+  ],
+  "start.examples": [
+    {
+      "one": "One example post stays hidden until somebody publishes it.",
+      "other": "{count} example posts stay hidden until somebody publishes them."
+    },
+    {
+      "one": "Una entrada de ejemplo queda oculta hasta que alguien la publique.",
+      "other": "{count} entradas de ejemplo quedan ocultas hasta que alguien las publique."
+    }
+  ],
+  "start.facts": [
+    "Your own details",
+    "Tus propios datos"
+  ],
+  "start.facts_hint": [
+    "The example has made-up ones. Yours take their place everywhere they appear, as soon as you have typed them.",
+    "El ejemplo tiene datos inventados. Los tuyos ocupan su lugar en todas partes en cuanto los escribes."
+  ],
+  "start.failed": [
+    "Couldn’t load the way to put your site online.",
+    "No se pudo cargar el camino para publicar tu sitio."
+  ],
+  "start.filled": [
+    {
+      "one": "Your details stand in one place now.",
+      "other": "Your details stand in {count} places now."
+    },
+    {
+      "one": "Tus datos están ahora en un lugar.",
+      "other": "Tus datos están ahora en {count} lugares."
+    }
+  ],
+  "start.first": [
+    "Put in your {list} first",
+    "Rellena primero: {list}"
+  ],
+  "start.footer": [
+    "Footer: {text}",
+    "Pie de página: {text}"
+  ],
+  "start.google": [
+    "For Google: {text}",
+    "Para Google: {text}"
+  ],
+  "start.held": [
+    "It has changes by somebody else, or waits for a review.",
+    "Tiene cambios de otra persona o espera una revisión."
+  ],
+  "start.hide": [
+    "Hide them",
+    "Ocultarlas"
+  ],
+  "start.hours": [
+    "Opening hours",
+    "Horario"
+  ],
+  "start.instead_of": [
+    "{name} instead of “{text}”",
+    "{name} en lugar de “{text}”"
+  ],
+  "start.is_home": [
+    "Home page",
+    "Página de inicio"
+  ],
+  "start.later": [
+    "You can add the others later.",
+    "Puedes añadir las demás más tarde."
+  ],
+  "start.later_one": [
+    "You can add {title} later.",
+    "Puedes añadir {title} más tarde."
+  ],
+  "start.loading": [
+    "Loading what is left to do",
+    "Cargando lo que falta por hacer"
+  ],
+  "start.look": [
+    "Visitors will read our suggested words as yours. Look at the page once.",
+    "Los visitantes leerán las palabras que sugerimos como tuyas. Mira la página una vez."
+  ],
+  "start.look_made_up": [
+    "Visitors will read what is made up as yours. Look at the page once.",
+    "Los visitantes leerán lo inventado como tuyo. Mira la página una vez."
+  ],
+  "start.made_up": [
+    "Still made up: {list}",
+    "Aún inventado: {list}"
+  ],
+  "start.mail": [
+    "Email address",
+    "Dirección de correo"
+  ],
+  "start.mail_address": [
+    "email address",
+    "dirección de correo"
+  ],
+  "start.many": [
+    {
+      "one": "{count} page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "{count} página",
+      "other": "{count} páginas"
+    }
+  ],
+  "start.map": [
+    "Show a map of this address on your site. Visitors then load it from Google.",
+    "Mostrar un mapa de esta dirección en tu sitio. Los visitantes lo cargan entonces desde Google."
+  ],
+  "start.more": [
+    "Your site has more pages than these. Publish the others from Pages.",
+    "Tu sitio tiene más páginas que estas. Publica las demás desde Páginas."
+  ],
+  "start.no_home": [
+    "Visitors find nothing at the web address of your site until its home page is online.",
+    "Los visitantes no encuentran nada en la dirección web de tu sitio hasta que su página de inicio esté en línea."
+  ],
+  "start.open_home": [
+    "Open the home page",
+    "Abrir la página de inicio"
+  ],
+  "start.open_page": [
+    "Open the page",
+    "Abrir la página"
+  ],
+  "start.opening_hours": [
+    "opening hours",
+    "horario"
+  ],
+  "start.own_prices": [
+    "Put in your prices",
+    "Pon tus precios"
+  ],
+  "start.pages": [
+    "The pages visitors will see",
+    "Las páginas que verán los visitantes"
+  ],
+  "start.pages_hint": [
+    "A page with made-up details is not ticked. Change it there, or tick it when it is right as it is.",
+    "Una página con datos inventados no viene marcada. Cámbialos allí, o márcala si está bien como está."
+  ],
+  "start.phone": [
+    "Phone",
+    "Teléfono"
+  ],
+  "start.phone_number": [
+    "phone number",
+    "teléfono"
+  ],
+  "start.picture": [
+    "Picture: {text}",
+    "Imagen: {text}"
+  ],
+  "start.pictures": [
+    {
+      "one": "1 picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "1 imagen",
+      "other": "{count} imágenes"
+    }
+  ],
+  "start.prices": [
+    {
+      "one": "1 price",
+      "other": "{count} prices"
+    },
+    {
+      "one": "1 precio",
+      "other": "{count} precios"
+    }
+  ],
+  "start.publish": [
+    "Put {list} online",
+    "Publicar {list}"
+  ],
+  "start.publish_made_up": [
+    "Put {list} online with made-up details",
+    "Publicar {list} con datos inventados"
+  ],
+  "start.publish_ours": [
+    "Put {list} online with our suggested words",
+    "Publicar {list} con las palabras que sugerimos"
+  ],
+  "start.read": [
+    "Read and change them",
+    "Leerlas y cambiarlas"
+  ],
+  "start.ready": [
+    "Nothing left from the example",
+    "No queda nada del ejemplo"
+  ],
+  "start.saved": [
+    "Saved",
+    "Guardado"
+  ],
+  "start.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "start.see": [
+    "See the finished page",
+    "Ver la página terminada"
+  ],
+  "start.still": [
+    "Still from the example: {list}",
+    "Aún del ejemplo: {list}"
+  ],
+  "start.suggested": [
+    "Still our suggestions: {list}",
+    "Aún son sugerencias nuestras: {list}"
+  ],
+  "start.texts": [
+    {
+      "one": "1 text",
+      "other": "{count} texts"
+    },
+    {
+      "one": "1 texto",
+      "other": "{count} textos"
+    }
+  ],
+  "start.the_address": [
+    "the address",
+    "la dirección"
+  ],
+  "start.the_home": [
+    "the home page",
+    "la página de inicio"
+  ],
+  "start.the_hours": [
+    "the opening hours",
+    "el horario"
+  ],
+  "start.the_mail": [
+    "the email address",
+    "la dirección de correo"
+  ],
+  "start.the_phone": [
+    "the phone number",
+    "el teléfono"
+  ],
+  "start.the_place": [
+    "address",
+    "dirección"
+  ],
+  "start.title": [
+    "Put your site online",
+    "Publica tu sitio"
+  ],
+  "start.undo": [
+    "Undo",
+    "Deshacer"
+  ],
+  "start.undone": [
+    "The example is back.",
+    "El ejemplo ha vuelto."
+  ],
+  "start.undone_but": [
+    {
+      "one": "The example is back, except in one place that was edited since.",
+      "other": "The example is back, except in {count} places that were edited since."
+    },
+    {
+      "one": "El ejemplo ha vuelto, excepto en un lugar que se editó después.",
+      "other": "El ejemplo ha vuelto, excepto en {count} lugares que se editaron después."
+    }
+  ],
+  "start.waits": [
+    "Waits for {list}",
+    "Espera a {list}"
+  ],
+  "waiting.all_read": [
+    "Mark all as read",
+    "Marcar todo como leído"
+  ],
+  "waiting.answer": [
+    "Answer",
+    "Responder"
+  ],
+  "waiting.changed": [
+    "changed this",
+    "cambió esto"
+  ],
+  "waiting.changes": [
+    "asked for changes",
+    "pidió cambios"
+  ],
+  "waiting.comment": [
+    "wrote a comment",
+    "escribió un comentario"
+  ],
+  "waiting.comments": [
+    "Open comments ({count})",
+    "Comentarios abiertos ({count})"
+  ],
+  "waiting.comments_failed": [
+    "The open comments did not load.",
+    "No se cargaron los comentarios abiertos."
+  ],
+  "waiting.decided": [
+    "Decided",
+    "Decidido"
+  ],
+  "waiting.earlier": [
+    "Earlier",
+    "Antes"
+  ],
+  "waiting.earlier_failed": [
+    "What came earlier did not load.",
+    "No se cargó lo anterior."
+  ],
+  "waiting.failed": [
+    "What waits for you did not load.",
+    "No se cargó lo que te espera."
+  ],
+  "waiting.guests": [
+    "{count} new comments by guests, the last by ",
+    "{count} comentarios nuevos de invitados, el último de "
+  ],
+  "waiting.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "waiting.look": [
+    "Review",
+    "Revisar"
+  ],
+  "waiting.mention": [
+    "mentioned you",
+    "te mencionó"
+  ],
+  "waiting.messages": [
+    {
+      "one": "One new message",
+      "other": "{number} new messages"
+    },
+    {
+      "one": "Un mensaje nuevo",
+      "other": "{number} mensajes nuevos"
+    }
+  ],
+  "waiting.messages_hint": [
+    "Somebody has written to you through your site.",
+    "Alguien te ha escrito desde tu sitio."
+  ],
+  "waiting.more": [
+    {
+      "one": "One more follows as you read these.",
+      "other": "{count} more follow as you read these."
+    },
+    {
+      "one": "Uno más aparece cuando leas estos.",
+      "other": "{count} más aparecen cuando leas estos."
+    }
+  ],
+  "waiting.more_comments": [
+    "Show more comments",
+    "Mostrar más comentarios"
+  ],
+  "waiting.no_comments": [
+    "No comment is open.",
+    "No hay comentarios abiertos."
+  ],
+  "waiting.no_earlier": [
+    "Nothing came earlier.",
+    "No hay nada anterior."
+  ],
+  "waiting.none": [
+    "Nothing is waiting for you.",
+    "Nada te espera."
+  ],
+  "waiting.not_read": [
+    "Couldn’t mark this as read. Try again.",
+    "No se pudo marcar como leído. Inténtalo de nuevo."
+  ],
+  "waiting.note": [
+    "“{note}”",
+    "“{note}”"
+  ],
+  "waiting.open": [
+    "Open",
+    "Abrir"
+  ],
+  "waiting.read": [
+    "Mark as read",
+    "Marcar como leído"
+  ],
+  "waiting.read_them": [
+    {
+      "one": "Read it",
+      "other": "Read them"
+    },
+    {
+      "one": "Leerlo",
+      "other": "Leerlos"
+    }
+  ],
+  "waiting.reopened": [
+    "opened a comment again",
+    "reabrió un comentario"
+  ],
+  "waiting.reply": [
+    "answered a comment",
+    "respondió a un comentario"
+  ],
+  "waiting.request": [
+    "asks if this may be done",
+    "pregunta si se puede hacer esto"
+  ],
+  "waiting.request_approved": [
+    "approved what you asked for",
+    "aprobó lo que pediste"
+  ],
+  "waiting.request_declined": [
+    "said no to what you asked for",
+    "rechazó lo que pediste"
+  ],
+  "waiting.request_stale": [
+    "This has changed since you asked. Ask again",
+    "Esto cambió desde que lo pediste. Pídelo de nuevo"
+  ],
+  "waiting.resolved": [
+    "resolved a comment",
+    "resolvió un comentario"
+  ],
+  "waiting.review": [
+    "sent this for review",
+    "envió esto a revisión"
+  ],
+  "waiting.review_approved": [
+    "approved this",
+    "aprobó esto"
+  ],
+  "waiting.review_withdrawn": [
+    "took this back from review",
+    "retiró esto de la revisión"
+  ],
+  "waiting.schedule_cancelled": [
+    "took back the planned day",
+    "quitó el día programado"
+  ],
+  "waiting.schedule_failed": [
+    "Could not go online as planned",
+    "No se pudo publicar como estaba programado"
+  ],
+  "waiting.schedule_published": [
+    "Went online as planned",
+    "Se publicó como estaba programado"
+  ],
+  "waiting.schedule_stale": [
+    "Did not go online as planned: the draft was changed",
+    "No se publicó como estaba programado: cambió el borrador"
+  ],
+  "waiting.show_earlier": [
+    "Show earlier",
+    "Mostrar anteriores"
+  ],
+  "waiting.somebody": [
+    "Somebody",
+    "Alguien"
+  ],
+  "waiting.title": [
+    "Waiting for you",
+    "Te espera"
+  ],
+  "waiting.told": [
+    "What happened",
+    "Qué ha pasado"
+  ],
+  "waiting.unread": [
+    "wrote this draft. Nobody has read it yet",
+    "escribió este borrador. Aún no lo ha leído nadie"
+  ],
+  "webhooksApi.a_message_for_discord": [
+    "A message for Discord",
+    "Un mensaje para Discord"
+  ],
+  "webhooksApi.a_message_for_slack": [
+    "A message for Slack",
+    "Un mensaje para Slack"
+  ],
+  "webhooksApi.appearance_updated": [
+    "Design changed",
+    "Diseño modificado"
+  ],
+  "webhooksApi.changes_requested": [
+    "Changes requested",
+    "Cambios pedidos"
+  ],
+  "webhooksApi.collection_item_created": [
+    "Item created",
+    "Elemento creado"
+  ],
+  "webhooksApi.collection_item_moved_to_trash": [
+    "Item moved to trash",
+    "Elemento movido a la papelera"
+  ],
+  "webhooksApi.collection_item_permanently_deleted": [
+    "Item permanently deleted",
+    "Elemento eliminado para siempre"
+  ],
+  "webhooksApi.collection_item_published": [
+    "Item published",
+    "Elemento publicado"
+  ],
+  "webhooksApi.collection_item_restored": [
+    "Item restored",
+    "Elemento restaurado"
+  ],
+  "webhooksApi.collection_item_unpublished": [
+    "Item unpublished",
+    "Elemento retirado del sitio"
+  ],
+  "webhooksApi.collection_item_updated": [
+    "Item updated",
+    "Elemento actualizado"
+  ],
+  "webhooksApi.comment_added": [
+    "Comment added",
+    "Comentario añadido"
+  ],
+  "webhooksApi.comment_reopened": [
+    "Comment reopened",
+    "Comentario reabierto"
+  ],
+  "webhooksApi.comment_resolved": [
+    "Comment resolved",
+    "Comentario resuelto"
+  ],
+  "webhooksApi.content_and_design": [
+    "Content and design",
+    "Contenido y diseño"
+  ],
+  "webhooksApi.content_updated": [
+    "Content updated",
+    "Contenido actualizado"
+  ],
+  "webhooksApi.delivered": [
+    "Delivered",
+    "Entregado"
+  ],
+  "webhooksApi.failed": [
+    "Failed",
+    "Falló"
+  ],
+  "webhooksApi.form_submitted": [
+    "Form submitted",
+    "Formulario enviado"
+  ],
+  "webhooksApi.forms": [
+    "Forms",
+    "Formularios"
+  ],
+  "webhooksApi.json_for_programs": [
+    "JSON for programs",
+    "JSON para programas"
+  ],
+  "webhooksApi.page_moved_to_trash": [
+    "Page moved to trash",
+    "Página movida a la papelera"
+  ],
+  "webhooksApi.page_or_item_scheduled": [
+    "Page or item scheduled",
+    "Página o elemento programado"
+  ],
+  "webhooksApi.page_permanently_deleted": [
+    "Page permanently deleted",
+    "Página eliminada para siempre"
+  ],
+  "webhooksApi.page_published": [
+    "Page published",
+    "Página publicada"
+  ],
+  "webhooksApi.page_restored": [
+    "Page restored",
+    "Página restaurada"
+  ],
+  "webhooksApi.page_unpublished": [
+    "Page unpublished",
+    "Página retirada del sitio"
+  ],
+  "webhooksApi.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "webhooksApi.pending": [
+    "Pending",
+    "Pendiente"
+  ],
+  "webhooksApi.review_approved": [
+    "Review approved",
+    "Revisión aprobada"
+  ],
+  "webhooksApi.review_declined": [
+    "Review declined",
+    "Revisión rechazada"
+  ],
+  "webhooksApi.review_requested": [
+    "Review requested",
+    "Revisión solicitada"
+  ],
+  "webhooksApi.review_withdrawn": [
+    "Review withdrawn",
+    "Revisión retirada"
+  ],
+  "webhooksApi.reviews_and_comments": [
+    "Reviews and comments",
+    "Revisiones y comentarios"
+  ],
+  "webhooksApi.schedule_cancelled": [
+    "Schedule cancelled",
+    "Programación cancelada"
+  ],
+  "webhooksApi.schedule_stopped": [
+    "Schedule stopped",
+    "Programación detenida"
+  ],
+  "webhooksApi.scheduled_publishing_failed": [
+    "Scheduled publishing failed",
+    "La publicación programada falló"
+  ],
+  "webhooksApi.schedules": [
+    "Schedules",
+    "Programaciones"
+  ],
+  "webhooksApi.test_ping": [
+    "Test ping",
+    "Prueba de conexión"
+  ],
+  "webhooksApi.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "webhooksApi.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "webhooksApi.will_retry": [
+    "Will retry",
+    "Se volverá a intentar"
+  ]
+}

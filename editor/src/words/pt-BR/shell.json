@@ -1,0 +1,78 @@
+{
+  "BuildInspector.couldnt_load_your_pages": [
+    "Couldn’t load your pages.",
+    "Não foi possível carregar suas páginas."
+  ],
+  "BuildInspector.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Shell.canvas": [
+    "Canvas",
+    "Página"
+  ],
+  "Shell.couldnt_load_the_inspector": [
+    "Couldn’t load the inspector.",
+    "Não foi possível carregar o inspetor."
+  ],
+  "Shell.inspector": [
+    "Inspector",
+    "Inspetor"
+  ],
+  "Shell.layers": [
+    "Layers",
+    "Camadas"
+  ],
+  "Shell.opening_inspector": [
+    "Opening inspector…",
+    "Abrindo o inspetor…"
+  ],
+  "Shell.page_content": [
+    "Page content",
+    "Conteúdo da página"
+  ],
+  "Tabs.inspector": [
+    "Inspector",
+    "Inspetor"
+  ],
+  "TopBar.back_to_the_page": [
+    "Back to the page",
+    "Voltar para a página"
+  ],
+  "TopBar.controlshiftz_controly_metashiftz": [
+    "Control+Shift+Z Control+Y Meta+Shift+Z",
+    "Control+Shift+Z Control+Y Meta+Shift+Z"
+  ],
+  "TopBar.controlz_metaz": [
+    "Control+Z Meta+Z",
+    "Control+Z Meta+Z"
+  ],
+  "TopBar.dashboard": [
+    "Back to Home",
+    "Voltar ao Início"
+  ],
+  "TopBar.history": [
+    "History",
+    "Histórico"
+  ],
+  "TopBar.redo": [
+    "Redo",
+    "Refazer"
+  ],
+  "TopBar.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "tabDefinitions.ai": [
+    "AI",
+    "IA"
+  ],
+  "tabDefinitions.design": [
+    "Design",
+    "Design"
+  ],
+  "tabDefinitions.pages": [
+    "Pages",
+    "Páginas"
+  ]
+}

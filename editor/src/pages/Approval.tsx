@@ -80,7 +80,7 @@ export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 
 export function Approval({
   id,
   kind = 'page',
-  one = kind === 'page' ? 'page' : 'post',
+  one = kind === 'page' ? t('api.persist.page') : t('pages.Approval.post'),
   value,
   update,
   busy,

@@ -1,0 +1,456 @@
+{
+  "Canvas.changes_apply_to_all_screens": [
+    "Changes apply to all screens",
+    "Los cambios valen para todas las pantallas"
+  ],
+  "Canvas.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "Canvas.connect": [
+    "Connect",
+    "Conectar"
+  ],
+  "Canvas.gesso_not_booted": [
+    "gesso not booted",
+    "gesso no se ha iniciado"
+  ],
+  "Canvas.link": [
+    "Link",
+    "Enlace"
+  ],
+  "Canvas.page_canvas": [
+    "Page canvas",
+    "Lienzo de la página"
+  ],
+  "Canvas.the_tools_for_formatted_text": [
+    "The tools for formatted text did not load. Select the text again, or edit it in the panel.",
+    "Las herramientas para texto con formato no se cargaron. Vuelve a seleccionar el texto o edítalo en el panel."
+  ],
+  "Canvas.this_could_not_be_opened": [
+    "This could not be opened. Check your connection and try again.",
+    "No se pudo abrir esto. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "TemplateBar.and_more": [
+    "{names} and {count} more",
+    "{names} y {count} más"
+  ],
+  "TemplateBar.changes_on_pages": [
+    {
+      "one": "Changes on one page",
+      "other": "Changes on {count} pages"
+    },
+    {
+      "one": "Cambia en una página",
+      "other": "Cambia en {count} páginas"
+    }
+  ],
+  "TemplateBar.choose_the_to_show": [
+    "Choose the {one} to show",
+    "Elige qué mostrar: {one}"
+  ],
+  "TemplateBar.choose_the_to_show_now": [
+    "Choose the {one} to show, now {value}",
+    "Elige qué mostrar: {one}, ahora {value}"
+  ],
+  "TemplateBar.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "TemplateBar.could_not_count_its_pages": [
+    "Could not look up its pages. Reload to try again.",
+    "No se pudieron consultar sus páginas. Recarga para intentarlo de nuevo."
+  ],
+  "TemplateBar.couldnt_load_the_list_try": [
+    "Couldn’t load the list. Try again.",
+    "No se pudo cargar la lista. Inténtalo de nuevo."
+  ],
+  "TemplateBar.draft": [
+    "Draft",
+    "Borrador"
+  ],
+  "TemplateBar.edit": [
+    "Edit {one}",
+    "Editar {one}"
+  ],
+  "TemplateBar.empty": [
+    "Empty",
+    "Vacío"
+  ],
+  "TemplateBar.every_value_as_short_as": [
+    "Every value as short as it gets",
+    "Cada valor tan corto como puede ser"
+  ],
+  "TemplateBar.every_value_much_longer_than": [
+    "Every value much longer than usual",
+    "Cada valor mucho más largo de lo normal"
+  ],
+  "TemplateBar.length_of_the_values": [
+    "Length of the values",
+    "Longitud de los valores"
+  ],
+  "TemplateBar.loading": [
+    "loading",
+    "cargando"
+  ],
+  "TemplateBar.loading_2": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "TemplateBar.long": [
+    "Long",
+    "Largo"
+  ],
+  "TemplateBar.next": [
+    "Next {one}",
+    "Siguiente: {one}"
+  ],
+  "TemplateBar.nothing_but_what_an_item": [
+    "Nothing but what an item must have",
+    "Solo lo que un elemento debe tener"
+  ],
+  "TemplateBar.nothing_matches": [
+    "Nothing matches “{words}”.",
+    "Nada coincide con “{words}”."
+  ],
+  "TemplateBar.on_no_page_yet": [
+    "It is on no page yet.",
+    "Aún no está en ninguna página."
+  ],
+  "TemplateBar.preview_of_the_page": [
+    "Preview of the {one} page",
+    "Vista previa de la página: {one}"
+  ],
+  "TemplateBar.previous": [
+    "Previous {one}",
+    "Anterior: {one}"
+  ],
+  "TemplateBar.real": [
+    "Real",
+    "Reales"
+  ],
+  "TemplateBar.search": [
+    "Search",
+    "Buscar"
+  ],
+  "TemplateBar.shared_part": [
+    "Shared part",
+    "Parte compartida"
+  ],
+  "TemplateBar.short": [
+    "Short",
+    "Corto"
+  ],
+  "TemplateBar.show_more": [
+    "Show more",
+    "Mostrar más"
+  ],
+  "TemplateBar.show_with_another": [
+    "Show with another {one}",
+    "Mostrar con otro elemento: {one}"
+  ],
+  "TemplateBar.shown_with": [
+    "Shown with",
+    "Se muestra con"
+  ],
+  "TemplateBar.the_values_of_this_item": [
+    "The values of this item",
+    "Los valores de este elemento"
+  ],
+  "TemplateBar.there_is_no_yet_to": [
+    "There is no {one} yet. {a} to see it on this page.",
+    "Aún no hay nada aquí ({one}). {a} para verlo en esta página."
+  ],
+  "TemplateBar.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "TemplateBar.write_one": [
+    "Write one",
+    "Escribe algo"
+  ],
+  "embed.calendly_scheduler": [
+    "Calendly scheduler",
+    "Agenda de Calendly"
+  ],
+  "embed.google_map": [
+    "Google Map",
+    "Mapa de Google"
+  ],
+  "embed.vimeo_video": [
+    "Vimeo video",
+    "Video de Vimeo"
+  ],
+  "embed.youtube_video": [
+    "YouTube video",
+    "Video de YouTube"
+  ],
+  "frame.choose_what_this_block_shows": [
+    "Choose what this block shows from an item",
+    "Elige qué muestra este bloque de un elemento"
+  ],
+  "hands.add_another": [
+    "Add another {word}",
+    "Añadir más: {word}"
+  ],
+  "hands.add_something_below": [
+    "Add something below",
+    "Añadir algo debajo"
+  ],
+  "hands.blocks_of_the_page": [
+    "The page. Up and down go from block to block, Enter writes in it, Tab leads to its tools. Control or Command with Enter leads to Publish.",
+    "La página. Las flechas arriba y abajo van de bloque en bloque, Intro escribe en él, Tab lleva a sus herramientas. Control o Comando con Intro lleva a Publicar."
+  ],
+  "hands.change": [
+    "Change",
+    "Cambiar"
+  ],
+  "hands.change_picture": [
+    "Change the picture",
+    "Cambiar la imagen"
+  ],
+  "hands.choose": [
+    "Choose",
+    "Elegir"
+  ],
+  "hands.controlenter_metaenter": [
+    "Control+Enter Meta+Enter",
+    "Control+Enter Meta+Enter"
+  ],
+  "hands.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "hands.copy_this": [
+    "Copy this {word}",
+    "Copiar: {word}"
+  ],
+  "hands.edit_the_shared_part": [
+    "Edit the shared part",
+    "Editar la parte compartida"
+  ],
+  "hands.it_is_at_the_end": [
+    "It cannot go further",
+    "No puede ir más allá"
+  ],
+  "hands.move_by_dragging": [
+    "Drag to move",
+    "Arrastra para mover"
+  ],
+  "hands.move_down": [
+    "Move down",
+    "Mover hacia abajo"
+  ],
+  "hands.move_left": [
+    "Move left",
+    "Mover a la izquierda"
+  ],
+  "hands.move_right": [
+    "Move right",
+    "Mover a la derecha"
+  ],
+  "hands.move_up": [
+    "Move up",
+    "Mover hacia arriba"
+  ],
+  "hands.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "hands.moving": [
+    "Moving: {kind}",
+    "Moviendo: {kind}"
+  ],
+  "hands.nothing_like_it": [
+    "There is nothing like it to add",
+    "No hay nada parecido que añadir"
+  ],
+  "hands.open_this": [
+    "Open this {one}",
+    "Abrir: {one}"
+  ],
+  "hands.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "hands.remove_this": [
+    "Remove this {word}",
+    "Quitar: {word}"
+  ],
+  "hands.stays_where_it_was": [
+    "It stays where it was",
+    "Se quedó donde estaba"
+  ],
+  "hands.this_belongs_to_the_design": [
+    "Only somebody who may change the design can remove this",
+    "Solo quien puede cambiar el diseño puede quitar esto"
+  ],
+  "hands.this_comes_from_each": [
+    "Open this {one}. What stands here comes from each {one}.",
+    "Abrir: {one}. Lo que hay aquí viene de cada elemento ({one})."
+  ],
+  "hands.tools_for": [
+    "Tools for: {kind}",
+    "Herramientas para: {kind}"
+  ],
+  "hands.which_of": [
+    "{name}. {place} of {count}",
+    "{name}. {place} de {count}"
+  ],
+  "hands.whole": [
+    "Whole {word}",
+    "Entero: {word}"
+  ],
+  "kinds.page": [
+    "page",
+    "página"
+  ],
+  "names.address": [
+    "address",
+    "dirección"
+  ],
+  "names.date_changed": [
+    "date changed",
+    "fecha de modificación"
+  ],
+  "names.date_published": [
+    "date published",
+    "fecha de publicación"
+  ],
+  "names.last_part_of_the_address": [
+    "last part of the address",
+    "última parte de la dirección"
+  ],
+  "names.number_in_the_list": [
+    "number in the list",
+    "número en la lista"
+  ],
+  "runtime.add_a_youtube_vimeo_google": [
+    "Add a YouTube, Vimeo, Google Maps or Calendly address",
+    "Añade una dirección de YouTube, Vimeo, Google Maps o Calendly"
+  ],
+  "runtime.add_blocks_to_show_for": [
+    "Add blocks to show for each item",
+    "Añade los bloques que se muestran en cada elemento"
+  ],
+  "runtime.added_by_a_plugin": [
+    "Added by an add-on",
+    "Añadido por un complemento"
+  ],
+  "runtime.button": [
+    "Button",
+    "Botón"
+  ],
+  "runtime.choose_a_collection_for_this": [
+    "Choose a content type for this list in the {value} panel",
+    "Elige un tipo de contenido para esta lista en el panel {value}"
+  ],
+  "runtime.choose_a_form": [
+    "Choose a form",
+    "Elegir un formulario"
+  ],
+  "runtime.choose_a_video": [
+    "Choose a video",
+    "Elegir un video"
+  ],
+  "runtime.choose_an_icon": [
+    "Choose an icon",
+    "Elegir un icono"
+  ],
+  "runtime.choose_an_image": [
+    "Choose a picture",
+    "Elegir una imagen"
+  ],
+  "runtime.design": [
+    "Design",
+    "Diseño"
+  ],
+  "runtime.drafts_visitors_do_not_see": [
+    "Drafts. Visitors do not see this part yet.",
+    "Borradores. Los visitantes aún no ven esta parte."
+  ],
+  "runtime.edit_in_plugins": [
+    "Edit in Plugins",
+    "Editar en Plugins"
+  ],
+  "runtime.edit_the_footer": [
+    "Edit the footer",
+    "Editar el pie de página"
+  ],
+  "runtime.edit_the_header": [
+    "Edit the header",
+    "Editar el encabezado"
+  ],
+  "runtime.edit_the_menu": [
+    "Edit the menu",
+    "Editar el menú"
+  ],
+  "runtime.edit_the_menu_and_the_footer": [
+    "Edit the menu and the footer",
+    "Editar el menú y el pie de página"
+  ],
+  "runtime.empty": [
+    "Empty {kind}",
+    "Vacío: {kind}"
+  ],
+  "runtime.it_is_empty_on_your": [
+    "it is empty on your site",
+    "queda vacía en tu sitio"
+  ],
+  "runtime.like_words": [
+    "Like “{words}”",
+    "Como “{words}”"
+  ],
+  "runtime.no_here_so_visitors_do": [
+    "No {name} here, so visitors do not see this",
+    "Sin {name} aquí, así que los visitantes no ven esto"
+  ],
+  "runtime.no_published_item_fits_this": [
+    "No published item fits this list yet, so ",
+    "Ningún elemento publicado encaja aún en esta lista, así que "
+  ],
+  "runtime.page_content": [
+    "Page content",
+    "Contenido de la página"
+  ],
+  "runtime.shown_on_the_published_page": [
+    "Shown on the published page",
+    "Se muestra en la página publicada"
+  ],
+  "runtime.site_footer": [
+    "Site footer",
+    "Pie de página del sitio"
+  ],
+  "runtime.site_header": [
+    "Site header",
+    "Encabezado del sitio"
+  ],
+  "runtime.site_menu": [
+    "Site menu",
+    "Menú del sitio"
+  ],
+  "runtime.the_menu_has_no_links": [
+    "The menu has no links yet",
+    "El menú aún no tiene enlaces"
+  ],
+  "runtime.this_item_has_nothing_in": [
+    "This item has nothing in “{field}”, so ",
+    "Este elemento no tiene nada en “{field}”, así que "
+  ],
+  "runtime.this_shared_part_has_nothing": [
+    "This shared part has nothing to show",
+    "Esta parte compartida no tiene nada que mostrar"
+  ],
+  "runtime.visitors_do_not_see_this": [
+    "visitors do not see this part of the page",
+    "los visitantes no ven esta parte de la página"
+  ],
+  "runtime.visitors_read": [
+    "visitors read “{empty}”",
+    "los visitantes leen “{empty}”"
+  ],
+  "runtime.write_here": [
+    "Write here",
+    "Escribe aquí"
+  ]
+}

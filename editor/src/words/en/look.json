@@ -123,6 +123,8 @@
   "StyleEditor.border_width": "Border width",
   "StyleEditor.corners": "Corners",
   "StyleEditor.every_screen": "Every screen",
+  "StyleEditor.is_none": "none",
+  "StyleEditor.is_underline": "underline",
   "StyleEditor.letter_spacing": "Letter spacing",
   "StyleEditor.line": "Line",
   "StyleEditor.line_height": "Line height",

@@ -82,7 +82,7 @@ function start(host: GessoHost): Saves {
             // Oneself in another window is nobody to wait for.
             people: live?.people.filter((person) => !person.you) ?? [],
             note,
-            noun: 'page',
+            noun: t('api.persist.page'),
             waiting: q.waiting.length,
             copy: () => copyText(q.waiting),
             sides: problem?.clash?.overlaps.map((o) => sideOf(o, q.waiting, problem.clash!.theirs.root)) ?? [],

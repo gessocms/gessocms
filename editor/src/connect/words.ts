@@ -124,7 +124,7 @@ export const screen = {
   described: (host: string, source: string) => t('connect.words.signed_in_through_described_by', { host, source }),
   /** Tells connections with one name apart. */
   whose: (app: string, person: string, since: string, twin?: string) => t('connect.words.connected_2', { app, person, since, value: twin ? `, ${twin}` : '' }),
-  key: 'Key',
+  key: t('connect.words.key'),
   stopped: (mine: boolean) => t('connect.words.stopped_role_needs_two_step', { value: mine ? t('connect.words.your') : t('connect.words.their'), value2: mine ? t('connect.words.connect_it_again') : '' }),
   keyEnds: (day: string) => t('connect.words.key_ends', { day }),
   keyEnded: (day: string) => t('connect.words.key_ended', { day }),
@@ -147,7 +147,7 @@ export const keys = {
   namePlaceholder: t('connect.words.for_example_cursor'),
   level: t('connect.words.may_do'),
   ends: t('connect.words.ends_after'),
-  days: { 30: '30 days', 90: '90 days', 365: t('connect.words.one_year') } as Record<number, string>,
+  days: { 30: t('connect.words.30_days'), 90: t('connect.words.90_days'), 365: t('connect.words.one_year') } as Record<number, string>,
   never: t('connect.words.no_end'),
   neverHint: t('connect.words.choose_this_only_if_you'),
   create: t('connect.words.make_key'),

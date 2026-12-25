@@ -38,7 +38,7 @@ export interface Designed {
 }
 
 /** The name of the collection says nothing about one of its items: "every posts". */
-export const singularOf = (c: Pick<Designed, 'singular_name'>) => (c.singular_name.trim() || 'item').toLowerCase();
+export const singularOf = (c: Pick<Designed, 'singular_name'>) => (c.singular_name.trim() || t('collections.model.item')).toLowerCase();
 /** A design opens with the tools for layouts. */
 const openHref = (id: string) => '?page=' + encodeURIComponent(id) + '#design';
 

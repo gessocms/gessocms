@@ -2,25 +2,25 @@ import { t } from '../words';
 
 /** What people did to a page or an item, as the activity lists say it. */
 const LABELS: Record<string, string> = {
-  'page.create': 'created',
-  'item.update': 'edited',
-  'item.duplicate': 'duplicated',
-  'page.update': 'renamed',
-  'page.publish': 'published',
+  'page.create': t('pages.activity.created'),
+  'item.update': t('pages.activity.edited'),
+  'item.duplicate': t('pages.activity.duplicated'),
+  'page.update': t('pages.activity.renamed'),
+  'page.publish': t('pages.activity.published'),
   'page.unpublish': t('pages.activity.took_offline'),
   'page.put_back': t('pages.activity.put_the_old_version_back'),
   back_to_live: t('pages.activity.went_back_to_what_is'),
   'page.home': t('pages.activity.made_the_home_page'),
   'page.trash': t('pages.activity.moved_to_trash'),
-  'page.restore': 'restored',
+  'page.restore': t('pages.activity.restored'),
   'page.delete': t('pages.activity.permanently_deleted'),
-  'page.schedule': 'scheduled',
+  'page.schedule': t('pages.activity.scheduled'),
   'page.schedule.cancel': t('pages.activity.cancelled_the_schedule_of'),
   'page.approval.submit': t('pages.activity.sent_for_review'),
-  'page.approval.approve': 'approved',
+  'page.approval.approve': t('pages.activity.approved'),
   'page.approval.request_changes': t('pages.activity.requested_changes_to'),
   'page.approval.withdraw': t('pages.activity.withdrew_the_review_of'),
-  change_keep: 'edited',
+  change_keep: t('pages.activity.edited'),
   change_undo: t('pages.activity.undid_an_edit_on'),
   version_save: t('pages.activity.kept_a_version_of'),
   version_restore: t('pages.activity.restored_a_version_of'),
@@ -41,5 +41,5 @@ export function activityLine(action: string, actor: string | null, kind = 'page'
   const of = (what: string) => (kind === 'part' ? t('pages.activity.the_shared_part', { what }) : what);
   const own = OWN[shared];
   if (own) return { who: t('pages.activity.gesso'), what: of(own) };
-  return { who: actor || t('pages.activity.former_member'), what: of(LABELS[action] ?? LABELS[shared] ?? 'updated') };
+  return { who: actor || t('pages.activity.former_member'), what: of(LABELS[action] ?? LABELS[shared] ?? t('pages.activity.updated')) };
 }

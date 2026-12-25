@@ -1,7 +1,7 @@
 /** The clock that visitors read. The editor uses it wherever something is planned. */
 import { request } from '../api/request';
 import { HERE, toLocal } from '../collections/zones';
-import { momentIn } from '../ui/time';
+import { momentIn, shorter } from '../ui/time';
 import { t } from '../words';
 
 let chosen: string | null | undefined;
@@ -50,4 +50,4 @@ export function plannedText(at: string | number, always = false, zone = siteZone
 
 /** Only its day, on the same clock. */
 export const plannedDay = (at: string | number, timeZone = siteZone()): string =>
-  new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone }).format(new Date(at));
+  shorter(new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone }).format(new Date(at)));

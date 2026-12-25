@@ -35,7 +35,7 @@ export function Comments({
       onClose={onClose}
       about={{
         url: '/api/editor/pages/' + encodeURIComponent(pageId) + '/comments',
-        noun: 'page',
+        noun: t('api.persist.page'),
         part: 'block',
         selected: selected && { id: selected.id, label: blockLabel(selected) },
         labelOf: (id) => {

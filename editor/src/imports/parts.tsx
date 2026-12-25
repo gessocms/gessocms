@@ -87,20 +87,20 @@ export function Differences({ notes, lost, links, comments, menus }: {
       <p>{note.detail}</p>
       <Places of={note.items} />
     </li>)}</ul>}
-    {links.broken > 0 && <Fold title={count(links.broken, t('imports.parts.link_leads'), t('imports.parts.links_lead')) + t('imports.parts.to_nothing_on_this_site')}>
+    {links.broken > 0 && <Fold title={count(links.broken, t('imports.parts.link_leads_nowhere'), t('imports.parts.links_lead_nowhere'))}>
       <p>{t('imports.parts.they_point_at_pages_of')}</p>
       <ul class="import-list">{links.list.map((link, i) => <li key={i}><PlaceLink place={link.place} /><small>{link.href}</small></li>)}</ul>
       <More total={links.broken} shown={links.list.length} />
     </Fold>}
-    {lost.total > 0 && <Fold title={count(lost.total, t('imports.parts.old_address_does'), t('imports.parts.old_addresses_do')) + t('imports.parts.not_lead_to_the_new')}>
+    {lost.total > 0 && <Fold title={count(lost.total, t('imports.parts.old_address_is_lost'), t('imports.parts.old_addresses_are_lost'))}>
       <p>{t('imports.parts.a_server_in_front_of')}</p>
       <ul class="import-list">{lost.list.map((one) => <li key={one.address}><code>{one.address}</code><small>{lostBecause(one.reason)}</small></li>)}</ul>
       <More total={lost.total} shown={lost.list.length} />
     </Fold>}
-    {comments.total > 0 && <Fold title={count(comments.total, t('imports.parts.comment_stays'), t('imports.parts.comments_stay')) + t('imports.parts.behind')}>
+    {comments.total > 0 && <Fold title={count(comments.total, t('imports.parts.comment_stays_behind'), t('imports.parts.comments_stay_behind'))}>
       <p>{t('imports.parts.gesso_has_no_comments_by')}</p>
     </Fold>}
-    {menus.length > 0 && <Fold title={count(menus.length, t('imports.parts.menu')) + t('imports.parts.of_the_old_site')}>
+    {menus.length > 0 && <Fold title={count(menus.length, t('imports.parts.menu_of_the_old_site'), t('imports.parts.menus_of_the_old_site'))}>
       <p>{t('imports.parts.these_are_links_with_the', { value: menus.length === 1 ? t('imports.parts.its') : t('imports.parts.their') })}</p>
       {menus.map((menu) => <div key={menu.name}>
         <h3>{menu.name}</h3>

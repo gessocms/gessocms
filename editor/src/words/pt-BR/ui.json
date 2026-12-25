@@ -1,0 +1,62 @@
+{
+  "controls.close_dialog": [
+    "Close dialog",
+    "Fechar diálogo"
+  ],
+  "fieldErrors.enter_a_name_of_up": [
+    "Enter a name of up to 64 characters.",
+    "Digite um nome com até 64 caracteres."
+  ],
+  "fieldErrors.enter_an_email_address_such": [
+    "Enter an email address, such as name@example.com.",
+    "Digite um endereço de e-mail, como nome@example.com."
+  ],
+  "fieldErrors.fill_in_this_field": [
+    "Fill in this field.",
+    "Preencha este campo."
+  ],
+  "fieldErrors.there_are_too_many_of": [
+    "There are too many of these already.",
+    "Já existem muitos destes."
+  ],
+  "fieldErrors.this_is_not_a_valid": [
+    "This is not a valid {message}. Check it and try again.",
+    "Isto não é válido ({message}). Confira e tente de novo."
+  ],
+  "fieldErrors.this_is_too_long": [
+    "This is too long.",
+    "Isto é longo demais."
+  ],
+  "fieldErrors.use_a_public_https_address": [
+    "Use a public https:// address. Addresses inside a private network are refused.",
+    "Use um endereço https:// público. Endereços dentro de uma rede privada são recusados."
+  ],
+  "fieldErrors.use_lowercase_letters_numbers_and": [
+    "Use lowercase letters, numbers, and hyphens.",
+    "Use letras minúsculas, números e hifens."
+  ],
+  "loaded.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "notice.dismiss": [
+    "Dismiss",
+    "Dispensar"
+  ],
+  "sortable.drag_or_press_an_arrow": [
+    "Drag, or press an arrow key",
+    "Arraste ou use as setas do teclado"
+  ],
+  "sortable.move_of": [
+    "Move {name}, {value} of {count}",
+    "Mover {name}, {value} de {count}"
+  ],
+  "unsaved.leave_now_this_will_not": [
+    "Leave now? This will not be shown again, so copy it first.",
+    "Sair agora? Isto não será mostrado de novo, então copie antes."
+  ],
+  "unsaved.leave_without_saving_what_you": [
+    "Leave without saving? What you entered here will be lost.",
+    "Sair sem salvar? O que você digitou aqui será perdido."
+  ]
+}

@@ -10,11 +10,16 @@ import { t } from '../words';
 
 const WEIGHTS = ['400', '500', '600', '700', '800'].map((value) => ({ value, label: value }));
 const LINES = [
-  { value: 'none', label: 'none' },
-  { value: 'underline', label: 'underline' },
+  { value: 'none', label: t('look.StyleEditor.is_none') },
+  { value: 'underline', label: t('look.StyleEditor.is_underline') },
   { value: 'line-through', label: t('look.StyleEditor.line_through') },
 ];
-const BORDERS = ['none', 'solid', 'dashed', 'dotted'].map((value) => ({ value, label: value }));
+const BORDERS = [
+  { value: 'none', label: t('panels.design.DesignPanel.is_none') },
+  { value: 'solid', label: t('panels.design.DesignPanel.is_solid') },
+  { value: 'dashed', label: t('panels.design.DesignPanel.is_dashed') },
+  { value: 'dotted', label: t('panels.design.DesignPanel.is_dotted') },
+];
 const WIDTHS: [At, string][] = [['', t('look.StyleEditor.every_screen')], ['tablet:', t('look.StyleEditor.tablets_and_phones')], ['mobile:', t('look.StyleEditor.phones')]];
 /** The moments of text and buttons. A block style is worn by every kind of block. */
 const PRESSED = MOMENTS.filter(([id]) => !['open', 'parent-hover'].includes(id));
@@ -71,7 +76,7 @@ export function StyleEditor({ family, look, names, dark, change }: {
     <LengthField label={label} names={group && names[group]} from={from[prop]} value={own(prop)} units={units} fallback={units && ''} onChange={set(prop)} />
   );
   const select = (label: string, prop: StyleName, options: typeof LINES) => (
-    <SelectField label={label} options={options} empty={from[prop] ? `— (${from[prop]})` : undefined} value={own(prop)} onChange={set(prop)} />
+    <SelectField label={label} options={options} empty={from[prop] ? `— (${options.find((one) => one.value === from[prop])?.label ?? from[prop]})` : undefined} value={own(prop)} onChange={set(prop)} />
   );
   const button = family === 'buttons';
   const blocks = family === 'classes';

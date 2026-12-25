@@ -127,7 +127,7 @@ pub(super) fn decide(
     if path == "/metrics" && reads && !foreign {
         return Verdict::Free;
     }
-    let budget = if reads && path.starts_with("/editor/assets/") {
+    let budget = if reads && crate::editor_assets::is_asset(path) {
         // The canvas is a site of its own, and loads scripts and styles.
         Budget::Assets
     } else if reads && !private(path) && !for_apps(path) && path != "/metrics" {

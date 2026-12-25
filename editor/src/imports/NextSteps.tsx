@@ -104,7 +104,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     const what = t('imports.NextSteps.public_or_planned_at_the', { drafts: count(next.drafts, t('imports.NextSteps.entry_or_page_was'), t('imports.NextSteps.entries_and_pages_were')) });
     const may = job.can.publish && can('publish');
     steps.push(<Row key="drafts" title={t('imports.NextSteps.put_the_drafts_online')}
-      action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>{t('imports.NextSteps.publish_2')} {next.drafts === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.all', { drafts: next.drafts.toLocaleString() })}</Button>}>
+      action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>{next.drafts === 1 ? t('imports.NextSteps.publish_it') : t('imports.NextSteps.publish_all', { drafts: next.drafts.toLocaleString() })}</Button>}>
       {what}. {may ? t('imports.NextSteps.they_keep_their_dates') : next.needs_approval ? t('imports.NextSteps.this_site_asks_for_approval_2')
         : can('publish') ? t('imports.NextSteps.publish_them_from_their_lists') : t('imports.NextSteps.ask_somebody_who_may_publish')}
     </Row>);

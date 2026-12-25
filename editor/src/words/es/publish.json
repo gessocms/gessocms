@@ -1,0 +1,736 @@
+{
+  "When.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "bar.back": [
+    "Back to what is live",
+    "Volver a lo que está en línea"
+  ],
+  "bar.host": [
+    "Your host gets it in {seconds} seconds.",
+    "Tu host lo recibe en {seconds} segundos."
+  ],
+  "bar.hostNow": [
+    "Your host gets it now.",
+    "Tu host lo recibe ahora."
+  ],
+  "bar.look": [
+    "Review",
+    "Revisar"
+  ],
+  "bar.send": [
+    "Send for review",
+    "Enviar a revisión"
+  ],
+  "bulk.loading": [
+    "Looking at them…",
+    "Mirándolos…"
+  ],
+  "bulk.others": [
+    {
+      "one": "In {count} of them others have changed something: {who}.",
+      "other": "In {count} of them others have changed something: {who}."
+    },
+    {
+      "one": "En {count} de ellos otras personas cambiaron algo: {who}.",
+      "other": "En {count} de ellos otras personas cambiaron algo: {who}."
+    }
+  ],
+  "bulk.plans": [
+    {
+      "one": "{count} is planned for a date. That plan ends.",
+      "other": "{count} are planned for a date. Those plans end."
+    },
+    {
+      "one": "{count} está programado para una fecha. Ese plan termina.",
+      "other": "{count} están programados para una fecha. Esos planes terminan."
+    }
+  ],
+  "bulk.review": [
+    {
+      "one": "{count} waits for a review and stays as it is.",
+      "other": "{count} wait for a review and stay as they are."
+    },
+    {
+      "one": "{count} espera una revisión y queda como está.",
+      "other": "{count} esperan una revisión y quedan como están."
+    }
+  ],
+  "button": [
+    "Publish",
+    "Publicar"
+  ],
+  "checking": [
+    "Checking…",
+    "Comprobando…"
+  ],
+  "date.ahead": [
+    "Still to come. Once you schedule it, it goes online then.",
+    "Aún está por llegar. Cuando lo programes, se publica entonces."
+  ],
+  "date.change": [
+    "Change",
+    "Cambiar"
+  ],
+  "date.changeIt": [
+    "Change the publication date",
+    "Cambiar la fecha de publicación"
+  ],
+  "date.help": [
+    "Lists, feeds and search engines use this date. A date that is still to come puts it online then.",
+    "Las listas, los feeds y los buscadores usan esta fecha. Con una fecha que aún está por llegar, se publica ese día."
+  ],
+  "date.kept": [
+    "The day it first went live. It keeps it when you publish it again.",
+    "El día en que se publicó por primera vez. Se conserva cuando lo publicas de nuevo."
+  ],
+  "date.now": [
+    "The moment you publish",
+    "El momento en que publicas"
+  ],
+  "date.planned": [
+    "It is planned for then.",
+    "Está programado para entonces."
+  ],
+  "date.title": [
+    "Publication date",
+    "Fecha de publicación"
+  ],
+  "effect.also": [
+    {
+      "one": "{count} more draft goes online with it.",
+      "other": "{count} more drafts go online with it."
+    },
+    {
+      "one": "{count} borrador más se publica con él.",
+      "other": "{count} borradores más se publican con él."
+    }
+  ],
+  "effect.change": [
+    "Visitors will see the new version at {address}.",
+    "Los visitantes verán la versión nueva en {address}."
+  ],
+  "effect.changeLater": [
+    "From {when} on, visitors see the new version at {address}.",
+    "A partir del {when}, los visitantes ven la versión nueva en {address}."
+  ],
+  "effect.design": [
+    "This changes how the page of each of your {many} looks.",
+    "Esto cambia el aspecto de la página de cada elemento ({many})."
+  ],
+  "effect.everywhere": [
+    "It changes on every page.",
+    "Cambia en todas las páginas."
+  ],
+  "effect.first": [
+    "Visitors will find it at {address}.",
+    "Los visitantes lo encontrarán en {address}."
+  ],
+  "effect.firstLater": [
+    "From {when} on, visitors find it at {address}.",
+    "A partir del {when}, los visitantes lo encuentran en {address}."
+  ],
+  "effect.home": [
+    "Visitors will see it as the home page of your site.",
+    "Los visitantes la verán como página de inicio de tu sitio."
+  ],
+  "effect.homeLater": [
+    "From {when} on, visitors see it as the home page of your site.",
+    "A partir del {when}, los visitantes la ven como página de inicio de tu sitio."
+  ],
+  "effect.noAddress": [
+    "It has no page of its own. Lists and other pages show it.",
+    "No tiene página propia. Lo muestran las listas y otras páginas."
+  ],
+  "effect.noAddressChange": [
+    "Lists and other pages will show the new version.",
+    "Las listas y otras páginas mostrarán la versión nueva."
+  ],
+  "effect.notYou": [
+    "Visitors see it once somebody who publishes puts it online.",
+    "Los visitantes lo verán cuando lo ponga en línea alguien que publica."
+  ],
+  "effect.nowhere": [
+    "No page that visitors see shows it yet.",
+    "Aún no lo muestra ninguna página que vean los visitantes."
+  ],
+  "effect.pages": [
+    {
+      "one": "It changes on the {count} page that shows it.",
+      "other": "It changes on the {count} pages that show it."
+    },
+    {
+      "one": "Cambia en la {count} página que lo muestra.",
+      "other": "Cambia en las {count} páginas que lo muestran."
+    }
+  ],
+  "effect.same": [
+    "Visitors see it as it is here. Nothing waits to go online.",
+    "Los visitantes lo ven como está aquí. No hay nada pendiente de publicar."
+  ],
+  "ends.by": [
+    "{who} planned it for {when}. That plan ends.",
+    "{who} lo programó para el {when}. Ese plan termina."
+  ],
+  "ends.own": [
+    "It is planned for {when}. That plan ends.",
+    "Está programado para el {when}. Ese plan termina."
+  ],
+  "google": [
+    "Google and sharing",
+    "Google y compartir"
+  ],
+  "later": [
+    "Publish on a day you choose…",
+    "Publicar el día que elijas…"
+  ],
+  "menu.hint": [
+    "At the end. You can move it later.",
+    "Al final. Puedes moverla más tarde."
+  ],
+  "menu.label": [
+    "Show in the menu",
+    "Mostrar en el menú"
+  ],
+  "menu.list": [
+    "Show “{list}” in the menu",
+    "Mostrar “{list}” en el menú"
+  ],
+  "menu.listHint": [
+    "At the end, so that visitors find your posts. You can move it later.",
+    "Al final, para que los visitantes encuentren tus entradas. Puedes moverla más tarde."
+  ],
+  "others.changes": [
+    "changes by {who}",
+    "cambios de {who}"
+  ],
+  "others.former": [
+    "a former member",
+    "un exmiembro"
+  ],
+  "others.hide": [
+    "Hide it",
+    "Ocultarlo"
+  ],
+  "others.own": [
+    "What changed",
+    "Qué cambió"
+  ],
+  "others.ownHide": [
+    "Hide what changed",
+    "Ocultar qué cambió"
+  ],
+  "others.see": [
+    "See it",
+    "Verlo"
+  ],
+  "others.title": [
+    "Also goes online:",
+    "También se publica:"
+  ],
+  "others.unread": [
+    "changes by {who} that nobody has kept",
+    "cambios de {who} que nadie ha conservado"
+  ],
+  "panel.again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "panel.changes": [
+    "Publish the changes to this {one}",
+    "Publicar los cambios ({one})"
+  ],
+  "panel.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "panel.failed": [
+    "Couldn’t check this. Check your connection and try again.",
+    "No se pudo comprobar esto. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "panel.first": [
+    "Put this {one} online",
+    "Publicar ({one})"
+  ],
+  "panel.loading": [
+    "Looking at the page as visitors will see it…",
+    "Mirando la página como la verán los visitantes…"
+  ],
+  "panel.look": [
+    "What to look at on this {one}",
+    "Qué revisar ({one})"
+  ],
+  "panel.notYet": [
+    "Not yet",
+    "Aún no"
+  ],
+  "panel.see": [
+    "See the finished page",
+    "Ver la página terminada"
+  ],
+  "problems.allFine": [
+    "No new problems found",
+    "No se encontraron problemas nuevos"
+  ],
+  "problems.describe": [
+    "What does it show?",
+    "¿Qué muestra?"
+  ],
+  "problems.describeHint": [
+    "Two people at a table by the window",
+    "Dos personas en una mesa junto a la ventana"
+  ],
+  "problems.example": [
+    "Show what they are",
+    "Mostrar cuáles son"
+  ],
+  "problems.exampleGoogle": [
+    "For Google: {text}",
+    "Para Google: {text}"
+  ],
+  "problems.examplePicture": [
+    "Picture: {text}",
+    "Imagen: {text}"
+  ],
+  "problems.fine": [
+    "No other problems found",
+    "No se encontraron otros problemas"
+  ],
+  "problems.footer": [
+    "Change the footer",
+    "Cambiar el pie de página"
+  ],
+  "problems.go": [
+    "Go there",
+    "Ir allí"
+  ],
+  "problems.google": [
+    "Open Google and sharing",
+    "Abrir Google y compartir"
+  ],
+  "problems.listed": [
+    "Checked: links, pictures, main heading, name and description, readable text, lists, and what is left of the example. Nobody can check whether your own words are right.",
+    "Comprobado: enlaces, imágenes, título principal, nombre y descripción, texto legible, listas y lo que queda del ejemplo. Nadie puede comprobar si tus propias palabras son correctas."
+  ],
+  "problems.look": [
+    "Worth a look",
+    "Merece un vistazo"
+  ],
+  "problems.menu": [
+    "Open the menu",
+    "Abrir el menú"
+  ],
+  "problems.notes": [
+    {
+      "one": "{count} thing to know",
+      "other": "{count} things to know"
+    },
+    {
+      "one": "{count} cosa que saber",
+      "other": "{count} cosas que saber"
+    }
+  ],
+  "problems.older": [
+    {
+      "one": "{count} older problem on this page",
+      "other": "{count} older problems on this page"
+    },
+    {
+      "one": "{count} problema anterior en esta página",
+      "other": "{count} problemas anteriores en esta página"
+    }
+  ],
+  "problems.openIt": [
+    "Open “{title}”",
+    "Abrir “{title}”"
+  ],
+  "problems.save": [
+    "Save",
+    "Guardar"
+  ],
+  "problems.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "problems.stop": [
+    "This keeps it from going online",
+    "Esto impide que se publique"
+  ],
+  "publishing": [
+    "Publishing…",
+    "Publicando…"
+  ],
+  "said.addAddress": [
+    "Add the address",
+    "Añadir la dirección"
+  ],
+  "said.again": [
+    "It is planned for {when} again.",
+    "Está programado de nuevo para el {when}."
+  ],
+  "said.back": [
+    "Put the old version back online",
+    "Volver a publicar la versión anterior"
+  ],
+  "said.backing": [
+    "Putting it back…",
+    "Volviendo atrás…"
+  ],
+  "said.design": [
+    "The pages that use this layout show it now.",
+    "Las páginas que usan esta maquetación ya la muestran."
+  ],
+  "said.inDraft": [
+    "Your changes are still in the draft.",
+    "Tus cambios siguen en el borrador."
+  ],
+  "said.inMenu": [
+    "Published and in the menu.",
+    "Publicado y en el menú."
+  ],
+  "said.isBack": [
+    "The old version is online again.",
+    "La versión anterior está en línea de nuevo."
+  ],
+  "said.left": [
+    "Notices about the newer version had gone out already. They cannot be called back.",
+    "Los avisos sobre la versión más nueva ya habían salido. No se pueden retirar."
+  ],
+  "said.listInMenu": [
+    "Published, and “{list}” is in the menu.",
+    "Publicado, y “{list}” está en el menú."
+  ],
+  "said.noAddress": [
+    "Search engines and feeds need the web address of the site.",
+    "Los buscadores y los feeds necesitan la dirección web del sitio."
+  ],
+  "said.offline": [
+    "Visitors no longer find it. The draft stays here.",
+    "Los visitantes ya no lo encuentran. El borrador se queda aquí."
+  ],
+  "said.offlineDesign": [
+    "The pages that used it have the built-in layout until you publish a layout again.",
+    "Las páginas que la usaban tienen la maquetación incluida hasta que publiques una de nuevo."
+  ],
+  "said.part": [
+    "The pages that show it have the new version now.",
+    "Las páginas que la muestran ya tienen la versión nueva."
+  ],
+  "said.partUnseen": [
+    "Visitors see it once a page with it is published.",
+    "Los visitantes la verán cuando se publique una página que la tenga."
+  ],
+  "said.parts": [
+    {
+      "one": "Visitors do not see the changes in this shared part yet:",
+      "other": "Visitors do not see the changes in these shared parts yet:"
+    },
+    {
+      "one": "Los visitantes aún no ven los cambios de esta parte compartida:",
+      "other": "Los visitantes aún no ven los cambios de estas partes compartidas:"
+    }
+  ],
+  "said.planOver": [
+    "It was planned for {when}. That day has passed, so choose another one.",
+    "Estaba programado para el {when}. Ese día ya pasó, así que elige otro."
+  ],
+  "said.planned": [
+    "It goes online {when}.",
+    "Se publica el {when}."
+  ],
+  "said.published": [
+    "Published.",
+    "Publicado."
+  ],
+  "said.toMenu": [
+    "Put “{list}” in the menu",
+    "Poner “{list}” en el menú"
+  ],
+  "said.view": [
+    "View",
+    "Ver"
+  ],
+  "schedule": [
+    "Schedule",
+    "Programar"
+  ],
+  "scheduling": [
+    "Scheduling…",
+    "Programando…"
+  ],
+  "states.changes": [
+    "Changes not published",
+    "Cambios sin publicar"
+  ],
+  "states.changesPlanned": [
+    "Changes go online {when}",
+    "Los cambios se publican el {when}"
+  ],
+  "states.draft": [
+    "Draft",
+    "Borrador"
+  ],
+  "states.filters.all": [
+    "All",
+    "Todo"
+  ],
+  "states.filters.changed": [
+    "Changes not published",
+    "Cambios sin publicar"
+  ],
+  "states.filters.draft": [
+    "Drafts",
+    "Borradores"
+  ],
+  "states.filters.live": [
+    "Live",
+    "En línea"
+  ],
+  "states.filters.scheduled": [
+    "Scheduled",
+    "Programado"
+  ],
+  "states.filters.trashed": [
+    "Trash",
+    "Papelera"
+  ],
+  "states.live": [
+    "Live",
+    "En línea"
+  ],
+  "states.none.changed": [
+    "No live {one} has changes that are not published.",
+    "Nada en línea tiene cambios sin publicar ({one})."
+  ],
+  "states.none.draft": [
+    "No {one} is a draft.",
+    "Ningún borrador ({one})."
+  ],
+  "states.none.live": [
+    "No {one} is live.",
+    "Nada en línea ({one})."
+  ],
+  "states.none.scheduled": [
+    "No {one} is scheduled.",
+    "Nada programado ({one})."
+  ],
+  "states.none.trashed": [
+    "The trash is empty.",
+    "La papelera está vacía."
+  ],
+  "states.planned": [
+    "Scheduled: {when}",
+    "Programado: {when}"
+  ],
+  "states.plannedDay": [
+    "Scheduled: {day}",
+    "Programado: {day}"
+  ],
+  "states.review.approved": [
+    "Approved",
+    "Aprobado"
+  ],
+  "states.review.changes_requested": [
+    "Changes asked for",
+    "Cambios pedidos"
+  ],
+  "states.review.in_review": [
+    "Waiting for review",
+    "En espera de revisión"
+  ],
+  "states.trashed": [
+    "In the trash",
+    "En la papelera"
+  ],
+  "states.unread": [
+    "Made by {agent}, not read yet",
+    "Hecho por {agent}, aún sin leer"
+  ],
+  "states.withoutLater": [
+    "without later edits",
+    "sin los cambios posteriores"
+  ],
+  "things.design": [
+    "layout",
+    "maquetación"
+  ],
+  "things.page": [
+    "page",
+    "página"
+  ],
+  "things.part": [
+    "shared part",
+    "parte compartida"
+  ],
+  "too.older": [
+    "visitors see an older version",
+    "los visitantes ven una versión anterior"
+  ],
+  "too.others": [
+    "with changes by {who}",
+    "con cambios de {who}"
+  ],
+  "too.part": [
+    "Shared part",
+    "Parte compartida"
+  ],
+  "too.review": [
+    "waits for a review",
+    "espera una revisión"
+  ],
+  "too.title": [
+    "Also publish",
+    "Publicar también"
+  ],
+  "too.unread": [
+    "made by {agent}, not read yet",
+    "hecho por {agent}, aún sin leer"
+  ],
+  "when.change": [
+    "Change",
+    "Cambiar"
+  ],
+  "when.day": [
+    "On a day you choose",
+    "El día que elijas"
+  ],
+  "when.due": [
+    "Its publication date is {when}, so it goes online then. Change the date to publish it earlier.",
+    "Su fecha de publicación es el {when}, así que se publica entonces. Cambia la fecha para publicarlo antes."
+  ],
+  "when.edited": [
+    "It was changed, so it does not go online {when}.",
+    "Se cambió, así que no se publica el {when}."
+  ],
+  "when.ends": [
+    "Publishing now ends that plan.",
+    "Publicar ahora termina ese plan."
+  ],
+  "when.ifApproved": [
+    "It only goes online if it is approved before then.",
+    "Solo se publica si se aprueba antes."
+  ],
+  "when.keep": [
+    "Keep the time",
+    "Conservar la hora"
+  ],
+  "when.look": [
+    "Look at it",
+    "Mirarlo"
+  ],
+  "when.now": [
+    "Now",
+    "Ahora"
+  ],
+  "when.off": [
+    "Take it off the schedule",
+    "Quitar la programación"
+  ],
+  "when.offAll": [
+    "Take all {n} off the schedule",
+    "Quitar la programación de los {n}"
+  ],
+  "when.older": [
+    "It goes online as it was when it was planned. Schedule it again to take the changes along.",
+    "Se publica como estaba cuando se programó. Prográmalo de nuevo para incluir los cambios."
+  ],
+  "when.olderBy": [
+    "It goes online as it was when {who} planned it. Schedule it again to take the changes along.",
+    "Se publica como estaba cuando {who} lo programó. Prográmalo de nuevo para incluir los cambios."
+  ],
+  "when.other": [
+    "Choose another day",
+    "Elegir otro día"
+  ],
+  "when.past": [
+    "Choose a time that is still to come.",
+    "Elige una hora que aún esté por llegar."
+  ],
+  "when.planned": [
+    "It is planned for {when}.",
+    "Está programado para el {when}."
+  ],
+  "when.running": [
+    "Gesso has to be running at that time.",
+    "Gesso tiene que estar en marcha a esa hora."
+  ],
+  "when.stopped": [
+    "It did not go online as planned.",
+    "No se publicó como estaba programado."
+  ],
+  "when.stoppedFor": [
+    "It did not go online {when} as planned: {reason}.",
+    "No se publicó el {when} como estaba programado: {reason}."
+  ],
+  "when.title": [
+    "When",
+    "Cuándo"
+  ],
+  "when.together": [
+    "Planned for the same moment:",
+    "Programado para el mismo momento:"
+  ],
+  "when.until": [
+    "It goes online as it is now. If something changes until then, schedule it again to take that along.",
+    "Se publica como está ahora. Si algo cambia hasta entonces, prográmalo de nuevo para incluirlo."
+  ],
+  "when.zone": [
+    "Day and time, {place}",
+    "Día y hora ({place})"
+  ],
+  "zones.busy": [
+    "Updating your site…",
+    "Actualizando tu sitio…"
+  ],
+  "zones.days": [
+    {
+      "one": "One imported item has a date without a clear time: “{title}” from {now}. In {place} visitors would read {then}. Is it only a day?",
+      "other": "{count} imported items have a date without a clear time, such as “{title}” from {now}. In {place} visitors would read {then}. Are these dates only days?"
+    },
+    {
+      "one": "Un elemento importado tiene una fecha sin hora clara: “{title}”, del {now}. En {place} los visitantes leerían {then}. ¿Es solo un día?",
+      "other": "{count} elementos importados tienen una fecha sin hora clara, como “{title}”, del {now}. En {place} los visitantes leerían {then}. ¿Estas fechas son solo días?"
+    }
+  ],
+  "zones.failed": [
+    "Couldn’t change the time zone.",
+    "No se pudo cambiar la zona horaria."
+  ],
+  "zones.hint": [
+    "Days and times on your site are the ones on the clock there. Summer time is taken care of. Changing it updates the whole site once.",
+    "Los días y las horas de tu sitio son los del reloj de allí. El horario de verano se tiene en cuenta. Cambiarla actualiza todo el sitio una vez."
+  ],
+  "zones.keepDays": [
+    "Yes, keep the days",
+    "Sí, conservar los días"
+  ],
+  "zones.keepTimes": [
+    "No, they are exact times",
+    "No, son horas exactas"
+  ],
+  "zones.offer": [
+    "Which clock should your site use? Visitors read days and times in UTC now. Your own clock shows {here}.",
+    "¿Qué reloj debe usar tu sitio? Los visitantes leen ahora los días y las horas en UTC. Tu propio reloj muestra {here}."
+  ],
+  "zones.place": [
+    "{city} time",
+    "hora de {city}"
+  ],
+  "zones.title": [
+    "Time zone",
+    "Zona horaria"
+  ],
+  "zones.unset": [
+    "UTC, until you choose one",
+    "UTC, hasta que elijas una"
+  ],
+  "zones.use": [
+    "Use {here}",
+    "Usar {here}"
+  ],
+  "zones.utc": [
+    "Keep UTC",
+    "Conservar UTC"
+  ]
+}

@@ -59,7 +59,7 @@ const weight = (patch: readonly ItemOp[]) => bytes(JSON.stringify(patch));
 const fits = (patch: readonly ItemOp[]) => patch.length < 2 || weight(patch) <= MAX_BATCH_BYTES;
 
 const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
-  noun: 'item',
+  noun: t('collections.model.item'),
   journal: JOURNAL,
   request({ base, client, batch, accept, patch }, target) {
     const user = target.user || undefined;

@@ -58,7 +58,7 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
   const change = (next: Partial<Draft>) => set({ ...draft, ...next });
   const setting = (next: Partial<Settings>) => change({ settings: { ...draft.settings, ...next } });
   const { settings } = draft;
-  const one = lower(draft.singular.trim() || 'item');
+  const one = lower(draft.singular.trim() || t('collections.model.item'));
   const many = plural({ name: draft.name.trim() || collection.name });
   const readers = (types: FieldType[]) => collection.fields.filter((f) => types.includes(f.type));
 

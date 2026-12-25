@@ -9,8 +9,9 @@ import { Button, Input, Select } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import { TabList } from '../ui/kit';
 import { LookPreview } from './LookPreview';
+import { called } from './called';
 import { fluid, readFluid } from './fluid';
-import { firstName, names, PICKED, startOf, styles, variables } from './merge';
+import { firstName, names, PICKED, startOf, stored, styles, variables } from './merge';
 import { GROUPS, idFor, withOne, type Family, type Group, type Named, type Names, type Own, type OwnName, type Weak } from './names';
 import { contrast } from '../pages/themeColors';
 import { tryLook } from './shown';
@@ -154,16 +155,17 @@ type Shared = {
 /** What is hard to read, and how far off it is. */
 function Warning({ weak }: { weak: Weak[] }) {
   return <>
-    {weak.map(({ state, behind, ratio, needed, dark }) => (
-      <p class="look-weak" key={state + dark} role="status">
+    {weak.map(({ state, behind: under, ratio, needed, dark }) => {
+      const behind = under && called(under);
+      return <p class="look-weak" key={state + dark} role="status">
         {dark && <>{t('look.Look.in_dark_mode')} </>}
         {state && state !== 'hover' && state !== 'focus' ? t('look.Look.at_another_moment_it_is')
           : state === 'hover' ? (behind ? t('look.Look.while_pointed_at_it_is', { behind }) : t('look.Look.while_pointed_at_it_is_2'))
           : state === 'focus' ? (behind ? t('look.Look.with_the_keyboard_focus_it', { behind }) : t('look.Look.with_the_keyboard_focus_it_2'))
           : behind ? t('look.Look.hard_to_read_on', { behind }) : t('look.Look.hard_to_read_on_its_2')}{' '}
         {t('look.Look.its_contrast_is_most_people', { ratio, needed })}
-      </p>
-    ))}
+      </p>;
+    })}
   </>;
 }
 
@@ -185,7 +187,7 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
       <span>{t('look.Look.font')}</span>
       <Select value={theme.font} onChange={(e) => setTheme({ font: e.currentTarget.value })}>
         {/* On a Mac the old one is Courier. */}
-        {fonts.filter((f) => f.id !== 'mono' || theme.font === f.id).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        {fonts.filter((f) => f.id !== 'mono' || theme.font === f.id).map((f) => <option key={f.id} value={f.id}>{called(f.label)}</option>)}
       </Select>
       {webfont && <small>{t('look.Look.your_web_font_replaces_this')}</small>}
     </label>
@@ -228,7 +230,7 @@ function Further({ title, open, children }: { title: string; open: boolean; chil
 
 /** What the site stores of a name, with `part` of it changed. Nothing is left when it says what every site has. */
 function withPart(own: Own, group: Group, one: Named, part: Partial<OwnName>): Own {
-  const next: OwnName = { ...own[group]?.find(({ id }) => id === one.id), id: one.id, name: one.name, ...part };
+  const next: OwnName = { ...own[group]?.find(({ id }) => id === one.id), id: one.id, ...part, name: stored(group, one.id, part.name ?? one.name) };
   for (const key of ['value', 'dark'] as const) if (next[key] === undefined) delete next[key];
   const plain = one.builtIn && next.value === undefined && next.dark === undefined && next.name === firstName(group, one.id);
   return withOne(own, group, one.id, plain ? null : next);
@@ -439,7 +441,7 @@ function StyleList({ own, names, weak, change, family, vars, font, uses, siteId 
       <ul class="look-styles">
         {all.map((one) => {
           const isOpen = opened === one.id;
-          const put = (part: Partial<typeof one>) => change(withOne(own, family, one.id, { id: one.id, name: one.name, style: one.style, ...part }));
+          const put = (part: Partial<typeof one>) => change(withOne(own, family, one.id, { id: one.id, name: stored(family, one.id, one.name), style: one.style, ...part }));
           // A sample stays in its place.
           const plain = Object.fromEntries(Object.entries(one.style).filter(([key]) => !key.includes(':') && !/^(position|top|right|bottom|left|margin.*|width|height|min-.*|max-.*|transform|transition)$/.test(key)));
           const count = uses && (blocks ? uses.classes : uses.looks)[one.id];

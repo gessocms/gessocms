@@ -1,0 +1,340 @@
+{
+  "SaveStatus.also_here": [
+    "Also here: {names}",
+    "También aquí: {names}"
+  ],
+  "SaveStatus.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "SaveStatus.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "SaveStatus.copy_mine": [
+    "Copy mine",
+    "Copiar la mía"
+  ],
+  "SaveStatus.couldnt_copy": [
+    "Couldn’t copy",
+    "No se pudo copiar"
+  ],
+  "SaveStatus.discard_mine": [
+    "Discard mine",
+    "Descartar la mía"
+  ],
+  "SaveStatus.discard_my_edits": [
+    "Discard my edits",
+    "Descartar mis cambios"
+  ],
+  "SaveStatus.discard_this_edit": [
+    "Discard this edit",
+    "Descartar este cambio"
+  ],
+  "SaveStatus.edits_not_saved": [
+    "Edits not saved",
+    "Cambios sin guardar"
+  ],
+  "SaveStatus.edits_on_another_arent_saved": [
+    "Edits on another {noun} aren’t saved",
+    "Cambios aún sin guardar en otro lugar ({noun})"
+  ],
+  "SaveStatus.keep_mine": [
+    "Keep mine",
+    "Conservar la mía"
+  ],
+  "SaveStatus.loading_the_saved": [
+    "Loading the saved {noun}…",
+    "Cargando la versión guardada ({noun})…"
+  ],
+  "SaveStatus.needs_attention": [
+    "Needs attention",
+    "Requiere atención"
+  ],
+  "SaveStatus.not_saved_will_retry": [
+    "Not saved, will retry",
+    "Sin guardar, se volverá a intentar"
+  ],
+  "SaveStatus.offline": [
+    "Offline",
+    "Sin conexión"
+  ],
+  "SaveStatus.offline_will_retry": [
+    "Offline, will retry",
+    "Sin conexión, se volverá a intentar"
+  ],
+  "SaveStatus.open_the_demo": [
+    "Open the demo",
+    "Abrir la demostración"
+  ],
+  "SaveStatus.other_version": [
+    "Other version",
+    "Otra versión"
+  ],
+  "SaveStatus.retry": [
+    "Retry",
+    "Reintentar"
+  ],
+  "SaveStatus.saved": [
+    "Saved",
+    "Guardado"
+  ],
+  "SaveStatus.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "SaveStatus.sign_in": [
+    "Sign in",
+    "Iniciar sesión"
+  ],
+  "SaveStatus.this_edit_is_kept_on": [
+    "This edit is kept on this device until you change or discard it. The others are saved.",
+    "Este cambio se conserva en este dispositivo hasta que lo modifiques o lo descartes. Los demás están guardados."
+  ],
+  "SaveStatus.untitled": [
+    "Untitled {noun}",
+    "Sin título ({noun})"
+  ],
+  "SaveStatus.use_theirs": [
+    "Use theirs",
+    "Usar la de la otra persona"
+  ],
+  "SaveStatus.you_both_edited_the_same": [
+    "You both edited the same thing, so nothing was overwritten.",
+    "Los dos editaron lo mismo, así que no se sobrescribió nada."
+  ],
+  "SaveStatus.your_edits_are_kept_on": [
+    "Your edits are kept on this device until you decide.",
+    "Tus cambios se conservan en este dispositivo hasta que decidas."
+  ],
+  "SaveStatus.your_edits_are_kept_on_2": [
+    "Your edits are kept on this device. Select to try again now.",
+    "Tus cambios se conservan en este dispositivo. Selecciona para reintentar ahora."
+  ],
+  "SaveStatus.your_edits_are_older_than": [
+    "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
+    "Tus cambios son más antiguos que los que Gesso puede comparar, así que no se sobrescribió nada."
+  ],
+  "SaveStatus.yours": [
+    "Yours",
+    "La tuya"
+  ],
+  "answers.and": [
+    "{first} and {last}",
+    "{first} y {last}"
+  ],
+  "answers.files": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} archivo",
+      "other": "{count} archivos"
+    }
+  ],
+  "answers.items": [
+    {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
+    {
+      "one": "{count} elemento",
+      "other": "{count} elementos"
+    }
+  ],
+  "answers.more": [
+    "{count} more",
+    "{count} más"
+  ],
+  "answers.pages": [
+    {
+      "one": "{count} page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "{count} página",
+      "other": "{count} páginas"
+    }
+  ],
+  "answers.pictures": [
+    {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "{count} imagen",
+      "other": "{count} imágenes"
+    }
+  ],
+  "answers.places": [
+    {
+      "one": "{count} place",
+      "other": "{count} places"
+    },
+    {
+      "one": "{count} lugar",
+      "other": "{count} lugares"
+    }
+  ],
+  "answers.prices": [
+    {
+      "one": "{count} price",
+      "other": "{count} prices"
+    },
+    {
+      "one": "{count} precio",
+      "other": "{count} precios"
+    }
+  ],
+  "answers.texts": [
+    {
+      "one": "{count} text",
+      "other": "{count} texts"
+    },
+    {
+      "one": "{count} texto",
+      "other": "{count} textos"
+    }
+  ],
+  "client.invalid_response": [
+    "invalid response",
+    "respuesta no válida"
+  ],
+  "fieldLabels.collection": [
+    "collection",
+    "colección"
+  ],
+  "fieldLabels.of_a_block": [
+    "{block} {field}",
+    "{field} ({block})"
+  ],
+  "fieldLabels.paragraph": [
+    "paragraph",
+    "párrafo"
+  ],
+  "fieldLabels.position": [
+    "position",
+    "posición"
+  ],
+  "pageEdits.changed": [
+    "Changed",
+    "Modificado"
+  ],
+  "pageEdits.cleared": [
+    "Cleared",
+    "Vaciado"
+  ],
+  "pageEdits.deleted": [
+    "Deleted",
+    "Eliminado"
+  ],
+  "pageEdits.deleted_block": [
+    "Deleted block",
+    "Bloque eliminado"
+  ],
+  "pageEdits.empty": [
+    "Empty",
+    "Vacío"
+  ],
+  "pageEdits.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "pageEdits.moved_or_changed": [
+    "Moved or changed",
+    "Movido o modificado"
+  ],
+  "pageEdits.new": [
+    "New {kind}",
+    "Nuevo: {kind}"
+  ],
+  "pageEdits.none": [
+    "None",
+    "Ninguno"
+  ],
+  "pageEdits.own_words": [
+    "own words",
+    "palabras propias"
+  ],
+  "pageEdits.removed": [
+    "Removed",
+    "Quitado"
+  ],
+  "persist.page": [
+    "page",
+    "página"
+  ],
+  "queue.another_account_is_signed_in": [
+    "Another account is signed in on this browser now. Sign in as yourself again to save your edits.",
+    "Ahora hay otra cuenta abierta en este navegador. Vuelve a iniciar sesión con la tuya para guardar tus cambios."
+  ],
+  "queue.someone_else_changed_this": [
+    "Someone else changed this {noun}.",
+    "Otra persona hizo cambios aquí ({noun})."
+  ],
+  "queue.the_server_refused_this_edit": [
+    "The server refused this edit.",
+    "El servidor rechazó este cambio."
+  ],
+  "queue.the_server_refused_this_edit_2": [
+    "The server refused this edit: {said}",
+    "El servidor rechazó este cambio: {said}"
+  ],
+  "queue.this_was_deleted": [
+    "This {noun} was deleted.",
+    "Esto se eliminó ({noun})."
+  ],
+  "queue.you_dont_have_permission_to": [
+    "You don’t have permission to edit this {noun}.",
+    "No tienes permiso para editar aquí ({noun})."
+  ],
+  "queue.your_edits_arent_saved_yet": [
+    "Your edits aren’t saved yet. They’re kept on this device and will be sent again.",
+    "Tus cambios aún no están guardados. Se conservan en este dispositivo y se volverán a enviar."
+  ],
+  "queue.youre_signed_out_sign_in": [
+    "You’re signed out. Sign in again to save your edits.",
+    "Tu sesión está cerrada. Vuelve a iniciar sesión para guardar tus cambios."
+  ],
+  "request.couldnt_reach_the_server_check": [
+    "Couldn’t reach the server. Check your connection.",
+    "No se pudo contactar con el servidor. Revisa tu conexión."
+  ],
+  "request.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "No funcionó. Inténtalo de nuevo."
+  ],
+  "saves.block_full_the_rest_isnt": [
+    "Block full, the rest isn’t kept",
+    "Bloque lleno, el resto no se conserva"
+  ],
+  "saves.latest_changes_loaded": [
+    "Latest changes loaded",
+    "Últimos cambios cargados"
+  ],
+  "saves.only_the_blocks": [
+    "Only what is on the page changed. Its title and settings stayed as they are. Other versions are in History.",
+    "Solo cambió lo que está en la página. Su título y sus ajustes quedaron como estaban. Las otras versiones están en el Historial."
+  ],
+  "saves.s_changes_loaded": [
+    "{name}’s changes loaded",
+    "Cambios de {name} cargados"
+  ],
+  "saves.this_block_is_full_move": [
+    "This block is full. Move part of the text to another block.",
+    "Este bloque está lleno. Pasa parte del texto a otro bloque."
+  ],
+  "saves.youre_signed_out_sign_in": [
+    "You’re signed out. Sign in again to keep editing.",
+    "Tu sesión está cerrada. Vuelve a iniciar sesión para seguir editando."
+  ],
+  "upload.cancelled": [
+    "Cancelled",
+    "Cancelado"
+  ],
+  "upload.the_connection_was_lost_check": [
+    "The connection was lost. Check it and try again.",
+    "Se perdió la conexión. Revísala e inténtalo de nuevo."
+  ]
+}

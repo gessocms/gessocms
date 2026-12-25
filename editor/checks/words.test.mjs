@@ -1,8 +1,11 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bare, labels } from '../scripts/labels.mjs';
+import { BY_ENGLISH } from '../plugins/words.ts';
+import { idle } from '../scripts/server.mjs';
 import { read, sources, SRC, texts } from '../scripts/texts.mjs';
+import { english, OTHERS, state } from '../scripts/translate.mjs';
 import { calls, move, readBooks } from '../scripts/words.mjs';
 import known from './labels.json' with { type: 'json' };
 
@@ -38,6 +41,17 @@ describe('the texts of the editor', () => {
     expect(found, FIX).toEqual([]);
   });
 
+  it('are in the catalogue also where the name beside them does not say that it is a text', () => {
+    // connect/words.ts, pages/signInRulesWords.ts …: a word such as `key: 'Key'`.
+    const found = files.filter(({ file }) => /ords\.ts$/.test(file)).flatMap(({ file, code }) => [...code.matchAll(/^\s+\w+: '[A-Z]\p{Ll}+',?$/gmu)].map(([line]) => `${file}: ${line.trim()}`));
+    expect(found, "Write t('…') there, and put the text into src/words/en.").toEqual([]);
+  });
+
+  it('are not in a style sheet, where no other language gets at them', () => {
+    const sheets = readdirSync(SRC, { recursive: true }).filter((file) => file.endsWith('.css'));
+    expect(sheets.flatMap((file) => [...readFileSync(join(SRC, file), 'utf8').matchAll(/content: *(['"])[^'"\n]*\p{L}{2}[^'"\n]*\1/gu)].map(([said]) => `${file}: ${said}`)), 'Use attr() and an attribute with the text.').toEqual([]);
+  });
+
   it('are used, and have a place for what is filled in', () => {
     const used = new Set();
     const wrong = [];
@@ -55,9 +69,9 @@ describe('the texts of the editor', () => {
   });
 
   it('are in the same files in every language', () => {
-    const books = (language) => readdirSync(join(SRC, 'words', language)).sort();
+    const books = (language) => readdirSync(join(SRC, 'words', language)).filter((file) => file.endsWith('.json')).sort();
     const languages = readdirSync(join(SRC, 'words'), { withFileTypes: true }).filter((at) => at.isDirectory());
-    for (const { name } of languages) expect(books('en')).toEqual(expect.arrayContaining(books(name).filter((file) => !/^(blocks|sections)\.json$/.test(file))));
+    for (const { name } of languages) expect(books('en')).toEqual(expect.arrayContaining(books(name).filter((file) => !BY_ENGLISH.test(file))));
   });
 
   it('are moved word for word, and once', () => {
@@ -84,6 +98,40 @@ export const View = ({ n, busy, who }: Props) => (
     expect(next).toContain("<p>{t('pages.View.changed_by_on_pages', { b: <b>{who}</b>, n })}</p>");
     expect(next).toContain("go('Pages')");
     expect(move('pages/View.tsx', next, book).code).toBe(next);
+  });
+});
+
+describe.each(OTHERS)('the texts in %s', (language) => {
+  const load = (book) => JSON.parse(readFileSync(join(SRC, 'words', language, book), 'utf8'));
+
+  it('are all there, fit the English ones, and are used', () => {
+    const say = `"node scripts/translate.mjs ${language} > todo.json" lists what is to do, and "node scripts/translate.mjs ${language} done.json" puts it in. "--tidy" takes out what nothing shows.`;
+    expect(state(language), say).toEqual({ missing: [], changed: [], left: [] });
+  });
+
+  it('use the words of the word list', () => {
+    const list = readFileSync(join(SRC, 'words', language, 'GLOSSARY.md'), 'utf8');
+    const never = [...list.matchAll(/^\|[^|]*\|[^|]*\|([^|]*)\|$/gm)].flatMap(([, words]) => words.split(',').map((word) => word.trim())).filter((word) => word && !/^(never|-+)$/.test(word));
+    expect(never.length).toBeGreaterThan(10);
+    const test = new RegExp(`(?<![\\p{L}-])(${never.join('|')})(?![\\p{L}-])`, 'iu');
+    const wrong = [];
+    // What only the search of blocks and icons reads may hold any word.
+    for (const book of readdirSync(join(SRC, 'words', language)).filter((file) => file.endsWith('.json') && file !== 'names.json'))
+      for (const [key, text] of Object.entries(load(book))) {
+        const own = book === 'server.json' ? text : text[1];
+        for (const form of typeof own === 'string' ? [own] : Object.values(own)) if (test.test(form) && !key.startsWith('commands.')) wrong.push(`${book} ${key}: ${form}`);
+      }
+    expect(wrong, `See src/words/${language}/GLOSSARY.md`).toEqual([]);
+  });
+});
+
+describe('the texts of the server', () => {
+  it('that are listed by hand are still there', () => {
+    expect(idle(), 'Take these lines out of checks/server-texts.json').toEqual([]);
+  });
+
+  it('are found', () => {
+    expect([...english().keys()].filter((key) => key.startsWith('server:')).length).toBeGreaterThan(500);
   });
 });
 

@@ -1460,17 +1460,19 @@ impl Dead {
     }
 
     /// Links that are not in the draft, so they are the same elsewhere.
-    fn shared(self, code: &str, title: &'static str, place: &str) -> Option<Finding> {
-        let mut to = Vec::new();
-        if !self.missing.is_empty() {
-            to.push(format!("missing pages ({})", some(&self.missing)));
-        }
-        if !self.hidden.is_empty() {
-            to.push(format!("unpublished pages ({})", some(&self.hidden)));
-        }
-        let message = format!("{place} to {}.", to.join(" and "));
+    fn shared(self, code: &str, title: &'static str, say: fn(String) -> String) -> Option<Finding> {
+        let to = match (self.missing.is_empty(), self.hidden.is_empty()) {
+            (true, true) => return None,
+            (false, true) => format!("missing pages ({})", some(&self.missing)),
+            (true, false) => format!("unpublished pages ({})", some(&self.hidden)),
+            (false, false) => format!(
+                "missing pages ({}) and unpublished pages ({})",
+                some(&self.missing),
+                some(&self.hidden)
+            ),
+        };
         let links = [self.missing, self.hidden].concat();
-        (!links.is_empty()).then(|| Finding::new(Level::Note, code, title, message).links(links))
+        Some(Finding::new(Level::Note, code, title, say(to)).links(links))
     }
 }
 
@@ -1535,18 +1537,20 @@ impl Linked {
             let found = Finding::new(Level::Warn, "link_draft", title, message);
             out.push(found.links(vec![path.clone()]));
         }
-        let place = "The layout links";
         let layout = dead(self.layout);
         let mut own = hidden;
         own.extend(layout.hidden.iter().cloned());
-        out.extend(layout.shared("template_links", "Template", place));
-        let place = "The menu, header or footer of the site links";
+        out.extend(layout.shared("template_links", "Template", |to| {
+            format!("The layout links to {to}.")
+        }));
         let around = dead(self.around);
         let hidden = Hidden {
             own,
             around: around.hidden.clone(),
         };
-        out.extend(around.shared("site_links", "Site menu", place));
+        out.extend(around.shared("site_links", "Site menu", |to| {
+            format!("The menu, header or footer of the site links to {to}.")
+        }));
         hidden
     }
 }

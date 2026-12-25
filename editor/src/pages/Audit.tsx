@@ -31,7 +31,10 @@ interface Person {
   name: string;
 }
 
-const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+const CATEGORIES: Record<string, string> = {
+  access: t('pages.Audit.access'), people: t('pages.Audit.people'), content: t('pages.Audit.content'), publishing: t('pages.Audit.publishing'), settings: t('pages.Audit.settings'), data: t('pages.Audit.data'),
+};
+const title = (name: string) => CATEGORIES[name] ?? name;
 
 /** Everything that was done on this server, for owners. */
 export function Audit() {
