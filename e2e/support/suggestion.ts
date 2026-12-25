@@ -163,7 +163,7 @@ export function reviewASuggestion(browser: Browser, bin: string, look: (page: Pa
       await editor.getByText('A part of this was kept.').waitFor();
       const replaced = await words(third.id).then((all) => all[0].props.text);
       await editor.goto(`${base}/editor/`);
-      await editor.getByRole('heading', { name: 'My drafts' }).waitFor().catch(() => {});
+      await editor.getByRole('heading', { name: 'Your drafts' }).waitFor();
       const waits = await row.count();
 
       return {
