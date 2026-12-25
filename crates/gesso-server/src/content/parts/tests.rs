@@ -135,7 +135,7 @@ async fn one_edit_changes_every_page_and_keeps_what_a_page_says_itself() {
     let counted = desk.owner.get(&counted).await.expect(200).json();
     assert_eq!(
         counted["parts"][0]["used"],
-        json!({ "pages": 2, "templates": 0, "header": false, "footer": false })
+        json!({ "pages": 2, "templates": 0, "parts": 0, "header": false, "footer": false })
     );
     let blocks = format!("{}?blocks={part}", parts());
     let list = desk.owner.get(&blocks).await.expect(200).json();
@@ -185,18 +185,170 @@ async fn a_part_in_use_stays_and_has_no_address() {
 }
 
 #[tokio::test]
-async fn a_part_holds_no_part_and_comes_from_the_same_site() {
+async fn parts_stand_in_each_other_without_a_circle() {
+    let desk = Desk::new().await;
+    let mut line = Vec::new();
+    for name in ["One", "Two", "Three", "Four", "Five", "Six"] {
+        let made = desk.owner.post(&parts(), json!({ "name": name })).await;
+        line.push(made.expect(201).json()["id"].as_str().unwrap().to_owned());
+    }
+    // 1 in 2 in 3 in 4 in 5, and no further.
+    for at in 1..5 {
+        let put = desk.place(&line[at], &line[at - 1], json!({})).await;
+        put.expect(201);
+    }
+    let why = desk.place(&line[5], &line[4], json!({})).await.expect(422);
+    assert!(why.text.contains("5 deep"), "{}", why.text);
+    let why = desk.place(&line[0], &line[5], json!({})).await.expect(422);
+    assert!(why.text.contains("5 deep"), "{}", why.text);
+    let why = desk.place(&line[0], &line[0], json!({})).await.expect(422);
+    assert!(why.text.contains("in itself"), "{}", why.text);
+    let why = desk.place(&line[1], &line[4], json!({})).await.expect(422);
+    assert!(
+        why.text.contains("“Five” shows “Two” already"),
+        "{}",
+        why.text
+    );
+
+    // A circle that only the site would have: online, One is still in Two.
+    let online = format!("/pages/{}/publish", line[1]);
+    let with = json!({ "with": [line[0]] });
+    desk.owner.post(&online, with).await.expect(200);
+    let two = desk.owner.get(&format!("/pages/{}", line[1])).await.json();
+    let at = two["root"]["children"][0]["id"].clone();
+    let gone = desk.edit(&line[1], json!({ "op": "remove", "id": at }));
+    gone.await.expect(201);
+    let why = desk.place(&line[0], &line[1], json!({})).await.expect(422);
+    assert!(
+        why.text.contains("“Two” shows “One” already"),
+        "{}",
+        why.text
+    );
+}
+
+#[tokio::test]
+async fn a_part_in_a_part_goes_online_with_the_page_and_is_counted() {
+    let desk = Desk::new().await;
+    let [call, title, button] = desk.call().await;
+    let section = json!({ "id": "s", "kind": "section", "children": [
+        { "id": "p", "kind": "part", "props": { "part": call }, "children": [] }
+    ]});
+    let body = json!({ "name": "Foot", "node": section });
+    let foot = desk.owner.post(&parts(), body).await.expect(201).json();
+    let inner = foot["root"]["children"][0]["children"][0]["id"]
+        .as_str()
+        .unwrap();
+    let foot = foot["id"].as_str().unwrap();
+    let home = desk.home().await;
+    let own = json!({ format!("{inner}.{title}"): { "text": "Come by" } });
+    desk.place(&home, foot, own).await.expect(201);
+
+    // Visitors would miss both, and get both.
+    let checks = desk.owner.get(&format!("/pages/{home}/checks")).await;
+    let checks = checks.expect(200).json();
+    let offered = checks["drafts"].as_array().unwrap().iter();
+    let offered: Vec<&str> = offered.map(|d| d["id"].as_str().unwrap()).collect();
+    assert!(
+        offered.contains(&foot) && offered.contains(&call.as_str()),
+        "{checks}"
+    );
+    desk.publish(&home, &[foot, &call]).await;
+    let page = desk.live("");
+    assert!(
+        page.contains("Come by") && page.contains("href=\"/call\""),
+        "{page}"
+    );
+    // One edit of the inner one reaches the page.
+    let link = json!({ "op": "set", "id": button, "prop": "href", "value": "/ring" });
+    desk.edit(&call, link).await.expect(201);
+    desk.publish(&call, &[]).await;
+    assert!(desk.live("").contains("href=\"/ring\""));
+
+    let list = desk
+        .owner
+        .get(&format!("{}?used=true", parts()))
+        .await
+        .json();
+    let of = |id: &str| {
+        let all = list["parts"].as_array().unwrap();
+        all.iter().find(|part| part["id"] == id).unwrap()["used"].clone()
+    };
+    let spread = |parts: u8| json!({ "pages": 1, "templates": 0, "parts": parts, "header": false, "footer": false });
+    assert_eq!([of(foot), of(&call)], [spread(0), spread(1)]);
+    let uses = desk
+        .owner
+        .get(&format!("{}/{call}/uses", parts()))
+        .await
+        .json();
+    let kinds: Vec<&Value> = (uses["places"].as_array().unwrap().iter())
+        .map(|place| &place["kind"])
+        .collect();
+    assert_eq!(kinds, ["part", "page"]);
+    desk.owner
+        .delete(&format!("/pages/{call}"))
+        .await
+        .expect(409);
+}
+
+#[tokio::test]
+async fn a_page_wears_another_look_and_changes_what_it_may() {
+    let desk = Desk::new().await;
+    let [part, title, button] = desk.call().await;
+    let set = |id: &str, prop: &str, value: Value| json!({ "op": "set", "id": id, "prop": prop, "value": value });
+    let looks = json!([{ "id": "dark", "name": "Dark" }]);
+    desk.edit(&part, set(&part, "variants", looks))
+        .await
+        .expect(201);
+    let dark = json!({ "name": "Question", "fixed": true, "looks": { "dark": { "style": { "color": "#fafafa" } } } });
+    desk.edit(&part, set(&title, "shared", dark))
+        .await
+        .expect(201);
+    let hide = json!({ "hideable": true });
+    desk.edit(&part, set(&button, "shared", hide))
+        .await
+        .expect(201);
+    // The editor reads all of it back, and a page with one section keeps its looks.
+    let root = desk.owner.get(&format!("/pages/{part}")).await.json()["root"].clone();
+    assert_eq!(root["props"]["variants"][0]["name"], "Dark");
+    assert_eq!(
+        root["children"][0]["children"][0]["props"]["shared"]["fixed"],
+        true
+    );
+
+    let home = desk.home().await;
+    let own = json!({ title.as_str(): { "text": "Mine" }, button.as_str(): { "hidden": true } });
+    let mut op = insert(&home, &part, own);
+    op["node"]["props"]["variant"] = json!("dark");
+    desk.edit(&home, op).await.expect(201);
+    let preview = desk.owner.get(&format!("/pages/{home}/preview")).await.text;
+    let main = preview.split("</head>").nth(1).unwrap();
+    assert!(main.contains("Call us") && !main.contains("Mine"), "{main}");
+    assert!(
+        !main.contains("/call") && preview.contains("#fafafa"),
+        "{preview}"
+    );
+    assert!(!preview.contains("Question") && !preview.contains("hideable"));
+
+    let asked = format!("{}?blocks={part},{part}:dark", parts());
+    let list = desk.owner.get(&asked).await.expect(200).json();
+    let sent = &list["parts"][0];
+    assert_eq!(sent["variants"], json!([{ "id": "dark", "name": "Dark" }]));
+    let color = |blocks: &Value| blocks[0]["children"][0]["style"]["color"].clone();
+    assert_eq!(
+        [color(&sent["blocks"]), color(&sent["looks"]["dark"])],
+        [json!(null), json!("#fafafa")]
+    );
+    let shared = &sent["blocks"][0]["children"][0]["props"]["shared"];
+    assert_eq!(shared, &json!({ "name": "Question", "fixed": true }));
+    let bad = format!("{}?blocks={part}:%3Cb%3E", parts());
+    desk.owner.get(&bad).await.expect(400);
+}
+
+#[tokio::test]
+async fn a_part_comes_from_the_same_site() {
     let desk = Desk::new().await;
     let [part, title, _] = desk.call().await;
-    let [other, ..] = desk.call().await;
     let home = desk.home().await;
-    let refused = desk.place(&other, &part, json!({})).await.expect(422);
-    assert!(refused.text.contains("inside another"), "{}", refused.text);
-    let node = json!({ "id": "s", "kind": "section", "children": [
-        { "id": "p", "kind": "part", "props": { "part": part }, "children": [] }
-    ]});
-    let body = json!({ "name": "Two", "node": node });
-    desk.owner.post(&parts(), body).await.expect(422);
     desk.place(&home, &new_id(), json!({})).await.expect(422);
     // Not a part, but a page.
     desk.place(&home, &home, json!({})).await.expect(422);
@@ -248,8 +400,9 @@ async fn what_a_later_version_stores_in_a_part_is_kept() {
     let after = seo().await;
     assert_eq!(after["import"]["nodes"][&use_id]["variant"], "dark");
     assert_eq!(after["variants"], before["variants"]);
+    // This version has looks too.
     let op = json!({ "op": "set", "id": use_id, "prop": "variant", "value": "light" });
-    desk.edit(&home, op).await.expect(422);
+    desk.edit(&home, op).await.expect(201);
 }
 
 /// Sites kept shared components in their settings before. Visitors see no

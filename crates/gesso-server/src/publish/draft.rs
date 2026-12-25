@@ -608,7 +608,7 @@ async fn part_drafts(
     conn: &mut SqliteConnection,
     page: &gesso_core::content::Page,
 ) -> Result<Vec<(String, String)>, DbError> {
-    let used = gesso_core::parts::used(&page.tree, &page.seo);
+    let used = parts::needed_in(conn, page).await?;
     if used.is_empty() {
         return Ok(Vec::new());
     }
@@ -849,10 +849,10 @@ impl Offers {
             }
         }
         if let Doc::Page(page) = &draft.doc {
+            self.parts_on(&mut conn, page).await?;
             if page.is_part() {
                 return self.shows(&mut conn, &page.site_id, &page.id).await;
             }
-            self.parts_on(&mut conn, page).await?;
         }
         if draft.shape.is_some() {
             return Ok(());
@@ -875,7 +875,7 @@ impl Offers {
             self.page(conn, &id, true).await?;
         }
         // Visitors see an older version of these, here and elsewhere.
-        let used = gesso_core::parts::used(&page.tree, &page.seo);
+        let used = parts::needed_in(conn, page).await?;
         if used.is_empty() {
             return Ok(());
         }

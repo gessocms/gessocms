@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 /// Domains reserved for examples, and one account that an earlier starter
@@ -301,8 +301,17 @@ pub(crate) async fn on_page(
     let mut out = in_page(page, trade);
     for id in gesso_core::parts::used(&page.tree, &page.seo) {
         if !parts.contains_key(&id) {
-            let part = gesso_db::pages::get_in(conn, &id).await?;
-            let left = part.map(|part| in_page(&part, trade)).unwrap_or_default();
+            let mut left = Vec::new();
+            // With the parts that stand in it.
+            let (mut next, mut seen) = (vec![id.clone()], BTreeSet::from([id.clone()]));
+            while let Some(id) = next.pop() {
+                let Some(part) = gesso_db::pages::get_in(conn, &id).await? else {
+                    continue;
+                };
+                left.extend(in_page(&part, trade));
+                let inside = gesso_core::parts::used(&part.tree, &part.seo);
+                next.extend(inside.into_iter().filter(|id| seen.insert(id.clone())));
+            }
             parts.insert(id.clone(), left);
         }
         out.extend(parts.get(&id).into_iter().flatten().cloned());

@@ -296,9 +296,12 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
 /// How much of a site shows a shared part.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct Spread {
+    /// Also through another part.
     pub pages: usize,
     /// Layouts of items: every item of the collection shows it.
     pub templates: usize,
+    /// Other shared parts that hold it.
+    pub parts: usize,
     pub header: bool,
     pub footer: bool,
 }
@@ -309,35 +312,24 @@ pub async fn parts_shown(
     conn: &mut SqliteConnection,
     site: &str,
 ) -> Result<BTreeMap<String, Spread>, DbError> {
-    let mut all: BTreeMap<String, Spread> = BTreeMap::new();
-    let mut seen = HashSet::new();
-    let mut rows = sqlx::query_as::<_, (String, bool, String)>(
-        "SELECT id, page_kind = 'item_template', seo_json FROM pages
+    let mut held: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut rows = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT page_kind, id, seo_json FROM pages
            WHERE site_id = ?1 AND deleted_at IS NULL AND instr(seo_json, '\"part\"') > 0
-         UNION ALL SELECT id, page_kind = 'item_template', published_seo_json FROM pages
+         UNION ALL SELECT page_kind, id, published_seo_json FROM pages
            WHERE site_id = ?1 AND deleted_at IS NULL AND published_at IS NOT NULL
              AND instr(published_seo_json, '\"part\"') > 0",
     )
     .bind(site)
     .fetch(&mut *conn);
-    while let Some((page, template, body)) = rows.try_next().await? {
-        let mut found = BTreeSet::new();
+    while let Some((kind, page, body)) = rows.try_next().await? {
+        let found = held.entry((kind, page)).or_default();
         walk(&serde_json::from_str(&body)?, &mut |key, text| {
             if key == "part" {
                 found.insert(text.to_owned());
             }
             false
         });
-        for part in found {
-            if seen.insert((part.clone(), page.clone())) {
-                let spread = all.entry(part).or_default();
-                if template {
-                    spread.templates += 1;
-                } else {
-                    spread.pages += 1;
-                }
-            }
-        }
     }
     drop(rows);
     let around: Option<String> = sqlx::query_scalar(
@@ -349,12 +341,32 @@ pub async fn parts_shown(
     .flatten();
     let around: Value = serde_json::from_str(around.as_deref().unwrap_or("null"))?;
     for place in ["header", "footer"] {
-        for part in around[place].as_array().into_iter().flatten() {
-            let Some(part) = part.as_str() else { continue };
+        let parts = around[place].as_array().into_iter().flatten();
+        let parts = parts.filter_map(|part| part.as_str().map(str::to_owned));
+        held.insert((place.to_owned(), String::new()), parts.collect());
+    }
+    let inside: BTreeMap<&str, &BTreeSet<String>> = (held.iter())
+        .filter(|((kind, _), _)| kind == "part")
+        .map(|((_, id), parts)| (id.as_str(), parts))
+        .collect();
+    let mut all: BTreeMap<String, Spread> = BTreeMap::new();
+    for ((kind, _), parts) in &held {
+        let mut seen: BTreeSet<&str> = parts.iter().map(String::as_str).collect();
+        if kind != "part" {
+            let mut next: Vec<&str> = seen.iter().copied().collect();
+            while let Some(part) = next.pop() {
+                let inner = inside.get(part).into_iter().copied().flatten();
+                next.extend(inner.map(String::as_str).filter(|id| seen.insert(id)));
+            }
+        }
+        for part in seen {
             let spread = all.entry(part.to_owned()).or_default();
-            match place {
+            match kind.as_str() {
+                "part" => spread.parts += 1,
+                "item_template" => spread.templates += 1,
                 "header" => spread.header = true,
-                _ => spread.footer = true,
+                "footer" => spread.footer = true,
+                _ => spread.pages += 1,
             }
         }
     }

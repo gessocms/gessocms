@@ -18,7 +18,7 @@
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
-use crate::blocks;
+use crate::blocks::{self, PropType};
 use crate::content::{value, Binding, ValidationError, ITEM_KIND};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -990,16 +990,32 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
 /// tree, so those extras have to be on the nodes. Only allowlisted, checked
 /// values are copied: `javascript:` hrefs and unknown keys are dropped.
 pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
+    merged(tree, seo, |prop, value| prop.published(value))
+}
+
+/// The tree of a shared part, with what it leaves to its pages: whoever puts it
+/// on a page reads that and takes it away. See [`crate::parts`].
+#[must_use]
+pub fn part_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
+    merged(tree, seo, |prop, value| match prop.kind {
+        PropType::Variants | PropType::Shared => prop.in_editor(value),
+        _ => prop.published(value),
+    })
+}
+
+type Read = fn(&blocks::Prop, &Value) -> Option<Value>;
+
+fn merged(tree: &Value, seo: &Map<String, Value>, read: Read) -> Value {
     let extras = extras_from_seo(seo);
     if extras.is_empty() {
         return tree.clone();
     }
     let mut tree = tree.clone();
-    merge_extras_walk(&mut tree, &extras);
+    merge_extras_walk(&mut tree, &extras, read);
     tree
 }
 
-fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
+fn merge_extras_walk(node: &mut Value, extras: &NodeExtras, read: Read) {
     let Some(obj) = node.as_object_mut() else {
         return;
     };
@@ -1012,7 +1028,7 @@ fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
         if let Some(extra) = extras.get(id) {
             let mut safe = Map::new();
             for (k, v) in extra {
-                if let Some(v) = blocks::stored_prop(&kind, k).and_then(|p| p.published(v)) {
+                if let Some(v) = blocks::stored_prop(&kind, k).and_then(|p| read(p, v)) {
                     safe.insert(k.clone(), v);
                 }
             }
@@ -1030,7 +1046,7 @@ fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
     }
     if let Some(Value::Array(children)) = obj.get_mut("children") {
         for child in children {
-            merge_extras_walk(child, extras);
+            merge_extras_walk(child, extras, read);
         }
     }
 }
@@ -1336,7 +1352,8 @@ fn wrap_editor_root(page_id: &str, mut inner: Node) -> Node {
     }
 }
 
-/// A page around one block is stored as that block, unless the page has a style to keep.
+/// A page around one block is stored as that block, unless the page has a style
+/// or the looks of a shared part to keep.
 fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a Node {
     match page_id {
         Some(id)
@@ -1344,6 +1361,7 @@ fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a No
                 && apply_tree.id == id
                 && apply_tree.children.len() == 1
                 && apply_tree.style.is_empty()
+                && !apply_tree.props.contains_key(crate::parts::VARIANTS)
                 && apply_tree.children[0].kind != "page" =>
         {
             &apply_tree.children[0]

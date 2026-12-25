@@ -15,9 +15,9 @@ use std::sync::LazyLock;
 /// Longest word for "Add another ...".
 const MAX_WORD: usize = 40;
 
-/// Property names a later version will use: variants of a shared part, free
-/// style classes, and movement. No block may take one for something else.
-pub const RESERVED_PROPS: &[&str] = &["classes", "motion", "variant"];
+/// Property names a later version will use: free style classes, and movement.
+/// No block may take one for something else.
+pub const RESERVED_PROPS: &[&str] = &["classes", "motion"];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,6 +170,12 @@ pub enum PropType {
     Part,
     /// What a page says differently in a shared part.
     Own,
+    /// Id of a look of the shared part.
+    Variant,
+    /// The looks a shared part has, beside the usual one.
+    Variants,
+    /// What a block of a shared part leaves to its pages, and its other looks.
+    Shared,
 }
 
 impl Prop {
@@ -188,13 +194,15 @@ impl Prop {
             PropType::Length => value.is_number() || value.is_string(),
             PropType::Anchor => text.is_some_and(looks_like_anchor),
             PropType::Format => text.is_some_and(|s| FORMATS.contains(&s)),
-            PropType::Look => text.is_some_and(is_name),
+            PropType::Look | PropType::Variant => text.is_some_and(is_name),
             PropType::Word => text.is_some_and(is_word),
             PropType::Icon => text.is_some_and(|s| crate::icons::icon(s).is_some()),
             PropType::Part | PropType::Form => {
                 text.is_some_and(|s| crate::content::validate_id(s).is_ok())
             }
             PropType::Own => crate::parts::is_own(value),
+            PropType::Variants => crate::parts::is_variants(value),
+            PropType::Shared => crate::parts::is_shared(value),
         }
     }
 
@@ -213,6 +221,8 @@ impl Prop {
                 let shows = value.as_f64().is_some_and(|n| self.in_range(n));
                 shows.then(|| value.clone())
             }
+            // `parts::expand` reads them, and a page has no trace of them.
+            PropType::Variants | PropType::Shared => None,
             _ => self.accepts(value).then(|| value.clone()),
         }
     }
@@ -261,6 +271,36 @@ static PROPS: LazyLock<BTreeMap<&'static str, &'static Prop>> = LazyLock::new(||
     props.map(|(name, prop)| (name.as_str(), prop)).collect()
 });
 
+/// Properties that make a shared part: on the page around it, and on every block.
+static OF_PARTS: LazyLock<[(&'static str, Prop); 2]> = LazyLock::new(|| {
+    let prop = |kind| Prop {
+        kind,
+        name: String::new(),
+        content: false,
+        agent: false,
+        required: false,
+        default: None,
+        min: None,
+        max: None,
+        options: Vec::new(),
+    };
+    [
+        (crate::parts::VARIANTS, prop(PropType::Variants)),
+        (crate::parts::SHARED, prop(PropType::Shared)),
+    ]
+});
+
+/// A property that no block has for itself, because it is about shared parts.
+#[must_use]
+pub fn part_prop(kind: &str, name: &str) -> Option<&'static Prop> {
+    let [variants, shared] = &*OF_PARTS;
+    let (known, prop) = match kind {
+        "page" => variants,
+        _ => shared,
+    };
+    (name == *known && (kind == "page" || block(kind).is_some())).then_some(prop)
+}
+
 /// The block with this `kind`. The page around all of them is not one.
 #[must_use]
 pub fn block(kind: &str) -> Option<&'static Block> {
@@ -275,14 +315,17 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static Block)> {
 /// A property of a kind of block.
 #[must_use]
 pub fn prop(kind: &str, name: &str) -> Option<&'static Prop> {
-    block(kind)?.props.get(name)
+    let own = block(kind).and_then(|block| block.props.get(name));
+    own.or_else(|| part_prop(kind, name))
 }
 
 /// The property to read a stored value with. Imports left some on blocks of
 /// another kind, where they have always been published.
 #[must_use]
 pub fn stored_prop(kind: &str, name: &str) -> Option<&'static Prop> {
-    prop(kind, name).or_else(|| PROPS.get(name).copied())
+    // A look is one of a shared part. Later versions may give other blocks some.
+    let anywhere = || PROPS.get(name).copied();
+    prop(kind, name).or_else(|| anywhere().filter(|prop| prop.kind != PropType::Variant))
 }
 
 /// The property that holds the words of a block.

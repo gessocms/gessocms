@@ -13,6 +13,7 @@ use gesso_core::changes::{block_kind, extras_from_seo, NodeExtras};
 use gesso_core::content::Target;
 use gesso_core::content::{validate_id, validate_path, Binding, Node, Page};
 use gesso_core::css::{normalize_style_key, sanitize_style, Key};
+use gesso_core::parts;
 use gesso_db::standing::{self, Pending, Standing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -238,8 +239,15 @@ fn props_for(
     extra: Option<&Map<String, Value>>,
 ) -> Map<String, Value> {
     let kind = editor_kind(kind);
+    let of_part = [parts::VARIANTS, parts::SHARED]
+        .into_iter()
+        .filter_map(|name| {
+            let prop = blocks::part_prop(kind, name)?;
+            let value = prop.in_editor(extra?.get(name)?)?;
+            Some((name.to_owned(), value))
+        });
     let Some(block) = blocks::block(kind) else {
-        return Map::new();
+        return of_part.collect();
     };
     let text = text.filter(|s| !s.is_empty()).map(Value::from);
     let props = block.props.iter().filter_map(|(name, prop)| {
@@ -253,7 +261,7 @@ fn props_for(
         let value = stored.and_then(|value| prop.in_editor(value));
         Some((name.clone(), value.or_else(|| prop.default.clone())?))
     });
-    props.collect()
+    props.chain(of_part).collect()
 }
 
 /// Styles as the publisher reads them: one spelling per property, bare numbers
