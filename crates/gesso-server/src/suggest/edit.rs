@@ -596,8 +596,22 @@ impl<'a> Planner<'a> {
             Some(one @ Value::Object(_)) => std::slice::from_ref(one),
             _ => return Err(refuse(Code::ValueRefused, text::NO_BLOCKS).into()),
         };
-        let around = self.plan.works[index].around.clone();
-        let built = build::all(conn, self.names, &around, list).await?;
+        let work = &self.plan.works[index];
+        let around = work.around.clone();
+        let goes = match part {
+            Some(part) => {
+                let at = work.block(part)?;
+                let parent = match place_of(edit, "after")? {
+                    "inside" => Some(at),
+                    _ => parent_of(&work.node, &at).map(|parent| parent.id.clone()),
+                };
+                parent.map_or(build::Place::Free, |id| {
+                    build::Place::within(&work.node, &id)
+                })
+            }
+            None => build::Place::Free,
+        };
+        let built = build::all(conn, self.names, &around, list, goes).await?;
         self.put_blocks(conn, index, number, part, edit, built)
             .await
     }
@@ -637,7 +651,11 @@ impl<'a> Planner<'a> {
                     let like = format!("{}#{}", work.address, work.refs.short(&like.id));
                     self.plan.notes.push(text::plain_beside(&like));
                 }
-                if !in_table(&work.node, &parent.id) {
+                use build::Place;
+                if !matches!(
+                    Place::within(&work.node, &parent.id),
+                    Place::Table | Place::Row
+                ) {
                     node = spaced(parent, at as usize, node);
                 }
             }
@@ -670,7 +688,7 @@ impl<'a> Planner<'a> {
         let around = work.around.clone();
         self.plan.works.push(work);
         let index = self.plan.works.len() - 1;
-        let built = build::all(conn, self.names, &around, list).await?;
+        let built = build::all(conn, self.names, &around, list, build::Place::Free).await?;
         self.put_blocks(conn, index, 1, None, &Map::new(), built)
             .await
     }
@@ -719,12 +737,11 @@ impl<'a> Planner<'a> {
     }
 }
 
-/// Whether this block is a table or a row of one: what stands in it has the
-/// room of the table.
-fn in_table(page: &Node, id: &str) -> bool {
-    let here = |node: &Node| node.id == id;
-    page.kind == "table" && (here(page) || page.children.iter().any(here))
-        || page.children.iter().any(|child| in_table(child, id))
+fn parent_of<'n>(page: &'n Node, id: &str) -> Option<&'n Node> {
+    match page.children.iter().any(|child| child.id == id) {
+        true => Some(page),
+        false => page.children.iter().find_map(|child| parent_of(child, id)),
+    }
 }
 
 /// The block beside the place of a new one that is of the same kind and has a

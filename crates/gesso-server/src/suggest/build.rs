@@ -31,6 +31,42 @@ pub(crate) struct Built {
     pub examples: Option<String>,
 }
 
+/// Where a new block goes, as far as that decides how it is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// Straight into a table: it is a row.
+    Table,
+    /// Into a row of a table: it is a cell.
+    Row,
+    /// Into a list: it is a point, with a mark in front.
+    List,
+    Free,
+}
+
+impl Place {
+    /// What stands in a block of this kind that goes here.
+    fn inside(self, kind: &str) -> Self {
+        match (self, kind) {
+            (_, "table") => Self::Table,
+            (_, "list") => Self::List,
+            (Self::Table, _) => Self::Row,
+            _ => Self::Free,
+        }
+    }
+
+    /// The place in the block `id` of a page.
+    pub(crate) fn within(page: &Node, id: &str) -> Self {
+        fn seek(node: &Node, id: &str, at: Place) -> Option<Place> {
+            let inside = at.inside(&node.kind);
+            if node.id == id {
+                return Some(inside);
+            }
+            node.children.iter().find_map(|child| seek(child, id, inside))
+        }
+        seek(page, id, Self::Free).unwrap_or(Self::Free)
+    }
+}
+
 /// Space that the theme leaves between two blocks. See `spaced` in
 /// `editor/src/layers/blocks.ts`.
 const ROOM: &str = "var(--site-space-m)";
@@ -84,6 +120,7 @@ pub(crate) async fn all(
     names: &mut Names,
     around: &Around,
     list: &[Value],
+    place: Place,
 ) -> Result<Vec<Built>, Problem> {
     let mut left = MAX_BLOCKS;
     let mut out = Vec::with_capacity(list.len());
@@ -91,7 +128,7 @@ pub(crate) async fn all(
         let built = match value.get("section") {
             Some(_) => section(conn, names, around, value).await,
             None => {
-                let node = block(conn, names, around, value, &mut left, (0, false)).await;
+                let node = block(conn, names, around, value, &mut left, (0, place)).await;
                 node.map(|node| Built {
                     node,
                     section: false,
@@ -133,7 +170,7 @@ fn block<'a>(
     around: &'a Around,
     value: &'a Value,
     left: &'a mut usize,
-    (depth, in_table): (usize, bool),
+    (depth, place): (usize, Place),
 ) -> Making<'a> {
     Box::pin(async move {
         let shape = || refuse(Code::ValueRefused, say::SHAPE);
@@ -156,7 +193,14 @@ fn block<'a>(
         let known = blocks::block(kind).filter(|block| block.agent);
         let known = known.ok_or_else(|| unknown_kind(named))?;
         let mut node = empty(kind);
-        dress(&mut node, &known.start.props, &known.start.style);
+        // A box starts as a column. A row or a cell of a table and a point of a
+        // list are laid out by those, and that would take it out of there.
+        let none = Map::new();
+        let style = match place {
+            Place::Free => &known.start.style,
+            Place::Table | Place::Row | Place::List => &none,
+        };
+        dress(&mut node, &known.start.props, style);
         if let Some(level) = level {
             node.props.insert("level".into(), level.into());
         }
@@ -206,13 +250,14 @@ fn block<'a>(
             if value.get("section").is_some() {
                 return Err(shape().into());
             }
-            let place = (depth + 1, kind == "table");
+            let inside = place.inside(kind);
+            let place = (depth + 1, inside);
             let child = block(&mut *conn, &mut *names, around, value, left, place).await?;
             let index = node.children.len();
             // The cells of a table have the room of the table.
-            let child = match in_table || kind == "table" {
-                true => child,
-                false => spaced(&node, index, child),
+            let child = match inside {
+                Place::Free | Place::List => spaced(&node, index, child),
+                Place::Table | Place::Row => child,
             };
             node.children.push(child);
         }

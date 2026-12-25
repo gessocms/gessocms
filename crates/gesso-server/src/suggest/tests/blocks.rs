@@ -324,14 +324,30 @@ async fn a_table_a_list_and_tabs_are_edited_cell_by_cell() {
     // The room between cells is that of the table.
     let cell = &table.children[1].children[1];
     assert!(!cell.style.contains_key("margin"), "{:?}", cell.style);
+    // And so is the way its rows are laid out: a box of its own starts as a
+    // column, which would put each cell on its own line for visitors.
+    let bare = |page: &Node, count: usize| {
+        let table = first(page, &|node| node.kind == "table").unwrap();
+        assert_eq!(table.children.len(), count);
+        for row in &table.children {
+            assert!(row.style.is_empty(), "{:?}", row.style);
+            assert!(row.children.iter().all(|cell| cell.style.is_empty()));
+        }
+    };
+    bare(&page, 2);
 
     let price = find(&read, "\"$30\"");
     let line = find(&read, "Free parking");
     let haircut = find(&read, "\"Haircut\"");
+    let grid = find(&read, "table \"Our prices\"");
+    let row_of = find(read.split("\"Price\"").nth(1).unwrap(), "] container");
     let edits = json!([
         { "at": format!("/pricing#{price}"), "do": "set", "value": "$32" },
         { "at": format!("/pricing#{line}"), "do": "repeat", "texts": ["Coffee"] },
         { "at": format!("/pricing#{haircut}"), "do": "insert", "place": "after", "blocks": [text("20 minutes")] },
+        { "at": format!("/pricing#{row_of}"), "do": "insert", "place": "after", "blocks": [row(["Shave", "$12"])] },
+        { "at": format!("/pricing#{grid}"), "do": "insert", "place": "inside",
+          "blocks": [{ "kind": "container", "blocks": [text("Color"), { "kind": "container", "blocks": [text("$40")] }] }] },
     ]);
     bench.edit_in(Some(&made), edits, Map::new()).await.unwrap();
     let read = bench.read("/pricing").await;
@@ -341,6 +357,15 @@ async fn a_table_a_list_and_tabs_are_edited_cell_by_cell() {
     let page = bench.doc(&bench.target("/pricing").await).await.node();
     let table = first(&page, &|node| node.kind == "table").unwrap();
     assert!(!table.children[1].children[1].style.contains_key("margin"));
+    bare(&page, 4);
+    bench.keep(&made, &BTreeMap::new()).await;
+    bench.go_live("/pricing").await;
+    let page = bench.app.state.public_dir.join("pricing/index.html");
+    let html = std::fs::read_to_string(page).unwrap();
+    let table = html.split("</table>").next().unwrap();
+    let rows: Vec<&str> = table.split("<tr").skip(1).collect();
+    assert_eq!(rows.len(), 4, "{html}");
+    assert!(rows.iter().all(|row| row.starts_with('>')), "{rows:?}");
 }
 
 #[tokio::test]
