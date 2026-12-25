@@ -759,7 +759,7 @@ mod tests {
             json!([]),
             json!({"not an id": {"text": "x"}}),
             json!({format!("{TITLE}."): {"text": "x"}}),
-            json!({vec![TITLE; 6].join("."): {"text": "x"}}),
+            json!({[TITLE; 6].join("."): {"text": "x"}}),
             json!({TITLE: {"hidden": false}}),
             json!({TITLE: {"style": {"color": "red"}}}),
             json!({TITLE: {"href": "javascript:alert(1)"}}),
