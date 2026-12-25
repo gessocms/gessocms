@@ -1,5 +1,6 @@
 //! Whole imports, from the upload to the page a visitor gets.
 
+mod closed;
 mod rights;
 
 use super::*;

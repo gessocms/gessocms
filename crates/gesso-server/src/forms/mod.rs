@@ -666,6 +666,7 @@ async fn sweep(state: &AppState, now: i64) -> Result<bool, DbError> {
     for (form, days) in forms {
         let cutoff = now - days.saturating_mul(DAY_MS);
         loop {
+            state.switch.writable().await;
             let mut tx = begin_erase(state, Asked::Here).await?;
             let gone = sqlx::query(
                 "DELETE FROM form_submissions WHERE id IN (

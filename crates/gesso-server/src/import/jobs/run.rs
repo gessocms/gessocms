@@ -536,6 +536,7 @@ impl<'a> Run<'a> {
             }
         }
         for chunk in waiting.chunks(FILES) {
+            self.state.switch.writable().await;
             let mut stored: Vec<(usize, Result<Stored, FetchError>)> = Vec::new();
             let (mut web, mut packed) = (Vec::new(), Vec::new());
             for &at in chunk {
@@ -637,15 +638,20 @@ impl<'a> Run<'a> {
         if files.is_empty() {
             return Ok(Vec::new());
         }
-        let list = files.iter().map(|(at, url)| Download {
-            key: self.entries[*at].source.clone(),
-            url: url.clone(),
-        });
         let dir = folder(self.state, &self.job.id).join("media");
-        let fetched = migrate::fetch(list.collect(), &dir, self.options(), Arc::new(|_| {}));
-        let fetched = tokio::select! {
-            done = fetched => done.map_err(|e| disk(&e))?,
-            stop = self.cancelled() => return Err(stop),
+        let fetched = loop {
+            let list = files.iter().map(|(at, url)| Download {
+                key: self.entries[*at].source.clone(),
+                url: url.clone(),
+            });
+            let fetched = migrate::fetch(list.collect(), &dir, self.options(), Arc::new(|_| {}));
+            tokio::select! {
+                done = fetched => break done.map_err(|e| disk(&e))?,
+                stop = self.interrupted() => match stop {
+                    Some(stop) => return Err(stop),
+                    None => self.state.switch.writable().await,
+                },
+            }
         };
         // A site that is down would turn every picture into a loss. That is
         // for a person to decide.
@@ -680,14 +686,18 @@ impl<'a> Run<'a> {
         Ok(files.iter().map(|(at, _)| *at).zip(results).collect())
     }
 
-    /// Ends when somebody cancels the job.
-    async fn cancelled(&self) -> Stop {
+    /// Ends when somebody cancels the job, or with `None` when nobody can
+    /// change anything from now on.
+    async fn interrupted(&self) -> Option<Stop> {
         loop {
             tokio::time::sleep(POLL).await;
+            if self.state.switch.now().read_only() {
+                return None;
+            }
             match imports::get(&self.state.pool, &self.job.id).await {
                 Ok(Some(job)) if job.state == State::Running => {}
-                Ok(_) => return Stop::Cancelled,
-                Err(e) => return e.into(),
+                Ok(_) => return Some(Stop::Cancelled),
+                Err(e) => return Some(e.into()),
             }
         }
     }
@@ -1863,6 +1873,7 @@ impl Incoming {
             name.unwrap_or_default().to_owned()
         };
         let (at, mut entry) = (self.at, self.entry);
+        state.switch.writable().await;
         let kept =
             media::ingest_file(&state, &self.stored.path, &self.name, &self.alt, &self.user).await;
         let mut tx = match super::begin(&state, &job, State::Running).await {
