@@ -7,6 +7,7 @@
 pub mod account;
 pub mod addresses;
 pub mod ai;
+pub mod api_keys;
 pub mod appearances;
 pub mod approvals;
 #[cfg(test)]

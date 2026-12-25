@@ -20,6 +20,7 @@ pub mod parts;
 pub mod pick;
 pub mod repeat;
 pub mod roles;
+pub mod scopes;
 pub mod sections;
 pub mod suggest;
 pub mod zone;

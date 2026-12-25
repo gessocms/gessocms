@@ -5,11 +5,27 @@
 use crate::targets::item_title;
 use crate::{now_ms, DbError};
 use sqlx::{Executor, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use std::future::Future;
 
 /// Most rows one page of [`list`] returns.
 pub const MAX_PAGE: i64 = 200;
 /// Somebody who pauses for less than this is still at the same piece of work.
 pub const SITTING_MS: i64 = 30 * 60 * 1000;
+
+tokio::task_local! {
+    /// What acts for the person in this task.
+    static VIA: String;
+}
+
+/// Name whatever carries out `work` for a person: every row it writes says so.
+/// Work that it leaves to another task does not.
+pub async fn through<T>(name: &str, work: impl Future<Output = T>) -> T {
+    VIA.scope(name.to_owned(), work).await
+}
+
+fn via() -> Option<String> {
+    VIA.try_with(Clone::clone).ok()
+}
 
 /// One audit row as stored.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -30,6 +46,8 @@ pub struct AuditEntry {
     pub label: Option<String>,
     /// Current name of the actor. `None` for the system and for former members.
     pub actor_name: Option<String>,
+    /// Name of the key that acted for the actor.
+    pub via: Option<String>,
 }
 
 /// Append an event. Works on a pool or inside a transaction.
@@ -49,8 +67,8 @@ where
     E: Executor<'e, Database = Sqlite>,
 {
     sqlx::query(concat!(
-        "INSERT INTO audit_log (at, event, actor, subject, ip, detail, label)
-         VALUES (?1, ?2, ?3, ?4, ?5, NULLIF(?6, ''), COALESCE(
+        "INSERT INTO audit_log (at, event, actor, subject, ip, detail, via, label)
+         VALUES (?1, ?2, ?3, ?4, ?5, NULLIF(?6, ''), ?7, COALESCE(
             (SELECT title FROM pages WHERE id = ?4),
             (SELECT ",
         item_title!(),
@@ -70,6 +88,7 @@ where
     .bind(subject)
     .bind(ip)
     .bind(detail)
+    .bind(via())
     .execute(exec)
     .await?;
     Ok(())
@@ -97,7 +116,7 @@ pub async fn record_edit(
          WHERE id = (
              SELECT id FROM audit_log AS last
              WHERE subject = ?3 AND event = 'change_keep' AND detail IS NULL
-               AND actor IS ?2 AND ip IS ?4 AND at > ?1 - ?5
+               AND actor IS ?2 AND ip IS ?4 AND via IS ?6 AND at > ?1 - ?5
                AND NOT EXISTS (
                    SELECT 1 FROM audit_log WHERE subject = ?3 AND id > last.id
                    AND event NOT IN ('change_keep', 'change_undo'))
@@ -108,6 +127,7 @@ pub async fn record_edit(
     .bind(target)
     .bind(ip)
     .bind(SITTING_MS)
+    .bind(via())
     .execute(&mut *conn)
     .await?;
     if grown.rows_affected() == 0 {
@@ -228,7 +248,7 @@ pub async fn list(
     limit: i64,
 ) -> Result<Vec<AuditEntry>, DbError> {
     let mut query = QueryBuilder::<Sqlite>::new(
-        "SELECT a.id, a.at, a.since, a.edits, a.event, a.actor, a.subject, a.ip, a.detail, a.label,
+        "SELECT a.id, a.at, a.since, a.edits, a.event, a.actor, a.subject, a.ip, a.detail, a.label, a.via,
                 COALESCE(u.display_name, u.name) AS actor_name
          FROM audit_log a LEFT JOIN users u ON u.id = a.actor WHERE a.id < ",
     );
@@ -266,6 +286,7 @@ pub async fn list(
             .push(
                 " AND instr(lower(a.event || ' ' || COALESCE(a.label, '') || ' ' ||
                     COALESCE(a.detail, '') || ' ' || COALESCE(a.ip, '') || ' ' ||
+                    COALESCE(a.via, '') || ' ' ||
                     COALESCE(u.display_name, u.name, '')), lower(",
             )
             .push_bind(filter.text)
