@@ -38,7 +38,7 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 ## Public Content API
 
-Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, no cookies. `Cache-Control: public, max-age=60`, strong `ETag`, `If-None-Match` → 304. `X-Robots-Tag: noindex`. OPTIONS allowed.
+Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, no cookies. `Cache-Control: public, max-age=60`, `ETag`, `If-None-Match` → 304. The server works an answer out once and gives it again until something changes: send `If-None-Match`, and what has not changed costs next to nothing. `X-Robots-Tag: noindex`. OPTIONS allowed.
 
 ### REST
 

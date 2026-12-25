@@ -31,6 +31,11 @@ containers and volumes are removed at the end.
 Without Docker: `node run.mjs gesso --quick --binary ../target/release/gesso`. That
 tries the scripts. The report leaves such runs out.
 
+`node api.mjs --binary old=PATH --binary new=PATH` compares builds of Gesso with
+each other: every question of the content API at fixed rates and as fast as it
+goes, with 100, 1,000 and 10,000 posts, the builds in turns. `--writes 10` has
+visitors counted meanwhile.
+
 | Folder | System | Website | Content API |
 | --- | --- | :---: | :---: |
 | `gesso` | Gesso, built from this checkout | yes | yes |
