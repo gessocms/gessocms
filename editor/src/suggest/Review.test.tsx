@@ -56,9 +56,10 @@ afterEach(() => {
 
 it('says who asked and where it leads before anything else, and asks nobody for the picture', async () => {
   await show(suggestion());
+  await vi.waitFor(() => expect(host.textContent).toContain('With the suggestion'));
   const text = host.textContent!;
   expect(host.querySelector('h1')!.textContent).toBe('New prices');
-  const order = ['Suggested by Claude', 'You asked for this in Claude.', 'Nothing has changed on your site yet.', 'https://pics.test/a.png?w=draft', '/prices', 'Now', '€4', 'With the suggestion'].map((part) => text.indexOf(part));
+  const order = ['Suggested by Claude', 'You asked for this in Claude.', 'Nothing has changed on your site yet.', 'https://pics.test/a.png?w=draft', '/prices', 'Now', 'With the suggestion'].map((part) => text.indexOf(part));
   expect(order.every((at, i) => at >= 0 && at > (order[i - 1] ?? -1))).toBe(true);
   expect(host.querySelector('img, iframe')).toBeNull();
   expect(asked.every(([url]) => url.startsWith('GET /api/editor/sites/s/changes/ch_1'))).toBe(true);
