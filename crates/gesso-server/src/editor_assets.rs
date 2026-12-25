@@ -90,6 +90,19 @@ fn plain(path: &str) -> &str {
     }
 }
 
+/// A script or style of the editor, in English or in a language it has. The
+/// canvas loads these from an origin of its own.
+pub(crate) fn is_asset(path: &str) -> bool {
+    path.strip_prefix("/editor/")
+        .is_some_and(|path| plain(path).starts_with("assets/"))
+}
+
+/// Whether tests run with a build of the editor in more than one language.
+#[cfg(test)]
+pub(crate) fn has_languages() -> bool {
+    stored("es/index.html")
+}
+
 fn safe_path(path: &str) -> Option<&str> {
     if path.is_empty()
         || path.starts_with('/')
@@ -422,7 +435,7 @@ mod tests {
             let cookie = Box::leak(format!("gesso_language={other}").into_boxed_str());
             assert_eq!(get("/editor/", cookie, "").await.2, english.2, "{other}");
         }
-        if !stored("es/index.html") {
+        if !has_languages() {
             return;
         }
         let spanish = get("/editor/", "a=b; gesso_language=es", "").await;

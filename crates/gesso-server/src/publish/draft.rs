@@ -1460,12 +1460,7 @@ impl Dead {
     }
 
     /// Links that are not in the draft, so they are the same elsewhere.
-    fn shared(
-        self,
-        code: &str,
-        title: &'static str,
-        say: fn(String) -> String,
-    ) -> Option<Finding> {
+    fn shared(self, code: &str, title: &'static str, say: fn(String) -> String) -> Option<Finding> {
         let to = match (self.missing.is_empty(), self.hidden.is_empty()) {
             (true, true) => return None,
             (false, true) => format!("missing pages ({})", some(&self.missing)),

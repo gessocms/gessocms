@@ -252,6 +252,10 @@ const UNKNOWN: &[&str] = &[
     "/editor/",
     "/editor/x",
     "/editor/assets",
+    "/editor/xx/assets/a.js",
+    "/editor/es",
+    "/editor/es/",
+    "/editor/es/index.html",
     "/editorial/",
     "/apiary/",
     "/forms",
@@ -493,6 +497,21 @@ fn each_address_has_its_budget() {
             "{method} {path}"
         );
     }
+    // The canvas has the same scripts in another language, and no other folder has any.
+    let spanish = if crate::editor_assets::has_languages() {
+        Assets
+    } else {
+        Editor
+    };
+    let path = "/editor/es/assets/hands.js";
+    assert_eq!(
+        ask(&get, path, FOREIGN[7].1).1 == Verdict::Count(Assets),
+        spanish == Assets
+    );
+    assert_eq!(ask(&get, path, HERE).1, Verdict::Count(spanish));
+    assert_eq!(ask(&post, path, HERE).1, Verdict::Count(Editor));
+    let none = "/editor/xx/assets/hands.js";
+    assert_eq!(ask(&get, none, HERE).1, Verdict::Count(Editor));
 }
 
 /// The app with an account, and how many requests each budget takes.

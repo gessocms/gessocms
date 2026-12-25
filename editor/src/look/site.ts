@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { inOwn } from './called';
 import type { Names } from './names';
 
 /** The names read last, so that choosing another block does not start without them. */
@@ -14,8 +15,10 @@ export function useNames(siteId: string | undefined): Names | undefined {
     const c = new AbortController();
     request<Names>(`/sites/${encodeURIComponent(siteId)}/design`, { signal: c.signal }).then(
       (found) => {
-        last = { site: siteId, names: found };
-        setNames(found);
+        const { colors, type, space, radius, text, buttons } = found;
+        const names = { ...found, colors: inOwn(colors), type: inOwn(type), space: inOwn(space), radius: inOwn(radius), text: inOwn(text), buttons: inOwn(buttons) };
+        last = { site: siteId, names };
+        setNames(names);
       },
       // Without them the fields still take values.
       () => {},

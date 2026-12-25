@@ -90,7 +90,7 @@ function part(value: string): string {
 }
 
 const SENTENCES = new Set(['message', 'detail', 'why', 'reason', 'error', 'problem', 'hint']);
-const NAMED = new Set(['title', 'name', 'label', 'description']);
+const NAMED = new Set(['title', 'name', 'label', 'description', 'summary', 'stop']);
 type Bag = Record<string, unknown>;
 
 /** The answer with the words of this language. What somebody has written themselves stays as it is. */

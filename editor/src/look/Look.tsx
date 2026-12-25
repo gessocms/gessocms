@@ -9,7 +9,8 @@ import { Button, Input, Select } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import { TabList } from '../ui/kit';
 import { LookPreview } from './LookPreview';
-import { names, PICKED, startOf, styles, variables } from './merge';
+import { called } from './called';
+import { names, PICKED, startOf, stored, styles, variables } from './merge';
 import { idFor, withOne, type Family, type Group, type Named, type Names, type Own, type Weak } from './names';
 import { tryLook } from './shown';
 import { StyleEditor } from './StyleEditor';
@@ -137,14 +138,15 @@ type Shared = {
 /** What is hard to read, and how far off it is. */
 function Warning({ weak }: { weak: Weak[] }) {
   return <>
-    {weak.map(({ state, behind, ratio, needed }) => (
-      <p class="look-weak" key={state} role="status">
+    {weak.map(({ state, behind: under, ratio, needed }) => {
+      const behind = under && called(under);
+      return <p class="look-weak" key={state} role="status">
         {state === 'hover' ? (behind ? t('look.Look.while_pointed_at_it_is', { behind }) : t('look.Look.while_pointed_at_it_is_2'))
           : state === 'focus' ? (behind ? t('look.Look.with_the_keyboard_focus_it', { behind }) : t('look.Look.with_the_keyboard_focus_it_2'))
           : behind ? t('look.Look.hard_to_read_on', { behind }) : t('look.Look.hard_to_read_on_its_2')}{' '}
         {t('look.Look.its_contrast_is_most_people', { ratio, needed })}
-      </p>
-    ))}
+      </p>;
+    })}
   </>;
 }
 
@@ -166,7 +168,7 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
       <span>{t('look.Look.font')}</span>
       <Select value={theme.font} onChange={(e) => setTheme({ font: e.currentTarget.value })}>
         {/* On a Mac the old one is Courier. */}
-        {fonts.filter((f) => f.id !== 'mono' || theme.font === f.id).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        {fonts.filter((f) => f.id !== 'mono' || theme.font === f.id).map((f) => <option key={f.id} value={f.id}>{called(f.label)}</option>)}
       </Select>
       {webfont && <small>{t('look.Look.your_web_font_replaces_this')}</small>}
     </label>
@@ -204,7 +206,7 @@ function NameList({ own, names, weak, change, group, title, add, start = '', onl
   const [adding, setAdding] = useState(false);
   const all = names[group];
   const shown = all.filter(({ id, builtIn }) => (only === 'own' ? !builtIn : only === 'worked' ? builtIn && !PICKED.includes(id) : true));
-  const put = ({ id, name }: Named, value: string | undefined) => change(withOne(own, group, id, { id, name, ...(value !== undefined && { value }) }));
+  const put = ({ id, name }: Named, value: string | undefined) => change(withOne(own, group, id, { id, name: stored(group, id, name), ...(value !== undefined && { value }) }));
   const drop = ({ id }: Named) => change(withOne(own, group, id, null));
   return (
     <div class="look-group">
@@ -273,7 +275,7 @@ function StyleList({ own, names, weak, change, family, vars, font }: Shared & { 
       <ul class="look-styles">
         {all.map((one) => {
           const isOpen = opened === one.id;
-          const put = (part: Partial<typeof one>) => change(withOne(own, family, one.id, { id: one.id, name: one.name, style: one.style, ...part }));
+          const put = (part: Partial<typeof one>) => change(withOne(own, family, one.id, { id: one.id, name: stored(family, one.id, one.name), style: one.style, ...part }));
           const plain = Object.fromEntries(Object.entries(one.style).filter(([key]) => !key.includes(':')));
           return (
             <li key={one.id} class={isOpen ? 'is-open' : undefined}>

@@ -151,6 +151,15 @@
     "One page for a product: what it does, what it costs, and answers to the first questions.",
     "missing pages ({1})",
     "unpublished pages ({1})",
-    "missing pages ({1}) and unpublished pages ({2})"
+    "missing pages ({1}) and unpublished pages ({2})",
+    "Articles with a picture, an author and tags. For a blog, news or a magazine.",
+    "The people who write, each with a page of their own.",
+    "Topics that group posts, each with a page that lists them.",
+    "Selected work with pictures, the client and the year. For a portfolio or a studio.",
+    "What you sell, with photos, a price and a link to buy.",
+    "Dates with a place, a description and a link to tickets.",
+    "The people behind the site, to show in a list on any page.",
+    "Questions and answers, in the order you choose.",
+    "Custom (OpenAI-compatible)"
   ]
 }

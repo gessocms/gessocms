@@ -18,6 +18,7 @@ export type Translated = Record<string, [english: Message, own: Message]>;
 /** Says in which language dates, numbers and lists are written. See `localeModule`. */
 const LOCALE = 'virtual:locale';
 const SERVER = 'virtual:server-words';
+const LOOK = 'virtual:look-words';
 const FORMATS = /^(DateTimeFormat|NumberFormat|RelativeTimeFormat|ListFormat|DisplayNames|Segmenter)$/;
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
@@ -184,6 +185,13 @@ export function sameHoles(one: Message, two: Message): boolean {
 export const fewerHoles = (one: string, two: unknown): boolean =>
   typeof two === 'string' && (two.match(new RegExp(HOLE, 'g')) ?? []).every((hole) => one.includes(hole));
 
+/** The names of colours, sizes, styles and fonts that every site has. They are stored in English. */
+function lookNames(fs: Files, crates: string): string[] {
+  const design = JSON.parse(fs.readFileSync(`${crates}/gesso-core/src/design.json`, 'utf8')) as Record<string, { name: string }[]>;
+  const fonts = JSON.parse(fs.readFileSync(`${crates}/gesso-render/src/theme-fonts.json`, 'utf8')) as { label: string }[];
+  return [...new Set([...Object.values(design).flatMap((list) => list.map(({ name }) => name)), ...fonts.map(({ label }) => label)])];
+}
+
 /** People in the same language write dates in more than one way, so the first way of the browser that fits is taken. */
 const localeModule = (language: string) =>
   `export const inLocale = navigator.languages.find((one) => one.split('-')[0] === ${quoted(language.split('-')[0])}) ?? ${quoted(language)};`;
@@ -199,11 +207,12 @@ export function wordCatalogue(fs: Files, dir: string, language = 'en'): Plugin {
     name: 'word-catalogue',
     enforce: 'pre',
     buildStart: read,
-    resolveId: (id) => (id === LOCALE || id === SERVER ? '\0' + id : undefined),
+    resolveId: (id) => (id === LOCALE || id === SERVER || id === LOOK ? '\0' + id : undefined),
     load: (id) =>
       id === '\0' + LOCALE ? localeModule(language)
         : id === '\0' + SERVER ? `export default ${language === 'en' ? '{}' : fs.readFileSync(`${dir}/${language}/server.json`, 'utf8')};`
-          : undefined,
+          : id === '\0' + LOOK ? `export default ${JSON.stringify(language === 'en' ? {} : Object.fromEntries(lookNames(fs, `${dir}/../../../crates`).map((one) => [one, name(one)]).filter(([one, own]) => one !== own)))};`
+            : undefined,
     // The first page has no script yet that could say it, so its texts stand in the document.
     transformIndexHtml: {
       order: 'pre',

@@ -21,7 +21,7 @@ const CORE = join(ROOT, '../crates/gesso-core/src');
 const load = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {});
 export const OTHERS = LANGUAGES.map(({ tag }) => tag).filter((tag) => tag !== 'en');
 
-/** Names that other files hold: blocks, ready-made sections, icons, and the page that stands before the editor. */
+/** Names that other files hold: blocks, ready-made sections, icons, what a look has, fonts, and the page that stands before the editor. */
 export function names() {
   const found = new Set();
   const take = (one) => ['name', 'about', 'search'].forEach((key) => one[key] && found.add(one[key]));
@@ -40,6 +40,7 @@ export function names() {
   for (const icon of Object.values(load(join(CORE, 'icons.json')))) take(icon);
   const design = load(join(CORE, 'design.json'));
   for (const list of Object.values(design)) if (Array.isArray(list)) for (const one of list) if (one.name) found.add(one.name);
+  for (const { label } of load(join(CORE, '../../gesso-render/src/theme-fonts.json'))) found.add(label);
   for (const [, text] of readFileSync(join(ROOT, 'index.html'), 'utf8').matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) if (text.trim() !== 'gesso.') found.add(text.trim());
   return found;
 }

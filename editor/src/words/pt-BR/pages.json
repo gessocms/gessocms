@@ -287,6 +287,10 @@
     "This would change the live site without a review. Only an owner can go ahead.",
     "Isto mudaria o site no ar sem revisão. Só um proprietário pode seguir."
   ],
+  "Audit.access": [
+    "Access",
+    "Acesso"
+  ],
   "Audit.address": [
     "Address",
     "Endereço"
@@ -306,6 +310,14 @@
   "Audit.clear_filters": [
     "Clear filters",
     "Limpar filtros"
+  ],
+  "Audit.content": [
+    "Content",
+    "Conteúdo"
+  ],
+  "Audit.data": [
+    "Data",
+    "Dados"
   ],
   "Audit.detail": [
     "Detail",
@@ -351,13 +363,25 @@
     "On",
     "Em"
   ],
+  "Audit.people": [
+    "People",
+    "Pessoas"
+  ],
   "Audit.person": [
     "Person",
     "Pessoa"
   ],
+  "Audit.publishing": [
+    "Publishing",
+    "Publicação"
+  ],
   "Audit.search": [
     "Search",
     "Pesquisar"
+  ],
+  "Audit.settings": [
+    "Settings",
+    "Configurações"
   ],
   "Audit.show_undone_edits_and_ai": [
     "Show undone edits and AI suggestions",
@@ -2631,7 +2655,7 @@
   ],
   "SiteHeader.button_label_like_book_a": [
     "Button label, like Book a table",
-    "Texto do botão, como Reservar uma mesa"
+    "Texto do botão, como Reservar mesa"
   ],
   "SiteHeader.center_the_name_above_the": [
     "Center the name above the menu",
