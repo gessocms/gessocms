@@ -573,6 +573,10 @@
       "means": "A ready-made section: marks of customers and partners"
     },
     {
+      "label": "Look at this first",
+      "means": "What has to be put right before a suggestion can be kept or published."
+    },
+    {
       "label": "Look in the trash",
       "means": "Show what is in the trash of this list."
     },
@@ -603,6 +607,10 @@
     {
       "label": "Media library",
       "means": "The window to choose or add a file in."
+    },
+    {
+      "label": "Menu and design",
+      "means": "What a suggestion changes for the whole site: the menu, the design and redirects."
     },
     {
       "label": "Menu and footer",
@@ -651,6 +659,10 @@
     {
       "label": "Names of this site",
       "means": "What the list of a field holds."
+    },
+    {
+      "label": "new addresses to look at",
+      "means": "After a number, above the addresses of a suggestion when a redirect of the site is one of them."
     },
     {
       "label": "New content type",
