@@ -208,11 +208,11 @@ mod tests {
         assert_eq!(one, "");
     }
 
-    /// The list in `editor/src/pages/Site.tsx`.
+    /// The list in `editor/src/pages/siteLanguages.ts`.
     #[test]
     fn every_language_the_editor_offers_has_its_own_words() {
-        let source = include_str!("../../../editor/src/pages/Site.tsx");
-        let list = source.split("const LANGUAGES = [").nth(1).unwrap();
+        let source = include_str!("../../../editor/src/pages/siteLanguages.ts");
+        let list = source.split("const SITE_LANGUAGES = [").nth(1).unwrap();
         let list = list.split(']').next().unwrap();
         for tag in list.split('\'').skip(1).step_by(2) {
             let words = words(tag);

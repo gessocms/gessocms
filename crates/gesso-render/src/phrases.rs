@@ -277,12 +277,12 @@ pub(crate) fn of(lang: &str) -> Option<Phrases> {
 mod tests {
     use super::*;
 
-    /// The list in `editor/src/pages/Site.tsx`.
+    /// The list in `editor/src/pages/siteLanguages.ts`.
     #[test]
     fn every_language_the_editor_offers_has_its_own_words() {
-        let source = include_str!("../../../editor/src/pages/Site.tsx");
+        let source = include_str!("../../../editor/src/pages/siteLanguages.ts");
         let list = source
-            .split("const LANGUAGES = [")
+            .split("const SITE_LANGUAGES = [")
             .nth(1)
             .and_then(|s| s.split(']').next())
             .unwrap();
