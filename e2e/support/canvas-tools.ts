@@ -71,9 +71,18 @@ function handsOn(editor: Page, shots?: string) {
     },
   };
 }
+/** Where it is. A block that is just being drawn again has no place for a moment. */
+const placeOf = async (el: Locator) => {
+  for (let i = 0; i < 100; i++) {
+    await el.waitFor();
+    const box = await el.boundingBox();
+    if (box) return box;
+    await el.page().waitForTimeout(20);
+  }
+  throw new Error('It has no place on the page');
+};
 const middle = async (el: Locator) => {
-  await el.waitFor();
-  const { x, y, width, height } = (await el.boundingBox())!;
+  const { x, y, width, height } = await placeOf(el);
   return { x: x + width / 2, y: y + height / 2 };
 };
 
@@ -95,7 +104,7 @@ export function canvasTools(browser: Browser, bin: string, shots?: string) {
     out.turned = [kind, props.level, props.text];
 
     // A frame around two of them. What is chosen for one goes to both.
-    const [a, b] = [(await block('title').boundingBox())!, (await block('words').boundingBox())!];
+    const [a, b] = [await placeOf(block('title')), await placeOf(block('words'))];
     await drag({ x: a.x - 8, y: a.y + 4 }, { x: a.x + 60, y: b.y + b.height - 6 }, () => see('marquee'));
     await until((state) => state.also?.length === 1);
     out.caught = (await chosen()).sort();
@@ -124,7 +133,7 @@ export function canvasTools(browser: Browser, bin: string, shots?: string) {
     out.spaces = [style!['padding-top'] !== '40px', style!['padding-left'], style!['padding-bottom']];
     await block('box').click({ position: { x: 3, y: 3 } });
     const edge = await middle(frame.getByRole('slider', { name: 'Width' }));
-    const whole = (await block('box').boundingBox())!;
+    const whole = await placeOf(block('box'));
     await drag(edge, { x: whole.x + whole.width / 2 + 2, y: edge.y }, () => see('width'));
     await until((state) => JSON.stringify(state.page.root).includes('"width"'));
     out.width = (await find('box')).style!.width;
@@ -134,7 +143,7 @@ export function canvasTools(browser: Browser, bin: string, shots?: string) {
     out.stayed = (await find('box')).style!.width;
 
     // "+" between two blocks.
-    const go = (await block('go').boundingBox())!;
+    const go = await placeOf(block('go'));
     await editor.mouse.move(go.x + 6, go.y + 2);
     await frame.getByRole('button', { name: 'Add something here' }).click();
     await see('add');
