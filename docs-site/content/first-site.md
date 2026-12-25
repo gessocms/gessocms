@@ -28,7 +28,7 @@ To end your session, open your name at the bottom of the menu and choose **Sign 
 
 ### Put your site online
 
-As long as nobody can see your site, **Home** shows what is left to do.
+As long as nobody can open your home page, **Home** shows what is left to do.
 
 1. **Your own details.** A starter comes with made-up ones, such as a phone number or an email address. Type yours: each one is saved when you leave its field, and replaces the made-up one wherever it appears in the drafts, also in the link that calls a phone number. If the starter has a place for a map, you can choose to show your address there. It is off at first, because visitors then load the map from Google. Without a detail of yours, the made-up one stands there again. **Undo** brings the example back, except where you wrote something else since.
 2. **The pages visitors will see.** Each page says what is still from the example. **Read and change them** lists it, and each line leads to its place. A page is ticked by itself once all its facts are yours and you said what your business does: what is left are then our suggestions for your trade. A page with made-up facts, such as prices, a phone number or a promise, waits until you change them or tick it yourself. The same holds for a page with words for another trade, and for every page of a business that is **something else**. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.

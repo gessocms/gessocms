@@ -134,7 +134,8 @@ declare -A ON_DEMAND=(
   # and what goes back to live with the date it goes back to (0.7 KB),
   # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
   # Any two versions can be compared, and single fields put back (1.4 KB, shared with versions.js).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-39424}"
+  # Marks what differs in both of two versions and scrolls them together (0.1 KB).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-39552}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -183,7 +184,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10752}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
   # Knows block styles, and looks at dark mode as well (0.9 KB).
-  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3072}"
+  # With the same rules for dark mode as night.js (0.1 KB).
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3200}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-9984}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-8704}"
@@ -226,7 +228,8 @@ declare -A ON_DEMAND=(
   # The messages of every form with what was read, choosing several and deleting them, and below
   # them the forms with their menu, their settings and the way to a new one (10 KB more than the list of forms alone).
   # Answers a message by mail or telephone, and says whether a mail comes for new ones (0.4 KB).
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23296}"
+  # The registry of blocks has two more fields (0.1 KB, shared).
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-23424}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -239,7 +242,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9216}"
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of
   # AI apps and preview links.
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-8960}"
+  # One whole sentence for each event, instead of a noun and a verb that fit together in English only (3 KB).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12160}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-6656}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
@@ -305,7 +309,8 @@ declare -A ON_DEMAND=(
   # Says which moments a kind of block has, with the words and the grammar design.js brings (3.2 KB, shared).
   ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-24320}"
   # What the blocks of a page need in dark mode, as dark.rs works it out for visitors.
-  ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-1792}"
+  # Buttons and drawings in the colors of the theme, as visitors get them (0.1 KB).
+  ["${DIST}/assets/night.js"]="${NIGHT_BUDGET_BYTES:-1920}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
@@ -313,7 +318,8 @@ declare -A ON_DEMAND=(
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
   # The registry of blocks has block styles and the switch between light and dark (0.2 KB).
   # Says the fields a shared part gives a name to, and the same sums (0.6 KB).
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20224}"
+  # Keeps that name when the address changes, and names the contents of one section (0.1 KB).
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20352}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -365,7 +371,8 @@ declare -A ON_DEMAND=(
   # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
   # Offers lists, quotes, tables, tabs and six more kinds of blocks (1 KB).
   # Pastes and moves several blocks, copies looks, adds above or in place of a block, and says what was done (1.8 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-27264}"
+  # Keeps the name a map, a film or a calendar was chosen by, and Tab in a table (0.1 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-27392}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.

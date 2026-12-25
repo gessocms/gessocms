@@ -274,7 +274,7 @@
   "Pages are always UTF-8.": "As páginas são sempre UTF-8.",
   "Pages have no custom fields. The value stays in the export file.": "Páginas não têm campos personalizados. O valor fica no arquivo exportado.",
   "Pages have no custom fields. The value stays in the file.": "Páginas não têm campos personalizados. O valor fica no arquivo.",
-  "Paste the https:// stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts.": "Cole o endereço https:// da folha de estilo do Google Fonts, Bunny Fonts, Fontshare ou Adobe Fonts.",
+  "Paste the address of a font from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. It begins with https://.": "Cole o endereço de uma fonte do Google Fonts, Bunny Fonts, Fontshare ou Adobe Fonts. Ele começa com https://.",
   "People have worked with this import since. Taking it back would lose that.": "Pessoas trabalharam com esta importação desde então. Revertê-la perderia isso.",
   "Pictures": "Imagens",
   "Pictures in {1} have no description. People who cannot see them miss what they show. Pictures that only decorate need none.": "As imagens em {1} não têm descrição. Quem não consegue vê-las perde o que mostram. Imagens só de decoração não precisam.",

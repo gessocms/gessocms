@@ -132,7 +132,7 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 
 - After you add a section or a text, its first words are selected: start typing and yours take their place.
 - The words in a section say what belongs there. Until you replace them, the check before publishing [names them](@/publish.md).
-- **Latest posts**, **Posts line by line** and **Newest post and others** need a list of posts. **Contact with form** and **Opening with form** take the first of your forms that is open.
+- **Latest posts**, **Posts line by line** and **Newest post and others** need a list of posts. Without one, **Make a list of posts** stands beside them. **Contact with form** and **Opening with form** take the first of your forms that is open.
 - Pictures, the map and a form that you have not chosen yet are only visible in the editor.
 
 ## Blocks
@@ -148,13 +148,13 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 | Video | A film from your library. It loads when a visitor plays it. |
 | List | Lines with points, numbers or ticks in front. Each line is a block of its own, so a line can be a heading with a text. For lists within a text, **Formatted text** is quicker. |
 | Quote | First the words, below them who said it. |
-| Table | Choose under **Design** whether the first row and the first column are headings, and add or remove columns there. A table that is too wide for a phone is moved with the finger, and the page stays where it is. |
+| Table | Choose under **Design** whether the first row and the first column are headings, and add or remove columns there. A click goes into the cell you point at, and Tab goes to the next one. A table that is too wide for a phone is moved with the finger, and the page stays where it is. |
 | Tabs | Several texts in one place. On a phone they fold out below each other. |
 | Code | Lines of a program, exactly as they are written. |
 | Recording | Sound from your library, with its title. |
 | Empty space | Drag its edge or type a height. |
 | Breadcrumbs | The way from the home page to this one, by the address of the page: `/guide/start` stands below `/guide`. The home page shows none. |
-| Table of contents | The headings of the page as links. It follows the page by itself. |
+| Table of contents | The headings of the page as links, or only those of the section it stands in. It follows them by itself. |
 | Search box | Visitors type a word and get the pages that have it. A page that is kept out of search results is not found. |
 | Map | Write street and town under **Place**, or paste a link from Google Maps. Short links such as `maps.app.goo.gl` do not name a place, so write it instead. Google learns who opens the page. |
 | YouTube or Vimeo, Booking calendar | The address of the film or the calendar. With **Load it only after a click**, which maps have too, visitors see a button first, and the other website learns nothing before they press it. |
@@ -232,7 +232,7 @@ After publishing, Gesso tells you whether visitors see it and where, and offers 
 
 ## History
 
-**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. A line under each version says what was new in it, such as **“€4” is now “€48”**. Choose a version, with the mouse or the arrow keys, and the first change comes into view: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft, and **Another version** with any other that you choose. **Show both side by side** has the two states next to each other. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
+**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. A line under each version says what was new in it, such as **“€4” is now “€48”**. Choose a version, with the mouse or the arrow keys, and the first change comes into view: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft, and **Another version** with any other that you choose. **Show both side by side** has the two states next to each other, marks what differs in both, and scrolls them together. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
 Gesso keeps a version each time the page is published: the latest 20, then the last one of each day for 90 days, and of each month after that. While you edit, it also keeps how each hour left the page, called **While editing**: all of them for 7 days, then the last one of each day for 90 days, and never more than 8 MB for a page. It writes that with the next edit, so an idle server does nothing. There is a copy before a big change too: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. A version that somebody put back online says **Put back online**. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
@@ -277,7 +277,7 @@ Behind **Other moments** is what a link or button looks like while it is pressed
 - **Colors and font** has the colors and the font of the site, and your own colors under a name.
 - **Sizes** are the sizes of text, the spaces and the corners to choose from. A size of text can grow with the screen. Below them are widths, shadows, fonts, weights and line heights.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
-- **Block styles** fit every kind of block, and a block can have several. Where two of them say something different, the one further down in this list wins. What a block says itself wins over both. The list says how many times each is used and where. To start from a block you have, choose **Make a block style from this block** in its settings.
+- **Block styles** fit every kind of block, and a block can have several. Where two of them say something different, the one further down in this list wins. What a block says itself wins over both. The list says how many blocks have each one, and where. To start from a block you have, choose **Make a block style from this block** in its settings.
 - **Icon and web font** holds the rest: the small picture in the browser tab, the web font and, for owners, code for the head of every page.
 
 A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style. The pencil gives a name another one. Everything that uses it keeps its look.
@@ -287,6 +287,7 @@ A name you made cannot be taken out while a page, layout, shared part or style u
 A site is light until you choose something else for **Visitors see dark colors**, under **Colors and fonts**: when their device is dark, or also when they choose it. Gesso works out the dark colors from yours, and you can choose each of them yourself. **Dark** above the page shows it.
 
 - When visitors may choose, turn on **Light and dark** under **Menu and footer**. Pages with the switch have a small script. Without JavaScript the device decides, and the switch is not shown.
+- Buttons in the accent and drawings in the colors of your site change too, so that they stay visible on the dark page.
 - A block with a fixed color or a picture behind it stays light, with everything in it. For a block that should change too, choose **In dark mode** in its settings and give it a color.
 - A site whose colors are dark already has no dark mode of its own.
 - The check before publishing looks at the light colors. The panel and **Colors and fonts** warn about the dark ones.

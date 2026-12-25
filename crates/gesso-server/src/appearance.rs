@@ -1266,7 +1266,7 @@ fn apply_webfont(doc: &mut Appearance, previous: &Appearance) -> Res<()> {
     Ok(())
 }
 
-const UNSUPPORTED_FONT: &str = "Paste the https:// stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts.";
+const UNSUPPORTED_FONT: &str = "Paste the address of a font from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. It begins with https://.";
 
 /// Store the font's files, or note why the page links to the service.
 async fn fetch_webfont(s: &AppState, doc: &mut Appearance) {

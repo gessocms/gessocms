@@ -33,6 +33,7 @@ mod items;
 pub(crate) mod layout;
 
 pub(crate) use canvas::editor_blocks;
+use gesso_core::changes::MAX_NODES;
 use gesso_core::content::Binding;
 use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_core::repeat::OPTIONAL;
@@ -53,8 +54,6 @@ pub(crate) use items::{
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
 const MAX_DEPTH: usize = 64;
-/// Nodes per page; later ones are dropped.
-const MAX_NODES: usize = 4096;
 
 /// Image metadata for published `src` URLs: size and resized variants.
 pub trait MediaSource: Send + Sync {
