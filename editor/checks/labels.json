@@ -517,6 +517,10 @@
       "means": "A block that leaves room between two others."
     },
     {
+      "label": "Empty this cell",
+      "means": "Takes out what stands in one cell of a table. The cell stays."
+    },
+    {
       "label": "equal ones",
       "means": "A grid with this many equal columns."
     },
@@ -675,6 +679,10 @@
     {
       "label": "Keep all,",
       "means": "Keeps everything of a suggestion, and names what of it goes online at once."
+    },
+    {
+      "label": "Keep all, of go online",
+      "means": "Keeps every suggestion and publishes those that are ready, as many as it says."
     },
     {
       "label": "Keep and publish",

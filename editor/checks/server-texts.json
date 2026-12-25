@@ -274,7 +274,19 @@
     "Dark mode is off, device (as the device of a visitor is set) or choice (visitors choose as well).",
     "This site has no colors yet. A person chooses them under Design.",
     "A font is one of {1}.",
-    "Only a person can take this name away."
+    "Only a person can take this name away.",
+    "Insert or remove whole rows, give every row one cell more or less in the same call, or set the text of a cell to \"\".",
+    "The rows of the table at {address} would not have the same number of cells any more, so what is in them would stand under the wrong headings.",
+    "Everything is like that already, so there is nothing to suggest.",
+    "The rows of a table have the same number of cells. An empty cell is {\"kind\":\"text\",\"text\":\"\"}.",
+    "One change holds up to 256 steps for one page.",
+    "A page holds up to {most} blocks, and this would be more, with everything that is on it now.",
+    "Take something out first, or put the rest on a page of its own with create_content.",
+    "Blocks stand at most 32 deep in each other.",
+    "Leave out boxes that hold only one box.",
+    "One box holds up to 512 blocks.",
+    "Put the rest into another box.",
+    "Choose at least one change of one page."
   ],
   "more": [
     "Google and sharing",
@@ -385,6 +397,7 @@
     "Projects",
     "Event",
     "the menu",
-    "{1} a minute, {2} a day, {3} edits in a call, {4} KB"
+    "{1} a minute, {2} a day, {3} edits in a call, {4} KB",
+    "make the rows of a table uneven: {name}"
   ]
 }

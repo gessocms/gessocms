@@ -4257,6 +4257,14 @@
     "deleted a version of",
     "excluiu uma versão de"
   ],
+  "activity.discarded_a_suggestion": [
+    "discarded a suggestion of the AI for",
+    "descartou uma sugestão da IA para"
+  ],
+  "activity.discarded_a_suggestion_by": [
+    "discarded a suggestion by {app} for",
+    "descartou uma sugestão de {app} para"
+  ],
   "activity.duplicated": [
     "duplicated",
     "duplicou"
@@ -4272,6 +4280,14 @@
   "activity.gesso": [
     "Gesso",
     "Gesso"
+  ],
+  "activity.kept_a_suggestion": [
+    "kept a suggestion of the AI on",
+    "manteve uma sugestão da IA em"
+  ],
+  "activity.kept_a_suggestion_by": [
+    "kept a suggestion by {app} on",
+    "manteve uma sugestão de {app} em"
   ],
   "activity.kept_a_version_of": [
     "kept a version of",
@@ -4328,6 +4344,14 @@
   "activity.the_shared_part": [
     "{what} the shared part",
     "{what} a parte compartilhada"
+  ],
+  "activity.took_back_a_suggestion": [
+    "took back a suggestion of the AI on",
+    "reverteu uma sugestão da IA em"
+  ],
+  "activity.took_back_a_suggestion_by": [
+    "took back a suggestion by {app} on",
+    "reverteu uma sugestão de {app} em"
   ],
   "activity.took_offline": [
     "unpublished",
@@ -4408,6 +4432,10 @@
   "auditLogic.before": [
     "Before: {text}",
     "Antes: {text}"
+  ],
+  "auditLogic.by_app": [
+    "By {app}",
+    "Por {app}"
   ],
   "auditLogic.change_approved": [
     "Change approved",
@@ -4913,6 +4941,10 @@
     "Item changed",
     "Item alterado"
   ],
+  "auditLogic.key_named": [
+    "{name} (key)",
+    "{name} (chave)"
+  ],
   "auditLogic.length_of_sessions_changed": [
     "Length of sessions changed",
     "Duração das sessões alterada"
@@ -5193,6 +5225,10 @@
     "Site renamed",
     "Site renomeado"
   ],
+  "auditLogic.suggestion_by": [
+    "suggestion by {app}",
+    "sugestão de {app}"
+  ],
   "auditLogic.times_since": [
     "{text}, {edits} times since {since}",
     "{text}, {edits} vezes desde {since}"
@@ -5256,6 +5292,10 @@
   "auditLogic.w_description": [
     "description",
     "descrição"
+  ],
+  "auditLogic.w_discarded": [
+    "discarded",
+    "descartada"
   ],
   "auditLogic.w_draft": [
     "draft",
@@ -5457,6 +5497,10 @@
     "suggested change",
     "alteração sugerida"
   ],
+  "auditLogic.w_taken_back": [
+    "taken back",
+    "revertida"
+  ],
   "auditLogic.w_template": [
     "template",
     "modelo"
@@ -5512,6 +5556,10 @@
   "auditLogic.webhook_test_sent": [
     "Webhook test sent",
     "Teste de webhook enviado"
+  ],
+  "auditLogic.whole_site": [
+    "the whole site",
+    "o site inteiro"
   ],
   "backupsApi.that_didnt_work_try_again": [
     "That didn’t work. Try again.",

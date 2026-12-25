@@ -58,7 +58,7 @@ const PROPS: Record<string, string> = {
   form: t('versions.describe.form'),
   stacked: t('versions.describe.links_below_each_other'),
   classes: t('versions.describe.block_styles'),
-  marks: 'In front of each line',
+  marks: t('blocks.OwnFields.in_front_of_each_line'),
   head: t('versions.describe.first_row_is_a_heading'),
   side: t('versions.describe.first_column_is_a_heading'),
   depth: t('versions.describe.down_to_which_heading'),

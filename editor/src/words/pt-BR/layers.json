@@ -247,6 +247,10 @@
     "Stop",
     "Parar"
   ],
+  "act.the_cell_is_empty": [
+    "The cell is empty",
+    "A célula está vazia"
+  ],
   "act.this_browser_does_not_let": [
     "This browser does not let Gesso copy it.",
     "Este navegador não deixa o Gesso copiar isso."
@@ -523,6 +527,16 @@
     {
       "one": "{count} citação",
       "other": "{count} citações"
+    }
+  ],
+  "counts.row": [
+    {
+      "one": "{count} row",
+      "other": "{count} rows"
+    },
+    {
+      "one": "{count} linha",
+      "other": "{count} linhas"
     }
   ],
   "counts.service": [

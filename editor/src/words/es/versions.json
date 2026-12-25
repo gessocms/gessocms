@@ -175,6 +175,10 @@
     "Another shared part",
     "Otra parte compartida"
   ],
+  "describe.as_in_the_design": [
+    "As in the design",
+    "Como en el diseño"
+  ],
   "describe.as_it_was": [
     "As it was",
     "Como estaba"
@@ -743,6 +747,10 @@
     "The draft is the same as what visitors see.",
     "El borrador es igual a lo que ven los visitantes."
   ],
+  "history.seenNow": [
+    "Visitors see this version. “Back to what is live”, in the menu at the top, makes it the draft again.",
+    "Los visitantes ven esta versión. “Volver a lo que está en línea”, en el menú de arriba, la convierte de nuevo en el borrador."
+  ],
   "history.settings": [
     "Address and settings",
     "Dirección y ajustes"
@@ -764,6 +772,10 @@
   "history.sinceBefore": [
     "What was new in it",
     "Qué era nuevo en ella"
+  ],
+  "history.suggestion": [
+    "Show the suggestion",
+    "Mostrar la sugerencia"
   ],
   "history.title": [
     "History",

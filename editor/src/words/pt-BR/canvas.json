@@ -393,6 +393,10 @@
     "Edit the shared part",
     "Editar a parte compartilhada"
   ],
+  "hands.empty_this_cell": [
+    "Empty this cell",
+    "Esvaziar esta célula"
+  ],
   "hands.it_is_at_the_end": [
     "It cannot go further",
     "Não dá para ir além"

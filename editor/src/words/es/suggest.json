@@ -57,7 +57,7 @@
   ],
   "by": [
     "Suggested by {app}, {when}.",
-    "Sugerencia de {app} · {when}"
+    "Sugerencia de {app} · {when}."
   ],
   "changes": [
     {
@@ -121,6 +121,10 @@
     "Open the file",
     "Abrir el archivo"
   ],
+  "goes": [
+    "This goes online when you keep and publish.",
+    "Esto se publica cuando elijas conservar y publicar."
+  ],
   "in_places": [
     {
       "one": "{changes} in 1 place.",
@@ -143,6 +147,10 @@
     "Keep and publish",
     "Conservar y publicar"
   ],
+  "keep_some": [
+    "Keep all, {count} of {all} go online",
+    "Conservar todo, {count} de {all} se publican"
+  ],
   "lacks.approval": [
     "This site asks for approvals, and this cannot wait for one. Only an owner can keep it, with a reason.",
     "Este sitio pide aprobación, y esto no puede esperar por una. Solo un propietario puede conservarlo, indicando un motivo."
@@ -158,6 +166,10 @@
   "lacks.publish": [
     "Only people who may publish can keep this, because visitors see it at once.",
     "Solo quien puede publicar puede conservar esto, porque los visitantes lo ven al momento."
+  ],
+  "lacks.room": [
+    "With this the page is larger than Gesso can save. Discard some of it first.",
+    "Con esto la página es más grande de lo que Gesso puede guardar. Descarta primero una parte."
   ],
   "loading": [
     "Loading the suggestion…",
@@ -336,8 +348,8 @@
     "Esto se conservó y está en línea."
   ],
   "over.reopen": [
-    "Discarded. Nothing of it is on your site.",
-    "Descartado. Nada de esto está en tu sitio."
+    "This was discarded or taken back. You can bring it back.",
+    "Esto se descartó o se revirtió. Puedes recuperarlo."
   ],
   "over.still": [
     "This was taken back in the draft. Visitors still read it until you publish.",
@@ -547,10 +559,6 @@
     "A new page goes online with its own Publish button, after you keep it.",
     "Una página nueva se publica con su propio botón Publicar, después de que la conserves."
   ],
-  "stops.problems": [
-    "What is named under “Look at this first” has to be settled.",
-    "Hay que resolver lo que está en “Mira esto primero”."
-  ],
   "stops.title": [
     "This stays a draft when you keep it: {why}",
     "Esto se queda como borrador cuando lo conserves: {why}"
@@ -571,33 +579,21 @@
     "This would go to the trash. You can restore it from there.",
     "Esto iría a la papelera. Puedes restaurarlo desde allí."
   ],
-  "undo.ask": [
-    "Take back what was kept? What was there before comes back. What is new stays: pages, posts and files.",
-    "¿Revertir lo que se conservó? Vuelve lo que había antes. Lo nuevo se queda: páginas, entradas y archivos."
-  ],
-  "undo.ask_online": [
-    {
-      "one": "{titles} is online with this. Taking it back changes the draft, and visitors see it until you publish. Take it back?",
-      "other": "{titles} are online with this. Taking it back changes the drafts, and visitors see it until you publish. Take it back?"
-    },
-    {
-      "one": "{titles} está en línea con esto. Revertirlo cambia el borrador, y los visitantes lo ven hasta que publiques. ¿Revertirlo?",
-      "other": "{titles} están en línea con esto. Revertirlo cambia los borradores, y los visitantes lo ven hasta que publiques. ¿Revertirlo?"
-    }
-  ],
-  "undo.ask_publish": [
-    {
-      "one": "Take back what was kept, and publish {titles} without it?",
-      "other": "Take back what was kept, and publish {titles} without it?"
-    },
-    {
-      "one": "¿Revertir lo que se conservó y publicar {titles} sin ello?",
-      "other": "¿Revertir lo que se conservó y publicar {titles} sin ello?"
-    }
+  "trashed": [
+    "This is in the trash. Restore it to keep what is suggested here, or discard the suggestion.",
+    "Esto está en la papelera. Restáuralo para conservar lo que se sugiere aquí, o descarta la sugerencia."
   ],
   "undo.button": [
     "Take it back",
     "Revertir"
+  ],
+  "undo.done": [
+    "Taken back. What was there before is back.",
+    "Revertido. Ha vuelto lo que había antes."
+  ],
+  "undo.new_stays": [
+    "What is new stays: pages, posts and files.",
+    "Lo nuevo se queda: páginas, entradas y archivos."
   ],
   "undo.publish": [
     "Take it back and publish",
