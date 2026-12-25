@@ -466,6 +466,17 @@ async fn a_shared_part_and_a_design_have_languages_too() {
     // The library shows one part, whatever languages it speaks.
     let parts = paper.owner.get("/sites/s/parts").await.expect(200).json();
     assert_eq!(parts["parts"].as_array().unwrap().len(), 1, "{parts}");
+    // A canvas asks for it in the language of its page.
+    for (lang, words) in [("", "Call us"), ("&lang=en", "Call us"), ("&lang=pt-BR", "Ligue")] {
+        let drawn = format!("/sites/s/parts?blocks={part}{lang}");
+        let drawn = paper.owner.get(&drawn).await.expect(200).json();
+        let blocks = drawn["parts"][0]["blocks"].to_string();
+        assert!(blocks.contains(words), "{lang} {blocks}");
+    }
+    // The folder of a language is not for the items of a collection.
+    let news = json!({ "name": "News", "slug": "news", "route": "pt-br" });
+    let refused = paper.owner.post("/sites/s/collections", news).await;
+    assert_eq!(refused.expect(422).json()["field"], "route");
     paper.app.same_as_a_full_build().await;
 }
 

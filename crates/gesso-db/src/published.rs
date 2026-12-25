@@ -1926,6 +1926,7 @@ mod tests {
         let title = keyed("title", FieldType::Text);
         let live = keyed("live", FieldType::Bool);
         let q = ItemQuery {
+            folder: None,
             filters: vec![filter(&rank, FilterOp::Gte, FilterValue::Number(2.0))],
             sort: ItemSort {
                 desc: true,

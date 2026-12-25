@@ -257,15 +257,15 @@ export function Canvas() {
     };
 
     /** Read the shared parts on the page when there are others. */
-    const readParts = (tree: Node, site: string) => {
+    const readParts = (tree: Node, site: string, lang?: string) => {
       const ids = partIds(tree);
-      const key = ids.length ? [site, ...ids.sort()].join() : '';
+      const key = ids.length ? [site, lang, ...ids.sort()].join() : '';
       if (key === partKey) return;
       partKey = key;
       reading.abort();
       if (!key) return arrived();
       const { signal } = (reading = new AbortController());
-      loadParts(site, ids, signal).then(
+      loadParts(site, ids, signal, lang).then(
         (all) => {
           if (signal.aborted) return;
           store.set({ parts: Object.fromEntries(all.map((part) => [part.id, part])) });
@@ -383,7 +383,7 @@ export function Canvas() {
         const edited = tree !== lastTree || generation !== lastGen;
         if (tree && page?.siteId) {
           readSite(page.id);
-          readParts(tree, page.siteId);
+          readParts(tree, page.siteId, page.lang);
           if (edited) readBound(tree);
         }
         if (held) return;

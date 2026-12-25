@@ -1095,7 +1095,7 @@ async fn beside(
         pages::rename_in(conn, &was.id, title, slug, &by, right).await?;
     }
     let changed = |name: &&str| next.seo.get(*name) != was.seo.get(*name);
-    let changed: Vec<&str> = SEO.into_iter().filter(|name| changed(&name)).collect();
+    let changed: Vec<&str> = SEO.into_iter().filter(|name| changed(name)).collect();
     if !changed.is_empty() {
         let mut page = pages::get_in(conn, &was.id).await?;
         let page = page.as_mut().ok_or(DbError::NotFound)?;

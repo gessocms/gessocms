@@ -38,7 +38,7 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks, aro
     const abort = new AbortController();
     const site = given ? Promise.resolve(given) : loadSite(pageId, abort.signal);
     const drawn = !marks && partIds(root).length
-      ? site.then((around) => placeParts(String(around?.siteId), [root], abort.signal)).then(([tree]) => tree, () => root)
+      ? site.then((around) => placeParts(String(around?.siteId), [root], abort.signal, String(around?.lang ?? ''))).then(([tree]) => tree, () => root)
       : root;
     const bound = boundTree(root) && loadBound(pageId, root, item ? { item } : {}, abort.signal);
     const onMessage = async (e: MessageEvent) => {

@@ -479,6 +479,7 @@ async fn feeds_follow_the_collection_and_private_items_stay_out() {
         desc: true,
     };
     let mut query = published::ItemQuery {
+        folder: None,
         sort,
         limit: 2,
         ..Default::default()

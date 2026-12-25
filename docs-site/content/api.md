@@ -69,6 +69,8 @@ A reference is compared with the slug or the id of an item. For a `multiref` or 
 
 `expand=author,cover,author.photo` puts items and files in the place of their ids, up to 10 fields. A reference becomes an item as above, an image becomes `{ "id", "url", "type", "alt", "width", "height", "sizes" }` and a file `{ "id", "url", "type", "name", "bytes" }`. What is not published or not public becomes `null`, or is left out of a list. Without `expand` you get ids.
 
+On a site with [several languages](@/publish.md#more-than-one-language), pages and items also have `language` and `translations`, `[{ "language", "slug", "url" }]`, and both lists take `language=pt-BR`. Without it they hold all languages.
+
 A `cursor` belongs to the order it came from: pass `nextCursor` back with the same `sort` and `filter`. A page of very long items ends before its `limit`, after about 4 MB of content, so go on while there is a `nextCursor`. Unknown query keys, fields or operators → 400. Writes → 405.
 
 A `richtext` value is the HTML a published page shows, limited to the [allowed elements](#rich-text), whatever was stored before.
@@ -776,6 +778,22 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 `POST /import` (needs `manageSchema`) is the older way for a zip of web pages, in one request: multipart `file` (≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One at a time; otherwise 503 `busy`. It cannot be taken back as a whole.
 
 ---
+
+### Languages of a site
+
+`GET /sites/{site}` and `PATCH /sites/{site}` have `languages` once a site has more than one: `[{ "lang", "name", "folder", "rtl" }]`, the main one first. An owner sets the others with `PATCH /sites/{site}` `{ "languages": ["pt-BR", "ar"] }`. A folder that is in use, and a language that still has pages or items, answer **422**. Pages, items and `GET /pages/{id}` then say their `lang`.
+
+`{lang}` is a language such as `pt-BR`. Reading needs a session, writing `edit`, the menu and forms `publish`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/sites/{site}/languages/{lang}` | What the main language has, with the state of each translation: `{ "rows": [{ "id", "kind", "title", "path", "own", "state", "texts", "missing", "outdated" }], "next" }`. Query `of`: `pages`, `parts`, `templates` or the id of a collection. `after` takes `next`. |
+| `GET` | `/pages/{id}/languages`, `/items/{id}/languages` | Every version of one page or item. |
+| `GET` | `/pages/{id}/languages/{lang}`, `/items/{id}/languages/{lang}` | The original and its translation, text by text: `{ "original", "own", "texts": [{ "key", "text", "now", "seen", "state", "rich", "lines" }], "shared" }`. |
+| `POST` | the same | Makes the translation as a draft. `{ "texts": { "<key>": { "text", "seen"? } }, "slug"? }` → **201** |
+| `PUT` | the same | `{ "revision", "texts", "slug"?, "layout"? }`, up to 200 texts. An empty text says again what the original says. `seen` is the state of the original that was translated. `"layout": true` arranges the page like its original and keeps the texts. |
+| `GET`/`PUT` | `/sites/{site}/menu/{lang}` | `{ "revision", "links"?, "button"?, "footer"? }`. What is absent follows the main language. |
+| `PUT` | `/sites/{site}/forms/{id}/words/{lang}` | `{ "title", "fields": [{ "label", "options"? }] }`, in the order of the form. |
 
 ## Forms
 

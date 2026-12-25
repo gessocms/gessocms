@@ -14,6 +14,11 @@ There is no release yet. This is what the first one will contain.
 
 ### Added
 
+- A site can have several languages: pages, posts, shared parts, the menu and
+  forms are translated beside their originals, with what is missing and what
+  changed since. Each language has its own addresses, feeds, search file and
+  sitemap, and languages written from right to left turn the design around. The
+  AI and AI apps can suggest the texts.
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison.
 - A version of how each hour of editing left a page or an item, for 90 days.

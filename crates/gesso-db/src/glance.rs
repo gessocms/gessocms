@@ -369,7 +369,9 @@ mod tests {
             id: &wanted,
         };
         let tag = |key: &str| key == "tag";
-        let live = look(&mut conn, Version::Live, naming, &tag).await.unwrap();
+        let live = look(&mut conn, Version::Live, naming, None, &tag)
+            .await
+            .unwrap();
         assert_eq!(slugs(&live), ["elsewhere", "many", "one"]);
         for (_, item) in &live {
             let keys: Vec<&String> = item.data.keys().collect();
@@ -377,11 +379,19 @@ mod tests {
         }
         let of_many = live.iter().find(|(_, item)| item.slug == "many").unwrap();
         assert_eq!(of_many.1.data["tag"], json!(many));
-        let drafts = look(&mut conn, Version::Draft, naming, &tag).await.unwrap();
+        let drafts = look(&mut conn, Version::Draft, naming, None, &tag)
+            .await
+            .unwrap();
         assert_eq!(slugs(&drafts), ["draft", "elsewhere", "many", "one"]);
 
         // One after the other from the newest, each time from where it ended.
-        let all = look(&mut conn, Version::Live, Which::All(collection), &|_| true);
+        let all = look(
+            &mut conn,
+            Version::Live,
+            Which::All(collection),
+            None,
+            &|_| true,
+        );
         let all = all.await.unwrap();
         assert!(all.iter().all(|(_, item)| item.data["body"].is_string()));
         let mut dates: Vec<Date> = all.iter().map(|(_, item)| Date::of(item)).collect();
@@ -397,7 +407,7 @@ mod tests {
                     after: read.last(),
                     most: 3,
                 };
-                let some = super::dates(&mut conn, collection, Version::Live, stretch);
+                let some = super::dates(&mut conn, collection, Version::Live, None, stretch);
                 let some = some.await.unwrap();
                 read.extend(some.iter().cloned());
                 if some.len() < 3 {
@@ -408,13 +418,13 @@ mod tests {
         }
         let but = [all[0].1.id.as_str()];
         assert_eq!(
-            count(&mut conn, collection, Version::Live, &but)
+            count(&mut conn, collection, Version::Live, None, &but)
                 .await
                 .unwrap(),
             3
         );
         assert_eq!(
-            count(&mut conn, collection, Version::Draft, &but)
+            count(&mut conn, collection, Version::Draft, None, &but)
                 .await
                 .unwrap(),
             4

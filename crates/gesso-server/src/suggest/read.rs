@@ -202,7 +202,7 @@ async fn head(
     }
     let all = Languages::of(&site.settings);
     let spoken = super::translate::about(conn, &all, &target, doc).await?;
-    let (lang, others) = spoken.unwrap_or_else(|| (publish::language(&site).into(), Vec::new()));
+    let (lang, others) = spoken.unwrap_or_else(|| (publish::language(&site), Vec::new()));
     head = format!("{head}  lang {lang}");
     if let Doc::Item { .. } = doc {
         if let Some(at) = address::link_to(conn, &target).await? {

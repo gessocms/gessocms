@@ -23,7 +23,7 @@ use gesso_db::parts::Version;
 use gesso_db::standing::{Pending, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::usage::{parts_shown, Spread};
-use gesso_db::{audit, bindings, pending, targets, DbError};
+use gesso_db::{audit, bindings, pending, targets, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -79,6 +79,9 @@ struct With {
     /// Also count the places that show each part. This reads every page.
     #[serde(default)]
     used: bool,
+    /// The language of the page they stand on.
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 async fn list(
@@ -103,7 +106,15 @@ async fn list(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let all = gesso_db::parts::list_in(&mut conn, &site).await?;
     let wanted: BTreeSet<String> = asked.iter().map(|(id, _)| (*id).to_owned()).collect();
-    let stored = gesso_db::parts::load_in(&mut conn, &site, wanted, Version::Draft).await?;
+    let lang = match &with.lang {
+        Some(lang) => translations::languages_in(&mut conn, &site)
+            .await?
+            .find(lang)
+            .map(str::to_owned),
+        None => None,
+    };
+    let lang = lang.as_deref();
+    let stored = gesso_db::parts::load_for(&mut conn, &site, lang, wanted, Version::Draft).await?;
     let mut shown = match with.used {
         true => Some(parts_shown(&mut conn, &site).await?),
         false => None,
