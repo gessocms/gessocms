@@ -115,6 +115,7 @@ const ENTRIES = {
   versions: 'src/versions/VersionsDialog.tsx',
   startPosts: 'src/collections/startPosts.ts',
   zoneOffer: 'src/publish/ZoneOffer.tsx',
+  bothSides: 'src/versions/BothSides.tsx',
   lookHistory: 'src/pages/LookHistory.tsx',
   designMore: 'src/panels/design/More.tsx',
   night: 'src/canvas/night.ts',

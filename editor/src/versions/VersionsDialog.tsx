@@ -7,6 +7,7 @@ import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
 import { Problem, useLoaded } from '../ui/loaded';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
+import { Both } from './Both';
 import { gistOf, picksOf } from './describe';
 import { dyeTree } from './dye';
 import { History, partOf, type Rows } from './History';
@@ -53,14 +54,7 @@ function Shown({ siteId, pageId, before, after, both, showBoth }: { siteId: stri
         </Button>
       )}
       {both && dyed?.changed ? (
-        <div class="version-previews">
-          {[placed[1]!, placed[0]!].map((root, i) => (
-            <figure key={i}>
-              <figcaption>{i ? t('versions.history.later') : t('versions.history.earlier')}</figcaption>
-              <PagePreview pageId={pageId} root={root} marks={[]} title={i ? t('versions.history.later') : t('versions.history.earlier')} />
-            </figure>
-          ))}
-        </div>
+        <Both pageId={pageId} roots={[placed[1]!, placed[0]!]} titles={[t('versions.history.earlier'), t('versions.history.later')]} />
       ) : <PagePreview pageId={pageId} root={dyed?.root ?? placed[0]!} marks={dyed?.marks ?? []} title={t('versions.history.title')} />}
     </>
   );

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { withParts, type SharedPart } from '../parts/parts';
 import type { Node } from '../state/types';
 import { CAME, dyeText, dyeTree, END, WENT } from './dye';
+import { dyeSides } from './sides';
 
 const node = (id: string, kind: string, props: object, children: Node[] = [], style?: object) => ({ id, kind, props, children, ...(style && { style }) }) as unknown as Node;
 const page = (...children: Node[]) => node('page', 'page', {}, children);
@@ -63,4 +64,12 @@ it('marks what a page says itself in a shared part, and only that', () => {
   const { root, marks } = dyeTree(use({}), use({ t: { text: 'Call Ana' }, b: { href: '/ana' } }));
   expect(words(root)).toEqual(['Call {us}[Ana]']);
   expect(marks).toEqual(['one.b']);
+});
+
+it('marks on each side what the other one does not have', () => {
+  const before = page(text('a', 'Costs €12 today'), text('b', 'Gone'), text('c', 'Same'), text('d', 'Big', { color: 'red' }));
+  const [was, now] = dyeSides(before, page(text('a', 'Costs €14 today'), text('c', 'Same'), text('n', 'New'), text('d', 'Big', { color: 'blue' })));
+  expect(words(was.root)).toEqual(['Costs {€12} today', '{Gone}', 'Same', 'Big']);
+  expect(words(now.root)).toEqual(['Costs [€14] today', 'Same', '[New]', 'Big']);
+  expect([was.marks, now.marks]).toEqual([['b', 'd'], ['n', 'd']]);
 });

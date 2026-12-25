@@ -12,7 +12,7 @@ const TOKENS = /<[^>]*>|\s+|[^\s<]+|</g;
 const TAG = /(<[^>]*>)/;
 
 /** Wrap the words, never a tag. */
-const wrap = (html: string, mark: string) =>
+export const wrap = (html: string, mark: string) =>
   html.split(TAG).map((part, i) => (i % 2 || !part.trim() ? part : mark + part + END)).join('');
 
 /** Whether every tag that opens in it closes in it. */
@@ -26,24 +26,26 @@ function whole(html: string): boolean {
   return !open.length;
 }
 
-export function dyeText(before: string, after: string): string {
+/** `side`: only what that one of the two says. */
+export function dyeText(before: string, after: string, side?: 'was' | 'now'): string {
   const tokens = (text: string) => text.match(TOKENS) ?? [];
   return tokenDiff(tokens(before), tokens(after))
+    .filter(({ kind }) => !side || kind === 'same' || kind === side)
     .map(({ kind, text }) =>
-      kind === 'same' ? text : kind === 'now' ? wrap(text, CAME) : wrap(whole(text) ? text : text.split(TAG).filter((_, i) => !(i % 2)).join(' '), WENT))
+      kind === 'same' ? text : kind === 'now' ? wrap(text, CAME) : wrap(side || whole(text) ? text : text.split(TAG).filter((_, i) => !(i % 2)).join(' '), WENT))
     .join('');
 }
 
 const WORDS = ['text', 'label'] as const;
 
 /** A block with other words. Words that a collection fills in are not the page's own. */
-function reword(node: Node, change: (text: string, key: string) => string): Node {
+export function reword(node: Node, change: (text: string, key: string) => string): Node {
   const props: Record<string, unknown> = { ...node.props };
   for (const key of WORDS) if (typeof props[key] === 'string') props[key] = change(props[key] as string, key);
   return { ...node, props } as Node;
 }
 /** Everything of a block that is no words of its own. */
-const rest = ({ kind, props, style, binding, content }: Node) => {
+export const rest = ({ kind, props, style, binding, content }: Node) => {
   // What a page says itself in a shared part is marked in the blocks of the part.
   const { text, label, own, ...others } = props as Record<string, unknown>;
   const sorted = (of: object = {}) => Object.entries(of).sort(([a], [b]) => (a < b ? -1 : 1));

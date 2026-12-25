@@ -34,7 +34,8 @@
 # assets/brush.js, which brings the brush to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
-# assets/versions.js, loaded by the History button on first click;
+# assets/versions.js, loaded by the History button on first click, and assets/bothSides.js,
+# loaded there and for the changes of a draft to show two states beside each other;
 # assets/share.js, loaded by "Share a preview" in the menus of pages and items,
 # and assets/links.js, loaded by Settings for every link of the site;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
@@ -424,7 +425,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-7168}"
   # Says in one line what changed in each version (2.8 KB, shared with items).
   # Any two can be compared, side by side too, and single blocks put back (1.7 KB).
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-22528}"
+  # The marks in both of two states come with a file of their own, shared with changes.js (0.9 KB for the way there).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-23296}"
+  ["${DIST}/assets/bothSides.js"]="${BOTH_SIDES_BUDGET_BYTES:-8192}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

@@ -2,9 +2,11 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
-import { PagePreview } from '../canvas/PagePreview';
+import { loadSite } from '../canvas/site';
+import { placeParts } from '../parts/parts';
 import type { Node } from '../state/types';
 import { Button } from '../ui/controls';
+import { Both } from '../versions/Both';
 import {
   describeBlocks,
   describeSettings,
@@ -14,7 +16,7 @@ import {
   type PageSettings,
 } from '../versions/describe';
 import './changes.css';
-import { LoadError } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
@@ -64,6 +66,13 @@ function Row({ detail }: { detail: Detail }) {
       </div>
     </div>
   );
+}
+
+function Pages({ id, live, draft }: { id: string; live: Node; draft: Node }) {
+  const { value, error } = useLoaded(async (signal) => placeParts(String((await loadSite(id, signal))?.siteId), [live, draft], signal), [live, draft]);
+  if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
+  if (!value) return <Skeleton label={t('versions.history.loading')} />;
+  return <Both pageId={id} roots={[value[0]!, value[1]!]} titles={[t('versions.history.now'), t('versions.history.draft')]} />;
 }
 
 /** What this draft would change on the page that visitors see now. */
@@ -139,18 +148,7 @@ export function Changes({ id, revision, children }: {
         </Button>
         {children}
       </div>
-      {pages && (
-        <div class="version-previews">
-          <figure>
-            <figcaption>{t('versions.history.now')}</figcaption>
-            <PagePreview pageId={id} root={live.root} title={t('pages.Changes.live_page_preview')} />
-          </figure>
-          <figure>
-            <figcaption>{t('versions.history.draft')}</figcaption>
-            <PagePreview pageId={id} root={draft.root} title={t('pages.Changes.draft_preview')} />
-          </figure>
-        </div>
-      )}
+      {pages && <Pages id={id} live={live.root} draft={draft.root} />}
     </div>
   );
 }

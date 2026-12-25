@@ -17,6 +17,8 @@ test('two versions are compared, and one block comes back without the rest', { t
     // Words from after both are in neither.
     second: 0,
     sides: ['Before', 'After'],
+    marks: ['Look after what you have.', 'First title'],
+    along: 150,
     offered: 3,
     back: true,
     undone: true,

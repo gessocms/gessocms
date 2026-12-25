@@ -1147,6 +1147,14 @@ export function bootCanvas(
     return all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
   }
 
+  /** What somebody scrolls himself is told, so that another state of the page goes along. */
+  let stood = 0;
+  const moveBy = (by: number) => (scrollTo(0, scrollY + by), (stood = scrollY));
+  addEventListener('scroll', () => {
+    if (dyed && scrollY !== stood) parent.postMessage({ type: 'gesso:scrolled', by: scrollY - stood }, '*');
+    stood = scrollY;
+  });
+
   function setTree(nextTree: CanvasNode | null, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
     tree = nextTree;
     const moved = select(nextSel);
@@ -1160,7 +1168,7 @@ export function bootCanvas(
     if (moved) bringIn();
     // Nobody has to look for what changed.
     const change = dyed && firstChange()?.getBoundingClientRect();
-    if (change) scrollTo(0, scrollY + change.top - innerHeight / 3);
+    if (change) moveBy(change.top - innerHeight / 3);
     reach();
   }
 
@@ -1226,6 +1234,7 @@ export function bootCanvas(
       if (find(d.id)) begin(d.id, sample);
       else next = { id: d.id, sample };
     } else if (type === 'gesso:done') stopEdit(), paint();
+    else if (type === 'gesso:scroll') moveBy(num(d.by) ?? 0);
     else if (type === 'gesso:focus') hands?.focus();
     else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {

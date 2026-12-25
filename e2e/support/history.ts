@@ -50,6 +50,14 @@ export function someOfAVersion(browser: Browser, bin: string, shot: Shot = async
     await button(history, 'Show both side by side').click();
     await history.frameLocator('iframe').nth(1).getByText('First title').waitFor();
     const sides = await history.locator('figcaption').allInnerTexts();
+    // Each side has marks of its own, and the other one goes along with whoever scrolls.
+    const [was, now2] = [0, 1].map((at) => history.frameLocator('iframe').nth(at));
+    const marks = [await was.locator('del').first().innerText(), await now2.locator('ins').first().innerText()];
+    const top = () => now2.locator('body').evaluate(() => Math.round(scrollY));
+    const from = await top();
+    await was.locator('body').evaluate(() => scrollBy(0, 150));
+    await editor.waitForTimeout(300);
+    const along = (await top()) - from;
     await shot(editor, 'history-sides');
 
     // One block of the oldest.
@@ -67,7 +75,7 @@ export function someOfAVersion(browser: Browser, bin: string, shot: Shot = async
     await editor.waitForFunction(async ([path, text]) => (await (await fetch(path)).text()).includes(text), [`/api/editor/pages/${id}`, 'New words'] as const);
     const undone = await words();
     return {
-      second, sides, offered,
+      second, sides, marks, along, offered,
       back: JSON.stringify(after) === JSON.stringify(now.map((text) => (text === 'New words' ? two.props.text : text))),
       undone: JSON.stringify(undone) === JSON.stringify(now),
     };
