@@ -5,7 +5,7 @@
 //! there is swept away after a day.
 
 use super::export::{export, Wanted};
-use super::open::open;
+use super::open::{open, waiting_picture};
 use super::place::{arrange, draw, place, Arranged, Placed};
 use super::{Label, Note, Notes, TemplateFile, MAX_FILE};
 use crate::auth::AuthUser;
@@ -13,7 +13,6 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::store::is_hash;
 use crate::policy::Bypass;
-use crate::templates::PREVIEW_POLICY;
 use axum::extract::multipart::{Multipart, MultipartRejection};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -24,6 +23,7 @@ use gesso_core::content::validate_id;
 use gesso_core::roles::Permission;
 use gesso_db::{audit, DbError};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -43,6 +43,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/sites/{site_id}/template-file/{file}/pages/{at}",
             get(preview),
+        )
+        .route(
+            "/sites/{site_id}/template-file/{file}/pictures/{at}/{hash}",
+            get(picture),
         )
 }
 
@@ -299,8 +303,10 @@ struct Looked {
     file: String,
     #[serde(flatten)]
     holds: Summary,
-    /// Hosts that its links lead to.
+    /// Hosts, mail addresses and phone numbers that its links lead to.
     leads_to: Vec<String>,
+    /// Services that show something of theirs on its pages.
+    shows: Vec<String>,
 }
 
 /// Check a file and say what it holds. Nothing of it is on the site yet.
@@ -337,11 +343,13 @@ async fn look_at(
         .await
         .map_err(|e| broken(&e))?;
     tokio::fs::write(&to, &file).await.map_err(|e| broken(&e))?;
-    let leads_to = arranged.built.leads_to.iter().take(50).cloned().collect();
+    let most = |names: &BTreeSet<String>| names.iter().take(1000).cloned().collect();
+    let (leads_to, shows) = (most(&arranged.built.leads_to), most(&arranged.built.shows));
     Ok(Json(Looked {
         file: crate::media::content_hash(&file),
         holds: Summary::of_arranged(label, arranged, file.len(), notes),
         leads_to,
+        shows,
     }))
 }
 
@@ -370,15 +378,58 @@ async fn preview(
 ) -> Res<Response> {
     may_use(&user)?;
     site_name(&state, &site).await?;
+    let _slot = slot(&state).await?;
     let bytes = waited(&state, &user, &file).await?;
     let (_, arranged, _) = opened(&state, &site, &bytes, with.look).await?;
-    let html = draw(&arranged, at)?;
+    let folder = format!("/api/editor/sites/{site}/template-file/{file}/pictures/");
+    let html = draw(&arranged, at, &folder)?;
+    let policy = preview_policy(&state.config.origin, &folder);
+    let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
+    let fixed = HeaderValue::from_static;
     let headers = [
-        (header::CONTENT_SECURITY_POLICY, PREVIEW_POLICY),
-        (header::X_FRAME_OPTIONS, "SAMEORIGIN"),
-        (header::CACHE_CONTROL, "no-store"),
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (header::X_FRAME_OPTIONS, fixed("SAMEORIGIN")),
+        (header::CACHE_CONTROL, fixed("no-store")),
     ];
     Ok((headers, Html(html)).into_response())
+}
+
+/// Like that of a starter: nothing runs, and nothing loads but the pictures of
+/// this file. They ask who is there, so the page has the origin of the editor,
+/// as the preview of a draft has.
+fn preview_policy(origin: &str, folder: &str) -> String {
+    format!(
+        "default-src 'none'; img-src data: {origin}{folder}; style-src 'unsafe-inline'; \
+         frame-ancestors 'self'; sandbox allow-same-origin"
+    )
+}
+
+/// A picture of the file that waits. Its hash is in the address, so whatever
+/// comes from there is that picture, also when another file has taken the place.
+async fn picture(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Extension(user): Extension<AuthUser>,
+    Path((_, _, at, hash)): Path<(String, String, usize, String)>,
+) -> Res<Response> {
+    may_use(&user)?;
+    let (from, limits) = (waiting(&state, &user), state.media.limits);
+    let found = tokio::task::spawn_blocking(move || {
+        waiting_picture(std::fs::File::open(from).ok()?, at, &hash, &limits)
+    });
+    let found = found.await.map_err(|_| ApiError::internal())?;
+    let (mime, policy, bytes) = found.ok_or_else(ApiError::not_found)?;
+    let headers = [
+        (header::CONTENT_TYPE, mime),
+        // As in the library: a drawing that is opened by itself runs nothing.
+        (
+            header::CONTENT_SECURITY_POLICY,
+            policy.unwrap_or("default-src 'none'; sandbox"),
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CACHE_CONTROL, "private, max-age=600"),
+    ];
+    Ok((headers, bytes).into_response())
 }
 
 impl WireBody for With {

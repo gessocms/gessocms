@@ -11,7 +11,6 @@ use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
 use crate::media::Ingested;
 use crate::policy::Bypass;
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use gesso_core::changes::{extras_from_seo, part_tree};
 use gesso_core::content::{value, Page, Shape, Target};
 use gesso_core::parts;
@@ -68,8 +67,10 @@ pub(super) async fn arrange(
 }
 
 /// One page of the template, or one of its parts after them, as visitors would
-/// get it. The pictures are in it, because the library has none of them yet.
-pub(super) fn draw(arranged: &Arranged, at: usize) -> Res<String> {
+/// get it. The library has none of its pictures yet, so they come from `folder`,
+/// an address below that of the file. They are not put into the page itself: one
+/// picture can stand there hundreds of times.
+pub(super) fn draw(arranged: &Arranged, at: usize, folder: &str) -> Res<String> {
     let built = &arranged.built;
     let page = built.pages.iter().chain(&built.parts).nth(at);
     let page = page.ok_or_else(ApiError::not_found)?;
@@ -116,8 +117,7 @@ pub(super) fn draw(arranged: &Arranged, at: usize) -> Res<String> {
     for picture in built.pictures.values() {
         let src = picture.src();
         if html.contains(&src) {
-            let data = BASE64.encode(&picture.bytes);
-            html = html.replace(&src, &format!("data:{};base64,{data}", picture.mime));
+            html = html.replace(&src, &format!("{folder}{}", picture.waits_at()));
         }
     }
     Ok(html)

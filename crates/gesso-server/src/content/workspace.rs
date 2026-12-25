@@ -108,7 +108,8 @@ async fn check_address(
             problem.get_or_insert_with(|| found.message());
         }
     }
-    let slug = numbers.found(&wanted);
+    // Without a free one the person sees what is in the way.
+    let slug = numbers.found(&wanted).unwrap_or_else(|| wanted.clone());
     Ok(Json(AddressBody {
         path: collection.path_of(&slug).map(|p| address::url_path(&p)),
         wanted,

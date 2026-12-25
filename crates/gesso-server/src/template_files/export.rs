@@ -175,6 +175,9 @@ pub(super) async fn export(state: &AppState, site: &str, wanted: Wanted) -> Res<
     if look.as_mut().is_some_and(|look| look.take_logo()) {
         writer.notes.add(Left::Logo, "");
     }
+    if look.as_mut().is_some_and(|look| look.take_words()) {
+        writer.notes.add(Left::Menu, "");
+    }
     if look.is_some() && appearance.has_web_font() {
         writer.notes.add(Left::Font, "");
     }

@@ -386,7 +386,11 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
         .await?;
         let more = json!({ "publishAt": outcome.publish_at, "reason": reason });
         let data = about.data_with(more);
-        let detail = format!("It was set for {when}, but {reason}.");
+        // What refused it can have said why in a whole sentence.
+        let detail = match reason.ends_with('.') {
+            true => format!("It was set for {when}, and this was in the way: {reason}"),
+            false => format!("It was set for {when}, but {reason}."),
+        };
         (kind, Event::Named { name, data }, detail)
     };
     crate::webhooks::queue_in(&mut tx, &event).await?;

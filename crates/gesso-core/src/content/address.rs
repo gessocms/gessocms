@@ -85,6 +85,21 @@ pub fn served_name(path: &str) -> Option<&str> {
     reserved_name(path).or_else(|| Some(first).filter(|p| SERVER.contains(p)))
 }
 
+/// `path` with another name for every part that `reserved` refuses: `media/a`
+/// becomes `media-2/a`, and everything else below `media` goes the same way. A
+/// number at the end would not help there.
+pub fn beside_reserved(path: &str, reserved: fn(&str) -> Option<&str>) -> String {
+    let mut path = path.to_owned();
+    while let Some(name) = reserved(&path).map(str::to_owned) {
+        let parts = path.split('/').map(|part| match part == name {
+            true => format!("{part}-2"),
+            false => part.to_owned(),
+        });
+        path = parts.collect::<Vec<_>>().join("/");
+    }
+    path
+}
+
 /// `/a/b/`, or `/` for the home page. Files, such as `/a/feed.xml`, have no
 /// slash at their end.
 pub fn url_path(path: &str) -> String {
@@ -327,7 +342,8 @@ pub fn numbered(base: &str, n: u32) -> String {
 /// has a thousand items called "Untitled" does not wait for a thousand looks.
 ///
 /// Ask [`Self::next`], say with [`Self::tried`] whether it is free, and go on
-/// until there is nothing left to try. The last free one is the answer.
+/// until there is nothing left to try. The last free one is the answer. When
+/// no number helps, it gives up instead of looking for ever.
 #[derive(Debug, Default)]
 pub struct Numbers {
     taken: u32,
@@ -344,7 +360,7 @@ impl Numbers {
             Some(free) if free - self.taken <= 1 => return None,
             Some(free) => self.taken + (free - self.taken) / 2,
             None if self.taken < Self::ONE_BY_ONE => self.taken + 1,
-            None => self.taken.saturating_mul(2),
+            None => self.taken.checked_mul(2)?,
         };
         Some(Self::name(base, self.asked))
     }
@@ -356,9 +372,10 @@ impl Numbers {
         }
     }
 
-    /// The free name, after [`Self::next`] had nothing more to try.
-    pub fn found(&self, base: &str) -> String {
-        Self::name(base, self.free.unwrap_or(1))
+    /// The free name, after [`Self::next`] had nothing more to try. `None` when
+    /// every one was taken.
+    pub fn found(&self, base: &str) -> Option<String> {
+        self.free.map(|free| Self::name(base, free))
     }
 
     fn name(base: &str, n: u32) -> String {
@@ -641,10 +658,33 @@ mod tests {
                 let n = name.strip_prefix("a-").map_or(1, |n| n.parse().unwrap());
                 numbers.tried(n > taken);
             }
-            assert_eq!(numbers.found("a"), wanted);
+            assert_eq!(numbers.found("a").as_deref(), Some(wanted));
             assert!(looks <= 32, "{looks} looks for {taken}");
         }
         assert_eq!(numbered("", 2), "home-2");
+        // Nothing is ever free: it ends, and says so.
+        let mut numbers = Numbers::default();
+        let mut looks = 0;
+        while numbers.next("a").is_some() {
+            looks += 1;
+            assert!(looks <= 64);
+            numbers.tried(false);
+        }
+        assert_eq!(numbers.found("a"), None);
+    }
+
+    #[test]
+    fn a_reserved_folder_gets_another_name() {
+        for (path, next) in [
+            ("media/x", "media-2/x"),
+            ("a/page", "a/page-2"),
+            ("con/media/page", "con-2/media/page-2"),
+            ("a/media", "a/media"),
+            ("api/x", "api/x"),
+        ] {
+            assert_eq!(beside_reserved(path, reserved_name), next);
+        }
+        assert_eq!(beside_reserved("api/x", served_name), "api-2/x");
     }
 
     #[test]

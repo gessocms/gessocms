@@ -12,6 +12,7 @@ use zip::write::SimpleFileOptions;
 mod gallery_tests;
 mod hostile_tests;
 mod site_tests;
+mod weight_tests;
 
 /// A zip with these files.
 fn zipped(files: &[(&str, &[u8])]) -> Vec<u8> {

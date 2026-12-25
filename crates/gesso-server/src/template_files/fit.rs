@@ -313,9 +313,6 @@ async fn paths(
     if moved.pages.is_empty() && moved.routes.is_empty() {
         return Ok(());
     }
-    if let Some(look) = &mut file.look {
-        look.links_mut().for_each(|href| moved.follow(href));
-    }
     for item in file.collections.iter_mut().flat_map(|c| &mut c.items) {
         item.data.values_mut().for_each(|value| moved.texts(value));
     }
@@ -340,7 +337,7 @@ async fn free_path(
     let mut n = 1;
     while !taken.insert(path.clone()) {
         n += 1;
-        path = gesso_db::addresses::free_path_in(conn, site, &format!("{base}-{n}")).await?;
+        path = gesso_db::addresses::free_path_in(conn, site, &address::numbered(base, n)).await?;
     }
     Ok(path)
 }

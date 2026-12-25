@@ -6,6 +6,7 @@ use crate::published::{PublishedPage, PublishedRow};
 use crate::standing::{page_changed, standing_columns, standing_joins, Standing};
 use crate::usage::{self, Usage};
 use crate::{pages, DbError, Right};
+use futures_util::TryStreamExt;
 use gesso_core::changes::{merge_extras_into_tree, part_tree};
 use gesso_core::content::{new_id, part_slug, Node, Page};
 use gesso_core::parts::{self, Nesting, Parts, Refused, MAX_NESTED};
@@ -221,6 +222,7 @@ pub(crate) async fn check_live(conn: &mut SqliteConnection, page: &Page) -> Resu
     if page.is_part() && !used.is_empty() {
         check_nesting(conn, page).await?;
     }
+    check_size(conn, page).await?;
     for id in used {
         match look_up(conn, site, &id).await? {
             Some(part) if part.live && !part.trashed => {}
@@ -234,6 +236,97 @@ pub(crate) async fn check_live(conn: &mut SqliteConnection, page: &Page) -> Resu
         }
     }
     Ok(())
+}
+
+/// Whether visitors would get everything of this page once it is online, and of
+/// the pages that show it if it is a part. A few small parts in each other can
+/// make a page larger than one can be, and the rest of it would be missing.
+pub(crate) async fn check_size(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
+    let used = parts::used(&page.tree, &page.seo);
+    if !used.is_empty() {
+        let all = load_in(conn, &page.site_id, used, Version::Next).await?;
+        let tree = serde_json::to_value(&page.tree)?;
+        if let Some(most) = parts::too_large(&tree, &page.seo, &all) {
+            return Err(too_large(conn, &page.site_id, &page.title, most).await?);
+        }
+    }
+    if page.is_part() {
+        check_places(conn, page).await?;
+    }
+    Ok(())
+}
+
+/// [`check_size`] for the public pages that get this version of a part. One that
+/// was too large before does not keep the part from being published.
+async fn check_places(conn: &mut SqliteConnection, part: &Page) -> Result<(), DbError> {
+    let site = &part.site_id;
+    let live: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'part' AND published_at IS NOT NULL",
+    )
+    .bind(site)
+    .fetch_all(&mut *conn)
+    .await?;
+    let before = load_in(conn, site, live.into_iter().collect(), Version::Live).await?;
+    let mut after = before.clone();
+    let tree = part_tree(&serde_json::to_value(&part.tree)?, &part.seo);
+    after.insert(part.id.clone(), tree);
+    let (was, is) = (
+        parts::size_of(&part.id, &before),
+        parts::size_of(&part.id, &after),
+    );
+    if is.0 <= was.0 && is.1 <= was.1 {
+        return Ok(());
+    }
+    // The part, and those that it stands in.
+    let mut shows = BTreeSet::from([part.id.clone()]);
+    for _ in 1..MAX_NESTED {
+        for (id, tree) in &after {
+            let mut inside = BTreeSet::new();
+            parts::used_in(tree, &mut inside);
+            if !inside.is_disjoint(&shows) {
+                shows.insert(id.clone());
+            }
+        }
+    }
+    let mut found = None;
+    {
+        let mut pages = sqlx::query_as::<_, (String, String, String)>(
+            "SELECT published_title, published_tree_json, published_seo_json FROM pages
+             WHERE site_id = ? AND page_kind <> 'part' AND published_at IS NOT NULL
+               AND deleted_at IS NULL AND instr(published_seo_json, '\"part\"') > 0",
+        )
+        .bind(site)
+        .fetch(&mut *conn);
+        while let Some((title, tree, seo)) = pages.try_next().await? {
+            if !shows.iter().any(|id| seo.contains(id.as_str())) {
+                continue;
+            }
+            let (tree, seo) = (serde_json::from_str(&tree)?, serde_json::from_str(&seo)?);
+            if let Some(most) = parts::too_large(&tree, &seo, &after) {
+                if parts::too_large(&tree, &seo, &before).is_none() {
+                    found = Some((title, most));
+                    break;
+                }
+            }
+        }
+    }
+    match found {
+        Some((title, most)) => Err(too_large(conn, site, &title, most).await?),
+        None => Ok(()),
+    }
+}
+
+async fn too_large(
+    conn: &mut SqliteConnection,
+    site: &str,
+    title: &str,
+    (part, times): (String, usize),
+) -> Result<DbError, DbError> {
+    let part = look_up(conn, site, &part).await?;
+    let part = part.map_or_else(String::new, |part| part.title);
+    Ok(refused(format!(
+        "“{title}” is larger than a page can be, with everything that its shared parts put on it. Most of it comes from “{part}” ({times}×). Take some of it out first."
+    )))
 }
 
 /// Where a part stands itself, in drafts and on the site.

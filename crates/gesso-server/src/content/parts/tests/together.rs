@@ -3,6 +3,7 @@
 
 use super::{parts, Desk};
 use crate::testkit::SITE;
+use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
 const DESIGN: &str = "/sites/01HSTVD10AAAAAAAAAAAAAAAAA/design";
@@ -296,4 +297,103 @@ async fn a_part_is_reviewed_planned_and_named_like_what_it_is() {
 
 async fn ask_revision(desk: &Desk, approval: &str) -> Value {
     desk.owner.get(approval).await.expect(200).json()["revision"].clone()
+}
+
+/// A plan that a circle stops says which parts are in each other's way, as
+/// somebody who publishes by hand is told.
+#[tokio::test]
+async fn a_plan_that_a_circle_stops_says_why() {
+    let desk = Desk::new().await;
+    let mut ids = Vec::new();
+    for name in ["Offer", "Banner"] {
+        let made = desk.owner.post(&parts(), json!({ "name": name })).await;
+        ids.push(made.expect(201).json()["id"].as_str().unwrap().to_owned());
+        let path = format!("/pages/{}/publish", ids.last().unwrap());
+        desk.owner.post(&path, json!({})).await.expect(200);
+    }
+    let [offer, banner] = [&ids[0], &ids[1]];
+    desk.place(offer, banner, json!({})).await.expect(201);
+    let approval = desk.owner.get(&format!("/pages/{offer}/approval")).await;
+    let end = gesso_db::now_ms() + 3_600_000;
+    let plan = json!({
+        "publish_at": gesso_db::schedules::moment(end),
+        "revision": approval.expect(200).json()["revision"],
+    });
+    let path = format!("/pages/{offer}/schedule");
+    desk.owner.post(&path, plan).await.expect(200);
+    // The draft goes another way, and then the circle can be made.
+    let page = desk.owner.get(&format!("/pages/{offer}")).await.json();
+    let at = page["root"]["children"][0]["id"].clone();
+    let gone = desk.edit(offer, json!({ "op": "remove", "id": at }));
+    gone.await.expect(201);
+    desk.place(banner, offer, json!({})).await.expect(201);
+    let publish = format!("/pages/{banner}/publish");
+    desk.owner.post(&publish, json!({})).await.expect(200);
+
+    crate::publish::schedule::fire_due(&desk.app.state, end)
+        .await
+        .unwrap();
+    let plan = desk.owner.get(&path).await.expect(200).json();
+    assert_eq!(plan["status"], "failed");
+    let why = "“Banner” shows “Offer” already, so it cannot stand in it.";
+    assert_eq!(plan["reason"], why);
+    let told: String = sqlx::query_scalar(
+        "SELECT detail FROM editorial_notifications ORDER BY rowid DESC LIMIT 1",
+    )
+    .fetch_one(&desk.app.pool)
+    .await
+    .unwrap();
+    assert!(
+        told.ends_with(&format!("this was in the way: {why}")),
+        "{told}"
+    );
+}
+
+/// Visitors would miss the end of such a page. Nobody finds that out by looking.
+#[tokio::test]
+async fn a_page_that_grows_too_large_is_not_published() {
+    let desk = Desk::new().await;
+    let lines = |n: usize| -> Vec<Value> {
+        let one = |i| json!({ "id": format!("w{i}"), "kind": "text", "props": { "text": "x" }, "children": [] });
+        (0..n).map(one).collect()
+    };
+    let node = |n| json!({ "id": "s", "kind": "section", "children": lines(n) });
+    let body = json!({ "name": "Row", "node": node(9) });
+    let made = desk.owner.post(&parts(), body).await.expect(201).json();
+    let row = made["id"].as_str().unwrap().to_owned();
+    let path = format!("/pages/{row}/publish");
+    desk.owner.post(&path, json!({})).await.expect(200);
+    let page = desk.app.page("many").await;
+    let copies = |n: usize| -> Value {
+        let one =
+            |_| json!({ "id": new_id(), "kind": "part", "props": { "part": row }, "children": [] });
+        json!({ "op": "insert", "parent": page, "index": 0, "node": {
+            "id": new_id(), "kind": "container", "children": (0..n).map(one).collect::<Vec<_>>() } })
+    };
+    // 409 rows of 10 blocks, the box around them and the page: not one too many.
+    desk.edit(&page, copies(409)).await.expect(201);
+    desk.publish(&page, &[]).await;
+    assert_eq!(desk.live("many").matches(">x<").count(), 409 * 9);
+
+    desk.edit(&page, copies(1)).await.expect(201);
+    let path = format!("/pages/{page}/publish");
+    let why = desk.owner.post(&path, json!({})).await.expect(422);
+    let sentence = "“many” is larger than a page can be, with everything that its shared parts put on it. Most of it comes from “Row” (410×).";
+    assert!(why.text.contains(sentence), "{}", why.text);
+    let checks = desk.owner.get(&format!("/pages/{page}/checks")).await;
+    let checks = checks.expect(200).json();
+    assert_eq!(checks["findings"][0]["level"], "stop", "{checks}");
+    assert!(checks["findings"][0]["message"]
+        .as_str()
+        .unwrap()
+        .starts_with(sentence));
+
+    // The same when the part grows below a page that is online.
+    let more = json!({ "op": "insert", "parent": made["root"]["children"][0]["id"], "index": 0,
+        "node": { "id": new_id(), "kind": "text", "props": { "text": "y" }, "children": [] } });
+    desk.edit(&row, more).await.expect(201);
+    let path = format!("/pages/{row}/publish");
+    let why = desk.owner.post(&path, json!({})).await.expect(422);
+    assert!(why.text.contains("“many” is larger"), "{}", why.text);
+    assert_eq!(desk.live("many").matches(">x<").count(), 409 * 9);
 }

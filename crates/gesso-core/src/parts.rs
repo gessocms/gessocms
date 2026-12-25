@@ -10,7 +10,9 @@
 //! the part, in [`VARIANTS`].
 
 use crate::blocks::{is_classes, is_name};
-use crate::changes::{extras_from_seo, looks_like_href, looks_like_img, merge_extras_into_tree};
+use crate::changes::{
+    extras_from_seo, looks_like_href, looks_like_img, merge_extras_into_tree, MAX_NODES,
+};
 use crate::content::Node;
 use crate::css::{normalize_style_key, sanitize_style};
 use serde_json::{Map, Value};
@@ -25,8 +27,12 @@ pub const VARIANTS: &str = "variants";
 pub const MAX_NESTED: usize = 5;
 /// Looks of one part beside the usual one.
 pub const MAX_VARIANTS: usize = 8;
-/// Most blocks that parts add to one page.
-const MAX_ADDED: usize = 8192;
+/// Most blocks that are put in place on one page. No page with more than
+/// [`MAX_NODES`] goes online: what comes later there is not drawn.
+const MAX_ADDED: usize = 2 * MAX_NODES;
+/// Most bytes that parts add to one page, as JSON. A part inside a part inside a
+/// part grows without anybody seeing it, and every copy is held in memory.
+const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// Blocks of a part that one page says something else for.
 const MAX_OWN: usize = 200;
 /// Longest name of a look or a field.
@@ -247,15 +253,69 @@ pub fn blocks_of(tree: Value) -> Vec<Value> {
 }
 
 /// The tree of a page with its parts in place, and every property on its node.
+/// What does not fit is left out, see [`too_large`].
 #[must_use]
 pub fn expand(tree: &Value, seo: &Map<String, Value>, parts: &Parts) -> Value {
+    put_in_place(tree, seo, parts).0
+}
+
+/// Whether this page grows larger than a page can be once its parts are in
+/// place: then part of it would be missing online. Names the part that adds
+/// most, and how often it stands there.
+#[must_use]
+pub fn too_large(tree: &Value, seo: &Map<String, Value>, parts: &Parts) -> Option<(String, usize)> {
+    let (tree, draw) = put_in_place(tree, seo, parts);
+    if !draw.cut && count(&tree) <= MAX_NODES {
+        return None;
+    }
+    let most = draw
+        .bytes
+        .into_iter()
+        .max_by_key(|(_, (size, times))| size * times);
+    most.map(|(part, (_, times))| (part.to_owned(), times))
+}
+
+/// Blocks and bytes that one copy of a part puts on a page, with everything in it.
+#[must_use]
+pub fn size_of(id: &str, parts: &Parts) -> (usize, usize) {
+    let page = serde_json::json!({ "id": "p", "kind": KIND, "props": { "part": id } });
+    let (tree, draw) = put_in_place(&page, &Map::new(), parts);
+    (count(&tree), MAX_BYTES - draw.room)
+}
+
+fn put_in_place<'a>(tree: &Value, seo: &Map<String, Value>, parts: &'a Parts) -> (Value, Draw<'a>) {
     let tree = merge_extras_into_tree(tree, seo);
     let page = tree["id"].clone();
-    let mut blocks = Draw::new(parts, false).place(tree, 0, false);
-    if blocks.len() == 1 {
-        return blocks.remove(0);
+    let mut draw = Draw::new(parts, false);
+    let mut blocks = draw.place(tree, 0, false);
+    let tree = match blocks.len() {
+        1 => blocks.remove(0),
+        _ => serde_json::json!({ "id": page, "kind": "page", "children": blocks }),
+    };
+    (tree, draw)
+}
+
+fn count(tree: &Value) -> usize {
+    let children = tree["children"].as_array().into_iter().flatten();
+    1 + children.map(count).sum::<usize>()
+}
+
+/// Bytes of a tree as JSON.
+fn weight(tree: &Value) -> usize {
+    struct Bytes(usize);
+    impl std::io::Write for Bytes {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
-    serde_json::json!({ "id": page, "kind": "page", "children": blocks })
+    let mut bytes = Bytes(0);
+    // Counting cannot fail.
+    let _ = serde_json::to_writer(&mut bytes, tree);
+    bytes.0
 }
 
 /// The blocks of one part as they stand on a page that says nothing of its own,
@@ -263,11 +323,10 @@ pub fn expand(tree: &Value, seo: &Map<String, Value>, parts: &Parts) -> Value {
 /// the looks: the editor asks there what a page may change.
 #[must_use]
 pub fn drawn(id: &str, variant: Option<&str>, parts: &Parts) -> Vec<Value> {
-    let Some(part) = parts.get(id) else {
+    let mut draw = Draw::new(parts, true);
+    let Some(mut part) = draw.copy(id) else {
         return Vec::new();
     };
-    let mut draw = Draw::new(parts, true);
-    let mut part = part.clone();
     let there = Dress {
         variant,
         own: None,
@@ -285,31 +344,61 @@ pub fn drawn(id: &str, variant: Option<&str>, parts: &Parts) -> Vec<Value> {
 
 struct Draw<'a> {
     parts: &'a Parts,
+    /// Blocks and bytes there is still room for.
     left: usize,
+    room: usize,
+    /// The size of each part that was needed, and how often it was.
+    bytes: BTreeMap<&'a str, (usize, usize)>,
+    /// Something did not fit.
+    cut: bool,
     keep: bool,
 }
 
 impl<'a> Draw<'a> {
     fn new(parts: &'a Parts, keep: bool) -> Self {
-        let left = MAX_ADDED;
-        Self { parts, left, keep }
+        Self {
+            parts,
+            left: MAX_ADDED,
+            room: MAX_BYTES,
+            bytes: BTreeMap::new(),
+            cut: false,
+            keep,
+        }
+    }
+
+    /// A copy of a part, while there is room for one. Also what does not show
+    /// in the end takes its room, because it is copied.
+    fn copy(&mut self, id: &str) -> Option<Value> {
+        let (id, part) = self.parts.get_key_value(id)?;
+        let (size, times) = (self.bytes.entry(id)).or_insert_with(|| (weight(part), 0));
+        *times += 1;
+        match self.room.checked_sub(*size) {
+            Some(room) => {
+                self.room = room;
+                Some(part.clone())
+            }
+            None => {
+                self.cut = true;
+                None
+            }
+        }
     }
 
     fn place(&mut self, mut node: Value, nested: usize, fixed: bool) -> Vec<Value> {
         if nested > 0 {
             if self.left == 0 {
+                self.cut = true;
                 return Vec::new();
             }
             self.left -= 1;
         }
         if node["kind"] == KIND {
             let props = &node["props"];
-            let part = props["part"].as_str().and_then(|id| self.parts.get(id));
-            let Some(part) = part.filter(|_| nested < MAX_NESTED) else {
+            let part = props["part"].as_str().filter(|_| nested < MAX_NESTED);
+            let Some(mut part) = part.and_then(|id| self.copy(id)) else {
                 return Vec::new();
             };
             let fixed = fixed || props[SHARED]["fixed"] == true;
-            let mut part = part.clone();
             let there = Dress {
                 variant: props["variant"].as_str(),
                 own: props["own"].as_object(),
@@ -580,6 +669,44 @@ mod tests {
         let tree = page(json!([part("a", json!({"part": "me"}))]));
         let drawn = expand(&tree, &Map::new(), &parts);
         assert_eq!(drawn["children"].as_array().unwrap().len(), 31);
+    }
+
+    /// A small part can stand on a page many times, and hold others that do.
+    #[test]
+    fn parts_never_grow_beyond_a_page() {
+        let many = |part_id: &str, n: usize| {
+            let copies = (0..n).map(|i| part(&format!("{part_id}{i}"), json!({"part": part_id})));
+            page(copies.collect())
+        };
+        let long = page(json!([{"id": "t", "kind": "text", "text": "x".repeat(32_000)}]));
+        let row = page(
+            (0..25)
+                .map(|i| json!({"id": format!("w{i}"), "kind": "text"}))
+                .collect(),
+        );
+        let parts = Parts::from([
+            ("long".into(), long),
+            ("b".into(), many("long", 1500)),
+            ("row".into(), row),
+        ]);
+        let none = Map::new();
+        let grown = expand(&many("b", 6), &none, &parts);
+        assert!(weight(&grown) < 6 * 1024 * 1024, "{}", weight(&grown));
+        assert_eq!(
+            too_large(&many("b", 6), &none, &parts),
+            Some(("long".into(), 1500))
+        );
+        assert_eq!(too_large(&many("long", 100), &none, &parts), None);
+        // 163 rows and the page around them, one more is one too many.
+        assert_eq!(too_large(&many("row", 163), &none, &parts), None);
+        let (id, times) = too_large(&many("row", 300), &none, &parts).unwrap();
+        assert_eq!((id.as_str(), times), ("row", 300));
+        assert!(
+            serde_json::to_string(&drawn("b", None, &parts))
+                .unwrap()
+                .len()
+                < 6 * 1024 * 1024
+        );
     }
 
     /// A part with another look, named fields, one that is the same everywhere

@@ -283,11 +283,16 @@ impl StarterLook {
         logo.is_some()
     }
 
-    /// Where the menu and the button in the header lead.
-    pub(crate) fn links_mut(&mut self) -> impl Iterator<Item = &mut String> {
-        let button = self.header.iter_mut().flat_map(|h| &mut h.button);
-        let links = self.links.iter_mut().map(|link| &mut link.href);
-        links.chain(button.map(|button| &mut button.href))
+    /// Leave out what it says and where it leads: the menu, the button in the
+    /// header and the text of the footer. True when there was any of it.
+    pub(crate) fn take_words(&mut self) -> bool {
+        let button = self.header.as_mut().and_then(|header| header.button.take());
+        let text = self.footer.as_mut().map(|footer| &mut footer.text);
+        let text = text.map(std::mem::take).unwrap_or_default();
+        let links = std::mem::take(&mut self.links);
+        // Without a text it is only there for the menu.
+        self.footer.take_if(|footer| !footer.menu);
+        button.is_some() || !text.is_empty() || !links.is_empty()
     }
 
     pub(crate) fn footer_text(&self) -> Option<&str> {

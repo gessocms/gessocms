@@ -11,7 +11,7 @@ use super::reading::{self, Reading};
 use super::slug::{is_path, percent_decode, slugify, Taken, MAX_PATH_LEN};
 use super::{dates, rewrite, Change};
 use crate::appearance::MenuEntry;
-use gesso_core::content::address::{served_name, Source, MAX_SOURCE_LEN};
+use gesso_core::content::address::{beside_reserved, served_name, Source, MAX_SOURCE_LEN};
 use gesso_core::content::Node;
 use gesso_core::zone::Zone;
 use serde::{Deserialize, Serialize};
@@ -970,7 +970,7 @@ impl Addresses {
         };
         let base = match route {
             Some(_) => base.to_owned(),
-            None => outside_reserved(base),
+            None => beside_reserved(base, served_name),
         };
         loop {
             let path = self.next.unique(&base);
@@ -981,22 +981,6 @@ impl Addresses {
             }
         }
     }
-}
-
-/// `media/a` → `media-2/a`, the same for everything below `media`.
-fn outside_reserved(path: &str) -> String {
-    let mut path = path.to_owned();
-    while let Some(name) = served_name(&path).map(str::to_owned) {
-        let parts: Vec<String> = path
-            .split('/')
-            .map(|part| match part == name {
-                true => format!("{part}-2"),
-                false => part.to_owned(),
-            })
-            .collect();
-        path = parts.join("/");
-    }
-    path
 }
 
 fn page(
@@ -1173,7 +1157,7 @@ fn targets(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> Vec
                 .filter(|r| is_path(r) && r.split('/').count() < 6 && r.len() <= 120)
                 .unwrap_or(&key)
                 .to_owned();
-            let route = outside_reserved(&route);
+            let route = beside_reserved(&route, served_name);
             let mut n = 1;
             let mut free = route.clone();
             while routes.contains(&free) {

@@ -487,12 +487,14 @@ pub async fn there(
 }
 
 /// `base`, or `base-2` and so on: a path that nothing on the site uses, not
-/// even as an old address.
+/// even as an old address. Below a folder that is reserved nothing is ever
+/// free, so there the folder gets another name.
 pub async fn free_path_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     base: &str,
 ) -> Result<String, DbError> {
+    let base = &address::beside_reserved(base, address::reserved_name);
     let mut numbers = Numbers::default();
     while let Some(path) = numbers.next(base) {
         let old: bool = sqlx::query_scalar(
@@ -504,7 +506,18 @@ pub async fn free_path_in(
         .await?;
         numbers.tried(!old && in_the_way(conn, site_id, &path, None).await?.is_none());
     }
-    Ok(numbers.found(base))
+    numbers.found(base).ok_or_else(|| none_free(base))
+}
+
+/// Every number behind `base` is in use.
+pub(crate) fn none_free(base: &str) -> DbError {
+    DbError::Refused {
+        field: "slug",
+        message: format!(
+            "No free address was found beside {}.",
+            address::url_path(base)
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -619,6 +632,9 @@ mod tests {
             free_path_in(&mut conn, site, "about/team").await.unwrap(),
             "about/team-2"
         );
+        for (base, free) in [("media/x", "media-2/x"), ("a/page", "a/page-2")] {
+            assert_eq!(free_path_in(&mut conn, site, base).await.unwrap(), free);
+        }
         drop(conn);
         // What is in the trash keeps its address, and says what to do about it.
         pages::trash(&posts.pool, &about.id).await.unwrap();

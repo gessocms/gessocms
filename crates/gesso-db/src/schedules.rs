@@ -441,7 +441,7 @@ async fn run_one(
         if !may(Permission::Publish) || (plan.bypass && !may(Permission::BypassApproval)) {
             (
                 "failed",
-                Some("the person who scheduled it can no longer publish"),
+                Some("the person who scheduled it can no longer publish".to_owned()),
             )
         } else {
             // A savepoint, so a refusal half way leaves nothing behind.
@@ -464,17 +464,20 @@ async fn run_one(
                 Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
                 Err(err) => {
                     attempt.rollback().await?;
-                    match err {
-                        DbError::ApprovalRequired => ("stale", Some("nobody has approved it")),
+                    let (status, reason) = match &err {
+                        DbError::ApprovalRequired => ("stale", "nobody has approved it"),
                         DbError::Conflict | DbError::Address(_) => (
                             "failed",
-                            Some("another published page or redirect uses its address"),
+                            "another published page or redirect uses its address",
                         ),
                         DbError::Validation(ValidationError::Item(_)) => {
-                            ("failed", Some("some of its fields need attention"))
+                            ("failed", "some of its fields need attention")
                         }
-                        _ => ("failed", Some("the draft cannot be published")),
-                    }
+                        // The same sentence as for somebody who publishes by hand.
+                        DbError::Refused { message, .. } => ("failed", message.as_str()),
+                        _ => ("failed", "the draft cannot be published"),
+                    };
+                    (status, Some(reason.to_owned()))
                 }
             }
         };

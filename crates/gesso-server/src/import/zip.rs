@@ -55,6 +55,12 @@ impl Archive {
             .map(|(_, b)| b.as_slice())
     }
 
+    /// Its place among the entries of the archive, for [`Index::read`].
+    pub fn position(&self, path: &str) -> Option<usize> {
+        let key = normalize_lookup(path);
+        self.files.iter().position(|(p, _)| p == &key)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (&str, &[u8])> {
         self.files.iter().map(|(p, b)| (p.as_str(), b.as_slice()))
     }

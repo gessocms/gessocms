@@ -59,7 +59,8 @@ pub(crate) struct TemplateFile {
     /// [`FORMAT`].
     gesso: u32,
     template: Label,
-    /// Theme, menu, header and footer.
+    /// Theme, and how the header and the footer look. A menu, a button and a text
+    /// in it are left out: they belong to the other site.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<StarterLook>,
     /// Names and styles that a site has beyond the built-in ones.
@@ -174,6 +175,8 @@ enum Left {
     /// A text or button style.
     Style,
     Logo,
+    /// The menu, the button in the header and the text of the footer.
+    Menu,
     /// A font of a font service.
     Font,
     /// A file of the archive that nothing asked for.

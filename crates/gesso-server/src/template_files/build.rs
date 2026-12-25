@@ -30,8 +30,10 @@ pub(super) struct Built {
     /// Id of a content type, and the page that lays out its entries.
     pub layouts: Vec<(String, Page)>,
     pub pages: Vec<Page>,
-    /// Hosts that links on its pages lead to.
+    /// Hosts, mail addresses and phone numbers that its links lead to.
     pub leads_to: BTreeSet<String>,
+    /// Hosts of what its pages embed.
+    pub shows: BTreeSet<String>,
 }
 
 /// `design` is what the site has once the template is on it.
@@ -58,6 +60,7 @@ pub(super) fn build(
         parts: HashMap::new(),
         notes,
         leads_to: BTreeSet::new(),
+        shows: BTreeSet::new(),
     };
     let look = look.map(|look| made.look(look)).transpose()?;
     let forms = forms
@@ -109,7 +112,21 @@ pub(super) fn build(
         }
         out_pages.push(made.page(new_id(), page.slug, &page.title, &page.seo, &page.tree)?);
     }
-    let leads_to = made.leads_to;
+    let (leads_to, shows) = (made.leads_to, made.shows);
+    let whole = |page: &Page| {
+        let tree = serde_json::to_value(&page.tree).unwrap_or_default();
+        changes::part_tree(&tree, &page.seo)
+    };
+    let by_id: parts::Parts = (parts.iter())
+        .map(|part| (part.id.clone(), whole(part)))
+        .collect();
+    let layouts_and_pages = layouts.iter().map(|(_, layout)| layout).chain(&out_pages);
+    for page in parts.iter().chain(layouts_and_pages) {
+        if parts::too_large(&whole(page), &Map::new(), &by_id).is_some() {
+            let why = "its shared parts make it larger than a page can be";
+            return Err(Refused::at(&page.title, why));
+        }
+    }
     Ok(Built {
         look,
         pictures,
@@ -120,6 +137,7 @@ pub(super) fn build(
         layouts,
         pages: out_pages,
         leads_to,
+        shows,
     })
 }
 
@@ -146,6 +164,7 @@ struct Builder<'a> {
     parts: HashMap<String, Part>,
     notes: &'a mut Notes,
     leads_to: BTreeSet<String>,
+    shows: BTreeSet<String>,
 }
 
 struct Part {
@@ -165,6 +184,9 @@ impl Builder<'_> {
     fn look(&mut self, mut look: StarterLook) -> Result<StarterLook, Refused> {
         if look.take_logo() {
             self.notes.add(Left::Logo, "");
+        }
+        if look.take_words() {
+            self.notes.add(Left::Menu, "");
         }
         if !look.valid() {
             return Err(Refused::new("The look of this template is not valid."));
@@ -375,6 +397,7 @@ impl Builder<'_> {
                     self.notes.add(Left::Embed, href);
                     return None;
                 }
+                self.shows.extend(leads_to(href));
                 Some(href.into())
             }
             PropType::Url => self.link(text?).map(Value::from),
@@ -539,7 +562,7 @@ impl Builder<'_> {
             self.notes.add(Left::Link, href);
             return None;
         }
-        self.leads_to.extend(host(href));
+        self.leads_to.extend(leads_to(href));
         Some(href.to_owned())
     }
 
@@ -573,7 +596,7 @@ impl Builder<'_> {
         }
         for href in clean.split("href=\"").skip(1) {
             let href = href.split('"').next().unwrap_or_default();
-            self.leads_to.extend(host(href));
+            self.leads_to.extend(leads_to(&href.replace("&amp;", "&")));
         }
         clean
     }
@@ -766,6 +789,20 @@ pub(super) fn media_in(html: &str) -> impl Iterator<Item = &str> {
 pub(super) fn is_media(href: &str) -> bool {
     let path = href.trim().trim_start_matches('/');
     path.to_ascii_lowercase().starts_with("media/")
+}
+
+/// What people have to know about a link: the host of a website, a mail address or
+/// a phone number.
+fn leads_to(href: &str) -> Option<String> {
+    let url = url::Url::parse(href.trim()).ok()?;
+    match url.scheme() {
+        "http" | "https" => url.host_str().map(str::to_owned),
+        "mailto" | "tel" | "sms" => {
+            let to = names::plain(url.path());
+            (!to.is_empty()).then(|| to.chars().take(100).collect())
+        }
+        _ => None,
+    }
 }
 
 fn host(href: &str) -> Option<String> {

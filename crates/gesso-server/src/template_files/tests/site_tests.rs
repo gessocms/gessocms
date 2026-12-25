@@ -5,7 +5,7 @@ use crate::testkit::SITE;
 use axum::http::Method;
 
 /// A server whose site was made from a starter.
-async fn started(starter: &str) -> (App, Person, String) {
+pub(super) async fn started(starter: &str) -> (App, Person, String) {
     let app = App::with(|config| config.rate_limit_burst = 100_000).await;
     let empty = "DELETE FROM sites";
     sqlx::query(empty).execute(&app.pool).await.unwrap();
@@ -38,7 +38,7 @@ fn document(file: &[u8]) -> TemplateFile {
     open(file, &limits(), &mut Notes::default()).unwrap().file
 }
 
-async fn chosen(who: &Person, site: &str, file: &[u8]) -> Value {
+pub(super) async fn chosen(who: &Person, site: &str, file: &[u8]) -> Value {
     let to = format!("/sites/{site}/template-file");
     let sent = who.send_file(&to, "x.gesso.zip", file, &[]).await;
     sent.expect(200).json()
@@ -244,7 +244,10 @@ async fn only_designers_use_templates_and_each_their_own_file() {
     owner.get(&format!("{to}/pages/7")).await.expect(404);
     let html = owner.get(&format!("{to}/pages/0")).await.expect(200);
     let policy = html.headers["content-security-policy"].to_str().unwrap();
-    assert!(policy.contains("default-src 'none'") && policy.ends_with("sandbox"));
+    assert!(
+        policy.contains("default-src 'none'") && policy.ends_with("; sandbox allow-same-origin")
+    );
+    assert!(!policy.contains("script") && !policy.contains("img-src 'self'"));
 }
 
 /// A file that fails half way leaves no page, no form and no picture.

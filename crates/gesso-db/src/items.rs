@@ -375,7 +375,8 @@ pub async fn free_slug_in(
         let found = slug_in_the_way(conn, collection, &slug, None).await?;
         numbers.tried(found.is_none());
     }
-    Ok(numbers.found(base))
+    let found = numbers.found(base);
+    found.ok_or_else(|| crate::addresses::none_free(base))
 }
 
 /// Whether a page or an item has this id, in the trash or not.

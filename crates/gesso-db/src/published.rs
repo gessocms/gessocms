@@ -467,6 +467,10 @@ pub async fn publish_page_in(
         .await?
         .ok_or(DbError::NotFound)?;
     let is_page = kind == "page";
+    if kind == "part" || gesso_core::parts::mentions(&seo) {
+        let page = pages::get_in(conn, page_id).await?;
+        parts::check_size(conn, &page.ok_or(DbError::NotFound)?).await?;
+    }
     if is_page {
         // Checked again here: what was free when the draft was written may
         // have gone live since.
@@ -557,8 +561,11 @@ async fn item_ready(
 /// would give.
 pub async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
     match doc {
-        Doc::Page(page) if !page.has_address() => Ok(()),
         Doc::Page(page) => {
+            parts::check_size(conn, page).await?;
+            if !page.has_address() {
+                return Ok(());
+            }
             page_ready(conn, &doc.target(), &page.site_id, &page.slug, &page.seo).await
         }
         Doc::Item { item, .. } => {
