@@ -1,5 +1,5 @@
 // A section that stands on several pages, and a ready-made one.
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
 import { button, join, type Editor } from './screens.ts';
 import { addSection } from './sections.ts';
@@ -120,5 +120,77 @@ export function correctWords(browser: Browser, bin: string) {
     } finally {
       await ed.context().close();
     }
+  });
+}
+
+const seen = (at: Locator) => at.evaluate((el) => `${el.textContent} ${getComputedStyle(el).fontSize}`);
+
+/** A part inside a part, a second look of it, and what a page may change: named, left out, and put on the page in that look. */
+export function dressPart(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'blank', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const shot = (name: string) => shots && editor.screenshot({ path: `${shots}/${name}.png` });
+    const home = pages.find((page) => !page.slug)!;
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const of = `/api/editor/sites/${sites[0].id}/parts`;
+    const block = (kind: string, props: object, children: object[] = []) => ({ id: kind.padEnd(26, '0').slice(0, 26).toUpperCase().replace(/[^0-9A-Z]/g, '0'), kind, props, children });
+    const note = await call<Saved>(editor, 'POST', of, { name: 'Note', node: block('section', {}, [block('text', { text: 'By law' })]) });
+    const card = await call<Saved>(editor, 'POST', of, {
+      name: 'Card',
+      node: block('section', {}, [block('heading', { text: 'Call us', level: 2 }), block('button', { label: 'Ring', href: '/ring' }), block('part', { part: note.id })]),
+    });
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    const heading = canvas.locator('#page h2');
+    const steps: Record<string, unknown> = {};
+
+    // The second look, and a size that belongs to it alone.
+    await open(editor, base, card.id);
+    await heading.click();
+    const look = editor.getByRole('combobox', { name: 'Look', exact: true });
+    await look.selectOption({ label: 'Add a look…' });
+    const asked = editor.getByRole('dialog', { name: 'Add a look' });
+    await asked.getByLabel('Name').fill('Big');
+    await button(asked, 'Add a look').click();
+    await editor.getByLabel('Font size', { exact: true }).fill('60');
+    await canvas.locator('#page h2[style*="60px"]').waitFor();
+    await shot('look');
+    steps.big = await seen(heading);
+    await look.selectOption({ label: 'Usual look' });
+    await editor.waitForTimeout(200);
+    steps.usual = await seen(heading);
+    // What a page may do with its blocks.
+    const rules = editor.locator('details', { hasText: 'On the pages that use it' }).last();
+    await rules.getByLabel('Name there').fill('Headline');
+    await editor.keyboard.press('Tab');
+    await shot('rules');
+    await canvas.getByText('Ring', { exact: true }).click();
+    await rules.getByLabel('Pages may leave it out').check();
+    await kept(editor);
+
+    // On a page.
+    await open(editor, base, home.id);
+    await editor.getByRole('combobox', { name: 'Add block' }).selectOption({ label: 'Card' });
+    await editor.getByRole('combobox', { name: 'Look', exact: true }).selectOption({ label: 'Big' });
+    await canvas.locator('#page h2[style*="60px"]').waitFor();
+    steps.fields = await editor.locator('.part-fields label').allInnerTexts();
+    await editor.getByLabel('Headline', { exact: true }).fill('Write to us');
+    await editor.getByLabel('Show button on this page').uncheck();
+    await canvas.getByText('Ring', { exact: true }).waitFor({ state: 'detached' });
+    await shot('page');
+    await kept(editor);
+    // From the inside out: a part goes online after what stands in it.
+    for (const { id } of [note, card]) await call(editor, 'POST', `/api/editor/pages/${id}/publish`);
+    await publishAndVisit(site, home);
+    steps.online = [await seen(visitor.locator('main h2')), await visitor.getByText('By law').count(), await visitor.getByText('Ring', { exact: true }).count()];
+
+    // It cannot stand in what stands in it.
+    await open(editor, base, note.id);
+    await editor.getByRole('combobox', { name: 'Add block' }).selectOption({ label: 'Card' });
+    const no = editor.getByText(/cannot stand in it/).first();
+    await no.waitFor();
+    await shot('circle');
+    steps.circle = (await no.innerText()).split('\n')[0];
+    return steps;
   });
 }

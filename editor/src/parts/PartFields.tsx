@@ -51,7 +51,7 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
       {variants.length > 0 && (
         <label class="d-row">
           <span>{t('parts.PartFields.look')}</span>
-          <Select value={variants.some(({ id }) => id === node.props.variant) ? node.props.variant : ''} disabled={!canEdit || !can('design')}
+          <Select aria-label={t('parts.PartFields.look')} value={variants.some(({ id }) => id === node.props.variant) ? node.props.variant : ''} disabled={!canEdit || !can('design')}
             onChange={(e) => {
               const { value } = e.currentTarget;
               store.apply([value ? { op: 'set', id: node.id, prop: 'variant', value } : { op: 'unset', id: node.id, prop: 'variant' }]);

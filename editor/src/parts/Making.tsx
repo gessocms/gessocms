@@ -50,7 +50,7 @@ export function Looks() {
     <span class="part-looks">
       <label>
         {t('parts.Making.look')}
-        <Select value={now?.id ?? ''} onChange={(e) => {
+        <Select aria-label={t('parts.Making.look')} value={now?.id ?? ''} onChange={(e) => {
           const { value } = e.currentTarget;
           if (value !== ADD) return wear(looks.find(({ id }) => id === value));
           e.currentTarget.value = now?.id ?? '';
@@ -114,7 +114,7 @@ export function Leaves({ node, canEdit }: { node: Node; canEdit: boolean }) {
     store.apply([sharedOp(node.id, Object.keys(said).length ? said : undefined)]);
   };
   return (
-    <details class="d-sec" open={Object.keys(shared).length > 0}>
+    <details class="d-sec" open>
       <summary>{t('parts.Making.on_the_pages_that_use')}</summary>
       {(says || shared.hideable) && !(shared.fixed && !shared.hideable) && !inside && (
         <label class="d-row">

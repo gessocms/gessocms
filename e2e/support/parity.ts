@@ -127,6 +127,8 @@ const article = ({ image, film, sound, paper }: Files) =>
 interface Shared {
   id: string;
   own: Record<string, Json>;
+  /** A part with this one in it, in its other look, and what a page says inside both. */
+  around: { id: string; own: Record<string, Json> };
 }
 
 /** The section that becomes the shared part. */
@@ -201,7 +203,7 @@ function everything(files: Files, shared?: Shared): Block {
     // The looks a site has names for, and measures from its design.
     ...['title', 'heading', 'subheading', 'lead', 'body', 'small'].map((look) => block('text', { text: `As ${look}`, look }, { margin: 'var(--site-space-s) 0' })),
     ...['main', 'second', 'quiet'].map((look) => block('button', { label: `As ${look}`, href: '/x', look }, { 'mobile:padding': 'var(--site-space-l)', 'hover:color': '#111111' })),
-    ...(shared ? [block('part', { part: shared.id }), block('part', { part: shared.id, own: shared.own })] : []),
+    ...(shared ? [block('part', { part: shared.id }), block('part', { part: shared.id, own: shared.own }), block('part', { part: shared.id, variant: 'light', own: shared.own }), block('part', { part: shared.around.id, own: shared.around.own })] : []),
     ...inBlocks(),
     block('embed', { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', text: 'A video' }, { 'max-width': '560px', margin: '24px 0' }),
     block('collection-list', {}, { ...row, 'flex-wrap': 'wrap' }, [
@@ -346,9 +348,31 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   if (!photo) return;
   const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home.id}`);
   const part = await call<{ id: string; root: Block }>(page, 'POST', `${site}/parts`, { name: 'Call', node: PART });
-  await call(page, 'POST', `/api/editor/pages/${part.id}/publish`, {});
   const [title, go] = part.root.children[0].children;
-  const shared = { id: part.id, own: { [title.id]: { text: 'Call this shop' }, [go.id]: { href: '/shop' } } };
+  // Another look with other colors, a smaller title and no button.
+  await call(page, 'POST', `${site}/pages/${part.id}/changes`, {
+    keep: true,
+    patch: [
+      { op: 'set', id: part.root.id, prop: 'variants', value: [{ id: 'light', name: 'Light' }] },
+      { op: 'set', id: part.root.children[0].id, prop: 'shared', value: { looks: { light: { style: { 'background-color': '#f4efe4', color: '#20304a', 'border-radius': null, 'mobile:padding': '4px' } } } } },
+      { op: 'set', id: title.id, prop: 'shared', value: { name: 'Headline', looks: { light: { look: 'subheading' } } } },
+      { op: 'set', id: go.id, prop: 'shared', value: { hideable: true, looks: { light: { hidden: true } } } },
+    ],
+  });
+  await call(page, 'POST', `/api/editor/pages/${part.id}/publish`, {});
+  const outer = await call<{ id: string; root: Block }>(page, 'POST', `${site}/parts`, { name: 'Around', node: {
+    id: 'around-box', kind: 'section', props: {}, style: { display: 'flex', gap: '12px' }, children: [
+      { id: 'around-one', kind: 'part', props: { part: part.id, variant: 'light' }, style: {}, children: [] },
+      { id: 'around-two', kind: 'part', props: { part: part.id }, style: {}, children: [] },
+    ],
+  } });
+  await call(page, 'POST', `/api/editor/pages/${outer.id}/publish`, {});
+  const [one, two] = outer.root.children[0].children;
+  const shared = {
+    id: part.id,
+    own: { [title.id]: { text: 'Call this shop' }, [go.id]: { href: '/shop' } },
+    around: { id: outer.id, own: { [`${one.id}.${title.id}`]: { text: 'Said from outside' }, [`${two.id}.${go.id}`]: { hidden: true } } },
+  };
   await call(page, 'POST', `${site}/pages/${home.id}/changes`, {
     keep: true,
     patch: [
