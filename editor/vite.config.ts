@@ -20,6 +20,8 @@ const ENTRIES = {
   ai: 'src/panels/ai/AiPanel.tsx',
   assist: 'src/assist/Assist.tsx',
   calendar: 'src/pages/Calendar.tsx',
+  release: 'src/publish/Release.tsx',
+  later: 'src/publish/Later.tsx',
   comments: 'src/pages/Comments.tsx',
   bell: 'src/pages/Bell.tsx',
   requests: 'src/pages/Requests.tsx',

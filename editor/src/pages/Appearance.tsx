@@ -10,6 +10,7 @@ import { useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { useUnsaved } from '../ui/unsaved';
 import { addressHint, loadAddresses, type Addresses } from './addresses';
+import { More } from '../publish/More';
 import { withApproval } from './approvals';
 import { MenuLinks } from './MenuLinks';
 import { SiteHeader } from './SiteHeader';
@@ -375,6 +376,13 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 goal={destination('header.href', draft.header?.button?.href ?? '')} />}
             </fieldset>
           )}
+          {dirty && can('edit') && <More title={t('pages.Appearance.put_it_in_a_release')} class="put-in">
+            {({ PutIn }) => <PutIn siteId={siteId} entries={() => ({ change: { kind: 'appearance.update', document: draft } })} put={() => {
+              setDirty(false);
+              again((n) => n + 1);
+              say(t('pages.Appearance.it_is_in_the_release'));
+            }} />}
+          </More>}
           <div class="ap-save">
             {errors.rest()}
             <span role="status" tabIndex={-1} ref={said}>{dirty ? t('pages.look.open') : notice || (offline || tab === 'Components' ? '' : t('pages.look.live'))}{!dirty && !!left.length && <> <PartsLeft parts={left} /></>}</span>

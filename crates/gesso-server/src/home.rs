@@ -162,8 +162,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[derive(Default, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
-    /// `review`, `changes`, `request`, `unread`, `suggestion`, or the kind of a
-    /// notification.
+    /// `review`, `changes`, `request`, `unread`, `suggestion` of an app,
+    /// `suggested` by a person, or the kind of a notification.
     pub kind: String,
     /// Of the notification, which is marked as read, or of the request.
     pub id: String,
@@ -311,7 +311,7 @@ async fn waiting(
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
           AND (s.connection_id IS NOT NULL OR coalesce(s.user_id, ?3) = ?3)
          UNION ALL
-         SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0, NULL, NULL
+         SELECT iif(s.by_person = 1, 'suggested', 'suggestion'), s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0, NULL, NULL
          FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
@@ -340,7 +340,7 @@ async fn waiting(
     .bind(gesso_db::now_ms())
     .fetch_all(&mut *conn)
     .await?;
-    for row in out.iter_mut().filter(|row| row.kind == "suggestion") {
+    for row in out.iter_mut().filter(|row| row.kind == "suggestion" || row.kind == "suggested") {
         row.count = change_sets::size_in(conn, &row.id).await?;
     }
     if user.can(Permission::Approve) {

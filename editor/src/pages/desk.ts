@@ -1,6 +1,7 @@
 /** What stands around every screen of the workspace: what waits for this person, new messages and the way to the site. */
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { hearDesk } from '../api/stream';
 import { onRoute } from '../ui/route';
 import { APP_CONNECTED, KEY_MADE } from '../connect/notice';
 import { t } from '../words';
@@ -12,7 +13,7 @@ const CHANGED = 'gesso:desk';
 export const deskChanged = () => void dispatchEvent(new Event(CHANGED));
 
 export interface Waiting {
-  /** `review`, `changes`, `request`, `suggestion`, `unread`, or the kind of a notification. */
+  /** `review`, `changes`, `request`, `suggestion` of an app, `suggested` by a person, `unread`, or the kind of a notification. */
   kind: string;
   /** Of the page or the item, of the request or the suggestion, or of the notification. */
   id: string;
@@ -20,6 +21,9 @@ export interface Waiting {
   itemId: string | null;
   threadId: string | null;
   reviewId: string | null;
+  releaseId?: string | null;
+  /** The day a review is needed by. */
+  dueOn?: string | null;
   title: string;
   by: string | null;
   note: string;
@@ -54,7 +58,7 @@ export interface Desk {
 export const waitsIn = (desk?: Desk) => (desk ? desk.waiting.length + desk.more + (desk.messages.unread ? 1 : 0) : 0);
 
 /** Things that are over: they are told once, and nobody has to do anything. */
-const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made'];
+const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made', 'end_done', 'end_cancelled', 'release_approved', 'release_published', 'release_cancelled'];
 /** How much of it somebody has to do something about. */
 export const asksIn = (desk?: Desk) => waitsIn(desk) - (desk?.waiting.filter(({ kind }) => TOLD.includes(kind)).length ?? 0);
 
@@ -90,12 +94,14 @@ export function useDesk(siteId?: string): DeskState {
     };
     plan();
     document.addEventListener('visibilitychange', back);
+    const quiet = hearDesk();
     const stop = onRoute(reload);
     addEventListener(CHANGED, reload);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', back);
       stop();
+      quiet();
       removeEventListener(CHANGED, reload);
     };
   }, []);
@@ -121,6 +127,14 @@ const DID: Record<string, string> = {
   request_approved: t('pages.waiting.request_approved'),
   request_declined: t('pages.waiting.request_declined'),
   schedule_cancelled: t('pages.waiting.schedule_cancelled'),
+  release_review: t('pages.waiting.review'),
+  release_changes: t('pages.waiting.changes'),
+  release_submitted: t('pages.waiting.review'),
+  release_approved: t('pages.waiting.review_approved'),
+  release_changes_requested: t('pages.waiting.changes'),
+  release_cancelled: t('pages.waiting.schedule_cancelled'),
+  release_published: t('pages.waiting.release_published'),
+  end_cancelled: t('pages.waiting.end_cancelled'),
 };
 /** News that nobody in particular caused. */
 const EVENTS: Record<string, string> = {
@@ -130,6 +144,9 @@ const EVENTS: Record<string, string> = {
   schedule_published: t('pages.waiting.schedule_published'),
   schedule_stale: t('pages.waiting.schedule_stale'),
   schedule_failed: t('pages.waiting.schedule_failed'),
+  release_failed: t('pages.waiting.schedule_failed'),
+  end_done: t('pages.waiting.end_done'),
+  end_failed: t('pages.waiting.end_failed'),
 };
 
 type Event = Pick<Waiting, 'kind' | 'by'> & Partial<Pick<Waiting, 'guest' | 'count'>>;
@@ -138,27 +155,29 @@ type Event = Pick<Waiting, 'kind' | 'by'> & Partial<Pick<Waiting, 'guest' | 'cou
 export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, string, string] {
   if (EVENTS[kind]) return [EVENTS[kind], '', ''];
   const who = by || t('pages.waiting.somebody');
-  if (kind === 'suggestion') return ['', who, ' ' + t('pages.waiting.suggestion', { count })];
+  if (kind === 'release_published' && !by) return [EVENTS.schedule_published!, '', ''];
+  if (kind === 'suggestion' || kind === 'suggested') return ['', who, ' ' + t('pages.waiting.suggestion', { count: count || 1 })];
   if (count > 1) return [t('pages.waiting.guests', { count }), who, ''];
   return ['', who, `${guest ? t('pages.Threads.guest') : ''} ${DID[kind] ?? t('pages.waiting.changed')}`];
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
-export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'suggestion', 'unread'].includes(kind);
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
-export const isSaid = (kind: string): boolean => !kind.startsWith('schedule_') && kind !== 'app_connected' && kind !== 'key_made';
+export const isSaid = (kind: string): boolean => !/^(schedule|end)_|^release_(failed|cancelled|published)$/.test(kind) && kind !== 'app_connected' && kind !== 'key_made';
 
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
-  kind === 'review' || kind === 'request' || kind === 'suggestion' ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
+  ['review', 'request', 'suggestion', 'suggested', 'release_review'].includes(kind) ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
 
-type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'> & Partial<Pick<Waiting, 'id'>>;
+type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'> & Partial<Pick<Waiting, 'id' | 'releaseId'>>;
 
 /** Where it is settled. */
-export function placeOf({ kind, id = '', pageId, itemId, threadId, reviewId }: Place): string {
+export function placeOf({ kind, id = '', pageId, itemId, threadId, reviewId, releaseId }: Place): string {
   if (kind === 'app_connected' || kind === 'key_made') return '?tab=AI%20apps';
-  if (kind === 'suggestion') return '?change=' + encodeURIComponent(id);
+  if (releaseId) return '?release=' + encodeURIComponent(releaseId);
+  if (kind === 'suggestion' || (kind === 'suggested' && !threadId)) return '?change=' + encodeURIComponent(id);
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);
   const target = itemId ? '?item=' + encodeURIComponent(itemId) : pageId ? '?page=' + encodeURIComponent(pageId) : '';
   if (!target) return '?tab=Overview';

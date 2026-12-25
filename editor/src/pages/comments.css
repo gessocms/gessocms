@@ -234,3 +234,7 @@
   .comments-panel button, .comments-filters select { min-height: 40px; }
   .comment-compose textarea { font-size: 16px; }
 }
+.comment-quote { margin: 0 0 10px; padding: 8px 12px; border-left: 2px solid var(--line-strong); color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.comment-change { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: var(--wash); }
+.comment-change a { color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
+.comment-other small { color: var(--muted); font-size: var(--text-caption); }

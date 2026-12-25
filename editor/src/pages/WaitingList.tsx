@@ -6,6 +6,7 @@ import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
+import { dayOf } from '../ui/time';
 import { headers } from '../api/csrf';
 import { isSaid, isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
 import { tabUrl } from './settingsTabs';
@@ -63,7 +64,7 @@ export function WaitingList({ desk: { waiting, more, seen, messages: { unread } 
               {row.kind === 'unread' || row.kind === 'suggestion' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
               <div>
                 <a href={placeOf(row)} onClick={open}>{row.title}</a>
-                <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time></p>
+                <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time>{row.dueOn && <> · <b>{t('pages.waiting.by_day', { day: dayOf(Date.parse(row.dueOn) / 864e5) })}</b></>}</p>
                 {row.note && <p class="row-note">{isSaid(row.kind) ? t('pages.waiting.note', { note: row.note }) : row.note}</p>}
               </div>
               <span class="row-does">

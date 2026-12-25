@@ -173,6 +173,10 @@ export interface Standing {
   review: 'in_review' | 'changes_requested' | 'approved' | null;
   /** The agent whose draft nobody has read yet. */
   unreadBy: string | null;
+  /** When it goes offline by itself. */
+  endsAt?: string;
+  /** The release it goes online with. */
+  releaseId?: string;
 }
 
 export interface Page {

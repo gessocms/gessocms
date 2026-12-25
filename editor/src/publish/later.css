@@ -1,0 +1,10 @@
+.later { display: grid; gap: 18px; padding-bottom: 16px; }
+.later section, .later form, .put-in form { display: grid; justify-items: start; gap: 10px; }
+.later label, .put-in label { display: grid; gap: 6px; width: 100%; font-size: var(--text-ui); }
+.later .later-what { display: grid; gap: 6px; }
+.later .later-what label { display: flex; align-items: center; gap: 8px; }
+.later-does { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.later .attention { color: var(--warn); }
+.later a, .put-in a { color: inherit; text-underline-offset: 3px; }
+.put-in { width: 100%; }
+.put-in small { color: var(--muted); font-size: var(--text-caption); }

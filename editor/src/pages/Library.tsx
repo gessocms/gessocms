@@ -52,6 +52,10 @@ const loadCalendar = () => {
   const url = './calendar.js';
   return (import.meta.env.DEV ? import('./Calendar') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Calendar')>)).then((mod) => mod.Calendar);
 };
+const loadRelease = () => {
+  const url = './release.js';
+  return (import.meta.env.DEV ? import('../publish/Release') : (import(/* @vite-ignore */ url) as Promise<typeof import('../publish/Release')>)).then((mod) => mod.ReleaseScreen);
+};
 const loadTeam = () => {
   const url = './team.js?v=2';
   return (import.meta.env.DEV ? import('./Team') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Team')>)).then((mod) => mod.Team);
@@ -159,6 +163,8 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   function screen(): ComponentChildren {
     const change = link.get('change');
     if (change) return <Fetched key={change} load={loadReview} siteId={site.id} id={change} collections={collections ?? []} />;
+    const release = link.get('release');
+    if (release) return <Fetched key={release} load={loadRelease} siteId={site.id} id={release} />;
     if (tab === 'Overview') {
       return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main[0]} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }

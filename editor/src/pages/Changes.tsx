@@ -20,11 +20,11 @@ import {
 import { StyleValue } from '../versions/StyleValue';
 import './changes.css';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
-import { Skeleton } from '../ui/kit';
+import { Skeleton, TabList } from '../ui/kit';
 import { t } from '../words';
 
 type Side = PageSettings & { root: Node };
-type Comparison = { revision: string; draft: Side; live: Side | null };
+type Comparison = { revision: string; draft: Side; live: Side | null; approved?: (Side & { by: string | null; at: number }) | null };
 
 const KINDS: Record<BlockChange['kind'], string> = {
   added: t('pages.Changes.added'),
@@ -35,6 +35,8 @@ const KINDS: Record<BlockChange['kind'], string> = {
 /** Blocks shown before the button that shows the rest. */
 const FIRST = 20;
 
+/** What the text beside that of the draft is. */
+const Before = createContext(t('versions.history.now'));
 /** What the site calls its colors and sizes, once a line needs them. */
 const SiteNames = createContext<Names | undefined>(undefined);
 
@@ -61,7 +63,7 @@ function Row({ detail }: { detail: Detail }) {
     <div class="change-row">
       <h5>{detail.what}</h5>
       <div>
-        <small>{t('versions.history.now')}</small>
+        <small>{useContext(Before)}</small>
         <p>
           <Value detail={detail} side="before" />
         </p>
@@ -77,10 +79,11 @@ function Row({ detail }: { detail: Detail }) {
 }
 
 function Pages({ id, live, draft, closed }: { id: string; live: Node; draft: Node; closed: boolean }) {
+  const before = useContext(Before);
   const { value, error } = useLoaded(async (signal) => placeParts(String((await loadSite(id, signal))?.siteId), [live, draft], signal), [live, draft]);
   if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
   if (!value) return <Skeleton label={t('versions.history.loading')} />;
-  return <Both pageId={id} closed={closed} roots={[value[0]!, value[1]!]} titles={[t('versions.history.now'), t('versions.history.draft')]} />;
+  return <Both pageId={id} closed={closed} roots={[value[0]!, value[1]!]} titles={[before, t('versions.history.draft')]} />;
 }
 
 /** What this draft would change on the page that visitors see now. */
@@ -114,7 +117,10 @@ export function Changes({ id, revision, closed, children }: {
     return () => controller.abort();
   }, [id, revision, attempt]);
 
-  const blocks = useMemo(() => (both?.live ? describeBlocks(both.live.root, both.draft.root) : []), [both]);
+  // What visitors have, or what somebody approved last.
+  const [since, compare] = useState<'live' | 'approved'>('live');
+  const from = both && (since === 'approved' || !both.live ? both.approved ?? both.live : both.live);
+  const blocks = useMemo(() => (both && from ? describeBlocks(from.root, both.draft.root) : []), [both, from]);
   const names = useNames(blocks.some(({ details }) => details.some(({ css }) => css)) ? globalThis.__gesso?.store.getState().page?.siteId : undefined);
 
   if (error) {
@@ -123,14 +129,16 @@ export function Changes({ id, revision, closed, children }: {
     );
   }
   if (!both) return <Skeleton label={t('versions.history.loading')} />;
-  const { live, draft } = both;
+  const { draft } = both;
+  const live = from;
   if (!live) return <p>{t('versions.history.notLive')}</p>;
   const settings = describeSettings(live, draft);
   const count = settings.length + blocks.length;
-  if (!count) return <p>{t('versions.history.same')}</p>;
-  return (
+  const sinceApproval = live === both.approved;
+  const { approved } = both;
+  const list = !count ? <p>{sinceApproval ? t('pages.Changes.nothing_was_changed_since_it') : t('versions.history.same')}</p> : (
     <SiteNames.Provider value={names}><div class="page-changes">
-      <h3>{t('versions.history.since', { count })}</h3>
+      <h3>{sinceApproval ? t('versions.history.sinceApproval', { count }) : t('versions.history.since', { count })}</h3>
       <ol>
         {settings.length > 0 && (
           <li>
@@ -158,9 +166,17 @@ export function Changes({ id, revision, closed, children }: {
         <Button variant="ghost" aria-expanded={pages} onClick={() => showPages(!pages)}>
           {pages ? t('versions.history.hideBoth') : t('versions.history.showBoth')}
         </Button>
-        {children}
+        {!sinceApproval && children}
       </div>
       {pages && <Pages id={id} live={live.root} draft={draft.root} closed={!!closed} />}
     </div></SiteNames.Provider>
+  );
+  return (
+    <Before.Provider value={sinceApproval ? 'Approved' : t('versions.history.now')}>
+      {both.live && approved ? (
+        <TabList label={t('pages.Changes.compare_the_draft_with')} open={since} onOpen={compare}
+          tabs={[{ id: 'live', label: t('pages.Changes.what_is_online') }, { id: 'approved', label: t('pages.Changes.what_approved', { by: approved.by || t('pages.Changes.somebody') }) }]}>{list}</TabList>
+      ) : list}
+    </Before.Provider>
   );
 }

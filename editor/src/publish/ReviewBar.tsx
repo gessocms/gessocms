@@ -4,6 +4,7 @@ import { request, RequestError } from '../api/request';
 import { approvalHint, decided, lookAgain, type ApprovalState } from '../pages/Approval';
 import { can } from '../state/role';
 import { Button, Close } from '../ui/controls';
+import { Ask, AskedLine, NOBODY } from './Ask';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import type { Node } from '../state/types';
@@ -46,6 +47,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
   const [failed, fail] = useState('');
   const [change, tell] = useState('');
   const [note, write] = useState('');
+  const [ask, choose] = useState(NOBODY);
   const [said, say] = useState('');
   const [busy, wait] = useState(false);
   const [attempt, retry] = useState(0);
@@ -102,8 +104,9 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
     wait(true);
     try {
       await subject.flush();
-      const next = await request<ApprovalState>(path, { method: 'POST', body: { action, revision: value.revision, note: note.trim() } });
+      const next = await request<ApprovalState>(path, { method: 'POST', body: { action, revision: value.revision, note: note.trim(), ...(action === 'submit' && { reviewers: ask.reviewers, due_on: ask.due || null }) } });
       write('');
+      choose(NOBODY);
       setValue(next);
       if (online && publish) {
         done();
@@ -146,6 +149,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
       {open && decides(open) && <p class="review-bar-change">
         {change && <span>{change}</span>} <Button variant="ghost" onClick={compare}>{t('publish.review.compare')}</Button>
       </p>}
+      {open && <AskedLine asked={open.asked} due={open.due_on} />}
       {open?.outside && (open.outside.length > 0
         ? <details class="review-bar-outside" open>
           <summary>{t('suggest.outside.title', { count: open.outside.length })}</summary>
@@ -163,6 +167,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
               onInput={(e) => write(e.currentTarget.value)} {...errors.at('note')} />
             {errors.note('note')}
           </label>}
+          {open.can_submit && !decides(open) && <Ask people={open.can_ask ?? []} value={ask} set={choose} disabled={busy} errors={errors} />}
           <div class="review-bar-buttons">
             {open.can_request_changes && <Button disabled={busy} onClick={() => void act('request_changes')}>{t('pages.review.ask')}</Button>}
             {open.can_approve && <Button variant={publish ? undefined : 'primary'} disabled={busy} onClick={() => void act('approve')}>{t('pages.review.approve')}</Button>}

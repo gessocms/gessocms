@@ -102,6 +102,8 @@ export interface Suggestion {
   note: string;
   app: string;
   userName: string | null;
+  /** A person typed it, and no app. */
+  byPerson?: boolean;
   state: State;
   createdAt: number;
   updatedAt: number;
@@ -112,7 +114,7 @@ export interface Suggestion {
   docs: Doc[];
   outside: Lead[];
   replies: { id: string; name: string | null; body: string; createdAt: number }[];
-  can: { decide: boolean; publish: boolean; reply: boolean; undo: boolean; reopen: boolean };
+  can: { decide: boolean; /** Take back what this person suggested. */ withdraw?: boolean; publish: boolean; reply: boolean; undo: boolean; reopen: boolean };
 }
 
 type Side = { root: Node } | Content;

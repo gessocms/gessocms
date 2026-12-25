@@ -17,6 +17,7 @@ interface Notice {
   itemId: string | null;
   threadId: string | null;
   reviewId: string | null;
+  releaseId?: string | null;
   pageTitle: string;
   detail: string;
   actorName: string | null;
@@ -39,7 +40,7 @@ function Earlier({ close }: { close: () => void }) {
           <div>
             <a href={placeOf(notice)} onClick={(event) => { if (!notice.pageId) follow(event); close(); }}>{notice.pageTitle}</a>
             <p><Happened kind={notice.kind} by={notice.actorName} guest={notice.guest} /> · <time dateTime={notice.createdAt}>{sinceText(Date.parse(notice.createdAt))}</time></p>
-            {!notice.pageId && !notice.itemId && !notice.reviewId && notice.detail && <p class="row-note">{notice.detail}</p>}
+            {!notice.pageId && !notice.itemId && !notice.reviewId && !notice.releaseId && notice.detail && <p class="row-note">{notice.detail}</p>}
           </div>
         </li>
       ))}

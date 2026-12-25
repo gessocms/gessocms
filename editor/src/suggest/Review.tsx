@@ -428,16 +428,19 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
     {isPublic && set.can.publish && can('publish') && <Button disabled={!!busy} onClick={() => undo(undefined, true)}>{t('suggest.undo.publish')}</Button>}
   </> : set.can.reopen ? (
     <Button disabled={!!busy} onClick={() => void run('reopen', async () => take(await reopen(siteId, id)))}>{t('suggest.reopen')}</Button>
+  ) : set.state === 'open' && set.can.withdraw ? (
+    <Button disabled={!!busy} onClick={() => void run('discard', async () => take(await discard(siteId, set)))}>{t('suggest.undo.button')}</Button>
   ) : undefined;
   const tried = Object.values(outcomes);
   const loads = !!busy && !['discard', 'undo'].includes(busy) && !good.every(isLoaded);
   return (
     <Screen class="review" title={set.note || t('suggest.title')} back={back} actions={actions} about={
       <span class="review-by">
-        <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span>
+        {set.byPerson ? <span class="row-mark" aria-hidden="true">{Array.from(set.app || 'g')[0]!.toUpperCase()}</span>
+          : <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span>}
         <span>
           <strong>{t('suggest.by', { app: set.app, when: sinceText(set.updatedAt) })}</strong>{' '}
-          {set.yours ? t('suggest.yours', { app: set.app }) : set.userName && t('suggest.theirs', { who: set.userName, app: set.app })}{' '}
+          {set.byPerson ? null : set.yours ? t('suggest.yours', { app: set.app }) : set.userName && t('suggest.theirs', { who: set.userName, app: set.app })}{' '}
           {set.state === 'open' && <>{open.length === set.docs.length ? t('suggest.untouched') : t('suggest.partly')} <strong>{howMuch(open)}</strong></>}
         </span>
       </span>
@@ -459,7 +462,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
         <Card key={doc.id + doc.status} siteId={siteId} set={set} doc={doc} collections={collections} alone={alone} busy={!!busy} decide={decide}
           outcome={isOpen(doc) ? undefined : outcomes[doc.id]} stays={doc.lacks ? undefined : ahead.of(doc)} pictures={pictures} load={load} />
       ))}
-      <Replies siteId={siteId} set={set} changed={take} />
+      {!set.byPerson && <Replies siteId={siteId} set={set} changed={take} />}
       {set.state === 'open' && <p class="review-expires">{t('suggest.expires', { day: shortDay(set.expiresAt) })}</p>}
     </Screen>
   );

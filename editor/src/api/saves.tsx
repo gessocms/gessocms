@@ -19,6 +19,7 @@ import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persi
 import { request } from './request';
 import { newId, OTHER_ACCOUNT, signedOut as noSession, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
+import { hearDraft, hears, type Heard } from './stream';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
 import { t } from '../words';
 
@@ -259,10 +260,30 @@ function start(host: GessoHost): Saves {
       offline = true;
     } finally {
       polling = false;
-      pollTimer = setTimeout(() => void poll(), document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+      const seldom = document.hidden || hears(q.target.page);
+      pollTimer = setTimeout(() => void poll(), seldom ? HIDDEN_POLL_MS : POLL_MS);
       draw();
     }
   };
+  let quiet = () => {};
+  const listen = (page?: string) => {
+    quiet();
+    quiet = page ? hearDraft({ kind: 'page', id: page, client: tab }) : () => {};
+  };
+  addEventListener('gesso:draft', (event) => {
+    const now = (event as CustomEvent<Heard>).detail;
+    const q = queue;
+    if (!q || now.id !== q.target.page || (host.user && now.user !== host.user)) return;
+    offline = false;
+    live = now as unknown as Live;
+    if (q.idle && !q.waiting.length && now.revision === q.base && host.isRecord(now.standing)) {
+      store.setStanding(now.id, now.standing as unknown as Standing);
+    }
+    q.notice(now.revision);
+    draw();
+  });
+  // Nobody tells any more, so this tab asks again.
+  addEventListener('gesso:quiet', () => void poll());
 
   // --- queues ---------------------------------------------------------------
 
@@ -311,12 +332,14 @@ function start(host: GessoHost): Saves {
     typing = undefined;
     if (!raw.siteId) {
       queue = undefined;
+      listen();
       return raw;
     }
     const q = queues.get(raw.id) ?? make(raw, raw.siteId);
     queue = q;
     const page = q.problem ? raw : overlay(raw, q.waiting, applyPatch);
     q.synced(raw.revision);
+    listen(raw.id);
     void poll();
     draw();
     return page;

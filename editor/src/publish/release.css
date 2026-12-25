@@ -1,0 +1,17 @@
+.release section { margin-top: var(--space-6); padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.release section > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.dashboard .release section h2 { margin: 0; font-size: var(--text-lead); }
+.dashboard .release section > p { margin: 8px 0 0; font-size: var(--text-body); }
+.release section > :is(label, .release-does) { margin-top: 12px; }
+.release section > label { display: grid; gap: 6px; max-width: 460px; font-size: var(--text-ui); }
+.release textarea { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); color: inherit; background: var(--surface); font: inherit; resize: vertical; }
+.release small { color: var(--muted); font-size: var(--text-caption); }
+.release section > small { display: block; margin-top: 6px; }
+.release blockquote { margin: 12px 0 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
+.release-does { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard .release .release-said { padding: 12px 14px; border-radius: var(--radius-control); color: var(--good); background: var(--good-wash); outline: none; }
+.dashboard .release .release-stopped { color: var(--warn); }
+.release-add form { display: grid; gap: 12px; }
+.release-add label:not(.release-pick) { display: grid; gap: 6px; }
+.release-add fieldset { display: grid; gap: 2px; max-height: 40dvh; margin: 0; padding: 0; border: 0; overflow: auto; }
+.release-pick { display: flex; align-items: center; gap: 10px; min-height: 36px; overflow-wrap: anywhere; }
