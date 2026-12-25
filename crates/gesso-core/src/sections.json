@@ -2923,7 +2923,7 @@
   },
   "questions-open": {
     "group": "More",
-    "name": "Questions with answers",
+    "name": "All answers open",
     "about": "Questions and answers that can all be read at once, in two columns.",
     "search": "faq help answers support columns",
     "texts": {
