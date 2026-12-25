@@ -1,6 +1,6 @@
 # Docs site
 
-Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`) over Zola's `fuse_json` index. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`).
+Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`) over Zola's `fuse_json` index. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`). `favicon.*`, `wordmark.svg` and `og.png` are written by `assets/brand/make.mjs`; change them there.
 
 `public/` is gitignored. CI's `docs` job in `.github/workflows/ci.yml` installs the pinned Zola tarball, runs `zola build`, and treats broken internal links as errors (`[link_checker] internal_level = "error"`).
 

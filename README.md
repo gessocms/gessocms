@@ -5,7 +5,12 @@
   </picture>
 </p>
 
-<p align="center">Fast, open-source visual CMS. Design visually, ask AI to build, own your site.<br>Rust core, one binary.</p>
+<p align="center"><strong>Click your website. Change it.</strong><br>A free, open-source CMS. You edit the page itself, and it publishes plain files from your own server.</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/pictures/edit-dark.webp">
+  <img src="website/pictures/edit-light.webp" alt="The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says: Live. Changes not published.">
+</picture>
 
 ---
 
@@ -13,7 +18,7 @@ Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [do
 
 ## Goal
 
-GessoCMS aims to be the fastest and most secure CMS. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox.
+A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet.
 
 ## Why
 
