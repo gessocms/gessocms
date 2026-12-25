@@ -441,17 +441,19 @@ export function craft(stage: Stage, root: ShadowRoot, say: (text: string) => voi
     const at = active() ? placeOf(tree!, stage.at(e.target)) : undefined;
     const z = zoom();
     before = '';
+    const own = at && rectOf(at.node.id);
     // The closest edge of the block, or of one around it, that another one stands at.
     for (const node of at ? [at.node, ...at.around.slice(1).reverse()] : []) {
       const place = placeOf(tree!, node.id)!;
       const r = rectOf(node.id);
       const [last, next] = [place.parent.children[place.index - 1], place.parent.children[place.index + 1]];
       if (!r) continue;
-      const near = 9 * z;
       const above = last && rectOf(last.id);
       const below = next && rectOf(next.id);
       const between = (a: Rect, b: Rect, id: string): boolean => {
         const beside = b.left >= a.right - 1;
+        // A click in the middle of a low line is for the line, however small the page is shown.
+        const near = Math.min(9 * z, (beside ? own!.right - own!.left : own!.bottom - own!.top) / 4);
         const line = beside ? (a.right + b.left) / 2 : (a.bottom + b.top) / 2;
         const edge = beside ? Math.min(Math.abs(e.clientX - a.right), Math.abs(e.clientX - b.left)) : Math.min(Math.abs(e.clientY - a.bottom), Math.abs(e.clientY - b.top));
         if (edge > near) return false;

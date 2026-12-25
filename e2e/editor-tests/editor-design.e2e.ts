@@ -15,6 +15,9 @@ test('select a heading, change font size and padding, canvas updates', async ({ 
   await size.fill('32');
   await expect(size).toHaveValue('32');
 
+  // Words show the five settings they need most, and the others under this.
+  await screen.getByRole('button', /^All settings/).tap();
+  await browser.locator('.d-more summary').filter({ hasText: 'Spacing' }).tap();
   const padding = screen.getByRole('textbox', 'Padding');
   await padding.fill('24');
   await expect(padding).toHaveValue('24');
