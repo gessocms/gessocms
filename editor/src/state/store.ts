@@ -14,6 +14,14 @@ export interface DocState {
   parts?: Parts;
   /** The item and values an item template is tried with. */
   trial?: Trial;
+  /** Blocks that are chosen beside `selection`. */
+  also?: NodeId[];
+  /** How large the page is shown, 1 for its real size. Without it the whole width fits, which makes it `scale`. */
+  zoom?: number | null;
+  scale?: number;
+  /** A width of the page between those of the devices. */
+  wide?: number | null;
+  rulers?: boolean;
   /** While somebody changes one look of a shared part: how it is drawn, and where edits go. See parts/looks.ts. */
   lens?: Lens | null;
 }
@@ -81,18 +89,18 @@ export function createDoc(): DocStore {
       state = { ...state, ...next };
       listeners.forEach((l) => l());
     },
-    load: (page) => doc.set({ page, selection: null, lens: null }),
+    load: (page) => doc.set({ page, selection: null, also: undefined, lens: null }),
     refresh: (page) => doc.set({ page }),
     replace: (page) => (doc.set({ page }), false),
     select(id) {
       if (id !== null && !(state.page && findNode(state.page.root, id))) return;
-      doc.set({ selection: id });
+      doc.set({ selection: id, also: undefined });
     },
     setDevice(id) {
       if (typeof document !== 'undefined') {
         document.documentElement.style.setProperty('--canvas-width', `${canvasWidth(id)}px`);
       }
-      doc.set({ device: id });
+      doc.set({ device: id, wide: null });
     },
     apply: off,
     applyKept: off,

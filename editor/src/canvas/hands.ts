@@ -5,10 +5,12 @@
  */
 import { blockOf } from '../blocks/registry';
 import { calledIn, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats, shiftOp, type Place } from '../layers/acts';
+import { clipOf, MARK } from '../layers/clip';
 import { extraText } from '../layers/label';
 import type { Node } from '../state/types';
 import tokens from '../tokens.css?inline';
 import { t } from '../words';
+import { ours } from './keys';
 import { kindLabel } from './kinds';
 import sheet from './hands.css?inline';
 import type { Act, Hands, Stage } from './stage';
@@ -26,13 +28,15 @@ const ICONS = {
   picture: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 3 3 2-2 3 3M10.5 6h.01',
   open: 'M6 3H3v10h10v-3M9 3h4v4M13 3 7 9',
   tools: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
+  turn: 'M3 4.5v-1.5h10v1.5M8 3v10M6 13h4',
+  align: 'M2.5 3.5h11M4.5 6.5h7M2.5 9.5h11M4.5 12.5h7',
+  twice: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3M9.5 7.5v4M7.5 9.5h4',
 };
 const NS = 'http://www.w3.org/2000/svg';
 /** Between the entries of a box and "Add another price". */
 const GAP = 12;
 /** How close to the edge of the window a dragged block makes the page move on. */
 const EDGE = 48;
-const MARK = 'data-gesso';
 
 function icon(name: keyof typeof ICONS): SVGSVGElement {
   const svg = document.createElementNS(NS, 'svg');
@@ -107,18 +111,6 @@ function fits(box: Node, around: Node[], node: Node): boolean {
   return node.kind !== 'collection-list' || ![...around, box].some((each) => each.kind === 'collection-list');
 }
 
-/** The words of a block and of all in it, for somewhere that knows no blocks. */
-export function plainWords(node: Node): string {
-  const own = /^(heading|text|button|link)$/.test(node.kind) ? extraWords(node) : '';
-  return [own, ...node.children.map(plainWords)].filter(Boolean).join('\n');
-}
-function extraWords(node: Node): string {
-  const { text, label } = node.props as { text?: string; label?: string };
-  const holder = document.createElement('template');
-  holder.innerHTML = text ?? '';
-  return label || (holder.content.textContent ?? '');
-}
-
 export function hands(stage: Stage): Hands {
   const host = make('div');
   host.id = 'hands';
@@ -143,7 +135,7 @@ export function hands(stage: Stage): Hands {
   let order: Node[] = [];
   let boxes: { box: Node; outer: boolean; button: HTMLButtonElement }[] = [];
   let drawn = '';
-  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string; folded: boolean } | undefined;
+  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string; folded: boolean; several: number } | undefined;
   let drag: { place: Place; x: number; y: number; on: boolean; drop: Drop | null; frame: number; dx: number; dy: number } | null = null;
   /** The box of entries that the pointer is in. */
   let over: Node | null = null;
@@ -154,6 +146,10 @@ export function hands(stage: Stage): Hands {
   let unfolded = '';
   /** A block that was moved with a key, to say where it is once it is there. */
   let moved = '';
+  /** Blocks that are chosen beside the one with the tools. */
+  let also: string[] = [];
+  /** The tools of Build that work on the page itself. They come when somebody builds. */
+  let crafts: ReturnType<typeof import('./craft').craft> | null | undefined;
 
   const zoom = () => parseFloat(stage.ui.style.getPropertyValue('--z')) || 1;
   const rectOf = (id: string) => stage.find(id)?.getBoundingClientRect();
@@ -207,12 +203,13 @@ export function hands(stage: Stage): Hands {
     const wide = innerWidth;
     const from = stage.from();
     // Asked with every step of the scrollbar.
-    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item && asked.folded === folded) return;
-    asked = { tree, id, design, wide, item: from?.item, folded };
+    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item && asked.folded === folded && asked.several === also.length) return;
+    asked = { tree, id, design, wide, item: from?.item, folded, several: also.length };
     const up = shiftOp(tree!, id, 'up');
     const down = shiftOp(tree!, id, 'down');
     const again = mayRepeat(at);
     const away = mayRemove(at, design);
+    const build = design && !direct;
     const here = rectOf(id);
     if (folded) {
       drawn = 'folded' + id;
@@ -228,7 +225,7 @@ export function hands(stage: Stage): Hands {
     // In Edit nobody knows of boxes: a price has tools of its own, and every text in it leads to them.
     const whole = direct && !!entry;
     const around = direct ? entryOf(tree!, at.parent.id) : undefined;
-    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from]);
+    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from, build, wide < 640 * zoom(), also.length]);
     if (key === drawn) return;
     drawn = key;
     const focused = bar.contains(root.activeElement) && root.activeElement!.className;
@@ -238,6 +235,26 @@ export function hands(stage: Stage): Hands {
     const grip = button('grip', t('canvas.hands.move_by_dragging'), 'grip', () => {});
     grip.tabIndex = -1;
     grip.addEventListener('pointerdown', (e) => begin(e, grip));
+    const menu = (name: string, label: string, sign: keyof typeof ICONS, part?: 'turn' | 'align') => {
+      const b = button(name, label, sign, () => {
+        const r = b.getBoundingClientRect();
+        send({ what: 'menu', id, x: r.left, y: r.bottom, part });
+      });
+      b.setAttribute('aria-haspopup', 'menu');
+      return b;
+    };
+    // Several at once have what is meant for all of them. The rest is in the menu.
+    if (build && also.length) {
+      name.textContent = t('canvas.hands.chosen', { count: also.length + 1 });
+      bar.setAttribute('aria-label', t('canvas.hands.tools_for_the_chosen_blocks'));
+      return bar.replaceChildren(
+        name,
+        button('twice', t('canvas.hands.duplicate'), 'twice', () => send({ what: 'key', keys: 'mod+d' })),
+        button('remove', t('canvas.hands.remove'), 'remove', () => send({ what: 'remove', id })),
+        menu('tools', t('canvas.hands.more_to_do_with_these'), 'tools'),
+      );
+    }
+    const room = build && wide >= 640 * zoom();
     bar.replaceChildren(
       ...(around ? [button('whole', t('canvas.hands.whole', { word: repeats(around.parent) }), 'whole', () => (stage.pick(around.node.id), keys.focus()), t('canvas.hands.whole', { word: repeats(around.parent) }))] : []),
       ...(whole ? [name] : []),
@@ -252,7 +269,11 @@ export function hands(stage: Stage): Hands {
       ...(whole
         ? [button('again', t('canvas.hands.add_another', { word }), 'add', () => send({ what: 'again', id })), button('copy', t('canvas.hands.copy_this', { word }), 'copy', () => send({ what: 'copy', id }))]
         : [button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })), ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'copy', () => send({ what: 'again', id }))] : [])]),
+      ...(room && /^(heading|text|button|link)$/.test(kind) && !at.node.binding ? [menu('turn', t('canvas.hands.turn_it_into'), 'turn', 'turn')] : []),
+      ...(room && (/^(heading|text)$/.test(kind) || blockOf(kind)?.box) ? [menu('align', t('canvas.hands.where_the_text_stands'), 'align', 'align')] : []),
+      ...(build && !again ? [button('twice', t('canvas.hands.duplicate'), 'twice', () => send({ what: 'key', keys: 'mod+d' }))] : []),
       button('remove', whole ? t('canvas.hands.remove_this', { word }) : t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse())),
+      ...(build ? [menu('tools', t('canvas.hands.more_to_do_with_this'), 'tools')] : []),
     );
     if (!away) bar.querySelector('.remove')!.setAttribute('aria-disabled', 'true');
     if (focused) (bar.querySelector<HTMLElement>('.' + focused) ?? bar.querySelector<HTMLElement>('button:not([tabindex])'))?.focus();
@@ -523,7 +544,18 @@ export function hands(stage: Stage): Hands {
       return finish(false);
     }
     const { tree, id, writing, editable, design } = stage.now();
-    if (e.defaultPrevented || e.isComposing || !tree || writing || !editable) return;
+    if (e.defaultPrevented || e.isComposing || !tree || !editable) return;
+    const forward = (keys: string) => (e.preventDefault(), send({ what: 'key', keys }));
+    if (writing) {
+      if (ours(e, 'field', false) === 'mod+s') return forward('mod+s');
+      const el = id && stage.find(id);
+      // In a text that says nothing yet, "/" asks what else could stand there.
+      if (e.key === '/' && el && el.contains(e.target as globalThis.Node) && !el.textContent?.trim()) e.preventDefault(), send({ what: 'add', id, instead: true, search: true });
+      return;
+    }
+    const build = design && !stage.now().direct;
+    const known = ours(e, 'page', build);
+    if (known) return forward(known);
     if (!own(e)) {
       // From the bar back to the block.
       if (e.key === 'Escape') e.preventDefault(), keys.focus();
@@ -536,6 +568,7 @@ export function hands(stage: Stage): Hands {
     const at = placeOf(tree, id);
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    if (build && mod && !e.altKey && !e.shiftKey && key === 'd') return forward('mod+d');
     const done = (act: () => void) => (e.preventDefault(), act());
     if (mod && !e.altKey && !e.shiftKey && key === 'd') {
       const entry = at && (mayRepeat(at) ? at : entryOf(tree, at.node.id));
@@ -557,7 +590,7 @@ export function hands(stage: Stage): Hands {
     else if (key === 'enter') done(() => open(node));
     else if (key === 'escape') done(() => at.around.length > 1 && go(at.parent));
     else if (key === 'delete' || key === 'backspace') {
-      done(() => (mayRemove(at, design) ? send({ what: 'remove', id: node.id }) : refuse()));
+      done(() => (mayRemove(at, design) || also.length ? send({ what: 'remove', id: node.id }) : refuse()));
     } else if (key === 'tab' && root.activeElement === keys) {
       // The tools cannot be reached while their block is out of view. Then Tab goes on as it does anywhere.
       bar.querySelector<HTMLElement>('button:not(.grip)')?.focus();
@@ -590,19 +623,22 @@ export function hands(stage: Stage): Hands {
     const free = editable && !writing && (getSelection()?.isCollapsed ?? true);
     return { free, id, node: free && tree ? placeOf(tree, id)?.node : undefined };
   };
-  /** As the page stores it. The canvas shows the blocks of a shared part in its place. */
-  const stored = ({ id, kind, props, style, binding, children }: Node): object => ({
-    id, kind, props, style, ...(binding && { binding }), children: kind === 'part' ? [] : children.map(stored),
-  });
+  /** All that are chosen, from top to bottom. */
+  const chosen = (): Node[] => {
+    const { tree, id } = stage.now();
+    const all = [id, ...also];
+    const walk = (at: Node): Node[] => at.children.flatMap((node) => (all.includes(node.id) ? [node] : node.kind === 'part' ? [] : walk(node)));
+    return tree ? walk(tree) : [];
+  };
   function copy(e: ClipboardEvent): void {
     const { node } = block();
     if (!node || !e.clipboardData) return;
     e.preventDefault();
-    const words = plainWords(node);
-    const holder = make('div', '', { [MARK]: JSON.stringify(stored(node)) });
-    holder.textContent = words;
-    e.clipboardData.setData('text/html', holder.outerHTML);
-    e.clipboardData.setData('text/plain', words);
+    const { html, text } = clipOf(chosen());
+    e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', text);
+    // The menu can paste it as well, and may not read the clipboard.
+    send({ what: 'copied', html });
     if (e.type === 'cut') send({ what: 'cut', id: node.id });
     else say(t('canvas.hands.copied'));
   }
@@ -644,6 +680,10 @@ export function hands(stage: Stage): Hands {
   });
 
   addEventListener('message', ({ source, data }: MessageEvent) => {
+    if (source === parent && data?.type === 'gesso:also') {
+      also = data.ids ?? [];
+      putBar();
+    }
     if (source !== parent || data?.type !== 'gesso:where' || typeof data.id !== 'string') return;
     const el = stage.find(data.id);
     const r = el && stage.box(el);
@@ -666,6 +706,22 @@ export function hands(stage: Stage): Hands {
   function paint(): void {
     putBar();
     putMore();
+    crafts?.paint();
+  }
+
+  /** Only for somebody who builds. In Edit nothing of it is loaded. */
+  function bringCraft(): void {
+    const { design, direct, editable } = stage.now();
+    if (crafts !== undefined || !design || direct || !editable) return;
+    crafts = null;
+    const url = './craft.js';
+    (import.meta.env.DEV ? import('./craft') : import(/* @vite-ignore */ url)).then(
+      (m: typeof import('./craft')) => {
+        crafts = m.craft(stage, root, say);
+        crafts.paint();
+      },
+      () => (crafts = undefined),
+    );
   }
 
   return {
@@ -690,6 +746,8 @@ export function hands(stage: Stage): Hands {
       keys.tabIndex = editable ? 0 : -1;
       const at = moved && order.find(({ id }) => id === moved);
       if (at) (moved = ''), tell(at);
+      bringCraft();
+      crafts?.changed();
     },
     paint,
     focus: () => keys.focus(),

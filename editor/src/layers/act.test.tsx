@@ -11,7 +11,7 @@ const card = (id: string, name: string) =>
   node(id, 'container', { anchor: id }, [node(`${id}-pic`, 'image', { src: '/media/a.webp', alt: '' }), node(`${id}-name`, 'heading', { text: name, level: 3 })]);
 const root = () => node('root', 'page', {}, [node('s', 'section', {}, [node('h', 'heading', { text: 'Prices', level: 1 }), node('list', 'container', { repeats: 'price' }, [card('a', 'Haircut'), card('b', 'Colour')])])]);
 
-const port: Port = { write: vi.fn(), where: vi.fn() };
+const port: Port = { write: vi.fn(), where: vi.fn(), anchor: vi.fn(), focus: vi.fn() };
 let store: ReturnType<typeof createStore>;
 const prices = () => store.getState().page!.root.children[0]!.children[1]!.children;
 const names = () => prices().map((each) => (each.children[1]!.props as { text: string }).text);

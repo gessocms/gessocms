@@ -109,6 +109,10 @@
       "means": "Agree to a change, which is made at once."
     },
     {
+      "label": "Arrange",
+      "means": "a heading: moving blocks and putting boxes around them."
+    },
+    {
       "label": "Ask for changes",
       "means": "Send a draft back to its author with a note."
     },
@@ -227,6 +231,10 @@
     {
       "label": "Columns",
       "means": "Boxes next to each other."
+    },
+    {
+      "label": "Commands",
+      "means": "opens the search and everything that can be done with the page."
     },
     {
       "label": "Comments",
@@ -353,6 +361,10 @@
       "means": "Opens the table with the counts of each day."
     },
     {
+      "label": "Fit",
+      "means": "shows the whole width of the page."
+    },
+    {
       "label": "Fold-out text",
       "means": "A line that opens to show more, such as a question."
     },
@@ -457,6 +469,14 @@
       "means": "Somebody kept it and gave it a name."
     },
     {
+      "label": "Keys",
+      "means": "the list of every key of the page editor."
+    },
+    {
+      "label": "Larger",
+      "means": "shows the page larger, without changing it."
+    },
+    {
       "label": "Last edited",
       "means": "What somebody worked on last."
     },
@@ -481,6 +501,10 @@
       "means": "Drop what was typed here and show what is stored."
     },
     {
+      "label": "Line between column and",
+      "means": "the line between two columns, to drag."
+    },
+    {
       "label": "line through",
       "means": "A line through the words."
     },
@@ -503,6 +527,10 @@
     {
       "label": "Logos",
       "means": "A ready-made section: marks of customers and partners"
+    },
+    {
+      "label": "Look",
+      "means": "how a block or a shared part looks."
     },
     {
       "label": "Look in the trash",
@@ -805,6 +833,10 @@
       "means": "Put something else in its place."
     },
     {
+      "label": "Rulers",
+      "means": "pixels along the edges of the page while somebody builds."
+    },
+    {
       "label": "Save",
       "means": "Keep what was typed in this form."
     },
@@ -839,6 +871,10 @@
     {
       "label": "See it as visitors will",
       "means": "Opens the draft in a new tab, drawn like the live page."
+    },
+    {
+      "label": "Select",
+      "means": "a heading: choosing blocks."
     },
     {
       "label": "Send for review",
@@ -897,6 +933,10 @@
       "means": "Read the password while typing it."
     },
     {
+      "label": "Shown at %. Show it in its real size",
+      "means": "shows the page in its real size, and says how large it is now."
+    },
+    {
       "label": "Sign in",
       "means": "Say who you are, to work on this site."
     },
@@ -907,6 +947,10 @@
     {
       "label": "Sizes",
       "means": "Text sizes, spaces and corners, by name."
+    },
+    {
+      "label": "Smaller",
+      "means": "shows the page smaller, without changing it."
     },
     {
       "label": "Social links",
@@ -963,6 +1007,10 @@
     {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
+    },
+    {
+      "label": "This block",
+      "means": "a heading: what can be done with the chosen block."
     },
     {
       "label": "This invitation is over",
@@ -1087,6 +1135,10 @@
     {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Width",
+      "means": "how wide a block or the shown page is."
     },
     {
       "label": "Words from customers",

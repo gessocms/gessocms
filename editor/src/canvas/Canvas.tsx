@@ -12,6 +12,7 @@ import type { Port } from '../layers/act';
 import { emptyText } from '../layers/empty';
 import { changes } from './changes';
 import { openFrame } from './document';
+import { ours } from './keys';
 import type { Act } from './stage';
 import { loadParts, partIds, withParts } from '../parts/parts';
 import { mainSource, sourceName } from './names';
@@ -81,6 +82,11 @@ function loadAct(): Promise<typeof import('../layers/act')> {
   return import.meta.env.DEV ? import('../layers/act') : import(/* @vite-ignore */ url);
 }
 
+function loadBench(): Promise<typeof import('./Bench')> {
+  const url = './bench.js';
+  return import.meta.env.DEV ? import('./Bench') : import(/* @vite-ignore */ url);
+}
+
 function loadBar(): Promise<typeof import('./TemplateBar')> {
   const url = './templateBar.js';
   return import.meta.env.DEV ? import('./TemplateBar') : import(/* @vite-ignore */ url);
@@ -90,12 +96,15 @@ export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
   const build = useBuildMode();
+  const wide = useDoc((s) => s.wide);
+  const zoom = useDoc((s) => s.zoom);
   /** A page that stands for others: the design of posts, or a shared part. */
   const template = useDoc((s) => (s.page?.kind === 'item_template' || s.page?.kind === 'part' ? s.page.id : ''));
   const shared = useDoc((s) => s.page?.kind === 'part');
   const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
+  const [Bench, setBench] = useState<ComponentType | null>(null);
   /** Whether the sheet shows a page yet. */
   const [drawn, setDrawn] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
@@ -115,19 +124,27 @@ export function Canvas() {
     const size = () => {
       const style = getComputedStyle(slot);
       const room = slot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const width = canvasWidth(device);
-      const scale = Math.min(1, room / width) || 1;
+      const width = wide || canvasWidth(device);
+      const scale = (build && zoom) || Math.min(1, room / width) || 1;
       fit.style.width = width * scale + 'px';
-      iframeRef.current!.style.height = 100 / scale + '%';
-      iframeRef.current!.style.transform = scale < 1 ? `scale(${scale})` : '';
+      const page = iframeRef.current!.style;
+      page.width = wide ? wide + 'px' : '';
+      page.height = 100 / scale + '%';
+      page.transform = scale === 1 ? '' : `scale(${scale})`;
+      slot.classList.toggle('is-larger', width * scale > room + 1);
       scaleRef.current = scale;
+      if (store.getState().scale !== scale) store.set({ scale });
       postScale();
     };
     size();
     const watch = new ResizeObserver(size);
     watch.observe(slot);
     return () => watch.disconnect();
-  }, [device]);
+  }, [device, wide, zoom, build]);
+
+  useEffect(() => {
+    if (build && can('design') && !Bench) loadBench().then((m) => setBench(() => m.Bench), () => {});
+  }, [build]);
 
   useEffect(() => {
     setBar(null);
@@ -277,8 +294,18 @@ export function Canvas() {
     let lastTrial: Trial | undefined;
     let lastParts: unknown;
     const none = {};
+    let lastAlso: unknown;
+    let lastRulers: unknown = false;
+    /** What else is chosen, for the tools of Build. */
+    const sendAlso = (again = false) => {
+      const { also, rulers = false } = store.getState();
+      if (!again && also === lastAlso && rulers === lastRulers) return;
+      [lastAlso, lastRulers] = [also, rulers];
+      post({ type: 'gesso:also', ids: also ?? [], rulers });
+    };
     const send = () => {
       if (!ready) return;
+      sendAlso();
       const { page, selection, bound, trial, parts = none } = store.getState();
       if (page?.siteId && page.id !== lastPage) return opened(page.id);
       const tree = preview?.root ?? shownRoot(store.getState()) ?? null;
@@ -350,6 +377,12 @@ export function Canvas() {
           places.set(id, (at) => (clearTimeout(middle), places.delete(id), done(at)));
           post({ type: 'gesso:where', id });
         }),
+      anchor: (x, y) => anchorAt(x, y, 0, 0),
+      focus() {
+        dispatchEvent(new Event('gesso:canvas'));
+        iframe.focus();
+        post({ type: 'gesso:focus' });
+      },
     };
     const act = (asked: Act) =>
       void loadAct().then(
@@ -382,11 +415,37 @@ export function Canvas() {
       if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || document.querySelector('dialog[open], [role=dialog]')) return;
       e.preventDefault();
       if (document.activeElement !== goal()) return toBar();
-      dispatchEvent(new Event('gesso:canvas'));
-      iframe.focus();
-      post({ type: 'gesso:focus' });
+      port.focus();
     };
     addEventListener('keydown', jump);
+    /** Where the focus is: somebody types there, it is about a block, or neither. */
+    const placeOf = (el: EventTarget | null) =>
+      !(el instanceof HTMLElement) || document.querySelector('dialog[open], [role=dialog]') ? '' : el.isContentEditable || el.closest('input:not([type=checkbox],[type=radio]), textarea, select') ? 'field'
+        : el.matches('[data-layer-id]') || (el === document.body && store.getState().selection) ? 'layer' : 'page';
+    const builds = () => building() && can('design');
+    const press = (e: KeyboardEvent) => {
+      const place = store.getState().page && placeOf(e.target);
+      const keys = place && ours(e, place, builds());
+      // Words that are marked are what somebody copies.
+      if (!keys || (/^mod\+[cx]$/.test(keys) && !(getSelection()?.isCollapsed ?? true)) || (e.target === document.body && /^(enter|escape)$/.test(keys))) return;
+      e.preventDefault();
+      act({ what: 'key', keys });
+    };
+    addEventListener('keydown', press);
+    const pasteBlock = (e: ClipboardEvent) => {
+      const html = e.clipboardData?.getData('text/html') ?? '';
+      if (e.defaultPrevented || !html.includes('data-gesso') || !/layer|page/.test(placeOf(e.target))) return;
+      e.preventDefault();
+      act({ what: 'paste', id: store.getState().selection, html });
+    };
+    addEventListener('paste', pasteBlock);
+    const rowMenu = (e: MouseEvent) => {
+      const id = builds() && e.target instanceof Element && e.target.closest<HTMLElement>('[data-layer-id]')?.dataset.layerId;
+      if (!id || id === store.getState().page?.root.id) return;
+      e.preventDefault();
+      act({ what: 'menu', id, x: e.clientX, y: e.clientY, outside: true });
+    };
+    addEventListener('contextmenu', rowMenu);
     const onMsg = (e: MessageEvent) => {
       if (e.source !== iframe.contentWindow) return;
       const data = e.data;
@@ -453,6 +512,7 @@ export function Canvas() {
       if (type === 'gesso:act') {
         const { type: _, ...asked } = data as { type: string } & Act;
         if (asked.what === 'at') places.get(asked.id)?.(anchorAt(asked.x, asked.y, asked.height, 0, asked.width));
+        else if (asked.what === 'bench') sendAlso(true);
         else act(asked);
         return;
       }
@@ -500,6 +560,9 @@ export function Canvas() {
       removeEventListener('hashchange', mode);
       removeEventListener('gesso:done', finish);
       removeEventListener('keydown', jump);
+      removeEventListener('keydown', press);
+      removeEventListener('paste', pasteBlock);
+      removeEventListener('contextmenu', rowMenu);
       window.removeEventListener('message', onMsg);
       document.removeEventListener('visibilitychange', onShow);
       removeEventListener('gesso:went', onShow);
@@ -532,6 +595,7 @@ export function Canvas() {
         {asked}
         {Deeds && <Deeds />}
       </div>
+      {build && Bench && <Bench />}
     </>
   );
 }

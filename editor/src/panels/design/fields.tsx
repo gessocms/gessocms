@@ -18,6 +18,7 @@ import {
   type Unit,
 } from './style';
 import { anchorOf, type Anchor } from './anchor';
+import { sum } from './sum';
 import './names.css';
 import { t } from '../../words';
 
@@ -205,7 +206,15 @@ export function LengthField({
     onChange(withUnit(String(start.current.n + delta * stepFor(u, false)), u, value));
   };
 
+  /** A sum, or a size with a unit of its own, once it is finished. */
+  const settle = () => {
+    const next = draft !== null && !typed.current && sum(draft, unit, value);
+    if (next && next !== value && units.includes(unitOf(next, fallback))) onChange(next);
+    setDraft(null);
+  };
+
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') return settle();
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     setDraft(null);
@@ -244,7 +253,7 @@ export function LengthField({
             setDraft(raw);
             applyNum(raw, unit);
           }}
-          onBlur={() => setDraft(null)}
+          onBlur={settle}
           onKeyDown={onKey}
         />
         <select

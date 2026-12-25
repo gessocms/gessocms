@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
 
 vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} });
-const { gapAt, inOrder, plainWords, repeating } = await import('./hands');
+const { gapAt, inOrder, repeating } = await import('./hands');
+const { plainWords } = await import('../layers/clip');
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = []) => ({ id, kind, props, style: {}, children }) as unknown as Node;
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });

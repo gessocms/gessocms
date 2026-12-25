@@ -20,6 +20,7 @@ export function LayersPanel() {
   const designer = can('design');
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
+  const also = useDoc((s) => s.also);
   const problems = useDoc((s) => s.bound?.problems);
   const parts = useDoc((s) => s.parts);
   const [Tools, setTools] = useState<ComponentType | null>(null);
@@ -114,6 +115,7 @@ export function LayersPanel() {
     const kids = row.node.children.length > 0;
     const open = kids && !collapsed.has(row.node.id);
 
+    if (e.shiftKey) return;
     if (e.key === 'ArrowDown' && !e.altKey) {
       e.preventDefault();
       const next = rows[i + 1];
@@ -171,6 +173,7 @@ export function LayersPanel() {
       <div
         ref={treeRef}
         role="tree"
+        aria-multiselectable
         aria-label={t('layers.LayersPanel.page_layers')}
         aria-describedby="layers-hint"
         class="layers-tree"
@@ -190,13 +193,18 @@ export function LayersPanel() {
               class="layer"
               tabIndex={tab}
               aria-label={nodeLabel(node, parts) + (problem ? t('layers.LayersPanel.connection_broken') + problem : '')}
-              aria-selected={selected}
+              aria-selected={selected || !!also?.includes(node.id)}
               aria-expanded={kids ? open : undefined}
               aria-level={level}
               data-layer-id={node.id}
               data-kind={node.kind}
               style={{ paddingLeft: 8 + (level - 1) * 12 + 'px' }}
               onPointerDown={(e) => {
+                if ((e.shiftKey || e.metaKey || e.ctrlKey) && selection && !e.button) {
+                  const all = [selection, ...(also ?? [])];
+                  const ids = all.includes(node.id) ? all.filter((id) => id !== node.id) : [...all, node.id];
+                  return globalThis.__gesso?.act?.({ what: 'also', ids });
+                }
                 if (!(e.target as HTMLElement).closest('[data-twist]')) store.select(node.id);
                 dragRef.current?.down(e);
               }}

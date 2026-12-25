@@ -1,0 +1,24 @@
+/* The tools below the page while somebody builds: where a block is, how wide and how large the page shows. */
+.canvas:has(> .bench) { display: flex; flex-direction: column; }
+.canvas:has(> .bench) > .slot { flex: 1; height: auto; min-height: 0; }
+.bench { display: flex; flex: none; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: var(--text-caption); }
+.bench button { min-width: 26px; height: 26px; padding: 0 7px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bench button:hover { background: var(--wash); }
+.bench button[aria-pressed=true] { background: var(--wash-strong); }
+.bench nav { flex: 1; min-width: 0; overflow: hidden; }
+.bench ol { display: flex; margin: 0; padding: 0; list-style: none; }
+.bench li { display: flex; align-items: center; color: var(--muted); white-space: nowrap; }
+.bench li + li::before { content: '›'; margin: 0 1px; }
+.bench li button[aria-current] { color: var(--ink); font-weight: var(--medium); }
+.bench-tools { display: flex; flex: none; align-items: center; gap: 2px; }
+.bench label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.bench input { width: 56px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.bench-tools > output, .bench-tools > .bench-size { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.bench hr { width: 1px; height: 16px; margin: 0 8px; border: 0; background: var(--line); }
+.canvas-edge { position: absolute; top: 50%; display: grid; place-items: center; width: 20px; height: 56px; cursor: ew-resize; touch-action: none; border-radius: 4px; translate: 0 -50%; }
+.canvas-edge::before { content: ''; width: 5px; height: 40px; border-radius: 3px; background: var(--muted); opacity: .6; }
+.canvas-edge:hover::before { opacity: 1; }
+.canvas-edge:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.slot-canvas.is-larger + .bench .canvas-edge { display: none; }
+@media (max-width: 1000px) { .bench nav { display: none; } .bench { justify-content: flex-end; } }
+@media (max-width: 760px) { .bench { display: none; } }
