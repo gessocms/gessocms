@@ -797,6 +797,9 @@ pub async fn undo_edits_in(
     change: Change,
     (user, ip): (Option<&str>, Option<&str>),
 ) -> Result<Saved, SaveError> {
+    if change.status == ChangeStatus::Kept {
+        return changes::undo_kept_in(conn, change, (user, ip)).await;
+    }
     let right = Right::Allowed(Because::WasHere);
     let undone = ChangeStatus::Undone;
     changes::settle_in(conn, change, undone, &Base::default(), (user, ip), right).await

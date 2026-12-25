@@ -8,8 +8,9 @@ use crate::{audit, clamp_limit, now_ms, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::HashMap;
 use std::str::FromStr;
 
 /// Hard cap on one keyset page of history.
@@ -1093,6 +1094,10 @@ async fn transition_in(
             .await?
             .ok_or(DbError::NotFound)?;
         if to == ChangeStatus::Kept {
+            // The site may have dropped a style since it was suggested.
+            if change.source == ChangeSource::Ai {
+                crate::bindings::check_names_in(conn, &doc, &change.patch).await?;
+            }
             inverse = doc.apply(&change.patch)?;
         } else {
             doc.apply_inverse(&inverse)?;
@@ -1158,12 +1163,7 @@ async fn swap_in(
     let mut doc = Doc::get_in_site(conn, &change.site_id, &change.target)
         .await?
         .ok_or(DbError::NotFound)?;
-    let now = doc.node();
-    let same = doc.apply_inverse(patch).is_ok() && {
-        let mut again = doc.clone();
-        again.apply_inverse(back).is_ok() && again.node() == now
-    };
-    if !same {
+    if !apply_around(&mut doc, patch, back) {
         return Err(DbError::Conflict);
     }
     doc.swap_beside(from, into);
@@ -1176,6 +1176,89 @@ async fn swap_in(
     doc.update_in(conn, &by, right).await?;
     let inverse = change.inverse.clone();
     settled_in(conn, change, to, inverse).await
+}
+
+/// Apply `patch`, which `back` undoes, to a draft that others may have written
+/// in since. False when they have at the same places and it is not back already.
+fn apply_around(doc: &mut Doc, patch: &Patch, back: &Patch) -> bool {
+    let now = doc.node();
+    doc.apply_inverse(patch).is_ok() && {
+        let mut again = doc.clone();
+        again.apply_inverse(back).is_ok() && {
+            let (again, undone) = (again.node(), doc.node());
+            again == now || {
+                let (mut then, mut left) = (HashMap::new(), HashMap::new());
+                places(&again, &mut then);
+                places(&undone, &mut left);
+                // A place that is back already is in nobody's way.
+                let mut here = HashMap::new();
+                places(&now, &mut here);
+                here.iter()
+                    .all(|(id, now)| then.get(id) == Some(now) || left.get(id) == Some(now))
+            }
+        }
+    }
+}
+
+/// Every block by its id: what it is itself, and which blocks stand in it.
+fn places<'a>(node: &'a Node, out: &mut HashMap<&'a str, (Value, Vec<&'a str>)>) {
+    let own = json!([
+        node.kind,
+        node.props,
+        node.style,
+        node.content,
+        node.binding
+    ]);
+    let inside = node.children.iter().map(|child| child.id.as_str());
+    out.insert(&node.id, (own, inside.collect()));
+    node.children.iter().for_each(|child| places(child, out));
+}
+
+/// Take back a suggestion that was kept. Like [`swap_in`], what was written
+/// since stays, and only the same places are a reason to refuse.
+pub(crate) async fn undo_kept_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    (actor, ip): (Option<&str>, Option<&str>),
+) -> Result<Saved, SaveError> {
+    let (site_id, target) = (change.site_id.clone(), change.target.clone());
+    let mut doc = Doc::get_in_site(conn, &site_id, &target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if !apply_around(&mut doc, &change.inverse, &change.patch) {
+        let head = revisions::head_in(conn, &target).await?;
+        return Err(SaveError::Clash(Clash {
+            overlaps: Vec::new(),
+            differences: Vec::new(),
+            by: head.name,
+            by_user: head.user,
+        }));
+    }
+    let by = Author {
+        user: actor,
+        change: Some(&change.id),
+        back: Some(&[]),
+        ..Author::default()
+    };
+    let right = Right::Allowed(Because::WasHere);
+    doc.update_in(conn, &by, right).await?;
+    let (inverse, detail) = (change.inverse.clone(), origin(&change));
+    audit::record(
+        &mut *conn,
+        "change_undo",
+        actor,
+        Some(&target.id),
+        ip,
+        detail,
+    )
+    .await?;
+    let change = settled_in(conn, change, ChangeStatus::Undone, inverse).await?;
+    Ok(Saved {
+        change: Some(change),
+        revision: revisions::current_in(conn, &target).await?,
+        behind: false,
+        repeated: false,
+    })
 }
 
 async fn settled_in(

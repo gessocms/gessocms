@@ -7,6 +7,7 @@ mod decisions;
 mod edits;
 pub(crate) mod files;
 mod finding;
+mod history;
 mod outlines;
 mod reviews;
 mod site;

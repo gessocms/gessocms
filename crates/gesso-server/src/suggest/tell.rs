@@ -194,6 +194,10 @@ async fn edit_in(
         return Ok(());
     };
     let (patch, _, clash) = changes::look_in(conn, edit).await?;
+    match gesso_db::bindings::check_names_in(conn, &draft, &patch).await {
+        Err(DbError::Refused { message, .. }) => told.problems.push(message),
+        other => other?,
+    }
     let mut after = draft.clone();
     after.apply(&patch)?;
     let after_doc = after;
