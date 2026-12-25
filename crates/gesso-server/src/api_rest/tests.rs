@@ -502,7 +502,7 @@ async fn public_reads_cannot_take_every_db_connection() {
     let pool = crate::http::test_pool().await;
     fixture::seed(&pool).await;
     let mut cfg = test_config();
-    cfg.public_api.public_concurrency = 1;
+    cfg.public_api.public_concurrency = Some(1);
     let mut state = crate::http::AppState::new(&cfg, pool);
     state.public.place_wait = std::time::Duration::from_millis(50);
     let app = crate::http::app_for_test(state.clone());
@@ -579,7 +579,7 @@ async fn slots_are_returned_under_concurrent_load() {
     let pool = crate::http::test_pool().await;
     fixture::seed(&pool).await;
     let mut cfg = test_config();
-    cfg.public_api.public_concurrency = 2;
+    cfg.public_api.public_concurrency = Some(2);
     cfg.public_api.public_rate_limit_burst = 1000;
     let state = crate::http::AppState::new(&cfg, pool);
     let app = crate::http::app_for_test(state.clone());
@@ -752,12 +752,11 @@ fn page_json_timing() {
         published_at: 1,
     };
     let pages: Vec<PublishedPage> = (0..200).map(|_| page.clone()).collect();
-    let headers = axum::http::HeaderMap::new();
     let start = std::time::Instant::now();
     for p in pages {
         let mut body = serde_json::Map::new();
         body.insert("data".into(), super::page_json(p, ""));
-        let _ = super::cached_json(&headers, &Value::Object(body));
+        let _ = super::cached_json(&Value::Object(body));
     }
     println!("page_json + cached_json x200: {:?}", start.elapsed());
 }

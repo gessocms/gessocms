@@ -50,6 +50,7 @@ pub mod sites;
 pub mod sso;
 #[cfg(test)]
 mod sso_tests;
+pub mod stamp;
 pub mod standing;
 mod stop;
 pub mod targets;

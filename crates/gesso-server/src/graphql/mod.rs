@@ -15,7 +15,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-use crate::api_rest::{cached_json, resolve_site, PublicState, Turn};
+use crate::api_rest::{cached_json, resolve_site, AsOf, PublicState, Turn};
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -109,6 +109,7 @@ fn gql_error(status: StatusCode, message: &str) -> Response {
 pub(crate) async fn http_get(
     State(state): State<PublicState>,
     Extension(turn): Extension<Turn>,
+    Extension(now): Extension<AsOf>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Response {
@@ -142,7 +143,7 @@ pub(crate) async fn http_get(
     };
     execute(
         &state,
-        turn,
+        (turn, now),
         &headers,
         GqlBody {
             query,
@@ -159,6 +160,7 @@ pub(crate) async fn http_get(
 pub(crate) async fn http_post(
     State(state): State<PublicState>,
     Extension(turn): Extension<Turn>,
+    Extension(now): Extension<AsOf>,
     req: Request,
 ) -> Response {
     let json_type = req
@@ -191,12 +193,12 @@ pub(crate) async fn http_post(
         Ok(b) => b,
         Err(_) => return gql_error(StatusCode::BAD_REQUEST, "invalid GraphQL request"),
     };
-    execute(&state, turn, &parts.headers, body, false).await
+    execute(&state, (turn, now), &parts.headers, body, false).await
 }
 
 async fn execute(
     state: &PublicState,
-    turn: Turn,
+    (turn, now): (Turn, AsOf),
     headers: &HeaderMap,
     body: GqlBody,
     get: bool,
@@ -213,7 +215,7 @@ async fn execute(
     if let Err(msg) = limits::check(&body.query, &vars, introspection) {
         return gql_error(StatusCode::BAD_REQUEST, &msg);
     }
-    let site = match resolve_site(state, headers).await {
+    let site = match resolve_site(state, now, headers).await {
         Ok(site) => site,
         Err(e) => return e.into_response(),
     };
@@ -241,7 +243,7 @@ async fn execute(
         Err(_) => return crate::http::ApiError::internal().into_response(),
     };
     if get && ok {
-        return cached_json(headers, &out);
+        return cached_json(&out);
     }
     let mut res = axum::Json(out).into_response();
     res.headers_mut()

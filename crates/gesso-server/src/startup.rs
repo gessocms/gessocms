@@ -178,7 +178,9 @@ pub async fn open_database(config: &Config) -> Result<SqlitePool, Problem> {
             data_dir_problem(folder, &e)
         })?;
     }
-    let pool = gesso_db::open::open(&db, true)
+    // Those who read through the public API leave three to everybody else.
+    let most = 3 + config.public_api.places().min(16) as u32;
+    let pool = gesso_db::open::open_for(&db, true, most)
         .await
         .map_err(|e| database_problem(config, &e))?;
     upgrade(config, &pool).await?;

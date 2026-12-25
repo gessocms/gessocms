@@ -13,7 +13,8 @@
 //!   from the editor/global limiter, which skips these paths. The few places
 //!   for those who read at once are shared out by [`places`].
 //! - **Cache-friendly.** `ETag` + `Cache-Control: public, max-age=60`;
-//!   `If-None-Match` answers `304`.
+//!   `If-None-Match` answers `304`. An answer is worked out once for each
+//!   change and [`kept`] until the next one.
 //!
 //! Site: `--public-site` (id or domain), else the site whose domain equals the
 //! `Host` header, else the only site. Otherwise 404.
@@ -21,6 +22,9 @@
 #[cfg(test)]
 pub(crate) mod fixture;
 mod json;
+mod kept;
+#[cfg(test)]
+mod kept_tests;
 mod openapi;
 mod places;
 mod query;
@@ -36,6 +40,7 @@ pub use query::{
 };
 
 use crate::config::Config;
+use crate::http::encoding::{self, Coding};
 use crate::http::rate_limit::{bucket_key, client_ip};
 use crate::http::{ApiError, ErrorBody, RateLimiter, Source};
 use axum::body::Bytes;
@@ -49,8 +54,11 @@ use axum::{Extension, Json, Router};
 use gesso_core::content::address::url_path;
 use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape, Site};
 use gesso_db::published::{self, ItemQuery, PublishedItem};
+use gesso_db::stamp::Stamp;
+use kept::{Answer, Kept, Question};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,12 +94,32 @@ pub struct PublicApiConfig {
     #[arg(long, env = "GESSO_PUBLIC_SITE")]
     pub public_site: Option<String>,
 
-    /// Public API requests served at once. Each uses at most one database
-    /// connection, so the editor always keeps the rest of the pool. Others
-    /// wait briefly, then get 503 + Retry-After. All but one of them can go to
-    /// questions that look at every item of a collection.
-    #[arg(long, env = "GESSO_PUBLIC_CONCURRENCY", default_value_t = 2)]
-    pub public_concurrency: usize,
+    /// Public API answers worked out at once. Each uses at most one database
+    /// connection, and the pool has three more, so that the editor always finds
+    /// one. Others wait briefly, then get 503 + Retry-After. All but one of them
+    /// can go to questions that look at every item of a collection. Default:
+    /// half of the processor cores, at least 2 and at most 4.
+    #[arg(long, env = "GESSO_PUBLIC_CONCURRENCY")]
+    pub public_concurrency: Option<usize>,
+
+    /// Most memory for answers of the public API that are still right, in MiB.
+    /// 0 works each one out anew. It is freed when nobody asks for 5 minutes.
+    #[arg(long, env = "GESSO_PUBLIC_CACHE_MIB", default_value_t = 8)]
+    pub public_cache_mib: usize,
+}
+
+impl PublicApiConfig {
+    /// How many answers are worked out at once.
+    pub fn places(&self) -> usize {
+        let fitting = || places_for(std::thread::available_parallelism().map_or(1, |n| n.get()));
+        self.public_concurrency.unwrap_or_else(fitting).clamp(1, 64)
+    }
+}
+
+/// Visitors and the editor keep at least half of a machine that has more than
+/// two cores. One place is never enough: see [`places`].
+fn places_for(cores: usize) -> usize {
+    (cores / 2).clamp(2, 4)
 }
 
 impl Default for PublicApiConfig {
@@ -101,7 +129,8 @@ impl Default for PublicApiConfig {
             public_rate_limit_refill_per_sec: 10,
             graphql_introspection: false,
             public_site: None,
-            public_concurrency: 2,
+            public_concurrency: Some(2),
+            public_cache_mib: 8,
         }
     }
 }
@@ -126,6 +155,7 @@ pub struct PublicState {
     /// Public requests in flight (see [`PublicApiConfig::public_concurrency`]).
     pub places: Places,
     pub place_wait: Duration,
+    kept: Kept,
 }
 
 impl PublicState {
@@ -141,8 +171,9 @@ impl PublicState {
             site: c.public_site.clone(),
             site_url: config.site_url.clone(),
             graphql: Arc::new(crate::graphql::GraphqlState::new(c.graphql_introspection)),
-            places: Places::new(c.public_concurrency.clamp(1, 64)),
+            places: Places::new(c.places()),
             place_wait: PLACE_WAIT,
+            kept: Kept::new(c.public_cache_mib.saturating_mul(1 << 20), kept::REST),
         }
     }
 
@@ -195,7 +226,11 @@ async fn not_found() -> ApiError {
     ApiError::not_found()
 }
 
-/// Rate limit, method allow-list, CORS preflight and headers.
+/// The database as it was when the request came, for what is kept.
+#[derive(Clone, Copy)]
+pub(crate) struct AsOf(Option<Stamp>);
+
+/// Rate limit, method allow-list, CORS preflight, headers, and what is kept.
 async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -> Response {
     let peer = req
         .extensions()
@@ -245,16 +280,87 @@ async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -
             .insert(header::ALLOW, HeaderValue::from_static(allow));
         return with_public_headers(res);
     }
+    let coding = encoding::negotiate(req.headers(), &Coding::ALL);
+    let question = (method != Method::POST).then(|| {
+        // The site is found by it, unless one was chosen.
+        let host = req.headers().get(header::HOST);
+        let host = host.filter(|_| state.site.is_none());
+        let host = host.and_then(|h| h.to_str().ok()).unwrap_or_default();
+        let path = req.uri().path_and_query().map_or("", |p| p.as_str());
+        Question::new(host, path, coding)
+    });
+    let now = match question {
+        Some(_) => state.kept.now(&state.pool).await,
+        None => None,
+    };
+    let fresh = || state.kept.fresh(question.as_ref()?, now?);
+    if let Some(answer) = fresh() {
+        return with_public_headers(answer.reply(&method, req.headers()));
+    }
     // Held until the response is built: bounds public database use.
     let Some(turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
         return with_public_headers(busy());
     };
+    // Somebody else may have asked the same meanwhile.
+    if let Some(answer) = fresh() {
+        return with_public_headers(answer.reply(&method, req.headers()));
+    }
     req.extensions_mut().insert(turn.clone());
-    let answer = tokio::time::timeout(PLACE_FOR, next.run(req)).await;
+    req.extensions_mut().insert(AsOf(now));
+    let headers = req.headers().clone();
+    let work = async {
+        let mut res = next.run(req).await;
+        let Some(text) = res.extensions_mut().remove::<Text>() else {
+            return res;
+        };
+        let (Some(question), false) = (question, turn.refused()) else {
+            return res;
+        };
+        let answer = state.pack(&question, text, coding).await;
+        if let Some(now) = now {
+            state.kept.keep(question, now, answer.clone());
+        }
+        answer.reply(&method, &headers)
+    };
+    let answer = tokio::time::timeout(PLACE_FOR, work).await;
     with_public_headers(match answer {
         Ok(answer) if !turn.refused() => answer,
         _ => busy(),
     })
+}
+
+/// An answer that may be given again, on its way from the handler to [`guard`].
+#[derive(Clone)]
+struct Text {
+    tag: HeaderValue,
+    body: Bytes,
+}
+
+impl PublicState {
+    /// `text` in the form that was asked for. It is compressed once, for as long
+    /// as the answer says the same.
+    async fn pack(&self, question: &Question, text: Text, coding: Option<Coding>) -> Answer {
+        let Text { tag, body } = text;
+        let plain = |body| Answer {
+            tag: tag.clone(),
+            coding: None,
+            body,
+        };
+        let Some(coding) = coding.filter(|_| encoding::worth_it(body.len() as u64)) else {
+            return plain(body);
+        };
+        if let Some(answer) = self.kept.same(question, &tag) {
+            return answer;
+        }
+        match encoding::pack(body.clone(), coding).await {
+            Some(packed) => Answer {
+                body: packed,
+                coding: Some(coding),
+                ..plain(Bytes::new())
+            },
+            None => plain(body),
+        }
+    }
 }
 
 /// 503 + Retry-After when no place came free in time.
@@ -287,13 +393,15 @@ fn with_public_headers(mut res: Response) -> Response {
 /// Which site this request reads. See the module docs.
 pub(crate) async fn resolve_site(
     state: &PublicState,
+    AsOf(now): AsOf,
     headers: &HeaderMap,
 ) -> Result<Site, ApiError> {
-    let sites = gesso_db::sites::list(&state.pool).await?;
+    let sites = state.kept.sites(&state.pool, now).await?;
     if let Some(want) = state.site.as_deref() {
         return sites
-            .into_iter()
+            .iter()
             .find(|s| s.id == want || s.domain.eq_ignore_ascii_case(want))
+            .cloned()
             .ok_or(ApiError::not_found());
     }
     if let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) {
@@ -306,51 +414,32 @@ pub(crate) async fn resolve_site(
             return Ok(site.clone());
         }
     }
-    match sites.as_slice() {
+    match &*sites {
         [only] => Ok(only.clone()),
         _ => Err(ApiError::not_found()),
     }
 }
 
-/// JSON with a strong ETag; `304` when `If-None-Match` matches.
-pub(crate) fn cached_json(headers: &HeaderMap, body: &Value) -> Response {
+/// JSON with a strong ETag. The guard keeps it, compresses it, and answers
+/// `304` when `If-None-Match` matches.
+pub(crate) fn cached_json(body: &Value) -> Response {
     match serde_json::to_vec(body) {
-        Ok(bytes) => cached(headers, bytes.into()),
+        Ok(bytes) => cached(bytes.into()),
         Err(_) => ApiError::internal().into_response(),
     }
 }
 
-fn cached(headers: &HeaderMap, bytes: Bytes) -> Response {
-    let digest = Sha256::digest(&bytes);
+fn cached(body: Bytes) -> Response {
+    let digest = Sha256::digest(&body);
     let mut tag = String::with_capacity(34);
     tag.push('"');
     for b in &digest[..16] {
-        tag.push_str(&format!("{b:02x}"));
+        let _ = write!(tag, "{b:02x}");
     }
     tag.push('"');
-    let etag = HeaderValue::from_str(&tag).unwrap_or(HeaderValue::from_static("\"0\""));
-    let fresh = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| {
-            v.split(',')
-                .map(|t| t.trim().trim_start_matches("W/"))
-                .any(|t| t == tag || t == "*")
-        });
-    let mut res = if fresh {
-        StatusCode::NOT_MODIFIED.into_response()
-    } else {
-        (
-            [(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            )],
-            bytes,
-        )
-            .into_response()
-    };
-    res.headers_mut().insert(header::ETAG, etag);
-    res.headers_mut().insert(header::CACHE_CONTROL, CACHE);
+    let tag = HeaderValue::from_str(&tag).unwrap_or(HeaderValue::from_static("\"0\""));
+    let mut res = Response::default();
+    res.extensions_mut().insert(Text { tag, body });
     res
 }
 
@@ -364,9 +453,13 @@ fn query_pairs(uri: &Uri) -> Result<Vec<(String, String)>, ApiError> {
 }
 
 /// The public collections of the site that was asked for, and its address.
-async fn open(state: &PublicState, headers: &HeaderMap) -> Result<(Vec<Shape>, String), ApiError> {
-    let site = resolve_site(state, headers).await?;
-    let schema = published::public_schema(&state.pool, &site.id).await?;
+async fn open(
+    state: &PublicState,
+    now: AsOf,
+    headers: &HeaderMap,
+) -> Result<(Arc<[Shape]>, String), ApiError> {
+    let site = resolve_site(state, now, headers).await?;
+    let schema = state.kept.collections(&state.pool, now.0, &site.id).await?;
     Ok((schema, state.base(&site)))
 }
 
@@ -377,13 +470,14 @@ fn find_collection<'a>(schema: &'a [Shape], slug: &str) -> Result<&'a Shape, Api
 
 async fn list_collections(
     State(state): State<PublicState>,
+    Extension(now): Extension<AsOf>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Result<Response, ApiError> {
     if !query_pairs(&uri)?.is_empty() {
         return Err(ApiError::bad_request("unknown parameter"));
     }
-    let (schema, _) = open(&state, &headers).await?;
+    let (schema, _) = open(&state, now, &headers).await?;
     let public = |slug: &&str| schema.iter().any(|c| c.collection.slug == **slug);
     let field = |f: &Field| {
         let mut out = json!({
@@ -423,7 +517,7 @@ async fn list_collections(
             })
         })
         .collect();
-    Ok(cached_json(&headers, &json!({ "data": data })))
+    Ok(cached_json(&json!({ "data": data })))
 }
 
 /// [`item_json`] of each item, with the fields in `expand` put in place of
@@ -450,13 +544,14 @@ async fn items_json(
 
 async fn list_items(
     State(state): State<PublicState>,
+    Extension(now): Extension<AsOf>,
     Extension(turn): Extension<Turn>,
     Path(slug): Path<String>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let (schema, base) = open(&state, &headers).await?;
+    let (schema, base) = open(&state, now, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
     let mut params = query::parse_list_params(&pairs, Some(&shape.fields))?;
     let after = (params.cursor)
@@ -482,14 +577,12 @@ async fn list_items(
     let next = last.map(|last| encode_item_cursor(params.sort, last));
     let data = items_json(&state, &schema, shape, &base, &params.expand, &rows).await?;
     let page = json!({ "limit": params.limit, "nextCursor": next, "total": found.total });
-    Ok(cached_json(
-        &headers,
-        &json!({ "data": data, "page": page }),
-    ))
+    Ok(cached_json(&json!({ "data": data, "page": page })))
 }
 
 async fn get_item(
     State(state): State<PublicState>,
+    Extension(now): Extension<AsOf>,
     Path((slug, item)): Path<(String, String)>,
     headers: HeaderMap,
     uri: Uri,
@@ -501,18 +594,19 @@ async fn get_item(
         _ => return Err(ApiError::bad_request("unknown parameter")),
     };
     validate_slug(&item, false).map_err(|_| ApiError::not_found())?;
-    let (schema, base) = open(&state, &headers).await?;
+    let (schema, base) = open(&state, now, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
     let expand = query::parse_expand(expand, &shape.fields)?;
     let found = published::item_by_slug(&state.pool, &shape.collection.id, &item)
         .await?
         .ok_or(ApiError::not_found())?;
     let data = items_json(&state, &schema, shape, &base, &expand, &[found]).await?;
-    Ok(cached_json(&headers, &json!({ "data": data.first() })))
+    Ok(cached_json(&json!({ "data": data.first() })))
 }
 
 async fn list_pages(
     State(state): State<PublicState>,
+    Extension(now): Extension<AsOf>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Result<Response, ApiError> {
@@ -522,7 +616,7 @@ async fn list_pages(
         .map(|c| decode_page_cursor(&c))
         .transpose()
         .map_err(ApiError::bad_request)?;
-    let site = resolve_site(&state, &headers).await?;
+    let site = resolve_site(&state, now, &headers).await?;
     let rows =
         published::list_page_summaries(&state.pool, &site.id, after.as_deref(), params.limit + 1)
             .await?;
@@ -536,7 +630,6 @@ async fn list_pages(
         .map(|p| page_summary_json(p, &base))
         .collect();
     Ok(cached_json(
-        &headers,
         &json!({ "data": data, "page": { "limit": params.limit, "nextCursor": next, "total": total } }),
     ))
 }
@@ -545,6 +638,7 @@ async fn list_pages(
 /// are at their whole path, like `/api/v1/pages/docs/setup`.
 async fn get_page(
     State(state): State<PublicState>,
+    Extension(now): Extension<AsOf>,
     Path(slug): Path<String>,
     headers: HeaderMap,
     uri: Uri,
@@ -553,7 +647,7 @@ async fn get_page(
         return Err(ApiError::bad_request("unknown parameter"));
     }
     validate_path(&slug, false).map_err(|_| ApiError::not_found())?;
-    let site = resolve_site(&state, &headers).await?;
+    let site = resolve_site(&state, now, &headers).await?;
     let mut page = None;
     if slug == "index" {
         page = published::page_by_slug(&state.pool, &site.id, "").await?;
@@ -582,7 +676,7 @@ async fn get_page(
     let page = page.ok_or(ApiError::not_found())?;
     let mut body = Map::new();
     body.insert("data".into(), page_json(page, &state.base(&site)));
-    Ok(cached_json(&headers, &Value::Object(body)))
+    Ok(cached_json(&Value::Object(body)))
 }
 
 /// A page in a list, without its tree.
