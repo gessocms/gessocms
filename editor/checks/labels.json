@@ -677,6 +677,10 @@
       "means": "A ready-made section: the way from the first question to the end in numbered steps."
     },
     {
+      "label": "How it works here",
+      "means": "What an owner sets for the program of an add-on"
+    },
+    {
       "label": "How visits are counted",
       "means": "The settings of the counting."
     },
