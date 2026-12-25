@@ -156,7 +156,7 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    const names = ['Back to Home', 'Publish', 'Menu', 'Undo', 'Redo', 'Layers', 'Page', 'Inspector'];
+    const names = ['Back to Home', 'Publish', 'Menu', 'Undo', 'Redo', 'Layers', 'Page', 'Design'];
     const boxes = await Promise.all(names.map((n) => button(page, n).boundingBox()));
     // The way out and what goes on with the page at the top, and what a thumb needs at the bottom.
     const rows: { y: number; names: string[] }[] = [];
@@ -166,7 +166,7 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
       if (row) row.names.push(names[i]!);
       else rows.push({ y, names: [names[i]!] });
     });
-    expect(rows.map((row) => row.names)).toEqual([['Back to Home', 'Publish', 'Menu'], ['Undo', 'Redo', 'Layers', 'Page', 'Inspector']]);
+    expect(rows.map((row) => row.names)).toEqual([['Back to Home', 'Publish', 'Menu'], ['Undo', 'Redo', 'Layers', 'Page', 'Design']]);
     expect(rows[0]!.y < 60 && rows[1]!.y > 740).toBe(true);
     expect(Math.max(...boxes.map((b) => b!.x + b!.width)) <= width).toBe(true);
   }
@@ -180,7 +180,7 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
   await page.keyboard.press('Escape');
 
   // The panels start below the bar.
-  await button(page, 'Inspector').click();
+  await button(page, 'Design').click();
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('tab', { name: 'Design', exact: true }).click();
   await page.unroute('**/changes');

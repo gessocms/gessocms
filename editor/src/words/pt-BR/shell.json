@@ -16,8 +16,8 @@
     "Não foi possível carregar o inspetor."
   ],
   "Shell.inspector": [
-    "Inspector",
-    "Inspetor"
+    "Design",
+    "Design"
   ],
   "Shell.layers": [
     "Layers",
@@ -32,8 +32,8 @@
     "Conteúdo da página"
   ],
   "Tabs.inspector": [
-    "Inspector",
-    "Inspetor"
+    "Design",
+    "Design"
   ],
   "TopBar.back_to_the_page": [
     "Back to the page",

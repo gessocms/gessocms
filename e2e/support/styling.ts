@@ -51,7 +51,7 @@ export function darkMode(browser: Browser, bin: string) {
 
     await decide('When their device is set to dark, or when they choose it');
     await editor.goto(`${base}/editor/?tab=Navigation`);
-    await editor.getByRole('checkbox', { name: 'Switch between light and dark' }).check();
+    await editor.getByRole('checkbox', { name: 'Light and dark' }).check();
     await publishLook(editor);
     await publishAndVisit(site, home);
     const chosen = await visit('dark', async (page) => {

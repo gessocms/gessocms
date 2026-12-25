@@ -2822,8 +2822,8 @@
     "Mostrar el nombre del sitio y el menú al principio de todas las páginas"
   ],
   "SiteHeader.switch_between_light_and_dark": [
-    "Switch between light and dark",
-    "Cambiar entre claro y oscuro"
+    "Light and dark",
+    "Claro y oscuro"
   ],
   "SiteHeader.use_the_site_header": [
     "Use the site header",
@@ -4166,8 +4166,8 @@
     "Artículo"
   ],
   "Workspace.bundled_by_gesso_start_a": [
-    "Layouts for new pages, content types with their fields ready, and small programs for the site.",
-    "Maquetaciones para páginas nuevas, tipos de contenido con sus campos listos y pequeños programas para el sitio."
+    "Templates for new pages, content types with their fields ready, and small programs for the site.",
+    "Plantillas para páginas nuevas, tipos de contenido con sus campos listos y pequeños programas para el sitio."
   ],
   "Workspace.close": [
     "Close",
@@ -4222,12 +4222,12 @@
     "Abrir {name} →"
   ],
   "Workspace.page_layout": [
-    "Page layout",
-    "Maquetación de página"
+    "Page template",
+    "Plantilla de página"
   ],
   "Workspace.page_layouts": [
-    "Page layouts",
-    "Maquetaciones de página"
+    "Page templates",
+    "Plantillas de página"
   ],
   "Workspace.plugins": [
     "Tools",
@@ -4246,8 +4246,8 @@
     "Ya tienes uno con este nombre. Elige otro."
   ],
   "Workspace.use_layout": [
-    "Use layout",
-    "Usar maquetación"
+    "Use template",
+    "Usar plantilla"
   ],
   "activity.approved": [
     "approved",
@@ -5666,8 +5666,8 @@
     "Esta será la página de inicio del sitio."
   ],
   "entry.inspector": [
-    "Inspector",
-    "Inspector"
+    "Design",
+    "Diseño"
   ],
   "entry.layers": [
     "Layers",
@@ -5730,8 +5730,8 @@
     "Algunos cambios aún no están guardados. Se quedan en este navegador y se envían cuando vuelvas a iniciar sesión aquí. ¿Cerrar sesión de todos modos?"
   ],
   "entry.starting_layout": [
-    "Starting layout",
-    "Maquetación inicial"
+    "Start with",
+    "Empezar con"
   ],
   "entry.title": [
     "Title",

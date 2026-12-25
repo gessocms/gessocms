@@ -660,8 +660,8 @@
     "Los cambios valen para tabletas y teléfonos, de 768 px o menos."
   ],
   "design.DesignPanel.choose_an_element_on_the": [
-    "Choose an element on the canvas or in Layers to adjust its layout, color and typography.",
-    "Elige un elemento en la página o en Capas para ajustar su maquetación, color y tipografía."
+    "Choose a block on the page or in Layers to change its size, color and text.",
+    "Elige un bloque en la página o en Capas para cambiar su tamaño, su color y su texto."
   ],
   "design.DesignPanel.could_not_load_them_reload": [
     "Could not load them. Reload the page.",
@@ -832,8 +832,8 @@
     "Restablecer todo ({count})"
   ],
   "design.DesignPanel.select_a_layer": [
-    "Select a layer",
-    "Selecciona una capa"
+    "Select a block",
+    "Selecciona un bloque"
   ],
   "design.DesignPanel.set_separately_for": [
     "Set separately for {also}",

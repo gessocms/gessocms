@@ -16,8 +16,8 @@
     "No se pudo cargar el inspector."
   ],
   "Shell.inspector": [
-    "Inspector",
-    "Inspector"
+    "Design",
+    "Diseño"
   ],
   "Shell.layers": [
     "Layers",
@@ -32,8 +32,8 @@
     "Contenido de la página"
   ],
   "Tabs.inspector": [
-    "Inspector",
-    "Inspector"
+    "Design",
+    "Diseño"
   ],
   "TopBar.back_to_the_page": [
     "Back to the page",

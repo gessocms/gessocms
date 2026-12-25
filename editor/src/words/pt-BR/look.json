@@ -304,8 +304,8 @@
     "Sombras"
   ],
   "Look.show_the_switch_in_the": [
-    "Show the switch in the header, under Menu, or add the block “Light and dark” to a page. It needs a small script on your pages.",
-    "Mostre o seletor no cabeçalho, em Menu, ou adicione o bloco “Claro e escuro” a uma página. Ele precisa de um pequeno script nas suas páginas."
+    "Turn on “Light and dark” under Menu and footer, or add the block “Light and dark” to a page. It needs a small script on your pages.",
+    "Ative “Claro e escuro” em Menu e rodapé ou adicione o bloco “Claro e escuro” a uma página. Ele precisa de um pequeno script nas suas páginas."
   ],
   "Look.show_where": [
     "Show where",

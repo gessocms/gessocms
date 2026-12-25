@@ -660,8 +660,8 @@
     "As alterações valem para tablets e celulares, com 768 px ou menos."
   ],
   "design.DesignPanel.choose_an_element_on_the": [
-    "Choose an element on the canvas or in Layers to adjust its layout, color and typography.",
-    "Escolha um elemento na página ou em Camadas para ajustar o layout, as cores e a tipografia."
+    "Choose a block on the page or in Layers to change its size, color and text.",
+    "Escolha um bloco na página ou em Camadas para mudar o tamanho, a cor e o texto dele."
   ],
   "design.DesignPanel.could_not_load_them_reload": [
     "Could not load them. Reload the page.",
@@ -832,8 +832,8 @@
     "Redefinir tudo ({count})"
   ],
   "design.DesignPanel.select_a_layer": [
-    "Select a layer",
-    "Selecione uma camada"
+    "Select a block",
+    "Selecione um bloco"
   ],
   "design.DesignPanel.set_separately_for": [
     "Set separately for {also}",

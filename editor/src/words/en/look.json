@@ -78,7 +78,7 @@
   "Look.reset_theme": "Reset colors and fonts",
   "Look.same_as_text": "Same as text",
   "Look.shadows": "Shadows",
-  "Look.show_the_switch_in_the": "Show the switch in the header, under Menu, or add the block “Light and dark” to a page. It needs a small script on your pages.",
+  "Look.show_the_switch_in_the": "Turn on “Light and dark” under Menu and footer, or add the block “Light and dark” to a page. It needs a small script on your pages.",
   "Look.show_where": "Show where",
   "Look.sizes_and_spaces": "Sizes",
   "Look.space_around_pages": "Space around pages",

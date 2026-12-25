@@ -2822,8 +2822,8 @@
     "Mostrar o nome do site e o menu no topo de todas as páginas"
   ],
   "SiteHeader.switch_between_light_and_dark": [
-    "Switch between light and dark",
-    "Trocar entre claro e escuro"
+    "Light and dark",
+    "Claro e escuro"
   ],
   "SiteHeader.use_the_site_header": [
     "Use the site header",
@@ -4166,8 +4166,8 @@
     "Artigo"
   ],
   "Workspace.bundled_by_gesso_start_a": [
-    "Layouts for new pages, content types with their fields ready, and small programs for the site.",
-    "Layouts para novas páginas, tipos de conteúdo com os campos prontos e pequenos programas para o site."
+    "Templates for new pages, content types with their fields ready, and small programs for the site.",
+    "Modelos para novas páginas, tipos de conteúdo com os campos prontos e pequenos programas para o site."
   ],
   "Workspace.close": [
     "Close",
@@ -4222,12 +4222,12 @@
     "Abrir {name} →"
   ],
   "Workspace.page_layout": [
-    "Page layout",
-    "Layout de página"
+    "Page template",
+    "Modelo de página"
   ],
   "Workspace.page_layouts": [
-    "Page layouts",
-    "Layouts de página"
+    "Page templates",
+    "Modelos de página"
   ],
   "Workspace.plugins": [
     "Tools",
@@ -4246,8 +4246,8 @@
     "Você já tem um com este nome. Escolha outro."
   ],
   "Workspace.use_layout": [
-    "Use layout",
-    "Usar layout"
+    "Use template",
+    "Usar modelo"
   ],
   "activity.approved": [
     "approved",
@@ -5666,8 +5666,8 @@
     "Esta será a página inicial do site."
   ],
   "entry.inspector": [
-    "Inspector",
-    "Inspetor"
+    "Design",
+    "Design"
   ],
   "entry.layers": [
     "Layers",
@@ -5730,8 +5730,8 @@
     "Algumas edições ainda não estão salvas. Elas ficam neste navegador e são enviadas quando você entrar aqui de novo. Sair mesmo assim?"
   ],
   "entry.starting_layout": [
-    "Starting layout",
-    "Layout inicial"
+    "Start with",
+    "Começar com"
   ],
   "entry.title": [
     "Title",

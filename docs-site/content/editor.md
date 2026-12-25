@@ -244,7 +244,7 @@ To bring back only a part, open **Put back some of it** below a version. It list
 
 In **Build** the page has more tools than in **Edit**. Whatever you do with the pointer has a way with the keyboard, and screen readers hear what was done.
 
-- **Menu of a block.** Right-click it, choose the three dots in its tools, or press Shift+F10. It holds what fits the block: turn it into another kind, put a container around it, copy its look, make a shared part of it.
+- **Menu of a block.** Right-click it, choose the three dots in its tools, or press Shift+F10. It holds what fits the block: turn it into another kind, put a box around it, copy its look, make a shared part of it.
 - **Several blocks.** Click with Shift or Ctrl/Cmd, or drag a frame from an empty place around them. With the keyboard, hold Shift with Up or Down. You can move, copy, wrap and remove them together, and what you set in **Design** goes to all of them.
 - **Copy the look.** Ctrl/Cmd+Alt+C takes the styles of a block, Ctrl/Cmd+Alt+V gives them to those selected.
 - **Handles.** Drag the small bars at a block for the space inside and below it, the gap, its width, and the line between two columns. They stop at the spaces of your site, at parts of the whole width and at twelfths for columns. Hold Alt to drag without stops. With the focus on a handle the arrows change it, with Shift in larger steps. Escape leaves it as it was.
@@ -286,7 +286,7 @@ A name you made cannot be taken out while a page, layout, shared part or style u
 
 A site is light until you choose something else for **Visitors see dark colors**, under **Colors and fonts**: when their device is set to dark, or also when they choose it. Gesso works out the dark colors from yours, and you can choose each of them yourself. **Dark** above the page shows it.
 
-- When visitors may choose, turn on **Switch between light and dark** under **Menu and footer**. Pages with the switch have a small script. Without JavaScript the device decides, and the switch is not shown.
+- When visitors may choose, turn on **Light and dark** under **Menu and footer**. Pages with the switch have a small script. Without JavaScript the device decides, and the switch is not shown.
 - A block with a fixed color or a picture behind it stays light, with everything in it. For a block that should change too, choose **In dark mode** in its settings and give it a color.
 - A site whose colors are dark already has no dark mode of its own.
 - The check before publishing looks at the light colors. The panel and **Colors and fonts** warn about the dark ones.

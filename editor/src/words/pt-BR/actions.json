@@ -256,8 +256,8 @@
     "Agora é: {kind}."
   ],
   "list.it_is_in_a_container": [
-    "It is in a container of its own now.",
-    "Agora está em um contêiner próprio."
+    "It is in a box of its own now.",
+    "Agora está em uma caixa própria."
   ],
   "list.it_looks_as_the_site": [
     "It looks as the site says now.",
@@ -332,8 +332,8 @@
     "prévia visitantes"
   ],
   "list.put_a_container_around_it": [
-    "Put a container around it",
-    "Colocar um contêiner em volta"
+    "Put a box around it",
+    "Colocar uma caixa em volta"
   ],
   "list.ready_made_insert": [
     "ready-made insert",
@@ -436,8 +436,8 @@
     "Tirar a aparência própria"
   ],
   "list.take_the_container_away": [
-    "Take the container away",
-    "Tirar o contêiner"
+    "Take the box away",
+    "Tirar a caixa"
   ],
   "list.text": [
     "{percent}%",
@@ -488,8 +488,8 @@
     "Ver a página"
   ],
   "list.what_was_in_the_container": [
-    "What was in the container stays, without it.",
-    "O que estava no contêiner fica, sem ele."
+    "What was in the box stays, without it.",
+    "O que estava na caixa fica, sem ela."
   ],
   "list.write_in_it": [
     "Write in it",

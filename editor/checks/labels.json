@@ -1073,6 +1073,10 @@
       "means": "A ready-made section: questions and answers that can all be read at once."
     },
     {
+      "label": "Page templates",
+      "means": "Add-ons that bring a page to start from."
+    },
+    {
       "label": "Read and change them",
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
@@ -1289,6 +1293,10 @@
       "means": "A picture as wide as it is high."
     },
     {
+      "label": "Start with",
+      "means": "What a new page begins with: nothing, an article, a landing page or a template of the site."
+    },
+    {
       "label": "Statistics",
       "means": "How often visitors look at the site, and what was published."
     },
@@ -1431,6 +1439,10 @@
     {
       "label": "Use from this device",
       "means": "A file from this device goes up and stands on the page at once."
+    },
+    {
+      "label": "Use template",
+      "means": "Makes a page from a template that an add-on brings."
     },
     {
       "label": "Use the suggestion",
@@ -1590,6 +1602,18 @@
     }
   ],
   "retired": [
+    {
+      "words": "inspector",
+      "say": "Design"
+    },
+    {
+      "words": "container",
+      "say": "Box"
+    },
+    {
+      "words": "page layouts?",
+      "say": "Page templates"
+    },
     {
       "words": "restore|revert|roll back",
       "say": "Back to what is live"
@@ -1890,7 +1914,6 @@
     "Imported, except for",
     "Improvement checklist",
     "In places",
-    "Inspector",
     "Install",
     "Installed",
     "Invitations",
@@ -1973,7 +1996,6 @@
     "Open the review",
     "Order",
     "Original size",
-    "Page layouts",
     "Page title",
     "Page views",
     "Passkeys",
@@ -2095,7 +2117,6 @@
     "Start the import",
     "Start with this layout",
     "Starting",
-    "Starting layout",
     "Stop",
     "Style",
     "Subheading",
@@ -2135,7 +2156,6 @@
     "Use a recovery key",
     "Use dark colors",
     "Use email and password",
-    "Use layout",
     "Use light colors",
     "Use the site header",
     "Use the value from wider screens",
