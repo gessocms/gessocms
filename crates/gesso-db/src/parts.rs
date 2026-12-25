@@ -64,17 +64,6 @@ pub async fn create_in(
     seo: Map<String, Value>,
     right: Right<'_>,
 ) -> Result<Page, DbError> {
-    let have: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pages WHERE site_id = ? AND page_kind = 'part' AND deleted_at IS NULL",
-    )
-    .bind(site_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    if have >= MAX_PARTS {
-        return Err(refused(format!(
-            "A site can have {MAX_PARTS} shared parts."
-        )));
-    }
     let id = new_id();
     let page = Page {
         slug: part_slug(&id),
@@ -85,6 +74,26 @@ pub async fn create_in(
         seo,
         updated_at: 0,
     };
+    store_in(conn, page, right).await
+}
+
+/// [`create_in`] for a part that has its id already.
+pub async fn store_in(
+    conn: &mut SqliteConnection,
+    page: Page,
+    right: Right<'_>,
+) -> Result<Page, DbError> {
+    let have: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pages WHERE site_id = ? AND page_kind = 'part' AND deleted_at IS NULL",
+    )
+    .bind(&page.site_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if have >= MAX_PARTS {
+        return Err(refused(format!(
+            "A site can have {MAX_PARTS} shared parts."
+        )));
+    }
     let page = pages::create_in(conn, page, right).await?;
     sqlx::query("UPDATE pages SET page_kind = 'part' WHERE id = ?")
         .bind(&page.id)

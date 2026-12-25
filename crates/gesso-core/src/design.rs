@@ -202,7 +202,7 @@ impl Design {
         }
     }
 
-    fn names_mut(&mut self, group: Group) -> &mut Vec<Named> {
+    pub fn names_mut(&mut self, group: Group) -> &mut Vec<Named> {
         match group {
             Group::Color => &mut self.colors,
             Group::Type => &mut self.sizes,
@@ -223,6 +223,14 @@ impl Design {
             Looks::Text => &self.text,
             Looks::Button => &self.buttons,
             Looks::Block => &self.classes,
+        }
+    }
+
+    pub fn looks_mut(&mut self, family: Looks) -> &mut Vec<Look> {
+        match family {
+            Looks::Text => &mut self.text,
+            Looks::Button => &mut self.buttons,
+            Looks::Block => &mut self.classes,
         }
     }
 
@@ -385,17 +393,12 @@ impl Design {
             match used {
                 Used::Variable(variable, _) => variables.push(variable.clone()),
                 Used::Look(family, id, _) => {
-                    let looks = match family {
-                        Looks::Text => &mut self.text,
-                        Looks::Button => &mut self.buttons,
-                        Looks::Block => &mut self.classes,
-                    };
                     let Some(look) = from.looks(*family).iter().find(|l| l.id == *id) else {
                         continue;
                     };
                     let refers = look.style.values().flat_map(|css| self::variables(css));
                     variables.extend(refers.map(str::to_owned));
-                    looks.push(look.clone());
+                    self.looks_mut(*family).push(look.clone());
                 }
             }
         }

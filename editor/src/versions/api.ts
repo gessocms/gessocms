@@ -70,13 +70,14 @@ export async function restoreVersion(
   pageId: string,
   versionId: string,
   seen: Seen = {},
+  only?: string[],
   cookie: string = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<RestoredPage> {
   const res = await post(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}/restore`, {
     method: 'POST',
     headers: headers(cookie),
-    body: JSON.stringify({ base: seen.base, client: seen.client, user: seen.user }),
+    body: JSON.stringify({ base: seen.base, client: seen.client, user: seen.user, only }),
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();

@@ -1,0 +1,233 @@
+{
+  "gesso": 1,
+  "template": {
+    "name": "Open day",
+    "about": "One page that invites people to a day at your place, with a form to say that they come.",
+    "author": "The Gesso project",
+    "licence": "CC0-1.0"
+  },
+  "pictures": [
+    {
+      "name": "bunting",
+      "file": "bunting.svg",
+      "alt": "Colored bunting above a small house"
+    }
+  ],
+  "forms": [
+    {
+      "id": "coming",
+      "title": "Open day",
+      "fields": [
+        {
+          "label": "Your name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "label": "Email",
+          "kind": "email",
+          "required": true
+        },
+        {
+          "label": "How many of you are coming?",
+          "kind": "text",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "open-day",
+      "title": "Open day",
+      "seo": {
+        "description": "Come and look around. When, where, and what there is to see."
+      },
+      "tree": {
+        "id": "page",
+        "kind": "page",
+        "children": [
+          {
+            "id": "opening",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Come and look around",
+                "props": {
+                  "level": 1,
+                  "look": "title"
+                },
+                "style": {
+                  "margin": "0"
+                }
+              },
+              {
+                "id": "lead",
+                "kind": "text",
+                "text": "For one day all our doors are open. Bring your family and your questions.",
+                "props": {
+                  "look": "lead"
+                },
+                "style": {
+                  "margin": "0"
+                }
+              },
+              {
+                "id": "when",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "align-items": "center",
+                  "gap": "var(--site-space-m)"
+                },
+                "children": [
+                  {
+                    "id": "when-icon",
+                    "kind": "icon",
+                    "props": {
+                      "icon": "calendar"
+                    },
+                    "style": {
+                      "font-size": "22px",
+                      "color": "var(--site-accent)",
+                      "flex-shrink": "0"
+                    }
+                  },
+                  {
+                    "id": "when-text",
+                    "kind": "text",
+                    "text": "Saturday, 10:00 to 16:00",
+                    "props": {
+                      "look": "body"
+                    },
+                    "style": {
+                      "margin": "0"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "where",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "align-items": "center",
+                  "gap": "var(--site-space-m)"
+                },
+                "children": [
+                  {
+                    "id": "where-icon",
+                    "kind": "icon",
+                    "props": {
+                      "icon": "map-pin"
+                    },
+                    "style": {
+                      "font-size": "22px",
+                      "color": "var(--site-accent)",
+                      "flex-shrink": "0"
+                    }
+                  },
+                  {
+                    "id": "where-text",
+                    "kind": "text",
+                    "text": "12 Garden Street",
+                    "props": {
+                      "look": "body"
+                    },
+                    "style": {
+                      "margin": "0"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "picture",
+                "kind": "image",
+                "props": {
+                  "src": "picture:bunting",
+                  "alt": "Colored bunting above a small house"
+                },
+                "style": {
+                  "width": "100%",
+                  "border-radius": "var(--site-radius-m)"
+                }
+              }
+            ]
+          },
+          {
+            "id": "programme",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "programme-title",
+                "kind": "heading",
+                "text": "What there is to see",
+                "props": {
+                  "level": 2
+                },
+                "style": {
+                  "margin": "0"
+                }
+              },
+              {
+                "id": "programme-list",
+                "kind": "text",
+                "props": {
+                  "rich": true,
+                  "text": "<ul><li>Tours at 11:00 and 14:00</li><li>Coffee and cake all day</li><li>Something to do for children</li></ul>"
+                }
+              }
+            ]
+          },
+          {
+            "id": "coming",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)"
+            },
+            "children": [
+              {
+                "id": "coming-title",
+                "kind": "heading",
+                "text": "Tell us that you are coming",
+                "props": {
+                  "level": 2
+                },
+                "style": {
+                  "margin": "0"
+                }
+              },
+              {
+                "id": "coming-form",
+                "kind": "form",
+                "props": {
+                  "form": "form:coming"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

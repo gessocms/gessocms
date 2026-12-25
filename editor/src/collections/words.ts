@@ -43,9 +43,13 @@ export function wholeItem(fields: readonly Field[], before: Content, after: Cont
 }
 
 /** Everything that differs, in the order of the form. */
-export function describeItem(fields: readonly Field[], before: Content, after: Content, names: Names = NO_NAMES): Detail[] {
+export const describeItem = (fields: readonly Field[], before: Content, after: Content, names?: Names): Detail[] =>
+  fieldsThatDiffer(fields, before, after, names).map(([, detail]) => detail);
+
+/** The same, each with the key of its field. */
+export function fieldsThatDiffer(fields: readonly Field[], before: Content, after: Content, names: Names = NO_NAMES): [string, Detail][] {
   const props = [SLUG, ...fields.map((f) => f.key), ...Object.keys(SEARCH).map((key) => SEO + key)];
-  const out: Detail[] = [];
+  const out: [string, Detail][] = [];
   for (const prop of props) {
     const [a, b] = [valueOf(before, prop), valueOf(after, prop)];
     if (same(isEmpty(a) || a === false ? null : a, isEmpty(b) || b === false ? null : b)) continue;
@@ -54,12 +58,12 @@ export function describeItem(fields: readonly Field[], before: Content, after: C
     if (type === 'image') {
       const src = (id: Value | undefined) => names.media.get(String(id))?.src ?? '';
       if (src(a) || src(b)) {
-        out.push({ what, before: src(a), after: src(b), image: true });
+        out.push([prop, { what, before: src(a), after: src(b), image: true }]);
         continue;
       }
     }
     const [from, to] = [propText(fields, prop, a, names), propText(fields, prop, b, names)];
-    out.push(from !== to ? { what, before: from, after: to } : { what, before: t('collections.words.as_it_was'), after: t('collections.words.changed_with_the_same_words') });
+    out.push([prop, from !== to ? { what, before: from, after: to } : { what, before: t('collections.words.as_it_was'), after: t('collections.words.changed_with_the_same_words') }]);
   }
   return out;
 }

@@ -46,6 +46,7 @@ Later: WASM plugins in a sandbox, and multi-site.
 - [Import](@/import.md) — move a site from WordPress, Ghost, Webflow, files or a feed.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [Content types](@/collections.md) — fields, items, lists, history.
+- [Template files](@/template-files.md) — save a page to start others from, take pages to another site, the gallery.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.

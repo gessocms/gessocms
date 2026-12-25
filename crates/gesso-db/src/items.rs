@@ -10,8 +10,8 @@ use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
-    begin_immediate, clamp_limit, menus, now_ms, parse_object, published, redirects, DbError,
-    MAX_PAGE_BYTES,
+    begin_immediate, clamp_limit, menus, now_ms, parse_object, published, redirects, versions,
+    DbError, MAX_PAGE_BYTES,
 };
 use futures_util::TryStreamExt;
 use gesso_core::content::address::Numbers;
@@ -20,7 +20,7 @@ use gesso_core::content::{
     check_seo, Collection, Field, FieldType, Item, ItemStatus, LiveItem, Problem, Shape, Target,
     TargetKind, ValidationError,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
@@ -555,6 +555,21 @@ pub async fn update_by(
     item: &Item,
     by: &Author<'_>,
 ) -> Result<Item, DbError> {
+    let (stored, next) = checked_in(conn, item).await?;
+    if (&next.slug, &next.data, &next.seo) != (&stored.slug, &stored.data, &stored.seo) {
+        let (times, target) = ((stored.updated_at, now_ms()), Target::item(&stored.id));
+        versions::hourly_in(conn, &target, times, || snapshot(&stored)).await?;
+    }
+    write_in(conn, &stored, next, by).await
+}
+
+/// Content of a saved version.
+pub(crate) fn snapshot(item: &Item) -> Value {
+    json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
+}
+
+/// The stored item, and it with the content of `item`, ready to be written.
+async fn checked_in(conn: &mut SqliteConnection, item: &Item) -> Result<(Item, Item), DbError> {
     let stored = get_in(conn, &item.id).await?.ok_or(DbError::NotFound)?;
     let fields = list_fields_on(conn, &stored.collection_id).await?;
     let mut next = Item {
@@ -573,7 +588,7 @@ pub async fn update_by(
         let own = Target::item(&stored.id);
         check_slug(conn, &collection, &next.slug, Some(&own)).await?;
     }
-    write_in(conn, &stored, next, by).await
+    Ok((stored, next))
 }
 
 /// [`update_by`] for an item that is still being brought in from somewhere
@@ -583,7 +598,8 @@ pub async fn complete_in(
     item: &Item,
     by: &Author<'_>,
 ) -> Result<Item, DbError> {
-    let mut out = update_by(conn, item, by).await?;
+    let (stored, next) = checked_in(conn, item).await?;
+    let mut out = write_in(conn, &stored, next, by).await?;
     // Never older than what visitors see, or its changes would not be noticed.
     let live = out.live.as_ref().map_or(0, |live| live.published_at);
     out.updated_at = item.updated_at.max(live);

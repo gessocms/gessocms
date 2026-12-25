@@ -127,6 +127,9 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .layout-options input { position: absolute; opacity: 0; }
 .layout-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 .layout-options span { display: block; font-size: var(--text-caption); }
+.page-form .layout-options:has(.layout-saved) { flex-wrap: wrap; }
+.layout-saved { flex: 1 0 100%; display: grid; gap: 6px; max-height: 168px; overflow: auto; padding: 3px; }
+.layout-saved label { padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
 /* A page is light in both looks, as the published one is. */
 .layout-options .layout-drawing { display: grid; gap: 4px; align-content: start; height: 72px; margin-bottom: 6px; padding: 10px; border-radius: 5px; background: var(--page); border: 1px solid var(--line); overflow: hidden; }
 .layout-drawing i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--page-ink) 22%, var(--page)); }

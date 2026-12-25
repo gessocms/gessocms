@@ -47,7 +47,8 @@ pub enum Target<'a> {
 pub struct Place {
     /// `page`, `part` for a shared part, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
     /// `form`, `plugin`, `site`, `field`, `captions` for a video of the library
-    /// that shows the file, or `review` for a change that waits for one.
+    /// that shows the file, `page_template` for a page saved to start others
+    /// from, or `review` for a change that waits for one.
     pub kind: &'static str,
     /// Of the page, item, field, form, plugin, video or review. The site for
     /// the rest.
@@ -97,6 +98,7 @@ impl Place {
             "component" => format!("the saved component \"{title}\""),
             "favicon" => "the site icon".into(),
             "appearance" | "site" => "the site settings".into(),
+            "page_template" => format!("the saved template \"{title}\""),
             "review" => format!("a change that waits for review: {title}"),
             "captions" => format!("the captions of \"{title}\""),
             kind => format!("the {kind} \"{title}\""),
@@ -184,6 +186,8 @@ const DOCUMENTS: &str = concat!(
       FROM site_extensions
     UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
       FROM review_requests WHERE status = 'pending'
+    UNION ALL SELECT 'page_template', id, site_id, name, NULL, 0, 0, snapshot_json
+      FROM page_templates
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json
       FROM versions WHERE plan_json IS NOT NULL
@@ -380,7 +384,7 @@ pub async fn parts_shown(
 }
 
 /// How many pages use each name and style of a design, drafts included and the
-/// trash not. Layouts of items and shared parts count like pages.
+/// trash not. Layouts of items, shared parts and saved templates count like pages.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct DesignUses {
     /// By custom property, like `--site-c-sand`.
@@ -410,7 +414,8 @@ pub async fn design_uses(conn: &mut SqliteConnection, site: &str) -> Result<Desi
         "SELECT tree_json, seo_json,
                 CASE WHEN published_at IS NOT NULL THEN published_tree_json END,
                 CASE WHEN published_at IS NOT NULL THEN published_seo_json END
-           FROM pages WHERE site_id = ? AND deleted_at IS NULL",
+           FROM pages WHERE site_id = ?1 AND deleted_at IS NULL
+         UNION ALL SELECT snapshot_json, NULL, NULL, NULL FROM page_templates WHERE site_id = ?1",
     )
     .bind(site)
     .fetch(&mut *conn);
@@ -502,6 +507,7 @@ fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str
         "form" => "form",
         "plugin" => "plugin",
         "review" => "review",
+        "page_template" => "page_template",
         "site" => "site",
         _ => return in_appearance(body, target),
     };

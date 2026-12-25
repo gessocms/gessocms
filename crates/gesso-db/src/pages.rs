@@ -4,8 +4,11 @@ use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
-use crate::{addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, DbError};
+use crate::{
+    addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, versions, DbError,
+};
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
+use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 
 struct PageRow {
@@ -358,10 +361,30 @@ pub async fn update_by(
     by: &Author<'_>,
     right: Right<'_>,
 ) -> Result<Page, DbError> {
-    page.validate()?;
     let before = get_in_site(conn, &page.site_id, &page.id)
         .await?
         .ok_or(DbError::NotFound)?;
+    let named = (&before.title, &before.slug) == (&page.title, &page.slug);
+    if !named || (&before.tree, &before.seo) != (&page.tree, &page.seo) {
+        let (times, target) = ((before.updated_at, now_ms()), Target::page(&page.id));
+        versions::hourly_in(conn, &target, times, || snapshot(&before)).await?;
+    }
+    write_in(conn, before, page, by, right).await
+}
+
+/// Content of a saved version.
+pub(crate) fn snapshot(p: &Page) -> Value {
+    json!({ "title": p.title, "slug": p.slug, "tree": p.tree, "seo": p.seo })
+}
+
+async fn write_in(
+    conn: &mut SqliteConnection,
+    before: Page,
+    page: &Page,
+    by: &Author<'_>,
+    right: Right<'_>,
+) -> Result<Page, DbError> {
+    page.validate()?;
     right.check_in(conn, &before, page).await?;
     parts::check_in(conn, page, Some(&before)).await?;
     let target = Target::page(&page.id);
@@ -445,7 +468,10 @@ pub async fn complete_in(
     by: &Author<'_>,
     right: Right<'_>,
 ) -> Result<(), DbError> {
-    update_by(conn, page, by, right).await?;
+    let before = get_in_site(conn, &page.site_id, &page.id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    write_in(conn, before, page, by, right).await?;
     // Never older than what visitors see, or its changes would not be noticed.
     sqlx::query("UPDATE pages SET updated_at = max(?, coalesce(published_at, 0)) WHERE id = ?")
         .bind(page.updated_at)

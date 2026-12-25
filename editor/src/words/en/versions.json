@@ -103,6 +103,7 @@
   "history.hint": "Arrow keys go from one version to the next.",
   "history.keep": "Keep this version",
   "history.keepNow": "Keep the draft as it is now",
+  "history.kinds.hourly": "While editing",
   "history.kinds.named": "Kept by hand",
   "history.kinds.published": "Published",
   "history.kinds.safety": "Before a big change",
@@ -130,6 +131,25 @@
   "history.notWords": "Dashed lines show what changed in another way than its words.",
   "history.nothing": "Nothing is different.",
   "history.now": "Visitors see now",
+  "history.older": "Show older",
+  "history.other": "Another version",
+  "history.otherWhich": "The other version",
+  "history.picks.added": "New since then. It goes away.",
+  "history.picks.blocks": {
+    "one": "Put {count} block back",
+    "other": "Put {count} blocks back"
+  },
+  "history.picks.done": "What you chose is as it was",
+  "history.picks.fields": {
+    "one": "Put {count} field back",
+    "other": "Put {count} fields back"
+  },
+  "history.picks.fieldsDone": "What you chose is as it was. Visitors see it once you publish.",
+  "history.picks.hint": "This is what is different now. Whatever you leave out stays as it is.",
+  "history.picks.inside": "In: {section}",
+  "history.picks.moved": "Moved since then. It goes back to its place.",
+  "history.picks.removed": "Gone since then. It comes back.",
+  "history.picks.title": "Put back some of it",
   "history.putBack": "Put back online",
   "history.remove": "Delete this version",
   "history.removeNo": "Keep it",

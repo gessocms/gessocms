@@ -75,6 +75,8 @@ const ENTRIES = {
   bind: 'src/panels/design/BindMenu.tsx',
   templateBar: 'src/canvas/TemplateBar.tsx',
   templates: 'src/pages/Templates.tsx',
+  savedTemplates: 'src/pages/SavedTemplates.tsx',
+  templateFiles: 'src/pages/TemplateFiles.tsx',
   listFields: 'src/panels/design/ListFields.tsx',
   edit: 'src/layers/EditTools.tsx',
   move: 'src/layers/move.ts',

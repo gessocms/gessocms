@@ -262,7 +262,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`local-business`\|`local-business-hair`\|`local-business-food`\|`local-business-repairs`\|`local-business-other`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`\|`restaurant`\|`club`\|`event`\|`handbook`) is only for a new site (no `site_id`, empty slug), and so is `timeZone`. `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`local-business`\|`local-business-hair`\|`local-business-food`\|`local-business-repairs`\|`local-business-other`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`\|`restaurant`\|`club`\|`event`\|`handbook`) is only for a new site (no `site_id`, empty slug), and so is `timeZone`. `layout` (`blank`\|`article`\|`landing`) is for later pages, and so is `template`, the id of a [saved template](#templates). Send only one of the three. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
 | `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
 | `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
@@ -288,6 +288,20 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
 | `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
+
+### Templates
+
+All of these need the `design` permission, except the list of saved templates.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/sites/{site}/page-templates` | GET `{ "templates": [{ "id", "name", "created_at" }] }`, any role. POST `{ "page", "name" }` keeps a copy of the draft of a page. **201**. **422** on `name` when it is taken, and for the 101st template. |
+| `DELETE` | `/sites/{site}/page-templates/{id}` | **204**. Pages made from it stay. |
+| `GET` | `/sites/{site}/template-file` | The [template file](@/template-files.md) as a zip. Query `name`, `about`, `author`, `licence`, `pages` (ids with commas between them, default: all), `look` and `entries` (`true` or `false`). |
+| `GET` | `/sites/{site}/template-file/contents` | What that file would hold, with the same query: `{ "template", "pages", "parts", "collections", "forms", "pictures", "entries", "look", "size", "notes" }`. `notes` says what is left out. |
+| `POST` | `/sites/{site}/template-file` | Look at a file, multipart with the field `file`, at most 12 MB. Adds nothing. The same summary, with `file`, the name to use it by, and `leads_to`, the hosts of its links. **422** with a sentence when it is not accepted. |
+| `GET` | `/sites/{site}/template-file/{file}/pages/{at}` | HTML of one of its pages, counted from 0, for a frame. `?look=true` draws it with its own colors and fonts. No scripts, and nothing from another host. |
+| `POST` | `/sites/{site}/template-file/{file}` | `{ "look" }`. Adds what is in it as drafts, all of it or nothing. **201** `{ "pages", "parts", "collections", "forms", "pictures" }`. Needs `edit` too, and the rights to change content types or colors and fonts when the file brings them. **409** when the file is no longer there: it waits for a day, one for each person. |
 
 ### Addresses
 
@@ -315,7 +329,7 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `GET` | `/kits` | Templates for collections: `{ "kits": [{ "id", "name", "singular_name", "description", "route", "title_field", "fields" }] }` |
 | `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, "singular_name"?, "description"?, "route"?, "kit"?, "related"?, "pages"? }` → **201** with a required `title` text field, or with the fields of the `kit`. `related: true` also makes the collections those fields point into. `pages: true` also makes a design for the items and a draft page at the route that lists them. Without `route` the kit decides, if its address is free; `null` is no pages. |
 | `PUT` | `/sites/{site}/collections/order` | `{ "ids" }`. **204** |
-| `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. `slug` stays, because pages and the public API use it. |
+| `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. Whatever is left out stays as it is, also single `settings` and the fields in `settings.seo`; `null` empties one of those. `slug` stays, because pages and the public API use it. |
 | `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `message`, `pages`, `fields` and `places` while a page, the header, the footer, a component, or a field or template of another collection uses it. |
 | `POST` | `/collections/{id}/duplicate` | `{ "name"? }` → **201**. Copies fields and settings, not items. |
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"?, "help"?, "options"? }` → **201** |
@@ -479,9 +493,9 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 | `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
 | `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }`. Also does a restore of a page again that was undone. |
 | `POST` | `changes/{id}/undo` | same. 409 when a later change was kept. A restore of a page, and `back-to-live`, can be undone after later changes too, with title and search settings: what was written since stays, and it is 409 only when that is in the same place. |
-| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at", "put_back" }] }`, newest first. `put_back`: it was online before, and somebody put it back. `kind` is `named` (room for 50), `published` (the latest 20) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at", "put_back" }], "nextAfter" }`, newest first, with `?limit=` (50, at most 200) and `?after=` for the older ones. `put_back`: it was online before, and somebody put it back. `kind` is `named` (room for 50), `published` (the latest 20, then one a day for 90 days, then one a month), `hourly` (how an hour of editing left it: 7 days, then one a day for 90 days, 8 MB at most) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
-| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` → editor page with `changeId`: undo that change to have the edits again. `null` when the draft said the same already. |
+| `POST` | `versions/{id}/restore` | `{ "only"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → editor page with `changeId`: undo that change to have the edits again. `null` when the draft said the same already. `only` lists ids of blocks, or keys of fields of an item (`$slug`, `$seo.title`): each is put back by itself, and the rest stays, title and settings too. |
 
 A write to a draft can say what it was based on:
 

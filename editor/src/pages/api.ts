@@ -119,6 +119,9 @@ export async function purgePage(id: string, cookie: string, post: typeof fetch):
   if (!res.ok) throw await failure(res);
 }
 
+/** Before the id of a saved template, where a layout is asked for. */
+export const TEMPLATE = 'template:';
+
 export async function postCreate(
   title: string,
   slug: string | undefined,
@@ -133,7 +136,8 @@ export async function postCreate(
 ): Promise<Page> {
   const body: Record<string, string> = { title };
   if (slug !== undefined) body.slug = slug;
-  if (layout) body.layout = layout;
+  if (layout?.startsWith(TEMPLATE)) body.template = layout.slice(TEMPLATE.length);
+  else if (layout) body.layout = layout;
   if (starter) body.starter = starter;
   if (timeZone) body.timeZone = timeZone;
   if (siteId) body.site_id = siteId;

@@ -166,6 +166,10 @@ Only the search box adds a script to the published page: a small one of your own
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
+### Start from a page you have
+
+People who may change the design find **Save as template** under **More** on the card of a page in **Pages**. It keeps a copy of the page as its draft is now, under a name. **New page** then offers it beside the built-in layouts, to everybody who can add pages. Later changes to the page do not change the template, and deleting the template does not change the pages made from it. **Design → Layouts** lists your templates, up to 100 for a site. To take pages to another site, make a [template file](@/template-files.md).
+
 ### Name and address
 
 **Rename or change address** is in the page's **Menu** and under **More** on its card in **Pages**. The address follows the same rules as for a new page. On a live page the new name and address reach visitors when you publish, and the old address then leads to the new one.
@@ -222,11 +226,13 @@ After publishing, Gesso tells you whether visitors see it and where, and offers 
 
 ## History
 
-**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. A line under each version says what was new in it, such as **“€4” is now “€48”**. Choose a version, with the mouse or the arrow keys, and the first change comes into view: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
+**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. A line under each version says what was new in it, such as **“€4” is now “€48”**. Choose a version, with the mouse or the arrow keys, and the first change comes into view: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft, and **Another version** with any other that you choose. **Show both side by side** has the two states next to each other. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
-Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. A version that somebody put back online says **Put back online**. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
+Gesso keeps a version each time the page is published: the latest 20, then the last one of each day for 90 days, and of each month after that. While you edit, it also keeps how each hour left the page, called **While editing**: all of them for 7 days, then the last one of each day for 90 days, and never more than 8 MB for a page. It writes that with the next edit, so an idle server does nothing. There is a copy before a big change too: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. A version that somebody put back online says **Put back online**. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
 **Restore this version** makes it the draft again. Visitors see it once you publish, and **Undo** brings back what you had, with the title and the search settings. What you or others wrote since then stays. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
+
+To bring back only a part, open **Put back some of it** below a version. It lists every block that is different now, with what became of it. Tick those you want and choose **Put 2 blocks back**. A block that was removed comes back where it stood, one that is new since then goes, and everything else stays as it is now, also what was written inside a block you put back. **Undo** takes it back in one step.
 
 ## Build on the page
 

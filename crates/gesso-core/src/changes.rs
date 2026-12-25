@@ -694,6 +694,32 @@ fn drop_ids(node: &Node, ids: &mut HashSet<String>) {
     }
 }
 
+/// Whether a whole page from elsewhere holds only what an edit could have put
+/// there. `tree` is as [`editor_page_tree`] gives it: its root is the page.
+pub fn check_page(tree: &Node) -> Result<(), ChangeError> {
+    check_id(&tree.id)?;
+    if tree.kind != "page" || tree.content.is_some() {
+        return Err(ChangeError::InvalidKind);
+    }
+    // The looks of a shared part, and nothing else.
+    for (key, value) in &tree.props {
+        blocks::part_prop(&tree.kind, key).ok_or(ChangeError::InvalidKind)?;
+        check_prop_value(&tree.kind, key, value)?;
+    }
+    for (key, value) in &tree.style {
+        check_style_key(&tree.kind, key, value, Caps::Page)?;
+    }
+    check_binding(tree.binding.as_ref())?;
+    if tree.children.len() > MAX_CHILDREN {
+        return Err(ChangeError::TooManyChildren);
+    }
+    let mut seen = HashSet::from([tree.id.as_str()]);
+    for child in &tree.children {
+        check_subtree(child, 1, &mut seen, Caps::Page)?;
+    }
+    Ok(())
+}
+
 fn check_new_subtree(
     tree_ids: &HashSet<String>,
     node: &Node,
@@ -1482,6 +1508,44 @@ mod tests {
 
     fn ids(node: &Node) -> Vec<&str> {
         node.children.iter().map(|c| c.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_page_from_elsewhere_holds_what_an_edit_could_have_stored() {
+        let page = Node {
+            kind: "page".into(),
+            ..fixture()
+        };
+        assert_eq!(check_page(&page), Ok(()));
+        assert_eq!(check_page(&fixture()), Err(ChangeError::InvalidKind));
+
+        let with = |change: &dyn Fn(&mut Node)| {
+            let mut page = page.clone();
+            change(&mut page);
+            check_page(&page)
+        };
+        let twice = with(&|p| p.children[1].children[0].id = "hero".into());
+        assert_eq!(twice, Err(ChangeError::DuplicateId));
+        let as_root = with(&|p| p.children[0].id = "root".into());
+        assert_eq!(as_root, Err(ChangeError::DuplicateId));
+        let words = with(&|p| drop(p.props.insert("text".into(), json!("x"))));
+        assert_eq!(words, Err(ChangeError::InvalidKind));
+        assert!(with(&|p| p.children[0].id = "a b".into()).is_err());
+        let css = |value: &str| {
+            let value = value.to_owned();
+            with(&move |p| {
+                let hero = &mut p.children[0];
+                hero.style.insert("color".into(), json!(value.clone()));
+            })
+        };
+        assert_eq!(css("#6d28d9"), Ok(()));
+        assert!(css("#6d28d9;}</style>").is_err());
+        let mut deep = text("last", "x");
+        for i in 0..=MAX_DEPTH {
+            deep = n(&format!("n{i}"), vec![deep]);
+        }
+        let deep = with(&|p| p.children.push(deep.clone()));
+        assert_eq!(deep, Err(ChangeError::TreeTooDeep));
     }
 
     #[test]

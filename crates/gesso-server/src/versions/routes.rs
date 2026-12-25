@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
+use gesso_core::changes::{ChangeSource, Patch, MAX_NODES, MAX_OPS};
 use gesso_core::content::{validate_id, Target, Version, VersionKind, MAX_NAME_LEN};
 use gesso_core::names;
 use gesso_core::roles::Permission;
@@ -152,7 +152,7 @@ struct VersionOut {
     of: Named,
     site_id: String,
     name: String,
-    /// `named`, `published` or `safety`.
+    /// `named`, `published`, `safety` or `hourly`.
     kind: VersionKind,
     created_by: Option<String>,
     /// Absent when nobody is known. The account may be gone since.
@@ -165,6 +165,9 @@ struct VersionOut {
 #[derive(Serialize)]
 struct VersionsBody {
     versions: Vec<VersionOut>,
+    /// Send it as `after` for the older ones.
+    #[serde(rename = "nextAfter")]
+    next_after: Option<String>,
 }
 
 fn change_out(c: Change) -> ChangeOut {
@@ -279,6 +282,33 @@ impl WireBody for Seen {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
         check_tokens(&self.client, &self.batch)
+    }
+}
+
+/// Which version comes back, and how much of it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Restore {
+    /// Ids of blocks, or keys of fields. Without it all of it comes back.
+    only: Option<Vec<String>>,
+    /// The rest is as in [`Seen`].
+    base: Option<i64>,
+    client: Option<String>,
+    batch: Option<String>,
+    accept: Option<i64>,
+    user: Option<String>,
+}
+
+impl WireBody for Restore {
+    const MAX_BYTES: usize = 128 * 1024;
+    fn validate(&self) -> Res<()> {
+        check_tokens(&self.client, &self.batch)?;
+        match &self.only {
+            Some(only) if !(1..=MAX_NODES).contains(&only.len()) => {
+                Err(Fail::field("only", "Choose what to put back."))
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -473,8 +503,14 @@ async fn list_versions(
     Query(q): Query<ListQuery>,
 ) -> Res<Json<VersionsBody>> {
     require_draft(&state.pool, &site_id, &target).await?;
-    let listed = versions::list(&state.pool, &site_id, &target, page_limit(q.limit)).await?;
+    if let Some(after) = &q.after {
+        check_id(after)?;
+    }
+    let (limit, after) = (page_limit(q.limit), q.after.as_deref());
+    let listed = versions::list_after(&state.pool, &site_id, &target, after, limit).await?;
+    let full = listed.len() as i64 >= limit;
     Ok(Json(VersionsBody {
+        next_after: listed.last().filter(|_| full).map(|v| v.id.clone()),
         versions: listed
             .into_iter()
             .map(|v| VersionOut {
@@ -549,23 +585,33 @@ async fn restore_version(
         site_id,
         version_id,
     }): Path<InVersion>,
-    Wire(seen): Wire<Seen>,
+    Wire(body): Wire<Restore>,
 ) -> Res<Json<Value>> {
     check_id(&version_id)?;
-    check_user(seen.user.as_deref(), &user)?;
+    check_user(body.user.as_deref(), &user)?;
     let before = require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
-    let restored = versions::restore(
-        &state.pool,
-        Asked::By(&user),
-        &site_id,
-        &target,
-        &version_id,
-        seen.base(),
-        Some(&user.user_id),
-        Some(&ip),
-    )
-    .await;
+    let (pool, asked) = (&state.pool, Asked::By(&user));
+    let base = Base {
+        revision: body.base,
+        client: body.client.as_deref(),
+        batch: body.batch.as_deref(),
+        accept: body.accept,
+    };
+    let (by, ip) = (Some(user.user_id.as_str()), Some(ip.as_str()));
+    let restored = match &body.only {
+        None => versions::restore(pool, asked, &site_id, &target, &version_id, base, by, ip).await,
+        Some(only) => {
+            let some = versions::Picked {
+                site_id: &site_id,
+                target: &target,
+                version_id: &version_id,
+                only,
+                right: Right::of(user.access()),
+            };
+            versions::restore_some(pool, asked, some, base, by, ip).await
+        }
+    };
     let saved = match restored {
         Ok(saved) => saved,
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),

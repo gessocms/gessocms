@@ -34,6 +34,7 @@ pub mod media;
 mod menus;
 pub mod meta;
 pub mod open;
+pub mod page_templates;
 pub mod pages;
 pub mod parts;
 pub mod passwords;

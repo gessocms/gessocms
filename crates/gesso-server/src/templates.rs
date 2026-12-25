@@ -670,7 +670,7 @@ fn materialize_page(
     Ok(page)
 }
 
-fn materialize_collection(
+pub(crate) fn materialize_collection(
     spec: &TemplateCollection,
     site_id: &str,
 ) -> Result<(Collection, Vec<Field>), LoadError> {
@@ -746,7 +746,7 @@ impl Fill<'_> {
 }
 
 /// The moment `{today}`, `{today-3}` and `{today+3}` stand for.
-fn day(text: &str, now: i64) -> Option<i64> {
+pub(crate) fn day(text: &str, now: i64) -> Option<i64> {
     let away = text.strip_prefix("{today")?.strip_suffix('}')?;
     let (sign, days) = match away.split_at_checked(1) {
         None => (1, "0"),
@@ -883,10 +883,10 @@ async fn preview_template(
 }
 
 /// Only the editor may frame a preview, and nothing in it runs or loads.
-const PREVIEW_POLICY: &str =
+pub(crate) const PREVIEW_POLICY: &str =
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox";
 
-fn published_item(item: &Item) -> PublishedItem {
+pub(crate) fn published_item(item: &Item) -> PublishedItem {
     PublishedItem {
         id: item.id.clone(),
         slug: item.slug.clone(),

@@ -389,7 +389,8 @@ pub async fn back_to_live(
             back: Some(&[]),
             ..Author::default()
         };
-        change = replace_in(&mut tx, site_id, &doc, &live, &by, ip).await?;
+        let right = Right::Allowed(Because::WasHere);
+        change = replace_in(&mut tx, site_id, &doc, &live, (&by, right), ip).await?;
         let event = "back_to_live";
         audit::record(&mut *tx, event, actor, Some(&target.id), ip, None).await?;
     }
@@ -411,11 +412,10 @@ pub(crate) async fn replace_in(
     site_id: &str,
     doc: &Doc,
     to: &Doc,
-    by: &Author<'_>,
+    (by, right): (&Author<'_>, Right<'_>),
     ip: Option<&str>,
 ) -> Result<Option<Change>, DbError> {
     let target = &doc.target();
-    let right = Right::Allowed(Because::WasHere);
     let patch = doc.patch_to(to);
     let (was, then) = (doc.beside(), to.beside());
     // Blocks from an old release may not pass as an edit of today. They go back

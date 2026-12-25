@@ -1,6 +1,6 @@
-import { render, type VNode } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { can } from '../state/role';
+import { ask } from '../ui/ask';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -19,19 +19,6 @@ export interface PageRef {
   siteId?: string;
 }
 export type Renamed = { name: string; slug: string };
-
-/** Show a dialog above everything else until it answers. */
-function ask<T>(view: (answer: (value?: T) => void) => VNode): Promise<T | undefined> {
-  const place = document.body.appendChild(document.createElement('div'));
-  return new Promise((resolve) => {
-    const answer = (value?: T) => {
-      render(null, place);
-      place.remove();
-      resolve(value);
-    };
-    render(view(answer), place);
-  });
-}
 
 /** Resolves to the new title and address, or `undefined` when nothing was changed. */
 export const renamePage = (page: PageRef) => ask<Renamed>((answer) => <Rename page={page} answer={answer} />);

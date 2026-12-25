@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '../state/types';
-import { apart, describeBlocks, describeSettings, gistOf, gistOfDetails, styleName, wordDiff } from './describe';
+import { apart, describeBlocks, describeSettings, gistOf, gistOfDetails, picksOf, styleName, wordDiff } from './describe';
 
 const page = (...children: Node[]): Node => ({ id: 'root', kind: 'page', props: {}, children });
 const text = (id: string, value: string, more: Partial<Node> = {}) =>
@@ -144,4 +144,16 @@ describe('a change in a few words', () => {
     expect(gistOfDetails([{ what: 'Cover', before: '/a.png', after: '/b.png', image: true }, { what: 'Title', before: 'A', after: '' }])).toBe('Changed: Cover, and 1 more');
     expect(gistOfDetails([])).toBe('');
   });
+});
+
+it('offers each block that can be put back by itself, with its section and what became of it', () => {
+  const then = page(section('a', text('t', 'Bread €3'), text('gone', 'Cake')), section('b', text('m', 'Tea')));
+  const now = page(section('a', text('m', 'Tea'), text('t', 'Bread €4')), section('b'), section('new', text('n', 'Hours')));
+  expect(picksOf(then, now)).toEqual([
+    { id: 'm', title: 'Text · Tea', said: 'Moved since then. It goes back to its place.' },
+    { id: 't', title: 'Text · Bread €4', said: '“Bread €3” is now “Bread €4”', inside: 'Tea' },
+    { id: 'new', title: 'Section, with 1 block inside', said: 'New since then. It goes away.' },
+    { id: 'gone', title: 'Text · Cake', said: 'Gone since then. It comes back.', inside: 'Bread €3' },
+  ]);
+  expect(picksOf(now, now)).toEqual([]);
 });

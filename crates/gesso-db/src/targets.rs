@@ -11,6 +11,7 @@ use gesso_core::content::value::MAX_TEXT;
 use gesso_core::content::{Item, Page, Problem, Target, TargetKind, ValidationError};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
+use std::collections::HashSet;
 
 /// SQL for what an item is called, with `i` as the item and `c` as its
 /// collection: the text of the title field, or else the slug.
@@ -263,6 +264,28 @@ impl Doc {
         }
     }
 
+    /// This with the blocks or fields `ids` as `then` has them.
+    pub(crate) fn with(&self, then: &Self, ids: &[String]) -> Result<Self, DbError> {
+        let (now, then) = (self.node(), then.node());
+        let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let next = match self {
+            Self::Page(_) => gesso_core::pick::put_back(&now, &then, &ids),
+            Self::Item { .. } => {
+                let mut next = now.clone();
+                next.props.retain(|key, _| !ids.contains(key.as_str()));
+                let back = then.props.into_iter();
+                next.props
+                    .extend(back.filter(|(key, _)| ids.contains(key.as_str())));
+                next
+            }
+        };
+        let mut out = self.clone();
+        if next != now {
+            out.apply_inverse(&gesso_core::changes::patch_to(&now, &next))?;
+        }
+        Ok(out)
+    }
+
     /// What a patch of a page does not reach: its name, address and settings.
     /// Everything about an item is in its patches.
     pub(crate) fn beside(&self) -> Option<Value> {
@@ -321,12 +344,8 @@ impl Doc {
     /// Content of a saved version.
     pub fn snapshot(&self) -> Value {
         match self {
-            Self::Page(p) => {
-                json!({ "title": p.title, "slug": p.slug, "tree": p.tree, "seo": p.seo })
-            }
-            Self::Item { item, .. } => {
-                json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
-            }
+            Self::Page(p) => pages::snapshot(p),
+            Self::Item { item, .. } => items::snapshot(item),
         }
     }
 

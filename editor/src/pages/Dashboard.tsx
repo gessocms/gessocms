@@ -262,7 +262,7 @@ export function Dashboard() {
         typed.current = undefined;
         return text;
       }} newPage={() => setLayout('blank')} />}
-      {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
+      {layout && <NewPageDialog dashboard siteId={site?.id} initialLayout={layout} onClose={() => setLayout('')} />}
     </div>
   );
 }

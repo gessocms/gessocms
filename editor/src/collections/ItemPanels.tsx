@@ -15,12 +15,12 @@ import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import { gistOfDetails, type Detail } from '../versions/describe';
 import { collectionsChanged, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
-import { History as Versions, type VersionRow } from '../versions/History';
+import { History as Versions, partOf, type Rows, type VersionRow } from '../versions/History';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from '../ui/notice';
 import type { SiteInfo } from './SearchPanel';
-import { describeItem, propName, wholeItem } from './words';
+import { describeItem, fieldsThatDiffer, propName, wholeItem } from './words';
 import './itemPanels.css';
 import { t } from '../words';
 
@@ -150,7 +150,7 @@ function History({ item, close }: PanelProps) {
   const writer = can('edit') && !item.gone;
   return (
     <Versions<Content>
-      rows={(signal) => request<{ versions: VersionRow[] }>(path, { signal }).then((r) => r.versions)}
+      rows={(signal, after) => request<Rows>(partOf(path, after), { signal })}
       read={(row, signal) => request<ItemDoc>(at(row), { signal }).then((doc) => {
         item.learn(doc);
         return contentOf(doc);
@@ -162,12 +162,16 @@ function History({ item, close }: PanelProps) {
       hint={t('versions.history.restoreDraft')}
       restore={writer ? {
         label: t('versions.history.restore'),
-        async run(row) {
-          await item.write((seen) => request(at(row) + '/restore', { method: 'POST', body: seen }));
+        async run(row, only) {
+          await item.write((seen) => request(at(row) + '/restore', { method: 'POST', body: { ...seen, only } }));
           close();
-          announce(t('versions.history.restored'));
+          announce(only ? t('versions.history.picks.fieldsDone') : t('versions.history.restored'));
         },
       } : undefined}
+      picks={{
+        of: (then, now) => fieldsThatDiffer(item.collection.fields, then, now, namesOf(item)).map(([id, detail]) => ({ id, title: detail.what, said: gistOfDetails([detail]) })),
+        label: (count) => t('versions.history.picks.fields', { count }),
+      }}
       keep={writer ? async (name) => {
         await item.flush();
         await request(path, { method: 'POST', body: { name } });

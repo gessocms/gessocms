@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 const CALLS: &[&str] = &[
     "gesso-db/src/bindings.rs update_by",
     "gesso-db/src/imports.rs rename_in",
+    "gesso-db/src/page_templates.rs create_in",
     "gesso-db/src/parts.rs create_in",
     "gesso-db/src/targets.rs update_by",
     "gesso-server/src/appearance/around.rs parts::create_in",
@@ -25,10 +26,16 @@ const CALLS: &[&str] = &[
     "gesso-server/src/content/parts.rs parts::create_in",
     "gesso-server/src/content/schema.rs create_template_in",
     "gesso-server/src/import/apply.rs create_in",
+    "gesso-server/src/import/create_page.rs page_templates::page_in",
+    "gesso-server/src/import/create_page.rs templates::create_page_in",
     "gesso-server/src/import/jobs/run.rs create_template_in",
+    "gesso-server/src/import/jobs/run.rs templates::create_page_in",
     "gesso-server/src/import/jobs/run/fill.rs complete_in",
     "gesso-server/src/media/replace.rs update_by",
     "gesso-server/src/seo.rs update_by",
+    "gesso-server/src/template_files/place.rs create_template_in",
+    "gesso-server/src/template_files/place.rs parts::store_in",
+    "gesso-server/src/template_files/place.rs templates::create_page_in",
     "gesso-server/src/templates.rs create_in",
     "gesso-server/src/templates.rs create_template_in",
 ];
@@ -83,8 +90,15 @@ fn every_way_to_write_a_page_has_been_decided() {
                 calls.insert(format!("{name} {writer}"));
             }
         }
-        if code.contains("parts::create_in(") {
-            calls.insert(format!("{name} parts::create_in"));
+        for call in [
+            "parts::create_in",
+            "parts::store_in",
+            "templates::create_page_in",
+            "page_templates::page_in",
+        ] {
+            if code.contains(&format!("{call}(")) {
+                calls.insert(format!("{name} {call}"));
+            }
         }
         // These ask nobody.
         for unchecked in ["create(", "update(", "rename("] {
@@ -273,6 +287,8 @@ const WAYS: &[(&str, Need)] = &[
     ("keep a ready-made section", EDIT),
     ("take back a style", EDIT),
     ("restore a version", EDIT),
+    ("put back a block of a version", EDIT),
+    ("put back the style of a block", EDIT),
     ("back to live", EDIT),
     ("put back", (Permission::Publish, false)),
     ("own facts for made-up ones", (Permission::Publish, false)),
@@ -284,6 +300,8 @@ const WAYS: &[(&str, Need)] = &[
     ("out of the trash", (Permission::Delete, false)),
     ("new page", EDIT),
     ("new page from a layout", EDIT),
+    ("new page from a saved template", EDIT),
+    ("template from a page", DESIGN),
     ("item fields", EDIT),
     ("items in bulk", EDIT),
     ("copy of an item", EDIT),
@@ -291,6 +309,7 @@ const WAYS: &[(&str, Need)] = &[
     ("take an import back", (Permission::Delete, true)),
     ("import pages", DESIGN),
     ("import a site", DESIGN),
+    ("use a template file", DESIGN),
     ("follow the theme", DESIGN),
     ("shared part", DESIGN),
     ("layout of posts", DESIGN),
@@ -417,6 +436,22 @@ impl Desk {
                     .post(&format!("{versions}/{version}/restore"), empty)
                     .await
             }
+            "put back a block of a version" | "put back the style of a block" => {
+                let versions = format!("/sites/s/pages/{id}/versions");
+                let body = json!({"name": "Before"});
+                let made = self.owner.post(&versions, body).await.expect(201).json();
+                let since = match way {
+                    "put back the style of a block" => red(title),
+                    _ => json!([{"op": "remove", "id": cards.id}, words[0]]),
+                };
+                save(&self.owner, &id, since).await.expect(201);
+                before = draft(&self.app, &id).await;
+                let body = json!({"only": [cards.id, title]});
+                let version = made["id"].as_str().unwrap();
+                person
+                    .post(&format!("{versions}/{version}/restore"), body)
+                    .await
+            }
             "back to live" | "put back" => {
                 let publish = format!("/pages/{id}/publish");
                 self.owner.post(&publish, empty.clone()).await.expect(200);
@@ -495,6 +530,17 @@ impl Desk {
                     json!({"title": "New", "slug": new_id().to_lowercase(), "layout": "article"});
                 person.post("/pages", body).await
             }
+            "new page from a saved template" => {
+                let save = json!({"page": id, "name": slug});
+                let to = "/sites/s/page-templates";
+                let made = self.owner.post(to, save).await.expect(201).json();
+                let body = json!({"title": "New", "template": made["id"]});
+                person.post("/pages", body).await
+            }
+            "template from a page" => {
+                let save = json!({"page": id, "name": slug});
+                person.post("/sites/s/page-templates", save).await
+            }
             "item fields" => {
                 let item = self.item().await;
                 // This replaces what somebody else wrote, so they look first.
@@ -550,6 +596,18 @@ impl Desk {
                         &[],
                     )
                     .await
+            }
+            "use a template file" => {
+                let file = crate::template_files::sample_file(&slug);
+                let to = "/sites/s/template-file";
+                let sent = person.send_file(to, "x.gesso.zip", &file, &[]).await;
+                match sent.status.is_success() {
+                    true => {
+                        let file = sent.json()["file"].as_str().unwrap().to_owned();
+                        person.post(&format!("{to}/{file}"), empty).await
+                    }
+                    false => sent,
+                }
             }
             "follow the theme" => {
                 let body = json!({"pages": [id]});

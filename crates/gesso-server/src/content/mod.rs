@@ -9,6 +9,7 @@ mod first_pages;
 mod items;
 mod kits;
 pub(crate) mod live;
+mod page_templates;
 pub(crate) mod pages;
 pub(crate) mod parts;
 pub(crate) mod presence;
@@ -30,6 +31,7 @@ pub fn router() -> axum::Router<crate::http::AppState> {
         .merge(items::router())
         .merge(schema::router())
         .merge(parts::router())
+        .merge(page_templates::router())
         .merge(presence::router())
         .merge(find::router())
         .merge(workspace::router())

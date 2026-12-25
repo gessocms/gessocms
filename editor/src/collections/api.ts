@@ -38,7 +38,8 @@ export interface CollectionPatch {
   route?: string | null;
   template_page_id?: string | null;
   title_field?: string | null;
-  settings?: Settings;
+  /** Those that are left out stay as they are. */
+  settings?: Partial<Omit<Settings, 'seo'>> & { seo?: Partial<Settings['seo']> };
 }
 export const patchCollection = (id: string, body: CollectionPatch, extra?: Extra) =>
   patch<Collection>(`/collections/${at(id)}`, body, extra);

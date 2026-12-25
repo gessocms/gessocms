@@ -505,8 +505,11 @@ async fn a_look_wears_names_of_the_site() {
         "classes": [{ "id": "card", "name": "Card", "style": { "padding": "24px", "dark:color": "#fefefe" } }],
         "buttons": [{ "id": "soft", "name": "Soft", "style": { "background-color": "#ffffff" } }],
     });
-    let body = json!({ "revision": 0, "own": own });
-    let saved = desk.owner.put(&design, body).await.expect(200).json();
+    let look = format!("/sites/{SITE}/appearance");
+    let mut doc = desk.owner.get(&look).await.json();
+    doc["theme"] = json!({ "font": "system", "ink": "#101010", "paper": "#fafafa" });
+    doc["own"] = own.clone();
+    let saved = desk.owner.put(&look, doc).await.expect(200).json();
     let set = |id: &str, prop: &str, value: Value| json!({ "op": "set", "id": id, "prop": prop, "value": value });
     let looks = json!([{ "id": "night", "name": "Night" }]);
     let named = desk.edit(&part, set(&part, "variants", looks)).await;
@@ -535,6 +538,7 @@ async fn a_look_wears_names_of_the_site() {
         page.contains("c-card") && page.contains("b-soft") && page.contains("--site-c-sand"),
         "{page}"
     );
+    assert!(page.contains("light-dark("), "{page}");
 
     let uses = desk.owner.get(&format!("{design}/uses")).await.json();
     assert_eq!(uses["classes"], json!({ "card": 1 }));

@@ -3,6 +3,8 @@
 mod routes;
 
 #[cfg(test)]
+mod some_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use routes::check_user;
