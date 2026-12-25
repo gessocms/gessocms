@@ -718,7 +718,11 @@ fn map_special(
             // The block has room for the marks itself.
             node.style
                 .retain(|key, v| !(key == "padding-left" && v == "40px"));
-            for (key, value) in &mut node.style {
+            let pads = |at| values::px(ctx.looks.get(at, 0, "padding-left"), 16.0);
+            let is_pushed = at.and_then(pads) == Some(0.0);
+            node.style
+                .retain(|key, _| !(is_pushed && key.ends_with("margin-left")));
+            for (key, value) in node.style.iter_mut().filter(|_| is_pushed) {
                 let sides = value.as_str().map(|v| v.split(' ').collect::<Vec<_>>());
                 if let (true, Some([top, right, bottom, _])) =
                     (key.ends_with("margin"), sides.as_deref())
@@ -1647,7 +1651,7 @@ fn text_of(el: &Element) -> String {
             Child::Element(e) => {
                 if e.tag == "br" {
                     s.push(' ');
-                } else if !SKIP.contains(&e.tag.as_str()) {
+                } else if !SKIP.contains(&e.tag.as_str()) && e.tag != "title" {
                     s.push_str(&text_of(e));
                 }
             }
@@ -2539,6 +2543,37 @@ mod tests {
             Some("Write to us.")
         );
         assert!(warnings.iter().any(|w| w.detail == "form"));
+    }
+
+    #[test]
+    fn a_space_and_the_marks_of_a_list_stay_where_they_were() {
+        let css = "<style>*{margin:0;padding:0} span{font-size:12px} \
+                   ul{margin:8px 0 4px 20px}</style>";
+        let (page, _) = map(&format!(
+            "{css}<p>$39<span> a plant</span></p><ul><li>One</li><li>Two</li></ul>"
+        ));
+        let price = &page.tree.children[0].children;
+        assert_eq!(price[1].style["margin-left"], "0.25em");
+        let list = &page.tree.children[1].style;
+        assert_eq!(list["margin-top"], "8px");
+        assert!(!list.contains_key("margin-left"), "{list:?}");
+    }
+
+    #[test]
+    fn pages_made_to_be_slow_are_not() {
+        let start = std::time::Instant::now();
+        let rule = |i| {
+            let next = i + 1;
+            format!("a b,div>a~b:not(.x{i}) *{{--v{i}:var(--v{next});color:var(--v{i})}}")
+        };
+        let rules: String = (0..600).map(rule).collect();
+        let deep = "<a class='x y' style='padding:1px;background:red'><b>".repeat(400);
+        let wide = "<div><button>x</button><p hidden>y</p></div>".repeat(1500);
+        for body in [format!("{deep}{wide}"), "<ul><li>".repeat(900)] {
+            map(&format!("<style>{rules}</style>{body}"));
+        }
+        // About a second without optimization.
+        assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
     }
 
     #[test]

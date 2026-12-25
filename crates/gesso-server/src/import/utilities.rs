@@ -3,7 +3,7 @@
 //! same rules for the names that a page uses.
 //!
 //! The names, sizes and colors are those of Tailwind CSS 3 (MIT License,
-//! copyright Tailwind Labs, Inc.). The colors are in `tailwind.json`.
+//! see `tailwind.LICENSE`). The colors are in `tailwind.json`.
 
 use super::html::{raw_text, Child, Element};
 use std::collections::{BTreeMap, BTreeSet};

@@ -161,3 +161,19 @@ fn files_of_one_name_get_their_own_address() {
     assert_eq!(paths, ["", "a-b", "a-b-2", "home", "latin", "page"]);
     assert!(b.pages.iter().any(|p| p.title == "Caf\u{e9}"));
 }
+
+#[test]
+fn pages_that_only_a_script_writes_are_named_and_left_out() {
+    let shell = b"<title>App</title><div id=root></div><script src=app.js></script>";
+    let b = parse_site(&zip(&[("index.html", shell), ("about.html", b"<p>a")]));
+    assert_eq!(b.pages.len(), 1);
+    assert!(
+        b.notes.iter().any(|n| n.name == "index.html"),
+        "{:?}",
+        b.notes
+    );
+    let alone = zip(&[("index.html", shell)]);
+    let refused = parse("site.zip", Cursor::new(&alone), &ParseOptions::default());
+    let said = refused.err().unwrap().to_string();
+    assert!(said.contains("until a program writes them"), "{said}");
+}
