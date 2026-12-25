@@ -817,6 +817,10 @@
       "means": "Go on without the review somebody asked for."
     },
     {
+      "label": "Publish without it",
+      "means": "Publishes the page as it is, and leaves the suggestion on the canvas for later."
+    },
+    {
       "label": "Publish without the approval",
       "means": "Somebody who may do so goes past the review."
     },
@@ -1083,6 +1087,10 @@
     {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
+    },
+    {
+      "label": "The suggestion of the AI is not kept yet",
+      "means": "Asks, before a page is published, what to do with the suggestion that the canvas shows."
     },
     {
       "label": "This invitation is over",

@@ -1,4 +1,5 @@
 import { messageOf as whyNot } from '../../api/message';
+import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { inSettings, NoAnswer, talk, usedText, type Use } from '../../assist/talk';
 import { Trouble } from '../../assist/Trouble';
@@ -6,6 +7,7 @@ import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
+import { Button, Dialog } from '../../ui/controls';
 import { useFieldErrors } from '../../ui/fieldErrors';
 import { differs, useUnsaved } from '../../ui/unsaved';
 import {
@@ -111,6 +113,27 @@ function payloadOf(provider: string, model: string, secret: string, baseUrl: str
   if (secret.trim()) body.key = secret.trim();
   if (provider === 'custom') body.base_url = baseUrl.trim();
   return body;
+}
+
+type Choice = 'keep' | 'without' | undefined;
+/** Publishing sends the page without the suggestion that the canvas shows. Lies over the page: on a phone the panel is not on screen. */
+function askFirst(): Promise<Choice> {
+  const box = document.body.appendChild(document.createElement('div'));
+  return new Promise((settle) => {
+    const done = (choice?: Choice) => {
+      render(null, box);
+      box.remove();
+      settle(choice);
+    };
+    render(
+      <Dialog title={t('panels.suggestion.first')} onDismiss={() => done()}>
+        <p>{t('panels.suggestion.firstWhy')}</p>
+        <div class="ai-first">
+          <Button onClick={() => done('without')}>{t('panels.suggestion.without')}</Button>
+          <Button variant="primary" onClick={() => done('keep')}>{t('suggest.keep_publish')}</Button>
+        </div>
+      </Dialog>, box);
+  });
 }
 
 export function AiPanel({ settingsOnly = false } = {}) {
@@ -335,7 +358,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     const sticky = host().saveError();
     if (sticky) {
       setError(sticky);
-      return;
+      return false;
     }
     setBusy(true);
     setError('');
@@ -360,16 +383,30 @@ export function AiPanel({ settingsOnly = false } = {}) {
       host().clearPreview();
       setProposal(null);
       setConflict(false);
+      return true;
     } catch (err) {
       const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
       if (found) setClash(found);
       else setError(whyNot(err));
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const settled = useRef(finish);
+  settled.current = finish;
+  const onCanvas = !!proposal && proposal.pageId === pageId && !conflict;
+  useEffect(() => {
+    if (!onCanvas) return;
+    host().undecided = async () => {
+      const choice = await askFirst();
+      if (choice === 'keep' && !(await settled.current('keep'))) throw new Error(t('panels.suggestion.notKept'));
+      return !!choice;
+    };
+    return () => void (host().undecided = undefined);
+  }, [onCanvas]);
 
   if (key.demo) return <div class="ai-panel"><p class="ai-note"><strong>{key.demo}</strong></p></div>;
 

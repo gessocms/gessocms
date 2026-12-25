@@ -353,15 +353,19 @@
   "suggestion.compare": "Compare both before you keep it.",
   "suggestion.discard": "Discard",
   "suggestion.empty": "Empty",
+  "suggestion.first": "The suggestion of the AI is not kept yet",
+  "suggestion.firstWhy": "You see it on the page, but it is not part of it. Visitors read the page without it.",
   "suggestion.gone": "Not on the page any more",
   "suggestion.keep": "Keep",
   "suggestion.keepMine": "Keep the text as it is now",
   "suggestion.kept": "The suggestion was kept, but the page did not update. Reload it.",
   "suggestion.moved": "Moved",
+  "suggestion.notKept": "The suggestion was not kept, so nothing was published. The AI panel says why.",
   "suggestion.now": "Now",
   "suggestion.removed": "Removed",
   "suggestion.stale": "The page changed, and this suggestion does not fit it as a whole any more. Keep shows what is different.",
   "suggestion.suggested": "Suggestion",
   "suggestion.title": "Suggestion",
-  "suggestion.useAnyway": "Use the suggestion"
+  "suggestion.useAnyway": "Use the suggestion",
+  "suggestion.without": "Publish without it"
 }

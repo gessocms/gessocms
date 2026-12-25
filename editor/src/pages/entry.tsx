@@ -278,6 +278,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     setNote('publish');
     tell(undefined);
     try {
+      if (h.undecided && !(await h.undecided())) return setNote('');
       const checks = await begin(pageSubject(page), (known) => void look(undefined, known), approved);
       setNote('');
       if (checks !== null) await look(undefined, checks);

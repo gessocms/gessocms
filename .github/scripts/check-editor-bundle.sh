@@ -111,7 +111,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
   # Shows the words of a suggestion as they come, can stop, and says what was used (0.7 KB).
-  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8960}"
+  # Asks before a page is published without the suggestion on its canvas (0.4 KB, and 1.2 KB of the
+  # shared dialog, which the page editor has).
+  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-10752}"
   # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
   # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
   ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
