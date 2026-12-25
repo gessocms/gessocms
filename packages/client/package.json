@@ -1,0 +1,36 @@
+{
+  "name": "@gessocms/client",
+  "version": "0.0.1",
+  "description": "Read and write the content of a GessoCMS site. Typed, without dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.test.json",
+    "test": "node --test test/client.test.ts",
+    "prepack": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gessocms/gessocms.git",
+    "directory": "packages/client"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
