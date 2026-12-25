@@ -40,6 +40,8 @@ fn is_dark(place: Place) -> bool {
 pub(crate) struct CssIntern {
     /// How dark mode is asked for. Its rules are left out without it.
     dark: Option<Mode>,
+    /// The page is read in the other direction than its design was made for.
+    mirrored: bool,
     map: BTreeMap<(Place, String, String), String>,
     decls: Vec<Decl>,
     looks: BTreeMap<(Looks, String), Worn>,
@@ -90,6 +92,11 @@ impl CssIntern {
         }
     }
 
+    pub(crate) fn mirrored(mut self, mirrored: bool) -> Self {
+        self.mirrored = mirrored;
+        self
+    }
+
     /// Every declaration of a style with its place, checked, in order.
     fn declarations(&self, style: &Style) -> Vec<(Place, String, String)> {
         let mut out = Vec::with_capacity(style.props.len() + style.when.len());
@@ -112,7 +119,11 @@ impl CssIntern {
                 let _ = write!(enter, "{}:{value}", key.prop);
                 continue;
             }
-            out.push((place_of(&key), key.prop.to_owned(), value.to_owned()));
+            let (prop, value) = match self.mirrored {
+                true => gesso_core::mirror::mirror(key.prop, value),
+                false => (key.prop.into(), value.into()),
+            };
+            out.push((place_of(&key), prop.into_owned(), value.into_owned()));
         }
         out.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         if !enter.is_empty() {

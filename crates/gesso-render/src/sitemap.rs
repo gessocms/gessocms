@@ -23,26 +23,46 @@ fn sitemap(base_url: &str, pages: &[PageMeta]) -> String {
 }
 
 /// `sitemap.xml`, and the files it names when there are too many addresses.
-pub(crate) fn files(base_url: &str, pages: &[PageMeta]) -> Vec<(String, String)> {
-    split(base_url, pages, MAX_URLS)
+pub(crate) fn files(site: &RenderSite, pages: &[PageMeta]) -> Vec<(String, String)> {
+    split(site, pages, MAX_URLS)
 }
 
-fn split(base_url: &str, pages: &[PageMeta], max: usize) -> Vec<(String, String)> {
+fn split(site: &RenderSite, pages: &[PageMeta], max: usize) -> Vec<(String, String)> {
+    let base_url = &site.base_url;
     let listed = listed(base_url, pages);
-    if listed.len() <= max {
+    // Each language has a file of its own, or several.
+    let mut parts: Vec<(String, Vec<_>)> = Vec::new();
+    if site.languages.is_empty() {
+        let chunks = listed.chunks(max).enumerate();
+        parts.extend(chunks.map(|(n, part)| (format!("sitemap-{}.xml", n + 1), part.to_vec())));
+    }
+    for language in &site.languages {
+        let own = listed.iter().filter(|(_, page)| {
+            site.language_at(&page.slug).map(|l| &l.folder) == Some(&language.folder)
+        });
+        let own: Vec<_> = own.cloned().collect();
+        let name = language.lang.to_ascii_lowercase();
+        parts.extend(own.chunks(max).enumerate().map(|(n, part)| {
+            let nr = match n {
+                0 => String::new(),
+                n => format!("-{}", n + 1),
+            };
+            (format!("sitemap-{name}{nr}.xml"), part.to_vec())
+        }));
+    }
+    if listed.len() <= max && parts.len() < 2 {
         return vec![("sitemap.xml".into(), urlset(&listed))];
     }
     let mut files = Vec::new();
     let mut index = format!("{HEAD}<sitemapindex {XMLNS}>");
-    for (n, part) in listed.chunks(max).enumerate() {
-        let name = format!("sitemap-{}.xml", n + 1);
+    for (name, part) in parts {
         index.push_str("\n<sitemap><loc>");
         escape_xml_into(&site_href(base_url, &format!("/{name}")), &mut index);
         index.push_str("</loc>");
         let newest = part.iter().filter_map(|(_, page)| page.updated_at.as_ref());
         lastmod(newest.max(), &mut index);
         index.push_str("</sitemap>");
-        files.push((name, urlset(part)));
+        files.push((name, urlset(&part)));
     }
     index.push_str("\n</sitemapindex>\n");
     files.insert(0, ("sitemap.xml".into(), index));
@@ -127,8 +147,15 @@ mod tests {
         let mut pages: Vec<PageMeta> = (1..=5).map(page).collect();
         pages[4].continued = true;
         let base = "https://a.test";
-        assert_eq!(split(base, &pages, 4).len(), 1, "later pages do not count");
-        let files = split(base, &pages, 3);
+        let mut site = RenderSite::single(RenderPage::new(
+            "x",
+            "x",
+            "x",
+            RenderNode::new("n", RenderNodeKind::Section),
+        ));
+        site.base_url = base.into();
+        assert_eq!(split(&site, &pages, 4).len(), 1, "later pages do not count");
+        let files = split(&site, &pages, 3);
         let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["sitemap.xml", "sitemap-1.xml", "sitemap-2.xml"]);
         assert!(files[0].1.contains("<sitemapindex xmlns="));
@@ -137,6 +164,40 @@ mod tests {
         ));
         assert_eq!(files[1].1.matches("<url>").count(), 3);
         assert!(files[2].1.contains("<loc>https://a.test/p4/</loc>"));
+    }
+
+    #[test]
+    fn each_language_has_its_own_file() {
+        let mut site = RenderSite::single(RenderPage::new(
+            "x",
+            "x",
+            "x",
+            RenderNode::new("n", RenderNodeKind::Section),
+        ));
+        site.base_url = "https://a.test".into();
+        let language = |lang: &str, folder: &str| crate::SiteLanguage {
+            lang: lang.into(),
+            folder: folder.into(),
+            name: lang.into(),
+            home: true,
+        };
+        site.languages = vec![
+            language("en", ""),
+            language("pt-BR", "pt-br"),
+            language("de", "de"),
+        ];
+        let page = |slug: &str| PageMeta {
+            slug: slug.into(),
+            ..PageMeta::default()
+        };
+        let pages = [page("a"), page("b"), page("pt-br"), page("pt-br/a")];
+        let files = split(&site, &pages, 9);
+        let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["sitemap.xml", "sitemap-en.xml", "sitemap-pt-br.xml"]
+        );
+        assert!(files[2].1.contains("/pt-br/a/") && !files[1].1.contains("pt-br"));
     }
 
     #[test]

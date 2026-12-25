@@ -16,6 +16,7 @@ pub mod guard;
 pub mod icons;
 pub mod languages;
 pub mod merge;
+pub mod mirror;
 pub mod names;
 pub mod parts;
 pub mod pick;

@@ -83,6 +83,9 @@ pub struct SitePolicy {
     metrics: Option<String>,
     /// Whether a page runs Gesso's own script for searching.
     search: bool,
+    /// In front of the files that it searches, besides the one of the main
+    /// language.
+    folders: Vec<String>,
     /// Public address of the site; empty while it is not known.
     origin: String,
 }
@@ -99,6 +102,12 @@ impl SitePolicy {
             modes: crate::modes_script(&site.shell).is_some(),
             metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
             search: site.head.search.is_some() && pages.iter().any(|page| page.outside.search),
+            folders: site
+                .languages
+                .iter()
+                .skip(1)
+                .map(|l| l.folder.clone())
+                .collect(),
             ..Self::default()
         };
         for page in pages {
@@ -210,7 +219,10 @@ impl SitePolicy {
             let own = match reports {
                 Reports::To(origin) if !origin.is_empty() => {
                     let reports = site.map(|site| format!("{origin}/metrics/{site}"));
-                    let index = self.search.then(|| format!("{origin}/{}", search::FILE));
+                    let folders = self.folders.iter().map(|folder| format!("{folder}/"));
+                    let index = std::iter::once(String::new()).chain(folders);
+                    let index = index.filter(|_| self.search);
+                    let index = index.map(|folder| format!("{origin}/{folder}{}", search::FILE));
                     let own: Vec<String> = reports.into_iter().chain(index).collect();
                     (!own.is_empty()).then(|| own.join(" "))
                 }

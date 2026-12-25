@@ -66,6 +66,106 @@ pub fn is_rtl(lang: &str) -> bool {
     }
 }
 
+/// What languages call themselves, by primary subtag.
+const NAMES: &[(&str, &str)] = &[
+    ("af", "Afrikaans"),
+    ("am", "አማርኛ"),
+    ("ar", "العربية"),
+    ("az", "Azərbaycan"),
+    ("be", "Беларуская"),
+    ("bg", "Български"),
+    ("bn", "বাংলা"),
+    ("bs", "Bosanski"),
+    ("ca", "Català"),
+    ("ckb", "کوردی"),
+    ("cs", "Čeština"),
+    ("cy", "Cymraeg"),
+    ("da", "Dansk"),
+    ("de", "Deutsch"),
+    ("el", "Ελληνικά"),
+    ("en", "English"),
+    ("eo", "Esperanto"),
+    ("es", "Español"),
+    ("et", "Eesti"),
+    ("eu", "Euskara"),
+    ("fa", "فارسی"),
+    ("fi", "Suomi"),
+    ("fil", "Filipino"),
+    ("fr", "Français"),
+    ("fy", "Frysk"),
+    ("ga", "Gaeilge"),
+    ("gl", "Galego"),
+    ("gu", "ગુજરાતી"),
+    ("he", "עברית"),
+    ("hi", "हिन्दी"),
+    ("hr", "Hrvatski"),
+    ("hu", "Magyar"),
+    ("hy", "Հայերեն"),
+    ("id", "Indonesia"),
+    ("is", "Íslenska"),
+    ("it", "Italiano"),
+    ("ja", "日本語"),
+    ("ka", "ქართული"),
+    ("kk", "Қазақ тілі"),
+    ("km", "ខ្មែរ"),
+    ("kn", "ಕನ್ನಡ"),
+    ("ko", "한국어"),
+    ("ku", "Kurdî"),
+    ("lb", "Lëtzebuergesch"),
+    ("lo", "ລາວ"),
+    ("lt", "Lietuvių"),
+    ("lv", "Latviešu"),
+    ("mk", "Македонски"),
+    ("ml", "മലയാളം"),
+    ("mn", "Монгол"),
+    ("mr", "मराठी"),
+    ("ms", "Melayu"),
+    ("mt", "Malti"),
+    ("my", "မြန်မာ"),
+    ("nb", "Norsk bokmål"),
+    ("ne", "नेपाली"),
+    ("nl", "Nederlands"),
+    ("nn", "Norsk nynorsk"),
+    ("no", "Norsk"),
+    ("pa", "ਪੰਜਾਬੀ"),
+    ("pl", "Polski"),
+    ("ps", "پښتو"),
+    ("pt", "Português"),
+    ("rm", "Rumantsch"),
+    ("ro", "Română"),
+    ("ru", "Русский"),
+    ("si", "සිංහල"),
+    ("sk", "Slovenčina"),
+    ("sl", "Slovenščina"),
+    ("so", "Soomaali"),
+    ("sq", "Shqip"),
+    ("sr", "Српски"),
+    ("sv", "Svenska"),
+    ("sw", "Kiswahili"),
+    ("ta", "தமிழ்"),
+    ("te", "తెలుగు"),
+    ("th", "ไทย"),
+    ("tr", "Türkçe"),
+    ("uk", "Українська"),
+    ("ur", "اردو"),
+    ("uz", "O‘zbek"),
+    ("vi", "Tiếng Việt"),
+    ("yi", "ייִדיש"),
+    ("yo", "Yorùbá"),
+    ("zh", "中文"),
+    ("zu", "isiZulu"),
+];
+
+/// What a language calls itself, or its tag when that is not known here.
+#[must_use]
+pub fn name_of(lang: &str) -> &str {
+    let primary = lang.split('-').next().unwrap_or(lang);
+    let known = NAMES
+        .iter()
+        .find(|(code, _)| code.eq_ignore_ascii_case(primary));
+    known.map_or(lang, |(_, name)| name)
+}
+
 /// The languages of one site.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Languages {
@@ -122,6 +222,19 @@ impl Languages {
     /// The main one first.
     pub fn all(&self) -> impl Iterator<Item = &str> {
         std::iter::once(&*self.main).chain(self.more.iter().map(String::as_str))
+    }
+
+    /// What `lang` calls itself, with the rest of its tag where the site has it
+    /// more than once: `Português` or `Português (BR)`.
+    #[must_use]
+    pub fn name(&self, lang: &str) -> String {
+        let name = name_of(lang);
+        let rest = lang.split_once('-').map(|(_, rest)| rest);
+        let same = self.all().filter(|other| name_of(other) == name).count();
+        match rest.filter(|_| same > 1) {
+            Some(rest) => format!("{name} ({rest})"),
+            None => name.to_owned(),
+        }
     }
 
     /// The language as this site spells it.
@@ -360,7 +473,11 @@ pub fn field_units(fields: &[Field], data: &Map<String, Value>) -> Vec<Unit> {
         };
         match field.field_type {
             FieldType::Repeater => {
-                let subs = field.options.fields.iter().filter(|sub| is_text(sub.field_type));
+                let subs = field
+                    .options
+                    .fields
+                    .iter()
+                    .filter(|sub| is_text(sub.field_type));
                 let subs: Vec<_> = subs.collect();
                 for (nr, row) in value.as_array().into_iter().flatten().enumerate() {
                     for sub in &subs {
@@ -415,7 +532,10 @@ pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
     let Some(node) = find_mut(tree, id) else {
         return false;
     };
-    match name.strip_prefix("own.").and_then(|rest| rest.rsplit_once('.')) {
+    match name
+        .strip_prefix("own.")
+        .and_then(|rest| rest.rsplit_once('.'))
+    {
         Some((place, name)) => {
             let own = node.props.get_mut("own").and_then(Value::as_object_mut);
             let said = own.and_then(|own| own.get_mut(place)?.as_object_mut());
@@ -436,7 +556,9 @@ fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
     if node.id == id {
         return Some(node);
     }
-    node.children.iter_mut().find_map(|child| find_mut(child, id))
+    node.children
+        .iter_mut()
+        .find_map(|child| find_mut(child, id))
 }
 
 /// Lead the links of a tree somewhere else: `to` gets each address, and says
@@ -450,9 +572,7 @@ pub fn relink(node: &mut Node, to: &dyn Fn(&str) -> Option<String>) {
     for value in node.props.values_mut() {
         relink_text(value, to);
     }
-    node.children
-        .iter_mut()
-        .for_each(|child| relink(child, to));
+    node.children.iter_mut().for_each(|child| relink(child, to));
 }
 
 /// The same for the links in formatted text, wherever it is in `value`.
@@ -549,7 +669,10 @@ fn follow_in(
     for (at, extra) in own.children.iter().enumerate() {
         let mut inside = HashSet::new();
         ids(extra, &mut inside);
-        if inside.iter().any(|id| there.contains(id) || known.contains(id)) {
+        if inside
+            .iter()
+            .any(|id| there.contains(id) || known.contains(id))
+        {
             continue;
         }
         let before = own.children[..at].iter().rev();
@@ -608,6 +731,19 @@ mod tests {
             assert_eq!(site.put(lang, bare), path);
         }
         assert_eq!(site.find("PT-br"), Some("pt-BR"));
+        assert_eq!(
+            (&*site.name("pt-BR"), &*site.name("ar")),
+            ("Português", "العربية")
+        );
+        let two = Languages::of(
+            json!({ "lang": "pt-PT", "languages": ["pt-BR", "tlh"] })
+                .as_object()
+                .unwrap(),
+        );
+        assert_eq!(
+            (&*two.name("pt-BR"), &*two.name("tlh")),
+            ("Português (BR)", "tlh")
+        );
         assert!(!Languages::default().several());
         assert_eq!(Languages::default().at("pt-br/sobre"), "en");
     }
@@ -649,10 +785,25 @@ mod tests {
             "page",
             json!({}),
             vec![
-                node("aaaa", "heading", json!({ "text": "Prices", "level": 1 }), vec![]),
+                node(
+                    "aaaa",
+                    "heading",
+                    json!({ "text": "Prices", "level": 1 }),
+                    vec![],
+                ),
                 node("bbbb", "text", json!({ "text": "€14" }), vec![]),
-                node("cccc", "button", json!({ "label": "Order", "href": "/order" }), vec![]),
-                node("dddd", "image", json!({ "src": "/media/x.png", "alt": "Roses" }), vec![]),
+                node(
+                    "cccc",
+                    "button",
+                    json!({ "label": "Order", "href": "/order" }),
+                    vec![],
+                ),
+                node(
+                    "dddd",
+                    "image",
+                    json!({ "src": "/media/x.png", "alt": "Roses" }),
+                    vec![],
+                ),
                 node("eeee", "code", json!({ "text": "let a = 1;" }), vec![]),
                 node(
                     "ffff",
@@ -663,7 +814,10 @@ mod tests {
             ],
         );
         let keys: Vec<String> = units(&tree).into_iter().map(|unit| unit.key).collect();
-        assert_eq!(keys, ["aaaa.text", "cccc.label", "dddd.alt", "ffff.own.gggg.text"]);
+        assert_eq!(
+            keys,
+            ["aaaa.text", "cccc.label", "dddd.alt", "ffff.own.gggg.text"]
+        );
         let mut said = tree.clone();
         for key in &keys {
             assert!(set_text(&mut said, key, "Olá"), "{key}");
@@ -692,7 +846,10 @@ mod tests {
         let same = keep(&old.text);
         assert_eq!(state(&old, Some("Hello"), Some(&same)), State::Done);
         assert_eq!(state(&new, Some("Hello"), Some(&same)), State::Outdated);
-        assert_eq!(state(&new, Some("Hello again"), Some(&same)), State::Missing);
+        assert_eq!(
+            state(&new, Some("Hello again"), Some(&same)),
+            State::Missing
+        );
         assert_eq!(print("a  b\n"), print(" a b"));
         assert_ne!(print("ab"), print("a b"));
     }
@@ -701,7 +858,11 @@ mod tests {
     fn a_new_arrangement_comes_over_without_the_words() {
         let text = |id: &str, words: &str| node(id, "text", json!({ "text": words }), vec![]);
         let page = |children| node("root", "page", json!({}), children);
-        let before = page(vec![text("aaaa", "One"), text("bbbb", "Two"), text("cccc", "Three")]);
+        let before = page(vec![
+            text("aaaa", "One"),
+            text("bbbb", "Two"),
+            text("cccc", "Three"),
+        ]);
         let seen: Seen = (units(&before).into_iter())
             .map(|unit| (unit.key, print(&unit.text)))
             .collect();
@@ -735,9 +896,24 @@ mod tests {
             "page",
             json!({}),
             vec![
-                node("aaaa", "button", json!({ "label": "x", "href": "/about/" }), vec![]),
-                node("bbbb", "text", json!({ "rich": true, "text": rich }), vec![]),
-                node("cccc", "part", json!({ "own": { "d": { "href": "/about/" } } }), vec![]),
+                node(
+                    "aaaa",
+                    "button",
+                    json!({ "label": "x", "href": "/about/" }),
+                    vec![],
+                ),
+                node(
+                    "bbbb",
+                    "text",
+                    json!({ "rich": true, "text": rich }),
+                    vec![],
+                ),
+                node(
+                    "cccc",
+                    "part",
+                    json!({ "own": { "d": { "href": "/about/" } } }),
+                    vec![],
+                ),
             ],
         );
         relink(&mut tree, &to);

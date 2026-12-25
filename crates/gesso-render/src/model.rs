@@ -51,6 +51,34 @@ pub struct RenderSite {
     /// Write `search.json`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Every language of the site, the main one first. Empty when it has one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<SiteLanguage>,
+    /// Folder of the language of these pages, or nothing for the main one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+    /// These pages are read in the other direction than the design was made for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mirrored: bool,
+}
+
+/// One of several languages of a site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteLanguage {
+    pub lang: String,
+    /// In front of its addresses. Empty for the main one.
+    pub folder: String,
+    /// What it calls itself.
+    pub name: String,
+    /// Whether it has a front page.
+    pub home: bool,
+}
+
+/// The same page in one of the languages, itself too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Alternate {
+    pub lang: String,
+    pub slug: String,
 }
 
 impl RenderSite {
@@ -73,7 +101,26 @@ impl RenderSite {
             shell: self.shell.clone(),
             feeds: self.feeds.clone(),
             search: self.search,
+            languages: self.languages.clone(),
+            folder: self.folder.clone(),
+            mirrored: self.mirrored,
         }
+    }
+
+    /// The language of the page at `path`, on a site with several.
+    #[must_use]
+    pub fn language_at(&self, path: &str) -> Option<&SiteLanguage> {
+        let first = path.trim_start_matches('/').split('/').next();
+        let own = self.languages.iter().skip(1);
+        let own = own.into_iter().find(|l| first == Some(&*l.folder));
+        own.or(self.languages.first())
+    }
+
+    /// The front page in the language of these pages.
+    #[must_use]
+    pub fn home(&self) -> String {
+        let own = self.languages.iter().find(|l| l.folder == self.folder);
+        crate::paths::url_path(own.filter(|l| l.home).map_or("", |l| &l.folder))
     }
 }
 
@@ -145,6 +192,9 @@ impl RenderSite {
             shell: crate::SiteShell::default(),
             feeds: vec![],
             search: false,
+            languages: Vec::new(),
+            folder: String::new(),
+            mirrored: false,
         }
     }
 }
@@ -172,6 +222,9 @@ pub struct RenderPage {
     /// The list of this page that goes on at other addresses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paging: Option<PageLinks>,
+    /// Where it is in every language that has it, itself too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternates: Vec<Alternate>,
 }
 
 /// What a page about an item says about it to search engines.
@@ -233,6 +286,7 @@ impl RenderPage {
             item: None,
             crumbs: Vec::new(),
             paging: None,
+            alternates: Vec::new(),
         }
     }
 
@@ -565,6 +619,8 @@ pub enum RenderNodeKind {
     Content,
     /// Buttons for light and dark colours.
     Modes,
+    /// The other languages of the site.
+    Languages,
     /// Where the server puts HTML into a page that is already written. See
     /// [`crate::own_page`].
     Slot,

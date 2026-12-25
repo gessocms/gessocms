@@ -6,10 +6,13 @@
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::html::{write_href, write_picture, ImageView};
-use crate::model::{Crumb, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::model::{
+    Alternate, Crumb, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite,
+};
 use crate::modes;
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::shell;
+use crate::tongues;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 
@@ -77,6 +80,7 @@ pub(crate) struct Around<'a> {
     pub slug: Option<&'a str>,
     pub title: &'a str,
     pub crumbs: &'a [Crumb],
+    pub alternates: &'a [Alternate],
     pub headings: &'a [Heading],
     /// The whole page.
     pub tree: &'a RenderNode,
@@ -113,6 +117,7 @@ fn class_of(kind: RenderNodeKind) -> Option<&'static str> {
         RenderNodeKind::Contents => "gesso-toc",
         RenderNodeKind::Search => "gesso-search",
         RenderNodeKind::Modes => "gesso-modes",
+        RenderNodeKind::Languages => "gesso-languages",
         _ => return None,
     })
 }
@@ -191,7 +196,7 @@ impl Tabs {
 
 /// Styles of the blocks on this page.
 pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
-    const KINDS: [RenderNodeKind; 16] = [
+    const KINDS: [RenderNodeKind; 17] = [
         RenderNodeKind::Icon,
         RenderNodeKind::Video,
         RenderNodeKind::Divider,
@@ -208,6 +213,7 @@ pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
         RenderNodeKind::Contents,
         RenderNodeKind::Search,
         RenderNodeKind::Modes,
+        RenderNodeKind::Languages,
     ];
     let used = KINDS.into_iter().filter(|kind| shell::has(tree, *kind));
     let mut out: String = used.filter_map(class_of).flat_map(rules_of).collect();
@@ -314,6 +320,7 @@ pub(crate) fn write(
         }
         RenderNodeKind::Search => write_search(out, site, &class),
         RenderNodeKind::Modes => modes::write_modes(out, site, &class),
+        RenderNodeKind::Languages => tongues::write_switch(out, site, around.alternates, &class),
         _ => return false,
     }
     true
@@ -343,19 +350,24 @@ fn write_audio(out: &mut String, node: &RenderNode, class: &str) {
 
 /// The home page is the start of every way, so it shows none.
 fn write_crumbs(out: &mut String, site: &RenderSite, around: &Around<'_>, class: &str) {
-    if around.slug.is_none_or(crate::paths::is_home) {
+    if around
+        .slug
+        .is_none_or(|slug| crate::paths::is_home(slug) || slug == site.folder)
+    {
         return;
     }
     let words = crate::words(&site.lang);
     let _ = write!(out, "<nav class=\"{class}\"");
     attr(out, "aria-label", &words.here);
-    out.push_str("><ol><li><a href=\"/\">");
+    out.push_str("><ol><li><a");
+    attr(out, "href", &site.home());
+    out.push('>');
     escape_text_into(&words.home, out);
     out.push_str("</a></li>");
     let above = around
         .crumbs
         .iter()
-        .filter(|c| !crate::paths::is_home(&c.slug));
+        .filter(|c| !crate::paths::is_home(&c.slug) && c.slug != site.folder);
     for crumb in above {
         out.push_str("<li><a");
         attr(out, "href", &crate::paths::url_path(&crumb.slug));
@@ -374,6 +386,13 @@ fn write_search(out: &mut String, site: &RenderSite, class: &str) {
     let _ = write!(out, "<form class=\"{class}\" role=\"search\"");
     attr(out, "data-results", &words.results);
     attr(out, "data-nothing", &words.nothing);
+    if !site.folder.is_empty() {
+        attr(
+            out,
+            "data-index",
+            &format!("/{}/{}", site.folder, crate::search::FILE),
+        );
+    }
     out.push_str("><input type=\"search\" name=\"q\" autocomplete=\"off\"");
     attr(out, "aria-label", &words.search);
     attr(out, "placeholder", &words.search);
@@ -478,8 +497,8 @@ fn write_logo(
     ext: &ExtensionRuntime,
 ) {
     let _ = write!(out, "<a class=\"{class}\"");
-    write_href(out, site, ext, "/");
-    if slug.is_some_and(crate::paths::is_home) {
+    write_href(out, site, ext, &site.home());
+    if slug.is_some_and(|slug| crate::paths::url_path(slug) == site.home()) {
         out.push_str(" aria-current=\"page\"");
     }
     out.push('>');
@@ -507,7 +526,7 @@ fn write_logo(
     out.push_str("</a>");
 }
 
-fn attr(out: &mut String, name: &str, value: &str) {
+pub(crate) fn attr(out: &mut String, name: &str, value: &str) {
     let _ = write!(out, " {name}=\"");
     escape_attr_into(value, out);
     out.push('"');
@@ -554,6 +573,7 @@ impl<'a> Drawing<'a> {
             slug: Some(&self.page.slug),
             title: &self.page.title,
             crumbs: &self.page.crumbs,
+            alternates: &self.page.alternates,
             headings: &self.headings,
             tree: &self.page.tree,
         };

@@ -83,6 +83,10 @@
 :where(.gesso-ask summary)::-webkit-details-marker{display:none}
 :where(.gesso-ask summary span){padding:.75em 1.25em;border:1px solid;border-radius:999px;text-align:center}
 :where(.gesso-ask .gesso-embed){position:absolute;inset:0;height:100%;aspect-ratio:auto}
+/* gesso-languages */
+:where(.gesso-languages){display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+:where(.gesso-languages a){padding-block:4px;color:inherit;text-decoration:none}
+:where(.gesso-languages a:is(:hover,:focus-visible,[aria-current])){text-decoration:underline;text-underline-offset:.3em}
 /* gesso-modes */
 :where(.gesso-modes){display:inline-flex;width:fit-content;gap:2px;padding:2px;border:1px solid var(--site-line);border-radius:999px}
 :where(.gesso-modes[hidden]){display:none}
