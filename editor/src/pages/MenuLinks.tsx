@@ -3,7 +3,7 @@ import { GRIP, Icon, MORE, PLUS } from '../collections/Icon';
 import { Input } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import { Menu } from '../ui/Menu';
-import { moved, useFocusNext, useSortable } from '../ui/sortable';
+import { moved, useSortable } from '../ui/sortable';
 import type { Data } from './Appearance';
 import { Goal, PickLink, type Chosen } from './Goal';
 import { t } from '../words';
@@ -22,11 +22,10 @@ export function MenuLinks({ draft, change, errors, goal }: {
   const set = (next: Data['links']) => change({ ...draft, links: next });
   const put = (at: number, part: Partial<Data['links'][number]>) => set(links.map((link, i) => (i === at ? { ...link, ...part } : link)));
   const { list, handle, row } = useSortable(links.length, (from, to) => set(moved(links, from, to)));
-  const focusNext = useFocusNext();
   const add = (link: Chosen) => {
     set([...links, { ...link, depth: 0 }]);
-    // The dialog gives the cursor back to the button first.
-    setTimeout(() => focusNext(() => list.current?.lastElementChild?.querySelector('input')));
+    // The dialog gives the cursor back to the button first. By then the entry is drawn.
+    setTimeout(() => list.current?.lastElementChild?.querySelector('input')?.focus());
   };
   return (
     <section class="ap-part">
