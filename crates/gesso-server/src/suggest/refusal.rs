@@ -44,6 +44,23 @@ impl Code {
     }
 }
 
+impl Code {
+    /// What to do when a refusal says neither what is allowed nor what is next.
+    fn next(self) -> &'static str {
+        match self {
+            Code::RefNotFound | Code::ChangedSince | Code::TextNotFound => {
+                "Read it again, and use what is there now."
+            }
+            Code::UnknownKind | Code::UnknownField => "Send the call again without it.",
+            Code::ValueRefused | Code::WouldLose => "Correct this and send the call again.",
+            Code::NeedsDesign | Code::NeedsPerson | Code::NotPublic => {
+                "Tell the person, who can do it in the editor."
+            }
+            Code::SlowDown => "Wait a minute, then go on.",
+        }
+    }
+}
+
 /// A refused call. The app reads: what is wrong, what is allowed, what to do
 /// next, and that nothing was changed. So a tool that returns one must not
 /// have written anything.
@@ -101,6 +118,10 @@ impl Refusal {
                 text.push(' ');
                 text.push_str(part);
             }
+        }
+        if self.allowed.is_empty() && self.next.is_empty() {
+            text.push(' ');
+            text.push_str(self.code.next());
         }
         let end = NOTHING.len() + 1;
         cut(&mut text, MAX_CHARS - end, MAX_BYTES - end);
@@ -195,6 +216,24 @@ mod tests {
             refusal.text(),
             "unknown_field: There is no x. Use y. Try again. Nothing was changed."
         );
+        for code in [
+            Code::RefNotFound,
+            Code::ChangedSince,
+            Code::TextNotFound,
+            Code::UnknownKind,
+            Code::ValueRefused,
+            Code::UnknownField,
+            Code::WouldLose,
+            Code::NeedsDesign,
+            Code::NeedsPerson,
+            Code::NotPublic,
+            Code::SlowDown,
+        ] {
+            let bare = Refusal::new(code, "That is wrong.").text();
+            let (name, next) = bare.split_once(": That is wrong. ").unwrap();
+            assert_eq!(name, code.as_str());
+            assert!(next.len() > NOTHING.len() + 10, "{bare}");
+        }
         for part in ["a line\n", "日本語\n"] {
             let long = part.repeat(20_000);
             let text = Refusal::new(Code::WouldLose, long.clone())

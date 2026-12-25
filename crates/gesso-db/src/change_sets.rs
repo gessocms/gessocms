@@ -369,7 +369,7 @@ pub async fn parts_in(conn: &mut SqliteConnection, set: &str) -> Result<Vec<Part
     let rows: Vec<PartRow> = sqlx::query_as(
         "SELECT id, set_id, kind, subject_kind, subject, name, before_json, after_json, revision,
                 status
-         FROM change_parts WHERE set_id = ? ORDER BY created_at, id",
+         FROM change_parts WHERE set_id = ? ORDER BY created_at, rowid",
     )
     .bind(set)
     .fetch_all(conn)

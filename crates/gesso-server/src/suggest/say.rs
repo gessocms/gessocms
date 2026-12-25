@@ -152,7 +152,8 @@ pub(crate) mod value {
     pub(crate) fn names(names: &[&str], styles: bool) -> String {
         let styles = if styles { ", and style.<name>" } else { "" };
         match names {
-            [] => format!("Nothing of it can be set by an app{styles}."),
+            [] if styles.is_empty() => "Nothing of it can be set by an app.".to_owned(),
+            [] => "Only style.<name> of it can be set by an app.".to_owned(),
             names => format!("It has {}{styles}.", list(names)),
         }
     }
@@ -244,6 +245,7 @@ pub(crate) mod block {
     pub(crate) const SHAPE: &str = "A block is {\"kind\":\"heading\",\"level\":2,\"text\":\"…\"} or a ready-made section {\"section\":\"…\",\"texts\":{…}}. Blocks inside a box go into \"blocks\".";
     pub(crate) const NEXT: &str = "get_site with part blocks lists all of them.";
     pub(crate) const TOO_MANY: &str = "That is more than one change can hold.";
+    pub(crate) const POINTS: &str = "It shows entries of a collection. A list of points is Markdown in a text: {\"kind\":\"text\",\"text\":\"- One\\n- Two\"}.";
 
     pub(crate) fn which(at: usize) -> String {
         format!("Block {at}: ")
@@ -402,6 +404,7 @@ pub(crate) mod whole {
     }
     pub(crate) const REVIEW_NEXT: &str = "Ask a person to send it to review in the editor.";
     pub(crate) const ONLINE_SINCE: &str = "The menu, the design and redirects are online since a person kept them, and nothing else of this change is waiting.";
+    pub(crate) const STANDS: &str = "read_change says how it stands.";
     pub(crate) const NOTHING_KEPT: &str = "Nothing of this change is waiting to go online.";
 }
 
@@ -551,6 +554,9 @@ pub(crate) mod site {
     }
     pub(crate) fn leads(from: &str, to: &str) -> String {
         format!("[redirect] {from} leads to {to}")
+    }
+    pub(crate) fn not_online(to: &str, from: &str) -> String {
+        format!("{to} is not online, so /{from} leads nowhere until it is.")
     }
     pub(crate) fn no_name(name: &str) -> String {
         format!("The design has no {}.", quoted(&clip(name, 60)))

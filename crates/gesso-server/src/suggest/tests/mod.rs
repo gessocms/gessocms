@@ -45,7 +45,7 @@ pub(super) const STARTERS: [&str; 7] = [
 ];
 
 /// A site, and somebody whose app works on it.
-pub(super) struct Bench {
+pub(crate) struct Bench {
     pub app: App,
     pub site: String,
     pub user: AuthUser,

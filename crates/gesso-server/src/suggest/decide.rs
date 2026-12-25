@@ -450,7 +450,7 @@ pub(crate) async fn publish(
         }
         state => {
             let what = whole::closed_for_good(&set.id, whole::state(state));
-            return Err(refuse(Code::ValueRefused, what).into());
+            return Err(refuse(Code::ValueRefused, what).next(whole::STANDS).into());
         }
     }
     let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
@@ -511,7 +511,7 @@ pub(crate) async fn publish(
             true => whole::ONLINE_SINCE,
             false => whole::NOTHING_KEPT,
         };
-        return Err(refuse(Code::ValueRefused, what).into());
+        return Err(refuse(Code::ValueRefused, what).next(whole::STANDS).into());
     }
     for target in &going {
         let admitted = (Approval::Required, Cleared::own());

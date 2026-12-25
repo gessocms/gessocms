@@ -279,5 +279,6 @@ async fn overview(call: &Call<'_>) -> Result<String, DbError> {
     if rest > 0 {
         let _ = writeln!(out, "  {}", say::more(rest));
     }
+    out.truncate(out.trim_end().len());
     Ok(out)
 }

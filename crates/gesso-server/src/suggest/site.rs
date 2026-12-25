@@ -244,7 +244,14 @@ pub(crate) async fn edit(
         }
         for lead in leads {
             let found = redirect(conn, &mut names, site, lead).await;
-            let (name, after) = found.map_err(|why| why.before(&say::redirect(&lead.from)))?;
+            let (name, after, live) =
+                found.map_err(|why| why.before(&say::redirect(&lead.from)))?;
+            if !live {
+                notes.push(say::not_online(
+                    after["to"].as_str().unwrap_or_default(),
+                    &name,
+                ));
+            }
             parts.push((part::REDIRECT, name, Value::Null, after));
         }
     }
@@ -300,13 +307,14 @@ async fn menu(
     Ok(menu_of(all)?)
 }
 
-/// The address that leads on, and what is stored about it.
+/// The address that leads on, what is stored about it, and whether visitors
+/// can see where it leads.
 async fn redirect(
     conn: &mut SqliteConnection,
     names: &mut Names,
     site: &str,
     lead: &Lead,
-) -> Result<(String, Value), Problem> {
+) -> Result<(String, Value, bool), Problem> {
     let source = Source::parse(&lead.from)
         .map_err(|why| refuse(Code::ValueRefused, say::bad_source(why)).allowed(say::SOURCE))?;
     let to = address::parse(&lead.to);
@@ -323,8 +331,10 @@ async fn redirect(
             .into());
     }
     let name = source.text();
+    let live = gesso_db::targets::info_in(conn, &target).await?;
+    let live = live.is_some_and(|info| info.published);
     let after = json!({ "from": format!("/{name}"), "to": path, "kind": target.kind.as_str(), "id": target.id });
-    Ok((name, after))
+    Ok((name, after, live))
 }
 
 /// Carry out what a person keeps. True when visitors see it. What somebody

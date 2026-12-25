@@ -423,7 +423,8 @@ impl WireBody for LimitsBody {
         for (field, value, most) in [
             ("perMinute", self.per_minute, 600),
             ("perDay", self.per_day, 100_000),
-            ("edits", self.edits, 500),
+            // More than the list of tools says would never be sent.
+            ("edits", self.edits, 100),
             ("kilobytes", self.kilobytes, 1024),
         ] {
             if !(1..=most).contains(&value) {
