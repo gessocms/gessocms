@@ -1,5 +1,6 @@
 {
   "opening": {
+    "group": "Openings",
     "name": "Opening",
     "about": "The first thing visitors see: what you do, for whom, and what to do next.",
     "search": "hero top start header introduction",
@@ -31,6 +32,7 @@
     }
   },
   "opening-picture": {
+    "group": "Openings",
     "name": "Opening with picture",
     "about": "The same, next to a large picture.",
     "search": "hero top start header introduction photo image",
@@ -93,6 +95,7 @@
     }
   },
   "text-picture": {
+    "group": "About you",
     "name": "Text and picture",
     "about": "A picture with a few paragraphs next to it, for example who you are.",
     "search": "about us story image photo split two columns",
@@ -136,6 +139,7 @@
     }
   },
   "services": {
+    "group": "What you offer",
     "name": "Services",
     "about": "What you offer, one below the other, with a short text each.",
     "search": "offer list features what we do work",
@@ -212,6 +216,7 @@
     }
   },
   "prices": {
+    "group": "What you offer",
     "name": "Prices",
     "about": "What it costs, as cards next to each other.",
     "search": "pricing plans cost offer packages rates",
@@ -293,6 +298,7 @@
     }
   },
   "hours": {
+    "group": "Where and when",
     "name": "Opening hours",
     "about": "The days of the week and when you are open.",
     "search": "times open closed schedule week days",
@@ -367,6 +373,7 @@
     }
   },
   "team": {
+    "group": "About you",
     "name": "Team",
     "about": "The people behind it, with a picture, a name and what they do.",
     "search": "people staff about us employees portraits",
@@ -436,6 +443,7 @@
     }
   },
   "questions": {
+    "group": "More",
     "name": "Questions",
     "about": "Questions that fold out to show the answer.",
     "search": "faq help answers accordion frequently asked",
@@ -489,6 +497,7 @@
     }
   },
   "quotes": {
+    "group": "What others say",
     "name": "Words from customers",
     "about": "What people said about you, in their own words.",
     "search": "testimonials quotes reviews praise recommendation",
@@ -550,6 +559,7 @@
     }
   },
   "contact": {
+    "group": "Where and when",
     "name": "Contact with form",
     "about": "How to reach you, next to a form that people can fill in.",
     "search": "message write email phone telephone form",
@@ -619,6 +629,7 @@
     }
   },
   "pictures": {
+    "group": "Pictures and films",
     "name": "Pictures",
     "about": "A large picture with small ones around it.",
     "search": "gallery photos images grid album portfolio",
@@ -675,6 +686,7 @@
     }
   },
   "latest": {
+    "group": "News and dates",
     "name": "Latest posts",
     "about": "Your three newest posts. They change by themselves.",
     "search": "blog news articles list recent updates",
@@ -733,6 +745,7 @@
     }
   },
   "logos": {
+    "group": "What others say",
     "name": "Logos",
     "about": "The marks of customers, partners or newspapers in one row.",
     "search": "clients partners brands press sponsors",
@@ -792,6 +805,7 @@
     }
   },
   "action": {
+    "group": "More",
     "name": "Call to action",
     "about": "One sentence and one button, on the accent color.",
     "search": "cta banner button next step order book",
@@ -834,6 +848,7 @@
     }
   },
   "address": {
+    "group": "Where and when",
     "name": "Address with map",
     "about": "Where you are, how to get there, and a map.",
     "search": "location google maps directions place where parking",
@@ -867,6 +882,2264 @@
           ]
         },
         { "kind": "embed", "style": { "aspect-ratio": "3 / 2", "border-radius": "var(--site-radius-l)", "background-color": "var(--site-surface)" }, "says": { "href": "map" } }
+      ]
+    }
+  },
+  "opening-centered": {
+    "group": "Openings",
+    "name": "Opening in the middle",
+    "about": "A large sentence in the middle, with three short facts below it.",
+    "search": "hero top centre center facts trust",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what you do in one sentence" },
+      "lead": { "name": "Introduction", "default": "Add for whom it is, and what people get from it." },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" },
+      "facts": { "name": "Facts", "default": [{ "fact": "Since when you do this" }, { "fact": "Where you work" }, { "fact": "How soon you answer" }] }
+    },
+    "samples": [
+      { "text": "Say what you do in one sentence", "what": "text" },
+      { "text": "Add for whom it is, and what people get from it.", "what": "text" },
+      { "text": "Since when you do this", "what": "text" },
+      { "text": "Where you work", "what": "text" },
+      { "text": "How soon you answer", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xxl)",
+        "mobile:gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "align-items": "center", "text-align": "center" },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "title" }, "style": { "margin": "0", "max-width": "15em" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0", "max-width": "32em" }, "says": { "text": "lead" } },
+            {
+              "kind": "button",
+              "props": { "look": "main" },
+              "style": { "align-self": "center", "margin": "var(--site-space-s) 0 0" },
+              "says": { "label": "button", "href": "link" }
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "props": { "repeats": "fact" },
+          "style": {
+            "display": "flex",
+            "gap": "var(--site-space-s)",
+            "flex-wrap": "wrap",
+            "justify-content": "center",
+            "mobile:flex-direction": "column",
+            "mobile:align-items": "center",
+            "padding-top": "var(--site-space-l)",
+            "border-top": "1px solid var(--site-line)"
+          },
+          "each": "facts",
+          "children": [
+            {
+              "kind": "text",
+              "props": { "look": "small" },
+              "style": { "margin": "0", "padding": "0 var(--site-space-l)", "mobile:padding": "0" },
+              "says": { "text": "fact" }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "opening-wide": {
+    "group": "Openings",
+    "name": "Opening with wide picture",
+    "about": "A sentence, a short text beside it, and a picture as wide as the window.",
+    "search": "hero top panorama banner photo image full width",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what you do in one sentence" },
+      "lead": { "name": "Introduction", "default": "Add one or two sentences: for whom it is, and where." },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" },
+      "picture": { "name": "Picture", "default": "" },
+      "shows": { "name": "What the picture shows", "default": "" }
+    },
+    "samples": [{ "text": "Say what you do in one sentence", "what": "text" }, { "text": "Add one or two sentences: for whom it is, and where.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0, 7fr) minmax(0, 4fr)",
+            "gap": "var(--site-space-xxl)",
+            "align-items": "end",
+            "padding": "var(--site-space-xxl) var(--site-gutter)",
+            "tablet:grid-template-columns": "minmax(0, 1fr)",
+            "tablet:gap": "var(--site-space-l)",
+            "mobile:padding": "var(--site-space-xl) var(--site-gutter)"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+              "children": [
+                { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0" }, "says": { "text": "lead" } },
+                { "kind": "button", "props": { "look": "quiet" }, "says": { "label": "button", "href": "link" } }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "21 / 9", "tablet:aspect-ratio": "16 / 9", "mobile:aspect-ratio": "4 / 3" },
+          "says": { "src": "picture", "alt": "shows" }
+        }
+      ]
+    }
+  },
+  "opening-large": {
+    "group": "Openings",
+    "name": "Opening in huge words",
+    "about": "Words as large as the page allows, on the color of your text, with a line and a button at the foot.",
+    "search": "hero top black night bold headline",
+    "texts": {
+      "kicker": { "name": "Line above the title", "default": "Your trade and your town" },
+      "title": { "name": "Title", "default": "Say what you do in one sentence" },
+      "lead": { "name": "Introduction", "default": "Add one or two sentences: for whom it is, and where." },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" }
+    },
+    "samples": [
+      { "text": "Your trade and your town", "what": "text" },
+      { "text": "Say what you do in one sentence", "what": "text" },
+      { "text": "Add one or two sentences: for whom it is, and where.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)",
+        "background-color": "var(--site-ink)",
+        "color": "var(--site-paper)"
+      },
+      "children": [
+        {
+          "kind": "text",
+          "props": { "look": "small" },
+          "style": { "margin": "0", "color": "var(--site-paper)", "font-weight": "600", "letter-spacing": "0.06em", "text-transform": "uppercase" },
+          "says": { "text": "kicker" }
+        },
+        {
+          "kind": "heading",
+          "props": { "level": 1, "look": "title" },
+          "style": { "margin": "0", "font-size": "clamp(40px, 8vw, 104px)", "line-height": "1", "max-width": "11em" },
+          "says": { "text": "title" }
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "gap": "var(--site-space-l)",
+            "flex-wrap": "wrap",
+            "align-items": "flex-end",
+            "justify-content": "space-between",
+            "margin-top": "var(--site-space-xl)",
+            "padding-top": "var(--site-space-l)",
+            "border-top": "1px solid var(--site-paper)"
+          },
+          "children": [
+            {
+              "kind": "text",
+              "props": { "look": "lead" },
+              "style": { "margin": "0", "color": "var(--site-paper)", "max-width": "30em", "flex": "1 1 18rem" },
+              "says": { "text": "lead" }
+            },
+            {
+              "kind": "button",
+              "props": { "look": "main" },
+              "style": { "background-color": "var(--site-paper)", "color": "var(--site-ink)" },
+              "says": { "label": "button", "href": "link" }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "opening-visit": {
+    "group": "Openings",
+    "name": "Opening with times and address",
+    "about": "What you do on one side, and what people need to visit you on the other.",
+    "search": "hero top shop store opening hours address phone visit",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what people find at your place" },
+      "lead": { "name": "Introduction", "default": "Add one sentence on what makes it worth the way." },
+      "button": { "name": "Button", "default": "Find the way" },
+      "link": { "name": "Where the button leads", "default": "/contact" },
+      "hours_title": { "name": "Heading of the times", "default": "Open" },
+      "hours": { "name": "Times", "default": "Your opening hours" },
+      "address_title": { "name": "Heading of the address", "default": "Here" },
+      "address": { "name": "Address", "default": "Your street and town" },
+      "phone_title": { "name": "Heading of the telephone", "default": "Call" },
+      "phone": { "name": "Telephone number", "default": "Your telephone number" },
+      "phone_link": { "name": "What the telephone number opens", "default": "" }
+    },
+    "samples": [
+      { "text": "Say what people find at your place", "what": "text" },
+      { "text": "Add one sentence on what makes it worth the way.", "what": "text" },
+      { "text": "Your opening hours", "what": "hours" },
+      { "text": "Your street and town", "what": "address" },
+      { "text": "Your telephone number", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 7fr) minmax(0, 5fr)",
+        "gap": "var(--site-space-xxl)",
+        "align-items": "center",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "tablet:gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "justify-content": "center" },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0", "max-width": "30em" }, "says": { "text": "lead" } },
+            { "kind": "button", "props": { "look": "main" }, "says": { "label": "button", "href": "link" } }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "padding": "var(--site-space-s) var(--site-space-l)",
+            "background-color": "var(--site-surface)",
+            "border-radius": "var(--site-radius-l)",
+            "display": "flex",
+            "flex-direction": "column"
+          },
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "gap": "var(--site-space-m)", "align-items": "flex-start", "padding": "var(--site-space-l) 0" },
+              "children": [
+                { "kind": "icon", "props": { "icon": "clock" }, "style": { "font-size": "22px", "flex-shrink": "0", "margin-top": "3px", "color": "var(--site-accent)" } },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "0", "min-width": "0" },
+                  "children": [
+                    { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0" }, "says": { "text": "hours_title" } },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "hours" } }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "gap": "var(--site-space-m)",
+                "align-items": "flex-start",
+                "padding": "var(--site-space-l) 0",
+                "border-top": "1px solid var(--site-line)"
+              },
+              "children": [
+                {
+                  "kind": "icon",
+                  "props": { "icon": "map-pin" },
+                  "style": { "font-size": "22px", "flex-shrink": "0", "margin-top": "3px", "color": "var(--site-accent)" }
+                },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "0", "min-width": "0" },
+                  "children": [
+                    { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0" }, "says": { "text": "address_title" } },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "address" } }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "gap": "var(--site-space-m)",
+                "align-items": "flex-start",
+                "padding": "var(--site-space-l) 0",
+                "border-top": "1px solid var(--site-line)"
+              },
+              "children": [
+                { "kind": "icon", "props": { "icon": "phone" }, "style": { "font-size": "22px", "flex-shrink": "0", "margin-top": "3px", "color": "var(--site-accent)" } },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "0", "min-width": "0" },
+                  "children": [
+                    { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0" }, "says": { "text": "phone_title" } },
+                    { "kind": "link", "props": { "look": "body" }, "style": { "font-weight": "600" }, "says": { "text": "phone", "href": "phone_link" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "opening-form": {
+    "group": "Openings",
+    "name": "Opening with form",
+    "about": "What people get, next to a form they fill in at once.",
+    "search": "hero top lead sign up quote request appointment message",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what people get when they write to you" },
+      "points": { "name": "Points", "default": [{ "point": "What it costs to ask" }, { "point": "How soon you answer" }, { "point": "What happens next" }] },
+      "form_title": { "name": "Heading of the form", "default": "Tell us what you need" },
+      "form": { "name": "Form", "default": "" }
+    },
+    "samples": [
+      { "text": "Say what people get when they write to you", "what": "text" },
+      { "text": "What it costs to ask", "what": "text" },
+      { "text": "How soon you answer", "what": "text" },
+      { "text": "What happens next", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+        "gap": "var(--site-space-xxl)",
+        "align-items": "center",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "tablet:gap": "var(--site-space-xl)",
+        "background-color": "var(--site-surface)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xl)" },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "title" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            {
+              "kind": "list",
+              "props": { "marks": "ticks", "repeats": "point" },
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+              "each": "points",
+              "children": [{ "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0", "color": "var(--site-ink)" }, "says": { "text": "point" } }]
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-l)",
+            "padding": "var(--site-space-xl)",
+            "mobile:padding": "var(--site-space-l)",
+            "background-color": "var(--site-paper)",
+            "color": "var(--site-ink)",
+            "border-radius": "var(--site-radius-l)"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "form_title" } },
+            { "kind": "form", "says": { "form": "form" } }
+          ]
+        }
+      ]
+    }
+  },
+  "opening-collage": {
+    "group": "Openings",
+    "name": "Opening with three pictures",
+    "about": "Three pictures of different heights below a sentence and a button.",
+    "search": "hero top photos images collage gallery stagger",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what you do in one sentence" },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" },
+      "picture_1": { "name": "First picture", "default": "" },
+      "picture_2": { "name": "Second picture", "default": "" },
+      "picture_3": { "name": "Third picture", "default": "" },
+      "shows_1": { "name": "What the first picture shows", "default": "" },
+      "shows_2": { "name": "What the second picture shows", "default": "" },
+      "shows_3": { "name": "What the third picture shows", "default": "" }
+    },
+    "samples": [{ "text": "Say what you do in one sentence", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "gap": "var(--site-space-l)",
+            "justify-content": "space-between",
+            "align-items": "flex-end",
+            "mobile:flex-direction": "column",
+            "mobile:align-items": "flex-start"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "title" }, "style": { "margin": "0", "max-width": "13em" }, "says": { "text": "title" } },
+            {
+              "kind": "button",
+              "props": { "look": "main" },
+              "style": { "flex-shrink": "0", "align-self": "flex-end", "mobile:align-self": "flex-start" },
+              "says": { "label": "button", "href": "link" }
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0, 3fr) minmax(0, 5fr) minmax(0, 3fr)",
+            "gap": "var(--site-space-m)",
+            "align-items": "end",
+            "mobile:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "mobile:gap": "var(--site-space-s)"
+          },
+          "children": [
+            {
+              "kind": "image",
+              "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 5", "mobile:aspect-ratio": "1 / 1", "border-radius": "var(--site-radius-l)" },
+              "says": { "src": "picture_1", "alt": "shows_1" }
+            },
+            {
+              "kind": "image",
+              "style": {
+                "width": "100%",
+                "object-fit": "cover",
+                "aspect-ratio": "4 / 3",
+                "mobile:order": "-1",
+                "mobile:grid-column": "1 / -1",
+                "border-radius": "var(--site-radius-l)"
+              },
+              "says": { "src": "picture_2", "alt": "shows_2" }
+            },
+            {
+              "kind": "image",
+              "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1", "border-radius": "var(--site-radius-l)" },
+              "says": { "src": "picture_3", "alt": "shows_3" }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "story": {
+    "group": "About you",
+    "name": "Your story",
+    "about": "One narrow column to read: a first sentence in large type, a few paragraphs and a name.",
+    "search": "about text letter history who we are long",
+    "texts": {
+      "title": { "name": "Title", "default": "How this began" },
+      "first": { "name": "First sentence", "default": "Begin with the day it started, and why." },
+      "text": {
+        "name": "Text",
+        "default": "Then tell what came next: what was hard, what changed, and what you still do the same way.\n\nEnd with what somebody can expect who comes to you today."
+      },
+      "name": { "name": "Name below it", "default": "Your name" }
+    },
+    "samples": [
+      { "text": "How this began", "what": "text" },
+      { "text": "Begin with the day it started, and why.", "what": "text" },
+      {
+        "text": "Then tell what came next: what was hard, what changed, and what you still do the same way.\n\nEnd with what somebody can expect who comes to you today.",
+        "what": "text"
+      },
+      { "text": "Your name", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": { "padding": "var(--site-space-section) var(--site-gutter)", "mobile:padding": "var(--site-space-xxl) var(--site-gutter)" },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)", "max-width": "40rem", "margin": "0 auto" },
+          "children": [
+            {
+              "kind": "heading",
+              "props": { "level": 2, "look": "body" },
+              "style": { "margin": "0", "font-weight": "600", "color": "var(--site-accent)" },
+              "says": { "text": "title" }
+            },
+            { "kind": "text", "props": { "look": "heading" }, "style": { "margin": "0", "font-weight": "400", "line-height": "1.3" }, "says": { "text": "first" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "white-space": "pre-line" }, "says": { "text": "text" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-style": "italic" }, "says": { "text": "name" } }
+          ]
+        }
+      ]
+    }
+  },
+  "history": {
+    "group": "About you",
+    "name": "Year by year",
+    "about": "What happened in which year, along a line.",
+    "search": "timeline history milestones years story",
+    "texts": {
+      "title": { "name": "Title", "default": "Year by year" },
+      "years": {
+        "name": "Years",
+        "default": [
+          { "year": "First year", "name": "What happened", "text": "Say in one sentence why it mattered." },
+          { "year": "A year later", "name": "What you added", "text": "A new room, a new person or a new service." },
+          { "year": "Today", "name": "Where you are now", "text": "What people find when they come to you." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "First year", "what": "text" },
+      { "text": "What happened", "what": "text" },
+      { "text": "Say in one sentence why it mattered.", "what": "text" },
+      { "text": "A year later", "what": "text" },
+      { "text": "What you added", "what": "text" },
+      { "text": "A new room, a new person or a new service.", "what": "text" },
+      { "text": "Today", "what": "text" },
+      { "text": "Where you are now", "what": "text" },
+      { "text": "What people find when they come to you.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "year" },
+          "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+          "each": "years",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "grid",
+                "grid-template-columns": "minmax(0, 1fr) minmax(0, 4fr)",
+                "gap": "var(--site-space-l)",
+                "mobile:grid-template-columns": "minmax(0, 1fr)",
+                "mobile:gap": "var(--site-space-s)"
+              },
+              "children": [
+                { "kind": "text", "props": { "look": "subheading" }, "style": { "margin": "0", "color": "var(--site-accent)" }, "says": { "text": "year" } },
+                {
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "gap": "var(--site-space-xs)",
+                    "padding": "0 0 var(--site-space-xl) var(--site-space-xl)",
+                    "border-left": "2px solid var(--site-line)",
+                    "mobile:padding": "0 0 var(--site-space-l) var(--site-space-l)"
+                  },
+                  "children": [
+                    { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "name" } },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "max-width": "34em" }, "says": { "text": "text" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "values": {
+    "group": "About you",
+    "name": "What matters to you",
+    "about": "Three or four promises with a drawing each, side by side between lines.",
+    "search": "values principles promise why us benefits features icons",
+    "texts": {
+      "title": { "name": "Title", "default": "What you can count on" },
+      "values": {
+        "name": "Promises",
+        "default": [
+          { "icon": "shield-check", "name": "A promise you keep", "text": "Say how people notice it." },
+          { "icon": "clock", "name": "Another one", "text": "A number or an example is better than a big word." },
+          { "icon": "heart", "name": "And a third", "text": "Leave it out when two are enough." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "A promise you keep", "what": "text" },
+      { "text": "Say how people notice it.", "what": "text" },
+      { "text": "Another one", "what": "text" },
+      { "text": "A number or an example is better than a big word.", "what": "text" },
+      { "text": "And a third", "what": "text" },
+      { "text": "Leave it out when two are enough.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0", "max-width": "16em" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "promise" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(auto-fit, minmax(13rem, 1fr))",
+            "gap": "var(--site-space-l)",
+            "mobile:grid-template-columns": "minmax(0, 1fr)",
+            "mobile:gap": "0"
+          },
+          "each": "values",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "flex-direction": "column",
+                "gap": "var(--site-space-xs)",
+                "padding-left": "var(--site-space-l)",
+                "border-left": "1px solid var(--site-line)",
+                "mobile:padding": "var(--site-space-l) 0",
+                "mobile:border-left": "0",
+                "mobile:border-top": "1px solid var(--site-line)"
+              },
+              "children": [
+                { "kind": "icon", "style": { "font-size": "28px", "flex-shrink": "0", "color": "var(--site-accent)" }, "says": { "icon": "icon" } },
+                {
+                  "kind": "heading",
+                  "props": { "level": 3, "look": "body" },
+                  "style": { "margin": "var(--site-space-l) 0 0", "font-weight": "600" },
+                  "says": { "text": "name" }
+                },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "text" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "person": {
+    "group": "About you",
+    "name": "One person",
+    "about": "A round portrait next to a few words in the first person.",
+    "search": "about me portrait founder owner introduction host",
+    "texts": {
+      "picture": { "name": "Picture", "default": "" },
+      "shows": { "name": "What the picture shows", "default": "" },
+      "words": { "name": "Words", "default": "Say hello, and tell in two sentences what people can ask you." },
+      "name": { "name": "Name", "default": "Your name" },
+      "role": { "name": "What you do", "default": "What you do here" },
+      "button": { "name": "Link", "default": "Read more about me" },
+      "link": { "name": "Where the link leads", "default": "/about" }
+    },
+    "samples": [
+      { "text": "Say hello, and tell in two sentences what people can ask you.", "what": "text" },
+      { "text": "Your name", "what": "text" },
+      { "text": "What you do here", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 4fr) minmax(0, 8fr)",
+        "gap": "var(--site-space-xxl)",
+        "align-items": "center",
+        "tablet:gap": "var(--site-space-xl)",
+        "mobile:grid-template-columns": "minmax(0, 1fr)",
+        "mobile:gap": "var(--site-space-l)",
+        "background-color": "var(--site-surface)"
+      },
+      "children": [
+        {
+          "kind": "image",
+          "style": {
+            "width": "100%",
+            "object-fit": "cover",
+            "aspect-ratio": "1 / 1",
+            "border-radius": "var(--site-radius-full)",
+            "max-width": "22rem",
+            "mobile:max-width": "11rem"
+          },
+          "says": { "src": "picture", "alt": "shows" }
+        },
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+          "children": [
+            { "kind": "text", "props": { "look": "heading" }, "style": { "margin": "0", "font-weight": "400" }, "says": { "text": "words" } },
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+              "children": [
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "name" } },
+                { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0" }, "says": { "text": "role" } }
+              ]
+            },
+            { "kind": "button", "props": { "look": "quiet" }, "says": { "label": "button", "href": "link" } }
+          ]
+        }
+      ]
+    }
+  },
+  "steps": {
+    "group": "What you offer",
+    "name": "How it works",
+    "about": "The way from the first question to the end, in numbered steps.",
+    "search": "process steps how it works order procedure numbered",
+    "texts": {
+      "title": { "name": "Title", "default": "How it works" },
+      "steps": {
+        "name": "Steps",
+        "default": [
+          { "name": "You write or call", "text": "Say what you need to know." },
+          { "name": "You get an answer", "text": "Say how soon, and what is in it." },
+          { "name": "We begin", "text": "Say how long it takes." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "Say what you need to know.", "what": "text" },
+      { "text": "Say how soon, and what is in it.", "what": "text" },
+      { "text": "Say how long it takes.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 4fr) minmax(0, 7fr)",
+        "gap": "var(--site-space-xxl)",
+        "align-items": "start",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "tablet:gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "list",
+          "props": { "marks": "numbers", "repeats": "step" },
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-m)",
+            "font-size": "var(--site-text-heading-s)",
+            "mobile:font-size": "var(--site-text-lead)",
+            "font-weight": "600",
+            "color": "var(--site-accent)"
+          },
+          "each": "steps",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "padding": "0 0 var(--site-space-l) var(--site-space-s)" },
+              "children": [
+                { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0", "color": "var(--site-ink)" }, "says": { "text": "name" } },
+                {
+                  "kind": "text",
+                  "props": { "look": "body" },
+                  "style": { "margin": "0", "font-weight": "400", "color": "var(--site-muted)" },
+                  "says": { "text": "text" }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "offers": {
+    "group": "What you offer",
+    "name": "Offers with pictures",
+    "about": "A picture, a name and a price for each thing, without a frame.",
+    "search": "products shop cards photos items catalogue price",
+    "texts": {
+      "title": { "name": "Title", "default": "What we make" },
+      "button": { "name": "Link beside the title", "default": "See everything" },
+      "link": { "name": "Where the link leads", "default": "/shop" },
+      "offers": {
+        "name": "Offers",
+        "default": [
+          { "picture": "", "shows": "", "name": "First thing", "price": "$12" },
+          { "picture": "", "shows": "", "name": "Second thing", "price": "$18" },
+          { "picture": "", "shows": "", "name": "Third thing", "price": "$25" },
+          { "picture": "", "shows": "", "name": "Fourth thing", "price": "$32" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "First thing", "what": "text" },
+      { "text": "$12", "what": "price" },
+      { "text": "Second thing", "what": "text" },
+      { "text": "$18", "what": "price" },
+      { "text": "Third thing", "what": "text" },
+      { "text": "$25", "what": "price" },
+      { "text": "Fourth thing", "what": "text" },
+      { "text": "$32", "what": "price" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "gap": "var(--site-space-m)", "flex-wrap": "wrap", "align-items": "baseline", "justify-content": "space-between" },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "button", "props": { "look": "quiet" }, "says": { "label": "button", "href": "link" } }
+          ]
+        },
+        {
+          "kind": "container",
+          "props": { "repeats": "offer" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(4, minmax(0, 1fr))",
+            "gap": "var(--site-space-m)",
+            "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "tablet:gap": "var(--site-space-l) var(--site-space-m)"
+          },
+          "each": "offers",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+              "children": [
+                { "kind": "image", "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1" }, "says": { "src": "picture", "alt": "shows" } },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "gap": "var(--site-space-s)", "align-items": "baseline" },
+                  "children": [
+                    {
+                      "kind": "heading",
+                      "props": { "level": 3, "look": "body" },
+                      "style": { "margin": "0", "font-weight": "600", "flex": "1" },
+                      "says": { "text": "name" }
+                    },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "price" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "price-list": {
+    "group": "What you offer",
+    "name": "Price list",
+    "about": "Many things with their price, in two columns that are quick to read.",
+    "search": "prices menu salon rates services list tariff",
+    "texts": {
+      "title": { "name": "Title", "default": "Prices" },
+      "note": { "name": "Note", "default": "Say what is included, and what costs extra." },
+      "prices": {
+        "name": "Prices",
+        "default": [
+          { "name": "First service", "price": "$15" },
+          { "name": "Second service", "price": "$25" },
+          { "name": "Third service", "price": "$35" },
+          { "name": "Fourth service", "price": "$45" },
+          { "name": "Fifth service", "price": "$55" },
+          { "name": "Sixth service", "price": "$65" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "Say what is included, and what costs extra.", "what": "text" },
+      { "text": "First service", "what": "text" },
+      { "text": "$15", "what": "price" },
+      { "text": "Second service", "what": "text" },
+      { "text": "$25", "what": "price" },
+      { "text": "Third service", "what": "text" },
+      { "text": "$35", "what": "price" },
+      { "text": "Fourth service", "what": "text" },
+      { "text": "$45", "what": "price" },
+      { "text": "Fifth service", "what": "text" },
+      { "text": "$55", "what": "price" },
+      { "text": "Sixth service", "what": "text" },
+      { "text": "$65", "what": "price" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "gap": "var(--site-space-m)", "flex-wrap": "wrap", "align-items": "baseline", "justify-content": "space-between" },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "26em" }, "says": { "text": "note" } }
+          ]
+        },
+        {
+          "kind": "container",
+          "props": { "repeats": "price" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "var(--site-space-xxl)",
+            "row-gap": "0",
+            "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "each": "prices",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "gap": "var(--site-space-m)",
+                "padding": "var(--site-space-m) 0",
+                "border-bottom": "1px solid var(--site-line)",
+                "align-items": "baseline"
+              },
+              "children": [
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "flex": "1", "min-width": "0" }, "says": { "text": "name" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "price" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dishes": {
+    "group": "What you offer",
+    "name": "Food and drink",
+    "about": "Dishes or drinks in the middle of the page, as on a printed card.",
+    "search": "restaurant food drinks menu card cafe bar kitchen",
+    "texts": {
+      "title": { "name": "Title", "default": "On the menu" },
+      "dishes": {
+        "name": "Dishes",
+        "default": [
+          { "name": "First dish", "text": "What is in it, and what it comes with.", "price": "$9" },
+          { "name": "Second dish", "text": "Say which one is without meat.", "price": "$14" },
+          { "name": "Third dish", "text": "Name the farm, the baker or the cellar.", "price": "$19" }
+        ]
+      },
+      "note": { "name": "Small print", "default": "Say whom to ask about allergies." }
+    },
+    "samples": [
+      { "text": "First dish", "what": "text" },
+      { "text": "What is in it, and what it comes with.", "what": "text" },
+      { "text": "$9", "what": "price" },
+      { "text": "Second dish", "what": "text" },
+      { "text": "Say which one is without meat.", "what": "text" },
+      { "text": "$14", "what": "price" },
+      { "text": "Third dish", "what": "text" },
+      { "text": "Name the farm, the baker or the cellar.", "what": "text" },
+      { "text": "$19", "what": "price" },
+      { "text": "Say whom to ask about allergies.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)",
+        "align-items": "center",
+        "text-align": "center"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        { "kind": "divider", "style": { "width": "4rem", "border-top": "2px solid var(--site-accent)" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "dish" },
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xl)" },
+          "each": "dishes",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "align-items": "center" },
+              "children": [
+                { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "name" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)", "max-width": "30em" }, "says": { "text": "text" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "price" } }
+              ]
+            }
+          ]
+        },
+        { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0", "font-style": "italic" }, "says": { "text": "note" } }
+      ]
+    }
+  },
+  "compare": {
+    "group": "What you offer",
+    "name": "Compare offers",
+    "about": "Your offers side by side in a table, line by line.",
+    "search": "table comparison plans packages differences pricing",
+    "texts": {
+      "title": { "name": "Title", "default": "Which one fits you" },
+      "rows": {
+        "name": "Lines, the first with the names of the offers",
+        "default": [
+          { "what": "Offer", "a": "First offer", "b": "Second offer" },
+          { "what": "Price", "a": "$20", "b": "$45" },
+          { "what": "What you get", "a": "What is in the first one", "b": "What is in the second one" },
+          { "what": "How long it takes", "a": "A day or two", "b": "About a week" },
+          { "what": "Good for", "a": "Who should take this one", "b": "Who should take that one" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "First offer", "what": "text" },
+      { "text": "Second offer", "what": "text" },
+      { "text": "$20", "what": "text" },
+      { "text": "$45", "what": "text" },
+      { "text": "What is in the first one", "what": "text" },
+      { "text": "What is in the second one", "what": "text" },
+      { "text": "A day or two", "what": "text" },
+      { "text": "About a week", "what": "text" },
+      { "text": "Who should take this one", "what": "text" },
+      { "text": "Who should take that one", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "table",
+          "props": { "head": true, "side": true, "repeats": "line" },
+          "each": "rows",
+          "children": [
+            {
+              "kind": "container",
+              "children": [
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0" }, "says": { "text": "what" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0" }, "says": { "text": "a" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0" }, "says": { "text": "b" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "included": {
+    "group": "What you offer",
+    "name": "One offer in full",
+    "about": "The price on one side, everything that is in it on the other.",
+    "search": "package all inclusive single price contents what you get",
+    "texts": {
+      "title": { "name": "Name of the offer", "default": "The whole package" },
+      "price": { "name": "Price", "default": "$90" },
+      "per": { "name": "Below the price", "default": "Say for how long, or for how many people." },
+      "button": { "name": "Button", "default": "Order it" },
+      "link": { "name": "Where the button leads", "default": "/contact" },
+      "inside_title": { "name": "Heading of the list", "default": "What is in it" },
+      "inside": {
+        "name": "What is in it",
+        "default": [
+          { "line": "The first thing people get" },
+          { "line": "The second thing" },
+          { "line": "The third thing" },
+          { "line": "Something they would pay extra for elsewhere" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "The whole package", "what": "text" },
+      { "text": "$90", "what": "price" },
+      { "text": "Say for how long, or for how many people.", "what": "text" },
+      { "text": "The first thing people get", "what": "text" },
+      { "text": "The second thing", "what": "text" },
+      { "text": "The third thing", "what": "text" },
+      { "text": "Something they would pay extra for elsewhere", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 2fr) minmax(0, 3fr)",
+        "gap": "0",
+        "tablet:grid-template-columns": "minmax(0, 1fr)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-m)",
+            "padding": "var(--site-space-xl)",
+            "mobile:padding": "var(--site-space-l)",
+            "background-color": "var(--site-ink)",
+            "color": "var(--site-paper)"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "title" }, "style": { "margin": "0" }, "says": { "text": "price" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-paper)" }, "says": { "text": "per" } },
+            {
+              "kind": "button",
+              "props": { "look": "main" },
+              "style": { "margin": "var(--site-space-m) 0 0", "background-color": "var(--site-paper)", "color": "var(--site-ink)" },
+              "says": { "label": "button", "href": "link" }
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-l)",
+            "padding": "var(--site-space-xl)",
+            "mobile:padding": "var(--site-space-l)",
+            "border": "1px solid var(--site-line)",
+            "justify-content": "center"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "inside_title" } },
+            {
+              "kind": "list",
+              "props": { "marks": "ticks", "repeats": "line" },
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+              "each": "inside",
+              "children": [{ "kind": "text", "props": { "look": "body" }, "style": { "margin": "0" }, "says": { "text": "line" } }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "details": {
+    "group": "What you offer",
+    "name": "Answers in tabs",
+    "about": "Several answers in one place, of which visitors open the one they need.",
+    "search": "tabs features specification description panels more",
+    "texts": {
+      "title": { "name": "Title", "default": "Good to know" },
+      "tabs": {
+        "name": "Tabs",
+        "default": [
+          { "name": "What it is", "text": "Describe it the way you would to a friend." },
+          { "name": "How to use it", "text": "Say what people do first, and what they should not do." },
+          { "name": "Delivery", "text": "Say where you deliver, how fast, and what it costs." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "Describe it the way you would to a friend.", "what": "text" },
+      { "text": "Say what people do first, and what they should not do.", "what": "text" },
+      { "text": "Say where you deliver, how fast, and what it costs.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "tabs",
+          "props": { "repeats": "tab" },
+          "each": "tabs",
+          "children": [
+            {
+              "kind": "accordion",
+              "props": { "look": "body" },
+              "says": { "text": "name" },
+              "children": [{ "kind": "text", "props": { "look": "body" }, "style": { "margin": "0 0 var(--site-space-l)", "max-width": "38em" }, "says": { "text": "text" } }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "by-turns": {
+    "group": "What you offer",
+    "name": "Pictures and texts by turns",
+    "about": "Two parts with a large picture each, which change sides.",
+    "search": "alternating zigzag features picture text rows",
+    "texts": {
+      "picture_1": { "name": "First picture", "default": "" },
+      "shows_1": { "name": "What the first picture shows", "default": "" },
+      "title_1": { "name": "First title", "default": "Name the first thing you are good at" },
+      "text_1": { "name": "First text", "default": "Two or three sentences: what it is, and what people have from it." },
+      "picture_2": { "name": "Second picture", "default": "" },
+      "shows_2": { "name": "What the second picture shows", "default": "" },
+      "title_2": { "name": "Second title", "default": "Name the second thing" },
+      "text_2": { "name": "Second text", "default": "Say something new here, not the same in other words." }
+    },
+    "samples": [
+      { "text": "Name the first thing you are good at", "what": "text" },
+      { "text": "Two or three sentences: what it is, and what people have from it.", "what": "text" },
+      { "text": "Name the second thing", "what": "text" },
+      { "text": "Say something new here, not the same in other words.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "0",
+        "tablet:gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "0",
+            "align-items": "center",
+            "tablet:grid-template-columns": "minmax(0, 1fr)",
+            "tablet:gap": "var(--site-space-l)"
+          },
+          "children": [
+            { "kind": "image", "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3" }, "says": { "src": "picture_1", "alt": "shows_1" } },
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)", "padding": "0 var(--site-space-xxl)", "tablet:padding": "0" },
+              "children": [
+                { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title_1" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "max-width": "30em" }, "says": { "text": "text_1" } }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "0",
+            "align-items": "center",
+            "tablet:grid-template-columns": "minmax(0, 1fr)",
+            "tablet:gap": "var(--site-space-l)"
+          },
+          "children": [
+            {
+              "kind": "image",
+              "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3", "order": "1", "tablet:order": "0" },
+              "says": { "src": "picture_2", "alt": "shows_2" }
+            },
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)", "padding": "0 var(--site-space-xxl) 0 0", "tablet:padding": "0" },
+              "children": [
+                { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title_2" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "max-width": "30em" }, "says": { "text": "text_2" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tiles": {
+    "group": "What you offer",
+    "name": "Tiles",
+    "about": "Boxes of different sizes: one large sentence, three small ones and a picture.",
+    "search": "bento grid boxes features overview dashboard modern",
+    "texts": {
+      "main": { "name": "Large tile", "default": "The one thing people should remember" },
+      "main_text": { "name": "Text of the large tile", "default": "One sentence that explains it." },
+      "picture": { "name": "Picture", "default": "" },
+      "shows": { "name": "What the picture shows", "default": "" },
+      "tiles": {
+        "name": "Small tiles",
+        "default": [
+          { "icon": "star", "name": "Something you do well", "text": "In a few words." },
+          { "icon": "truck", "name": "Something practical", "text": "Where, how fast, for whom." },
+          { "icon": "message-circle", "name": "How people reach you", "text": "And when you answer." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "The one thing people should remember", "what": "text" },
+      { "text": "One sentence that explains it.", "what": "text" },
+      { "text": "Something you do well", "what": "text" },
+      { "text": "In a few words.", "what": "text" },
+      { "text": "Something practical", "what": "text" },
+      { "text": "Where, how fast, for whom.", "what": "text" },
+      { "text": "How people reach you", "what": "text" },
+      { "text": "And when you answer.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-m)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "grid", "grid-template-columns": "minmax(0, 5fr) minmax(0, 3fr)", "gap": "var(--site-space-m)", "mobile:grid-template-columns": "minmax(0, 1fr)" },
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "flex-direction": "column",
+                "gap": "var(--site-space-s)",
+                "justify-content": "flex-end",
+                "min-height": "20rem",
+                "mobile:min-height": "14rem",
+                "padding": "var(--site-space-xl)",
+                "mobile:padding": "var(--site-space-l)",
+                "background-color": "var(--site-accent)",
+                "color": "var(--site-on-accent)",
+                "border-radius": "var(--site-radius-l)"
+              },
+              "children": [
+                { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "main" } },
+                { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0", "color": "var(--site-on-accent)" }, "says": { "text": "main_text" } }
+              ]
+            },
+            {
+              "kind": "image",
+              "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "auto", "height": "100%", "min-height": "14rem", "border-radius": "var(--site-radius-l)" },
+              "says": { "src": "picture", "alt": "shows" }
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "props": { "repeats": "tile" },
+          "style": { "display": "grid", "grid-template-columns": "repeat(3, minmax(0, 1fr))", "gap": "var(--site-space-m)", "mobile:grid-template-columns": "minmax(0, 1fr)" },
+          "each": "tiles",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "flex-direction": "column",
+                "gap": "var(--site-space-xs)",
+                "padding": "var(--site-space-l)",
+                "background-color": "var(--site-surface)",
+                "border-radius": "var(--site-radius-l)"
+              },
+              "children": [
+                { "kind": "icon", "style": { "font-size": "24px", "flex-shrink": "0" }, "says": { "icon": "icon" } },
+                {
+                  "kind": "heading",
+                  "props": { "level": 3, "look": "body" },
+                  "style": { "margin": "var(--site-space-xl) 0 0", "font-weight": "600", "mobile:margin": "var(--site-space-m) 0 0" },
+                  "says": { "text": "name" }
+                },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "text" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "numbers": {
+    "group": "What others say",
+    "name": "Facts in numbers",
+    "about": "A few figures in very large type, with what they count.",
+    "search": "statistics stats figures facts achievements proof",
+    "texts": {
+      "numbers": {
+        "name": "Numbers",
+        "default": [
+          { "number": "12", "what": "years, or what else you count" },
+          { "number": "340", "what": "Only numbers that are true" },
+          { "number": "3", "what": "Three are enough" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "12", "what": "claim" },
+      { "text": "years, or what else you count", "what": "text" },
+      { "text": "340", "what": "claim" },
+      { "text": "Only numbers that are true", "what": "text" },
+      { "text": "3", "what": "claim" },
+      { "text": "Three are enough", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "border-top": "2px solid var(--site-ink)",
+        "border-bottom": "2px solid var(--site-ink)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "props": { "repeats": "number" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(auto-fit, minmax(12rem, 1fr))",
+            "gap": "var(--site-space-xl)",
+            "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "each": "numbers",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+              "children": [
+                {
+                  "kind": "text",
+                  "props": { "look": "title" },
+                  "style": { "margin": "0", "font-size": "clamp(56px, 9vw, 120px)", "line-height": "1", "color": "var(--site-accent)" },
+                  "says": { "text": "number" }
+                },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "max-width": "14em" }, "says": { "text": "what" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "large-quote": {
+    "group": "What others say",
+    "name": "One large quote",
+    "about": "What one person said, alone in the middle of the page.",
+    "search": "testimonial review praise words customer single",
+    "texts": {
+      "quote": { "name": "Quote", "default": "Put in the best sentence a customer ever wrote to you." },
+      "who": { "name": "Who said it", "default": "Name, and what they came for" }
+    },
+    "samples": [{ "text": "Put in the best sentence a customer ever wrote to you.", "what": "text" }, { "text": "Name, and what they came for", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "justify-content": "center",
+        "background-color": "var(--site-accent)",
+        "color": "var(--site-on-accent)"
+      },
+      "children": [
+        {
+          "kind": "quote",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-l)",
+            "align-items": "center",
+            "text-align": "center",
+            "max-width": "24em",
+            "font-size": "var(--site-text-heading-m)"
+          },
+          "children": [
+            { "kind": "text", "props": { "look": "heading" }, "style": { "margin": "0", "font-weight": "500", "line-height": "1.3" }, "says": { "text": "quote" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-on-accent)" }, "says": { "text": "who" } }
+          ]
+        }
+      ]
+    }
+  },
+  "before-after": {
+    "group": "What others say",
+    "name": "Before and after",
+    "about": "Two pictures of the same thing, before your work and after it.",
+    "search": "work example project renovation result comparison case",
+    "texts": {
+      "title": { "name": "Title", "default": "What changed" },
+      "text": { "name": "Text", "default": "Say what the problem was, what you did, and how long it took." },
+      "before": { "name": "Word on the first picture", "default": "Before" },
+      "picture_1": { "name": "Picture from before", "default": "" },
+      "shows_1": { "name": "What the picture from before shows", "default": "" },
+      "after": { "name": "Word on the second picture", "default": "After" },
+      "picture_2": { "name": "Picture from after", "default": "" },
+      "shows_2": { "name": "What the picture from after shows", "default": "" }
+    },
+    "samples": [{ "text": "What changed", "what": "text" }, { "text": "Say what the problem was, what you did, and how long it took.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+            "gap": "var(--site-space-l)",
+            "tablet:grid-template-columns": "minmax(0, 1fr)",
+            "tablet:gap": "var(--site-space-s)"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "max-width": "34em" }, "says": { "text": "text" } }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "var(--site-space-s)",
+            "mobile:grid-template-columns": "minmax(0, 1fr)",
+            "mobile:gap": "var(--site-space-l)"
+          },
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+              "children": [
+                {
+                  "kind": "image",
+                  "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1", "mobile:aspect-ratio": "4 / 3" },
+                  "says": { "src": "picture_1", "alt": "shows_1" }
+                },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "before" } }
+              ]
+            },
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+              "children": [
+                {
+                  "kind": "image",
+                  "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "1 / 1", "mobile:aspect-ratio": "4 / 3" },
+                  "says": { "src": "picture_2", "alt": "shows_2" }
+                },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "after" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "film": {
+    "group": "Pictures and films",
+    "name": "Large film",
+    "about": "A film as wide as the page, with its title and a sentence beside it.",
+    "search": "video youtube vimeo movie clip watch trailer",
+    "texts": {
+      "title": { "name": "Title", "default": "See it for yourself" },
+      "text": { "name": "Text", "default": "Say what the film shows and how long it is." },
+      "film": { "name": "Address of the film", "default": "" }
+    },
+    "samples": [{ "text": "Say what the film shows and how long it is.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)",
+        "background-color": "var(--site-ink)",
+        "color": "var(--site-paper)"
+      },
+      "children": [
+        {
+          "kind": "embed",
+          "props": { "ask": true },
+          "style": { "width": "100%", "aspect-ratio": "16 / 9", "background-color": "#111111", "border-radius": "var(--site-radius-m)" },
+          "says": { "href": "film" }
+        },
+        {
+          "kind": "container",
+          "style": { "display": "flex", "gap": "var(--site-space-l)", "flex-wrap": "wrap" },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "subheading" }, "style": { "margin": "0", "flex": "1 1 14rem" }, "says": { "text": "title" } },
+            {
+              "kind": "text",
+              "props": { "look": "body" },
+              "style": { "margin": "0", "color": "var(--site-paper)", "flex": "2 1 18rem", "max-width": "36em" },
+              "says": { "text": "text" }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "call": {
+    "group": "Where and when",
+    "name": "Call or write",
+    "about": "Your telephone number and mail address in very large type.",
+    "search": "contact phone mail large simple reach",
+    "texts": {
+      "title": { "name": "Title", "default": "Talk to us" },
+      "phone": { "name": "Telephone number", "default": "Your telephone number" },
+      "phone_link": { "name": "What the telephone number opens", "default": "" },
+      "mail": { "name": "Mail address", "default": "Your mail address" },
+      "mail_link": { "name": "What the mail address opens", "default": "" },
+      "text": { "name": "Text", "default": "Say when somebody answers." }
+    },
+    "samples": [{ "text": "Your telephone number", "what": "text" }, { "text": "Your mail address", "what": "text" }, { "text": "Say when somebody answers.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-m)",
+        "align-items": "flex-start"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "title" } },
+        {
+          "kind": "link",
+          "props": { "look": "title" },
+          "style": { "overflow-wrap": "anywhere", "color": "var(--site-ink)" },
+          "says": { "text": "phone", "href": "phone_link" }
+        },
+        {
+          "kind": "link",
+          "props": { "look": "heading" },
+          "style": { "overflow-wrap": "anywhere", "font-weight": "400", "color": "var(--site-ink)" },
+          "says": { "text": "mail", "href": "mail_link" }
+        },
+        { "kind": "text", "props": { "look": "small" }, "style": { "margin": "var(--site-space-m) 0 0" }, "says": { "text": "text" } }
+      ]
+    }
+  },
+  "places": {
+    "group": "Where and when",
+    "name": "Several places",
+    "about": "Each of your places with its address, its hours and the way there.",
+    "search": "locations branches shops offices stores addresses cities",
+    "texts": {
+      "title": { "name": "Title", "default": "Where to find us" },
+      "places": {
+        "name": "Places",
+        "default": [
+          { "name": "First place", "address": "Your street and town", "hours": "Your opening hours", "way": "Show the way", "link": "" },
+          { "name": "Second place", "address": "Your street and town", "hours": "Your opening hours", "way": "Show the way", "link": "" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "First place", "what": "text" },
+      { "text": "Your street and town", "what": "address" },
+      { "text": "Your opening hours", "what": "hours" },
+      { "text": "Second place", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)",
+        "background-color": "var(--site-surface)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "place" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(auto-fit, minmax(17rem, 1fr))",
+            "gap": "var(--site-space-l)",
+            "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "each": "places",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "flex-direction": "column",
+                "gap": "var(--site-space-l)",
+                "padding": "var(--site-space-xl)",
+                "mobile:padding": "var(--site-space-l)",
+                "background-color": "var(--site-paper)",
+                "color": "var(--site-ink)",
+                "border-top": "4px solid var(--site-accent)"
+              },
+              "children": [
+                { "kind": "heading", "props": { "level": 3, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "name" } },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                  "children": [
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0" }, "says": { "text": "address" } },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "hours" } }
+                  ]
+                },
+                { "kind": "button", "props": { "look": "second" }, "says": { "label": "way", "href": "link" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "posts-list": {
+    "group": "News and dates",
+    "name": "Posts line by line",
+    "about": "Your eight newest posts as lines: the day, then the title.",
+    "search": "blog archive index news list titles journal",
+    "texts": { "title": { "name": "Title", "default": "All posts" }, "posts": { "name": "Which list of posts", "default": "posts" } },
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "collection-list",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "0", "border-top": "1px solid var(--site-line)" },
+          "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 8, "empty": "The first one is on its way." } },
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "gap": "var(--site-space-l)",
+                "align-items": "baseline",
+                "padding": "var(--site-space-l) 0",
+                "border-bottom": "1px solid var(--site-line)",
+                "mobile:flex-direction": "column",
+                "mobile:gap": "var(--site-space-xs)"
+              },
+              "children": [
+                {
+                  "kind": "text",
+                  "props": { "text": "", "look": "small", "format": "date:medium" },
+                  "style": { "margin": "0", "flex": "0 0 8rem", "mobile:flex": "none" },
+                  "binding": { "collection": "{posts}", "field": "$published_at" }
+                },
+                {
+                  "kind": "heading",
+                  "props": { "text": "", "level": 3, "look": "subheading" },
+                  "style": { "margin": "0", "flex": "1", "min-width": "0" },
+                  "binding": { "collection": "{posts}", "field": "$title", "props": { "href": "$url" } }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "front-page": {
+    "group": "News and dates",
+    "name": "Newest post and others",
+    "about": "The newest post in large type, and four older ones beside it.",
+    "search": "blog front page magazine featured news lead story",
+    "texts": {
+      "label": { "name": "Word above the newest", "default": "New" },
+      "others": { "name": "Heading of the others", "default": "More to read" },
+      "posts": { "name": "Which list of posts", "default": "posts" }
+    },
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 7fr) minmax(0, 4fr)",
+        "gap": "var(--site-space-xxl)",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "tablet:gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-m)",
+            "padding": "var(--site-space-xl)",
+            "mobile:padding": "var(--site-space-l)",
+            "justify-content": "space-between",
+            "min-height": "22rem",
+            "mobile:min-height": "0",
+            "background-color": "var(--site-surface)",
+            "border-radius": "var(--site-radius-l)"
+          },
+          "children": [
+            { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0", "font-weight": "600", "color": "var(--site-ink)" }, "says": { "text": "label" } },
+            {
+              "kind": "collection-list",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+              "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 1, "empty": "The first one is on its way." } },
+              "children": [
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                  "children": [
+                    {
+                      "kind": "heading",
+                      "props": { "text": "", "level": 2, "look": "title" },
+                      "style": { "margin": "0" },
+                      "binding": { "collection": "{posts}", "field": "$title", "props": { "href": "$url" } }
+                    },
+                    {
+                      "kind": "text",
+                      "props": { "text": "", "look": "body", "format": "date:medium" },
+                      "style": { "margin": "0" },
+                      "binding": { "collection": "{posts}", "field": "$published_at" }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "container",
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "others" } },
+            {
+              "kind": "collection-list",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+              "binding": {
+                "collection": "{posts}",
+                "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 4, "offset": 1, "empty": "Older ones will stand here." }
+              },
+              "children": [
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                  "children": [
+                    {
+                      "kind": "heading",
+                      "props": { "text": "", "level": 3, "look": "body" },
+                      "style": { "margin": "0", "font-weight": "600" },
+                      "binding": { "collection": "{posts}", "field": "$title", "props": { "href": "$url" } }
+                    },
+                    {
+                      "kind": "text",
+                      "props": { "text": "", "look": "small", "format": "date:medium" },
+                      "style": { "margin": "0" },
+                      "binding": { "collection": "{posts}", "field": "$published_at" }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dates": {
+    "group": "News and dates",
+    "name": "Coming dates",
+    "about": "What is coming up: the day in large figures, what it is, and where to sign up.",
+    "search": "events calendar courses concerts workshop tickets schedule",
+    "texts": {
+      "title": { "name": "Title", "default": "What is coming up" },
+      "dates": {
+        "name": "Dates",
+        "default": [
+          { "day": "Day", "month": "Month", "name": "What it is", "text": "When it begins, where, and what it costs.", "button": "Sign up", "link": "/contact" },
+          { "day": "Day", "month": "Month", "name": "The one after that", "text": "Say for whom it is.", "button": "Sign up", "link": "/contact" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "Day", "what": "text" },
+      { "text": "Month", "what": "text" },
+      { "text": "What it is", "what": "text" },
+      { "text": "When it begins, where, and what it costs.", "what": "text" },
+      { "text": "The one after that", "what": "text" },
+      { "text": "Say for whom it is.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "date" },
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+          "each": "dates",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "gap": "var(--site-space-l)", "align-items": "center", "flex-wrap": "wrap", "mobile:gap": "var(--site-space-m)" },
+              "children": [
+                {
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "gap": "var(--site-space-xs)",
+                    "flex": "0 0 6rem",
+                    "min-height": "6rem",
+                    "align-items": "center",
+                    "justify-content": "center",
+                    "background-color": "var(--site-accent)",
+                    "color": "var(--site-on-accent)",
+                    "border-radius": "var(--site-radius-m)"
+                  },
+                  "children": [
+                    { "kind": "text", "props": { "look": "heading" }, "style": { "margin": "0", "line-height": "1" }, "says": { "text": "day" } },
+                    { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0", "color": "inherit" }, "says": { "text": "month" } }
+                  ]
+                },
+                {
+                  "kind": "container",
+                  "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "flex": "1 1 14rem", "mobile:flex": "1 1 9rem", "min-width": "0" },
+                  "children": [
+                    { "kind": "heading", "props": { "level": 3, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "name" } },
+                    { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "text" } }
+                  ]
+                },
+                {
+                  "kind": "button",
+                  "props": { "look": "second" },
+                  "style": { "align-self": "center", "mobile:margin-left": "calc(6rem + var(--site-space-m))" },
+                  "says": { "label": "button", "href": "link" }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "action-picture": {
+    "group": "More",
+    "name": "Call to action with picture",
+    "about": "A picture over half of the window, and one next step beside it.",
+    "search": "cta banner split button book order photo",
+    "texts": {
+      "picture": { "name": "Picture", "default": "" },
+      "shows": { "name": "What the picture shows", "default": "" },
+      "title": { "name": "Title", "default": "Say what to do next" },
+      "text": { "name": "Text", "default": "And what happens after that." },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" }
+    },
+    "samples": [{ "text": "Say what to do next", "what": "text" }, { "text": "And what happens after that.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "display": "grid",
+        "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+        "gap": "0",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "background-color": "var(--site-surface)"
+      },
+      "children": [
+        {
+          "kind": "image",
+          "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "auto", "height": "100%", "min-height": "26rem", "mobile:min-height": "16rem" },
+          "says": { "src": "picture", "alt": "shows" }
+        },
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-l)",
+            "justify-content": "center",
+            "padding": "var(--site-space-section) var(--site-gutter) var(--site-space-section) var(--site-space-xxl)",
+            "tablet:padding": "var(--site-space-xl) var(--site-gutter)"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0" }, "says": { "text": "text" } },
+            { "kind": "button", "props": { "look": "main" }, "says": { "label": "button", "href": "link" } }
+          ]
+        }
+      ]
+    }
+  },
+  "questions-open": {
+    "group": "More",
+    "name": "Questions with answers",
+    "about": "Questions and answers that can all be read at once, in two columns.",
+    "search": "faq help answers support columns",
+    "texts": {
+      "title": { "name": "Title", "default": "Good questions" },
+      "questions": {
+        "name": "Questions",
+        "default": [
+          { "question": "What do people ask you most?", "answer": "Answer it here in two or three sentences." },
+          { "question": "What does it cost?", "answer": "Give a price, or say what it depends on." },
+          { "question": "What should I bring?", "answer": "A short list is enough." },
+          { "question": "Can I change my mind?", "answer": "Say until when, and how." }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "What do people ask you most?", "what": "text" },
+      { "text": "Answer it here in two or three sentences.", "what": "text" },
+      { "text": "What does it cost?", "what": "text" },
+      { "text": "Give a price, or say what it depends on.", "what": "text" },
+      { "text": "What should I bring?", "what": "text" },
+      { "text": "A short list is enough.", "what": "text" },
+      { "text": "Can I change my mind?", "what": "text" },
+      { "text": "Say until when, and how.", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "question" },
+          "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "var(--site-space-xl) var(--site-space-xxl)",
+            "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "each": "questions",
+          "children": [
+            {
+              "kind": "container",
+              "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)", "max-width": "32em" },
+              "children": [
+                { "kind": "heading", "props": { "level": 3, "look": "body" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "question" } },
+                { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "answer" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "downloads": {
+    "group": "More",
+    "name": "Files to download",
+    "about": "Forms, plans and price lists that people can take with them.",
+    "search": "files pdf documents forms download papers",
+    "texts": {
+      "title": { "name": "Title", "default": "To take with you" },
+      "files": {
+        "name": "Files",
+        "default": [
+          { "name": "Name of the first file", "about": "What it is for, and how large it is", "link": "" },
+          { "name": "Name of the second file", "about": "What it is for, and how large it is", "link": "" }
+        ]
+      }
+    },
+    "samples": [
+      { "text": "Name of the first file", "what": "text" },
+      { "text": "What it is for, and how large it is", "what": "text" },
+      { "text": "Name of the second file", "what": "text" }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 1fr) minmax(0, 2fr)",
+        "gap": "var(--site-space-l)",
+        "align-items": "start",
+        "tablet:grid-template-columns": "minmax(0, 1fr)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 2, "look": "subheading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "file" },
+          "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)" },
+          "each": "files",
+          "children": [
+            {
+              "kind": "container",
+              "style": {
+                "display": "flex",
+                "gap": "var(--site-space-m)",
+                "flex-wrap": "wrap",
+                "align-items": "center",
+                "padding": "var(--site-space-m) var(--site-space-l)",
+                "border": "1px solid var(--site-line)",
+                "border-radius": "var(--site-radius-m)"
+              },
+              "children": [
+                { "kind": "icon", "props": { "icon": "download" }, "style": { "font-size": "20px", "flex-shrink": "0", "color": "var(--site-accent)" } },
+                {
+                  "kind": "link",
+                  "props": { "look": "body" },
+                  "style": { "flex": "1 1 12rem", "mobile:flex": "1 1 9rem", "font-weight": "600" },
+                  "says": { "text": "name", "href": "link" }
+                },
+                { "kind": "text", "props": { "look": "small" }, "style": { "margin": "0" }, "says": { "text": "about" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "notice": {
+    "group": "More",
+    "name": "Line of news",
+    "about": "One line across the page, for example that you are closed for a week.",
+    "search": "announcement banner alert news holiday closed info",
+    "texts": {
+      "text": { "name": "Text", "default": "Say what is different this week, and until when." },
+      "button": { "name": "Link", "default": "Read more" },
+      "link": { "name": "Where the link leads", "default": "/contact" }
+    },
+    "samples": [{ "text": "Say what is different this week, and until when.", "what": "text" }],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "display": "flex",
+        "gap": "var(--site-space-s)",
+        "flex-wrap": "wrap",
+        "align-items": "center",
+        "justify-content": "center",
+        "mobile:justify-content": "flex-start",
+        "padding": "var(--site-space-m) var(--site-gutter)",
+        "background-color": "var(--site-ink)",
+        "color": "var(--site-paper)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": { "display": "flex", "gap": "var(--site-space-s)", "align-items": "flex-start" },
+          "children": [
+            { "kind": "icon", "props": { "icon": "info" }, "style": { "font-size": "20px", "flex-shrink": "0", "margin-top": "3px" } },
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "min-width": "0" }, "says": { "text": "text" } }
+          ]
+        },
+        {
+          "kind": "link",
+          "props": { "look": "body" },
+          "style": { "color": "inherit", "font-weight": "600", "mobile:margin-left": "28px" },
+          "says": { "text": "button", "href": "link" }
+        }
+      ]
+    }
+  },
+  "long-text": {
+    "group": "More",
+    "name": "Long text with contents",
+    "about": "A long text with its headings beside it, for terms, guides and instructions.",
+    "search": "terms privacy legal guide manual handbook table of contents article",
+    "texts": {
+      "title": { "name": "Title", "default": "Everything in detail" },
+      "text": {
+        "name": "Text",
+        "default": "<h2>First part</h2><p>Write what belongs to it. Every heading in this text also stands in the list beside it.</p><h2>Second part</h2><p>Short parts with a clear heading are found again.</p><h2>Third part</h2><p>Say who can be asked when something is missing.</p>"
+      }
+    },
+    "samples": [
+      { "text": "Everything in detail", "what": "text" },
+      {
+        "text": "<h2>First part</h2><p>Write what belongs to it. Every heading in this text also stands in the list beside it.</p><h2>Second part</h2><p>Short parts with a clear heading are found again.</p><h2>Third part</h2><p>Say who can be asked when something is missing.</p>",
+        "what": "text"
+      }
+    ],
+    "tree": {
+      "kind": "section",
+      "style": {
+        "padding": "var(--site-space-xxl) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+        "display": "grid",
+        "grid-template-columns": "minmax(0, 1fr) minmax(0, 2fr)",
+        "gap": "var(--site-space-xxl)",
+        "align-items": "start",
+        "tablet:grid-template-columns": "minmax(0, 1fr)",
+        "tablet:gap": "var(--site-space-xl)"
+      },
+      "children": [
+        {
+          "kind": "container",
+          "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-l)",
+            "align-self": "start",
+            "position": "sticky",
+            "top": "var(--site-space-xl)",
+            "tablet:position": "static"
+          },
+          "children": [
+            { "kind": "heading", "props": { "level": 1, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
+            { "kind": "contents", "props": { "depth": 3 }, "style": { "font-size": "var(--site-text-normal)" } }
+          ]
+        },
+        { "kind": "text", "props": { "rich": true, "look": "body" }, "style": { "margin": "0", "max-width": "40em" }, "says": { "text": "text" } }
       ]
     }
   }

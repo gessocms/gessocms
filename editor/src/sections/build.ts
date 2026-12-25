@@ -16,9 +16,6 @@ interface Blueprint {
 }
 
 export interface Section {
-  name: string;
-  about: string;
-  search?: string;
   texts: Record<string, { name: string; default: string | Record<string, string>[] }>;
   tree: Blueprint;
 }

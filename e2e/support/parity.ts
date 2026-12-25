@@ -139,7 +139,7 @@ const PART = {
 
 /** A page that uses every block and most ways of styling one. */
 function everything(files: Files, shared?: Shared): Block {
-  const { image, film, form } = files;
+  const { image, film, form, sound } = files;
   let n = 0;
   const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = [], binding?: Json): Block => ({
     id: String(++n).padStart(26, '0'),
@@ -167,6 +167,17 @@ function everything(files: Files, shared?: Shared): Block {
     block('logo', { src: image }, { height: '40px' }),
     block('menu', {}, { gap: '20px' }),
     block('menu', { stacked: true }),
+    ...['points', 'numbers', 'ticks', 'none'].map((marks) => block('list', { marks, repeats: 'line' }, { display: 'flex', 'flex-direction': 'column', gap: '8px' }, [block('text', { text: 'A line' }, { margin: '0' }), block('heading', { level: 3, text: 'A heading in a line' }), block('text', { rich: true, text: 'With <b>bold</b> words' })])),
+    block('quote', {}, { 'border-left': '3px solid #cc8844', 'padding-left': '16px' }, [block('text', { text: 'Every loaf was gone by nine.' }), block('text', { text: 'A neighbour' })]),
+    block('quote', {}, {}, [block('heading', { level: 3, text: 'A heading as the words' }), block('text', { text: 'And' }), block('container', {}, {}, [block('text', { text: 'Two' }), block('text', { text: 'lines' })])]),
+    block('table', { text: 'Prices', head: true, side: true, repeats: 'row' }, {}, [['What', 'Small', 'Large'], ['Loaf', '3.20', '5.40'], ['A cake with a name that is longer than the others', '18', '26']].map((row) => block('container', {}, {}, row.map((text) => block('text', { text }))))),
+    block('table', {}, {}, [block('container', {}, {}, [block('image', { src: image, alt: 'A photo' }, { width: '80px' }), block('button', { label: 'Order', href: '/x' })])]),
+    block('tabs', { repeats: 'tab' }, {}, ['Bread', 'Cake'].map((text) => block('accordion', { text }, {}, [block('text', { text: `About ${text}` })]))),
+    block('code', { text: 'npm install\n  --save-dev a-package-with-a-name-that-is-wider-than-a-phone-and-scrolls' }),
+    block('audio', { src: sound, text: 'The bell of the shop' }),
+    block('spacer', {}, { height: '40px' }),
+    block('contents', { depth: 3 }),
+    block('search', {}),
   ];
   const row = { display: 'flex', gap: '24px', 'tablet:flex-wrap': 'wrap', 'mobile:flex-wrap': 'nowrap', 'mobile:flex-direction': 'column' };
   return block('section', { padding: 24 }, { 'font-family': 'Georgia, serif', color: '#20304a', 'background-color': '#fdfaf3' }, [
@@ -405,6 +416,8 @@ async function addGuide(page: Page, site: string): Promise<void> {
   const guide = node(0, 'section', {}, [
     ...['Finding us', 'By train', 'By car'].map((text, i) => node(i + 1, 'heading', { level: i ? 2 : 1, text })),
     node(4, 'text', { text: 'Two minutes from the station.' }),
+    // The home page has no way to show.
+    node(5, 'breadcrumbs', {}),
   ], { padding: '40px var(--site-gutter)' });
   // The first heading beside something else: what plugins write goes under both.
   const beside = node(10, 'section', {}, [

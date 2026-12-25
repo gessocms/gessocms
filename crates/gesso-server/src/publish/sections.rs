@@ -186,9 +186,10 @@ fn fill_in(node: &mut Node, has_posts: bool) {
         }
         "collection-list" if !has_posts => {
             node.kind = "columns".into();
-            node.binding = None;
+            let list = node.binding.take().and_then(|binding| binding.list);
+            let most = list.and_then(|list| list.limit).unwrap_or(3);
             let entry = std::mem::take(&mut node.children);
-            for _ in 0..3 {
+            for _ in 0..most.min(3) {
                 node.children.extend(entry.iter().map(unbound));
             }
         }

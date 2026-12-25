@@ -380,10 +380,11 @@ fn give_places(out: &mut RenderNode, n: &Value) {
     let last = children.len().saturating_sub(1);
     let on = |key: &str| attr(n, key) == Some(&Value::Bool(true));
     let (head, side) = (on("head"), on("side"));
-    let each = children.into_iter().enumerate();
+    let each = children.into_iter();
     out.children = match out.kind {
-        RenderNodeKind::List => each.map(|(_, c)| placed(c, Place::Line)).collect(),
+        RenderNodeKind::List => each.map(|c| placed(c, Place::Line)).collect(),
         RenderNodeKind::Quote => each
+            .enumerate()
             .map(|(i, c)| match i {
                 0 => placed(c, Place::Words),
                 i if i == last => placed(c, Place::Source),
@@ -391,6 +392,7 @@ fn give_places(out: &mut RenderNode, n: &Value) {
             })
             .collect(),
         RenderNodeKind::Table => each
+            .enumerate()
             .map(|(y, row)| {
                 let mut row = placed(row, Place::Row);
                 let cells = std::mem::take(&mut row.children);
@@ -406,7 +408,7 @@ fn give_places(out: &mut RenderNode, n: &Value) {
                 row
             })
             .collect(),
-        _ => each.map(|(_, c)| c).collect(),
+        _ => each.collect(),
     };
 }
 

@@ -105,6 +105,10 @@
       "means": "Type where the link leads: a web address, a mail address or a telephone number."
     },
     {
+      "label": "Answers in tabs",
+      "means": "A ready-made section: several answers in tabs."
+    },
+    {
       "label": "Approve",
       "means": "Say that a draft may go online."
     },
@@ -131,6 +135,10 @@
     {
       "label": "Before a big change",
       "means": "Kept by itself before something large was changed."
+    },
+    {
+      "label": "Before and after",
+      "means": "A ready-made section: two pictures of the same thing."
     },
     {
       "label": "Booking calendar",
@@ -165,8 +173,16 @@
       "means": "What goes live when."
     },
     {
+      "label": "Call or write",
+      "means": "A ready-made section: telephone number and mail address in very large type."
+    },
+    {
       "label": "Call to action",
       "means": "A ready-made section: one sentence and one button"
+    },
+    {
+      "label": "Call to action with picture",
+      "means": "A ready-made section: a picture beside one next step."
     },
     {
       "label": "Cancel",
@@ -241,8 +257,16 @@
       "means": "Boxes next to each other."
     },
     {
+      "label": "Coming dates",
+      "means": "A ready-made section: days with what happens on them."
+    },
+    {
       "label": "Comments",
       "means": "What people on the team said about it."
+    },
+    {
+      "label": "Compare offers",
+      "means": "A ready-made section: offers side by side in a table."
     },
     {
       "label": "Connections",
@@ -369,8 +393,20 @@
       "means": "Opens the table with the counts of each day."
     },
     {
+      "label": "Facts in numbers",
+      "means": "A ready-made section: figures in very large type."
+    },
+    {
+      "label": "Files to download",
+      "means": "A ready-made section: links to files."
+    },
+    {
       "label": "Fold-out text",
       "means": "A line that opens to show more, such as a question."
+    },
+    {
+      "label": "Food and drink",
+      "means": "A ready-made section: dishes as on a printed card."
     },
     {
       "label": "Form",
@@ -437,6 +473,10 @@
       "means": "The first screen: what waits, what is drafted and what goes live next."
     },
     {
+      "label": "How it works",
+      "means": "A ready-made section: the way from the first question to the end in numbered steps."
+    },
+    {
       "label": "How visits are counted",
       "means": "The settings of the counting."
     },
@@ -473,6 +513,10 @@
       "means": "Somebody kept it and gave it a name."
     },
     {
+      "label": "Large film",
+      "means": "A ready-made section: a film as wide as the page."
+    },
+    {
       "label": "Last edited",
       "means": "What somebody worked on last."
     },
@@ -497,6 +541,10 @@
       "means": "Drop what was typed here and show what is stored."
     },
     {
+      "label": "Line of news",
+      "means": "A ready-made section: one line across the page."
+    },
+    {
       "label": "line through",
       "means": "A line through the words."
     },
@@ -519,6 +567,10 @@
     {
       "label": "Logos",
       "means": "A ready-made section: marks of customers and partners"
+    },
+    {
+      "label": "Long text with contents",
+      "means": "A ready-made section: a long text with its headings beside it."
     },
     {
       "label": "Look in the trash",
@@ -609,6 +661,10 @@
       "means": "Start a shared part without a section to make it from."
     },
     {
+      "label": "Newest post and others",
+      "means": "A ready-made section: the newest post in large type beside older ones."
+    },
+    {
       "label": "No description yet",
       "means": "Nobody has said yet what this picture shows."
     },
@@ -629,6 +685,10 @@
       "means": "News about the own account that stands beside every screen."
     },
     {
+      "label": "Offers with pictures",
+      "means": "A ready-made section: things with a picture, a name and a price."
+    },
+    {
       "label": "Old web addresses",
       "means": "Where a page was before; visitors are sent on from there."
     },
@@ -641,8 +701,20 @@
       "means": "The sections of the page, from top to bottom."
     },
     {
+      "label": "One large quote",
+      "means": "A ready-made section: what one person said, on the accent color."
+    },
+    {
       "label": "One more",
       "means": "What a box offers people who want another entry in it"
+    },
+    {
+      "label": "One offer in full",
+      "means": "A ready-made section: one price beside all that is in it."
+    },
+    {
+      "label": "One person",
+      "means": "A ready-made section: a round portrait with a few words."
     },
     {
       "label": "Open comments ()",
@@ -669,8 +741,32 @@
       "means": "A ready-made section: days and times"
     },
     {
+      "label": "Opening in huge words",
+      "means": "A ready-made section: a sentence as large as the page allows, on the color of the text."
+    },
+    {
+      "label": "Opening in the middle",
+      "means": "A ready-made section: a sentence in the middle of the page with facts below it."
+    },
+    {
+      "label": "Opening with form",
+      "means": "A ready-made section: what people get, beside a form."
+    },
+    {
       "label": "Opening with picture",
       "means": "A ready-made section: title next to a picture"
+    },
+    {
+      "label": "Opening with three pictures",
+      "means": "A ready-made section: a sentence above three pictures of different heights."
+    },
+    {
+      "label": "Opening with times and address",
+      "means": "A ready-made section: what the place is, beside its hours, address and telephone."
+    },
+    {
+      "label": "Opening with wide picture",
+      "means": "A ready-made section: a sentence above a picture as wide as the window."
     },
     {
       "label": "Page",
@@ -693,12 +789,24 @@
       "means": "One picture with its description."
     },
     {
+      "label": "Pictures and texts by turns",
+      "means": "A ready-made section: pictures and texts that change sides."
+    },
+    {
+      "label": "Posts line by line",
+      "means": "A ready-made section: the newest posts as lines with their day."
+    },
+    {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
     },
     {
       "label": "Preview links",
       "means": "Every link that shows drafts to guests."
+    },
+    {
+      "label": "Price list",
+      "means": "A ready-made section: many names with their prices in two columns."
     },
     {
       "label": "Prices",
@@ -771,6 +879,10 @@
     {
       "label": "Questions",
       "means": "A ready-made section: questions with answers"
+    },
+    {
+      "label": "Questions with answers",
+      "means": "A ready-made section: questions and answers that can all be read at once."
     },
     {
       "label": "Read and change them",
@@ -871,6 +983,10 @@
     {
       "label": "Settings",
       "means": "What holds for the whole site: name, address, mail, backups."
+    },
+    {
+      "label": "Several places",
+      "means": "A ready-made section: each branch with its address and hours."
     },
     {
       "label": "Shared part",
@@ -1005,6 +1121,10 @@
       "means": "The title above the colors that the others follow."
     },
     {
+      "label": "Tiles",
+      "means": "A ready-made section: boxes of different sizes."
+    },
+    {
       "label": "Tools",
       "means": "The add-ons that give the site something it could not do before."
     },
@@ -1097,6 +1217,10 @@
       "means": "Heading of the starters that a new site can begin with."
     },
     {
+      "label": "What matters to you",
+      "means": "A ready-made section: promises with a drawing each."
+    },
+    {
       "label": "What should it be called?",
       "means": "The title of the step that names a new kind of content."
     },
@@ -1133,6 +1257,10 @@
       "means": "Makes a place for posts on a site that has none, and opens the first one."
     },
     {
+      "label": "Year by year",
+      "means": "A ready-made section: what happened in which year."
+    },
+    {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
     },
@@ -1155,6 +1283,10 @@
     {
       "label": "Your site is online",
       "means": "Visitors can see the site from now on."
+    },
+    {
+      "label": "Your story",
+      "means": "A ready-made section: how it began, as a text to read."
     },
     {
       "label": "Your work",

@@ -9,6 +9,7 @@ import { Chooser } from './Chooser';
 
 const s = createStore();
 let box: HTMLElement;
+let inSight: (() => void)[];
 const own = { texts: { contact: { form: 'F' } }, missing: ['latest'] };
 
 beforeEach(async () => {
@@ -19,6 +20,12 @@ beforeEach(async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private readonly seen: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe(box: Element) { inSight.push(() => box.isConnected && this.seen([{ isIntersecting: true }])); }
+    disconnect() {}
+  });
+  inSight = [];
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => own }));
   box = document.body.appendChild(document.createElement('div'));
   s.load(structuredClone(fixturePage));
@@ -40,11 +47,16 @@ async function open(close = vi.fn(), added = vi.fn()) {
 
 it('shows every section as it would look on this site', async () => {
   await open();
-  const shown = [...box.querySelectorAll('iframe')];
-  expect(shown).toHaveLength(15);
-  expect(shown[0].getAttribute('src')).toBe('/api/editor/sites/site/sections/opening/preview');
   // Only those in sight are asked for, and nobody gets into them with the keyboard.
-  expect(shown.every((frame) => frame.getAttribute('loading') === 'lazy' && frame.tabIndex === -1)).toBe(true);
+  expect(box.querySelector('iframe')).toBeNull();
+  await act(() => inSight.slice(0, 6).forEach((come) => come()));
+  expect(box.querySelectorAll('iframe')).toHaveLength(6);
+  await act(() => inSight.slice(6).forEach((come) => come()));
+  const shown = [...box.querySelectorAll('iframe')];
+  expect(shown).toHaveLength(48);
+  expect([...box.querySelectorAll('h3')].map((n) => n.textContent)).toContain('What you offer');
+  expect(shown[0].getAttribute('src')).toBe('/api/editor/sites/site/sections/opening/preview');
+  expect(shown.every((frame) => frame.tabIndex === -1)).toBe(true);
   expect(box.textContent).toContain('You need a list of posts for this one.');
 });
 
@@ -57,6 +69,7 @@ it('finds a section by other words than its name', async () => {
   });
   await type('testimonials');
   expect([...box.querySelectorAll('li strong')].map((n) => n.textContent)).toEqual(['Words from customers']);
+  expect(box.querySelector('h3')).toBeNull();
   await type('spaceship');
   expect(box.querySelector('[role=status]')!.textContent).toBe('No section fits these words.');
 });
@@ -64,6 +77,7 @@ it('finds a section by other words than its name', async () => {
 it('adds the section with what the site has for it, and goes to its first words', async () => {
   const { close, added } = await open();
   await act(() => card('Contact with form')!.click());
+  await vi.waitFor(() => expect(added).toHaveBeenCalled());
   const section = root().children.at(-1)!;
   const all = (node: Node): Node[] => [node, ...node.children.flatMap(all)];
   expect(all(section).find((n) => n.kind === 'form')!.props).toEqual({ form: 'F' });
@@ -76,5 +90,6 @@ it('adds the section with what the site has for it, and goes to its first words'
 it('leaves the whole section selected for whoever builds with it', async () => {
   await act(() => render(<Chooser root={root()} selection={null} site="site" close={() => {}} />, box));
   await act(() => card('Prices')!.click());
+  await vi.waitFor(() => expect(box.querySelector('dialog')!.open).toBe(false));
   expect(s.getState().selection).toBe(root().children.at(-1)!.id);
 });

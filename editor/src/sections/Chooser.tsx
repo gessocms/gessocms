@@ -4,7 +4,7 @@ import { firstWords } from '../layers/acts';
 import { host } from '../panels/design/host';
 import type { Node, NodeId, SectionTexts } from '../state/types';
 import { useLoaded } from '../ui/loaded';
-import { sectionOp, SECTIONS } from './catalogue';
+import SECTIONS from 'virtual:sections';
 import './chooser.css';
 import { t } from '../words';
 
@@ -14,7 +14,29 @@ interface Own {
   missing: string[];
 }
 
+/** The blocks of all sections, `assets/sectionTrees.js`. They are on their way while somebody looks. */
+const loadTrees = (): Promise<typeof import('./catalogue')> => {
+  const url = './sectionTrees.js';
+  return import.meta.env.DEV ? import('./catalogue') : import(/* @vite-ignore */ url);
+};
+
 const ALL = SECTIONS.map((section) => ({ ...section, find: `${section.name} ${section.about} ${section.search}`.toLowerCase() }));
+
+/** One section, small. A page of its own, so it is there only once it is almost in sight: what browsers call lazy would load nearly all of them at once. */
+function Preview({ src }: { src: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [near, come] = useState(false);
+  useEffect(() => {
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      seen.disconnect();
+      come(true);
+    }, { root: box.current!.closest('dialog'), rootMargin: '200px' });
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, []);
+  return <span ref={box} class="section-shown" aria-hidden="true">{near && <iframe src={src} title="" tabIndex={-1} />}</span>;
+}
 
 /** The ready-made sections in the look of the site. Loaded on demand as `assets/sections.js`. */
 export function Chooser({ root, selection, site, onAdded, close }: {
@@ -26,16 +48,24 @@ export function Chooser({ root, selection, site, onAdded, close }: {
   const base = `/sites/${encodeURIComponent(site)}/sections`;
   // Without the answer a section can still be added. Its list or its form is chosen afterwards.
   const own = useLoaded<Own>((signal) => request(base, { signal }), [site]).value;
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    loadTrees().catch(() => {});
+  }, []);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const found = ALL.filter((section) => words.every((word) => section.find.includes(word)));
-  const add = (id: string) => {
-    const op = sectionOp(root, selection, id, own?.texts[id]);
+  // Together under what they are for. Somebody who searches wants the few that fit.
+  const groups = words.length ? [''] : [...new Set(ALL.map((section) => section.group))];
+  const add = async (id: string) => {
+    const trees = await loadTrees().catch(() => null);
+    // Closed in the meantime.
+    if (!dialog.current) return;
+    const op = trees?.sectionOp(root, selection, id, own?.texts[id]);
     if (!op) return refuse(true);
     const { store } = host();
     const first = ((onAdded && firstWords(op.node)) || op.node).id;
     // Nothing behind a dialog that is still open can take the focus.
-    dialog.current?.close();
+    dialog.current.close();
     onAdded?.(first);
     store.apply([op]);
     store.select(first);
@@ -49,26 +79,26 @@ export function Chooser({ root, selection, site, onAdded, close }: {
         <p>{t('sections.Chooser.they_take_the_colours_and')}</p>
       </header>
       {refused && <p role="alert">{t('sections.Chooser.this_section_could_not_be')}</p>}
-      {found.length ? (
-        <ul>
-          {found.map(({ id, name, about }) => {
-            const missing = own?.missing.includes(id);
-            return (
-              <li key={id}>
-                <button type="button" disabled={missing} aria-describedby={`section-${id}`} onClick={() => add(id)}>
-                  <span class="section-shown" aria-hidden="true">
-                    <iframe src={`/api/editor${base}/${id}/preview`} title="" loading="lazy" tabIndex={-1} />
-                  </span>
-                  <strong>{name}</strong>
-                </button>
-                <small id={`section-${id}`}>{missing ? t('sections.Chooser.you_need_a_list_of') : about}</small>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p role="status">{t('sections.Chooser.no_section_fits_these_words')}</p>
-      )}
+      {groups.map((group) => (
+        <section key={group} aria-label={group || undefined}>
+          {group && <h3>{group}</h3>}
+          <ul>
+            {found.filter((section) => !group || section.group === group).map(({ id, name, about }) => {
+              const missing = own?.missing.includes(id);
+              return (
+                <li key={id}>
+                  <button type="button" disabled={missing} aria-describedby={`section-${id}`} onClick={() => void add(id)}>
+                    <Preview src={`/api/editor${base}/${id}/preview`} />
+                    <strong>{name}</strong>
+                  </button>
+                  <small id={`section-${id}`}>{missing ? t('sections.Chooser.you_need_a_list_of') : about}</small>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {!found.length && <p role="status">{t('sections.Chooser.no_section_fits_these_words')}</p>}
     </dialog>
   );
 }

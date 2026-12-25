@@ -67,6 +67,7 @@ const ENTRIES = {
   namesMenu: 'src/panels/design/NamesMenu.tsx',
   contentFields: 'src/panels/design/ContentFields.tsx',
   sections: 'src/sections/Chooser.tsx',
+  sectionTrees: 'src/sections/catalogue.ts',
   ownFields: 'src/blocks/OwnFields.tsx',
   iconPicker: 'src/blocks/IconPicker.tsx',
   bind: 'src/panels/design/BindMenu.tsx',

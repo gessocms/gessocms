@@ -41,7 +41,7 @@
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
 # assets/partFields.js for what a page says itself in a shared part,
-# assets/sections.js to choose a ready-made section,
+# assets/sections.js to choose a ready-made section, assets/sectionTrees.js with its blocks,
 # assets/ownFields.js for icons, videos, forms and the like, with
 # assets/iconPicker.js to choose an icon,
 # assets/bind.js for the menu that connects a block to a field and
@@ -188,10 +188,11 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-16128}"
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
-  # The ready-made sections, which edit.js and quick.js had before.
-  # Carries the registry with all 32 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
-  # Finds the column of a section that a new block belongs in (0.2 KB).
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-14336}"
+  # The names of the 48 ready-made sections with the way to find one. Finds the first words of a new one.
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13312}"
+  # The blocks of all ready-made sections with the registry, to put one on the page. Loads when the
+  # list of sections opens. It was a part of sections.js while there were fifteen.
+  ["${DIST}/assets/sectionTrees.js"]="${SECTION_TREES_BUDGET_BYTES:-20480}"
   # Settings of lists, tables with their columns, code, recordings and tables of contents (0.8 KB).
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-9344}"
   # Every icon that can be chosen comes with it (10 KB).
@@ -276,8 +277,8 @@ declare -A ON_DEMAND=(
   # Every section of a page by its first words, or by what is in it, and what repeats in it (0.3 KB).
   # The list of the page reads like a table of contents, one part open at a time (0.7 KB).
   # Keeps the lines of one entry together, with tools for all of it (0.4 KB).
-  # Knows ten more kinds of blocks (0.4 KB).
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-9216}"
+  # Knows ten more kinds of blocks, and counts the entries of the new sections (0.5 KB).
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-9344}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
   # With 32 kinds of blocks and what each starts with.

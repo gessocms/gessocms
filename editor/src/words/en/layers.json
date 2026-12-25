@@ -69,6 +69,10 @@
     "one": "{count} class",
     "other": "{count} classes"
   },
+  "counts.date": {
+    "one": "{count} date",
+    "other": "{count} dates"
+  },
   "counts.day": {
     "one": "{count} day",
     "other": "{count} days"
@@ -77,9 +81,21 @@
     "one": "{count} detail",
     "other": "{count} details"
   },
+  "counts.dish": {
+    "one": "{count} dish",
+    "other": "{count} dishes"
+  },
+  "counts.fact": {
+    "one": "{count} fact",
+    "other": "{count} facts"
+  },
   "counts.feature": {
     "one": "{count} feature",
     "other": "{count} features"
+  },
+  "counts.file": {
+    "one": "{count} file",
+    "other": "{count} files"
   },
   "counts.line": {
     "one": "{count} line",
@@ -92,6 +108,10 @@
   "counts.logo": {
     "one": "{count} logo",
     "other": "{count} logos"
+  },
+  "counts.number": {
+    "one": "{count} number",
+    "other": "{count} numbers"
   },
   "counts.occasion": {
     "one": "{count} occasion",
@@ -109,9 +129,17 @@
     "one": "{count} picture",
     "other": "{count} pictures"
   },
+  "counts.place": {
+    "one": "{count} place",
+    "other": "{count} places"
+  },
   "counts.plan": {
     "one": "{count} plan",
     "other": "{count} plans"
+  },
+  "counts.point": {
+    "one": "{count} point",
+    "other": "{count} points"
   },
   "counts.price": {
     "one": "{count} price",
@@ -120,6 +148,10 @@
   "counts.project": {
     "one": "{count} project",
     "other": "{count} projects"
+  },
+  "counts.promise": {
+    "one": "{count} promise",
+    "other": "{count} promises"
   },
   "counts.question": {
     "one": "{count} question",
@@ -136,6 +168,18 @@
   "counts.step": {
     "one": "{count} step",
     "other": "{count} steps"
+  },
+  "counts.tab": {
+    "one": "{count} tab",
+    "other": "{count} tabs"
+  },
+  "counts.tile": {
+    "one": "{count} tile",
+    "other": "{count} tiles"
+  },
+  "counts.year": {
+    "one": "{count} year",
+    "other": "{count} years"
   },
   "move.dragging_drop_on_a_layer": "Dragging. Drop on a layer to reorder.",
   "move.drop_after": "Drop after ",
