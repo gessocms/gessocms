@@ -43,6 +43,19 @@ it('leads from what an app suggests to its review', () => {
   expect(nextStep('suggestion')).toBe('Review');
 });
 
+it('tells about releases, days that end and people who suggest a text, and leads to them', () => {
+  const release = { ...about, pageId: null, id: 'r1', releaseId: 'r1' };
+  expect(says({ kind: 'release_review', by: 'Cora' })).toBe('Cora sent this for review');
+  expect(placeOf({ ...release, kind: 'release_review' })).toBe('?release=r1');
+  expect(placeOf({ ...release, id: 'n', kind: 'release_approved' })).toBe('?release=r1');
+  expect(says({ kind: 'end_done', by: null })).toBe('Went offline as planned');
+  expect(says({ kind: 'end_failed', by: null })).toBe('Could not go offline as planned');
+  expect(says({ kind: 'suggested', by: 'Rea', count: 1 })).toBe('Rea suggests 1 change');
+  expect(placeOf({ ...about, id: 'ch_1', kind: 'suggested' })).toBe('?change=ch_1');
+  expect(['release_review', 'release_changes', 'suggested'].every(isTask)).toBe(true);
+  expect(['release_approved', 'end_done'].some(isTask)).toBe(false);
+});
+
 it('keeps a task until it is done, and news until it is read', () => {
   expect(['review', 'changes', 'request', 'suggestion', 'unread'].every(isTask)).toBe(true);
   expect(['review_approved', 'mention', 'schedule_published', 'comment', 'key_made'].some(isTask)).toBe(false);

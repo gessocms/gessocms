@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
 import '../state';
 import { Notices } from '../ui/notice';
-import { ItemPanel } from './ItemPanels';
+import { ItemChanges, ItemPanel } from './ItemPanels';
 
 it('previews an item in the built-in layout, or says that the collection has no pages', async () => {
   Object.assign(HTMLDialogElement.prototype, { showModal() {}, close() {} });
@@ -59,6 +59,23 @@ it('offers to publish a live post again that comes back from the trash as a draf
   await vi.waitFor(() => expect(host.querySelector('.notice')!.textContent).toContain('is back as a draft. Visitors do not see it.'));
   await press('Publish it again');
   expect(location.search).toBe('?item=i&review=1');
+  await act(() => render(null, host));
+  vi.unstubAllGlobals();
+});
+
+it('compares a draft with what is online, and with what somebody approved last', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/approved') ? { slug: 'soup', data: { title: 'Soup of the day' }, seo: {}, by: 'Cem', at: 1 } : {}));
+  const host = document.body.appendChild(document.createElement('div'));
+  const doc = { title: 'Best soup', slug: 'soup', data: { title: 'Best soup' }, seo: {}, revision: 3, live: { slug: 'soup', data: { title: 'Soup' }, seo: {} } };
+  const item = { id: 'i', doc, refs: new Map(), media: new Map(), collection: { id: 'c', site_id: 's', name: 'Posts', singular_name: 'Post', fields: [{ key: 'title', label: 'Title', type: 'text' }] } };
+  await act(async () => render(<ItemChanges item={item as unknown as Parameters<typeof ItemChanges>[0]['item']} />, host));
+  await vi.waitFor(() => expect(host.querySelectorAll('[role=tab]')).toHaveLength(2));
+  expect(host.querySelector('del, ins')!.closest('li')!.textContent).not.toContain('of the day');
+  await act(() => host.querySelectorAll<HTMLElement>('[role=tab]')[1]!.click());
+  expect(host.querySelectorAll('[role=tab]')[1]!.textContent).toBe('What Cem approved');
+  expect(host.querySelector('h3')!.textContent).toBe('One change since it was approved');
+  expect(host.querySelector('.differences')!.textContent).toContain('of the day');
   await act(() => render(null, host));
   vi.unstubAllGlobals();
 });

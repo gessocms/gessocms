@@ -96,3 +96,46 @@ it.each([204, 404])('deletes only what a guest began, after asking (%i)', async 
   expect(calls).toEqual(['/threads/t1']);
   expect(host.querySelector('[role=alert]')).toBeNull();
 });
+
+it('suggests another text beside a comment, and says what became of it', async () => {
+  const sent: [string, unknown][] = [];
+  let state = 'open';
+  const thread = () => ({ id: 't', nodeId: 'h', status: 'open', changeId: 'ch_1', changeState: state, messages: [{ id: 'm', authorName: 'Rea', guest: false, body: '', createdAt: '2026-12-24T09:00:00Z' }] });
+  let threads: object[] = [];
+  vi.stubGlobal('fetch', async (url: string, { method, body }: RequestInit = {}) => {
+    if (url.endsWith('/people')) return Response.json({ people: [] });
+    if (method === 'POST') {
+      sent.push([url, JSON.parse(body as string)]);
+      threads = [thread()];
+      return Response.json(thread());
+    }
+    if (url.includes('/suggestions?')) return Response.json({ text: 'Old words' });
+    return Response.json({ threads });
+  });
+  render(null, host);
+  const about = { url: '/pages/p/comments', noun: 'page', part: 'block', selected: { id: 'h', label: 'Old words' }, labelOf: () => 'Old words', reveal: () => {}, save: async () => {}, hint: '' };
+  await act(async () => render(<Threads about={about} onClose={close} />, host));
+  const press = (label: string) => act(async () => [...host.querySelectorAll('button')].filter((b) => b.textContent!.includes(label)).at(-1)!.click());
+  await vi.waitFor(() => expect(host.querySelector('footer button')).toBeTruthy());
+  await press('Comment on block');
+  await press('Suggest another text');
+  await vi.waitFor(() => expect(host.querySelectorAll('textarea')).toHaveLength(2));
+  const other = [...host.querySelectorAll('textarea')].at(-1)!;
+  expect(other.value).toBe('Old words');
+  await act(() => {
+    other.value = 'New words';
+    other.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  await press('Post comment');
+  await vi.waitFor(() => expect(host.querySelector('.comment-change')).toBeTruthy());
+  expect(sent).toEqual([[expect.stringContaining('/pages/p/suggestions'), { nodeId: 'h', text: 'New words', body: '' }]]);
+  expect(host.querySelector('.comment-change a')!.getAttribute('href')).toBe('?change=ch_1');
+
+  // Somebody keeps it while the comment is on screen.
+  const hear = (talk: string) => act(async () => void dispatchEvent(new CustomEvent('gesso:draft', { detail: { id: 'p', talk } })));
+  await hear('1');
+  state = 'kept';
+  threads = [thread()];
+  await hear('2');
+  await vi.waitFor(() => expect(host.querySelector('.comment-change')!.textContent).toContain('It was kept.'));
+});

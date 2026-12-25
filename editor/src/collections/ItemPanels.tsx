@@ -141,8 +141,8 @@ function Since({ item, from, then, children }: { item: OpenItem; from: Content; 
   if (!details.length) return <p>{then ? t('pages.Changes.nothing_was_changed_since_it') : t('versions.history.same')}</p>;
   return (
     <>
-      <h3>{t(then ? 'versions.history.sinceApproval' : 'versions.history.since', { count: details.length })}</h3>
-      <Differences details={details} before={t(then ? 'pages.Changes.approved' : 'versions.history.now')} after={t('versions.history.draft')} />
+      <h3>{then ? t('versions.history.sinceApproval', { count: details.length }) : t('versions.history.since', { count: details.length })}</h3>
+      <Differences details={details} before={then ? t('pages.Changes.approved') : t('versions.history.now')} after={t('versions.history.draft')} />
       {children && !then && <div class="panel-actions">{children}</div>}
     </>
   );

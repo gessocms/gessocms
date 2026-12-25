@@ -274,3 +274,13 @@ it('offers only to discard what is for a page in the trash, and says what is too
   expect(host.textContent).toContain('larger than Gesso can save');
   expect(names().filter((name) => /Keep/.test(name ?? ''))).toEqual([]);
 });
+
+it('lets the person who suggested a text take it back, and nobody answer an app that is none', async () => {
+  await show(suggestion({ app: 'Rea', byPerson: true, can: { decide: false, withdraw: true, publish: false, reply: false, undo: false, reopen: false } }));
+  expect(host.textContent).toContain('Suggested by Rea');
+  expect(host.querySelector('.row-mark--ai')).toBeNull();
+  expect(names()).not.toContain('Keep');
+  answer = () => Response.json(suggestion({ app: 'Rea', byPerson: true, state: 'discarded', can: { decide: false, publish: false, reply: false, undo: false, reopen: false } }));
+  await press('Take it back');
+  expect(asked.some(([what]) => what.startsWith('POST ') && what.endsWith('/changes/ch_1/discard'))).toBe(true);
+});

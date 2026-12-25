@@ -14,6 +14,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
+import { useUnsaved } from '../ui/unsaved';
 import { editorHref } from './activity';
 import { t } from '../words';
 
@@ -74,6 +75,8 @@ type Mover = (item: Planned, to: string) => Promise<void>;
 function Move({ item, zone, move, close }: { item: Planned; zone: string; move: Mover; close: () => void }) {
   const [to, set] = useState(toLocal(new Date(item.at).toISOString(), zone));
   const [busy, wait] = useState(false);
+  const [first] = useState(to);
+  useUnsaved(to !== first);
   const errors = useFieldErrors();
   const field = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => field.current?.focus(), []);
@@ -108,6 +111,7 @@ function Releases({ siteId }: { siteId: string }) {
   const [attempt, retry] = useState(0);
   const [name, write] = useState<string>();
   const [busy, wait] = useState(false);
+  const { mayClose, done } = useUnsaved(!!name?.trim());
   const errors = useFieldErrors();
   useEffect(() => {
     const stop = new AbortController();
@@ -131,12 +135,12 @@ function Releases({ siteId }: { siteId: string }) {
       {over.length > 0 && <details><summary>{t('pages.Calendar.earlier_releases')}</summary>{list(over)}</details>}
       {all && can('edit') && <Button onClick={() => write('')}>{t('pages.Calendar.new_release')}</Button>}
       {name !== undefined && (
-        <Dialog title={t('pages.Calendar.new_release')} onDismiss={() => !busy && write(undefined)}>
+        <Dialog title={t('pages.Calendar.new_release')} onDismiss={() => !busy && mayClose() && write(undefined)}>
           <form onSubmit={(event) => {
             event.preventDefault();
             wait(true);
             errors.clear();
-            createRelease(siteId, name.trim()).then(({ id }) => go(releaseUrl(id)), (cause) => {
+            createRelease(siteId, name.trim()).then(({ id }) => { done(); go(releaseUrl(id)); }, (cause) => {
               errors.fail(cause);
               wait(false);
             });

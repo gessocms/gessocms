@@ -112,7 +112,7 @@ it('offers to send it on after a correction', async () => {
   expect(host.textContent).toContain('Cat can approve it');
   expect(button('Approve')).toBeUndefined();
   await press('Send for review');
-  expect(sent).toEqual([{ action: 'submit', revision: 'r1', note: '' }]);
+  expect(sent).toEqual([{ action: 'submit', revision: 'r1', note: '', reviewers: [], due_on: null }]);
 });
 
 it('leaves to the panel what is not to be decided', async () => {
