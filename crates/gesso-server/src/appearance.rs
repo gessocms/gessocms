@@ -15,7 +15,7 @@ use axum::{
     Extension, Json, Router,
 };
 use gesso_core::blocks;
-use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
+use gesso_core::changes::{apply_mut, looks_like_href, Node, Op, MAX_NODES};
 use gesso_core::design::Design;
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, parts::Version, DbError};
@@ -736,7 +736,7 @@ impl Appearance {
         }
         let mut root = RenderNode::new("site-root", RenderNodeKind::Container);
         root.style.props = style.unwrap_or_default();
-        let block = |v: &Value| crate::render::node(v, media, 0, &mut 4096);
+        let block = |v: &Value| crate::render::node(v, media, 0, &mut MAX_NODES.clone());
         root.children.extend(globals.0.iter().filter_map(block));
         if shell.header.is_some() {
             root.children
