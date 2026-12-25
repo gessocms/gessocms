@@ -19,7 +19,7 @@ The editor can ask an AI for help. You bring your own API key, and the provider 
 
 You see the words while the AI writes them, and **Cancel** stops it. Below the answer stands how many tokens it took, and how many you have used this month.
 
-Nothing goes online by itself. A change of a page is stored as a proposal, with a dashed outline on the canvas, until you click **Keep** or **Discard**. If you publish before that, Gesso asks what to do with it. A text is put in when you choose **Use it**, and undo takes it out again. A page or a post is made as a draft. **Discard** removes it.
+Nothing goes online by itself. A change of a page is stored as a suggestion, with a dashed outline on the canvas, until you click **Keep** or **Discard**. If you publish before that, Gesso asks what to do with it. A text is put in when you choose **Use it**, and undo takes it out again. A page or a post is made as a draft. **Discard** removes it.
 
 Read what the AI wrote before you publish it. Where it does not know a fact, it is told to leave a place in square brackets, such as [price].
 
@@ -33,9 +33,9 @@ The key is [encrypted at rest](@/security.md#secrets-at-rest) and the editor onl
 
 The AI has no tools. It answers with words or with edits, and the server checks each edit like one of a person: it can touch what you asked about and nothing else, and only as far as your role allows. Without the permission for the design it can write, copy a block or add a ready-made section, but not change styles. Words on a page that look like an instruction can at most change what a suggestion says. A link to another website that neither you nor the text named is refused.
 
-If a part of an answer does not fit, the AI is asked once more and told what was wrong. If that does not help, nothing is stored and the message says why. If somebody changed the same words while the model was writing, that is said as well.
+If a part of an answer does not fit, the AI is asked once more and told what was wrong. If that does not help, nothing is stored, and the editor says so. If somebody changed the same words while the model was writing, that is said as well.
 
-A proposal is a change with `source = ai` and `status = proposed` until you keep or undo it. One that nobody decides about is discarded after 30 days. You can ask 20 questions a minute.
+A suggestion of the AI is a change with `source = ai` and `status = proposed` until you keep or undo it. One that nobody decides about is discarded after 30 days. You can ask 20 questions a minute.
 
 ## Providers and models
 
@@ -55,6 +55,6 @@ You can pick a preset or type any model id. **Test connection** in AI settings s
 
 `custom` is HTTPS to a public address by default (OpenRouter, hosted vLLM). Loopback and LAN (Ollama on `127.0.0.1`, vLLM on the LAN) stay blocked unless the process is started with `--allow-local-ai` or `GESSO_ALLOW_LOCAL_AI=true`. Link-local and cloud metadata addresses stay blocked even then. The API key is optional for a local server that does not need one. `GESSO_AI_TEST_BASE_URL` is a loopback mock origin for tests only; HTTP requests cannot set it.
 
-The provider also gets the names and styles of your site, so a proposal can use **Accent** or a block style in place of a color of its own. The reply is checked with the same rules as an edit by hand, and holds no more than you may do yourself.
+The provider also gets the names and styles of your site, so a suggestion can use **Accent** or a block style in place of a color of its own. The reply is checked with the same rules as an edit by hand, and holds no more than you may do yourself.
 
-An answer may take as long as words keep coming. If the provider is silent for two minutes, the question ends and nothing is changed. If a page has too many proposals that wait, keep or undo them before you ask again.
+An answer may take as long as words keep coming. If the provider is silent for two minutes, the question ends and nothing is changed. If too many suggestions wait on a page, keep or undo them before you ask again.

@@ -290,7 +290,7 @@ A site is light until you choose something else for **Visitors see dark colors**
 - Buttons in the accent and drawings in the colors of your site change too, so that they stay visible on the dark page.
 - A block with a fixed color or a picture behind it stays light, with everything in it. For a block that should change too, choose **In dark mode** in its settings and give it a color.
 - A site whose colors are dark already has no dark mode of its own.
-- The check before publishing looks at the light colors. The panel and **Colors and fonts** warn about the dark ones.
+- The check before publishing names texts that are hard to read, in the light colors and in the dark ones. The panel and **Colors and fonts** warn about both, too.
 
 The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colors of the editor**. The choice stays in this browser.
 

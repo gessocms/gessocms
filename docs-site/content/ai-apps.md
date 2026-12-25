@@ -54,11 +54,11 @@ What an app suggests waits on **Home** and in the bell of everybody who can edit
 
 - the note of the app, its name, and who asked it;
 - every new address outside your site in full: links, embeds, pictures and redirects. That is how a page takes words of its readers elsewhere, so read these first;
-- each page with the words before and after. **Show it on the page** draws both next to each other, for a desktop or a phone.
+- each page with the words before and after, and every change of a style, also of those for dark mode and for a state such as pointed at. **Show it on the page** draws both next to each other, for a desktop or a phone, and in dark colors when your site has them. Tabs and folded parts that hold a change are open there.
 
 **Keep** puts the change of a page into its draft, **Discard** drops it, and **Keep all** and **Discard all** do so for every page. With the right to publish you also get **Keep and publish**. It publishes the pages that are public already and that bring no question. The others stay drafts, and each says why. A site that asks for approval still asks. The menu, the design and redirects are online as soon as you keep them, and the screen says so there. The button names what goes online at once, such as "Keep all, the menu goes online". What you changed yourself in the same draft goes online with **Keep and publish**, and the review says so before. A draft that holds changes of a colleague stays a draft.
 
-**Take it back** ends what you kept, also in the menu, the design and the redirects, as long as nobody changed the same thing since. Where the page is online already, visitors read the text until you publish the page again: **Take it back and publish** does both. A new page and loaded files stay, for you to delete. After **Discard**, **Bring it back** shows the suggestion again, unless files came with it.
+**Take it back** ends what you kept, also in the menu, the design and the redirects, as long as nobody changed the same place since. What others wrote elsewhere on the page stays. Where the page is online already, visitors read the text until you publish the page again: **Take it back and publish** does both. A new page and loaded files stay, for you to delete. After **Discard**, **Bring it back** shows the suggestion again, unless files came with it.
 
 When somebody changed the same text after the app had read it, that place shows both texts. **Keep all** leaves the text of your colleague alone. You can use the text of the app there, one page at a time.
 

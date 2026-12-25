@@ -689,6 +689,7 @@ A `change_keep` entry without `detail` stands for all draft saves of one sitting
 | --- | --- | --- |
 | `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"? }`. |
 | `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
+| `POST` | `/sites/{site}/ai/ask` | What the editor asks. `do` is `edit`, `text`, `picture`, `summary`, `page` or `entry`. The answer is one line of JSON for each thing that happens: `text` while the model writes, `again` when it is asked a second time, and at the end `done` or `error`, with the tokens that were `used`. An `error` has `code` and `message`. `unfit` also has `detail`: what was wrong with the answer, in English. |
 
 Keep or undo via the change-log routes above.
 
@@ -700,10 +701,10 @@ What the review of a suggestion uses. `{change}` is its id, such as `ch_4k2p`. R
 | --- | --- | --- |
 | `GET` | `/sites/{site}/changes/{change}` | `{ "id", "note", "app", "state", "createdAt", "expiresAt", "seen", "docs", "outside", "replies", "can" }`. `state` is `open`, `kept`, `partly_kept`, `discarded`, `published` or `expired`. A doc is a page, an item, a file or a value of the site, with `clashes`: the places that somebody changed since. `outside` names each new address that leads away, `[{ "what", "url", "of" }]`. `others` of a doc names changes that are not of the suggestion and wait in the same draft. `still` says that it was taken back in the draft and visitors go on reading it. `seen` names this answer for `keep` and `discard`. |
 | `GET` | `/sites/{site}/changes/{change}/of/{subject}` | One page or item `{ "before", "after", "fields", "refs", "media", "revision" }`. `before` is `null` for a draft that the app made. |
-| `POST` | `/sites/{site}/changes/{change}/keep` | `{ "seen", "only"?, "clashes"? }`. `only` lists ids of docs. `clashes` says for an id `"leave"`, or `{ "replace": revision }` to put the suggestion in the place of what somebody wrote. **409** `moved`, `decided` or `look_first`, and nothing is kept. |
+| `POST` | `/sites/{site}/changes/{change}/keep` | `{ "seen", "only"?, "clashes"? }`. `only` lists ids of docs. `clashes` says for an id `"leave"`, or `{ "replace": revision }` to put the suggestion in the place of what somebody wrote. **409** `moved`, `decided` or `look_first`, and nothing is kept. **422** when it uses a name or a style that the design of the site has no more. |
 | `POST` | `/sites/{site}/changes/{change}/discard` | `{ "seen", "only"? }`. New drafts that nobody edited go to the trash. **409** as for `keep`. |
 | `POST` | `/sites/{site}/changes/{change}/reopen` | `{ "only"? }`. Brings back what was discarded, with its drafts. **404** when nothing can come back: it was kept once, came with a file, or the app withdrew it. |
-| `POST` | `/sites/{site}/changes/{change}/undo` | Takes back what was kept. |
+| `POST` | `/sites/{site}/changes/{change}/undo` | Takes back what was kept. What was written elsewhere since stays. **409** when somebody changed the same place, with who it was. |
 | `POST` | `/sites/{site}/changes/{change}/reply` | `{ "text" }`, for the app to read. |
 | `POST` | `/sites/{site}/changes/{change}/picture` | `{ "url" }`: a picture that the suggestion names. The server gets it and answers with its bytes, up to 10 MB. **404** for every other address. |
 
