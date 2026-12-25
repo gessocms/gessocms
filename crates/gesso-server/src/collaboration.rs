@@ -614,6 +614,7 @@ struct Notification {
     page_title: String,
     thread_id: Option<String>,
     review_id: Option<String>,
+    release_id: Option<String>,
     detail: String,
     actor_name: Option<String>,
     /// It is about comments of guests, and the name is one that a guest gave.
@@ -646,6 +647,7 @@ impl From<gesso_db::connections::Notice> for Notification {
             page_title: app.name,
             thread_id: None,
             review_id: None,
+            release_id: None,
             detail: app.host,
             actor_name: None,
             guest: false,
@@ -746,17 +748,18 @@ async fn listed(conn: &mut SqliteConnection, member: &str) -> Result<Vec<Notific
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH news AS ({news}), targets AS ({targets})
          SELECT * FROM (
-             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
+             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id, e.site_id) AS site_id,
               iif(p.kind = 'page', p.id, NULL) AS page_id,
               iif(p.kind = 'item', p.id, NULL) AS item_id,
-              p.collection_id, coalesce(p.title, r.title) AS page_title,
+              p.collection_id, coalesce(p.title, r.title, e.name) AS page_title,
               n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
-              0 AS guest, 0 AS count, n.created_at, n.read_at, n.number
+              0 AS guest, 0 AS count, n.created_at, n.read_at, n.number, n.release_id
              FROM news n LEFT JOIN targets p ON p.id = n.target_id
              LEFT JOIN review_requests r ON r.id = n.review_id
+             LEFT JOIN releases e ON e.id = n.release_id
              LEFT JOIN users u ON u.id = n.actor_id)
          UNION ALL
-         SELECT *, 0 FROM ({} LIMIT {})
+         SELECT *, 0, NULL FROM ({} LIMIT {})
          ORDER BY created_at DESC, number DESC",
         news::ENTRIES,
         news::MAX_ENTRIES,

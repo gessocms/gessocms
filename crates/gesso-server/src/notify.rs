@@ -54,10 +54,20 @@ pub(crate) enum Kind {
     ScheduleCancelled,
     ScheduleStale,
     ScheduleFailed,
+    EndDone,
+    EndFailed,
+    EndCancelled,
+    ReleaseSubmitted,
+    ReleaseApproved,
+    ReleaseChangesRequested,
+    ReleasePublished,
+    ReleaseFailed,
+    ReleaseCancelled,
+    Suggested,
 }
 
 impl Kind {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 27] = [
         Self::Comment,
         Self::Reply,
         Self::Mention,
@@ -75,6 +85,16 @@ impl Kind {
         Self::ScheduleCancelled,
         Self::ScheduleStale,
         Self::ScheduleFailed,
+        Self::EndDone,
+        Self::EndFailed,
+        Self::EndCancelled,
+        Self::ReleaseSubmitted,
+        Self::ReleaseApproved,
+        Self::ReleaseChangesRequested,
+        Self::ReleasePublished,
+        Self::ReleaseFailed,
+        Self::ReleaseCancelled,
+        Self::Suggested,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -96,6 +116,16 @@ impl Kind {
             Self::ScheduleCancelled => "schedule_cancelled",
             Self::ScheduleStale => "schedule_stale",
             Self::ScheduleFailed => "schedule_failed",
+            Self::EndDone => "end_done",
+            Self::EndFailed => "end_failed",
+            Self::EndCancelled => "end_cancelled",
+            Self::ReleaseSubmitted => "release_submitted",
+            Self::ReleaseApproved => "release_approved",
+            Self::ReleaseChangesRequested => "release_changes_requested",
+            Self::ReleasePublished => "release_published",
+            Self::ReleaseFailed => "release_failed",
+            Self::ReleaseCancelled => "release_cancelled",
+            Self::Suggested => "suggested",
         }
     }
 
@@ -110,7 +140,10 @@ impl Kind {
             Self::Comment | Self::Reply | Self::Mention | Self::Resolved | Self::Reopened => {
                 Some(Permission::Comment)
             }
-            Self::ReviewSubmitted | Self::RequestSubmitted => Some(Permission::Approve),
+            Self::ReviewSubmitted | Self::RequestSubmitted | Self::ReleaseSubmitted => {
+                Some(Permission::Approve)
+            }
+            Self::Suggested => Some(Permission::Edit),
             _ => None,
         }
     }
@@ -126,11 +159,21 @@ impl Kind {
             | Self::RequestSubmitted
             | Self::RequestApproved
             | Self::RequestDeclined
-            | Self::RequestStale => Topic::Reviews,
+            | Self::RequestStale
+            | Self::ReleaseSubmitted
+            | Self::ReleaseApproved
+            | Self::ReleaseChangesRequested
+            | Self::Suggested => Topic::Reviews,
             Self::SchedulePublished
             | Self::ScheduleCancelled
             | Self::ScheduleStale
-            | Self::ScheduleFailed => Topic::Schedules,
+            | Self::ScheduleFailed
+            | Self::EndDone
+            | Self::EndFailed
+            | Self::EndCancelled
+            | Self::ReleasePublished
+            | Self::ReleaseFailed
+            | Self::ReleaseCancelled => Topic::Schedules,
         }
     }
 
@@ -156,6 +199,24 @@ impl Kind {
             }
             Self::ScheduleStale => format!("\"{title}\" was not published as scheduled"),
             Self::ScheduleFailed => format!("Scheduled publishing of \"{title}\" failed"),
+            Self::EndDone => format!("\"{title}\" went offline as planned"),
+            Self::EndFailed => format!("\"{title}\" did not go offline as planned"),
+            Self::EndCancelled => {
+                format!("{who} changed the day on which \"{title}\" goes offline")
+            }
+            Self::ReleaseSubmitted => {
+                format!("{who} asked for a review of the release \"{title}\"")
+            }
+            Self::ReleaseApproved => format!("{who} approved the release \"{title}\""),
+            Self::ReleaseChangesRequested => {
+                format!("{who} asked for changes to the release \"{title}\"")
+            }
+            Self::ReleasePublished => format!("The release \"{title}\" was published as planned"),
+            Self::ReleaseFailed => format!("The release \"{title}\" was not published as planned"),
+            Self::ReleaseCancelled => {
+                format!("{who} took back the plan of the release \"{title}\"")
+            }
+            Self::Suggested => format!("{who} suggested changes to \"{title}\""),
         }
     }
 }
@@ -169,6 +230,7 @@ pub(crate) enum About<'a> {
         thread: Option<&'a str>,
     },
     Request(&'a str),
+    Release(&'a str),
 }
 
 pub(crate) struct Notice<'a> {
@@ -218,14 +280,16 @@ pub(crate) async fn send(
         return Ok(());
     }
     let recipients = json!(recipients).to_string();
-    let (target, thread, request) = match notice.about {
-        About::Draft { target, thread } => (Some(target), thread, None),
-        About::Request(id) => (None, None, Some(id)),
+    let (target, thread, request, release) = match notice.about {
+        About::Draft { target, thread } => (Some(target), thread, None, None),
+        About::Request(id) => (None, None, Some(id), None),
+        About::Release(id) => (None, None, None, Some(id)),
     };
     let entries: Vec<(String, String)> = sqlx::query_as(
         "INSERT INTO editorial_notifications
-            (recipient_id, actor_id, kind, target_kind, target_id, thread_id, review_id, detail)
-         SELECT value, ?, ?, ?, ?, ?, ?, ? FROM json_each(?) RETURNING recipient_id, id",
+            (recipient_id, actor_id, kind, target_kind, target_id, thread_id, review_id,
+             release_id, detail)
+         SELECT value, ?, ?, ?, ?, ?, ?, ?, ? FROM json_each(?) RETURNING recipient_id, id",
     )
     .bind(notice.actor)
     .bind(notice.kind.as_str())
@@ -233,6 +297,7 @@ pub(crate) async fn send(
     .bind(target.map(|t| &t.id))
     .bind(thread)
     .bind(request)
+    .bind(release)
     .bind(notice.detail)
     .bind(&recipients)
     .fetch_all(&mut *conn)
@@ -265,6 +330,7 @@ pub(crate) async fn send(
             format!("?{}={}{what}", target.kind.as_str(), target.id)
         }
         About::Request(id) => format!("?request={id}"),
+        About::Release(id) => format!("?release={id}"),
     };
     let mut body = format!("{subject}.\n");
     if !notice.detail.is_empty() {

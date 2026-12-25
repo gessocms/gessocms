@@ -89,6 +89,29 @@ impl WireBody for SetSchedule {
     }
 }
 
+/// A moment as somebody sent it, `2030-01-02T03:04:05Z`, in the form that plans
+/// keep and in milliseconds. Nothing when it is none, or over.
+pub(crate) async fn moment_of(
+    conn: &mut SqliteConnection,
+    text: &str,
+) -> Result<Option<(String, i64)>, DbError> {
+    let at = match text.len() {
+        20 if text.ends_with('Z') => format!("{}.000Z", text.trim_end_matches('Z')),
+        24 => text.to_owned(),
+        _ => return Ok(None),
+    };
+    // The canonical round-trip rejects malformed dates and explicit offsets.
+    let due: Option<i64> = sqlx::query_scalar(
+        "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
+         THEN unixepoch(?1) * 1000 + CAST(substr(?1, 21, 3) AS INTEGER) END",
+    )
+    .bind(&at)
+    .fetch_one(conn)
+    .await?;
+    let due = due.filter(|due| *due > gesso_db::now_ms());
+    Ok(due.map(|due| (at, due)))
+}
+
 async fn set(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
@@ -98,25 +121,9 @@ async fn set(
     Wire(input): Wire<SetSchedule>,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    let publish_at = match input.publish_at.len() {
-        20 if input.publish_at.ends_with('Z') => {
-            format!("{}.000Z", input.publish_at.trim_end_matches('Z'))
-        }
-        24 => input.publish_at,
-        _ => return Err(ApiError::unprocessable("enter a valid UTC publish time").into()),
-    };
     let mut tx = user.begin(&state.pool).await?;
-    // The canonical round-trip rejects malformed dates and explicit offsets.
-    let due_at: Option<i64> = sqlx::query_scalar(
-        "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
-         THEN unixepoch(?1) * 1000 + CAST(substr(?1, 21, 3) AS INTEGER) END",
-    )
-    .bind(&publish_at)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    let due_at = due_at
-        .filter(|due_at| *due_at > gesso_db::now_ms())
+    let (_, due_at) = moment_of(&mut tx, &input.publish_at)
+        .await?
         .ok_or_else(|| ApiError::unprocessable("enter a valid future UTC publish time"))?;
     let (doc, about) = Facts::draft(&mut tx, &target).await?;
     if approvals::doc_revision(&doc) != input.revision {
@@ -314,10 +321,10 @@ async fn cancel(
 }
 
 pub(crate) async fn run(state: AppState) {
-    let alarm = Alarm::new(&state.pool, &["schedules"]);
+    let alarm = Alarm::new(&state.pool, &["schedules", "end_dates", "releases"]);
     loop {
         let fired = fire_due(&state, gesso_db::now_ms()).await;
-        match fired.and(schedules::next_due(&state.pool).await) {
+        match fired.and(next_due(&state).await) {
             Ok(due) => alarm.wait(due).await,
             Err(error) => {
                 tracing::error!(%error, "scheduled publishing failed");
@@ -327,7 +334,13 @@ pub(crate) async fn run(state: AppState) {
     }
 }
 
-/// Publish what is due, then pass on every outcome that nobody heard about:
+async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
+    let starts = schedules::next_due(&state.pool).await?;
+    let ends = gesso_db::ends::next_due(&state.pool).await?;
+    Ok([starts, ends].into_iter().flatten().min())
+}
+
+/// Publish what is due and take down what ends, then pass on every outcome that nobody heard about:
 /// those of this run, of an edit that made a schedule stale, and of a run that
 /// was cut short.
 pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
@@ -342,7 +355,7 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
         }
     }
     owed.pay().await;
-    ran
+    ran.and(super::ends::fire_due(state, now).await)
 }
 
 async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {

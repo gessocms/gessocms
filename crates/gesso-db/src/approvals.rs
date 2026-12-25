@@ -303,6 +303,96 @@ pub(crate) async fn published(
     settle(conn, target).await
 }
 
+/// Somebody who was asked for a review, or could be.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
+pub struct Reviewer {
+    pub id: String,
+    pub name: String,
+}
+
+/// Whom somebody asked, by name. `about` is a page, an item or a release.
+pub async fn asked_in(conn: &mut SqliteConnection, about: &str) -> Result<Vec<Reviewer>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT u.id, coalesce(u.display_name, u.name) AS name
+         FROM asked_reviewers a JOIN users u ON u.id = a.user_id WHERE a.about = ?
+         ORDER BY name, u.id",
+    )
+    .bind(about)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Ask these people, and nobody else any more.
+pub async fn ask_in(
+    conn: &mut SqliteConnection,
+    about: &str,
+    people: &[String],
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM asked_reviewers WHERE about = ?")
+        .bind(about)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "INSERT OR IGNORE INTO asked_reviewers (about, user_id)
+         SELECT ?, id FROM users WHERE id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(about)
+    .bind(serde_json::to_string(people)?)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Remember what the draft says now, which somebody has just approved.
+pub async fn remember_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    by: &str,
+) -> Result<(), DbError> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    sqlx::query(
+        "INSERT INTO approved_drafts (target_id, snapshot_json, by, at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(target_id) DO UPDATE SET snapshot_json = excluded.snapshot_json,
+             by = excluded.by, at = excluded.at",
+    )
+    .bind(&target.id)
+    .bind(doc.snapshot().to_string())
+    .bind(by)
+    .bind(now_ms())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// What the draft said when it was approved last, by whom and when.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Approved {
+    pub doc: Doc,
+    pub by: Option<String>,
+    pub at: i64,
+}
+
+pub async fn approved_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Approved>, DbError> {
+    let row: Option<(String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT d.snapshot_json, coalesce(u.display_name, u.name), d.at
+         FROM approved_drafts d LEFT JOIN users u ON u.id = d.by WHERE d.target_id = ?",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((snapshot, by, at)) = row else {
+        return Ok(None);
+    };
+    let Some(mut doc) = Doc::get_in(conn, target).await? else {
+        return Ok(None);
+    };
+    doc.load_in(conn, serde_json::from_str(&snapshot)?).await?;
+    Ok(Some(Approved { doc, by, at }))
+}
+
 /// One step of a review. `approvals` keeps only the current state.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Step {

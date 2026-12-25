@@ -114,6 +114,8 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/pages/{id}/put-back"),
     ("POST", "/api/editor/pages/{id}/restore"),
     ("GET POST DELETE", "/api/editor/pages/{id}/schedule"),
+    ("GET POST DELETE", "/api/editor/pages/{id}/end"),
+    ("GET POST DELETE", "/api/editor/items/{id}/end"),
     ("GET PUT", "/api/editor/pages/{id}/seo"),
     ("POST", "/api/editor/pages/{id}/unpublish"),
     ("GET POST", "/api/editor/pages/{target}/comments"),

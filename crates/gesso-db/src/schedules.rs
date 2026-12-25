@@ -297,6 +297,15 @@ pub(crate) async fn respell_in(
     Ok(())
 }
 
+/// Put a plan back that ended only because its page or item left the site.
+pub async fn keep_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    plan: &Plan,
+) -> Result<(), DbError> {
+    store(conn, target, plan).await
+}
+
 /// Remember the plan that ends because its draft goes online early with
 /// `version`, so that it is there again when that version leaves the site.
 pub async fn keep_with_in(

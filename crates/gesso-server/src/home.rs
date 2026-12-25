@@ -172,6 +172,8 @@ pub(crate) struct Waiting {
     pub collection_id: Option<String>,
     pub thread_id: Option<String>,
     pub review_id: Option<String>,
+    #[sqlx(default)]
+    pub release_id: Option<String>,
     pub title: String,
     pub by: Option<String>,
     pub note: String,
@@ -226,7 +228,8 @@ macro_rules! words {
 
 /// Told by the task itself, which stays until it is done.
 const TASKS: &str =
-    "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted'";
+    "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted',
+     'release_submitted', 'release_changes_requested', 'suggested'";
 
 /// What apps suggest and nobody has decided about, one row each. Their drafts
 /// are in there, and not a second time by themselves.
@@ -259,7 +262,8 @@ async fn waiting(
          SELECT iif(a.status = 'in_review', 'review', 'changes') AS kind, a.target_id AS id,
           iif(t.kind = 'page', t.id, NULL) AS page_id, iif(t.kind = 'item', t.id, NULL) AS item_id,
           t.collection_id, NULL AS thread_id, NULL AS review_id, t.title,
-          coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at, 0 AS made
+          coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at, 0 AS made,
+          NULL AS release_id
          FROM open a JOIN targets t ON t.id = a.target_id
          LEFT JOIN review_history h ON h.id = (
              SELECT max(id) FROM review_history WHERE target_id = a.target_id
@@ -271,25 +275,26 @@ async fn waiting(
              OR (a.status = 'changes_requested' AND a.submitted_by = ?3))
          UNION ALL
          SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
-          t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0
+          t.collection_id, NULL, NULL, t.title, d.agent, '', d.at, 0, NULL
          FROM unread_drafts d JOIN targets t ON t.id = d.target_id
          LEFT JOIN change_sets s ON s.id = d.unread_from
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND ?4 AND d.unread_from NOT IN ({suggested})
           AND (s.connection_id IS NOT NULL OR coalesce(s.user_id, ?3) = ?3)
          UNION ALL
-         SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0
+         SELECT 'suggestion', s.id, NULL, NULL, NULL, NULL, NULL, s.note, s.app, '', s.updated_at, 0, NULL
          FROM change_sets s WHERE ?4 AND s.id IN ({suggested})
          UNION ALL
          SELECT n.kind, n.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
-          t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title),
+          t.collection_id, n.thread_id, n.review_id, coalesce(t.title, r.title, e.name),
           coalesce(u.display_name, u.name),
           iif(?5 AND n.kind IN ('comment', 'reply', 'mention'), coalesce({said}, ''), n.detail),
-          CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER), n.made
+          CAST(round(unixepoch(n.created_at, 'subsec') * 1000) AS INTEGER), n.made, n.release_id
          FROM news n LEFT JOIN targets t ON t.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
+         LEFT JOIN releases e ON e.id = n.release_id
          LEFT JOIN users u ON u.id = n.actor_id
          LEFT JOIN comment_threads c ON c.id = n.thread_id
-         WHERE coalesce(t.site_id, r.site_id) = ?1 AND t.deleted_at IS NULL
+         WHERE coalesce(t.site_id, r.site_id, e.site_id) = ?1 AND t.deleted_at IS NULL
            AND NOT (n.kind IN ('comment', 'reply', 'mention') AND c.resolved_at IS NOT NULL)
          ORDER BY at DESC, made DESC LIMIT {MOST}",
         said = words!("n.thread_id", "w.author_id = n.actor_id"),
