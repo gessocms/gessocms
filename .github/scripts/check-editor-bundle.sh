@@ -108,7 +108,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8960}"
   # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
   # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
-  ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
   # Each of these counts what the content screens share (rows, fields, pickers and
   # saving, about 30 KB), which a browser loads once.

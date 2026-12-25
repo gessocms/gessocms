@@ -1,3 +1,4 @@
+import { assisted } from '../assist/offer';
 import { messageOf } from '../api/message';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -312,7 +313,7 @@ export function Canvas() {
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), opens: opens(), plug, heard, echo, picks });
+        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), ai: assisted(), opens: opens(), plug, heard, echo, picks });
         if (page) startWriting(page);
         if (tree) setDrawn(true);
         // Plugin output, such as a table of contents, is built from the saved page.
@@ -443,7 +444,6 @@ export function Canvas() {
       }
       if (type === 'gesso:go') return toBar();
       if (type === 'gesso:editing') dispatchEvent(new CustomEvent('gesso:writing', { detail: typeof (data as { id?: unknown }).id === 'string' }));
-      if (type === 'gesso:editing' && globalThis.__gesso?.ai) post({ type: 'gesso:ai' });
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;

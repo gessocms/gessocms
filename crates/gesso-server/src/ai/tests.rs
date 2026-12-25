@@ -27,6 +27,8 @@ pub(super) struct Env {
     pub(super) page_id: String,
     csrf: String,
     csrf_cookie: String,
+    /// Holds the files of the library as long as the test runs.
+    _dir: tempfile::TempDir,
 }
 
 pub(super) struct Reply {
@@ -135,11 +137,14 @@ pub(super) async fn env_with(base: Option<String>) -> Env {
     )
     .await
     .unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
+    cfg.data_dir = dir.path().to_path_buf();
     cfg.ai_test_base_url = base;
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     Env {
+        _dir: dir,
         app,
         pool,
         site_id: site.id,
@@ -255,6 +260,28 @@ impl Client {
             .oneshot(req.body(body).unwrap())
             .await
             .unwrap()
+    }
+
+    /// Put a picture into the library. Its id.
+    pub(super) async fn upload(&self, png: &[u8]) -> String {
+        let mut body =
+            b"--x\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\
+            content-type: image/png\r\n\r\n"
+                .to_vec();
+        body.extend_from_slice(png);
+        body.extend_from_slice(b"\r\n--x--\r\n");
+        let req = Request::post("/api/editor/media")
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+            .body(Body::from(body));
+        let res = self.app.clone().oneshot(req.unwrap()).await.unwrap();
+        assert!(res.status().is_success(), "{}", res.status());
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await;
+        let row: Value = serde_json::from_slice(&bytes.unwrap()).unwrap();
+        row["id"].as_str().unwrap().to_owned()
     }
 
     pub(super) async fn get(&self, uri: &str) -> Reply {
@@ -482,6 +509,7 @@ async fn proposal_stays_proposed_until_keep_or_undo() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool: pool.clone(),
         site_id: site.id.clone(),
@@ -716,7 +744,7 @@ async fn prompt_rate_limit() {
     .await
     .unwrap();
     let real = edit(&heading_id, "Hi");
-    let base = mock(&real, 8).await;
+    let base = mock(&real, 20).await;
     let mut cfg = test_config();
     cfg.ai_test_base_url = Some(base);
     let app = app(&cfg, pool.clone());
@@ -736,7 +764,7 @@ async fn prompt_rate_limit() {
         .await;
     let uri = format!("/api/editor/sites/{}/ai/ask", site.id);
     let ask = |prompt: &str| json!({ "do": "edit", "page": page.id, "prompt": prompt });
-    for i in 0..8 {
+    for i in 0..20 {
         let res = client.post(&uri, ask(&format!("Change {i}."))).await;
         assert!(res.body["done"]["change"].is_object(), "{i} {}", res.body);
     }
@@ -1105,6 +1133,7 @@ async fn custom_local_endpoint_can_be_tested_when_opted_in() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),
@@ -1186,6 +1215,7 @@ async fn blank_key_is_not_reused_when_custom_base_url_changes() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),
@@ -1258,6 +1288,7 @@ async fn metadata_stays_blocked_with_allow_local_ai() {
     let app = app(&cfg, pool.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     let env = Env {
+        _dir: tempfile::tempdir().unwrap(),
         app,
         pool,
         site_id: String::new(),

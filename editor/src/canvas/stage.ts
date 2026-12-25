@@ -12,6 +12,8 @@ export interface Stage {
     writing: '' | 'line' | 'text';
     editable: boolean;
     design: boolean;
+    /** This person has set up an AI. */
+    ai: boolean;
     /** In Edit, where a click on words begins to write. */
     direct: boolean;
   };
@@ -40,7 +42,7 @@ export interface Hands {
 
 /** What somebody asks for with a block. `act.tsx` does it. */
 export type Act =
-  | { what: 'again' | 'copy' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
+  | { what: 'again' | 'copy' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part' | 'ai'; id: string }
   /** Open an item, by its own id. */
   | { what: 'post'; item: string }
   /** The answer to `gesso:where`. */

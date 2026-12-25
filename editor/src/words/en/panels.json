@@ -30,6 +30,7 @@
     "other": "{asked} questions this month, with {tokens} tokens."
   },
   "ai.AiPanel.what_it_is_for": "With a key of a provider such as OpenAI, Gesso suggests texts, descriptions of pictures, pages and changes where you write. You see every suggestion before it is used. The provider charges you for each request.",
+  "ai.AiPanel.where": "Gesso now offers help where you write: in the tools above a text, beside pictures, for a new page or post, and in the AI tab next to a page.",
   "ai.AiPanel.wish.about": "The selected block:",
   "ai.AiPanel.wish.fix": "Correct mistakes",
   "ai.AiPanel.wish.friendly": "Make it friendlier",

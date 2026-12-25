@@ -478,6 +478,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
         </p>
       )}
 
+      {settingsOnly && key.configured && !showSetup && <p class="ai-note">{t('panels.ai.AiPanel.where')}</p>}
       {settingsOnly && key.used && <p class="ai-note">{t('panels.ai.AiPanel.used', { count: key.used.asked, asked: key.used.asked.toLocaleString(), tokens: (key.used.read + key.used.written).toLocaleString() })}</p>}
 
       {!settingsOnly && key.configured && <form class="ai-form" onSubmit={(e) => {
@@ -515,7 +516,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
       {proposal && pageRoot && (
         <section class="ai-proposal" aria-label={t('panels.suggestion.title')}>
-          <p>{t('panels.suggestion.title')}{note && <> {note}</>}</p>
+          <p>{note || t('panels.suggestion.title')}</p>
           {clash ? (
             <div class="ai-clash" role="alert">
               <p>{clash.message || t('panels.suggestion.compare')}</p>

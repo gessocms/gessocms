@@ -29,6 +29,8 @@ export interface Place {
   frame(url: string): HTMLElement | null;
   change(html: string, words: number): void;
   undo(redo: boolean): void;
+  /** This person has set up an AI. */
+  ai?: boolean;
   /** The person is done, by Escape. */
   leave(): void;
   /** Ask the editor around the canvas for a file of one kind from the library, or for a page. */
@@ -106,14 +108,6 @@ export function write(place: Place): Writing {
   let value = wrap(place.html);
   let uploading = 0;
   const into = root;
-  let ai = false;
-  // Said by the editor around the canvas once the text is open, to whoever has set up an AI.
-  const heard = (e: MessageEvent) => {
-    if (e.source !== parent || e.data?.type !== 'gesso:ai') return;
-    ai = true;
-    draw();
-  };
-  addEventListener('message', heard);
   const draw = () =>
     render(
       <RichText
@@ -139,7 +133,7 @@ export function write(place: Place): Writing {
           if (over) place.settled();
         }}
         onUpload={place.upload}
-        askAi={ai ? (html, part) => place.ask(part ? 'ai-part' : 'ai', html) as Promise<Answer | undefined> : undefined}
+        askAi={place.ai ? (html, part) => place.ask(part ? 'ai-part' : 'ai', html) as Promise<Answer | undefined> : undefined}
         pickMedia={(kind) => place.ask(kind) as Promise<Picture | null>}
         pickLink={(words) => place.ask('link', words) as Promise<{ href: string; label: string } | null>}
       />,
@@ -152,10 +146,7 @@ export function write(place: Place): Writing {
       draw();
     },
     busy: () => uploading > 0,
-    stop: () => {
-      removeEventListener('message', heard);
-      render(null, into);
-    },
+    stop: () => render(null, into),
   };
 }
 

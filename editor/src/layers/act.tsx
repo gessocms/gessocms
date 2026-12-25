@@ -8,13 +8,13 @@ import CONTENT from 'virtual:blocks/content';
 import { blockName, blockOf, type BlockKind } from '../blocks/registry';
 import type { Act } from '../canvas/stage';
 import { messageOf } from '../api/message';
-import { AskAi } from '../assist/offer';
+import { AskAi, assist } from '../assist/offer';
 import { toPicked, uploadMedia, type PickedImage } from '../media/api';
 import { kindOfFile } from '../media/formats';
 import { loadMediaPicker } from '../media/load';
 import { mediaId } from '../media/id';
 import type { Anchor } from '../panels/design/anchor';
-import { applyAlt, applyDecoration } from '../panels/design/content';
+import { applyAlt, applyDecoration, applyRich, applyText, applyWords, wordsOf } from '../panels/design/content';
 import { Popover } from '../panels/design/Popover';
 import { loadChooser } from '../sections/AddSection';
 import type { GessoHost, Node, Op } from '../state';
@@ -323,6 +323,29 @@ function paste(html: string, at: string | null): void {
   store.select(op.node.id);
 }
 
+/** Another version of the words of a block, if the person takes one. */
+async function suggest(node: Node): Promise<void> {
+  if (node.kind !== 'heading' && node.kind !== 'text') return;
+  const rich = node.kind === 'text' && !!node.props.rich;
+  const { id } = node;
+  try {
+    const answer = await assist({
+      what: 'text',
+      form: rich ? 'rich' : node.kind === 'heading' ? 'line' : 'plain',
+      text: node.props.rich && !rich ? wordsOf(node.props.text) : node.props.text,
+      about: host().store.getState().page?.name,
+    });
+    // It may have changed or gone meanwhile.
+    const now = tree() && host().findNode(tree()!, id);
+    if (!answer || !now) return;
+    if (now.kind === 'heading') return applyWords(now, answer.text);
+    const full = rich ? applyRich(id, answer.text) : (applyText(id, 'text', answer.text), null);
+    if (full) announce(full);
+  } catch (cause) {
+    announce(messageOf(cause));
+  }
+}
+
 async function leave(to: string): Promise<void> {
   try {
     await host().flushPersist();
@@ -377,6 +400,8 @@ export function act(asked: Act, by: Port): void {
       return void choosePicture(node.id, true);
     case 'describe':
       return void describe(node.id);
+    case 'ai':
+      return void suggest(node);
     case 'part':
       if (node.kind === 'part') {
         // The arrow at the top leads back to this page.

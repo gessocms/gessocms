@@ -52,6 +52,12 @@ mod file_tests;
 #[cfg(test)]
 mod tests;
 
+/// A picture for tests of other parts.
+#[cfg(test)]
+pub(crate) fn test_png(width: u32, height: u32) -> Vec<u8> {
+    raster::testkit::encode_as(sniff::Kind::Png, &raster::testkit::gradient(width, height))
+}
+
 pub(crate) use handlers::Item;
 pub use handlers::{editor_router, public_router};
 pub use upload::upload_router;

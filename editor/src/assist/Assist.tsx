@@ -22,6 +22,9 @@ const names = (language: string) => {
   return LANGUAGES.map((tag) => [list.of(tag) ?? tag, tag]).sort((a, b) => a[0].localeCompare(b[0]));
 };
 
+/** This stands beside the page, not in it, and `useId` counts from the start in each of the two. */
+const useOwnId = () => 'assist-' + useId();
+
 type How = 'write' | 'shorten' | 'fix' | 'tone' | 'translate';
 const HOWS: [How, string][] = [
   ['shorten', t('assist.Assist.shorten')],
@@ -88,17 +91,19 @@ type Close = (answer?: Answer) => void;
 
 /** Write a text, or turn the one that is there into another. */
 function Text({ want, close }: { want: Extract<Want, { what: 'text' }>; close: Close }) {
-  const bare = !new DOMParser().parseFromString(want.text, 'text/html').body.textContent?.trim();
+  const { form = 'rich' } = want;
+  const bare = form === 'rich' ? !new DOMParser().parseFromString(want.text, 'text/html').body.textContent?.trim() : !want.text.trim();
   const talk = useTalk();
   const [how, choose] = useState<How | undefined>(bare ? 'write' : undefined);
   const [to, set] = useState({ tone: TONES[0][0], language: '' });
   const [wish, say] = useState('');
-  const id = useId();
+  const id = useOwnId();
   const result = useRef<HTMLDivElement>(null);
-  const html = typeof talk.done?.html === 'string' ? talk.done.html : undefined;
-  useEffect(() => void (html && result.current?.focus()), [html]);
+  const { html, text } = talk.done ?? {};
+  const answer = typeof html === 'string' ? html : typeof text === 'string' ? text : undefined;
+  useEffect(() => void (answer && result.current?.focus()), [answer]);
   const ask = (way: How) => talk.ask({
-    do: 'text', how: way, form: 'rich', text: want.text, about: want.about?.slice(0, 200),
+    do: 'text', how: way, form, text: want.text, about: want.about?.slice(0, 200),
     ...(way === 'tone' && { to: to.tone }),
     // The model knows every language by its English name.
     ...(way === 'translate' && { to: to.language.trim() }),
@@ -111,6 +116,8 @@ function Text({ want, close }: { want: Extract<Want, { what: 'text' }>; close: C
     if (way === 'shorten' || way === 'fix') void ask(way);
   };
   const says = how === 'write' || how === 'tone' || how === 'translate';
+  // In a formatted text it goes in beside what is there. Anything else has room for one text.
+  const adds = how === 'write' && form === 'rich';
   const ready = how === 'write' ? !!wish.trim() : how !== 'translate' || !!to.language.trim();
   return (
     <Dialog title={want.part ? t('assist.Assist.part') : bare ? t('assist.Assist.write') : t('assist.Assist.text')} class="assist" onDismiss={() => close()}>
@@ -136,16 +143,19 @@ function Text({ want, close }: { want: Extract<Want, { what: 'text' }>; close: C
             <Input list={id + '-languages'} value={to.language} maxLength={60} autocomplete="off" autofocus onInput={(e) => set({ ...to, language: e.currentTarget.value })} />
             <datalist id={id + '-languages'}>{names('en').map(([name, tag]) => <option key={tag} value={name} />)}</datalist>
           </label>}
-          <Button type="submit" variant={html ? 'secondary' : 'primary'} disabled={talk.busy || !ready}>{html ? t('assist.Assist.another') : t('assist.Assist.suggest')}</Button>
+          <Button type="submit" variant={answer ? 'secondary' : 'primary'} disabled={talk.busy || !ready}>{answer ? t('assist.Assist.another') : t('assist.Assist.suggest')}</Button>
         </form>
       )}
       <Coming talk={talk} retry={() => how && void ask(how)} />
-      {/* The server has cleaned it like everything that is stored. */}
-      {html !== undefined && <div ref={result} class="assist-answer rt-text" role="region" tabIndex={0} aria-label={t('assist.Assist.answer')} dangerouslySetInnerHTML={{ __html: html }} />}
+      {/* The server has cleaned formatted text like everything that is stored. */}
+      {answer !== undefined && <div
+        ref={result} class={`assist-answer ${form === 'rich' ? 'rt-text' : 'is-plain'}`} role="region" tabIndex={0} aria-label={t('assist.Assist.answer')}
+        {...(form === 'rich' ? { dangerouslySetInnerHTML: { __html: answer } } : { children: answer })}
+      />}
       <Foot talk={talk}>
-        {html !== undefined && <>
+        {answer !== undefined && <>
           {!says && how && <Button onClick={() => void ask(how)}>{t('assist.Assist.another')}</Button>}
-          <Button variant="primary" onClick={() => close({ text: html, added: how === 'write' })}>{how === 'write' && !bare ? t('assist.Assist.add') : t('assist.Assist.use')}</Button>
+          <Button variant="primary" onClick={() => close({ text: answer, added: adds })}>{adds && !bare ? t('assist.Assist.add') : t('assist.Assist.use')}</Button>
         </>}
       </Foot>
     </Dialog>
@@ -189,7 +199,7 @@ function Draft({ want, close }: { want: Extract<Want, { what: 'page' | 'entry' }
   const [going, go] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const open = useRef<HTMLButtonElement>(null);
-  const id = useId();
+  const id = useOwnId();
   useLayoutEffect(() => field.current?.focus(), []);
   const { done } = talk;
   useEffect(() => void (done && open.current?.focus()), [done]);

@@ -72,7 +72,7 @@ const PICTURE_WIDTH: i64 = 480;
 const MAX_PICTURE: i64 = 4 * 1024 * 1024;
 
 const NO_KEY: &str = "Enter the key of an AI provider in the AI settings first.";
-const SLOWER: &str = "That were many questions within a minute. Wait a moment and ask again.";
+const SLOWER: &str = "That was a lot of questions within a minute. Wait a moment and ask again.";
 const NO_EDITS: &str = "The AI answered something that is no edit.";
 const NO_DRAFT: &str = "The AI answered something that is no draft.";
 const NOTHING_TO_DO: &str = "The AI found nothing to change.";
@@ -429,7 +429,7 @@ async fn question(
                 "What does this picture show?".to_owned(),
                 String::new(),
             );
-            asked.picture = Some(picture(state, media).await?);
+            asked.picture = Some(picture(state, &mut tx, media).await?);
             asked
         }
         Ask::Summary { page, item } => {
@@ -550,8 +550,8 @@ async fn as_markdown(
     Ok(to_markdown(&html, Markdown::Text, &name))
 }
 
-async fn picture(state: &AppState, id: &str) -> Result<Picture, Stop> {
-    let row = gesso_db::media::get(&state.pool, id).await?;
+async fn picture(state: &AppState, conn: &mut SqliteConnection, id: &str) -> Result<Picture, Stop> {
+    let row = gesso_db::media::get_in(conn, id).await?;
     let row = row.ok_or(DbError::NotFound)?;
     let no = || Stop::Said("picture", NO_PICTURE.to_owned());
     let kind = Kind::from_ext(&row.ext).ok_or_else(no)?;
@@ -572,8 +572,12 @@ async fn picture(state: &AppState, id: &str) -> Result<Picture, Stop> {
     if bytes > MAX_PICTURE {
         return Err(Stop::Said("picture", LARGE_PICTURE.to_owned()));
     }
-    let name = media::store::file_name(&row.id, width, kind);
-    let bytes = tokio::fs::read(state.media.dir.join(name)).await;
+    let name = media::store::FileName {
+        hash: row.id,
+        width,
+        kind,
+    };
+    let bytes = tokio::fs::read(name.path(&state.media.dir)).await;
     Ok(Picture {
         mime,
         bytes: bytes.map_err(|error| {

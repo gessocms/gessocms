@@ -5,8 +5,8 @@ import { t } from '../words';
 
 /** What somebody can get help with. */
 export type Want =
-  /** `part` when only the selected words are meant. `about` names what they belong to. */
-  | { what: 'text'; text: string; part?: boolean; about?: string }
+  /** `text` is HTML, unless `form` says that it is plain. `part` when only the selected words are meant. `about` names what they belong to. */
+  | { what: 'text'; text: string; form?: 'rich' | 'plain' | 'line'; part?: boolean; about?: string }
   | { what: 'picture'; media: string }
   /** `keep` when it goes into a note, and not only to whoever asks. */
   | { what: 'summary'; kind: 'page' | 'item'; id: string; keep: boolean }

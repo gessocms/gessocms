@@ -525,6 +525,27 @@ async fn a_post_is_drafted_with_the_fields_of_its_collection() {
 }
 
 #[tokio::test]
+async fn a_picture_of_the_library_is_sent_in_its_smallest_size() {
+    let (env, client, heard) = says(&["A blue square."]).await;
+    let id = client.upload(&crate::media::test_png(1000, 700)).await;
+    let ask = json!({ "do": "picture", "media": id });
+    let reply = client.post(&env.ask(), ask).await;
+    assert_eq!(
+        reply.body["done"],
+        json!({ "text": "A blue square." }),
+        "{}",
+        reply.text
+    );
+    let asked = &heard.asked()[0]["messages"];
+    let picture = asked.to_string();
+    let at = picture.find("data:image/png;base64,").expect("no picture");
+    let data = &picture[at + 22..picture[at..].find('"').unwrap() + at];
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data).unwrap();
+    // The width stands in the first chunk of a PNG.
+    assert_eq!(bytes[16..20], 480u32.to_be_bytes());
+}
+
+#[tokio::test]
 async fn a_summary_tells_what_the_draft_changes() {
     let (env, client, heard) = says(&["The heading is new.", "It is new."]).await;
     let ask = json!({ "do": "summary", "page": env.page_id });
