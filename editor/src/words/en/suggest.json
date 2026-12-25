@@ -128,6 +128,7 @@
   "publish.first": "Visitors have not seen this page yet, so you decide about its first day online.",
   "publish.look": "Look and publish",
   "publish.not": "Kept, but not online yet: {why}",
+  "publish.not_back": "Taken back, but visitors still read it: {why}",
   "publish.planned": "It is planned for a later day.",
   "publish.review": "Somebody else has to approve it first.",
   "publish.some": "{count} of {all} went online. The rest is kept as a draft.",

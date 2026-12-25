@@ -5,7 +5,7 @@ import { headers } from '../api/csrf';
 import type { Choice, Content } from '../collections/model';
 import type { MediaItem } from '../media/api';
 import { itemUrl } from '../collections/model';
-import { checksOf, goesAtOnce, isMoved, type Checks } from '../publish/checks';
+import { checksOf, goesAtOnce, goesBack, isMoved, type Checks } from '../publish/checks';
 import { othersText } from '../publish/others';
 import type { Done } from '../publish/subject';
 import type { Node, Standing } from '../state/types';
@@ -323,6 +323,9 @@ function why({ review, waiting, findings, standing }: Checks): string {
   return standing.public ? t('suggest.publish.ask') : t('suggest.publish.first');
 }
 
+/** Publish again what was online before something was kept. */
+export const publishBack = (docs: Doc[]) => publishDrafts(docs, docs, 0, goesBack);
+
 /** When this person last wrote something of the draft themselves. */
 const lastOwn = (doc?: Doc) => Math.max(0, ...(doc ? yours(doc).map(({ at }) => at) : []));
 
@@ -330,8 +333,9 @@ const lastOwn = (doc?: Doc) => Math.max(0, ...(doc ? yours(doc).map(({ at }) => 
  * Publish these pages, where that needs no question. What does need one stays a draft and says why.
  * `shown` is what somebody had on screen, as it was at `at`: what they wrote since does not go along
  * unseen. Older words of theirs can count again when something is kept, so it goes by when they were written.
+ * `goes` says what needs no question.
  */
-export async function publishDrafts(docs: Doc[], shown: Doc[] = docs, at = 0): Promise<Record<string, Outcome>> {
+export async function publishDrafts(docs: Doc[], shown: Doc[] = docs, at = 0, goes = goesAtOnce): Promise<Record<string, Outcome>> {
   const out: Record<string, Outcome> = {};
   for (const doc of docs) {
     const { id, kind } = doc;
@@ -343,7 +347,7 @@ export async function publishDrafts(docs: Doc[], shown: Doc[] = docs, at = 0): P
     const target = kind === 'item' ? 'item' : 'page';
     try {
       const checks = await checksOf(target, id);
-      if (!goesAtOnce(checks)) {
+      if (!goes(checks)) {
         out[id] = { online: false, why: why(checks) };
         continue;
       }

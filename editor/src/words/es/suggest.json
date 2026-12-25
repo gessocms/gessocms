@@ -443,6 +443,10 @@
     "Kept, but not online yet: {why}",
     "Conservado, pero todavía sin publicar: {why}"
   ],
+  "publish.not_back": [
+    "Taken back, but visitors still read it: {why}",
+    "Revertido, pero los visitantes todavía lo leen: {why}"
+  ],
   "publish.planned": [
     "It is planned for a later day.",
     "Está programado para otro día."

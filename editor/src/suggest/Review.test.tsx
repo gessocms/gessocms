@@ -184,11 +184,27 @@ it('does not say that something is gone while visitors read it', async () => {
   answer = () => Response.json(suggestion({ state: 'published', outside: [], can: { ...can, undo: false }, docs: [doc('prices', { status: 'undone', still: true, standing: { ...standing, pending: 'changes' } })] }));
   await press('Take it back');
   expect(confirm).not.toHaveBeenCalled();
-  expect(host.textContent).toContain('Taken back. What was there before is back.');
+  // One sentence at the top, and it is about the draft: nothing is back for visitors.
+  expect(host.textContent).not.toContain('What was there before is back.');
+  expect(host.textContent!.split('This was taken back in the draft.')).toHaveLength(2);
   expect(host.textContent).toContain('Taken back in the draft');
   expect(host.textContent).toContain('Visitors still read it');
   expect(host.textContent).not.toContain('Not kept');
   expect(host.querySelector('.review-does a')!.getAttribute('href')).toBe('?page=prices&review=1');
+});
+
+it('says what is in the way when something that was taken back stays online', async () => {
+  const can = { decide: false, publish: true, reply: false, undo: true, reopen: false };
+  const still = suggestion({ state: 'published', outside: [], can: { ...can, undo: false }, docs: [doc('prices', { status: 'undone', still: true, standing: { ...standing, pending: 'changes' } })] });
+  await show(suggestion({ state: 'published', outside: [], docs: [doc('prices', { status: 'kept' })], can }));
+  const asks = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => url.endsWith('/pages/prices/checks')
+    ? Response.json({ seen: 's', findings: [], drafts: [], standing, waiting: [], review: true, atOnce: false }) : asks(url, init));
+  answer = () => Response.json(still);
+  await press('Take it back and publish');
+  expect(host.textContent).toContain('Taken back, but visitors still read it: Somebody else has to approve it first.');
+  expect(host.textContent).not.toContain('Kept, but');
+  expect(host.textContent).not.toContain('Visitors still read it, until');
 });
 
 it('names every other site, however many addresses one of them has', async () => {

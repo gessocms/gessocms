@@ -19,7 +19,7 @@ import { shortDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import {
   answer, atOnce, byHost, clashText, describeParts, discard, editUrl, forecast, howMuch, isLoaded, isOnline, isOpen, isStale, isTouched, keep, keepable, leaveOut, loadPicture, movedFields, ofSite, onlyClashes,
-  publishable, publishDrafts, readSides, readSuggestion, reopen, stops, takeBack, whereItStands, yours, type Brought, type Clashing, type Doc, type Lead, type Outcome, type Suggestion,
+  publishable, publishBack, publishDrafts, readSides, readSuggestion, reopen, stops, takeBack, whereItStands, yours, type Brought, type Clashing, type Doc, type Lead, type Outcome, type Suggestion,
 } from './model';
 import { Beside, Rows, rowsOf } from './Rows';
 import { Load, Sides } from './Sides';
@@ -151,8 +151,8 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, sta
           : doc.status === 'kept' ? <Badge tone="good">{t('suggest.did.kept')}</Badge>
           : doc.status === 'undone' || !open ? <Badge>{t('suggest.did.not')}</Badge> : null}
       </header>
-      {doc.still && <p class="review-why review-warn">{t('suggest.still')}</p>}
-      {outcome && !outcome.online && !isOnline(doc) && <p class="review-why" role="status">{t('suggest.publish.not', { why: outcome.why ?? '' })}</p>}
+      {doc.still && <p class="review-why review-warn">{outcome?.why ? t('suggest.publish.not_back', { why: outcome.why }) : t('suggest.still')}</p>}
+      {outcome && !outcome.online && !doc.still && !isOnline(doc) && <p class="review-why" role="status">{t('suggest.publish.not', { why: outcome.why ?? '' })}</p>}
       {(doc.still || (doc.status === 'kept' && doc.standing && !isOnline(doc))) && !trash && <>
         {doc.draft && <p class="review-why">{t('suggest.stays_draft')}</p>}
         <p class="review-does">
@@ -372,7 +372,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
     took({ docs: gone, publish, whole: gone.every((doc) => set.docs.filter((one) => one.id === doc.id).length === 1) });
     say({});
     if (!publish) return;
-    say(await publishDrafts(next.docs.filter(({ still }) => still)));
+    say(await publishBack(next.docs.filter(({ still }) => still)));
     await fresh();
   });
   /** Taking it back was a mistake. */
@@ -430,6 +430,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
     <Button disabled={!!busy} onClick={() => void run('reopen', async () => take(await reopen(siteId, id)))}>{t('suggest.reopen')}</Button>
   ) : undefined;
   const tried = Object.values(outcomes);
+  const stays = set.docs.some(({ still }) => still);
   const loads = !!busy && !['discard', 'undo'].includes(busy) && !good.every(isLoaded);
   return (
     <Screen class="review" title={set.note || t('suggest.title')} back={back} actions={actions} about={
@@ -443,11 +444,11 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
       </span>
     }>
       <div role="status">
-        {loads ? <p class="review-over">{t('suggest.file.loading')}</p> : set.state !== 'open' ? <p class="review-over">{whereItStands(set)}</p>
+        {loads ? <p class="review-over">{t('suggest.file.loading')}</p> : set.state !== 'open' ? !(taken && !busy) && <p class="review-over">{whereItStands(set)}</p>
           : tried.length > 0 && <p class="review-over">{tried.every((one) => one.online) ? t('suggest.publish.all') : t('suggest.publish.some', { count: tried.filter((one) => one.online).length, all: tried.length })}</p>}
         {taken && !busy && (
           <p class="review-over review-taken">
-            <span>{t('suggest.undo.done')}{taken.docs.some(({ draft, file }) => draft || file) && ' ' + t('suggest.undo.new_stays')}</span>
+            <span>{stays ? t('suggest.over.still') : t('suggest.undo.done')}{taken.docs.some(({ draft, file }) => draft || file) && ' ' + t('suggest.undo.new_stays')}</span>
             {taken.whole && <Button onClick={() => redo(taken)}>{t('actions.list.undo')}</Button>}
           </p>
         )}

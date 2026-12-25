@@ -166,6 +166,10 @@ export const approvedGoes = (checks: Checks) =>
   checks.standing.public && !checks.review && !checks.plan && !checks.waiting.some(({ agent }) => agent)
   && !checks.findings.some(({ level, known }) => level === 'stop' || (level === 'warn' && !known)) && !asks(checks.drafts);
 
+/** The same for a draft that says again what was online a moment ago. Whatever there is to look at, visitors have read it. */
+export const goesBack = ({ standing, review, plan, waiting, findings }: Checks) =>
+  standing.public && !review && !plan && !waiting.length && !findings.some(({ level }) => level === 'stop');
+
 /** "Still our suggestions: 2 texts · 1 older problem on this page". Words of the example are no problem of their own. */
 export function olderText(older: readonly Finding[]): string {
   const rest = older.filter(({ samples }) => !samples).length;

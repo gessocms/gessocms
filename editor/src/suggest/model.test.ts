@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
-import { atOnce, byHost, clashText, describeParts as partsOf, forecast, howMuch, isLoaded, isTouched, keepable, plain, publishable, publishDrafts, stops, whereItStands, withoutOutside, type Doc } from './model';
+import { atOnce, byHost, clashText, describeParts as partsOf, forecast, howMuch, isLoaded, isTouched, keepable, plain, publishable, publishBack, publishDrafts, stops, whereItStands, withoutOutside, type Doc } from './model';
 
 const doc = (more: Partial<Doc>): Doc => ({
   id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], problems: [], changes: 1, still: false, others: [], approval: false, ...more,
@@ -90,6 +90,19 @@ it('publishes what needs no question, and says why the rest stays', async () => 
   vi.unstubAllGlobals();
   expect(out).toEqual({ a: { online: true }, b: { online: false, why: 'Somebody else has to approve it first.' } });
   expect(sent).toEqual(['GET /api/editor/pages/a/checks', 'POST /api/editor/pages/a/publish', 'GET /api/editor/pages/b/checks']);
+});
+
+it('puts back what visitors read before, also with words of the example', async () => {
+  const price = { code: 'sample_fact', level: 'warn', title: 'Not yours yet', message: 'Still from the example: 1 price.', samples: [{ what: 'price', text: '€3.80' }] };
+  let checks: object = { seen: 's', findings: [price], drafts: [], standing: live, waiting: [], review: false, plan: null, atOnce: false };
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/checks') ? checks : { standing: live }));
+  const back = [doc({ status: 'undone', still: true })];
+  expect((await publishDrafts(back)).a).toEqual({ online: false, why: price.message });
+  expect((await publishBack(back)).a).toEqual({ online: true });
+  checks = { ...checks, waiting: [{ name: 'Ana', agent: false, edits: 1, at: 1 }] };
+  expect((await publishBack(back)).a!.online).toBe(false);
+  vi.unstubAllGlobals();
 });
 
 it('leaves out what somebody may not keep, and asks about a title that a person wrote over', () => {
