@@ -230,7 +230,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site}/reminders"),
     ("GET", "/api/editor/sites/{site}/seo"),
     ("GET", "/api/editor/sites/{site}/start"),
-    ("POST", "/api/editor/sites/{site}/start/facts"),
+    ("GET POST", "/api/editor/sites/{site}/start/facts"),
     ("POST", "/api/editor/sites/{site}/start/undo"),
     ("GET", "/api/editor/templates"),
     ("GET", "/api/editor/templates/{id}"),

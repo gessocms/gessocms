@@ -9,7 +9,8 @@ import { follow } from '../ui/route';
 import { readable } from '../ui/time';
 import { deskChanged } from './desk';
 import type { SiteForm } from './Forms';
-import { callUrl, deletionBatches, mailUrl, summaryOf } from './formsLogic';
+import { callUrl, mailUrl } from '../layers/dial';
+import { deletionBatches, summaryOf } from './formsLogic';
 import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 

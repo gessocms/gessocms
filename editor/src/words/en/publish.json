@@ -95,6 +95,7 @@
     "one": "{count} older problem on this page",
     "other": "{count} older problems on this page"
   },
+  "problems.openIt": "Open “{title}”",
   "problems.save": "Save",
   "problems.saving": "Saving…",
   "problems.stop": "This keeps it from going online",

@@ -119,11 +119,6 @@ function phoneIn(answer: string, asked: boolean): string {
   }) ?? '';
 }
 
-/** Letters, dots and hyphens stay readable. Everything else is escaped. */
-export const mailUrl = (mail: string) => 'mailto:' + encodeURIComponent(mail).replace('%40', '@').replaceAll("'", '%27');
-/** `+49 (0)221 …` is dialled without that zero. */
-export const callUrl = (phone: string) => 'tel:' + (phone.startsWith('+') ? '+' : '') + phone.replace(/^(\+.*?)\(0\)/, '$1').replace(/\D/g, '');
-
 /** A message in one line: who sent it, what it says, and where an answer goes. */
 export function summaryOf(fields: Field[], answers: string[]): { who: string; text: string; mail: string; phone: string } {
   const of = (kind: Field['kind']) => fields.findIndex((field, i) => field.kind === kind && !!answers[i]?.trim());

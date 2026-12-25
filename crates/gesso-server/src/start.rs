@@ -37,7 +37,7 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/start", get(look))
         .route("/sites/{site}/reminders", get(reminders::look))
-        .route("/sites/{site}/start/facts", post(fill))
+        .route("/sites/{site}/start/facts", get(details).post(fill))
         .route("/sites/{site}/start/undo", post(undo))
 }
 
@@ -229,13 +229,7 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
         let at = menu.iter().position(at).unwrap_or(usize::MAX);
         (!page.slug.is_empty(), at, page.title.clone())
     });
-    let mut facts: Vec<Sample> = Vec::new();
-    for left in pages.iter().flat_map(|page| &page.left) {
-        if left.sample.what.is_one() && !facts.contains(&left.sample) {
-            facts.push(left.sample.clone());
-        }
-    }
-    facts.sort_by_key(|fact| fact.what);
+    let facts = one_answer(pages.iter().flat_map(|page| &page.left));
     let example_items = sqlx::query_scalar(
         "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id
          WHERE c.site_id = ? AND i.sample AND i.deleted_at IS NULL AND i.published_at IS NULL",
@@ -327,6 +321,54 @@ async fn look(
     let start = read(&mut tx, &site, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(start))
+}
+
+/// One's own details, and the made-up ones that are still there.
+#[derive(Serialize)]
+struct Details {
+    own: Vec<Put>,
+    facts: Vec<Sample>,
+}
+
+/// Pages that are searched for made-up details, once a site is online.
+const SEARCHED: usize = 20;
+
+/// The same fields as before the first visitors, without the look at every page.
+async fn details(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+) -> Res<Json<Details>> {
+    publisher(&user, &site)?;
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    let trade = trade(&mut tx, &site).await?;
+    let own = last_fill(&mut tx, &site).await?;
+    let own = own.map_or_else(Vec::new, |(_, last)| last.own);
+    let mut left = Vec::new();
+    if trade.has_example() {
+        left = samples::on_every_page(&mut tx, &site, trade).await?;
+        let mut parts = HashMap::new();
+        for id in (ids(&mut tx, &site, "page").await?.iter()).take(SEARCHED) {
+            if let Some(page) = gesso_db::pages::get_in(&mut tx, id).await? {
+                left.extend(samples::on_page(&mut tx, &page, trade, &mut parts).await?);
+            }
+        }
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    let facts = one_answer(left.iter());
+    Ok(Json(Details { own, facts }))
+}
+
+/// What has one right answer, each once.
+fn one_answer<'a>(left: impl Iterator<Item = &'a Left>) -> Vec<Sample> {
+    let mut facts: Vec<Sample> = Vec::new();
+    for left in left {
+        if left.sample.what.is_one() && !facts.contains(&left.sample) {
+            facts.push(left.sample.clone());
+        }
+    }
+    facts.sort_by_key(|fact| fact.what);
+    facts
 }
 
 #[derive(Deserialize)]

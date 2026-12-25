@@ -146,7 +146,8 @@ declare -A ON_DEMAND=(
   # before a tab closes over a field that is not stored yet (0.7 KB, shared).
   ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17408}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
-  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-9472}"
+  # An owner can say that a price which looks like the example is right.
+  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-9728}"
   # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
   ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-9472}"
   # The list behind the bell, with what came before and what was decided. Its own part is
@@ -237,6 +238,8 @@ declare -A ON_DEMAND=(
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-14080}"
+  # One's own number, hours, address and mail, for a site that is online.
+  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-7936}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-9472}"
@@ -278,7 +281,8 @@ declare -A ON_DEMAND=(
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
   # Takes a restored version back on the server, with its title and settings, and says when that is refused (0.2 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-19456}"
+  # Changes where a telephone or mail link leads along with the number people read (1 KB).
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-20480}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).

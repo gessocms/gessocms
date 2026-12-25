@@ -32,6 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod along;
+mod elsewhere;
 mod guests;
 mod readable;
 pub(crate) mod samples;
@@ -354,6 +355,9 @@ struct Finding {
     /// The texts and pictures of an example it is about, each with its place.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     samples: Vec<samples::Left>,
+    /// Other places that have to change as well.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    places: Vec<elsewhere::Place>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -370,6 +374,7 @@ impl Finding {
             links: Vec::new(),
             drafts: Vec::new(),
             samples: Vec::new(),
+            places: Vec::new(),
             known: false,
         }
     }
@@ -465,6 +470,10 @@ pub(super) async fn checks(
         for f in findings.iter_mut().filter(|f| asks(f)) {
             f.known |= f.is_in(&live);
         }
+    }
+    if waiting.standing.public {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        findings.extend(elsewhere::still_there(&mut conn, &target).await?);
     }
     findings.sort_by_key(|f| (f.level, f.known));
     let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);

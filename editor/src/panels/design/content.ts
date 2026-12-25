@@ -127,7 +127,10 @@ export function applyAlt(id: NodeId, alt: string): void {
 
 export function applyText(id: NodeId, prop: 'text' | 'label', value: string): void {
   if (currentProp(id, prop) === value) return;
-  applyContent([{ op: 'set', id, prop, value }]);
+  const ops: Op[] = [{ op: 'set', id, prop, value }];
+  const { store, findNode, withTarget } = host();
+  const node = findNode(store.getState().page!.root, id);
+  applyContent([...((node && withTarget?.(node, ops)) ?? ops)]);
 }
 
 /** Formatted text is kept whole or not at all: cut short, it would end inside a table or link. */

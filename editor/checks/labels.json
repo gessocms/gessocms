@@ -157,12 +157,20 @@
       "means": "Put another picture in the place of this one."
     },
     {
+      "label": "Change them everywhere",
+      "means": "Write the new details into every place of the site that has them, as drafts."
+    },
+    {
       "label": "Changes not published",
       "means": "Live, with a draft that is newer."
     },
     {
       "label": "changes since it was published",
       "means": "Opens what is new in the draft."
+    },
+    {
+      "label": "Changing",
+      "means": "The new details are being written into every place that has them."
     },
     {
       "label": "Checking",

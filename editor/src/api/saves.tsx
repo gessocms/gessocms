@@ -13,6 +13,7 @@ import { applyPatch } from '../state/patch';
 import type { Page, Patch, Standing } from '../state/types';
 import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
+import { withTarget } from '../layers/target';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
 import { request } from './request';
@@ -135,7 +136,7 @@ function start(host: GessoHost): Saves {
     catchUp();
   };
   const isTyping = (patch: Patch) =>
-    !!typing && patch.every((op) => 'prop' in op && op.id === typing?.id && ['text', 'label', 'rich'].includes(op.prop));
+    !!typing && patch.every((op) => 'prop' in op && op.id === typing?.id && ['text', 'label', 'rich', 'href'].includes(op.prop));
   // A click runs its handlers after pointerup, and they belong to the same gesture.
   const endSoon = () => setTimeout(end);
   addEventListener('pointerdown', () => begin('drag'), true);
@@ -375,6 +376,7 @@ function start(host: GessoHost): Saves {
     await pull();
   };
   host.applyPatch = applyPatch;
+  host.withTarget = withTarget;
   host.applyTextEdit = (id, text, whole = false) => {
     const { page } = store.getState();
     const node = page && findNode(page.root, id);
@@ -382,10 +384,10 @@ function start(host: GessoHost): Saves {
     if (whole) {
       if (node?.kind !== 'text' || node.props.text === text) return;
       if (clipUtf8(text) !== text) return say(t('api.saves.this_block_is_full_move'));
-      return store.apply([{ op: 'set', id, prop: 'text', value: text }]);
+      return store.apply(withTarget(node, [{ op: 'set', id, prop: 'text', value: text }]));
     }
     const patch = node && textEditPatch(node, text);
-    if (patch) store.apply(patch);
+    if (patch) store.apply(withTarget(node, patch));
     if (node && clipUtf8(text) !== text) say(t('api.saves.block_full_the_rest_isnt'));
   };
 

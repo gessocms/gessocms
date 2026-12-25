@@ -21,6 +21,8 @@ export interface Finding {
   drafts?: string[];
   /** What is still as it came with an example, each with its block or field. */
   samples?: { text: string; what: string; at?: string }[];
+  /** Other places that have to change as well. Without an id: above and below every page. */
+  places?: { id: string | null; kind: string; title: string }[];
 }
 
 /** A draft that can go out in the same step. */

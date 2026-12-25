@@ -2,7 +2,8 @@ import type { Field } from './formFields';
 import { expect, it } from 'vitest';
 import shop from '../../../templates/local-business.json';
 import {
-  csvUrl, callUrl, deletionBatches, fieldPayload, mailUrl, MAX_FIELDS, parseOptions, settingsDraft, settingsPayload, type FormSettings, summaryOf } from './formsLogic';
+  csvUrl, deletionBatches, fieldPayload, MAX_FIELDS, parseOptions, settingsDraft, settingsPayload, type FormSettings, summaryOf } from './formsLogic';
+import { callUrl, mailUrl } from '../layers/dial';
 
 it('caps forms at 30 fields and builds a CSV export path', () => {
   expect(MAX_FIELDS).toBe(30);

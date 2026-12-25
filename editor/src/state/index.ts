@@ -53,6 +53,8 @@ export interface GessoHost {
   showPage?: (page: Page, mode?: 'push' | 'replace' | 'none') => Promise<void>;
   /** `whole`: clean formatted text, to keep as it is or not at all. */
   applyTextEdit?: (id: string, text: string, whole?: boolean) => void;
+  /** A change of a text, with what its telephone and mail links lead to. */
+  withTarget?: typeof import('../layers/target').withTarget;
   /** Do something with a whole block, such as moving it. The canvas brings it. */
   act?: (act: import('../canvas/stage').Act) => void;
   /** Put the cursor in a block on the canvas. */

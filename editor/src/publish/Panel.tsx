@@ -289,6 +289,11 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
   const picture = mended && mend.picture?.(finding);
   if (picture) return <Describe {...picture} mended={mended} />;
   if (finding.samples) return <Samples finding={finding} mend={mend} after={(work) => { leave(); requestAnimationFrame(work); }} />;
+  if (finding.places) {
+    return <span class="panel-places">{finding.places.map(({ id, kind, title }) => id
+      ? <a key={id} href={`?${kind === 'item' ? 'item' : 'page'}=${encodeURIComponent(id)}`}>{t('publish.problems.openIt', { title })}</a>
+      : can('manageAppearance') && <a key="frame" href="?tab=Navigation">{t('publish.problems.menu')}</a>)}</span>;
+  }
   if (finding.code === 'sample_frame') {
     return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.footer')}</a> : null;
   }

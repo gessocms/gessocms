@@ -513,6 +513,14 @@ async fn facts_that_are_typed_one_after_the_other_are_one_change() {
     let rows = "SELECT CAST(count(*) AS TEXT) FROM fact_fills";
     assert_eq!(text(&app, rows).await, "1");
 
+    // The short list has them too, for the settings of a site that is online.
+    let short = owner.get(&fill).await.expect(200).json();
+    assert_eq!(short["own"], own);
+    let left = short["facts"].as_array().unwrap();
+    assert!(left.iter().any(|fact| fact["what"] == "hours"), "{short}");
+    let writer = app.person("will", "contributor").await;
+    writer.get(&fill).await.expect(403);
+
     // The map can be asked for afterwards, and declined again.
     let map = "https://maps.google.com/maps?q=3+Mill+Lane&output=embed";
     for (on, count) in [(true, 1), (false, 0), (true, 1)] {

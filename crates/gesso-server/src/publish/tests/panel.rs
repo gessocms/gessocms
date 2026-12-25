@@ -94,6 +94,51 @@ async fn an_old_problem_does_not_ask_again_and_a_new_one_does() {
     assert_eq!(checks["atOnce"], false);
 }
 
+/// Whoever changes a number to call means every place that has it.
+#[tokio::test]
+async fn an_old_number_on_other_pages_is_named_until_they_are_changed() {
+    let desk = Desk::new().await;
+    let (here, there) = (new_id(), new_id());
+    let button = |id: &str, number: &str| {
+        json!({ "id": id, "kind": "button", "children": [],
+            "props": { "label": number, "href": format!("tel:{number}") } })
+    };
+    desk.add(button(&here, "05550100")).await;
+    let other = desk.app.page("contact").await;
+    let edit = async |patch: Value| {
+        let body = json!({ "keep": true, "patch": patch });
+        let path = format!("/sites/s/pages/{other}/changes");
+        desk.ana.post(&path, body).await.expect(201);
+    };
+    // A longer number begins with the old one.
+    let longer = json!({ "op": "insert", "parent": other, "index": 0, "node": button(&new_id(), "0555010022") });
+    edit(json!([longer])).await;
+    let publish = format!("/pages/{other}/publish");
+    desk.ana.post(&publish, json!({})).await.expect(200);
+    desk.publish(json!({ "seen": desk.checks(&desk.ana).await["seen"] }))
+        .await;
+    let set =
+        |id: &str, value: &str| json!([{ "op": "set", "id": id, "prop": "href", "value": value }]);
+    desk.change(&desk.ana, set(&here, "tel:0201118")).await;
+    let codes = async || {
+        let checks = desk.checks(&desk.ana).await;
+        let all = checks["findings"].as_array().unwrap().iter();
+        let all = all.filter(|f| f["code"] == "same_elsewhere").cloned();
+        (checks["atOnce"] == true, all.collect::<Vec<_>>())
+    };
+    assert_eq!(codes().await, (true, vec![]));
+
+    edit(json!([{ "op": "insert", "parent": other, "index": 0, "node": button(&there, "05550100") }])).await;
+    let (at_once, found) = codes().await;
+    assert!(!at_once);
+    let message = "You changed 05550100 here. It is still on “contact”.";
+    assert_eq!(found[0]["message"], message, "{found:?}");
+    assert_eq!(found[0]["places"][0]["id"], json!(other));
+    // It is settled as soon as the other draft has the new one, too.
+    edit(set(&there, "tel:0201118")).await;
+    assert_eq!(codes().await.1.len(), 0);
+}
+
 #[tokio::test]
 async fn text_that_nobody_can_read_is_found_by_the_server() {
     let desk = Desk::new().await;

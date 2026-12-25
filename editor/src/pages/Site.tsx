@@ -10,7 +10,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 import { EditorAddress } from './EditorAddress';
-import { LoadError, Problem } from '../ui/loaded';
+import { LoadError, Problem, useScreen } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
@@ -225,6 +225,15 @@ function LiveSite({ site }: { site: SiteRow }) {
   </section>;
 }
 
+/** A site without a starter has none, and its other settings need not wait. */
+function OwnDetails({ siteId }: { siteId: string }) {
+  const { screen } = useScreen<typeof import('./Details')>(() => {
+    const url = './details.js';
+    return import.meta.env.DEV ? import('./Details') : import(/* @vite-ignore */ url);
+  });
+  return screen ? <screen.Details siteId={siteId} /> : null;
+}
+
 export function Site({ id, rename }: { id: string; rename: (name: string) => void }) {
   const owner = can('manageSettings');
   const [site, setSite] = useState<SiteRow>();
@@ -251,6 +260,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
         <h2>{site.name}</h2>
         <p>{site.effectiveUrl ?? t('pages.Site.no_public_address_yet')} {t('pages.Site.only_owners_can_change_these')}</p>
       </section>}
+    {can('publish') && <OwnDetails siteId={site.id} />}
     <LiveSite site={site} />
     <section class="settings-card">
       <h2>{t('pages.Site.address_of_the_editor')}</h2>
