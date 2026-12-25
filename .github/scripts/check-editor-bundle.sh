@@ -125,8 +125,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
-  # the way to a preview link (0.3 KB) and to the review of a colleague (0.3 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-63488}"
+  # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-64000}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -245,8 +245,9 @@ declare -A ON_DEMAND=(
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
   # goes into the menu (0.2 KB).
-  # Opens the review of what an app suggests (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27776}"
+  # Opens the review of what an app suggests (0.1 KB) and offers to draft a post with AI (0.3 KB); both came
+  # in the same version, so the budget has room for both.
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-28160}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -338,8 +339,9 @@ declare -A ON_DEMAND=(
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-11776}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
-  # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18688}"
+  # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
+  # drafted by the AI (0.3 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19200}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9984}"
   # Pages in the trash: restore, delete forever, and the way there.

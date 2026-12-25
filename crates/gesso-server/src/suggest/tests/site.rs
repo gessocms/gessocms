@@ -60,9 +60,7 @@ impl Bench {
         let done = self.site(Ask {
             menu: Some(&menu),
             design: values.as_object(),
-            redirects: Some(&leads)
-                .filter(|_| !from.is_empty())
-                .map(|all| &all[..]),
+            redirects: (!from.is_empty()).then_some(&leads[..]),
             ..ASK
         });
         done.await.unwrap().set.id
