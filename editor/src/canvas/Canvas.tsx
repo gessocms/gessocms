@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
+import { shownRoot } from '../state/store';
 import type { GessoHost, Node, Page } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import type { Anchor } from '../panels/design/anchor';
@@ -280,7 +281,7 @@ export function Canvas() {
       if (!ready) return;
       const { page, selection, bound, trial, parts = none } = store.getState();
       if (page?.siteId && page.id !== lastPage) return opened(page.id);
-      const tree = preview?.root ?? page?.root ?? null;
+      const tree = preview?.root ?? shownRoot(store.getState()) ?? null;
       const marks = preview?.marks ?? [];
       const node = page && selection ? findNode(page.root, selection) : undefined;
       const plug =

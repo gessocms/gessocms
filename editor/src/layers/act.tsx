@@ -274,9 +274,10 @@ function remove(id: string, say: string): void {
   tellDone(say, id);
 }
 
-/** The same once more, with ids of its own. An address on the page is there once. */
+/** The same once more, with ids of its own. An address on the page is there once, and only a shared part has something to say about pages. */
 function twin(node: Node): Node {
-  const { anchor: _, ...props } = node.props as { anchor?: string };
+  const { anchor: _, shared, ...rest } = node.props as { anchor?: string; shared?: unknown };
+  const props = shared && host().store.getState().page?.kind === 'part' ? { ...rest, shared } : rest;
   return { ...node, id: newNodeId(), props, children: node.children.map(twin) } as Node;
 }
 

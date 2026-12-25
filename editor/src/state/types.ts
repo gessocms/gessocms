@@ -94,10 +94,34 @@ export interface Binding {
   list?: ListSettings;
 }
 
+/** How a block of a shared part differs in one of its looks. `null` takes away what it has in the usual one. */
+export interface InLook {
+  style?: { [K in StyleKey]?: string | null };
+  look?: string | null;
+  variant?: string | null;
+  hidden?: true;
+}
+/** What a block of a shared part leaves to the pages it stands on. */
+export interface Shared {
+  /** What the pages call it. */
+  name?: string;
+  /** Pages show it as it is. */
+  fixed?: true;
+  /** A page may leave it out. */
+  hideable?: true;
+  /** By the id of the look. */
+  looks?: Record<string, InLook>;
+}
+/** A look of a shared part beside the usual one. */
+export interface Variant {
+  id: string;
+  name: string;
+}
+
 interface NodeBase<K extends string, P> {
   id: NodeId;
   kind: K;
-  props: P;
+  props: P & (K extends 'page' ? { variants?: Variant[] } : { shared?: Shared });
   style?: { [K in StyleKey]?: string };
   content?: string;
   binding?: Binding;
@@ -109,7 +133,7 @@ type Len = number | string;
 export type Format = 'date:iso' | 'date:long' | 'date:medium' | 'number:0' | 'number:2';
 
 /** What a page says differently in a shared part, by the id a block has in the part. */
-export type OwnWords = Record<string, { text?: string; href?: string; src?: string; alt?: string }>;
+export type OwnWords = Record<string, { text?: string; href?: string; src?: string; alt?: string; hidden?: true }>;
 
 /** Every block of the registry, with its properties. `blocks/registry.test.ts` compares the two. */
 export type Node =
@@ -134,7 +158,7 @@ export type Node =
   | NodeBase<'gallery', { anchor?: string; repeats?: string }>
   | NodeBase<'social-links', { anchor?: string; repeats?: string }>
   | NodeBase<'collection-list', {}>
-  | NodeBase<'part', { part: string; own?: OwnWords }>;
+  | NodeBase<'part', { part: string; variant?: string; own?: OwnWords }>;
 
 /** The words, links and pictures given to a ready-made section, by their name in its catalogue. */
 export type SectionTexts = Record<string, string | Record<string, string>[]>;

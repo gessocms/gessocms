@@ -46,7 +46,7 @@ function isOwn(v: unknown): boolean {
       (own) =>
         isRecord(own) &&
         Object.entries(own).every(([key, value]) =>
-          key === 'href' ? isHref(value) : key === 'src' ? isImgSrc(value) : (key === 'text' || key === 'alt') && typeof value === 'string',
+          key === 'hidden' ? value === true : key === 'href' ? isHref(value) : key === 'src' ? isImgSrc(value) : (key === 'text' || key === 'alt') && typeof value === 'string',
         ),
     )
   );
@@ -64,7 +64,12 @@ const VALID: Partial<Record<Prop['type'], (v: unknown, prop: Prop) => boolean>> 
   length: isLen,
   anchor: isAnchor,
   own: isOwn,
+  variants: Array.isArray,
+  shared: isRecord,
 };
+/** What the page around a shared part has, and any block in one. The server checks what is in them. */
+const VARIANTS = { variants: { type: 'variants' } } as const;
+const SHARED = { shared: { type: 'shared' } } as const;
 
 function styleOk(v: unknown): boolean {
   if (v === undefined) return true;
@@ -86,8 +91,9 @@ export function isBinding(v: unknown): boolean {
 
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v) || typeof v.kind !== 'string' || !isRecord(v.props) || !styleOk(v.style)) return false;
-  const known = v.kind === 'page' ? {} : blockOf(v.kind)?.props;
-  if (!known) return false;
+  const block = blockOf(v.kind);
+  if (!block && v.kind !== 'page') return false;
+  const known: Record<string, Prop> = block ? { ...block.props, ...SHARED } : VARIANTS;
   const { props } = v;
   return (
     Object.keys(props).every((key) => Object.hasOwn(known, key)) &&

@@ -9,15 +9,18 @@ export interface Spread {
   templates: number;
   header: boolean;
   footer: boolean;
+  /** Other shared parts that hold it. The pages of those are counted above. */
+  parts?: number;
 }
 
 /** `Used on 4 pages`, `At the top of every page`, or that nothing shows it. */
-export function usedOn({ pages, templates, header, footer }: Spread): string {
+export function usedOn({ pages, templates, header, footer, parts = 0 }: Spread): string {
   const said = [
     header && t('parts.uses.at_the_top_of_every'),
     footer && t('parts.uses.at_the_bottom_of_every'),
     pages > 0 && (pages === 1 ? t('parts.uses.used_on_1_page') : t('parts.uses.used_on_pages', { pages })),
     templates > 0 && (templates === 1 ? t('parts.uses.used_in_1_post_layout') : t('parts.uses.used_in_post_layouts', { templates })),
+    parts > 0 && t('parts.uses.in_shared_parts', { count: parts }),
   ].filter((one) => one !== false);
   return said.join(' · ') || t('parts.uses.not_used_yet');
 }

@@ -2,7 +2,7 @@ import type { Bound, Trial } from '../canvas/bound';
 import type { Parts } from '../parts/parts';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
-import type { NodeId, Page, Patch, Standing } from './types';
+import type { Node, NodeId, Page, Patch, Standing } from './types';
 
 export interface DocState {
   page: Page | null;
@@ -14,7 +14,24 @@ export interface DocState {
   parts?: Parts;
   /** The item and values an item template is tried with. */
   trial?: Trial;
+  /** While somebody changes one look of a shared part: how it is drawn, and where edits go. See parts/looks.ts. */
+  lens?: Lens | null;
 }
+
+export interface Lens {
+  /** Id of the look. */
+  id: string;
+  /** The part as it is in this look. A block that is the same in it stays the same object. */
+  show(root: Node): Node;
+  /** Edits of what `show` drew, as edits of the part. */
+  into(root: Node, patch: Patch): Patch;
+}
+
+/** The page as it is drawn now. */
+export const shownRoot = ({ page, lens }: DocState): Node | undefined => (page && lens ? lens.show(page.root) : page?.root);
+/** A block as it is drawn now. One that this look leaves out is as in the usual look. */
+export const shownNode = (state: DocState, id = state.selection): Node | undefined =>
+  id && state.page ? (findNode(shownRoot(state)!, id) ?? findNode(state.page.root, id)) : undefined;
 
 export interface DocStore {
   getState(): DocState;
@@ -64,7 +81,7 @@ export function createDoc(): DocStore {
       state = { ...state, ...next };
       listeners.forEach((l) => l());
     },
-    load: (page) => doc.set({ page, selection: null }),
+    load: (page) => doc.set({ page, selection: null, lens: null }),
     refresh: (page) => doc.set({ page }),
     replace: (page) => (doc.set({ page }), false),
     select(id) {

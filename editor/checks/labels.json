@@ -621,6 +621,10 @@
       "means": "Shows the next ones further down."
     },
     {
+      "label": "On the pages that use it",
+      "means": "What pages may change in a block of a shared part."
+    },
+    {
       "label": "On this page",
       "means": "The sections of the page, from top to bottom."
     },
@@ -783,6 +787,10 @@
     {
       "label": "Remove this",
       "means": "Take away one whole entry of a list, such as a price with its picture."
+    },
+    {
+      "label": "Remove this look",
+      "means": "Take one look away from a shared part."
     },
     {
       "label": "Remove this style",

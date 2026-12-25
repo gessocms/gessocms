@@ -41,6 +41,9 @@ const PROPS: Record<string, string> = {
   look: t('versions.describe.style_of_the_site'),
   part: t('versions.describe.shared_part'),
   own: t('versions.describe.what_this_page_says_itself'),
+  variant: t('versions.describe.look_of_the_shared_part'),
+  variants: t('versions.describe.looks_of_the_shared_part'),
+  shared: t('versions.describe.what_its_pages_may_change'),
   repeats: t('versions.describe.word_for_one_more'),
   icon: t('versions.describe.icon'),
   poster: t('versions.describe.picture_before_it_plays'),
@@ -48,6 +51,8 @@ const PROPS: Record<string, string> = {
   form: t('versions.describe.form'),
   stacked: t('versions.describe.links_below_each_other'),
 };
+/** Properties of a shared part with more than one value in them. */
+const OWN = ['own', 'shared', 'variants'];
 const SETTINGS: Record<string, string> = {
   title: t('versions.describe.search_title'),
   description: t('versions.describe.short_description'),
@@ -129,7 +134,7 @@ function details(before: Node, after: Node): Detail[] {
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (key === words || key === 'rich') continue;
     if (key === 'format') add(PROPS.format, FORMATS[String(a.format)], FORMATS[String(b.format)]);
-    else if (key === 'own') add(PROPS.own, plain(ownText((a.own ?? {}) as OwnWords)), plain(ownText((b.own ?? {}) as OwnWords)));
+    else if (OWN.includes(key)) add(PROPS[key]!, ...([a, b].map((side) => plain(ownText((side[key] ?? {}) as OwnWords))) as [string, string]));
     else if (key === 'src' && after.kind === 'video') add(t('versions.describe.video'), a.src, b.src);
     else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src' || key === 'poster');
   }

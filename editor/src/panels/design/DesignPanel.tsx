@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { kindLabel } from '../../canvas/kinds';
 import type { Named } from '../../look/names';
-import type { StyleKey, StyleName } from '../../state';
+import type { Node, StyleKey, StyleName } from '../../state';
+import { shownNode, shownRoot } from '../../state/store';
 import { DEVICES } from '../../state/device';
 import { can } from '../../state/role';
 import { useNames } from '../../look/site';
@@ -86,6 +87,16 @@ function loadFields(): Promise<{ ContentFields: Fields }> {
   return import.meta.env.DEV ? import('./ContentFields') : import(/* @vite-ignore */ url);
 }
 
+function loadMaking(): Promise<typeof import('../../parts/Making')> {
+  const url = './partLooks.js';
+  return import.meta.env.DEV ? import('../../parts/Making') : import(/* @vite-ignore */ url);
+}
+function Leaves(props: { node: Node; canEdit: boolean }) {
+  const [part, set] = useState<Awaited<ReturnType<typeof loadMaking>>>();
+  useEffect(() => void loadMaking().then(set, () => {}), []);
+  return part ? <part.Leaves {...props} /> : null;
+}
+
 const WHERE = {
   '': t('panels.design.DesignPanel.changes_apply_to_every_screen'),
   'tablet:': t('panels.design.DesignPanel.changes_apply_to_tablets_and'),
@@ -94,12 +105,12 @@ const WHERE = {
 type Options = readonly { value: string; label: string }[];
 
 export function DesignPanel() {
-  const { useDoc, findNode, store } = host();
-  const selection = useDoc((s) => s.selection);
-  const root = useDoc((s) => s.page?.root);
+  const { useDoc, store } = host();
+  const root = useDoc(shownRoot);
+  const inPart = useDoc((s) => s.page?.kind === 'part');
   const names = useNames(useDoc((s) => s.page?.siteId));
   const at = atDevice(useDoc((s) => s.device));
-  const node = root && selection ? findNode(root, selection) : undefined;
+  const node = useDoc(shownNode);
   const canEdit = can('edit');
   const [state, setState] = useState<State>('');
   const [linked, setLinked] = useState({ padding: true, margin: true });
@@ -224,6 +235,7 @@ export function DesignPanel() {
     <fieldset key={id} class="d" disabled={!canEdit}>
       <p class="d-kind">{kindLabel(node.kind)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
+      {inPart && can('design') && <Leaves node={node} canEdit={canEdit} />}
       {/* The look of a shared part is that of its blocks. */}
       {node.kind !== 'part' && <>
       <div class="d-at">

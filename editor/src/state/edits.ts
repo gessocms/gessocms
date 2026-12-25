@@ -60,10 +60,11 @@ export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStor
   const save = (patch: Patch) => {
     if (doc.getState().page?.siteId) options.save?.(patch);
   };
-  const commit = (patch: Patch, kept: boolean) => {
+  const commit = (edit: Patch, kept: boolean) => {
     if (locked()) return;
-    const { page, selection } = doc.getState();
+    const { page, selection, lens } = doc.getState();
     if (!page) throw new Error(t('state.edits.no_page_loaded'));
+    const patch = lens && !kept ? lens.into(page.root, edit) : edit;
     if (patch.length === 0) return;
     const { inverse, next } = invertPatch(page.root, patch);
     const now = Date.now();

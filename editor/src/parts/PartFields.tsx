@@ -2,17 +2,19 @@ import { useEffect, useId, useState } from 'preact/hooks';
 import { blockName } from '../blocks/registry';
 import { hrefError, wordsOf } from '../panels/design/content';
 import { can } from '../state/role';
+import { Select } from '../ui/controls';
 import { host } from '../panels/design/host';
 import { loadMediaPicker } from '../media/load';
 import { RichTextField } from '../richtext/Lazy';
 import type { OwnWords } from '../state/types';
 import { toSections, type PartNode } from './ops';
+import { blocksOf } from './parts';
 import { ownFields, withOwn, type OwnField } from './own';
 import { listParts, usedOn, type Spread } from './uses';
 import './parts.css';
 import { t } from '../words';
 
-const LABELS = { text: t('parts.PartFields.words'), href: t('parts.PartFields.link'), src: t('parts.PartFields.picture'), alt: t('parts.PartFields.describe_the_picture') };
+const LABELS = { hidden: '', text: t('parts.PartFields.words'), href: t('parts.PartFields.link'), src: t('parts.PartFields.picture'), alt: t('parts.PartFields.describe_the_picture') };
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** What a page says itself in a shared part, and the way out of it. */
@@ -34,7 +36,9 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
     return <p class="d-note" role="status">{loaded ? t('parts.PartFields.this_shared_part_does_not') : t('parts.PartFields.loading_the_shared_part')}</p>;
   }
   const own = node.props.own ?? {};
-  const fields = ownFields(part.blocks ?? []);
+  const blocks = blocksOf(node, part);
+  const fields = ownFields(blocks, own);
+  const { variants = [] } = part;
   const save = (value: OwnWords) => store.apply([{ op: 'set', id: node.id, prop: 'own', value }]);
   return (
     <details class="d-sec part-fields" open>
@@ -44,13 +48,31 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
         {spread && ' ' + usedOn(spread) + '.'}
         {part.publishedAt === null && t('parts.PartFields.it_is_not_published_yet')}
       </p>
-      {fields.map((field) => (
-        <Field key={field.id + field.key} field={field} value={own[field.id]?.[field.key]} canEdit={canEdit}
+      {variants.length > 0 && (
+        <label class="d-row">
+          <span>{t('parts.PartFields.look')}</span>
+          <Select value={variants.some(({ id }) => id === node.props.variant) ? node.props.variant : ''} disabled={!canEdit || !can('design')}
+            onChange={(e) => {
+              const { value } = e.currentTarget;
+              store.apply([value ? { op: 'set', id: node.id, prop: 'variant', value } : { op: 'unset', id: node.id, prop: 'variant' }]);
+            }}>
+            <option value="">{t('parts.PartFields.usual_look')}</option>
+            {variants.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </Select>
+        </label>
+      )}
+      {fields.map((field) => field.key === 'hidden' ? (
+        <label class="part-check" key={field.id + field.key}>
+          <input type="checkbox" checked={!own[field.id]?.hidden} disabled={!canEdit} onChange={(e) => save(withOwn(own, field, e.currentTarget.checked ? '' : true))} />
+          {t('parts.PartFields.show_on_this_page', { name: field.name ? `“${field.name}”` : blockName(field.kind).toLowerCase() })}
+        </label>
+      ) : (
+        <Field key={field.id + field.key} field={field} value={own[field.id]?.[field.key as 'text']} canEdit={canEdit}
           save={(value) => save(withOwn(own, field, value))} />
       ))}
       <div class="part-actions">
         <a class="g-button g-button--secondary" href={`?page=${encodeURIComponent(part.id)}#design`}>{t('parts.PartFields.edit_the_shared_part')}</a>
-        {can('design') && <button type="button" class="g-button g-button--secondary" disabled={!canEdit || !root || !part.blocks?.length}
+        {can('design') && <button type="button" class="g-button g-button--secondary" disabled={!canEdit || !root || !blocks.length}
           onClick={() => {
             const { patch, id } = toSections(root!, node, part);
             store.apply(patch);
@@ -67,7 +89,8 @@ function Field({ field, value, canEdit, save }: { field: OwnField; value?: strin
   const id = useId();
   const [typed, type] = useState<string>();
   const [Picker, setPicker] = useState<typeof import('../media/MediaPicker').MediaPicker | null>(null);
-  const label = `${blockName(field.kind)}: ${LABELS[field.key].toLowerCase()}`;
+  const name = field.name ?? blockName(field.kind);
+  const label = field.name && field.key === 'text' ? name : `${name}: ${LABELS[field.key].toLowerCase()}`;
   const problem = typed?.trim() ? hrefError(typed) : null;
   const reset = value !== undefined && canEdit && (
     <button type="button" class="d-link" aria-label={t('parts.PartFields.use_what_the_part_says', { label })} onClick={() => (type(undefined), save(''))}>

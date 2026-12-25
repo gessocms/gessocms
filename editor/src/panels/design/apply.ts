@@ -1,5 +1,6 @@
 import type { LookStyle } from '../../look/names';
 import type { Node, NodeId, Op, StyleKey } from '../../state';
+import { shownNode } from '../../state/store';
 import type { Write } from './breakpoints';
 import { host } from './host';
 
@@ -34,9 +35,8 @@ export function wearOps(node: Node, look: LookStyle | undefined): Op[] {
 
 /** Several style writes as a single undoable patch. */
 export function applyStyles(id: NodeId, writes: readonly Write[]): void {
-  const { store, findNode, isCssValue } = host();
-  const root = store.getState().page?.root;
-  const node = root && findNode(root, id);
+  const { store, isCssValue } = host();
+  const node = shownNode(store.getState(), id);
   const ops = node ? styleOps(node, writes, isCssValue) : [];
   if (ops.length) store.apply(ops);
 }

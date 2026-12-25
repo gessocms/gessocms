@@ -45,6 +45,7 @@ const ENTRIES = {
   linkPicker: 'src/richtext/LinkPicker.tsx',
   sharedParts: 'src/pages/SharedParts.tsx',
   partFields: 'src/parts/PartFields.tsx',
+  partLooks: 'src/parts/Making.tsx',
   forms: 'src/pages/Forms.tsx',
   imports: 'src/imports/Imports.tsx',
   importReview: 'src/imports/Review.tsx',

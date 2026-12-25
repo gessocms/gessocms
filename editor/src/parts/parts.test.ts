@@ -47,6 +47,29 @@ describe('shared parts on a page', () => {
     expect(withOwn(withOwn(own, fields[1], ''), fields[2], '')).toEqual({});
   });
 
+  it('wears the look that a page chose, and keeps to what the part leaves to it', () => {
+    const [section] = blocks;
+    const title = { ...heading('t', 'Call us'), props: { text: 'Call us', level: 2, shared: { name: 'Headline' } } } as Node;
+    const small = { ...heading('n', 'By law'), props: { text: 'By law', level: 3, shared: { fixed: true } } } as Node;
+    const inner = { ...heading('in.t', 'Open'), props: { text: 'Open', level: 3, shared: { hideable: true } } } as Node;
+    const usual = [{ ...section, children: [title, small, inner] } as Node];
+    const part = { ...call, blocks: undefined, variants: [{ id: 'dark', name: 'Dark' }], looks: { dark: [{ ...usual[0], style: { color: 'white' } } as Node] } };
+    const own = { t: { text: 'Book' }, n: { text: 'No' }, 'in.t': { hidden: true as const } };
+    const dark: PartNode = { ...use('one', own), props: { part: 'call', variant: 'dark', own } };
+    expect(partIds(page(dark, use('two')))).toEqual(['call:dark', 'call']);
+    const [drawn] = withParts(page(dark), { call: part }).children[0].children;
+    expect(drawn.style).toEqual({ color: 'white' });
+    expect(drawn.children.map(({ id, props }) => [id, (props as { text: string }).text])).toEqual([['one.t', 'Book'], ['one.n', 'By law']]);
+    // One that this page leaves out can come back, and what is the same everywhere is not offered.
+    expect(ownFields(usual, own).map(({ id, key, name }) => [id, key, name])).toEqual([['t', 'text', 'Headline'], ['in.t', 'hidden', undefined]]);
+    expect(ownFields(usual).map(({ key }) => key)).toEqual(['text', 'hidden', 'text']);
+    expect(withOwn(own, { id: 'in.t', key: 'hidden' }, '')).toEqual({ t: { text: 'Book' }, n: { text: 'No' } });
+    // As a normal section it says nothing about pages any more.
+    const { patch } = toSections(page(dark), dark, part);
+    expect(JSON.stringify(patch)).not.toContain('shared');
+    expect(patch).toHaveLength(2);
+  });
+
   it('takes the place of a section, and gives it back as one', () => {
     const root = page(heading('h', 'Hi'), blocks[0], heading('e', 'Bye'));
     const made = toPart(root, 's', 'call');

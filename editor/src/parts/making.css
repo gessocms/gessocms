@@ -1,0 +1,6 @@
+.part-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.part-looks label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.part-looks .g-select { min-height: 32px; max-width: 200px; color: var(--ink); }
+.part-looks .g-button { min-height: 32px; }
+.part-looks small { flex: 1 1 100%; color: var(--muted); }
+.d-check { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 12px; }

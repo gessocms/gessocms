@@ -40,7 +40,8 @@
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
-# assets/partFields.js for what a page says itself in a shared part,
+# assets/partFields.js for what a page says itself in a shared part and
+# assets/partLooks.js for the other looks of one,
 # assets/sections.js to choose a ready-made section,
 # assets/ownFields.js for icons, videos, forms and the like, with
 # assets/iconPicker.js to choose an icon,
@@ -121,7 +122,7 @@ declare -A ON_DEMAND=(
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
   # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-36864}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-37376}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -185,7 +186,10 @@ declare -A ON_DEMAND=(
   # Shared parts: the list with where each is used, and the way to a new one.
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-16128}"
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
-  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
+  # With the look the page wears, and what it leaves out (0.9 KB).
+  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-9984}"
+  # The other looks of a shared part, and what its blocks leave to pages. Loads above a shared part in Build.
+  ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-7168}"
   # The ready-made sections, which edit.js and quick.js had before.
   # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
   # Finds the column of a section that a new block belongs in (0.2 KB).
@@ -219,7 +223,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-13824}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
   # Its menus can open beside what they are about (0.1 KB).
-  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8448}"
+  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8704}"
   # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
   # of a member and the way to signInRules.js (0.7 KB for both), and the names of
   # colleagues who share a sign-in with somebody (0.2 KB).
@@ -328,7 +332,8 @@ declare -A ON_DEMAND=(
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-6912}"
   # What a page's draft changes, block by block, for the people who review it.
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-13312}"
+  # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-13824}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-12032}"
   # Includes the code step, reset links, required two-step enrolment, and the

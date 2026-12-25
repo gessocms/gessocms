@@ -8,7 +8,8 @@ import { BLOCK_KINDS, blockName, blockOf, type BlockKind } from './registry';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Source = typeof source;
-type PropsOf<K extends BlockKind> = Extract<Node, { kind: K }>['props'];
+/** Every block can stand in a shared part and say there what pages may change. That is no property of its own. */
+type PropsOf<K extends BlockKind> = Omit<Extract<Node, { kind: K }>['props'], 'shared'>;
 /** Fails `npm run lint` while the type `Node` and the registry name different blocks or properties. */
 const kinds: Same<BlockKind, keyof Source> = true;
 const props: { [K in BlockKind]: Same<keyof PropsOf<K>, keyof Source[K]['props']> } = {
