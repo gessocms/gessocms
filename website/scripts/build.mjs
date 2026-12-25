@@ -46,16 +46,17 @@ const stamp = (name) => {
   writeFileSync(out + to, file);
   return `/${to}`;
 };
-/** A picture in the look of the reader's device, in two sizes, and another one for a phone if there is one. */
-function picture(name, alt, { phone, phoneSizes = '92vw', sizes, eager }) {
+/** A picture in the look of the reader's device, in two sizes. Where the screen is too narrow to read it there is one of a phone or a tablet. */
+function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager }) {
   const files = (id) => `${stamp(`${id}-small`)} ${size(`${id}-small`)[0]}w, ${stamp(id)} ${size(id)[0]}w`;
   const [width, height] = size(`${name}-light-small`);
   const source = (id, media, wide) => {
     const [w, h] = size(`${id}-small`);
     return `<source media="${media}" srcset="${files(id)}" sizes="${wide}" width="${w}" height="${h}">`;
   };
-  const small = '(max-width: 640px)', dark = '(prefers-color-scheme: dark)';
-  return `<picture>${phone ? source(`${phone}-dark`, `${small} and ${dark}`, phoneSizes) + source(`${phone}-light`, small, phoneSizes) : ''}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
+  const dark = '(prefers-color-scheme: dark)';
+  const upTo = (id, width, wide) => id ? source(`${id}-dark`, `(max-width: ${width}px) and ${dark}`, wide) + source(`${id}-light`, `(max-width: ${width}px)`, wide) : '';
+  return `<picture>${upTo(phone, 640, phoneSizes)}${upTo(tablet, 1000, '94vw')}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
 }
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);

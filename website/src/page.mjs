@@ -86,7 +86,7 @@ function hero({ site, brush, picture }) {
     </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
-      ${picture('edit', 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.', { phone: 'phone-top', eager: true, sizes: '(min-width: 1240px) 1144px, 94vw' })}
+      ${picture('edit', 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.', { phone: 'phone-top', tablet: 'tablet', eager: true, sizes: '(min-width: 1240px) 1144px, 94vw' })}
       <figcaption>Rosa raises a price. Her visitors still see the old one until she publishes.</figcaption>
     </figure>
   </section>`;
@@ -103,7 +103,7 @@ function apps({ site, picture }) {
       <div><p>Connect the AI app you already use. You see each suggestion before and after, and nothing changes on your site until you keep it.</p>${connect}</div>
     </div>
     <figure>
-      ${picture('review', 'A suggestion from Claude in Gesso: roses from 12 to 15 euros on two pages. Each page shows the text now and with the suggestion, with the buttons Discard and Keep.', { phone: 'phone-review', sizes: '(min-width: 1240px) 1144px, 94vw' })}
+      ${picture('review', 'A suggestion from Claude in Gesso: roses from 12 to 15 euros on two pages. Each page shows the text now and with the suggestion, with the buttons Discard and Keep.', { phone: 'phone-review', tablet: 'tablet-review', sizes: '(min-width: 1240px) 1144px, 94vw' })}
     </figure>
       ${rows([
         ['What it never gets', never],

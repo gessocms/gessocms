@@ -21,7 +21,7 @@ const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const { chromium } = createRequire(at('e2e/package.json'))('playwright-core');
 const OUT = at('website/pictures/');
 const BIN = process.env.GESSO ?? at('target/debug/gesso');
-const DESK = { width: 1360, height: 850 }, PHONE = { width: 390, height: 844 };
+const DESK = { width: 1360, height: 850 }, PHONE = { width: 390, height: 844 }, TABLET = { width: 800, height: 900 };
 /** The shop. Nobody has this telephone number: it is from the range for films. */
 const FACTS = [['0555 0100', '020 7946 0321'], ['12 Garden Street', '12 Garden Street, Hove'], ['€14', '€12'],
   ['For the kitchen table, for weddings and for saying goodbye.', 'Ten roses for €12, tied while you wait.']];
@@ -122,6 +122,11 @@ try {
       return page.screenshot();
     }, phone);
 
+    await looks('tablet', state, TABLET, async (page) => {
+      await typing(page);
+      return page.screenshot();
+    }, phone);
+
     // For the top of the website on a phone: as low as it can be with the heading and the price.
     await looks('phone-top', state, { width: 390, height: 748 }, async (page) => {
       await typing(page);
@@ -184,7 +189,7 @@ try {
     const edits = found.split('\n').flatMap((line) => /^\S+#\S+/.exec(line) ?? []).map((where) => ({ at: where, do: 'replace_text', find: '€12', with: '€15' }));
     const suggested = await ask('edit_content', { edits, note: 'Roses from €12 to €15, on 2 pages' });
     const id = /ch_\w+/.exec(suggested)[0];
-    for (const [name, size, more] of [['review', { width: 1160, height: 900 }], ['phone-review', PHONE, phone]]) {
+    for (const [name, size, more] of [['review', { width: 1160, height: 900 }], ['tablet-review', TABLET, phone], ['phone-review', PHONE, phone]]) {
       await looks(name, state, size, async (page) => {
         await page.goto(`${base}/editor/?change=${id}`);
         await page.locator('ins').first().waitFor();
