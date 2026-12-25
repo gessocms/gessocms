@@ -79,7 +79,9 @@ async fn import(
                 zip = Some(bytes);
             }
             Some("site_id") => {
-                let text = field.text().await.map_err(multipart_err)?;
+                // `Field::text` brings the tables of every old encoding along.
+                let text = field.bytes().await.map_err(multipart_err)?;
+                let text = String::from_utf8_lossy(&text);
                 let t = text.trim();
                 if !t.is_empty() {
                     site_id = Some(t.to_owned());
