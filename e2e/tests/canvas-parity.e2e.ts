@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { compareSite, compareTemplate, SITES } from '../support/parity.ts';
+import { compareSite, compareStyles, compareTemplate, SITES } from '../support/parity.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -20,6 +20,15 @@ for (const name of SITES) {
     expect(compared).toBeGreaterThan(0);
   });
 }
+
+test('the canvas shows effects, block styles and dark mode as visitors get them', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { compared, problems } = await compareStyles(browser, BIN);
+  expect(problems).toEqual([]);
+  expect(compared).toBeGreaterThan(0);
+});
 
 test('the canvas of an item template matches the pages of its items', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');

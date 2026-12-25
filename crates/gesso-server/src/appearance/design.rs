@@ -564,6 +564,10 @@ mod tests {
             owner.put(PATH, gone).await.expect(409).json()["error"],
             "in_use"
         );
+        // The editor finds it when it opens the page again.
+        let open = owner.get(&format!("/pages/{page}")).await.json();
+        let worn = open["root"].to_string();
+        assert!(worn.contains(r#""classes":""#), "{worn}");
         // A new name changes nothing else.
         let mut renamed = own.clone();
         renamed["classes"][0]["name"] = json!("Box with a frame");

@@ -299,6 +299,12 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static Block)> {
     BLOCKS.iter().map(|(kind, block)| (kind.as_str(), block))
 }
 
+/// Every property of a kind of block, with those that all styled ones share.
+pub fn props(block: &'static Block) -> impl Iterator<Item = (&'static String, &'static Prop)> {
+    let shared = SHARED.iter().filter(|_| block.styled);
+    block.props.iter().chain(shared)
+}
+
 /// A property of a kind of block.
 #[must_use]
 pub fn prop(kind: &str, name: &str) -> Option<&'static Prop> {

@@ -61,7 +61,7 @@ Do not remove the root. Do not emit scripts, event handlers, or javascript: URLs
 static SYSTEM: LazyLock<String> = LazyLock::new(|| {
     let mut kinds = String::new();
     for (kind, block) in blocks::all().filter(|(_, block)| block.agent) {
-        let props = block.props.iter();
+        let props = blocks::props(block);
         // Every kind takes block styles, so the rules tell it once.
         let props = props.filter(|(_, prop)| prop.agent && prop.kind != PropType::Classes);
         let props: Vec<String> = props
