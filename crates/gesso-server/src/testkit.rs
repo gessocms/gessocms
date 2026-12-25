@@ -397,6 +397,17 @@ impl Person {
         reply(&self.router, request).await
     }
 
+    /// An answer that goes on for as long as somebody listens.
+    pub async fn listen(&self, path: &str) -> (StatusCode, axum::body::BodyDataStream) {
+        let request = Request::builder()
+            .uri(format!("/api/editor{path}"))
+            .header(header::HOST, "localhost:4848")
+            .header(header::COOKIE, &self.cookie);
+        let request = request.body(Body::empty()).unwrap();
+        let answer = self.router.clone().oneshot(request).await.unwrap();
+        (answer.status(), answer.into_body().into_data_stream())
+    }
+
     /// Any body, to the whole address `uri`.
     pub async fn send_body(&self, method: Method, uri: &str, kind: &str, body: Body) -> Reply {
         let request = Request::builder()

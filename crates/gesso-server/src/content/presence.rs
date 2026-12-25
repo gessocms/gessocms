@@ -14,6 +14,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_db::changes::SaveError;
+pub(crate) use gesso_db::revisions::Head;
 use gesso_db::revisions::{self, Clash};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -27,18 +28,28 @@ const GONE_AFTER: Duration = Duration::from_secs(75);
 const MAX_TABS: usize = 64;
 const MAX_PAGES: usize = 4096;
 
-struct Tab {
+pub(crate) struct Tab {
     user: String,
     name: String,
     at: Instant,
 }
 
+impl Tab {
+    pub(crate) fn new(user: &gesso_db::sessions::SessionUser, name: &str) -> Self {
+        Self {
+            user: user.user_id.clone(),
+            name: name.to_owned(),
+            at: Instant::now(),
+        }
+    }
+}
+
 /// page or item id -> tab id -> who.
 #[derive(Clone, Default)]
-struct Presence(Arc<Mutex<HashMap<String, HashMap<String, Tab>>>>);
+pub(crate) struct Presence(Arc<Mutex<HashMap<String, HashMap<String, Tab>>>>);
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
-struct Person {
+pub(crate) struct Person {
     name: String,
     /// The same account in another tab or on another device.
     you: bool,
@@ -46,7 +57,7 @@ struct Person {
 
 impl Presence {
     /// Note that `tab` is on `page` (or left it) and list everyone else there.
-    fn visit(&self, page: &str, tab: &str, me: Option<Tab>, user: &str) -> Vec<Person> {
+    pub(crate) fn visit(&self, page: &str, tab: &str, me: Option<Tab>, user: &str) -> Vec<Person> {
         let now = Instant::now();
         let mut pages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if pages.len() >= MAX_PAGES && !pages.contains_key(page) {
@@ -92,7 +103,6 @@ pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/presence", get(presence))
         .route("/items/{id}/presence", get(presence))
-        .layer(Extension(Presence::default()))
 }
 
 /// A short id an editor made up: a tab or one save.
@@ -112,7 +122,7 @@ struct Visit {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Live {
+pub(crate) struct Live {
     revision: i64,
     /// Signed-in user, so a tab can tell whose unsent edits it may resend.
     user: String,
@@ -123,10 +133,24 @@ struct Live {
     people: Vec<Person>,
 }
 
+impl Live {
+    pub(crate) fn new(head: Head, user: &str, people: Vec<Person>) -> Self {
+        Self {
+            revision: head.revision,
+            edited_by: head.user.map(|by| Person {
+                you: by == user,
+                name: head.name.unwrap_or_else(|| "Former member".into()),
+            }),
+            user: user.to_owned(),
+            edited_at: head.at,
+            people,
+        }
+    }
+}
+
 async fn presence(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
-    Extension(presence): Extension<Presence>,
     Subject(target): Subject,
     Query(visit): Query<Visit>,
 ) -> Res<Json<Live>> {
@@ -135,22 +159,11 @@ async fn presence(
     }
     let head = revisions::head(&state.pool, &target).await?;
     let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
-    let me = (!visit.leaving).then(|| Tab {
-        user: user.user_id.clone(),
-        name,
-        at: Instant::now(),
-    });
+    let me = (!visit.leaving).then(|| Tab::new(&user, &name));
+    let presence = &state.stream.presence;
     let people = presence.visit(&target.id, &visit.client, me, &user.user_id);
-    Ok(Json(Live {
-        revision: head.revision,
-        edited_by: head.user.map(|by| Person {
-            you: by == user.user_id,
-            name: head.name.unwrap_or_else(|| "Former member".into()),
-        }),
-        user: user.user_id,
-        edited_at: head.at,
-        people,
-    }))
+    state.stream.moved();
+    Ok(Json(Live::new(head, &user.user_id, people)))
 }
 
 /// Turn a refused write into the response the editor resolves: who wrote, what

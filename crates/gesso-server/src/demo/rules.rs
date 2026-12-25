@@ -440,6 +440,7 @@ const SHUT: &[(&str, &str, &str)] = &[
         "/.well-known/oauth-protected-resource/mcp",
         words::APPS,
     ),
+    ("GET", "/api/editor/stream", words::STREAM),
     ("POST", "/api/editor/connect/check", words::APPS),
     ("POST", "/api/editor/connect/decision", words::APPS),
     ("POST", "/api/editor/connect/keys", words::APPS),

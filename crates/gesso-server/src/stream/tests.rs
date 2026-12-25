@@ -1,0 +1,157 @@
+use super::*;
+use crate::testkit::{App, Person};
+use axum::body::BodyDataStream;
+use axum::http::StatusCode;
+use tokio_stream::StreamExt;
+
+async fn next(from: &mut BodyDataStream) -> Option<String> {
+    let part = tokio::time::timeout(Duration::from_secs(5), from.next()).await;
+    let part = part.expect("nothing came")?;
+    Some(String::from_utf8(part.unwrap().to_vec()).unwrap())
+}
+
+/// The next message about the draft.
+async fn draft(from: &mut BodyDataStream) -> Value {
+    loop {
+        let text = next(from).await.expect("it ended");
+        let line = text
+            .lines()
+            .skip_while(|line| *line != "event: draft")
+            .nth(1);
+        if let Some(json) = line.and_then(|line| line.strip_prefix("data: ")) {
+            return serde_json::from_str(json).unwrap();
+        }
+    }
+}
+
+async fn listen(who: &Person, page: &str, client: &str) -> BodyDataStream {
+    let path = format!("/stream?client={client}&page={page}");
+    let (status, body) = who.listen(&path).await;
+    assert_eq!(status, StatusCode::OK);
+    body
+}
+
+fn looks(app: &App) -> usize {
+    app.state.stream.looks.load(Ordering::Relaxed)
+}
+
+#[tokio::test]
+async fn an_open_draft_hears_who_comes_what_is_saved_and_what_is_said() {
+    let app = App::new().await;
+    let (ana, bea) = (
+        app.person("Ana", "owner").await,
+        app.person("Bea", "editor").await,
+    );
+    let page = app.page("one").await;
+    let mut anas = listen(&ana, &page, "a").await;
+    let first = draft(&mut anas).await;
+    assert_eq!(first["people"], json!([]));
+
+    let mut beas = listen(&bea, &page, "b").await;
+    assert_eq!(draft(&mut anas).await["people"][0]["name"], "Bea");
+    assert_eq!(draft(&mut beas).await["people"][0]["name"], "Ana");
+
+    let said = json!({ "body": "Is this right?", "nodeId": null });
+    bea.post(&format!("/pages/{page}/comments"), said).await;
+    let talk = draft(&mut anas).await;
+    assert_ne!(talk["talk"], first["talk"]);
+
+    ana.publish(&format!("/pages/{page}")).await;
+    while draft(&mut beas).await["standing"]["public"] != true {}
+
+    drop(beas);
+    while draft(&mut anas).await["people"] != json!([]) {}
+}
+
+#[tokio::test]
+async fn nothing_runs_while_nobody_listens() {
+    let app = App::new().await;
+    let ana = app.person("Ana", "owner").await;
+    let page = app.page("one").await;
+    let hub = Arc::clone(&app.state.stream);
+    ana.publish(&format!("/pages/{page}")).await;
+    assert!(!hub.lock().running);
+    assert_eq!(looks(&app), 0);
+
+    let mut one = listen(&ana, &page, "a").await;
+    draft(&mut one).await;
+    assert!(hub.lock().running);
+    drop(one);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while hub.lock().running {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the task goes on");
+    let before = looks(&app);
+    ana.post(&format!("/pages/{page}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    tokio::time::sleep(GATHER * 2).await;
+    assert_eq!(looks(&app), before);
+}
+
+#[tokio::test]
+async fn a_draft_is_read_once_for_everybody() {
+    let app = App::new().await;
+    let page = app.page("one").await;
+    let ana = app.person("Ana", "owner").await;
+    let mut all = Vec::new();
+    for at in 0..12 {
+        let who = app.person(&format!("P{at}"), "editor").await;
+        all.push(listen(&who, &page, "x").await);
+    }
+    for one in &mut all {
+        draft(one).await;
+    }
+    tokio::time::sleep(GATHER * 2).await;
+    let before = looks(&app);
+    ana.publish(&format!("/pages/{page}")).await;
+    for one in &mut all {
+        while draft(one).await["standing"]["public"] != true {}
+    }
+    assert!(looks(&app) - before <= 3, "{}", looks(&app) - before);
+}
+
+#[tokio::test]
+async fn places_are_few_and_free_again() {
+    let app = App::new().await;
+    let ana = app.person("Ana", "owner").await;
+    let page = app.page("one").await;
+    let mut all = Vec::new();
+    for at in 0..MAX_OWN {
+        all.push(listen(&ana, &page, &format!("t{at}")).await);
+    }
+    let more = format!("/stream?client=more&page={page}");
+    let refused = ana.listen(&more).await.0;
+    assert_eq!(refused, StatusCode::SERVICE_UNAVAILABLE);
+    // The same tab again is not one more.
+    let again = listen(&ana, &page, "t0").await;
+    assert_eq!(ana.listen(&more).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    drop((all, again));
+    assert_eq!(ana.listen(&more).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn whoever_is_signed_out_hears_nothing_more() {
+    let app = App::new().await;
+    let (ana, bea) = (
+        app.person("Ana", "owner").await,
+        app.person("Bea", "editor").await,
+    );
+    let page = app.page("one").await;
+    let mut beas = listen(&bea, &page, "b").await;
+    draft(&mut beas).await;
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(&bea.id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    ana.publish(&format!("/pages/{page}")).await;
+    assert_eq!(next(&mut beas).await, None);
+    assert_eq!(
+        ana.listen("/stream?client=a&page=nope").await.0,
+        StatusCode::NOT_FOUND
+    );
+}

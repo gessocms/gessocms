@@ -79,6 +79,7 @@ pub async fn serve(
     }
 
     tracing::info!("shutting down");
+    crate::stream::close_all();
     tokio::select! {
         _ = graceful.shutdown() => {}
         _ = tokio::time::sleep(SHUTDOWN_DRAIN) => {

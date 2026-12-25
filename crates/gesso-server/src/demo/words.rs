@@ -18,6 +18,8 @@ pub(super) const APPS: &str =
     "AI apps and keys are switched off in the demo, so nothing can connect to this address.";
 pub(super) const SHARING: &str =
     "Preview links are switched off in the demo, so no draft can be opened from outside.";
+pub(super) const STREAM: &str =
+    "The demo keeps no connection open. What others do is on the screen after a few seconds.";
 pub(super) const MAIL: &str = "The demo sends no mail.";
 pub(super) const AI: &str = "The demo contacts nobody, so there is no AI here.";
 pub(super) const IMPORT: &str = "The demo contacts nobody. Choose a file: its texts come in, and the pictures that are inside it. Feeds and pictures on other sites are left out.";
