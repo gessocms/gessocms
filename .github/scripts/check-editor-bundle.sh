@@ -271,7 +271,8 @@ declare -A ON_DEMAND=(
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of
   # AI apps and preview links.
   # One whole sentence for each event, instead of a noun and a verb that fit together in English only (3 KB).
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12160}"
+  # Its shared files have names of the build in it, which weigh some bytes more or less each time.
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-6656}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
