@@ -3,7 +3,7 @@ import type { NightNames } from '../canvas/night';
 import type { Parts } from '../parts/parts';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
-import type { NodeId, Page, Patch, Standing, StateName } from './types';
+import type { Node, NodeId, Page, Patch, Standing, StateName } from './types';
 
 export interface DocState {
   page: Page | null;
@@ -17,6 +17,16 @@ export interface DocState {
   trial?: Trial;
   /** How the canvas shows the page while somebody works on its look. */
   shown?: Shown;
+  /** Blocks that are chosen beside `selection`. */
+  also?: NodeId[];
+  /** How large the page is shown, 1 for its real size. Without it the whole width fits, which makes it `scale`. */
+  zoom?: number | null;
+  scale?: number;
+  /** A width of the page between those of the devices. */
+  wide?: number | null;
+  rulers?: boolean;
+  /** While somebody changes one look of a shared part: how it is drawn, and where edits go. See parts/looks.ts. */
+  lens?: Lens | null;
 }
 
 export interface Shown {
@@ -26,6 +36,21 @@ export interface Shown {
   /** The selected block looks as in this state. */
   state?: StateName;
 }
+
+export interface Lens {
+  /** Id of the look. */
+  id: string;
+  /** The part as it is in this look. A block that is the same in it stays the same object. */
+  show(root: Node): Node;
+  /** Edits of what `show` drew, as edits of the part. */
+  into(root: Node, patch: Patch): Patch;
+}
+
+/** The page as it is drawn now. */
+export const shownRoot = ({ page, lens }: DocState): Node | undefined => (page && lens ? lens.show(page.root) : page?.root);
+/** A block as it is drawn now. One that this look leaves out is as in the usual look. */
+export const shownNode = (state: DocState, id = state.selection): Node | undefined =>
+  id && state.page ? (findNode(shownRoot(state)!, id) ?? findNode(state.page.root, id)) : undefined;
 
 export interface DocStore {
   getState(): DocState;
@@ -75,18 +100,18 @@ export function createDoc(): DocStore {
       state = { ...state, ...next };
       listeners.forEach((l) => l());
     },
-    load: (page) => doc.set({ page, selection: null }),
+    load: (page) => doc.set({ page, selection: null, also: undefined, lens: null }),
     refresh: (page) => doc.set({ page }),
     replace: (page) => (doc.set({ page }), false),
     select(id) {
       if (id !== null && !(state.page && findNode(state.page.root, id))) return;
-      doc.set({ selection: id });
+      doc.set({ selection: id, also: undefined });
     },
     setDevice(id) {
       if (typeof document !== 'undefined') {
         document.documentElement.style.setProperty('--canvas-width', `${canvasWidth(id)}px`);
       }
-      doc.set({ device: id });
+      doc.set({ device: id, wide: null });
     },
     apply: off,
     applyKept: off,

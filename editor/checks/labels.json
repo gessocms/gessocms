@@ -137,6 +137,10 @@
       "means": "Agree to a change, which is made at once."
     },
     {
+      "label": "Arrange",
+      "means": "a heading: moving blocks and putting boxes around them."
+    },
+    {
       "label": "around it, outside",
       "means": "A line around a block that takes no room."
     },
@@ -305,6 +309,10 @@
       "means": "Boxes next to each other."
     },
     {
+      "label": "Commands",
+      "means": "opens the search and everything that can be done with the page."
+    },
+    {
       "label": "comes from the left",
       "means": "A block comes from the left when it comes into view."
     },
@@ -465,6 +473,10 @@
       "means": "Opens the table with the counts of each day."
     },
     {
+      "label": "Fit",
+      "means": "shows the whole width of the page."
+    },
+    {
       "label": "fades in",
       "means": "A block appears slowly when it comes into view."
     },
@@ -617,6 +629,14 @@
       "means": "Somebody kept it and gave it a name."
     },
     {
+      "label": "Keys",
+      "means": "the list of every key of the page editor."
+    },
+    {
+      "label": "Larger",
+      "means": "shows the page larger, without changing it."
+    },
+    {
       "label": "Large film",
       "means": "A ready-made section: a film as wide as the page."
     },
@@ -643,6 +663,10 @@
     {
       "label": "Leave my changes and reload",
       "means": "Drop what was typed here and show what is stored."
+    },
+    {
+      "label": "Line between column and",
+      "means": "the line between two columns, to drag."
     },
     {
       "label": "left",
@@ -683,6 +707,10 @@
     {
       "label": "Logos",
       "means": "A ready-made section: marks of customers and partners"
+    },
+    {
+      "label": "Look",
+      "means": "how a block or a shared part looks."
     },
     {
       "label": "Long text with contents",
@@ -835,6 +863,10 @@
     {
       "label": "Older messages",
       "means": "Shows the next ones further down."
+    },
+    {
+      "label": "On the pages that use it",
+      "means": "What pages may change in a block of a shared part."
     },
     {
       "label": "On this page",
@@ -1081,6 +1113,10 @@
       "means": "Take away one whole entry of a list, such as a price with its picture."
     },
     {
+      "label": "Remove this look",
+      "means": "Take one look away from a shared part."
+    },
+    {
       "label": "Remove this style",
       "means": "Take away a text or button style of this site."
     },
@@ -1091,6 +1127,10 @@
     {
       "label": "Replace",
       "means": "Put something else in its place."
+    },
+    {
+      "label": "Rulers",
+      "means": "pixels along the edges of the page while somebody builds."
     },
     {
       "label": "right",
@@ -1139,6 +1179,10 @@
     {
       "label": "See it as visitors will",
       "means": "Opens the draft in a new tab, drawn like the live page."
+    },
+    {
+      "label": "Select",
+      "means": "a heading: choosing blocks."
     },
     {
       "label": "Send for review",
@@ -1201,6 +1245,10 @@
       "means": "Read the password while typing it."
     },
     {
+      "label": "Shown at %. Show it in its real size",
+      "means": "shows the page in its real size, and says how large it is now."
+    },
+    {
       "label": "Show where",
       "means": "List the pages that use a style."
     },
@@ -1215,6 +1263,10 @@
     {
       "label": "Sizes",
       "means": "Text sizes, spaces and corners, by name."
+    },
+    {
+      "label": "Smaller",
+      "means": "shows the page smaller, without changing it."
     },
     {
       "label": "slowly",
@@ -1307,6 +1359,10 @@
     {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
+    },
+    {
+      "label": "This block",
+      "means": "a heading: what can be done with the chosen block."
     },
     {
       "label": "This invitation is over",
@@ -1451,6 +1507,10 @@
     {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Width",
+      "means": "how wide a block or the shown page is."
     },
     {
       "label": "Words from customers",

@@ -3,7 +3,7 @@ import { kindLabel } from '../canvas/kinds';
 import { ownText } from '../parts/ownText';
 import { fieldLabel, overlapLabel } from './fieldLabels';
 import { findNode } from '../state/find';
-import type { Binding, Node, Op } from '../state/types';
+import type { Binding, Node, Op, OwnWords } from '../state/types';
 import { fieldOf, nodeOf, type Item } from './persist';
 import type { Overlap } from './queue';
 import type { Side } from './SaveStatus';
@@ -55,8 +55,8 @@ function theirValue(node: Node, field: string): string {
   if (field === 'binding') return source(node.binding);
   const style = field.startsWith('style.');
   const from: object = style ? (node.style ?? {}) : node.props;
-  if (field === 'own' && node.kind === 'part') return plain(ownText(node.props.own ?? {})) || t('api.pageEdits.none');
-  return String(Reflect.get(from, style ? field.slice(6) : field) ?? '') || t('api.pageEdits.none');
+  const value: unknown = Reflect.get(from, style ? field.slice(6) : field) ?? '';
+  return (typeof value === 'object' ? plain(ownText(value as OwnWords)) : String(value)) || t('api.pageEdits.none');
 }
 
 /** Everything typed or set and not saved, for pasting somewhere safe. */

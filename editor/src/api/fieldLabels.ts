@@ -8,6 +8,9 @@ export function fieldLabel(field: string): string {
   if (field === 'binding') return 'collection';
   const [, device, name] = /^(?:style\.)?(?:(tablet|mobile):)?(.*)$/.exec(field)!;
   if (name === 'own') return t('api.pageEdits.own_words');
+  if (name === 'shared') return t('api.fieldLabels.what_its_pages_may_change');
+  if (name === 'variants') return 'looks';
+  if (name === 'variant') return 'look';
   return name.replaceAll('-', ' ').replace(/^(hover|focus):(.*)/, '$2 ($1)') + (device ? ` (${device})` : '');
 }
 

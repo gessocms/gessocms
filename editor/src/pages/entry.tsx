@@ -436,7 +436,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           )}
           {!dashboard && <>
             <hr />
-            {writer && <button type="button" onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
+            {writer && <button type="button" class="new-page" onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
             <MediaButton />
             <hr />
           </>}

@@ -1,0 +1,23 @@
+.others, .grips { position: absolute; inset: 0; pointer-events: none; }
+.other { position: absolute; outline: 2px solid var(--signal); outline-offset: -2px; box-shadow: 0 0 0 1px var(--surface); }
+.band { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.frame { position: absolute; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.guide { position: absolute; top: 0; bottom: 0; width: 1px; pointer-events: none; background: var(--accent); }
+.ruler { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.grips .grip { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: grid; place-items: center; width: 14px; height: 26px; pointer-events: auto; touch-action: none; cursor: ew-resize; }
+.grips .grip[data-way=y] { width: 26px; height: 14px; cursor: ns-resize; }
+.grips .grip::before { content: ''; width: 5px; height: 18px; border: 1px solid var(--accent); border-radius: 3px; background: var(--surface); }
+.grips .grip[data-way=y]::before { width: 18px; height: 5px; }
+.grips .grip:is([data-kind=width], [data-kind=column])::before { width: 7px; height: 22px; background: var(--accent); border-color: var(--surface); }
+.grips .grip:hover::before { background: var(--accent); }
+.grips .grip:focus { outline: none; }
+.grips .grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-radius: 4px; }
+.badge { position: absolute; left: 0; top: 0; transform-origin: 0 0; padding: 2px 8px; border-radius: 4px; background: var(--ink); color: var(--on-ink); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.plus { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--signal); color: var(--on-ink); }
+.plus::before, .plus::after { content: ''; position: absolute; left: 6px; top: 10px; width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
+.plus::after { rotate: 90deg; }
+@media (pointer: coarse) {
+  .grips .grip { width: 28px; height: 36px; }
+  .grips .grip[data-way=y] { width: 36px; height: 28px; }
+}
+:host(.dragging) .bar { display: none; }

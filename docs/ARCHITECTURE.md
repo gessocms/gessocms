@@ -152,6 +152,8 @@ The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed ifram
 
 The tools at a block are `src/canvas/hands.ts` (`assets/hands.js`), loaded into the sandbox once a page is drawn. They decide nothing that needs the server: they ask with a `gesso:act` message, and `src/layers/act.tsx` (`assets/act.js`) in the editor does it: one more, move, remove, paste, a picture. `host().act` is the same door for the panels. What a copy keeps is decided once, in `src/layers/repeat.ts` and its twin `gesso_core::repeat`, both tested with `repeat.cases.json`.
 
+What only Build has is loaded only there, with the design permission: `src/canvas/craft.ts` (`assets/craft.js`) in the sandbox for the frame around several blocks, handles, snapping and rulers, and `src/canvas/Bench.tsx` (`assets/bench.js`) for the strip below the page. Every action is one entry in `src/actions/list.ts`, with its name, its key and when it fits. The menu of a block, the search and the sheet of keys all read that list, and `src/canvas/keys.ts` decides which keys the canvas takes from a field, the page or the layers. `state.also` holds the blocks selected besides `state.selection`.
+
 Rich text on the canvas goes through `richNodes` in `src/canvas/rich.ts`, which reads `richtext.json` and gives it the form `richtext.rs` publishes, in the look of `richtext.css`. Both sides are checked against the `published` cases in `crates/gesso-render/tests/canvas_cases.json`. Embeds in blocks and in rich text share one card. Text with blocks (`BLOCKS`) is edited in the writing editor, not in place.
 
 ### Saving edits

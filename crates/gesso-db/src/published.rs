@@ -27,8 +27,8 @@ use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::value::Problem;
 use gesso_core::content::{
-    validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
-    TargetKind, ValidationError,
+    validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Page, Shape,
+    Target, TargetKind, ValidationError,
 };
 use serde_json::{json, Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqliteExecutor, SqlitePool};
@@ -358,7 +358,19 @@ async fn show_in(
             // Through the page's own type, so that the text is written the same
             // way as that of a draft.
             let tree: gesso_core::content::Node = serde_json::from_value(take("tree"))?;
-            parts::check_live(conn, site, &tree, &seo).await?;
+            let again = Page {
+                id: target.id.clone(),
+                site_id: site.clone(),
+                slug: info.slug.clone(),
+                title,
+                tree,
+                seo,
+                updated_at: at,
+            };
+            parts::check_live(conn, &again).await?;
+            let Page {
+                title, tree, seo, ..
+            } = again;
             let tree = serde_json::to_string(&tree)?;
             let was = items::live_path_in(conn, target).await?;
             sqlx::query(

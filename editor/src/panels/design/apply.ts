@@ -1,8 +1,10 @@
 import { cssOk } from '../../canvas/css';
 import type { LookStyle } from '../../look/names';
 import type { Node, NodeId, Op, StyleKey } from '../../state';
+import { shownNode } from '../../state/store';
 import type { Write } from './breakpoints';
 import { host } from './host';
+import { mayHave } from './moments';
 
 /** The ops for some style writes. An empty value removes the declaration. */
 export function styleOps(node: Node, writes: readonly Write[], valid: (value: string, prop: StyleKey) => boolean): Op[] {
@@ -42,11 +44,18 @@ export function takeOffOps(node: Node, gone: string): Op[] {
   return [(left ? { op: 'set', id: node.id, prop: 'classes', value: left } : { op: 'unset', id: node.id, prop: 'classes' }) as Op];
 }
 
-/** Several style writes as a single undoable patch. */
-export function applyStyles(id: NodeId, writes: readonly Write[]): void {
-  const { store, findNode } = host();
-  const root = store.getState().page?.root;
-  const node = root && findNode(root, id);
-  const ops = node ? styleOps(node, writes, (value, prop) => cssOk(prop, value)) : [];
+/** One undoable step for a block. If it is the selected one, those that are selected with it change as well. */
+export function applyToAll(id: NodeId, make: (node: Node) => Op[]): void {
+  const { store } = host();
+  const state = store.getState();
+  const ops = [id, ...(id === state.selection ? (state.also ?? []) : [])].flatMap((each) => {
+    const node = shownNode(state, each);
+    return !node || (each !== id && node.kind === 'part') ? [] : make(node);
+  });
   if (ops.length) store.apply(ops);
 }
+
+/** Several style writes as a single undoable patch. */
+export const applyStyles = (id: NodeId, writes: readonly Write[]): void =>
+  // Only links and buttons look different while they are pressed.
+  applyToAll(id, (node) => styleOps(node, writes.filter(({ prop }) => node.id === id || mayHave(node.kind, prop)), (value, prop) => cssOk(prop, value)));

@@ -123,7 +123,7 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
     let mut unseen = false;
     let shown_on = match facts.is_part() {
         true => {
-            let used = gesso_db::parts::uses(&mut conn, &facts.site, &target.id).await?;
+            let used = gesso_db::parts::reach(&mut conn, &facts.site, &target.id).await?;
             let live = || used.places.iter().filter(|place| place.live);
             unseen = live().next().is_none() && !used.places.is_empty();
             Some(ShownOn {

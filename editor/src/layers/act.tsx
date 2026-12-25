@@ -6,7 +6,7 @@ import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import CONTENT from 'virtual:blocks/content';
 import { blockName, blockOf, type BlockKind } from '../blocks/registry';
-import type { Act } from '../canvas/stage';
+import type { Act, Craft } from '../canvas/stage';
 import { messageOf } from '../api/message';
 import { toPicked, uploadMedia, type PickedImage } from '../media/api';
 import { kindOfFile } from '../media/formats';
@@ -14,12 +14,15 @@ import { loadMediaPicker } from '../media/load';
 import type { Anchor } from '../panels/design/anchor';
 import { applyAlt, applyDecoration } from '../panels/design/content';
 import { Popover } from '../panels/design/Popover';
+import { loadPalette } from '../collections/loadPalette';
 import { loadChooser } from '../sections/AddSection';
-import type { GessoHost, Node, Op } from '../state';
+import type { GessoHost, Node, Op, Patch } from '../state';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { announce, Notices, withdraw } from '../ui/notice';
 import { AddSheet } from './AddSheet';
+import type { Tools } from '../actions/list';
+import { clipOf, clipped } from './clip';
 import { calledIn, againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp, type Place } from './acts';
 import { insertOp, makeBlock, newNodeId } from './blocks';
 import { extraText } from './label';
@@ -32,6 +35,10 @@ export interface Port {
   write(id: string, sample?: boolean): void;
   /** Where a block is in the window, once it is drawn. */
   where(id: string): Promise<Anchor>;
+  /** From a point on the canvas to the window around it. */
+  anchor(x: number, y: number): Anchor;
+  /** The keyboard goes from block to block again. */
+  focus(): void;
 }
 
 type Insert = Extract<Op, { op: 'insert' }>;
@@ -39,6 +46,7 @@ type Insert = Extract<Op, { op: 'insert' }>;
 let port: Port;
 let shown: ComponentChildren = null;
 let going: ComponentChildren = null;
+let heard = '';
 const watchers = new Set<() => void>();
 const redraw = () => watchers.forEach((watcher) => watcher());
 const show = (view: VNode | null) => {
@@ -60,6 +68,7 @@ export function Deeds() {
     <>
       {shown}
       {going}
+      <div class="sr-only" role="status">{heard}</div>
       <Notices />
     </>
   );
@@ -69,9 +78,9 @@ const host = (): GessoHost => globalThis.__gesso!;
 const tree = () => host().store.getState().page?.root;
 
 /** Put it on the page and go on where somebody writes next. */
-function put(op: Insert, sample = false): void {
+function put(op: Insert, sample = false, more: Patch = []): void {
   const { store } = host();
-  store.apply([op]);
+  store.apply([op, ...more]);
   const words = firstWords(op.node);
   store.select((words ?? op.node).id);
   if (words) port.write(words.id, sample);
@@ -214,35 +223,42 @@ async function upload(files: File[], at: string | null): Promise<void> {
 
 // --- adding, taking away, pasting -------------------------------------------
 
-function addTo(at: string | null): void {
+function addTo(at: string | null, { above, instead, search }: { above?: boolean; instead?: boolean; search?: boolean } = {}): void {
   const root = tree();
   if (!root) return;
   const near = at ? placeOf(root, at) : undefined;
-  const into = !!near && (isInside(near) || (near.parent === root && /^(section|container)$/.test(near.node.kind)));
+  const empty = instead && near && mayRemove(near, can('design')) ? near : undefined;
+  const beside = above || empty;
+  const into = !beside && !!near && (isInside(near) || (near.parent === root && /^(section|container)$/.test(near.node.kind)));
   const first = into ? firstWords(near.node) : undefined;
   const words = near && (extraText(first ?? near.node) || blockName(near.node.kind));
   const failed = () => announce(t('layers.QuickEdit.choose_a_different_place_to'));
+  const where = empty ? t('layers.act.it_takes_the_place_of') : !words ? t('layers.QuickEdit.add_to_the_end_of')
+    : above ? t('layers.act.it_goes_above', { words }) : into ? t('layers.act.it_goes_into', { words }) : t('layers.act.it_goes_below', { words });
   show(
     <AddSheet
-      where={words ? (into ? t('layers.act.it_goes_into', { words }) : t('layers.act.it_goes_below', { words })) : t('layers.QuickEdit.add_to_the_end_of')}
+      where={where}
+      search={search}
       close={close}
       add={({ kind, start }) => {
         close();
-        if (kind === 'image') return void choosePicture(at, false);
-        const op = place(makeBlock(kind, undefined, start), at);
+        if (kind === 'image' && !beside) return void choosePicture(at, false);
+        const node = makeBlock(kind, undefined, start);
+        const op: Insert | null = beside && near ? { op: 'insert', parent: near.parent.id, index: near.index, node } : place(node, at);
         if (!op) return failed();
-        put(op, true);
+        put(op, true, empty && [{ op: 'remove', id: empty.node.id }]);
+        if (kind === 'image') void choosePicture(node.id, true);
       }}
-      addSection={() => void chooseSection(at)}
+      addSection={() => void chooseSection(at, above && near?.parent === root)}
     />,
   );
 }
 
-async function chooseSection(at: string | null): Promise<void> {
+async function chooseSection(at: string | null, above = false): Promise<void> {
   try {
     const { Chooser } = await loadChooser();
     const page = host().store.getState().page;
-    if (page?.siteId) show(<Chooser root={page.root} selection={at} site={page.siteId} onAdded={(id) => port.write(id, true)} close={close} />);
+    if (page?.siteId) show(<Chooser root={page.root} selection={at} above={above} site={page.siteId} onAdded={(id) => port.write(id, true)} close={close} />);
   } catch {
     close();
     announce(t('sections.AddSection.couldnt_load_the_sections_try'));
@@ -274,23 +290,17 @@ function remove(id: string, say: string): void {
   tellDone(say, id);
 }
 
-/** The same once more, with ids of its own. An address on the page is there once. */
+/** The same once more, with ids of its own. An address on the page is there once, and only a shared part has something to say about pages. */
 function twin(node: Node): Node {
-  const { anchor: _, ...props } = node.props as { anchor?: string };
+  const { anchor: _, shared, ...rest } = node.props as { anchor?: string; shared?: unknown };
+  const props = shared && host().store.getState().page?.kind === 'part' ? { ...rest, shared } : rest;
   return { ...node, id: newNodeId(), props, children: node.children.map(twin) } as Node;
 }
 
-/** The block in what was copied, with ids of its own. */
-export function pasted(html: string): Node | null {
-  const holder = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-gesso]');
-  try {
-    const raw: unknown = JSON.parse(holder?.getAttribute('data-gesso') ?? '');
-    const { isNode } = host();
-    if (!isNode(raw) || raw.kind === 'page') return null;
-    return twin(raw);
-  } catch {
-    return null;
-  }
+/** The blocks in what was copied, with ids of their own. */
+export function pasted(html: string): Node[] {
+  const { isNode } = host();
+  return clipped(html).filter((raw): raw is Node => isNode(raw) && raw.kind !== 'page').map(twin);
 }
 
 /** The words come along. How they look belongs to the place they come from. */
@@ -303,22 +313,82 @@ function asNew(node: Node): Node {
 
 function paste(html: string, at: string | null): void {
   const { store } = host();
-  const root = tree();
-  const node = pasted(html);
-  if (!root || !node) return announce(t('layers.act.this_could_not_be_pasted'));
-  const near = at ? placeOf(root, at) : undefined;
-  let op: Insert | null = null;
-  if (near && near.parent.children.some((other) => alike(other, node))) {
-    op = { op: 'insert', parent: near.parent.id, index: near.index + 1, node };
-  } else if (can('design')) {
-    op = place(node, at);
-  } else if (blockOf(node.kind)?.plain) {
-    op = place(asNew(node), at);
+  const nodes = pasted(html);
+  if (!tree() || !nodes.length) return announce(t('layers.act.this_could_not_be_pasted'));
+  const ops: Insert[] = [];
+  // All of them are one step, each right after the one before.
+  let root = tree()!;
+  let after = at;
+  for (const node of nodes) {
+    const near = after ? placeOf(root, after) : undefined;
+    let op: Insert | null = null;
+    if (near && (ops.length || near.parent.children.some((other) => alike(other, node)))) {
+      op = { op: 'insert', parent: near.parent.id, index: near.index + 1, node };
+    } else if (can('design')) {
+      op = place(node, after);
+    } else if (blockOf(node.kind)?.plain) {
+      op = place(asNew(node), after);
+    }
+    if (!op) return announce(t('layers.act.only_somebody_who_may_change'));
+    ops.push(op);
+    root = host().applyPatch(root, [op]);
+    after = op.node.id;
   }
-  if (!op) return announce(t('layers.act.only_somebody_who_may_change'));
-  store.apply([op]);
-  store.select(op.node.id);
+  store.apply(ops);
+  store.select(ops[0]!.node.id);
+  if (ops.length > 1) store.set({ also: ops.slice(1).map(({ node }) => node.id) });
 }
+
+const COPIED = 'gesso:copied';
+/** Room for a long section, and little enough for the storage of every browser. */
+const KEPT = 400_000;
+function keep(html: string): void {
+  try {
+    if (html.length <= KEPT) localStorage.setItem(COPIED, html);
+    else localStorage.removeItem(COPIED);
+  } catch {
+    /* The clipboard has it. */
+  }
+}
+
+/** Put the chosen blocks on the clipboard, from a menu or a panel. On the page the browser asks hands.ts for them. */
+function toClipboard(cut: boolean): void {
+  const { selection, also = [] } = host().store.getState();
+  const root = tree();
+  const nodes = root ? inOrder(root, [selection, ...also]) : [];
+  if (!nodes.length) return;
+  const { html, text } = clipOf(nodes);
+  let put = false;
+  const fill = (e: ClipboardEvent) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.clipboardData?.setData('text/html', html);
+    e.clipboardData?.setData('text/plain', text);
+    put = !!e.clipboardData;
+  };
+  addEventListener('copy', fill, true);
+  document.execCommand('copy');
+  removeEventListener('copy', fill, true);
+  keep(html);
+  if (!put && !stillCopied()) return announce(t('layers.act.this_browser_does_not_let'));
+  if (cut) act({ what: 'cut', id: nodes[0]!.id }, port);
+  else hear(t('canvas.hands.copied'));
+}
+function stillCopied(): string | null {
+  try {
+    return localStorage.getItem(COPIED);
+  } catch {
+    return null;
+  }
+}
+/** The chosen ones from top to bottom, without those in another of them. */
+const inOrder = (at: Node, ids: (string | null)[]): Node[] => at.children.flatMap((node) => (ids.includes(node.id) ? [node] : inOrder(node, ids)));
+
+/** The same words twice are heard twice. */
+const hear = (text: string) => {
+  heard = heard === text ? text + '\u00a0' : text;
+  redraw();
+};
 
 async function leave(to: string): Promise<void> {
   try {
@@ -329,19 +399,73 @@ async function leave(to: string): Promise<void> {
   }
 }
 
+const loadActions = (): Promise<typeof import('../actions/Actions')> => {
+  const url = './actions.js';
+  return import.meta.env.DEV ? import('../actions/Actions') : import(/* @vite-ignore */ url);
+};
+
+const tools: Tools = {
+  say: hear,
+  tell: (text, back) => (back ? tellDone(text, back) : announce(text)),
+  focus: () => port.focus(),
+  open: (what) => void (what === 'palette' ? openPalette() : loadActions().then((m) => show(<m.Keys host={host()} tools={tools} close={close} />), lost)),
+  copy: toClipboard,
+  copied: stillCopied,
+  twin,
+  menu: (id) => void port.where(id).then(({ left, bottom }) => build({ what: 'menu', id, x: left, y: bottom, outside: true })),
+  show,
+  close,
+};
+const lost = () => announce(t('canvas.Canvas.this_could_not_be_opened'));
+
+async function openPalette(): Promise<void> {
+  const page = host().store.getState().page;
+  if (!page?.siteId) return;
+  try {
+    const [{ Palette }, m] = await Promise.all([loadPalette(), loadActions()]);
+    show(
+      <Palette siteId={page.siteId} close={close} here={m.commandsOf(host(), tools)} leave={(url) => void leave(url)}
+        newPage={() => document.querySelector<HTMLElement>('.action-list > .new-page')?.click()} />,
+    );
+  } catch {
+    lost();
+  }
+}
+
+/** What builders ask for with a key, a menu or a handle. Its own file comes with the first of it. */
+function build(asked: Craft): void {
+  if (asked.what === 'copied') return keep(asked.html);
+  void loadActions().then((m) => {
+    if (asked.what === 'key') m.press(host(), tools, asked.keys);
+    else if (asked.what === 'menu') {
+      const { selection, also } = host().store.getState();
+      if (asked.id !== selection && !also?.includes(asked.id)) host().store.select(asked.id);
+      show(<m.Menu key={`${asked.x} ${asked.y}`} host={host()} tools={tools} anchor={asked.outside ? { left: asked.x, top: asked.y, bottom: asked.y } : port.anchor(asked.x, asked.y)} part={asked.part} close={close} />);
+    } else m.craft(host(), tools, asked);
+  }, lost);
+}
+
+const CRAFT = ['menu', 'key', 'also', 'style', 'zoom', 'copied', 'bench'];
+
 export function act(asked: Act, by: Port): void {
   port = by;
   const h = host();
   const root = tree();
+  if (CRAFT.includes(asked.what)) return build(asked as Craft);
   if (!root || !can('edit')) return;
   if (asked.what === 'files') return void upload(asked.files, asked.id);
   if (asked.what === 'paste') return paste(asked.html, asked.id);
-  if (asked.what === 'add') return addTo(asked.id);
+  if (asked.what === 'add') return addTo(asked.id, asked);
+  if (asked.what === 'section') return void chooseSection(asked.id);
   if (asked.what === 'at') return;
   if (asked.what === 'post') return void leave('?item=' + encodeURIComponent(asked.item));
-  const at = placeOf(root, asked.id);
+  const at = 'id' in asked && placeOf(root, asked.id);
   if (!at) return;
   const { node } = at;
+  // With several chosen, it is about all of them.
+  if (h.store.getState().also?.length && /^(cut|remove|up|down)$/.test(asked.what)) {
+    return void loadActions().then((m) => m.run(h, tools, asked.what === 'cut' ? 'remove' : asked.what), lost);
+  }
   switch (asked.what) {
     case 'again':
       if (mayRepeat(at)) put(againOp(at));

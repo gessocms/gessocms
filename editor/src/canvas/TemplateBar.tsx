@@ -4,6 +4,8 @@ import { request } from '../api/request';
 import { anchorOf, type Anchor } from '../panels/design/anchor';
 import { knownCollections, loadCollections } from '../panels/design/collections';
 import { host } from '../panels/design/host';
+import { useBuildMode } from '../pages/mode';
+import { can } from '../state/role';
 import { loadUses, type PartUse } from '../parts/uses';
 import { Popover } from '../panels/design/Popover';
 import type { Trial } from './bound';
@@ -97,9 +99,21 @@ export function TemplateBar() {
   );
 }
 
+function loadMaking(): Promise<typeof import('../parts/Making')> {
+  const url = './partLooks.js';
+  return import.meta.env.DEV ? import('../parts/Making') : import(/* @vite-ignore */ url);
+}
+/** The looks of a shared part belong to its design. */
+function Looks() {
+  const [part, set] = useState<Awaited<ReturnType<typeof loadMaking>>>();
+  useEffect(() => void loadMaking().then(set, () => {}), []);
+  return part ? <part.Looks /> : null;
+}
+
 /** Above a shared part: what an edit reaches. */
 export function PartBar() {
   const page = host().useDoc((s) => s.page);
+  const build = useBuildMode();
   const [uses, setUses] = useState<PartUse[] | null>(null);
   const [failed, setFailed] = useState(false);
   const { siteId = '', id = '' } = page ?? {};
@@ -109,15 +123,18 @@ export function PartBar() {
     loadUses(siteId, id, wait.signal).then((all) => setUses(all.filter((use) => !use.trashed)), () => wait.signal.aborted || setFailed(true));
     return () => wait.abort();
   }, [siteId, id]);
+  // Another shared part that holds it is no page. Its pages are counted themselves.
+  const pages = uses?.filter(({ kind }) => kind !== 'part');
   const titles = (uses ?? []).map(({ title }) => title);
   const names = titles.length > 4 ? t('canvas.TemplateBar.and_more', { names: titles.slice(0, 3).join(', '), count: titles.length - 3 }) : titles.join(', ');
   return (
-    <div class="sample-bar" role="note">
+    <div class="sample-bar" role={build ? 'group' : 'note'} aria-label={t('canvas.TemplateBar.shared_part')}>
       <span class="sample-label">{t('canvas.TemplateBar.shared_part')}</span>
       <strong role="status">
-        {failed ? t('canvas.TemplateBar.could_not_count_its_pages') : !uses ? t('canvas.TemplateBar.loading_2') : uses.length ? t('canvas.TemplateBar.changes_on_pages', { count: uses.length }) : t('canvas.TemplateBar.on_no_page_yet')}
+        {failed ? t('canvas.TemplateBar.could_not_count_its_pages') : !uses ? t('canvas.TemplateBar.loading_2') : pages!.length ? t('canvas.TemplateBar.changes_on_pages', { count: pages!.length }) : t('canvas.TemplateBar.on_no_page_yet')}
       </strong>
       {names && <span class="sample-pages">{names}</span>}
+      {build && can('design') && <Looks />}
     </div>
   );
 }

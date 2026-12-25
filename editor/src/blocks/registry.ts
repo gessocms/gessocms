@@ -21,7 +21,10 @@ export type PropType =
   | 'icon'
   | 'form'
   | 'part'
-  | 'own';
+  | 'own'
+  | 'variant'
+  | 'variants'
+  | 'shared';
 
 export interface Prop {
   type: PropType;

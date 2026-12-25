@@ -216,6 +216,10 @@
   "design.DesignPanel.take_off": "Take “{name}” off",
   "design.DesignPanel.text_color": "Text color",
   "design.DesignPanel.text_style": "Text style",
+  "design.DesignPanel.to_all": {
+    "one": "They go to 1 selected block.",
+    "other": "They go to all {count} selected blocks."
+  },
   "design.DesignPanel.tracking": "Tracking",
   "design.DesignPanel.typography": "Typography",
   "design.DesignPanel.use_the_value_from_wider": "Use the value from wider screens",

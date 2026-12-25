@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { props as known, states } from 'virtual:styles/all';
-import { blockOf } from '../../blocks/registry';
+import { props as known } from 'virtual:styles/all';
 import { cssOk } from '../../canvas/css';
 import type { Group, Named } from '../../look/names';
 import type { StateName, StyleName } from '../../state';
+import { hasState } from './moments';
 import { ColorField, LengthField, OpacityField, SelectField, SpacingField } from './fields';
 import type { Side, Sides } from './style';
 import { t } from '../../words';
@@ -116,9 +116,7 @@ export const MOMENTS: [StateName, string][] = [
 
 /** The moments in which a block can look different. */
 export function momentsOf(kind: string): typeof MOMENTS {
-  const block = blockOf(kind);
-  const on = { blocks: true, links: block?.states, folds: block?.opens };
-  return MOMENTS.filter(([id]) => on[states[id].on]);
+  return MOMENTS.filter(([id]) => hasState(kind, id));
 }
 
 /** Whether a style can be set under `when`, such as `dark:hover:`. In dark mode those are offered that change with the light. */

@@ -9,7 +9,8 @@ use gesso_core::blocks::{self, Looks};
 use gesso_core::changes::{Node, Op};
 use gesso_core::content::{Binding, Schema, Shape, Target};
 use gesso_core::design::{self, Design};
-use serde_json::Value;
+use gesso_core::parts::SHARED;
+use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
 
@@ -101,7 +102,9 @@ pub async fn check_names_in(
     for op in patch {
         match op {
             Op::SetStyle { value, .. } => new.style(value),
-            Op::Set { id, prop, value } if prop == "look" => looks.push((id, value)),
+            Op::Set { id, prop, value } if prop == "look" || prop == SHARED => {
+                looks.push((id, prop, value));
+            }
             Op::Set { prop, value, .. } if prop == "classes" => new.classes(value),
             Op::Insert { node, .. } => new.add(node),
             _ => {}
@@ -111,13 +114,16 @@ pub async fn check_names_in(
         return Ok(());
     }
     let root = doc.node();
-    for (id, look) in looks {
+    for (id, prop, value) in looks {
         let added = patch.iter().find_map(|op| match op {
             Op::Insert { node, .. } => find(node, id),
             _ => None,
         });
         if let Some(node) = find(&root, id).or(added) {
-            new.look(&node.kind, look);
+            match prop == SHARED {
+                true => new.shared(&node.kind, value),
+                false => new.look(&node.kind, value),
+            }
         }
     }
     check_new_names_in(conn, doc.site_id(), new, Some(&root)).await
@@ -211,7 +217,24 @@ impl<'a> Names<'a> {
         self.looks.extend(ids.map(|id| (Looks::Block, id)));
     }
 
+    /// What a block of a shared part wears in the other looks of the part.
+    fn shared(&mut self, kind: &str, shared: &'a Value) {
+        for look in shared["looks"]
+            .as_object()
+            .into_iter()
+            .flat_map(Map::values)
+        {
+            let style = look["style"].as_object().into_iter();
+            style.flat_map(Map::values).for_each(|v| self.style(v));
+            self.classes(&look["classes"]);
+            self.look(kind, &look["look"]);
+        }
+    }
+
     fn add(&mut self, node: &'a Node) {
+        if let Some(shared) = node.props.get(SHARED) {
+            self.shared(&node.kind, shared);
+        }
         node.style.values().for_each(|value| self.style(value));
         if let Some(classes) = node.props.get("classes") {
             self.classes(classes);

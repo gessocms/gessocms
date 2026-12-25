@@ -49,7 +49,9 @@ export function EditTools() {
     failed ? <p role="alert">{t('layers.EditTools.couldnt_load_page_content_try')}</p>
       : <div class="panel-wait" role="status" aria-label={t('layers.EditTools.loading_content')}><i /><i /><i /></div>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
-  const node = canRemove && page.kind !== 'part' ? h.findNode(page.root, selection) : undefined;
+  const node = canRemove ? h.findNode(page.root, selection) : undefined;
+  // A part cannot stand in itself. The server refuses a longer way round.
+  const others = parts.filter(({ id }) => id !== page.id);
   const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;
   return (
     <div class="layers-tools">
@@ -74,9 +76,9 @@ export function EditTools() {
         >
           <option value="">{t('layers.EditTools.block')}</option>
           {CHOICES.filter((one) => one.kind !== 'modes' || names?.own.dark === 'choice').map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          {page.kind !== 'part' && parts.length > 0 && (
+          {others.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
-              {parts.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
+              {others.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
             </optgroup>
           )}
         </select>

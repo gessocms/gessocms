@@ -6,9 +6,9 @@ use crate::published::{PublishedPage, PublishedRow};
 use crate::standing::{page_changed, standing_columns, standing_joins, Standing};
 use crate::usage::{self, Usage};
 use crate::{pages, DbError, Right};
-use gesso_core::changes::merge_extras_into_tree;
+use gesso_core::changes::{merge_extras_into_tree, part_tree};
 use gesso_core::content::{new_id, part_slug, Node, Page};
-use gesso_core::parts::{self, Parts};
+use gesso_core::parts::{self, Nesting, Parts, Refused, MAX_NESTED};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
@@ -101,8 +101,8 @@ fn refused(message: String) -> DbError {
 }
 
 /// Whether a draft may hold the parts it holds: `before` is what is stored now.
-/// A part of another site or one that is gone cannot be added, and none can go
-/// into a part. What is stored already may stay.
+/// A part of another site or one that is gone cannot be added, and none can come
+/// to stand in itself. What is stored already may stay.
 pub(crate) async fn check_in(
     conn: &mut SqliteConnection,
     page: &Page,
@@ -120,18 +120,55 @@ pub(crate) async fn check_in(
     if added.is_empty() {
         return Ok(());
     }
-    if page.is_part() {
-        return Err(refused(
-            "A shared part cannot stand inside another one.".into(),
-        ));
-    }
     for id in added {
         match look_up(conn, &page.site_id, &id).await? {
             Some(part) if !part.trashed => {}
             gone => return Err(refused(missing(gone.as_ref()))),
         }
     }
+    if page.is_part() {
+        check_nesting(conn, page).await?;
+    }
     Ok(())
+}
+
+/// Whether parts still come to an end with this version of one of them. What is
+/// online counts beside the drafts: either can be what visitors get next.
+async fn check_nesting(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, tree_json, seo_json FROM pages
+           WHERE site_id = ?1 AND page_kind = 'part' AND instr(seo_json, '\"part\"') > 0
+         UNION ALL SELECT id, published_tree_json, published_seo_json FROM pages
+           WHERE site_id = ?1 AND page_kind = 'part' AND published_at IS NOT NULL
+             AND instr(published_seo_json, '\"part\"') > 0",
+    )
+    .bind(&page.site_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut nesting = Nesting::new();
+    for (id, tree, seo) in rows {
+        let inside = parts::used(&serde_json::from_str(&tree)?, &serde_json::from_str(&seo)?);
+        nesting.entry(id).or_default().extend(inside);
+    }
+    let own = parts::used(&page.tree, &page.seo);
+    nesting.entry(page.id.clone()).or_default().extend(own);
+    match parts::check_nesting(&nesting, &page.id) {
+        Ok(()) => Ok(()),
+        Err(Refused::TooDeep) => Err(refused(format!(
+            "Shared parts can stand in each other {MAX_NESTED} deep, and this would be one more."
+        ))),
+        Err(Refused::Circle(id)) if id == page.id => {
+            Err(refused("A shared part cannot stand in itself.".into()))
+        }
+        Err(Refused::Circle(id)) => {
+            let title = look_up(conn, &page.site_id, &id).await?;
+            let title = title.map_or_else(String::new, |part| part.title);
+            Err(refused(format!(
+                "“{title}” shows “{}” already, so it cannot stand in it.",
+                page.title
+            )))
+        }
+    }
 }
 
 /// A part that a page refers to.
@@ -169,13 +206,13 @@ fn missing(part: Option<&Found>) -> String {
 
 /// Whether visitors would find every part of a version that is about to go
 /// online again. They could not say what is missing.
-pub(crate) async fn check_live(
-    conn: &mut SqliteConnection,
-    site: &str,
-    tree: &Node,
-    seo: &Map<String, Value>,
-) -> Result<(), DbError> {
-    for id in parts::used(tree, seo) {
+pub(crate) async fn check_live(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
+    let site = &page.site_id;
+    let used = parts::used(&page.tree, &page.seo);
+    if page.is_part() && !used.is_empty() {
+        check_nesting(conn, page).await?;
+    }
+    for id in used {
         match look_up(conn, site, &id).await? {
             Some(part) if part.live && !part.trashed => {}
             Some(part) if !part.trashed => {
@@ -190,9 +227,51 @@ pub(crate) async fn check_live(
     Ok(())
 }
 
-/// Where a part stands, in drafts and on the site.
+/// Where a part stands itself, in drafts and on the site.
 pub async fn uses(conn: &mut SqliteConnection, site: &str, id: &str) -> Result<Usage, DbError> {
     usage::find(conn, usage::Target::Part { site, id }).await
+}
+
+/// [`uses`], and everything that shows it through another part.
+pub async fn reach(conn: &mut SqliteConnection, site: &str, id: &str) -> Result<Usage, DbError> {
+    let mut all = uses(conn, site, id).await?;
+    let mut at = 0;
+    while let Some(place) = all.places.get(at).cloned() {
+        at += 1;
+        if place.kind != "part" {
+            continue;
+        }
+        for mut outer in uses(conn, site, &place.id).await?.places {
+            outer.live &= place.live;
+            outer.trashed |= place.trashed;
+            let same = |known: &&mut usage::Place| {
+                (known.kind, &known.id, &known.title) == (outer.kind, &outer.id, &outer.title)
+            };
+            match all.places.iter_mut().find(same) {
+                Some(known) => {
+                    known.live |= outer.live;
+                    known.draft |= outer.draft;
+                    known.trashed &= outer.trashed;
+                }
+                None if outer.id != id => all.places.push(outer),
+                None => {}
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// Every part that visitors need for this draft, those in other parts included.
+pub async fn needed_in(
+    conn: &mut SqliteConnection,
+    page: &Page,
+) -> Result<BTreeSet<String>, DbError> {
+    let used = parts::used(&page.tree, &page.seo);
+    if used.is_empty() {
+        return Ok(used);
+    }
+    let all = load_in(conn, &page.site_id, used, Version::Next).await?;
+    Ok(all.into_keys().collect())
 }
 
 /// A part that something shows cannot be deleted: it would leave a gap.
@@ -245,7 +324,7 @@ pub async fn load_in(
             };
             let Some((tree, seo)) = shown else { continue };
             let seo: Map<String, Value> = serde_json::from_str(&seo)?;
-            let tree = merge_extras_into_tree(&serde_json::from_str(&tree)?, &seo);
+            let tree = part_tree(&serde_json::from_str(&tree)?, &seo);
             parts::used_in(&tree, &mut inner);
             out.insert(id, tree);
         }

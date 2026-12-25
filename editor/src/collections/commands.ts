@@ -8,7 +8,7 @@ import { t } from '../words';
 export interface Command {
   id: string;
   /** What it is, for its heading in the list. */
-  kind: 'do' | 'items' | 'found' | 'collections' | 'screens';
+  kind: 'here' | 'do' | 'items' | 'found' | 'collections' | 'screens';
   name: string;
   /** More to tell it from others with the same name. */
   note?: string;
@@ -25,6 +25,8 @@ export interface Command {
   collection?: string;
   /** What was found, between the words around it. */
   around?: [string, string, string];
+  /** Something to do with the page that is open. */
+  run?: () => void;
   /** Goes on with the search instead of leaving it. */
   more?: string;
 }

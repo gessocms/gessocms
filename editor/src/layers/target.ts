@@ -44,9 +44,22 @@ function decode(text: string): string {
 const LINK = /(<a\b[^>]*?\shref=")((?:tel|mailto):[^"]*)("[^>]*>)(.*?)(?=<\/a>)/gis;
 const words = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 
+/**
+ * A rich text with what its links for calls and mail lead to, now that it reads `next`. `said` keeps what they
+ * said while they were right, as the editor goes on sending the old ones.
+ */
+export function followLinks(said: Map<string, string>, now: string, next: string): string {
+  if (!/href="(tel|mailto):/i.test(next)) return next;
+  for (const [, , href, , text] of now.matchAll(LINK)) if (targetOf(href, words(text), '')) said.set(href, words(text));
+  return next.replace(LINK, (all, before: string, href: string, after: string, text: string) => {
+    const to = said.has(href) && targetOf(href, said.get(href)!, words(text));
+    return to ? before + to + after + text : all;
+  });
+}
+
 /** The text as it was when somebody began to write in this block. */
 let start: { id: string; said: string; href: string; wrote: string } | undefined;
-/** What the links in this text said while they were right. The editor on the page goes on sending the old ones. */
+/** What the links in this text said. */
 let links: { id: string; said: Map<string, string> } | undefined;
 const settled = () => void (start = undefined);
 globalThis.addEventListener?.('gesso:writing', settled);
@@ -66,11 +79,6 @@ export function withTarget(node: Node, patch: Patch): Patch {
   }
   if (!/href="(tel|mailto):/i.test(op.value)) return patch;
   if (links?.id !== node.id) links = { id: node.id, said: new Map() };
-  const { said } = links;
-  for (const [, , href, , text] of now.matchAll(LINK)) if (targetOf(href, words(text), '')) said.set(href, words(text));
-  const value = op.value.replace(LINK, (all, before: string, href: string, after: string, text: string) => {
-    const next = said.has(href) && targetOf(href, said.get(href)!, words(text));
-    return next ? before + next + after + text : all;
-  });
+  const value = followLinks(links.said, now, op.value);
   return patch.flatMap((other) => (other !== op ? [other] : value === now ? [] : [{ op: 'set' as const, id: op.id, prop: 'text' as const, value }]));
 }

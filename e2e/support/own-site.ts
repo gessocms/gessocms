@@ -68,6 +68,32 @@ export function putLogo(browser: Browser, bin: string) {
   });
 }
 
+/** Which tools lie over something to read now, and how many there are. A bar along the edge of the window ends the window. */
+function toolsOver(editor: Page) {
+  return canvasOf(editor).locator('#hands').evaluate((host) => {
+    const words = [...document.querySelectorAll('#page :is([data-node-id], [data-region] a)')].flatMap((el) => {
+      // The card that stands for a map has nothing to read under it.
+      if (el.querySelector('[data-node-id]') || el.matches('.gesso-embed') || !el.checkVisibility() || !el.textContent) return [];
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].map((r) => ({ r, name: el.textContent!.slice(0, 30) }));
+    });
+    const tools = [...host.shadowRoot!.querySelectorAll('.bar, .another')].filter((el) => el.getBoundingClientRect().width && getComputedStyle(el).visibility !== 'hidden');
+    // Along the whole edge the bar ends the window, as the edge itself does. The words it is about must be above it.
+    const docked = tools.filter((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1 && el.getBoundingClientRect().width >= innerWidth - 1);
+    const id = getComputedStyle(document.getElementById('sel')!).display !== 'none' && document.getElementById('sel')!.getBoundingClientRect();
+    return {
+      count: tools.length,
+      docked: docked.length,
+      over: tools.flatMap((el) => {
+        const t = el.getBoundingClientRect();
+        if (docked.includes(el)) return id && id.bottom > t.top + 1 && id.top > 60 ? [`${el.className} over what it is about`] : [];
+        return words.filter(({ r }) => Math.min(t.right, r.right) - Math.max(t.left, r.left) > 3 && Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top) > 3).map(({ name }) => `${el.className} over ${name}`);
+      }),
+    };
+  });
+}
+
 /** Selects every block of three pages and tells which tool lies over something to read. */
 export function readableWords(browser: Browser, bin: string) {
   return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
@@ -81,23 +107,7 @@ export function readableWords(browser: Browser, bin: string) {
       for (const { id, kind } of mode === 'edit' ? all(root).slice(1) : root.children) {
         await select(editor, id);
         await editor.waitForTimeout(120);
-        const found = await canvasOf(editor).locator('#hands').evaluate((host) => {
-          const words = [...document.querySelectorAll('#page :is([data-node-id], [data-region] a)')].flatMap((el) => {
-            // The card that stands for a map has nothing to read under it.
-            if (el.querySelector('[data-node-id]') || el.matches('.gesso-embed') || !el.checkVisibility() || !el.textContent) return [];
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            return [...range.getClientRects()].map((r) => ({ r, name: el.textContent!.slice(0, 30) }));
-          });
-          const tools = [...host.shadowRoot!.querySelectorAll('.bar, .another')].filter((el) => el.getBoundingClientRect().width && getComputedStyle(el).visibility !== 'hidden');
-          return {
-            count: tools.length,
-            over: tools.flatMap((el) => {
-              const t = el.getBoundingClientRect();
-              return words.filter(({ r }) => Math.min(t.right, r.right) - Math.max(t.left, r.left) > 3 && Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top) > 3).map(({ name }) => `${el.className} over ${name}`);
-            }),
-          };
-        });
+        const found = await toolsOver(editor);
         tried += found.count;
         over.push(...found.over.map((line) => `${page.slug || 'home'} ${kind}: ${line}`));
       }
@@ -120,6 +130,30 @@ export function readableWords(browser: Browser, bin: string) {
     const [box, there] = [(await asked.boundingBox())!, (await blockAt(editor, picture.id).boundingBox())!];
     steps.beside = box.x >= there.x + there.width || box.x + box.width <= there.x;
     return steps;
+  });
+}
+
+/** The same on a telephone, where a bar has no room beside the words. */
+export function readableOnPhone(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'local-business', async ({ base, editor: desk, pages }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await desk.context().storageState() });
+    const editor = await context.newPage();
+    const over: string[] = [];
+    let [tried, docked] = [0, 0];
+    for (const page of pages) {
+      await openEditor(editor, base, page.id, '#edit');
+      for (const { id, kind } of all(await treeOf(editor)).slice(1)) {
+        await select(editor, id);
+        await editor.waitForTimeout(120);
+        const found = await toolsOver(editor);
+        tried += found.count;
+        docked += found.docked;
+        over.push(...found.over.map((line) => `${page.slug || 'home'} ${kind}: ${line}`));
+        if (shots && found.docked === 1 && docked < 4) await editor.screenshot({ path: `${shots}/docked-${docked}.png` });
+      }
+    }
+    await context.close();
+    return { over, enough: tried > 40, docked: docked > 0 };
   });
 }
 

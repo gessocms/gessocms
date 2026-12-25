@@ -464,7 +464,8 @@
     "agent": false,
     "props": {
       "part": { "type": "part", "required": true, "agent": true },
-      "own": { "type": "own", "name": "Words on this page", "content": true, "agent": true }
+      "own": { "type": "own", "name": "Words on this page", "content": true, "agent": true },
+      "variant": { "type": "variant", "agent": true }
     }
   }
 }

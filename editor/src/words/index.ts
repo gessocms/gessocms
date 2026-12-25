@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 
 /** The files in en/. A new folder in src/ gets one of its own. */
 interface Files {
+  actions: typeof import('./en/actions.json');
   api: typeof import('./en/api.json');
   app: typeof import('./en/app.json');
   auth: typeof import('./en/auth.json');

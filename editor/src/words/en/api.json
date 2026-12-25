@@ -30,6 +30,7 @@
   "SaveStatus.your_edits_are_older_than": "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
   "SaveStatus.yours": "Yours",
   "client.invalid_response": "invalid response",
+  "fieldLabels.what_its_pages_may_change": "what its pages may change",
   "pageEdits.changed": "Changed",
   "pageEdits.cleared": "Cleared",
   "pageEdits.deleted": "Deleted",

@@ -14,6 +14,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderName, StatusCode};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use gesso_core::blocks::is_name;
 use gesso_core::changes::{self, apply_to_page, Op};
 use gesso_core::content::{new_id, part_slug, validate_id, Node, Page, Target, MAX_NAME_LEN};
 use gesso_core::parts;
@@ -26,7 +27,7 @@ use gesso_db::{audit, bindings, pending, targets, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Parts whose blocks one request can ask for.
 const MAX_WITH: usize = 50;
@@ -60,12 +61,19 @@ struct Part {
     /// Its draft as the canvas draws it, for the parts that were asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     blocks: Option<Vec<EditorNode>>,
+    /// The same in other looks, by the id of the look.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    looks: BTreeMap<String, Vec<EditorNode>>,
+    /// Which looks there are beside the usual one, for the parts that were asked for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    variants: Vec<Value>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct With {
-    /// Ids of parts to send with their blocks, separated by commas.
+    /// Ids of parts to send with their blocks, separated by commas. `id:look`
+    /// asks for one in another look.
     #[serde(default)]
     blocks: String,
     /// Also count the places that show each part. This reads every page.
@@ -79,13 +87,22 @@ async fn list(
     Query(with): Query<With>,
 ) -> Res<Json<Value>> {
     require_site(&state.pool, &site).await?;
-    let ids: Vec<&str> = with.blocks.split(',').filter(|id| !id.is_empty()).collect();
-    if ids.len() > MAX_WITH || ids.iter().any(|id| validate_id(id).is_err()) {
+    let asked = with.blocks.split(',').filter(|id| !id.is_empty());
+    let asked: Vec<(&str, Option<&str>)> = asked
+        .map(|one| {
+            one.split_once(':')
+                .map_or((one, None), |(id, look)| (id, Some(look)))
+        })
+        .collect();
+    let bad = |(id, look): &(&str, Option<&str>)| {
+        validate_id(id).is_err() || look.is_some_and(|look| !is_name(look))
+    };
+    if asked.len() > MAX_WITH || asked.iter().any(bad) {
         return Err(ApiError::bad_request("invalid ids").into());
     }
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let all = gesso_db::parts::list_in(&mut conn, &site).await?;
-    let wanted: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+    let wanted: BTreeSet<String> = asked.iter().map(|(id, _)| (*id).to_owned()).collect();
     let stored = gesso_db::parts::load_in(&mut conn, &site, wanted, Version::Draft).await?;
     let mut shown = match with.used {
         true => Some(parts_shown(&mut conn, &site).await?),
@@ -94,10 +111,25 @@ async fn list(
     drop(conn);
     let mut out = Vec::with_capacity(all.len());
     for part in all {
-        let asked = ids.contains(&part.id.as_str());
-        let blocks = asked.then(|| editor_blocks(&parts::drawn(&part.id, &stored)));
+        let (mut blocks, mut looks, mut variants) = (None, BTreeMap::new(), Vec::new());
+        for (_, look) in asked.iter().filter(|(id, _)| *id == part.id) {
+            let drawn = editor_blocks(&parts::drawn(&part.id, *look, &stored))?;
+            match look {
+                Some(look) => drop(looks.insert((*look).to_owned(), drawn)),
+                None => blocks = Some(drawn),
+            }
+            let all = stored
+                .get(&part.id)
+                .map(parts::variants)
+                .unwrap_or_default();
+            variants = (all.into_iter())
+                .map(|(id, name)| json!({ "id": id, "name": name }))
+                .collect();
+        }
         out.push(Part {
-            blocks: blocks.transpose()?,
+            blocks,
+            looks,
+            variants,
             used: (shown.as_mut()).map(|shown| shown.remove(&part.id).unwrap_or_default()),
             id: part.id,
             name: part.title,
@@ -204,7 +236,7 @@ async fn create(
     Ok((StatusCode::CREATED, Json(page)))
 }
 
-/// Where a part stands.
+/// Where a part stands, also through another part.
 async fn uses(
     State(state): State<AppState>,
     Path((site, id)): Path<(String, String)>,
@@ -212,7 +244,7 @@ async fn uses(
     check_id(&id)?;
     require_site(&state.pool, &site).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let used = gesso_db::parts::uses(&mut conn, &site, &id).await?;
+    let used = gesso_db::parts::reach(&mut conn, &site, &id).await?;
     let places = used.places.iter().map(|place| {
         json!({
             "kind": place.kind, "id": place.id, "title": place.title, "name": place.name(),

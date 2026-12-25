@@ -1,7 +1,7 @@
 import { request } from '../api/request';
 import { blockOf } from '../blocks/registry';
 import type { Spread } from './uses';
-import type { Node, OwnWords, Standing } from '../state/types';
+import type { Node, OwnWords, Shared, Standing, Variant } from '../state/types';
 
 /** A section that is stored once and stands on several pages. */
 export interface SharedPart {
@@ -16,11 +16,15 @@ export interface SharedPart {
   used?: Spread;
   /** Its draft, for the parts that were asked for. */
   blocks?: Node[];
+  /** The same in other looks, by the id of the look. */
+  looks?: Record<string, Node[]>;
+  /** The looks it has beside the usual one. */
+  variants?: Variant[];
 }
 
 export const path = (site: string) => `/sites/${encodeURIComponent(site)}/parts`;
 
-/** The parts of a site, and the blocks of those in `ids`. */
+/** The parts of a site, and the blocks of those in `ids`, which are those of {@link partIds}. */
 export async function loadParts(site: string, ids: string[], signal?: AbortSignal): Promise<SharedPart[]> {
   const asked = ids.length ? '?blocks=' + ids.map(encodeURIComponent).join() : '';
   return (await request<{ parts: SharedPart[] }>(path(site) + asked, { signal })).parts;
@@ -32,33 +36,43 @@ export async function createPart(site: string, name: string, node?: Node): Promi
   return made.id;
 }
 
-/** Ids of the parts on a page, each once. */
+/** The parts on a page, each once. One in another look has its id after a colon. */
 export function partIds(root: Node): string[] {
   const ids = new Set<string>();
   const walk = (node: Node) => {
-    if (node.kind === 'part') ids.add(node.props.part);
+    if (node.kind === 'part') ids.add(node.props.part + (node.props.variant ? ':' + node.props.variant : ''));
     node.children.forEach(walk);
   };
   walk(root);
   return [...ids];
 }
 
-/** A block of a part with what the page says itself, as `say` in gesso-core's parts.rs. */
-function said(node: Node, own: OwnWords, newId: (id: string) => string): Node {
-  const { text, ...rest } = own[node.id] ?? {};
-  const props: Record<string, unknown> = { ...node.props, ...rest };
-  if (text !== undefined) {
+/** A block of a part with what the page says itself, as `say` in gesso-core's parts.rs. None when the page leaves it out. */
+function said(node: Node, own: OwnWords, newId: (id: string) => string, keep: boolean): Node[] {
+  const { shared, ...plain } = node.props as { shared?: Shared } & Record<string, unknown>;
+  const { text, hidden, ...rest } = own[node.id] ?? {};
+  if (hidden && shared?.hideable) return [];
+  const props: Record<string, unknown> = shared?.fixed ? plain : { ...plain, ...rest };
+  const words = shared?.fixed ? undefined : text;
+  if (words !== undefined) {
     delete props.text;
-    props[blockOf(node.kind)?.text ?? 'text'] = text;
+    props[blockOf(node.kind)?.text ?? 'text'] = words;
   }
-  return {
+  if (keep && shared) props.shared = shared;
+  return [{
     ...node,
     id: newId(node.id),
     props,
-    ...(text !== undefined && node.content !== undefined && { content: text }),
-    children: node.children.map((child) => said(child, own, newId)),
-  } as Node;
+    ...(words !== undefined && node.content !== undefined && { content: words }),
+    children: node.children.flatMap((child) => said(child, own, newId, keep)),
+  } as Node];
 }
+
+type PartNode = Extract<Node, { kind: 'part' }>;
+
+/** The blocks of a part in the look this place wears. Until those have come, the usual ones. */
+export const blocksOf = ({ props: { variant } }: PartNode, part?: SharedPart): Node[] =>
+  (variant && part?.looks?.[variant]) || (part?.blocks ?? Object.values(part?.looks ?? {})[0] ?? []);
 
 export type Parts = Readonly<Record<string, SharedPart | undefined>>;
 
@@ -68,8 +82,8 @@ export type Parts = Readonly<Record<string, SharedPart | undefined>>;
  */
 export function withParts(node: Node, parts: Parts): Node {
   if (node.kind === 'part') {
-    const blocks = parts[node.props.part]?.blocks ?? [];
-    return { ...node, children: blocks.map((block) => said(block, node.props.own ?? {}, (id) => `${node.id}.${id}`)) };
+    const blocks = blocksOf(node, parts[node.props.part]);
+    return { ...node, children: blocks.flatMap((block) => said(block, node.props.own ?? {}, (id) => `${node.id}.${id}`, true)) };
   }
   const children = node.children.map((child) => withParts(child, parts));
   return children.some((child, i) => child !== node.children[i]) ? { ...node, children } : node;
@@ -84,6 +98,6 @@ export async function placeParts(site: string, trees: Node[], signal?: AbortSign
 }
 
 /** The blocks of a part as blocks of the page, with ids of their own. */
-export function asSections(node: Extract<Node, { kind: 'part' }>, part: SharedPart, newId: () => string): Node[] {
-  return (part.blocks ?? []).map((block) => said(block, node.props.own ?? {}, newId));
+export function asSections(node: PartNode, part: SharedPart, newId: () => string): Node[] {
+  return blocksOf(node, part).flatMap((block) => said(block, node.props.own ?? {}, newId, false));
 }

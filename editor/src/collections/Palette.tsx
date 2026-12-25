@@ -41,14 +41,17 @@ async function search(site: string, q: string, after: string, signal: AbortSigna
 }
 
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
-const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.last_edited'), found: t('collections.Palette.in_your_site'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
+const KINDS: Record<Command['kind'], string> = { here: t('collections.Palette.on_this_page'), do: t('collections.Palette.make_something_new'), items: t('collections.Palette.last_edited'), found: t('collections.Palette.in_your_site'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
 
-export function Palette({ siteId, close, newPage, typed }: {
+export function Palette({ siteId, close, newPage, typed, here = [], leave }: {
   siteId: string;
   close: () => void;
   newPage: () => void;
   /** What was typed before this was there. */
   typed?: () => string;
+  /** What can be done with the page that is open, and the way from it to somewhere else. */
+  here?: Command[];
+  leave?: (url: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -87,7 +90,7 @@ export function Palette({ siteId, close, newPage, typed }: {
   const first = matching(own, q);
   const names = new Map(collections?.map((c) => [c.id, c.name]));
   // The best commands stand above what was found, so Enter never waits for the server.
-  const list = [...first.filter((c) => c.kind === 'do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'do')];
+  const list = [...(q ? matching(here, q) : here.slice(0, 8)), ...first.filter((c) => c.kind === 'do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'do')];
   const at = Math.min(active, list.length - 1);
   const waiting = !found || found.q !== q;
   const count = list.filter((command) => !command.more).length;
@@ -96,6 +99,11 @@ export function Palette({ siteId, close, newPage, typed }: {
   }, [at]);
 
   function run(command: Command, tab = false) {
+    if (command.run) {
+      close();
+      command.run();
+      return;
+    }
     if (command.newPage) {
       close();
       newPage();
@@ -109,6 +117,7 @@ export function Palette({ siteId, close, newPage, typed }: {
     if (command.more) return waiting ? undefined : ask(command.more);
     const url = command.url!;
     if (tab) return void window.open(url, '_blank', 'noopener');
+    if (leave) return leave(url);
     if (command.page) {
       if (!mayLeave()) return;
       forgetUnsaved();

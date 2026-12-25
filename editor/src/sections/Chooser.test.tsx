@@ -74,6 +74,13 @@ it('finds a section by other words than its name', async () => {
   expect(box.querySelector('[role=status]')!.textContent).toBe('No section fits these words.');
 });
 
+it('puts a section above the one it was asked for', async () => {
+  const at = root().children[1].id;
+  await act(() => render(<Chooser root={root()} selection={at} above site="site" close={() => {}} />, box));
+  await act(() => card('Contact with form')!.click());
+  expect(root().children[2].id).toBe(at);
+});
+
 it('adds the section with what the site has for it, and goes to its first words', async () => {
   const { close, added } = await open();
   await act(() => card('Contact with form')!.click());

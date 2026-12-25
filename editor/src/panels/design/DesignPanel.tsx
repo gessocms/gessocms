@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { kindLabel } from '../../canvas/kinds';
-import type { StateName, StyleKey, StyleName } from '../../state';
+import type { Node, StateName, StyleKey, StyleName } from '../../state';
+import { shownNode, shownRoot } from '../../state/store';
 import { DEVICES } from '../../state/device';
 import { can } from '../../state/role';
 import { useNames } from '../../look/site';
 import { useHard } from './hard';
-import { applyStyles, classesOf, takeOffOps, wearOps } from './apply';
+import { blockOf } from '../../blocks/registry';
+import { applyStyles, applyToAll, classesOf, takeOffOps, wearOps } from './apply';
 import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, stateAt, styleAt, type State } from './breakpoints';
 import { control, momentsOf, Spacing, takenAt, type Surface } from './controls';
 import { host } from './host';
@@ -21,6 +23,16 @@ type More = typeof import('./More').More;
 function loadFields(): Promise<{ ContentFields: Fields }> {
   const url = './contentFields.js';
   return import.meta.env.DEV ? import('./ContentFields') : import(/* @vite-ignore */ url);
+}
+
+function loadMaking(): Promise<typeof import('../../parts/Making')> {
+  const url = './partLooks.js';
+  return import.meta.env.DEV ? import('../../parts/Making') : import(/* @vite-ignore */ url);
+}
+function Leaves(props: { node: Node; canEdit: boolean }) {
+  const [part, set] = useState<Awaited<ReturnType<typeof loadMaking>>>();
+  useEffect(() => void loadMaking().then(set, () => {}), []);
+  return part ? <part.Leaves {...props} /> : null;
 }
 
 const WHERE = {
@@ -77,12 +89,13 @@ const wasOpen = () => {
 };
 
 export function DesignPanel() {
-  const { useDoc, findNode, store } = host();
-  const selection = useDoc((s) => s.selection);
-  const root = useDoc((s) => s.page?.root);
+  const { useDoc, store } = host();
+  const root = useDoc(shownRoot);
+  const inPart = useDoc((s) => s.page?.kind === 'part');
   const names = useNames(useDoc((s) => s.page?.siteId));
   const at = atDevice(useDoc((s) => s.device));
-  const node = root && selection ? findNode(root, selection) : undefined;
+  const node = useDoc(shownNode);
+  const also = useDoc((s) => s.also);
   const canEdit = can('edit');
   const [moment, setMoment] = useState<'' | StateName>('');
   const [night, setNight] = useState(false);
@@ -174,10 +187,11 @@ export function DesignPanel() {
     <fieldset key={id} class="d" disabled={!canEdit}>
       <p class="d-kind">{kindLabel(node.kind)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
+      {inPart && can('design') && <Leaves node={node} canEdit={canEdit} />}
       {/* The look of a shared part is that of its blocks. */}
       {node.kind !== 'part' && <>
       <div class="d-at">
-        <p>{WHERE[at]}</p>
+        <p>{WHERE[at]}{!!also?.length && ' ' + t('panels.design.DesignPanel.to_all', { count: also.length + 1 })}</p>
         {own.length > 0 && (
           <button type="button" class="d-link" onClick={() => applyStyles(id, own.map((prop) => ({ prop, value: '' })))}>
             {t('panels.design.DesignPanel.reset_all', { count: own.length })}
@@ -190,8 +204,8 @@ export function DesignPanel() {
           <SelectField label={node.kind === 'button' ? t('panels.design.DesignPanel.button_style') : t('panels.design.DesignPanel.text_style')} empty={t('panels.design.DesignPanel.none')} value={worn ?? ''}
             options={styles.map((one) => ({ value: one.id, label: one.name }))}
             onChange={(v) => {
-              const ops = wearOps(node, styles.find((one) => one.id === v));
-              if (ops.length) store.apply(ops);
+              const chosen = styles.find((one) => one.id === v);
+              applyToAll(id, (one) => (blockOf(one.kind)?.looks === blockOf(node.kind)?.looks ? wearOps(one, chosen) : []));
             }} />
           {look && <small>{can('manageAppearance') ? <a href={`?tab=Themes#${node.kind === 'button' ? 'buttons' : 'text'}`}>{t('panels.design.DesignPanel.change_everywhere', { name: look.name })}</a> : t('panels.design.DesignPanel.is_the_same_everywhere', { name: look.name })}</small>}
         </div>
@@ -202,12 +216,12 @@ export function DesignPanel() {
             options={names.classes.filter((one) => !wears.includes(one.id)).map((one) => ({ value: one.id, label: one.name }))}
             onChange={(v) => {
               const chosen = names.classes.find((one) => one.id === v);
-              if (chosen) store.apply(wearOps(node, chosen, true));
+              if (chosen) applyToAll(id, (one) => wearOps(one, chosen, true));
             }} />
           {classes.map((one) => (
             <span class="d-worn" key={one.id}>
               {can('manageAppearance') ? <a href="?tab=Themes#blocks" title={t('panels.design.DesignPanel.change_everywhere', { name: one.name })}>{one.name}</a> : one.name}
-              <button type="button" aria-label={t('panels.design.DesignPanel.take_off', { name: one.name })} onClick={() => store.apply(takeOffOps(node, one.id))}>×</button>
+              <button type="button" aria-label={t('panels.design.DesignPanel.take_off', { name: one.name })} onClick={() => applyToAll(id, (each) => (classesOf(each).includes(one.id) ? takeOffOps(each, one.id) : []))}>×</button>
             </span>
           ))}
         </div>
