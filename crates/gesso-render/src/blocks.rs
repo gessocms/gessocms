@@ -190,7 +190,7 @@ impl Tabs {
 }
 
 /// Styles of the blocks on this page.
-pub(crate) fn stylesheet(tree: &RenderNode) -> String {
+pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
     const KINDS: [RenderNodeKind; 16] = [
         RenderNodeKind::Icon,
         RenderNodeKind::Video,
@@ -214,7 +214,7 @@ pub(crate) fn stylesheet(tree: &RenderNode) -> String {
     if asks(tree) {
         out.extend(rules_of("gesso-ask"));
     }
-    if waits(tree) {
+    if buttons && waits(tree) {
         out.extend(rules_of(BUTTON));
     }
     if shell::has(tree, RenderNodeKind::Form) || shell::has(tree, RenderNodeKind::Slot) {
@@ -235,8 +235,9 @@ fn waits(node: &RenderNode) -> bool {
 }
 
 /// Styles of all of them, for the canvas.
-pub(crate) fn whole_stylesheet() -> String {
+pub(crate) fn whole_stylesheet(buttons: bool) -> String {
     let rules = CSS.lines().filter(|line| !line.starts_with("/*"));
+    let rules = rules.filter(move |line| buttons || !line.contains(BUTTON));
     // No script shows them there.
     let shown = [".gesso-modes[hidden]{display:inline-flex}"];
     rules.chain(shell::FORM_CSS.lines()).chain(shown).collect()
@@ -656,13 +657,28 @@ mod tests {
     fn a_button_that_leads_nowhere_has_the_type_of_the_site() {
         const RULE: &str = ":where(.gesso-button){font:inherit;letter-spacing:inherit}";
         let button = || node(RenderNodeKind::Button).with_text("Show the way");
-        let page = html(button());
+        let drawn = |node, buttons| {
+            let mut site = RenderSite::single(RenderPage::new("p", "about", "About", node));
+            site.shell.buttons = buttons;
+            render_page(&site, &site.pages[0], &RenderOptions::default())
+                .unwrap()
+                .html
+        };
+        let page = drawn(button(), true);
         assert!(
             page.contains(RULE) && page.contains("<button class=\"gesso-button\" type"),
             "{page}"
         );
-        let page = html(button().with_href("/way"));
+        let page = drawn(button().with_href("/way"), true);
         assert!(!page.contains("gesso-button"), "{page}");
+        // Pages that are online already stay as they are.
+        let page = drawn(button(), false);
+        assert!(
+            page.contains("<button type") && !page.contains("gesso-button"),
+            "{page}"
+        );
+        let canvas = |buttons| whole_stylesheet(buttons).contains(RULE);
+        assert!(canvas(true) && !canvas(false));
     }
 
     /// A page without them stays as it was, and each brings only its own.

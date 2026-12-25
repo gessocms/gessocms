@@ -28,6 +28,10 @@ pub struct SiteShell {
     /// before this existed keep a white window around their pages.
     #[serde(default)]
     pub fill: bool,
+    /// Give buttons that lead nowhere the type of the site. On sites from
+    /// before this existed they keep the one of the browser.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buttons: bool,
     /// Names and styles of the theme that the site changed or added.
     #[serde(default, skip_serializing_if = "Design::is_empty")]
     pub design: Design,
@@ -420,7 +424,7 @@ pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> Draw
     let mut out = DrawnShell {
         css: crate::css::all_looks(&shell.design)
             + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None)
-            + &crate::blocks::whole_stylesheet(),
+            + &crate::blocks::whole_stylesheet(shell.buttons),
         ..DrawnShell::default()
     };
     write_header(&mut out.header, site, Some(slug), ext);
@@ -538,6 +542,7 @@ mod tests {
         site.shell = SiteShell {
             theme: Some(SiteTheme::default()),
             fill: true,
+            buttons: false,
             design: Design::default(),
             menu: vec![
                 MenuLink {

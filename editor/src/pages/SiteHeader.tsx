@@ -5,7 +5,7 @@ import { Button, Input } from '../ui/controls';
 import { messageOf } from '../api/message';
 import { announce } from '../ui/notice';
 import type { FieldErrors } from '../ui/fieldErrors';
-import type { Data } from './Appearance';
+import { LOOK, type Data } from './Appearance';
 import { Goal } from './Goal';
 import { t } from '../words';
 
@@ -55,7 +55,7 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
         <p>
           {t('pages.SiteHeader.gesso_can_put_it_in')}
         </p>
-        <Button onClick={() => change({ ...draft, look: 1, header: { show: true, center: false, line: true } })}>
+        <Button onClick={() => change({ ...draft, look: LOOK, header: { show: true, center: false, line: true } })}>
           {t('pages.SiteHeader.use_the_site_header')}
         </Button>
       </div>

@@ -60,10 +60,13 @@ export function headHtmlFromInput(value: string): string {
   return value;
 }
 
+/** `CURRENT_LOOK` in appearance.rs: how a new site is drawn. */
+export const LOOK = 2;
+
 /** Like the server, start a site that shows nothing yet with the header Gesso draws. */
 export function withLook(doc: Data): Data {
   const shows = doc.theme || doc.links.length || doc.around || doc.webfont_url || doc.webfont_family;
-  return doc.look || shows ? doc : { ...doc, look: 1 };
+  return doc.look || shows ? doc : { ...doc, look: LOOK };
 }
 
 /** The shared parts around every page with something that visitors do not see yet. */

@@ -20,7 +20,7 @@ it('says where visitors load the web font from', () => {
 
 it('gives only a site that shows nothing yet the current look', () => {
   const doc = { revision: 0, components: [], links: [], theme: null };
-  expect(withLook(doc).look).toBe(1);
+  expect(withLook(doc).look).toBe(2);
   const old = { ...doc, links: [{ label: 'Work', href: '/work', depth: 0 }] };
   expect(withLook(old).look).toBeUndefined();
 });

@@ -58,8 +58,11 @@ pub fn router() -> Router<AppState> {
 
 /// How a site made by this version is drawn: the menu is part of a header with
 /// the site name, and the paper colour fills the window. Documents without a
-/// `look` are from before, and keep the plain list of links they had.
-const CURRENT_LOOK: u8 = 1;
+/// `look` are from before, and keep the plain list of links they had. A later
+/// number has what would change the pages of a site that is online already.
+const CURRENT_LOOK: u8 = BUTTONS_LOOK;
+/// Buttons that lead nowhere yet have the type of the site.
+const BUTTONS_LOOK: u8 = 2;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,7 +88,7 @@ pub(crate) struct Appearance {
     /// only.
     #[serde(default, skip_serializing)]
     own: Option<Design>,
-    /// [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
+    /// Up to [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<u8>,
     /// Absent keeps it, like the footer.
@@ -419,7 +422,7 @@ impl Appearance {
     }
 
     fn is_current(&self) -> bool {
-        self.look.is_some_and(|look| look >= CURRENT_LOOK)
+        self.look.is_some_and(|look| look > 0)
     }
 
     /// A site that shows nothing yet gets the menu of new sites with its first
@@ -577,6 +580,7 @@ impl Appearance {
         let header = self.header.as_ref();
         SiteShell {
             fill: theme.is_some(),
+            buttons: self.look >= Some(BUTTONS_LOOK),
             theme,
             design: self.design.clone(),
             menu: menu(&self.links, offline),
@@ -659,7 +663,7 @@ impl Appearance {
     }
 
     /// Blocks before and after the page: shared parts, and the plain menu
-    /// of a site from before [`CURRENT_LOOK`].
+    /// of a site without a `look`.
     // Use the same rendering, URL and CSS policies as the page body.
     pub fn globals(&self) -> (Vec<Value>, Vec<Value>) {
         let (mut before, mut after) = (self.stored("header"), self.stored("footer"));

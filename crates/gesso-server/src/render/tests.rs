@@ -104,7 +104,7 @@ fn a_list_a_quote_and_a_table_give_their_children_a_place() {
         ] }]),
     );
     assert!(
-        table.contains("<div class=\"gesso-sheet\" role=\"region\" aria-label=\"Prices\" tabindex=\"0\"><table><caption>Prices</caption><tbody><tr><th scope=\"col\">What</th><th scope=\"col\">Price</th></tr><tr><th scope=\"row\">Cut</th><td><button class=\"gesso-button\" type=\"button\">Book</button></td></tr></tbody></table></div>"),
+        table.contains("<div class=\"gesso-sheet\" role=\"region\" aria-label=\"Prices\" tabindex=\"0\"><table><caption>Prices</caption><tbody><tr><th scope=\"col\">What</th><th scope=\"col\">Price</th></tr><tr><th scope=\"row\">Cut</th><td><button type=\"button\">Book</button></td></tr></tbody></table></div>"),
         "{table}"
     );
 }
@@ -279,7 +279,7 @@ fn hostile_content_is_escaped_or_dropped() {
     assert!(!out.contains("<svg") && !out.contains("onerror"));
     assert!(!out.contains("evil.test") && out.matches("</style>").count() == 1);
     assert!(!out.contains("content:") && !out.contains("9999"));
-    assert!(out.contains("<button class=\"gesso-button\" type=\"button\">Go</button>"));
+    assert!(out.contains("<button type=\"button\">Go</button>"));
     assert!(out.contains("<b>ok</b>"));
 }
 

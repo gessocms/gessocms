@@ -479,7 +479,7 @@ fn write_head(
     }
     let has = |kind| shell::has(tree, kind);
     let mut ext_css = ext::stylesheet(ext);
-    ext_css.push_str(&blocks::stylesheet(tree));
+    ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons));
     let mut shell_css = shell::stylesheet(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
@@ -805,7 +805,9 @@ fn write_node(
         // The style of its words belongs to the line that opens it.
         Some(shape) => write_class(out, intern, node, &classes, shape),
         None if styled => write_class(out, intern, node, both, richtext::CLASS),
-        None if tag == "button" => write_class(out, intern, node, both, blocks::BUTTON),
+        None if tag == "button" && site.shell.buttons => {
+            write_class(out, intern, node, both, blocks::BUTTON)
+        }
         None => write_class(out, intern, node, both, ""),
     }
     if let Some(id) = html_id(node, headings) {
