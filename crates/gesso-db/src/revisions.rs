@@ -296,6 +296,33 @@ pub(crate) async fn fit_in(
     made_on: Option<i64>,
     base: &Base<'_>,
 ) -> Result<Result<Patch, Clash>, DbError> {
+    let insist = base.accept.is_some() && behind_accept(conn, &doc.target(), base).await?;
+    let same_length = suggestion.patch.len() == suggestion.inverse.len();
+    let (patch, clash) = match same_length {
+        true => fit_rest_in(conn, doc, suggestion, made_on, insist).await?,
+        // Made before its inverse was kept step by step: nothing to compare.
+        false if insist => (suggestion.patch.to_vec(), None),
+        false => {
+            let head = head_in(conn, &doc.target()).await?;
+            let clash = Clash {
+                by: head.name,
+                by_user: head.user,
+                ..Clash::default()
+            };
+            (Patch::new(), Some(clash))
+        }
+    };
+    Ok(clash.map_or(Ok(patch), Err))
+}
+
+/// [`fit_in`], with the patch for everything that nobody touched since.
+pub(crate) async fn fit_rest_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    suggestion: Suggestion<'_>,
+    made_on: Option<i64>,
+    insist: bool,
+) -> Result<(Patch, Option<Clash>), DbError> {
     let target = &doc.target();
     let writes = match made_on {
         Some(revision) => others_since(conn, target, revision, None).await?,
@@ -304,13 +331,11 @@ pub(crate) async fn fit_in(
     let log: Option<Vec<Touched>> = writes
         .as_ref()
         .and_then(|writes| writes.iter().map(|w| w.touched.clone()).collect());
-    let insist = base.accept.is_some() && behind_accept(conn, target, base).await?;
-    let fitted = suggest::fit(&doc.node(), suggestion, log.as_deref(), insist)
+    let (patch, differences) = suggest::fit_rest(&doc.node(), suggestion, log.as_deref(), insist)
         .map_err(|err| ValidationError::InvalidPatch(err.reason()))?;
-    let differences = match fitted {
-        Ok(patch) => return Ok(Ok(patch)),
-        Err(differences) => differences,
-    };
+    if differences.is_empty() {
+        return Ok((patch, None));
+    }
     let writes = writes.unwrap_or_default();
     let culprit = (writes.iter().rev())
         .find(|w| differences.iter().any(|d| names(w, &d.node)))
@@ -322,12 +347,13 @@ pub(crate) async fn fit_in(
             (head.name, head.user)
         }
     };
-    Ok(Err(Clash {
+    let clash = Clash {
         overlaps: differences.iter().map(Difference::overlap).collect(),
         differences,
         by,
         by_user,
-    }))
+    };
+    Ok((patch, Some(clash)))
 }
 
 /// Nothing newer than what the author accepted.
