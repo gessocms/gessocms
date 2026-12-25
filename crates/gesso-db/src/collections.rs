@@ -741,29 +741,76 @@ async fn items_after(
     rows.into_iter().map(items::to_item).collect()
 }
 
-/// Give every item of a collection other values, in its draft and live.
-async fn rewrite_all(
+/// The next items by id that have a value for `key`, in their draft or live.
+/// The small tables beside the items know that of all but those in the trash,
+/// so nobody reads the long texts of the others.
+async fn holders_after(
     conn: &mut SqliteConnection,
     collection_id: &str,
-    change: impl Fn(&Data) -> Data,
-) -> Result<(), DbError> {
-    let mut after = String::new();
-    loop {
-        let part = items_after(conn, collection_id, &after).await?;
-        let Some(last) = part.last() else {
-            return Ok(());
-        };
-        after.clone_from(&last.slug);
-        let next = part.into_iter().map(|item| {
-            let mut next = item.clone();
-            next.data = change(&item.data);
-            if let Some(live) = &mut next.live {
-                live.data = change(&live.data);
-            }
-            Rewrite { item, next }
-        });
-        rewrite_items(conn, next.collect()).await?;
-    }
+    key: &str,
+    after: &str,
+) -> Result<Vec<Item>, DbError> {
+    let rows: Vec<items::ItemRow> = sqlx::query_as(items::columns!(
+        "WITH held AS (
+             SELECT item_id FROM draft_items
+             WHERE collection_id = ?1 AND item_id > ?2 AND short_json -> ?3 IS NOT NULL
+             UNION SELECT item_id FROM live_items
+             WHERE collection_id = ?1 AND item_id > ?2 AND short_json -> ?3 IS NOT NULL
+             UNION SELECT id FROM items
+             WHERE collection_id = ?1 AND id > ?2 AND deleted_at IS NOT NULL
+                   AND iif(json_valid(data_json), data_json, '{}') -> ?3 IS NOT NULL
+             ORDER BY 1 LIMIT ?4)
+         SELECT",
+        "FROM items i WHERE i.id IN (SELECT item_id FROM held) ORDER BY i.id"
+    ))
+    .bind(collection_id)
+    .bind(after)
+    .bind(key)
+    .bind(PART)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(items::to_item).collect()
+}
+
+/// Change the next items that have a value for `key`, in their draft and live.
+/// `false` when there are no more after `after`, which is moved on.
+async fn rewrite_part(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    key: &str,
+    after: &mut String,
+    change: impl Fn(&mut Data),
+) -> Result<bool, DbError> {
+    let part = holders_after(conn, collection_id, key, after).await?;
+    let Some(last) = part.last() else {
+        return Ok(false);
+    };
+    after.clone_from(&last.id);
+    let next = part.into_iter().map(|item| {
+        let mut next = item.clone();
+        change(&mut next.data);
+        if let Some(live) = &mut next.live {
+            change(&mut live.data);
+        }
+        Rewrite { item, next }
+    });
+    rewrite_items(conn, next.collect()).await?;
+    Ok(true)
+}
+
+/// Take the values of a field from the next items that have one. `false` when
+/// there are no more after `after`, which is moved on. A field with many values
+/// is emptied in pieces like this before [`delete_field_in`], so that others
+/// can write in between.
+pub async fn empty_field_part_in(
+    conn: &mut SqliteConnection,
+    field: &Field,
+    after: &mut String,
+) -> Result<bool, DbError> {
+    let without = |data: &mut Data| {
+        data.remove(&field.key);
+    };
+    rewrite_part(conn, &field.collection_id, &field.key, after, without).await
 }
 
 async fn convert_items(
@@ -1007,15 +1054,14 @@ async fn rename_key(
     to: &str,
 ) -> Result<(), DbError> {
     let id = collection.id.clone();
-    let moved = |data: &Data| {
-        let mut data = data.clone();
+    let moved = |data: &mut Data| {
         if let Some(value) = data.remove(from) {
             data.insert(to.to_owned(), value);
         }
-        data
     };
     pending::field_renamed_in(conn, &id, from, to).await?;
-    rewrite_all(conn, &id, moved).await?;
+    let mut after = String::new();
+    while rewrite_part(conn, &id, from, &mut after, moved).await? {}
     let (old, new) = (format!("$.data.{from}"), format!("$.data.{to}"));
     sqlx::query(
         "UPDATE versions SET snapshot_json = json_remove(
@@ -1124,6 +1170,15 @@ pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 /// Remove a field and its values, also from what is live. Pages that show it
 /// keep their connection and show nothing there.
 pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let field = forget_field_in(conn, id).await?;
+    let mut after = String::new();
+    while empty_field_part_in(conn, &field, &mut after).await? {}
+    Ok(())
+}
+
+/// Remove a field and leave the values. The transaction does not end like this:
+/// it says whether [`delete_field_in`] would be allowed, and is undone.
+pub async fn forget_field_in(conn: &mut SqliteConnection, id: &str) -> Result<Field, DbError> {
     let stored = get_field_in(conn, id).await?.ok_or(DbError::NotFound)?;
     let mut collection = get_in(conn, &stored.collection_id)
         .await?
@@ -1138,12 +1193,7 @@ pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<()
     if collection.field_renamed(&stored.key, None) {
         write_settings(conn, &collection).await?;
     }
-    let without = |data: &Data| {
-        let mut data = data.clone();
-        data.remove(&stored.key);
-        data
-    };
-    rewrite_all(conn, &stored.collection_id, without).await
+    Ok(stored)
 }
 
 /// The template of a collection, if it has one that can still be edited.

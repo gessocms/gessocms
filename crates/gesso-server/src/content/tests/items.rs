@@ -1139,6 +1139,112 @@ async fn a_change_to_many_items_lets_others_write_in_between() {
     }
 }
 
+/// The values of a field go in pieces before the field does. Others write in
+/// between, whoever asked for it can leave, and every piece asks for permission.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
+    const MANY: i64 = 2000;
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let owner = Arc::new(app.person("ada", "owner").await);
+    let eddie = app.person("eddie", "editor").await;
+    let page = format!("/pages/{}", app.page("mine").await);
+    let made = json!({ "name": "Posts" });
+    let made = owner.post("/sites/s/collections", made).await.expect(201);
+    let collection = id(&made.json());
+    let path = format!("/collections/{collection}");
+    let mut fields = Vec::new();
+    for key in ["body", "note", "more"] {
+        let field = json!({ "name": key, "key": key, "type": "longtext" });
+        let made = owner.post(&format!("{path}/fields"), field).await;
+        fields.push(format!("/fields/{}", id(&made.expect(201).json())));
+    }
+    let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let long = "word ".repeat(200);
+    let data = json!({ "title": "One", "body": long, "note": long, "more": "x" });
+    for n in 0..MANY {
+        let item = Item {
+            id: new_id(),
+            collection_id: collection.clone(),
+            slug: format!("p{n}"),
+            data: data.as_object().unwrap().clone(),
+            ..Item::default()
+        };
+        gesso_db::items::create_in(&mut tx, item).await.unwrap();
+    }
+    // Some are live, some in the trash.
+    for sql in [
+        "UPDATE items SET published_slug = slug, published_data_json = data_json,
+             published_seo_json = '{}', published_at = 1, first_published_at = 1
+         WHERE rowid % 2 = 0",
+        "UPDATE items SET deleted_at = 1 WHERE rowid % 5 = 1",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let with = async |key: &str| -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM items WHERE data_json -> ?1 IS NOT NULL
+                 OR published_data_json -> ?1 IS NOT NULL",
+        )
+        .bind(key)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap()
+    };
+    let begun = async |key: &str| {
+        while with(key).await == MANY {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    };
+
+    // Whoever asked leaves, and somebody else saves again and again.
+    let request = tokio::spawn({
+        let (owner, field) = (Arc::clone(&owner), fields[0].clone());
+        async move { owner.delete(&field).await.status }
+    });
+    begun("body").await;
+    request.abort();
+    let mut most = MANY - with("body").await;
+    loop {
+        let before = with("body").await;
+        let title = json!({ "title": format!("Mine {before}") });
+        eddie.patch(&page, title).await.expect(200);
+        let after = with("body").await;
+        most = most.max(before - after);
+        if after == 0 {
+            break;
+        }
+    }
+    assert!(most < MANY * 3 / 4, "{most} items went ahead of one person");
+    let gone = async |field: &str| {
+        owner.get(&path).await.json()["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| !field.ends_with(f["id"].as_str().unwrap()))
+    };
+    while !gone(&fields[0]).await {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+
+    // Approval is asked for from now on: the rest stays as it is.
+    let request = tokio::spawn({
+        let (owner, field) = (Arc::clone(&owner), fields[1].clone());
+        async move { owner.delete(&field).await }
+    });
+    begun("note").await;
+    let on = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", on).await.expect(200);
+    request.await.unwrap().expect(409);
+    let left = with("note").await;
+    assert!(0 < left && left < MANY, "{left}");
+    assert!(!gone(&fields[1]).await);
+    // Refused before the first piece.
+    owner.delete(&fields[2]).await.expect(409);
+    assert_eq!(with("more").await, MANY);
+}
+
 /// Whoever leaves while many items change does not leave the site behind: it
 /// shows what was done until then, after one rebuild.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

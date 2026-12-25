@@ -22,6 +22,7 @@ use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, pages, pending, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
+use sqlx::{Connection, SqliteConnection};
 use std::collections::HashMap;
 use std::str::FromStr;
 
@@ -931,24 +932,65 @@ async fn delete_field(
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
-    let ip = ip.to_string();
-    let mut tx = user.begin(&state.pool).await?;
-    let field = collections::get_field_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let collection = collections::get_in(&mut tx, &field.collection_id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+    // To its end, also when the browser that asked for it is closed.
+    let work = tokio::spawn(async move {
+        let ip = ip.to_string();
+        remove_field(&state, (&user, &bypass), Actor::of(&user, &ip), &id).await
+    });
+    work.await.map_err(|_| ApiError::internal())??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Take the values of a field out of the items, then the field. With thousands
+/// of items that takes seconds, so others can write after each piece, and every
+/// piece asks again whether the field may go. Where one piece is enough, all of
+/// it is one transaction.
+async fn remove_field(
+    state: &AppState,
+    by: (&AuthUser, &Bypass),
+    actor: Actor<'_>,
+    id: &str,
+) -> Res<()> {
+    let action = "field.delete";
+    let owed = owe_if(state, false);
+    let mut tx = by.0.begin(&state.pool).await?;
+    let mut after = String::new();
+    loop {
+        let mut trial = tx.begin().await.map_err(DbError::from)?;
+        let collection = collection_of(&mut trial, id).await?;
+        let shown = live::Shown::of(&mut trial, &collection.id).await?;
+        let field = collections::forget_field_in(&mut trial, id).await?;
+        let visible = shown.changed(&mut trial, by, &collection, action).await?;
+        trial.rollback().await.map_err(DbError::from)?;
+        if visible {
+            owed.note();
+        }
+        let mut more = true;
+        while more && !tx.is_long() {
+            more = collections::empty_field_part_in(&mut tx, &field, &mut after).await?;
+        }
+        if !more {
+            break;
+        }
+        tx = by.0.pass(tx, &state.pool).await?;
+    }
+    let collection = collection_of(&mut tx, id).await?;
     let shown = live::Shown::of(&mut tx, &collection.id).await?;
-    live::delete_field(&mut tx, Actor::of(&user, &ip), &id).await?;
-    let by = (&user, &bypass);
-    let visible = shown
-        .changed(&mut tx, by, &collection, "field.delete")
-        .await?;
-    let owed = owe_if(&state, visible);
+    live::delete_field(&mut tx, actor, id).await?;
+    if shown.changed(&mut tx, by, &collection, action).await? {
+        owed.note();
+    }
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
+}
+
+async fn collection_of(conn: &mut SqliteConnection, id: &str) -> Res<Collection> {
+    let field = collections::get_field_in(conn, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let collection = collections::get_in(conn, &field.collection_id).await?;
+    Ok(collection.ok_or_else(ApiError::not_found)?)
 }
 
 async fn list_templates(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
