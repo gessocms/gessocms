@@ -293,7 +293,7 @@
     {
       "name": "edit_site",
       "title": "Edit menu and design",
-      "description": "Suggest a change to the menu, header, footer, redirects or design names (colours, type, spacing). Affects every page. Read the current values with get_site first.",
+      "description": "Suggest a change to the menu, the redirects or the design names (colours, type, spacing). Affects every page. Read the current values with get_site first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -425,7 +425,7 @@
     {
       "name": "publish_change",
       "title": "Publish a kept change",
-      "description": "Put online, now or at a time, a change that a person has kept. Refused if it is not kept, has problems, lacks a review, or its pages hold other unpublished edits.",
+      "description": "Put online, now or at a time, a change that a person has kept. Refused if it is not kept, lacks a review, or its pages hold other unpublished edits.",
       "inputSchema": {
         "type": "object",
         "properties": {
