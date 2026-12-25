@@ -1,0 +1,624 @@
+//! The review of a change: what it would do to each page, who asked for it and
+//! what leads away from the site, and the decision of a person.
+//!
+//! Reading it contacts nobody and writes nothing. The one thing here that
+//! leaves this server is a picture that somebody asks for by its address, see
+//! [`picture`].
+
+use super::decide::{self, Kept, Theirs, Which};
+use super::names::Names;
+use super::outside::{self, Outside, What};
+use super::read::fields_of;
+use super::say::whole;
+use super::tell::{self, Told};
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use gesso_core::changes::ChangeStatus;
+use gesso_core::content::{is_part_slug, Target, TargetKind};
+use gesso_core::roles::Permission;
+use gesso_core::suggest::Difference;
+use gesso_db::change_sets::{self, field_of, part, ChangeSet, Overlaps, Part, Reply, State as Is};
+use gesso_db::changes;
+use gesso_db::standing::{self, Standing};
+use gesso_db::targets::{info_in, Doc};
+use gesso_db::{approvals, audit, revisions, DbError};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Characters of an answer to the app.
+const MAX_REPLY: usize = 1000;
+/// Pages somebody decides about in one go.
+const MOST: usize = 200;
+
+/// Whoever may comment reads and answers. Every handler asks for what it
+/// needs itself.
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site}/changes/{change}", get(read))
+        .route("/sites/{site}/changes/{change}/of/{subject}", get(page))
+        .route("/sites/{site}/changes/{change}/keep", post(keep))
+        .route("/sites/{site}/changes/{change}/discard", post(discard))
+        .route("/sites/{site}/changes/{change}/undo", post(undo))
+        .route("/sites/{site}/changes/{change}/reply", post(reply))
+}
+
+/// One page, entry or file of a change, as a person reads it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Shown {
+    id: String,
+    /// `page`, `part` for a shared part, `template` for a layout, `item`,
+    /// `media`, or `site`.
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collection_id: Option<String>,
+    title: String,
+    /// `/pricing` or `posts/my-post`.
+    address: String,
+    status: ChangeStatus,
+    /// The change made this draft.
+    draft: bool,
+    /// Who changed the same place since.
+    since: Option<String>,
+    /// The places that somebody changed since, with all three texts.
+    clashes: Vec<Difference>,
+    /// Whether there is anything beside them.
+    rest: bool,
+    /// Whether blocks or fields change, so that there is a before and an after.
+    edited: bool,
+    /// Revision of the draft that this is about.
+    revision: i64,
+    /// Title, address, description, the trash, and whatever else a tool brings.
+    parts: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    standing: Option<Standing>,
+}
+
+/// Something that leads away, and where it stands.
+#[derive(Serialize)]
+struct Leads {
+    #[serde(flatten)]
+    outside: Outside,
+    /// Id of the page, entry or file.
+    of: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct View {
+    #[serde(flatten)]
+    set: ChangeSet,
+    /// The one who looks is the one who asked for it.
+    yours: bool,
+    /// What this answer is about. Keeping sends it back.
+    seen: String,
+    docs: Vec<Shown>,
+    /// Every new address that leads away from the site.
+    outside: Vec<Leads>,
+    /// How many more there are.
+    more_outside: usize,
+    replies: Vec<Reply>,
+    can: Can,
+}
+
+/// What this person may do now.
+#[derive(Serialize)]
+struct Can {
+    decide: bool,
+    publish: bool,
+    reply: bool,
+    undo: bool,
+}
+
+/// What a change says right now. It is another one after every edit of the app
+/// and every decision.
+async fn seen_in(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<String, DbError> {
+    let edits = change_sets::edits_in(conn, &set.id).await?;
+    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let mut all = Vec::with_capacity(edits.len() + parts.len());
+    for edit in edits {
+        all.push(json!([edit.id, edit.status, edit.patch]));
+    }
+    for one in parts {
+        all.push(json!([one.id, one.status, one.after, one.revision]));
+    }
+    Ok(approvals::digest(&json!([set.note, all])))
+}
+
+async fn found(conn: &mut SqliteConnection, at: &At) -> Res<ChangeSet> {
+    let set = change_sets::get_in(conn, &at.site, &at.change).await?;
+    Ok(set.ok_or_else(ApiError::not_found)?)
+}
+
+fn part_out(part: &Part, now: Option<&Value>) -> Value {
+    let mut out = json!({
+        "kind": part.kind, "name": part.name, "before": part.before, "after": part.after,
+    });
+    // Only when it is news.
+    if let Some(now) = now.filter(|now| **now != part.before && **now != part.after) {
+        out["now"] = now.clone();
+    }
+    out
+}
+
+/// Before and after of one page or entry: the draft as it is, and with what is
+/// still open in the change. Before is `None` for a draft that the change made.
+async fn sides(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    target: &Target,
+) -> Result<Option<(Option<Doc>, Doc)>, DbError> {
+    let Some(draft) = Doc::get_in_site(conn, &set.site_id, target).await? else {
+        return Ok(None);
+    };
+    let mut after = draft.clone();
+    for edit in change_sets::edits_in(conn, &set.id).await? {
+        if edit.status == ChangeStatus::Proposed && edit.target == *target {
+            let (patch, _, _) = changes::look_in(conn, &edit).await?;
+            after.apply(&patch)?;
+        }
+    }
+    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let mut new = false;
+    for one in parts.iter().filter(|one| one.subject == target.id) {
+        match one.kind.as_str() {
+            part::DRAFT => new = one.status == ChangeStatus::Proposed,
+            part::FIELD if one.status == ChangeStatus::Proposed => {
+                let now = field_of(&draft, &one.name);
+                if now == one.before {
+                    let to = one.after.as_str().unwrap_or_default();
+                    change_sets::set_field(&mut after, &one.name, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    let before = if new { None } else { Some(draft) };
+    Ok(Some((before, after)))
+}
+
+fn nothing() -> BTreeSet<Outside> {
+    BTreeSet::new()
+}
+
+/// Everything about one page or entry that is not decided.
+async fn open_doc(
+    conn: &mut SqliteConnection,
+    set: &ChangeSet,
+    told: &Told,
+    parts: &[Part],
+    own: Option<&str>,
+) -> Result<(Shown, Vec<Outside>), DbError> {
+    let mut shown = Shown {
+        id: told.subject.clone(),
+        kind: match &told.target {
+            Some(target) => target.kind.as_str().to_owned(),
+            None => parts
+                .iter()
+                .find(|one| one.subject == told.subject)
+                .map_or_else(|| "site".to_owned(), |one| one.subject_kind.clone()),
+        },
+        collection_id: None,
+        title: told.title.clone(),
+        address: told.address.clone(),
+        status: told.status,
+        draft: told.draft,
+        since: told.since.clone(),
+        clashes: Vec::new(),
+        rest: told.draft,
+        edited: false,
+        revision: 0,
+        parts: Vec::new(),
+        standing: None,
+    };
+    let is_open = told.status == ChangeStatus::Proposed;
+    let mine = |one: &&Part| one.subject == told.subject && one.status == told.status;
+    let mut leads: BTreeSet<Outside> = nothing();
+    let mut now: Option<Doc> = None;
+    if let Some(target) = &told.target {
+        if let Some(info) = info_in(conn, target).await? {
+            shown.revision = info.revision;
+            if is_part_slug(&info.slug) {
+                shown.kind = "part".into();
+            } else if target.kind == TargetKind::Page && info.collection_id.is_some() {
+                shown.kind = "template".into();
+            }
+            shown.collection_id = info.collection_id;
+        }
+        shown.standing = standing::of(conn, target).await?;
+        if is_open {
+            for edit in change_sets::edits_in(conn, &set.id).await? {
+                if edit.status == ChangeStatus::Proposed && edit.target == *target {
+                    shown.edited = true;
+                    let (patch, _, clash) = changes::look_in(conn, &edit).await?;
+                    shown.rest |= !patch.is_empty();
+                    let clash = clash.unwrap_or_default();
+                    shown.clashes.extend(clash.differences);
+                }
+            }
+            if let Some((before, after)) = sides(conn, set, target).await? {
+                let old = before.as_ref().map(Doc::node);
+                let old = old.map_or_else(nothing, |node| outside::of_node(&node, own));
+                leads.extend(outside::new(&old, outside::of_node(&after.node(), own)));
+                now = before;
+            }
+        }
+    }
+    for one in parts.iter().filter(mine) {
+        match one.kind.as_str() {
+            part::DRAFT => shown.edited = is_open,
+            part::FIELD => {
+                let is = now.as_ref().map(|doc| field_of(doc, &one.name));
+                shown.rest |= is.as_ref().is_none_or(|is| *is == one.before);
+                shown.parts.push(part_out(one, is.as_ref()));
+            }
+            part::ALT => {
+                let file = gesso_db::media::get_in(conn, &one.subject).await?;
+                let is = file.map(|file| Value::from(file.alt));
+                shown.rest |= is.as_ref() == Some(&one.before);
+                shown.parts.push(part_out(one, is.as_ref()));
+            }
+            kind => {
+                shown.rest = true;
+                shown.parts.push(part_out(one, None));
+                if is_open && kind != part::TRASH {
+                    leads.extend(of_part(one, own));
+                }
+            }
+        }
+    }
+    Ok((shown, leads.into_iter().collect()))
+}
+
+/// What a value that is no page leads to. A redirect always counts: it sends
+/// visitors somewhere else than they asked for.
+fn of_part(one: &Part, own: Option<&str>) -> Vec<Outside> {
+    if one.kind.contains(REDIRECT) || one.name.contains(REDIRECT) {
+        let list = |value: &Value| -> BTreeSet<Outside> {
+            let one = std::slice::from_ref(value);
+            let all = value.as_array().map_or(one, Vec::as_slice).iter();
+            let lines = all.filter_map(|one| {
+                let of = |key: &str| one.get(key).and_then(Value::as_str);
+                let url = format!("{} \u{2192} {}", of("from")?, of("to")?);
+                let what = What::Redirect;
+                Some(Outside { what, url })
+            });
+            lines.collect()
+        };
+        return outside::new(&list(&one.before), list(&one.after));
+    }
+    let before = outside::of_value(&one.before, own);
+    outside::new(&before, outside::of_value(&one.after, own))
+}
+const REDIRECT: &str = "redirect";
+
+async fn view(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    set: ChangeSet,
+) -> Res<View> {
+    let seen = seen_in(conn, &set).await?;
+    let own = crate::publish::address_of_site(state, conn, &set.site_id).await?;
+    let mut names = Names::load(conn, &set.site_id).await?;
+    let told = tell::told_in(conn, &mut names, &set).await?;
+    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let mut docs = Vec::with_capacity(told.len());
+    let mut leads = Vec::new();
+    for one in &told {
+        let (shown, more) = open_doc(conn, &set, one, &parts, own.as_deref()).await?;
+        let of = |outside| Leads {
+            outside,
+            of: shown.id.clone(),
+        };
+        leads.extend(more.into_iter().map(of));
+        docs.push(shown);
+    }
+    let more_outside = leads.len().saturating_sub(outside::MOST);
+    leads.truncate(outside::MOST);
+    let open = set.state == Is::Open;
+    let edits = user.can(Permission::Edit);
+    let kept = docs.iter().any(|doc| doc.status == ChangeStatus::Kept);
+    Ok(View {
+        yours: set.user_id.as_ref() == Some(&user.0.user_id),
+        seen,
+        docs,
+        outside: leads,
+        more_outside,
+        replies: change_sets::replies_in(conn, &set.id).await?,
+        can: Can {
+            decide: open && edits,
+            publish: edits && user.can(Permission::Publish),
+            reply: open && user.can(Permission::Comment),
+            undo: edits && kept && !open,
+        },
+        set,
+    })
+}
+
+#[derive(Deserialize)]
+struct At {
+    site: String,
+    change: String,
+}
+
+async fn read(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(at): Path<At>,
+) -> Res<Json<View>> {
+    user.require(Permission::Comment)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let set = found(&mut conn, &at).await?;
+    Ok(Json(view(&mut conn, &state, &user, set).await?))
+}
+
+#[derive(Deserialize)]
+struct Of {
+    site: String,
+    change: String,
+    subject: String,
+}
+
+/// Both sides of one page, for drawing them. Pages come one at a time, so a
+/// change of twenty pages is never in memory as a whole.
+async fn page(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(of): Path<Of>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Comment)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let at = At {
+        site: of.site,
+        change: of.change,
+    };
+    let set = found(&mut conn, &at).await?;
+    // Only what is in the change can be read here.
+    let mut target = None;
+    for edit in change_sets::edits_in(&mut conn, &set.id).await? {
+        if edit.target.id == of.subject {
+            target = Some(edit.target);
+        }
+    }
+    if target.is_none() {
+        let parts = change_sets::parts_in(&mut conn, &set.id).await?;
+        let mut parts = parts.into_iter().filter(|one| one.subject == of.subject);
+        target = parts.find_map(|one| one.target());
+    }
+    let target = target.ok_or_else(ApiError::not_found)?;
+    let sides = sides(&mut conn, &set, &target).await?;
+    let (before, after) = sides.ok_or_else(ApiError::not_found)?;
+    let names = Names::load(&mut conn, &set.site_id).await?;
+    let fields = json!(fields_of(&names, &after));
+    let revision = revisions::current_in(&mut conn, &target).await?;
+    let side = |doc: &Doc| match doc {
+        Doc::Page(page) => json!(crate::import::to_editor(page)),
+        Doc::Item { item, .. } => json!(item),
+    };
+    Ok(Json(json!({
+        "before": before.as_ref().map(side),
+        "after": side(&after),
+        "fields": fields,
+        "revision": revision,
+    })))
+}
+
+/// What to do with a place that somebody changed since.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Clashing {
+    /// Theirs stays.
+    Leave,
+    /// The suggestion takes its place, if nobody wrote after this revision.
+    Replace(i64),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keeping {
+    seen: String,
+    /// Ids of pages, entries and files. Without it, all of them.
+    only: Option<Vec<String>>,
+    #[serde(default)]
+    clashes: BTreeMap<String, Clashing>,
+}
+
+fn check_ids(only: Option<&Vec<String>>) -> Res<()> {
+    match only {
+        Some(ids) if ids.is_empty() || ids.len() > MOST => {
+            Err(Fail::field("only", "Choose at least one page."))
+        }
+        _ => Ok(()),
+    }
+}
+
+impl WireBody for Keeping {
+    const MAX_BYTES: usize = 64 * 1024;
+    fn validate(&self) -> Res<()> {
+        check_ids(self.only.as_ref())
+    }
+}
+
+fn which(only: Option<&Vec<String>>) -> Which<'_> {
+    only.map_or(Which::All, |ids| Which::Only(ids))
+}
+
+/// 409 for a change that is no longer what somebody looked at. `error` is
+/// `decided`, `moved` or `look_first`.
+fn stale(error: &str, message: String, of: &[&Theirs]) -> Fail {
+    let of: Vec<&str> = of.iter().map(|one| one.target.id.as_str()).collect();
+    let body = json!({ "error": error, "message": message, "of": of });
+    Fail::Body(StatusCode::CONFLICT, Box::new(body))
+}
+
+fn still_open(set: &ChangeSet) -> Res<()> {
+    match set.state {
+        Is::Open => Ok(()),
+        state => Err(stale("decided", whole::over(state), &[])),
+    }
+}
+
+fn by(theirs: &Theirs) -> &str {
+    let by = theirs.clash.as_ref().and_then(|clash| clash.by.as_deref());
+    by.unwrap_or(whole::SOMEBODY)
+}
+
+async fn keep(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(at): Path<At>,
+    Wire(body): Wire<Keeping>,
+) -> Res<Json<View>> {
+    user.require(Permission::Edit)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let set = found(&mut tx, &at).await?;
+    still_open(&set)?;
+    if seen_in(&mut tx, &set).await? != body.seen {
+        return Err(stale("moved", whole::added_to(&set.app), &[]));
+    }
+    let say = |say: &Clashing| match *say {
+        Clashing::Leave => Overlaps::Leave,
+        Clashing::Replace(revision) => Overlaps::Replace(revision),
+    };
+    let clashes = body.clashes.iter().map(|(id, one)| (id.clone(), say(one)));
+    let clashes: BTreeMap<String, Overlaps> = clashes.collect();
+    let ip = ip.to_string();
+    let who = (&user, Some(ip.as_str()));
+    let which = which(body.only.as_ref());
+    let kept = decide::keep(&mut tx, &state, who, &bypass, &set, which, &clashes);
+    let after = match kept.await? {
+        (Kept::Done(_), after) => after,
+        (Kept::Ask(theirs), _) => {
+            let first = theirs.first().map_or(whole::SOMEBODY, by);
+            let all: Vec<&Theirs> = theirs.iter().collect();
+            return Err(stale("look_first", whole::same_place(first), &all));
+        }
+    };
+    tx.commit().await.map_err(DbError::from)?;
+    after.run(&state).await;
+    answer(&state, &user, &at).await
+}
+
+/// The review as it is after a decision.
+async fn answer(state: &AppState, user: &AuthUser, at: &At) -> Res<Json<View>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let set = found(&mut conn, at).await?;
+    Ok(Json(view(&mut conn, state, user, set).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Discarding {
+    only: Option<Vec<String>>,
+}
+
+impl WireBody for Discarding {
+    const MAX_BYTES: usize = 64 * 1024;
+    fn validate(&self) -> Res<()> {
+        check_ids(self.only.as_ref())
+    }
+}
+
+async fn discard(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(at): Path<At>,
+    Wire(body): Wire<Discarding>,
+) -> Res<Json<View>> {
+    user.require(Permission::Edit)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let set = found(&mut tx, &at).await?;
+    still_open(&set)?;
+    let ip = ip.to_string();
+    let me = Some(user.0.user_id.as_str());
+    let which = which(body.only.as_ref());
+    decide::take_back(&mut tx, &state, (me, Some(&ip)), &set, which).await?;
+    let detail = whole::by(&set.app);
+    let id = Some(set.id.as_str());
+    audit::record(&mut *tx, "change.discard", me, id, Some(&ip), Some(&detail)).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    answer(&state, &user, &at).await
+}
+
+async fn undo(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(at): Path<At>,
+) -> Res<Json<View>> {
+    user.require(Permission::Edit)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let set = found(&mut tx, &at).await?;
+    if set.state == Is::Open {
+        return Err(stale("open", whole::NOT_DECIDED.to_owned(), &[]));
+    }
+    let ip = ip.to_string();
+    let after = match decide::undo(&mut tx, &state, (&user, Some(&ip)), &bypass, &set).await? {
+        Ok(after) => after,
+        Err(theirs) => {
+            let info = info_in(&mut tx, &theirs.target).await?;
+            let title = info.map(|info| info.title).unwrap_or_default();
+            let said = whole::not_back(&title, by(&theirs));
+            return Err(stale("look_first", said, &[&theirs]));
+        }
+    };
+    tx.commit().await.map_err(DbError::from)?;
+    after.run(&state).await;
+    answer(&state, &user, &at).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Answer {
+    text: String,
+}
+
+impl WireBody for Answer {
+    const MAX_BYTES: usize = 16 * 1024;
+    fn validate(&self) -> Res<()> {
+        let text = self.text.trim();
+        if text.is_empty() || text.contains('\0') {
+            return Err(Fail::field("text", "Write what should be different."));
+        }
+        if text.chars().count() > MAX_REPLY {
+            return Err(Fail::field("text", "Use at most 1000 characters."));
+        }
+        Ok(())
+    }
+}
+
+/// Answer the app. It reads the answer with the change and can say something
+/// else in it.
+async fn reply(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(at): Path<At>,
+    Wire(body): Wire<Answer>,
+) -> Res<Response> {
+    user.require(Permission::Comment)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let set = found(&mut tx, &at).await?;
+    still_open(&set)?;
+    let me = &user.0.user_id;
+    if !change_sets::reply_in(&mut tx, &set.id, me, body.text.trim()).await? {
+        return Err(ApiError::conflict("There are 50 answers already.").into());
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    let view = answer(&state, &user, &at).await?;
+    Ok((StatusCode::CREATED, view).into_response())
+}

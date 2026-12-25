@@ -4,6 +4,7 @@
 mod decisions;
 mod edits;
 mod outlines;
+mod reviews;
 
 use super::address;
 use super::change::{self, Done, Edits, New, Who};

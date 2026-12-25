@@ -371,6 +371,91 @@ pub(crate) async fn take_back(
     Ok(trashed)
 }
 
+/// Undo what a person kept of a change: every value goes back to what it was,
+/// where nobody wrote something else since. Drafts that came with it stay, as
+/// ordinary drafts, and what is online stays online.
+///
+/// `Err` names a page or an entry that somebody changed at the same place. The
+/// caller rolls back then.
+pub(crate) async fn undo(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    (user, ip): (&AuthUser, Option<&str>),
+    bypass: &Bypass,
+    set: &ChangeSet,
+) -> Res<Result<After, Theirs>> {
+    user.require(Permission::Edit)?;
+    let me = user.0.user_id.as_str();
+    let actor = Actor { user: me, ip };
+    let mut visible = false;
+    let kept = |status: ChangeStatus| status == ChangeStatus::Kept;
+    let mut edits = change_sets::edits_in(conn, &set.id).await?;
+    edits.retain(|edit| kept(edit.status));
+    let mut parts = change_sets::parts_in(conn, &set.id).await?;
+    parts.retain(|part| kept(part.status));
+    for trash in parts.iter().filter(|one| one.kind == part::TRASH) {
+        user.require(Permission::Delete)?;
+        if let Some(target) = trash.target() {
+            let info = info_in(conn, &target).await?;
+            if info.is_some_and(|info| info.deleted) {
+                crate::content::trash::take_out(conn, actor, &target).await?;
+            }
+        }
+        change_sets::decided_in(conn, &trash.id, ChangeStatus::Undone).await?;
+    }
+    for edit in edits {
+        let target = edit.target.clone();
+        let Some(before) = Doc::get_in_site(conn, &set.site_id, &target).await? else {
+            continue;
+        };
+        match change_sets::undo_edits_in(conn, edit, (Some(me), ip)).await {
+            Ok(_) => tell_in(conn, &before, &target).await?,
+            Err(SaveError::Clash(clash)) => {
+                return Ok(Err(Theirs {
+                    target,
+                    clash: Some(clash),
+                    fields: Vec::new(),
+                }))
+            }
+            Err(SaveError::Db(error)) => return Err(error.into()),
+        }
+    }
+    for parts in fields(&parts).into_values() {
+        let Some(target) = parts[0].target() else {
+            continue;
+        };
+        let Some(before) = Doc::get_in_site(conn, &set.site_id, &target).await? else {
+            continue;
+        };
+        let theirs = change_sets::undo_fields_in(conn, &set.site_id, &parts, me).await?;
+        if !theirs.is_empty() {
+            return Ok(Err(Theirs {
+                target,
+                clash: None,
+                fields: theirs,
+            }));
+        }
+        if let Some(info) = info_in(conn, &target).await? {
+            visible |= crate::appearance::waits_in(conn, &set.site_id, &info.slug).await?;
+        }
+        tell_in(conn, &before, &target).await?;
+    }
+    for alt in parts.iter().filter(|one| one.kind == part::ALT) {
+        let back = Part {
+            before: alt.after.clone(),
+            after: alt.before.clone(),
+            ..alt.clone()
+        };
+        visible |= keep_alt_in(conn, (user, ip), bypass, &back).await?;
+        change_sets::decided_in(conn, &alt.id, ChangeStatus::Undone).await?;
+    }
+    let detail = whole::by(&set.app);
+    let id = Some(set.id.as_str());
+    audit::record(&mut *conn, "change.undo", Some(me), id, ip, Some(&detail)).await?;
+    let owed = crate::publish::owe_if(state, visible);
+    Ok(Ok(After { owed }))
+}
+
 /// Close changes that nobody decided about in time, a few at a time. The
 /// drafts nobody touched go to the trash. False when none is left that could
 /// expire, so that whoever calls this can sleep until there is one.

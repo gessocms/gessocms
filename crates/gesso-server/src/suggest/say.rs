@@ -380,6 +380,24 @@ pub(crate) mod whole {
         format!("The change {id} is {state}, so there is nothing to publish.")
     }
     pub(crate) const REVIEW_NEXT: &str = "Ask a person to send it to review in the editor.";
+    /// For the person who decides.
+    pub(crate) const NOT_DECIDED: &str = "Nobody has decided about this yet.";
+    pub(crate) fn over(state: State) -> String {
+        match state {
+            State::Expired => "This suggestion has expired.".to_owned(),
+            other => format!("This suggestion is {} already.", self::state(other)),
+        }
+    }
+    pub(crate) fn added_to(app: &str) -> String {
+        format!("{app} has changed this suggestion since you opened it. Look at it again.")
+    }
+    pub(crate) fn same_place(by: &str) -> String {
+        format!("The same place was changed by {by} since. Compare both before you keep it.")
+    }
+    pub(crate) fn not_back(title: &str, by: &str) -> String {
+        let title = clip(title, 80);
+        format!("The same place on \"{title}\" was changed by {by} since. Its history has every earlier version.")
+    }
     pub(crate) const NOTHING_KEPT: &str = "Nothing of this change is waiting to go online.";
 }
 

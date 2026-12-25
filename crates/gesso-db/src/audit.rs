@@ -60,6 +60,7 @@ where
             (SELECT url FROM webhooks WHERE id = ?4),
             (SELECT original_name FROM media WHERE id = ?4),
             (SELECT title FROM review_requests WHERE id = ?4),
+            (SELECT NULLIF(note, '') FROM change_sets WHERE id = ?4),
             (SELECT COALESCE(display_name, name) FROM users WHERE id = ?4),
             (SELECT name FROM sites WHERE id = ?4)))"
     ))

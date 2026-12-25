@@ -299,6 +299,7 @@ fn signed_in_router() -> Router<AppState> {
         .merge(crate::render::bound::router())
         .merge(crate::publish::review_routes())
         .merge(crate::reviews::routes())
+        .merge(crate::suggest::review::routes())
         .merge(crate::mail::preference_routes())
         .merge(crate::connect::router())
 }
