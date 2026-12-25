@@ -19,8 +19,7 @@ test('the language is chosen in the account, holds for what the server says, and
   await app.open('/healthz');
   const { refused, changed, ...steps } = await changeLanguage(browser(), BIN);
   expect(steps).toEqual({ lang: 'pt-BR', others: [], canvas: 200, back: 'en', errors: [] });
-  expect(refused).toMatch(/\p{L}/u);
-  expect(refused).not.toMatch(/\bthe\b|\bcan\b/);
+  expect(refused).toEqual([409, expect.stringContaining('já é o endereço de')]);
   expect(changed).toBe(1);
 });
 
