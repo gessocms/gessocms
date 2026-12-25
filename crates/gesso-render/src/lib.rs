@@ -45,6 +45,7 @@ mod feeds;
 mod format;
 mod head;
 mod html;
+mod markdown;
 mod model;
 mod pager;
 mod paths;
@@ -80,6 +81,7 @@ pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
 };
+pub use markdown::{from_markdown, to_markdown, Form, MarkdownError, Picture};
 pub use model::{
     CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset,
     FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
