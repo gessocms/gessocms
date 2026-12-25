@@ -296,6 +296,23 @@ struct NewRequest {
     message: String,
 }
 
+impl NewRequest {
+    /// Whether it is about a page or an entry in this part of the site.
+    async fn is_inside(&self, conn: &mut SqliteConnection, reach: &Reach) -> Result<bool, DbError> {
+        if !reach.is_limited() {
+            return Ok(true);
+        }
+        let id = self.target_id.as_deref().unwrap_or_default();
+        let target = match self.kind {
+            Kind::ItemCreate => return Ok(reach.has_collection(id)),
+            Kind::ItemUpdate | Kind::ItemUnpublish | Kind::ItemDelete => Target::item(id),
+            Kind::PageUnpublish | Kind::PageTrash => Target::page(id),
+            _ => return Ok(false),
+        };
+        own_roles::has_in(conn, reach, &target).await
+    }
+}
+
 impl WireBody for NewRequest {
     /// The largest change, with room for the message around it.
     const MAX_BYTES: usize = <PatchItem as WireBody>::MAX_BYTES + 16 * 1024;
@@ -797,10 +814,10 @@ async fn create(
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let id = file_in(&mut tx, &state, actor, &site, input).await?;
-    if !own_roles::has_request_in(&mut tx, &user.0.reach(), &id).await? {
+    if !input.is_inside(&mut tx, &user.0.reach()).await? {
         return Err(ApiError::outside().into());
     }
+    let id = file_in(&mut tx, &state, actor, &site, input).await?;
     let view = view(&mut tx, &id, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);

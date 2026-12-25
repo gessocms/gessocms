@@ -480,10 +480,10 @@ fn bodies(route: &str, half: &Half, at: &str) -> Vec<Value> {
         "/api/editor/media/{id}" => vec![json!({ "alt": "Changed" })],
         "/api/editor/pages" => vec![json!({ "title": "New", "slug": format!("{at}/new") })],
         "/api/editor/sites/{site_id}/ai/ask" => vec![
-            json!({ "kind": "summary", "page": page }),
-            json!({ "kind": "summary", "item": item }),
-            json!({ "kind": "edit", "page": page, "prompt": "Shorter" }),
-            json!({ "kind": "entry", "collection": half.collection, "prompt": "News" }),
+            json!({ "do": "summary", "page": page }),
+            json!({ "do": "summary", "item": item }),
+            json!({ "do": "edit", "page": page, "prompt": "Shorter" }),
+            json!({ "do": "entry", "collection": half.collection, "prompt": "News" }),
         ],
         "/api/editor/sites/{site}/reviews" => vec![
             review("page.unpublish", page, Value::Null),
