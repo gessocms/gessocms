@@ -230,7 +230,7 @@ async fn a_file_that_cannot_be_loaded_stops_nothing_for_good() {
     made.unwrap();
     let failed = bench.load_and_keep(&id, Which::All).await.unwrap_err();
     assert!(
-        failed.contains("shop.png") && failed.contains("could not be loaded"),
+        failed.contains("shop.png") && failed.contains("Nothing is at its address any more."),
         "{failed}"
     );
     // The person discards the file, and keeps the page without it.

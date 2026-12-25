@@ -109,6 +109,31 @@ pub fn from_markdown(
     Ok(crate::sanitize_rich_text(&out))
 }
 
+/// `html` without the block that [`to_markdown`] writes as `{{keep id: …}}`, and
+/// that line. `None` when it has no such block.
+#[must_use]
+pub fn without_kept(html: &str, id: &str) -> Option<(String, String)> {
+    let none = |_: &str| None;
+    let mut writer = Writer::new(&none);
+    let sign = format!("{{{{keep {id}: ");
+    let pieces = parse(html);
+    let (mut out, mut gone) = (String::new(), None);
+    for part in parts(&pieces) {
+        let line = writer.part(&part);
+        if gone.is_none() {
+            if let Some(line) = line.filter(|line| line.starts_with(&sign)) {
+                gone = Some(line);
+                continue;
+            }
+        }
+        match part {
+            Part::Words(words) => write_stored(words, &mut out),
+            Part::Block(el) => write_stored(&[Piece::Element(el.clone())], &mut out),
+        }
+    }
+    gone.map(|gone| (out, gone))
+}
+
 fn one_line(pieces: Vec<Piece>) -> Result<Vec<Piece>, MarkdownError> {
     let mut blocks = pieces.into_iter().filter(|piece| !piece.is_blank());
     let Some(first) = blocks.next() else {

@@ -252,7 +252,7 @@ fn put(node: &mut Node, ops: &[Op]) -> Result<(), Refusal> {
     debug_assert!(ops.len() <= MAX_OPS);
     apply_mut(node, ops)
         .map(drop)
-        .map_err(|error| refuse(Code::ValueRefused, error.reason()))
+        .map_err(|error| super::change::steps_refused(error.reason()))
 }
 
 async fn section(
@@ -284,7 +284,18 @@ async fn section(
     };
     let texts = match value.get("texts") {
         None | Some(Value::Null) => Texts::new(),
-        Some(texts) => serde_json::from_value(texts.clone()).map_err(|_| shape())?,
+        Some(Value::Object(all)) => {
+            let mut texts = Texts::new();
+            for (key, said) in all {
+                let said = serde_json::from_value(said.clone()).map_err(|_| {
+                    refuse(Code::ValueRefused, say::no_text(name, key))
+                        .allowed(say::texts(&texts_of(known)))
+                })?;
+                texts.insert(key.clone(), said);
+            }
+            texts
+        }
+        Some(_) => return Err(shape().allowed(say::texts(&texts_of(known))).into()),
     };
     let mut node = known
         .build(&texts, std::iter::repeat_with(new_id))

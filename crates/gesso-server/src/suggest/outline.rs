@@ -306,6 +306,10 @@ pub(crate) fn no_part<'a>(
     names: impl Iterator<Item = &'a str>,
 ) -> Refusal {
     let names: BTreeSet<&str> = names.filter(|name| !name.is_empty()).collect();
+    if super::edit::BESIDE.contains(&part) {
+        return Refusal::new(Code::RefNotFound, say::no_ref(address, part))
+            .next(say::beside(address, part));
+    }
     let close = super::address::closest(part, names.into_iter(), 5);
     Refusal::new(Code::RefNotFound, say::no_ref(address, part))
         .allowed(say::closest(&close))

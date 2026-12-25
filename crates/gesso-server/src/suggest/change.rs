@@ -13,7 +13,7 @@ use super::value::{self, refuse, Slot};
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
 use crate::http::AppState;
-use gesso_core::changes::MAX_OPS;
+use gesso_core::changes::{ChangeError, MAX_OPS};
 use gesso_core::content::address::slug_or;
 use gesso_core::content::{new_id, Item, Target, ValidationError};
 use gesso_core::roles::Permission;
@@ -247,6 +247,7 @@ pub(crate) async fn edit(
         .await?
         .of(who.connection, Some(&set.id));
     let mut planner = Planner::new(&mut names, Some(&set.id), who.design());
+    planner.rev = ask.rev;
     planner.all(conn, ask.edits).await?;
     let plan = planner.plan;
     if let Some(read) = ask.rev {
@@ -381,6 +382,18 @@ async fn put(
     })
 }
 
+/// Why steps cannot be stored. Of a size it says how much fits.
+pub(super) fn steps_refused(why: &str) -> Refusal {
+    let is = |error: ChangeError| error.reason() == why;
+    if is(ChangeError::PatchTooLarge) {
+        return refuse(Code::ValueRefused, whole::MUCH).next(whole::MUCH_NEXT);
+    }
+    if is(ChangeError::StringTooLong) || is(ChangeError::ValueTooLarge) {
+        return refuse(Code::ValueRefused, whole::LONG_TEXT).next(whole::LONG_TEXT_NEXT);
+    }
+    refuse(Code::ValueRefused, why)
+}
+
 /// What the database refuses, in the words of the edit that asked for it.
 fn refused(error: DbError, work: &Work, count: usize) -> Problem {
     let at = |of: Option<usize>, refusal: Refusal| {
@@ -406,6 +419,16 @@ fn refused(error: DbError, work: &Work, count: usize) -> Problem {
                 refusal = refusal.allowed(whole::also(&rest.join(" ")));
             }
             at(work.edit_of(key), refusal)
+        }
+        DbError::Validation(ValidationError::InvalidPatch(why)) => {
+            let refusal = steps_refused(why);
+            // A suggestion for a page is kept as one piece, however many calls
+            // it took.
+            let refusal = match why == ChangeError::PatchTooLarge.reason() && !work.is_own() {
+                true => refusal.next(whole::MUCH_ELSEWHERE),
+                false => refusal,
+            };
+            at(None, refusal)
         }
         DbError::Validation(why) => at(None, refuse(Code::ValueRefused, why.to_string())),
         DbError::Refused { message, .. } => at(None, refuse(Code::ValueRefused, message)),

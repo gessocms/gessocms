@@ -15,7 +15,7 @@ use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
-use crate::import::migrate::fetch_document;
+use crate::import::migrate::{fetch_document, FetchError};
 use crate::media::sniff::{Group, Kind};
 use crate::media::{self, Ingested};
 use axum::http::StatusCode;
@@ -578,6 +578,17 @@ pub(crate) fn may_send(of: &Connected) -> bool {
     !of.needs_two_factor && of.level.within(of.role) >= Level::Suggest
 }
 
+/// Why another site gave out no file. The words of [`FetchError`] are about an
+/// import.
+fn reason(why: &FetchError) -> String {
+    match why {
+        FetchError::Status(404 | 410) => say::NOT_THERE.to_owned(),
+        FetchError::Status(401 | 403) => say::NOT_GIVEN.to_owned(),
+        FetchError::Status(code) => say::answered(*code),
+        why => why.to_string(),
+    }
+}
+
 async fn load_one(
     state: &AppState,
     by: (By<'_>, Option<&str>),
@@ -592,7 +603,7 @@ async fn load_one(
     let failed = |why: &str| stopped(&file, say::failed(&file.name, why));
     let path = match got {
         Ok(Ok(path)) => path,
-        Ok(Err(why)) => return Err(failed(&why.to_string())),
+        Ok(Err(why)) => return Err(failed(&reason(&why))),
         Err(_) => return Err(failed(say::SLOW)),
     };
     let got = media::ingest_file(state, &path, &file.name, &file.alt, by.0.id()).await;

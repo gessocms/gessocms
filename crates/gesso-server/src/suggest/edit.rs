@@ -6,9 +6,11 @@
 use super::address::{self, Thing};
 use super::build::{self, spaced};
 use super::names::Names;
-use super::outline::{block_id, describe, field_value, is_unseen, quoted, words, Outline, View};
+use super::outline::{
+    block_id, describe, field_value, is_rich, is_unseen, quoted, words, Outline, View,
+};
 use super::read;
-use super::refs::Refs;
+use super::refs::{Found, Refs};
 use super::refusal::{Code, Problem, Refusal};
 use super::say::{self, edit as text, value as value_text, whole};
 use super::value::{self, refuse, Around, Slot};
@@ -31,6 +33,9 @@ pub(crate) const MAX_TITLE: usize = 120;
 const KEYS: [&str; 10] = [
     "at", "do", "name", "value", "find", "with", "place", "blocks", "from", "texts",
 ];
+
+/// What a whole page has beside its blocks.
+pub(crate) const BESIDE: [&str; 4] = ["title", "slug", "description", "search_title"];
 
 /// Where a text stands in another one: from which byte to which.
 type Spans = Vec<(usize, usize)>;
@@ -104,6 +109,8 @@ pub(crate) struct Planner<'a> {
     pub set: Option<&'a str>,
     /// The person may change the design.
     pub design: bool,
+    /// Revisions that the app read, by address.
+    pub rev: Option<&'a Map<String, Value>>,
     pub plan: Plan,
     /// Which [`Work`] an address led to.
     seen: HashMap<String, usize>,
@@ -124,6 +131,7 @@ impl<'a> Planner<'a> {
             names,
             set,
             design,
+            rev: None,
             plan: Plan::default(),
             seen: HashMap::new(),
         }
@@ -183,6 +191,10 @@ impl<'a> Planner<'a> {
                         self.field(conn, index, number, name, value).await
                     }
                     (false, None) => self.beside(conn, index, number, name, value).await,
+                    // The answers name them like that.
+                    (false, Some(part)) if BESIDE.contains(&part) => {
+                        self.beside(conn, index, number, Some(part), value).await
+                    }
                     (false, Some(part)) => {
                         let id = self.plan.works[index].block(part)?;
                         self.set(conn, index, number, &id, name, value).await
@@ -205,6 +217,13 @@ impl<'a> Planner<'a> {
                 let work = &mut self.plan.works[index];
                 work.trash = Some(number);
                 work.told.push(Told::Trash);
+                Ok(())
+            }
+            "remove" if part.is_some_and(|part| self.plan.works[index].kept(part).is_some()) => {
+                let work = &mut self.plan.works[index];
+                let (op, was) = part.and_then(|part| work.kept(part)).ok_or_else(no_block)?;
+                work.put(number, vec![op])?;
+                work.told.push(Told::Gone { was });
                 Ok(())
             }
             "repeat" | "insert" | "move" | "remove" if is_item => {
@@ -373,9 +392,8 @@ impl<'a> Planner<'a> {
         name: Option<&str>,
         value: &Value,
     ) -> Result<(), Problem> {
-        let names = ["title", "slug", "description", "search_title"];
         let name = name.unwrap_or_default();
-        let Some(name) = names.into_iter().find(|known| *known == name) else {
+        let Some(name) = BESIDE.into_iter().find(|known| *known == name) else {
             let what = match name {
                 "" => text::NO_BLOCK.to_owned(),
                 name => value_text::no_name("page", name),
@@ -499,6 +517,12 @@ impl<'a> Planner<'a> {
             );
         }
         let Some(((id, old), at)) = found.first() else {
+            // It may have been there when the app read it.
+            let rev = self.rev.and_then(|rev| rev.get(&work.address));
+            if let Some(revision) = rev.and_then(Value::as_i64) {
+                let ops = places.iter().map(|(id, _)| work.touching(id)).collect();
+                work.check_ops_since(conn, revision, &ops).await?;
+            }
             let mut refusal = refuse(Code::TextNotFound, text::no_text(find_text));
             if let Some(close) = closest_text(&places, find_text) {
                 refusal = refusal.allowed(text::closest_text(&close));
@@ -845,7 +869,7 @@ fn ids(node: Option<&Node>, out: &mut BTreeSet<String>) {
 
 fn fill(node: &mut Node, ops: &[Op]) -> Result<(), Refusal> {
     let done = apply_mut(node, ops).map(drop);
-    done.map_err(|error| refuse(Code::ValueRefused, error.reason()))
+    done.map_err(|error| super::change::steps_refused(error.reason()))
 }
 
 /// Every block with words of its own, with them.
@@ -1021,6 +1045,43 @@ impl Work {
         block_id(&self.address, &self.refs, part)
     }
 
+    /// The step that takes a `{{keep …}}` line out of the formatted text it is
+    /// in, and the line.
+    fn kept(&self, part: &str) -> Option<(Op, String)> {
+        fn seek<'n>(node: &'n Node, part: &str) -> Option<(&'n Node, String, String)> {
+            let own = blocks::block(&node.kind).and_then(|block| block.text.as_deref());
+            let html = own
+                .filter(|_| is_rich(node))
+                .and_then(|name| node.props.get(name));
+            let found = html.and_then(Value::as_str);
+            let found = found.and_then(|html| gesso_render::without_kept(html, part));
+            match found {
+                Some((html, was)) => Some((node, html, was)),
+                None => node.children.iter().find_map(|child| seek(child, part)),
+            }
+        }
+        if self.refs.find(part) != Found::None {
+            return None;
+        }
+        let part = part.to_lowercase();
+        let set = |id: &str, prop: &str, html: String| Op::Set {
+            id: id.to_owned(),
+            prop: prop.to_owned(),
+            value: html.into(),
+        };
+        let mut rich = (self.fields.iter()).filter(|one| one.field_type == FieldType::RichText);
+        if !self.fields.is_empty() {
+            return rich.find_map(|field| {
+                let html = self.node.props.get(&field.key)?.as_str()?;
+                let (html, was) = gesso_render::without_kept(html, &part)?;
+                Some((set(&self.node.id, &field.key, html), was))
+            });
+        }
+        let (node, html, was) = seek(&self.node, &part)?;
+        let name = blocks::block(&node.kind)?.text.as_deref()?;
+        Some((set(&node.id, name, html), was))
+    }
+
     /// The key of a field, which an app may call title, slug or description.
     fn key(&self, name: &str) -> Result<String, Refusal> {
         if self.fields.iter().any(|field| field.key == name) {
@@ -1105,11 +1166,42 @@ impl Work {
         conn: &mut SqliteConnection,
         revision: i64,
     ) -> Result<(), Problem> {
+        self.check_ops_since(conn, revision, &self.ops).await
+    }
+
+    /// A step that is about the words of a block, or about a field.
+    fn touching(&self, id: &str) -> Op {
+        let (id, prop) = match self.fields.is_empty() {
+            true => {
+                let kind = find(&self.node, id).map(|node| node.kind.as_str());
+                let block = kind.and_then(blocks::block);
+                (
+                    id,
+                    block
+                        .and_then(|block| block.text.as_deref())
+                        .unwrap_or("text"),
+                )
+            }
+            false => (self.node.id.as_str(), id),
+        };
+        Op::Set {
+            id: id.to_owned(),
+            prop: prop.to_owned(),
+            value: Value::Null,
+        }
+    }
+
+    async fn check_ops_since(
+        &self,
+        conn: &mut SqliteConnection,
+        revision: i64,
+        ops: &Vec<Op>,
+    ) -> Result<(), Problem> {
         // Only the app itself writes a draft of its own.
         if self.is_own() || revision == self.desk.revision {
             return Ok(());
         }
-        let clash = revisions::changed_since_in(conn, &self.desk.doc, revision, &self.ops).await?;
+        let clash = revisions::changed_since_in(conn, &self.desk.doc, revision, ops).await?;
         match clash {
             Some(clash) => Err(since(&self.address, clash.by.as_deref()).into()),
             None => Ok(()),

@@ -34,6 +34,9 @@ pub(crate) fn no_ref(address: &str, part: &str) -> String {
 pub(crate) fn several_refs(address: &str, part: &str) -> String {
     format!("{address} has several blocks that end in \"{part}\".")
 }
+pub(crate) fn beside(address: &str, name: &str) -> String {
+    format!("It belongs to the whole page: read {address}, or set it with \"at\": \"{address}\", \"name\": \"{name}\".")
+}
 pub(crate) fn read_again(address: &str) -> String {
     format!("Read {address} again: blocks may have been removed since.")
 }
@@ -185,7 +188,8 @@ pub(crate) mod value {
         "A style is one CSS value, such as 24px, 50%, #0c6b4d or var(--site-space-m).";
     pub(crate) const KEPT: &str =
         "Every {{keep …}} line stands for something that Markdown cannot say. Put it back, on a line of its own.";
-    pub(crate) const KEPT_NEXT: &str = "To take it away, remove the block.";
+    pub(crate) const KEPT_NEXT: &str =
+        "To take it away, use do remove with that id in \"at\", such as posts/my-post#k3f9.";
     pub(crate) const NO_KEEP: &str = "Leave it out: it was not in this text.";
     pub(crate) const DESIGN: &str = "Only people who may change the design can do that.";
     pub(crate) const DESIGN_NEXT: &str =
@@ -307,6 +311,15 @@ pub(crate) mod whole {
     pub(crate) const REVIEW: &str = "Ask the person to look at the change and keep it.";
     pub(crate) const FIELDS_OF_PAGE: &str =
         "A page takes \"blocks\", and an entry of a collection takes \"fields\".";
+    pub(crate) const MUCH: &str =
+        "That is too much at once. About 60,000 characters fit, with everything around the words.";
+    pub(crate) const MUCH_NEXT: &str =
+        "Send the first part, and the rest in further calls with the same change.";
+    pub(crate) const MUCH_ELSEWHERE: &str =
+        "Send the first part, and the rest in another change: leave \"change\" out there.";
+    pub(crate) const LONG_TEXT: &str =
+        "This text is too long. One block takes up to 32,000 characters.";
+    pub(crate) const LONG_TEXT_NEXT: &str = "Make several blocks of it.";
     pub(crate) const LONG: &str = "Split the change into several.";
 
     pub(crate) const OWN_DRAFT: &str = "(a new draft of this change, with these edits in it)";
@@ -674,6 +687,11 @@ pub(crate) mod files {
     pub(crate) const URL_ALLOWED: &str =
         "A whole address of up to 2,000 characters that starts with https:// and has no password in it.";
     pub(crate) const SLOW: &str = "The other site took too long.";
+    pub(crate) const NOT_THERE: &str = "Nothing is at its address any more.";
+    pub(crate) const NOT_GIVEN: &str = "The other site does not give it out.";
+    pub(crate) fn answered(code: u16) -> String {
+        format!("The other site answered with error {code}.")
+    }
     pub(crate) const TOO_LATE: &str =
         "Somebody has decided about this file meanwhile, or it is here already.";
     pub(crate) const NOT_KEPT: &str = "came with a suggestion that nobody kept";

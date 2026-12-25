@@ -667,3 +667,150 @@ async fn reading_and_writing_back_changes_nothing_on_any_starter() {
         }
     }
 }
+
+/// The answer says how much fits and how to go on, and that way works.
+#[tokio::test]
+async fn a_long_page_is_sent_in_several_calls() {
+    let bench = Bench::with("product-launch").await;
+    let block =
+        |at: usize| json!({ "kind": "text", "text": format!("{at} {}", "word ".repeat(200)) });
+    let blocks: Vec<Value> = (0..70).map(block).collect();
+    let new = |blocks| New {
+        title: "Long",
+        blocks: Some(blocks),
+        ..NEW
+    };
+    let refusal = bench.create(new(&blocks)).await.unwrap_err().text();
+    assert!(
+        refusal.contains("60,000") && refusal.contains("the same change"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("patch"), "{refusal}");
+    let id = bench.create(new(&blocks[..35])).await.unwrap().set.id;
+    let rest = json!([{ "at": "/long", "do": "insert", "blocks": blocks[35..] }]);
+    bench.edit_in(Some(&id), rest, Map::new()).await.unwrap();
+    // To a page that is there already.
+    let all = json!([{ "at": "/", "do": "insert", "blocks": blocks }]);
+    let refusal = bench.edit(all).await.unwrap_err().text();
+    assert!(refusal.contains("another change"), "{refusal}");
+    let half = |part: &[Value]| json!([{ "at": "/", "do": "insert", "blocks": part }]);
+    let id = bench.edit(half(&blocks[..35])).await.unwrap().set.id;
+    let more = half(&blocks[35..]);
+    let refusal = bench.edit_in(Some(&id), more.clone(), Map::new()).await;
+    let refusal = refusal.unwrap_err().text();
+    assert!(refusal.contains("another change"), "{refusal}");
+    bench.edit(more).await.unwrap();
+    // One text that is too long by itself.
+    let text = json!([{ "kind": "text", "text": "word ".repeat(9_000) }]);
+    let edit = json!([{ "at": "/", "do": "insert", "blocks": text }]);
+    let refusal = bench.edit(edit).await.unwrap_err().text();
+    assert!(refusal.contains("32,000"), "{refusal}");
+}
+
+/// What Markdown cannot say goes away by its id, in an entry and in a block.
+#[tokio::test]
+async fn an_embed_in_a_text_is_removed_by_its_id() {
+    let bench = Bench::with("blog").await;
+    let html = "<p>One</p><figure data-embed=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\"></figure><p>Two</p>";
+    let post = bench.target("posts/the-list-on-the-fridge").await;
+    let about = bench.target("/about").await;
+    let page = bench.read("/about").await;
+    let short = find(&page, "] text");
+    let block = bench.block(&about, &short).await;
+    let set = |id: &str, prop: &str, value: Value| Op::Set {
+        id: id.to_owned(),
+        prop: prop.into(),
+        value,
+    };
+    let root = bench.doc(&post).await.node().id;
+    bench
+        .person_writes(&bench.user, &post, vec![set(&root, "body", json!(html))])
+        .await;
+    let patch = vec![
+        set(&block, "rich", json!(true)),
+        set(&block, "text", json!(html)),
+    ];
+    bench.person_writes(&bench.user, &about, patch).await;
+    for (place, at) in [
+        (
+            "posts/the-list-on-the-fridge",
+            "posts/the-list-on-the-fridge#body".to_owned(),
+        ),
+        ("/about", format!("/about#{short}")),
+    ] {
+        let read = bench.read(&at).await;
+        let line = read.lines().find(|line| line.contains("{{keep")).unwrap();
+        let id = line
+            .split("{{keep ")
+            .nth(1)
+            .unwrap()
+            .split(':')
+            .next()
+            .unwrap();
+        let not = json!({ "at": at, "do": "set", "value": "One\n\nTwo" });
+        let (code, text) = refused(&bench, not).await;
+        assert_eq!(code, Code::WouldLose);
+        assert!(text.contains("do remove"), "{text}");
+        let edit = json!([{ "at": format!("{place}#{id}"), "do": "remove" }]);
+        let done = bench.edit(edit).await.unwrap();
+        let answer = done.text("http://x");
+        assert!(
+            answer.contains(&format!("removed: {{{{keep {id}")),
+            "{answer}"
+        );
+        let page = with_change(&bench, place, &done.set.id).await;
+        let page = serde_json::to_string(&page).unwrap();
+        assert!(!page.contains("youtube"), "{page}");
+        assert!(page.contains("<p>One</p><p>Two</p>"), "{page}");
+    }
+    let field = json!({ "at": "posts/the-list-on-the-fridge#body", "do": "remove" });
+    let (_, text) = refused(&bench, field).await;
+    assert!(text.contains("An entry has fields"), "{text}");
+}
+
+#[tokio::test]
+async fn a_refusal_leads_to_the_next_step() {
+    let (bench, home) = launch().await;
+    let ben = bench.colleague("Ben", Role::Editor).await;
+    let target = bench.target("/").await;
+    let price = bench.block(&target, &find(&home, "\"$8\"")).await;
+    let set = Op::Set {
+        id: price,
+        prop: "text".into(),
+        value: json!("$12"),
+    };
+    bench.person_writes(&ben, &target, vec![set]).await;
+    // The text is gone because somebody else wrote there.
+    let rev: Map<String, Value> = json!({ "/": 1 }).as_object().unwrap().clone();
+    let old = |at: &str| json!([{ "at": at, "do": "replace_text", "find": "$8", "with": "$9" }]);
+    for at in ["/".to_owned(), at(&home, "\"$8\"")] {
+        let not = bench
+            .edit_in(None, old(&at), rev.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(not.code, Code::ChangedSince, "{}", not.text());
+        assert!(not.text().contains("Ben"), "{}", not.text());
+    }
+    // It never was in the text that nobody touched.
+    let text = json!([{ "at": at(&home, "One shared page"), "do": "replace_text", "find": "$8", "with": "$9" }]);
+    let not = bench.edit_in(None, text, rev).await.unwrap_err();
+    assert_eq!(not.code, Code::TextNotFound, "{}", not.text());
+    // The answers write [description], so it is an address as well.
+    let set = json!([{ "at": "/#description", "do": "set", "value": "Short." }]);
+    let answer = bench.edit(set).await.unwrap().text("http://x");
+    assert!(answer.contains("[description]"), "{answer}");
+    let read = bench
+        .read_as("/#description", View::Outline)
+        .await
+        .unwrap_err();
+    assert!(read.text().contains("the whole page"), "{}", read.text());
+    let (_, text) = refused(
+        &bench,
+        json!({ "at": "/", "do": "insert", "blocks": [{ "section": "questions", "texts": { "questions": ["What?"] } }] }),
+    )
+    .await;
+    assert!(
+        text.contains("questions (a list of {answer, question})"),
+        "{text}"
+    );
+}
