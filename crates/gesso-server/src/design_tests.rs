@@ -22,6 +22,10 @@ const CALLS: &[&str] = &[
     "gesso-server/src/appearance/overrides.rs update_by",
     "gesso-server/src/content/first_pages.rs create_in",
     "gesso-server/src/content/first_pages.rs create_template_in",
+    "gesso-server/src/content/languages.rs create_in",
+    "gesso-server/src/content/languages.rs parts::store_in",
+    "gesso-server/src/content/languages.rs rename_in",
+    "gesso-server/src/content/languages.rs update_by",
     "gesso-server/src/content/pages.rs rename_in",
     "gesso-server/src/content/parts.rs parts::create_in",
     "gesso-server/src/content/schema.rs create_template_in",
@@ -303,6 +307,10 @@ const WAYS: &[(&str, Need)] = &[
     ("new page from a layout", EDIT),
     ("new page from a saved template", EDIT),
     ("template from a page", DESIGN),
+    ("translate a page", EDIT),
+    ("words of a translation", EDIT),
+    ("arrange a translation like the original", EDIT),
+    ("translate a shared part", EDIT),
     ("item fields", EDIT),
     ("items in bulk", EDIT),
     ("copy of an item", EDIT),
@@ -541,6 +549,34 @@ impl Desk {
             "template from a page" => {
                 let save = json!({"page": id, "name": slug});
                 person.post("/sites/s/page-templates", save).await
+            }
+            "translate a page"
+            | "words of a translation"
+            | "arrange a translation like the original"
+            | "translate a shared part" => {
+                let several = json!({"languages": ["pt"]});
+                self.owner.patch("/sites/s", several).await.expect(200);
+                let mut of = id.clone();
+                if way == "translate a shared part" {
+                    let part = json!({"name": slug, "node": with_new_ids(hero)});
+                    let made = self.owner.post("/sites/s/parts", part).await;
+                    of = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+                }
+                let path = format!("/pages/{of}/languages/pt");
+                if way.starts_with("translate") {
+                    person.post(&path, json!({"texts": {}})).await
+                } else {
+                    let made = self.owner.post(&path, json!({"texts": {}})).await;
+                    let own = made.expect(201).json()["own"].clone();
+                    let key = format!("{title}.text");
+                    let body = json!({"revision": own["revision"], "texts": {key: {"text": "Olá"}},
+                                      "layout": way.starts_with("arrange")});
+                    let reply = person.put(&path, body).await;
+                    let copy = draft(&self.app, own["id"].as_str().unwrap()).await;
+                    let new = copy.children[0].children[0].props["text"] == "Olá";
+                    assert_eq!(new, reply.status.is_success(), "{}: {}", way, reply.text);
+                    reply
+                }
             }
             "item fields" => {
                 let item = self.item().await;
