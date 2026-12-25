@@ -1,0 +1,13 @@
+[package]
+name = "gesso-pictures"
+description = "What goes over every pixel of an upload for GessoCMS: smaller sizes and encoders. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+image.workspace = true
+png.workspace = true
+webp-lossy.workspace = true

@@ -15,6 +15,7 @@ path = "src/main.rs"
 argon2.workspace = true
 gesso-core.workspace = true
 gesso-db.workspace = true
+gesso-pictures.workspace = true
 axum.workspace = true
 tokio.workspace = true
 clap.workspace = true
@@ -39,8 +40,6 @@ gesso-render.workspace = true
 async-graphql.workspace = true
 thiserror.workspace = true
 image.workspace = true
-png.workspace = true
-webp-lossy.workspace = true
 quick-xml.workspace = true
 tokio-stream.workspace = true
 pulldown-cmark.workspace = true
@@ -81,6 +80,7 @@ tokio.workspace = true
 base64.workspace = true
 getrandom.workspace = true
 clap.workspace = true
+webp-lossy.workspace = true
 
 [[bench]]
 name = "http"

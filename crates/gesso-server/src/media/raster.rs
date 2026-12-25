@@ -6,20 +6,16 @@
 //! except pixels: every output is produced by our own encoders, so EXIF, GPS,
 //! XMP, ICC and text chunks are gone.
 
-use super::shrink::shrink;
 use super::sniff::Kind;
 use super::{Limits, MediaError, VARIANT_WIDTHS};
+use gesso_pictures::shrink;
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
-use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
-use image::codecs::webp::{WebPDecoder, WebPEncoder};
+use image::codecs::jpeg::JpegDecoder;
+use image::codecs::webp::WebPDecoder;
 use image::metadata::Orientation;
-use image::{
-    AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder,
-    ImageError,
-};
-use png::{ColorType, Compression, Filter};
+use image::{AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError};
 use std::borrow::Cow;
-use std::io::{self, Cursor, Write};
+use std::io::Cursor;
 
 const JPEG_QUALITY: u8 = 85;
 /// Looks like the JPEG at [`JPEG_QUALITY`] at well under half its size.
@@ -324,137 +320,28 @@ fn rgba(img: &DynamicImage) -> Cow<'_, [u8]> {
 
 fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
     let (width, height) = (img.width(), img.height());
-    let mut out = Vec::new();
-    let fail = |_| MediaError::Internal;
-    match kind {
-        Kind::Jpeg => {
-            JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-                .write_image(&rgb(img), width, height, ExtendedColorType::Rgb8)
-                .map_err(fail)?;
-        }
-        Kind::Png => {
-            out = if img.color().has_alpha() {
-                encode_png(&rgba(img), width, height, ColorType::Rgba)?
-            } else {
-                encode_png(&rgb(img), width, height, ColorType::Rgb)?
-            };
-        }
-        Kind::Webp => {
-            if img.color().has_alpha() {
-                WebPEncoder::new_lossless(&mut out)
-                    .write_image(&rgba(img), width, height, ExtendedColorType::Rgba8)
-                    .map_err(fail)?;
-            } else {
-                WebPEncoder::new_lossless(&mut out)
-                    .write_image(&rgb(img), width, height, ExtendedColorType::Rgb8)
-                    .map_err(fail)?;
-            }
-        }
+    let has_alpha = img.color().has_alpha();
+    let bytes = match kind {
+        Kind::Jpeg => gesso_pictures::jpeg(&rgb(img), width, height, JPEG_QUALITY),
+        Kind::Png if has_alpha => gesso_pictures::png(&rgba(img), width, height, true),
+        Kind::Png => gesso_pictures::png(&rgb(img), width, height, false),
+        Kind::Webp if has_alpha => gesso_pictures::webp_lossless(&rgba(img), width, height, true),
+        Kind::Webp => gesso_pictures::webp_lossless(&rgb(img), width, height, false),
         Kind::Gif => {
+            let mut out = Vec::new();
             let mut enc = GifEncoder::new_with_speed(&mut out, 10);
-            enc.encode_frame(Frame::new(img.to_rgba8())).map_err(fail)?;
+            let done = enc.encode_frame(Frame::new(img.to_rgba8()));
+            drop(enc);
+            done.ok().map(|()| out)
         }
-        _ => return Err(MediaError::Internal),
-    }
+        _ => None,
+    };
     Ok(Encoded {
-        bytes: out,
+        bytes: bytes.ok_or(MediaError::Internal)?,
         width,
         height,
         webp: None,
     })
-}
-
-/// Try a stronger lossless compressor and keep the fast encoding as a size
-/// ceiling. Both encoders use the same sanitized pixels.
-fn encode_png(
-    pixels: &[u8],
-    width: u32,
-    height: u32,
-    color: ColorType,
-) -> Result<Vec<u8>, MediaError> {
-    let write = |how, most| write_png(pixels, (width, height), color, how, most);
-    // What cannot be compressed gets longer by it. As it is, each row has one
-    // byte more, each block five, and the rest of the file 63.
-    let rows = pixels.len() + height as usize;
-    let as_it_is = rows + (rows / 32_768 + 1) * 5 + 63;
-    let fast = match write(Compression::Fast, as_it_is)? {
-        Some(fast) => fast,
-        None => write(Compression::NoCompression, usize::MAX)?.ok_or(MediaError::Internal)?,
-    };
-    // Bound the additional CPU of the optional pass.
-    if u64::from(width) * u64::from(height) > 4_000_000 || fast.len() > 4 * 1024 * 1024 {
-        return Ok(fast);
-    }
-    Ok(write(Compression::Balanced, fast.len() - 1)?.unwrap_or(fast))
-}
-
-/// `None` as soon as it gets longer than `most`. It goes into the file while it
-/// is made, since the encoder would hold all of it a second time.
-fn write_png(
-    pixels: &[u8],
-    (width, height): (u32, u32),
-    color: ColorType,
-    how: Compression,
-    most: usize,
-) -> Result<Option<Vec<u8>>, MediaError> {
-    const CHUNK: usize = 256 * 1024;
-    let mut out = Capped {
-        bytes: Vec::new(),
-        most,
-        exceeded: false,
-    };
-    let mut encoder = png::Encoder::new(&mut out, width, height);
-    encoder.set_color(color);
-    encoder.set_compression(how);
-    encoder.set_filter(Filter::Adaptive);
-    let written = (|| {
-        let mut writer = encoder.write_header()?;
-        if pixels.len() > CHUNK {
-            let mut stream = writer.stream_writer_with_size(CHUNK)?;
-            stream.write_all(pixels)?;
-            stream.finish()?;
-        } else {
-            writer.write_image_data(pixels)?;
-        }
-        writer.finish()
-    })();
-    match written {
-        _ if out.exceeded => Ok(None),
-        Ok(()) => {
-            // It stays while the other sizes are made.
-            out.bytes.shrink_to_fit();
-            Ok(Some(out.bytes))
-        }
-        Err(_) => Err(MediaError::Internal),
-    }
-}
-
-/// Grows by a quarter. By doubling, a large picture would take three times its
-/// own size for a moment.
-struct Capped {
-    bytes: Vec<u8>,
-    most: usize,
-    exceeded: bool,
-}
-
-impl Write for Capped {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let len = self.bytes.len() + buf.len();
-        if self.exceeded || len > self.most {
-            self.exceeded = true;
-            return Err(io::Error::other("the picture is longer than it may be"));
-        }
-        if len > self.bytes.capacity() {
-            let more = buf.len().max(self.bytes.len() / 4);
-            self.bytes.reserve_exact(more);
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 fn encode_gif_frames(frames: Vec<Frame>, width: u32, height: u32) -> Result<Encoded, MediaError> {
@@ -485,44 +372,10 @@ fn encode_webp(kind: Kind, img: DynamicImage) -> Option<Vec<u8>> {
             return Some(lossless);
         }
     }
-    let [y, u, v] = yuv420(width as usize, &rgb(&img));
+    let yuv = gesso_pictures::yuv420(width as usize, &rgb(&img));
     // The encoder needs three times this much, and the image no longer.
     drop(img);
-    let config = webp_lossy::Config::new(WEBP_QUALITY).with_method(WEBP_METHOD);
-    webp_lossy::Encoder::new(config)
-        .encode_yuv420(width, height, &y, &u, &v)
-        .ok()
-}
-
-/// Brightness of every pixel, and colour of every square of four: Rec. 601 in
-/// the range from 16 on, as decoders of WebP expect it. At an odd edge the last
-/// pixels count twice.
-fn yuv420(width: usize, rgb: &[u8]) -> [Vec<u8>; 3] {
-    // Shares of red, green and blue, times 2^16.
-    let mix = |[r, g, b]: [i32; 3], p: [i32; 3]| r * p[0] + g * p[1] + b * p[2];
-    let light = |p: &[u8; 3]| {
-        let sum = mix([16_829, 33_039, 6_416], p.map(i32::from));
-        ((sum + (16 << 16) + (1 << 15)) >> 16) as u8
-    };
-    let y = rgb.as_chunks().0.iter().map(light).collect();
-    let rows: Vec<&[u8]> = rgb.chunks_exact(width * 3).collect();
-    let size = width.div_ceil(2) * rows.len().div_ceil(2);
-    let (mut u, mut v) = (Vec::with_capacity(size), Vec::with_capacity(size));
-    for pair in rows.chunks(2) {
-        let (above, below) = (pair[0], pair[pair.len() - 1]);
-        for (a, b) in above.chunks(6).zip(below.chunks(6)) {
-            let (last, mut sum) = (a.len() - 3, [0; 3]);
-            for p in [&a[..3], &a[last..], &b[..3], &b[last..]] {
-                for (sum, value) in sum.iter_mut().zip(p) {
-                    *sum += i32::from(*value);
-                }
-            }
-            let colour = |by| ((mix(by, sum) + (128 << 18) + (1 << 17)) >> 18).clamp(0, 255) as u8;
-            u.push(colour([-9_714, -19_070, 28_784]));
-            v.push(colour([28_784, -24_103, -4_681]));
-        }
-    }
-    [y, u, v]
+    gesso_pictures::webp(&yuv, width, height, WEBP_QUALITY, WEBP_METHOD)
 }
 
 fn encode_with_webp(kind: Kind, img: DynamicImage) -> Result<Encoded, MediaError> {
@@ -609,6 +462,7 @@ mod tests {
     use super::*;
     use image::codecs::png::PngEncoder;
     use image::imageops::FilterType::Triangle;
+    use image::{ExtendedColorType, ImageEncoder};
 
     #[test]
     fn optimized_png_is_smaller_and_preserves_pixels_at_every_size() {

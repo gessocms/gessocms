@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/gesso-core",
     "crates/gesso-db",
+    "crates/gesso-pictures",
     "crates/gesso-render",
     "crates/gesso-server",
 ]
@@ -18,6 +19,7 @@ rust-version = "1.89"
 argon2 = { version = "0.5.3", features = ["zeroize"] }
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
+gesso-pictures = { path = "crates/gesso-pictures" }
 gesso-render = { path = "crates/gesso-render" }
 
 axum = { version = "0.8", features = ["multipart"] }
@@ -111,6 +113,7 @@ blake2.opt-level = 3
 image.opt-level = 3
 image-webp.opt-level = 3
 webp-lossy.opt-level = 3
+gesso-pictures.opt-level = 3
 zune-jpeg.opt-level = 3
 png.opt-level = 3
 fdeflate.opt-level = 3

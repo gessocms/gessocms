@@ -41,7 +41,6 @@ pub(crate) mod memtest;
 mod raster;
 mod replace;
 pub(crate) mod serve;
-mod shrink;
 pub(crate) mod sniff;
 pub(crate) mod space;
 pub(crate) mod store;
