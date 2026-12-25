@@ -121,7 +121,7 @@ const cards = ({ picture }) => `<section class="wrap cards">
     </div>
     <div class="card grey">
       <div><h2>Know what goes&nbsp;live</h2><p>Before you publish, you see the address, what a colleague changed, and what still needs a look.</p></div>
-      <div class="panel">${picture('publish', 'The panel before publishing. It names the address of the new page, says that changes by Ana go online too, and asks for the description of a picture.', { sizes: '(min-width: 560px) 460px, 86vw' })}</div>
+      <div class="panel">${picture('publish', 'The panel before publishing. It names the address of the new page, says that changes by Ana go online too, and asks for the description of a picture.', { sizes: '(min-width: 560px) 460px, calc(100vw - 90px)' })}</div>
     </div>
   </section>`;
 
@@ -148,7 +148,7 @@ function speed({ site, speed: { place, systems } }) {
   const line = ([id, name, api]) => {
     const found = systems.find((one) => one.system === id);
     const label = id === 'gesso' ? 'Gesso<b class="dot">.</b>' : name;
-    return `<tr><th scope="row">${label}${api ? '<sup>*</sup>' : ''}${found ? ` <small>${found.version}</small>` : ''}</th><td>${cell(found, found?.changeMs && time(found.changeMs))}</td><td>${cell(found, found?.memoryMiB && `${num(found.memoryMiB)} MB`)}</td></tr>`;
+    return `<tr><th scope="row">${label}${api ? '<sup>*</sup>' : ''}${found ? ` <small>${found.version}</small>` : ''}</th><td>${cell(found, found?.changeMs && time(found.changeMs))}</td><td>${cell(found, found?.memoryMB && `${num(found.memoryMB)} MB`)}</td></tr>`;
   };
   return `<section class="dark" id="speed">
     <div class="wrap split">
@@ -216,3 +216,16 @@ ${top(d)}
   <div class="brush" aria-hidden="true">${d.brush}</div>
 </main>
 ${foot(d)}`;
+
+/** For programs that read websites instead of looking at them. */
+export const plain = ({ site }) => `# Gesso
+
+> Gesso (GessoCMS) is a free, open-source CMS. People edit the page itself, and it publishes plain HTML files. It is one program with one folder of data, written in Rust, under AGPL-3.0.
+
+${site.install ? '' : 'There is no release yet. Until then it is built from the source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
+- [Install](${site.docs}/install/)
+- [Moving from WordPress, Ghost, Webflow, files or a feed](${site.docs}/import/)
+- [Connecting AI apps](${site.docs}/ai-apps/)
+- [API](${site.docs}/api/)
+- [Source](${site.repo})
+`;

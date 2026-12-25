@@ -18,6 +18,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.5 Geist, 'Geist before', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 h1, h2, p, dl, dd, figure, pre { margin: 0; }

@@ -7,7 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } 
 import { fileURLToPath } from 'node:url';
 import { wordmark } from '../../assets/brand/mark.mjs';
 import { INK, still } from '../../editor/src/auth/brushShape.ts';
-import { home, missing } from '../src/page.mjs';
+import { home, missing, plain as words } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const read = (path) => JSON.parse(readFileSync(at(path), 'utf8'));
@@ -55,7 +55,7 @@ function picture(name, alt, { phone, sizes, eager }) {
     return `<source media="${media}" srcset="${files(id)}" sizes="${wide}" width="${w}" height="${h}">`;
   };
   const small = '(max-width: 640px)', dark = '(prefers-color-scheme: dark)';
-  return `<picture>${phone ? source(`${phone}-dark`, `${small} and ${dark}`, '92vw') + source(`${phone}-light`, small, '92vw') : ''}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? '' : ' loading="lazy" decoding="async"'}></picture>`;
+  return `<picture>${phone ? source(`${phone}-dark`, `${small} and ${dark}`, '92vw') + source(`${phone}-light`, small, '92vw') : ''}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
 }
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
@@ -67,6 +67,7 @@ const data = {
 };
 writeFileSync(out + 'index.html', home(data));
 writeFileSync(out + '404.html', missing(data));
+writeFileSync(out + 'llms.txt', words(data));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
 writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${site.url}/</loc></url></urlset>\n`);
 cpSync(at('public'), out, { recursive: true });
