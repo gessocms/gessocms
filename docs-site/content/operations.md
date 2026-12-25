@@ -171,7 +171,7 @@ What is somewhere else stays there: copies at hosts such as Cloudflare or a buck
 
 ## Limits
 
-`GESSO_STORAGE_LIMIT_MIB` limits the pictures and files of the media library together, with their smaller versions. The database, backups and the published site do not count. An upload that would go over it is refused with a message that says so, an import leaves files out and lists them, and the media library shows how much is used. Uploads that run at the same time count together. A lower limit deletes nothing. What an upload had written when the server was stopped hard is removed at the next start.
+`GESSO_STORAGE_LIMIT_MIB` limits the pictures and files of the media library together, with their smaller versions. The database, backups and the published site do not count. An upload that would go over it is refused with a message that says so, an import leaves files out and lists them, and the media library shows how much is used. Uploads that run at the same time count together. A lower limit deletes nothing. What an upload had written when the server was stopped hard is removed by itself after the next start.
 
 ## Logs
 
