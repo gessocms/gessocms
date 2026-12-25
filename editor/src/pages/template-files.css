@@ -23,7 +23,9 @@
 .template-check > span { min-width: 0; overflow-wrap: anywhere; }
 .template-check small { color: var(--muted); }
 .template-check span > small:only-child { display: block; }
+.template-leads { max-height: 7.5em; overflow: auto; }
 .template-pages { max-height: 220px; overflow: auto; padding-left: var(--space-6); }
+.template-pages input[type=search] { position: sticky; top: 0; }
 .template-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 @media (max-width: 560px) {
   .template-pair, .template-holds > div { grid-template-columns: 1fr; gap: var(--space-1); }

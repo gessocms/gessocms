@@ -22,7 +22,7 @@ const holds: Contents = {
   collections: [], forms: ['Ask us'], pictures: 3, entries: 0, look: true, size: 1_500_000,
   notes: [{ left: 'picture_elsewhere', what: 'other.example', count: 2 }, { left: 'logo', what: '', count: 1 }],
 };
-const looked: Looked = { ...holds, file: 'abc', leads_to: ['shop.example'] };
+const looked: Looked = { ...holds, file: 'abc', leads_to: ['shop.example'], shows: ['maps.example'] };
 const uploads: string[] = [];
 vi.mock('../api/upload', () => ({ sendForm: async (path: string) => { uploads.push(path); return Response.json(looked); } }));
 
@@ -96,15 +96,17 @@ it('shows what is in a file before anything of it is added', async () => {
   await vi.waitFor(() => expect(document.body.textContent).toContain('Flower shop'));
   const text = document.body.textContent!;
   for (const part of ['by Rosa', 'Licence: CC0', 'Home, Prices', 'Ask us', 'shop.example', 'Pictures from other websites: other.example', 'Your logo']) expect(text).toContain(part);
-  // The frame runs nothing, whatever the file holds.
+  expect(text).toContain('It shows content from maps.example.');
+  // The frame runs nothing, whatever the file holds. It may only ask for the pictures of the file as this person.
   const frame = () => document.querySelector('iframe')!;
-  expect(frame().getAttribute('sandbox')).toBe('');
+  expect(frame().getAttribute('sandbox')).toBe('allow-same-origin');
   expect(frame().getAttribute('src')).toBe('/api/editor/sites/s/template-file/abc/pages/0?look=false');
   expect(sent.filter(([method]) => method === 'POST')).toEqual([]);
   await act(() => document.querySelector<HTMLElement>('input[type=checkbox]')!.click());
   expect(frame().getAttribute('src')).toContain('look=true');
   await click('Add to the site');
   await vi.waitFor(() => expect(document.body.textContent).toContain('2 pages are with your drafts now'));
+  expect(document.body.textContent).toContain('Its colors and fonts are online already.');
   expect(sent.at(-1)).toEqual(['POST', '/api/editor/sites/s/template-file/abc', { look: true }]);
 });
 
@@ -134,4 +136,17 @@ it('says what goes into a file before it is downloaded', async () => {
   const query = '?name=Prices+%26+more&pages=p2&look=true&entries=false';
   expect(sent.at(-1)![1]).toBe('/api/editor/sites/s/template-file/contents' + query);
   expect(button('Download').getAttribute('href')).toBe('/api/editor/sites/s/template-file' + query);
+});
+
+it('offers every page of a large site for a file', async () => {
+  const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => ({ id: `p${from + i}`, title: `Page ${from + i}`, slug: `page-${from + i}` }));
+  answers['after=page-199'] = () => Response.json({ pages: rows(200, 203), next_after: null });
+  answers['/pages?'] = () => Response.json({ pages: rows(0, 200), next_after: 'page-199' });
+  await show(<MakeFile siteId="s" close={() => {}} />);
+  // Nobody waits for a list that is not wanted.
+  expect(sent).toHaveLength(0);
+  await act(() => document.querySelectorAll<HTMLElement>('input[type=radio]')[1].click());
+  await vi.waitFor(() => expect(document.querySelectorAll('.template-pages input[type=checkbox]')).toHaveLength(203));
+  await type(document.querySelector<HTMLInputElement>('.template-pages input[type=search]')!, 'page 202');
+  expect(document.querySelectorAll('.template-pages input[type=checkbox]')).toHaveLength(1);
 });

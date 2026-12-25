@@ -3231,6 +3231,10 @@
     "Your logo",
     "Seu logotipo"
   ],
+  "TemplateFiles.left_menu": [
+    "The menu, the button in the header and the text of the footer",
+    "O menu, o botão do cabeçalho e o texto do rodapé"
+  ],
   "TemplateFiles.left_out": [
     "Not included",
     "Não incluído"
@@ -3279,6 +3283,10 @@
     "Name",
     "Nome"
   ],
+  "TemplateFiles.no_page_like_this": [
+    "No page has this name.",
+    "Nenhuma página tem esse nome."
+  ],
   "TemplateFiles.one_moment": [
     "One moment…",
     "Um momento…"
@@ -3315,6 +3323,10 @@
     "Shared parts",
     "Partes compartilhadas"
   ],
+  "TemplateFiles.shows_from": [
+    "It shows content from {hosts}.",
+    "Mostra conteúdo de {hosts}."
+  ],
   "TemplateFiles.take_the_look": [
     "Also use its colors and fonts",
     "Usar também as cores e fontes dele"
@@ -3326,6 +3338,10 @@
   "TemplateFiles.the_look_changes_everything": [
     "This changes your whole site right away, for visitors too.",
     "Isto muda o site inteiro na hora, para os visitantes também."
+  ],
+  "TemplateFiles.the_look_is_online": [
+    "Its colors and fonts are online already.",
+    "As cores e fontes dele já estão no ar."
   ],
   "TemplateFiles.this_is_in_it": [
     "This is in the file. It has about {size} MB.",

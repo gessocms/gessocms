@@ -5,7 +5,7 @@ import { isRecord } from '../state/guards';
 import { t } from '../words';
 
 export type Left = 'picture_elsewhere' | 'picture_missing' | 'picture_large' | 'file' | 'embed' | 'link' | 'form' | 'part'
-  | 'style' | 'logo' | 'font' | 'extra' | 'entries';
+  | 'style' | 'logo' | 'menu' | 'font' | 'extra' | 'entries';
 export interface Note { left: Left; what: string; count: number }
 export interface Named { name: string; slug?: string }
 
@@ -27,7 +27,10 @@ export interface Contents {
 /** A file that was checked and waits to be used. */
 export interface Looked extends Contents {
   file: string;
+  /** Hosts, mail addresses and phone numbers. */
   leads_to: string[];
+  /** Services that show something of theirs on its pages. */
+  shows: string[];
 }
 
 export interface Ask {

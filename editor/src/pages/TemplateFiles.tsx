@@ -30,6 +30,7 @@ const LEFT: Record<Left, string> = {
   part: t('pages.TemplateFiles.left_part'),
   style: t('pages.TemplateFiles.left_style'),
   logo: t('pages.TemplateFiles.left_logo'),
+  menu: t('pages.TemplateFiles.left_menu'),
   font: t('pages.TemplateFiles.left_font'),
   extra: t('pages.TemplateFiles.left_extra'),
   entries: t('pages.TemplateFiles.left_entries'),
@@ -106,7 +107,10 @@ export function UseFile({ siteId, close }: { siteId: string; close: () => void }
   return (
     <Dialog title={t('pages.TemplateFiles.use_a_template_file')} class="template-file" onDismiss={() => busy !== 'adding' && close()}>
       {added !== undefined ? <>
-        <p role="status">{added ? t('pages.TemplateFiles.added', { count: added }) : t('pages.TemplateFiles.added_nothing_to_open')}</p>
+        <p role="status">
+          {added ? t('pages.TemplateFiles.added', { count: added }) : t('pages.TemplateFiles.added_nothing_to_open')}
+          {look && <> {t('pages.TemplateFiles.the_look_is_online')}</>}
+        </p>
         <div class="confirm-actions">
           <Button onClick={close}>{t('pages.TemplateFiles.close')}</Button>
           {added > 0 && <a class="g-button g-button--primary" href={tabUrl('Pages')} onClick={(event) => { close(); follow(event); }}>{t('pages.TemplateFiles.see_the_pages')}</a>}
@@ -126,10 +130,12 @@ export function UseFile({ siteId, close }: { siteId: string; close: () => void }
             <select class="g-select" aria-label={t('pages.TemplateFiles.page_to_look_at')} value={at} onChange={(event) => setAt(Number(event.currentTarget.value))}>
               {pages.map(({ name, slug }, i) => <option key={i} value={i}>{slug === undefined ? t('pages.TemplateFiles.part_named', { name }) : `${name} · /${slug}`}</option>)}
             </select>
-            <iframe key={`${at} ${look}`} title={pages[at].name} src={previewUrl(siteId, file.file, at, look)} sandbox="" />
+            {/* Nothing runs in it. Its pictures ask who is there, so it has the origin of the editor. */}
+            <iframe key={`${at} ${look}`} title={pages[at].name} src={previewUrl(siteId, file.file, at, look)} sandbox="allow-same-origin" />
           </div>}
           <Holds what={file} />
-          {file.leads_to.length > 0 && <p>{t('pages.TemplateFiles.links_lead_to', { hosts: some(file.leads_to, 12) })}</p>}
+          {file.leads_to.length > 0 && <p class="template-leads">{t('pages.TemplateFiles.links_lead_to', { hosts: file.leads_to.join(', ') })}</p>}
+          {file.shows.length > 0 && <p class="template-leads">{t('pages.TemplateFiles.shows_from', { hosts: file.shows.join(', ') })}</p>}
           <LeftOut notes={file.notes} />
           {file.look && can('manageAppearance') && <label class="template-check">
             <input type="checkbox" checked={look} disabled={!!busy} onChange={(event) => setLook(event.currentTarget.checked)} />
@@ -151,6 +157,20 @@ export function UseFile({ siteId, close }: { siteId: string; close: () => void }
 const NOTHING: Ask = { name: '', about: '', author: '', licence: '', pages: [], look: true, entries: false };
 type Row = { id: string; title: string; slug: string };
 
+/** More pages than this get a search. */
+const FEW = 12;
+
+async function allPages(siteId: string, signal: AbortSignal): Promise<Row[]> {
+  const all: Row[] = [];
+  for (let after = ''; ;) {
+    const query = new URLSearchParams({ limit: '200', ...(after && { after }) });
+    const got = await request<{ pages: Row[]; next_after?: string | null }>(`/sites/${encodeURIComponent(siteId)}/pages?${query}`, { signal });
+    all.push(...got.pages);
+    if (!got.next_after) return all;
+    after = got.next_after;
+  }
+}
+
 const megabytes = (bytes: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(Math.max(0.1, bytes / 1024 / 1024));
 
 /** Put pages into a file for another site. What is in it, and what is not, is said before the download. */
@@ -160,7 +180,9 @@ export function MakeFile({ siteId, close }: { siteId: string; close: () => void 
   const [ready, show] = useState<Contents>();
   const [busy, wait] = useState(false);
   const errors = useFieldErrors();
-  const { value: pages, error } = useLoaded((signal) => request<{ pages: Row[] }>(`/sites/${encodeURIComponent(siteId)}/pages?limit=100`, { signal }), [siteId]);
+  const [wish, find] = useState('');
+  const { value: pages, error } = useLoaded(async (signal) => (all ? undefined : allPages(siteId, signal)), [siteId, all]);
+  const found = pages?.filter(({ title, slug }) => `${title} /${slug}`.toLocaleLowerCase().includes(wish.trim().toLocaleLowerCase())) ?? [];
   const { mayClose, done } = useUnsaved(!!ask.name.trim() && !ready);
   const wanted = { ...ask, pages: all ? [] : ask.pages };
   const dismiss = () => { if (mayClose()) close(); };
@@ -209,7 +231,10 @@ export function MakeFile({ siteId, close }: { siteId: string; close: () => void 
           <label class="template-check"><input type="radio" name="which" checked={all} onChange={() => takeAll(true)} /><span>{t('pages.TemplateFiles.all_pages')}</span></label>
           <label class="template-check"><input type="radio" name="which" checked={!all} onChange={() => takeAll(false)} /><span>{t('pages.TemplateFiles.only_these')}</span></label>
           {!all && (error ? <Problem>{t('pages.TemplateFiles.couldnt_load_the_pages')}</Problem> : <div class="template-pages">
-            {pages?.pages.map(({ id, title, slug }) => (
+            {(pages?.length ?? 0) > FEW && <Input type="search" aria-label={t('pages.Library.search_pages')} placeholder={t('pages.Library.search_pages')} value={wish}
+              onInput={(event) => find(event.currentTarget.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} />}
+            {pages && !found.length && <p role="status">{t('pages.TemplateFiles.no_page_like_this')}</p>}
+            {found.map(({ id, title, slug }) => (
               <label class="template-check" key={id}>
                 <input type="checkbox" checked={ask.pages.includes(id)} onChange={(event) => change({ pages: event.currentTarget.checked ? [...ask.pages, id] : ask.pages.filter((one) => one !== id) })} />
                 <span>{title} <small>/{slug}</small></span>
