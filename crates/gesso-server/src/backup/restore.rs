@@ -386,20 +386,37 @@ impl Installed {
     /// with the data lock held and the database closed. When this is cut
     /// short, the next start finishes it like a restore.
     pub(crate) fn take_back(self) -> Result<(), BackupError> {
+        let mut cleanup = Cleanup(Vec::new());
+        let back = self.way_back(&mut cleanup)?;
+        let dest = self.dest;
+        write_journal(&dest, &back)?;
+        let mut moved = Vec::new();
+        if let Err(e) = carry_out(&dest, &back, &mut moved, &mut || Ok(())) {
+            return Err(undo(&dest, &back, &moved, &e, &mut cleanup));
+        }
+        clear_journal(&dest)?;
+        for item in &self.journal.items {
+            remove_if_empty(item.previous.parent().map(|folder| dest.join(folder)));
+        }
+        Ok(())
+    }
+
+    /// The moves the other way round. What came goes to `cleanup`.
+    fn way_back(&self, cleanup: &mut Cleanup) -> Result<Journal, BackupError> {
         let Self { dest, journal } = self;
-        let failed = super::child_temp(&dest, INCOMING)?;
-        let mut cleanup = Cleanup(vec![failed.clone()]);
+        let failed = super::child_temp(dest, INCOMING)?;
+        cleanup.0.push(failed.clone());
         // A database elsewhere stays on its own disk.
         let elsewhere = match journal.items.first().map(|db| dest.join(&db.live)) {
-            Some(live) if live.parent() != Some(&dest) => {
-                let folder = live.parent().unwrap_or(&dest);
+            Some(live) if live.parent() != Some(dest) => {
+                let folder = live.parent().unwrap_or(dest);
                 let aside = super::child_temp(folder, INCOMING)?;
                 cleanup.0.push(aside.clone());
                 aside
             }
             _ => failed.clone(),
         };
-        let relative = |path: &Path| path.strip_prefix(&dest).unwrap_or(path).to_path_buf();
+        let relative = |path: &Path| path.strip_prefix(dest).unwrap_or(path).to_path_buf();
         let aside = |live: &Path| {
             let folder = if live.is_absolute() {
                 &elsewhere
@@ -437,23 +454,19 @@ impl Installed {
             .first_mut()
             .ok_or_else(|| message("there was no site here before"))?;
         first.along.extend(new);
-        let back = Journal {
+        Ok(Journal {
             version: 1,
             incoming: relative(&failed),
             previous: journal.previous.clone(),
             items,
-        };
-        write_journal(&dest, &back)?;
-        let mut moved = Vec::new();
-        if let Err(e) = carry_out(&dest, &back, &mut moved, &mut || Ok(())) {
-            return Err(undo(&dest, &back, &moved, &e, &mut cleanup));
-        }
-        clear_journal(&dest)?;
-        for folder in journal.items.iter().filter_map(|i| i.previous.parent()) {
-            // Only removes an empty folder.
-            let _ = fs::remove_dir(dest.join(folder));
-        }
-        Ok(())
+        })
+    }
+}
+
+/// A folder with something in it stays.
+fn remove_if_empty(folder: Option<PathBuf>) {
+    if let Some(folder) = folder {
+        let _ = fs::remove_dir(folder);
     }
 }
 
@@ -824,6 +837,8 @@ pub(crate) fn finish_interrupted(dest: &Path) -> Result<Option<PathBuf>, BackupE
         ))
     })?;
     let _ = fs::remove_dir_all(dest.join(&journal.incoming));
+    // After a way back there is nothing in it any more.
+    remove_if_empty(Some(dest.join(&journal.previous)));
     clear_journal(dest)?;
     Ok(Some(dest.join(&journal.previous)))
 }
