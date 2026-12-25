@@ -82,6 +82,7 @@ impl Shop {
     async fn set(&self) -> ChangeSet {
         let mut tx = begin_immediate(&self.pool).await.unwrap();
         let new = NewSet {
+            by_person: false,
             site_id: &self.site,
             user_id: ANA,
             connection_id: Some("c1"),
