@@ -25,7 +25,7 @@ gessocms/
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
   templates/        starter page trees (JSON), their pictures and their made-up facts
-  assets/brand/     logo files
+  assets/brand/     the logo: mark.mjs is the source, make.mjs writes every file made from it
   docs/
   docs-site/        this documentation site
   Dockerfile
