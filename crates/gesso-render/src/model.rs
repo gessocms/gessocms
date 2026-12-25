@@ -546,6 +546,8 @@ pub enum RenderNodeKind {
     /// The blocks of the page itself, between what the site puts around them.
     /// It has no element of its own.
     Content,
+    /// Buttons for light and dark colours.
+    Modes,
     /// Where the server puts HTML into a page that is already written. See
     /// [`crate::own_page`].
     Slot,

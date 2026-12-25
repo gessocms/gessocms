@@ -35,6 +35,11 @@ pub enum Target<'a> {
         site: &'a str,
         look: &'a str,
     },
+    /// A block style, by its id.
+    Class {
+        site: &'a str,
+        class: &'a str,
+    },
 }
 
 /// One thing that uses the target.
@@ -216,6 +221,7 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
         Target::Collection { site, slug } => (slug, Some(site)),
         Target::Variable { site, variable } => (variable, Some(site)),
         Target::Look { site, look } => (look, Some(site)),
+        Target::Class { site, class } => (class, Some(site)),
         Target::Part { site, id } => (id, Some(site)),
     };
     let collection = matches!(target, Target::Collection { .. });
@@ -361,6 +367,68 @@ pub async fn parts_shown(
     Ok(all)
 }
 
+/// How many pages use each name and style of a design, drafts included and the
+/// trash not. Layouts of items and shared parts count like pages.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+pub struct DesignUses {
+    /// By custom property, like `--site-c-sand`.
+    pub names: BTreeMap<String, usize>,
+    /// Text and button styles.
+    pub looks: BTreeMap<String, usize>,
+    pub classes: BTreeMap<String, usize>,
+}
+
+/// One pass over the pages, however many names there are.
+pub async fn design_uses(conn: &mut SqliteConnection, site: &str) -> Result<DesignUses, DbError> {
+    #[derive(PartialEq, Eq, Hash, Clone)]
+    enum Kind {
+        Name,
+        Look,
+        Class,
+    }
+    let mut uses = DesignUses::default();
+    let mut seen: HashSet<(Kind, String)> = HashSet::new();
+    type Bodies = (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let mut rows = sqlx::query_as::<_, Bodies>(
+        "SELECT tree_json, seo_json,
+                CASE WHEN published_at IS NOT NULL THEN published_tree_json END,
+                CASE WHEN published_at IS NOT NULL THEN published_seo_json END
+           FROM pages WHERE site_id = ? AND deleted_at IS NULL",
+    )
+    .bind(site)
+    .fetch(&mut *conn);
+    while let Some((a, b, c, d)) = rows.try_next().await? {
+        // What is in the draft is mostly online too, and counts once.
+        seen.clear();
+        for body in [a, b, c, d].into_iter().flatten() {
+            walk(&serde_json::from_str(&body)?, &mut |key, text| {
+                let mut add = |kind: Kind, id: &str| {
+                    let all = match kind {
+                        Kind::Name => &mut uses.names,
+                        Kind::Look => &mut uses.looks,
+                        Kind::Class => &mut uses.classes,
+                    };
+                    if seen.insert((kind, id.to_owned())) {
+                        *all.entry(id.to_owned()).or_default() += 1;
+                    }
+                };
+                match key {
+                    "look" => add(Kind::Look, text),
+                    "classes" => text.split(' ').for_each(|id| add(Kind::Class, id)),
+                    _ => variables(text).for_each(|name| add(Kind::Name, name)),
+                }
+                false
+            });
+        }
+    }
+    Ok(uses)
+}
+
 /// Whether visitors get pages that name one of these files. Reads only what is
 /// live.
 pub async fn is_live(conn: &mut SqliteConnection, media: &[&str]) -> Result<bool, DbError> {
@@ -472,6 +540,7 @@ fn mentions(value: &Value, target: Target<'_>) -> bool {
     walk(value, &mut |key, text| match target {
         Target::Collection { slug, .. } => key == "collection" && text == slug,
         Target::Look { look, .. } => key == "look" && text == look,
+        Target::Class { class, .. } => key == "classes" && text.split(' ').any(|c| c == class),
         Target::Part { id, .. } => key == "part" && text == id,
         Target::Variable { variable, .. } => variables(text).any(|name| name == variable),
         Target::Media(wanted) => {

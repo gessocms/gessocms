@@ -47,6 +47,7 @@ mod format;
 mod head;
 mod html;
 mod model;
+mod modes;
 mod pager;
 mod paths;
 mod phrases;
@@ -86,6 +87,7 @@ pub use model::{
     FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
     RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
+pub use modes::{modes_script, MODES_SCRIPT};
 pub use pager::page_links;
 pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};

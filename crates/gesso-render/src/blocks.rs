@@ -6,6 +6,7 @@ use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::ExtensionRuntime;
 use crate::html::{write_href, write_picture, ImageView};
 use crate::model::{ImageAsset, RenderNode, RenderNodeKind, RenderSite};
+use crate::modes;
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::shell;
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ pub enum Special {
 const CSS: &str = include_str!("blocks.css");
 
 /// The styles for one kind of block. Each starts with its class in a comment.
-fn rules_of(class: &str) -> impl Iterator<Item = &'static str> {
+pub(crate) fn rules_of(class: &str) -> impl Iterator<Item = &'static str> {
     let start = format!("/* {class} */");
     let lines = CSS.lines().skip_while(move |line| *line != start).skip(1);
     lines.take_while(|line| !line.starts_with("/*"))
@@ -44,19 +45,21 @@ fn class_of(kind: RenderNodeKind) -> Option<&'static str> {
         RenderNodeKind::Logo => "gesso-logo",
         RenderNodeKind::Menu => "gesso-menu",
         RenderNodeKind::Form => "site-form",
+        RenderNodeKind::Modes => "gesso-modes",
         _ => return None,
     })
 }
 
 /// Styles of the blocks on this page.
 pub(crate) fn stylesheet(tree: &RenderNode) -> String {
-    const KINDS: [RenderNodeKind; 6] = [
+    const KINDS: [RenderNodeKind; 7] = [
         RenderNodeKind::Icon,
         RenderNodeKind::Video,
         RenderNodeKind::Divider,
         RenderNodeKind::Accordion,
         RenderNodeKind::Logo,
         RenderNodeKind::Menu,
+        RenderNodeKind::Modes,
     ];
     let used = KINDS.into_iter().filter(|kind| shell::has(tree, *kind));
     let mut out: String = used.filter_map(class_of).flat_map(rules_of).collect();
@@ -69,7 +72,9 @@ pub(crate) fn stylesheet(tree: &RenderNode) -> String {
 /// Styles of all of them, for the canvas.
 pub(crate) fn whole_stylesheet() -> String {
     let rules = CSS.lines().filter(|line| !line.starts_with("/*"));
-    rules.chain(shell::FORM_CSS.lines()).collect()
+    // No script shows them there.
+    let shown = [".gesso-modes[hidden]{display:inline-flex}"];
+    rules.chain(shell::FORM_CSS.lines()).chain(shown).collect()
 }
 
 /// Write `node` if it is one of these. `classes` are those of its style and
@@ -109,6 +114,7 @@ pub(crate) fn write(
             }
             shell::write_links(out, site, slug, &class, ext);
         }
+        RenderNodeKind::Modes => modes::write_modes(out, site, &class),
         _ => return false,
     }
     true

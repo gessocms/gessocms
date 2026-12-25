@@ -102,6 +102,7 @@ pub async fn check_names_in(
         match op {
             Op::SetStyle { value, .. } => new.style(value),
             Op::Set { id, prop, value } if prop == "look" => looks.push((id, value)),
+            Op::Set { prop, value, .. } if prop == "classes" => new.classes(value),
             Op::Insert { node, .. } => new.add(node),
             _ => {}
         }
@@ -167,7 +168,10 @@ async fn check_new_names_in(
         .map(|name| ("style", *name));
     let gone = gone.or_else(|| {
         let gone = looks.find(|(family, id)| own.look(*family, id).is_none());
-        gone.map(|(_, id)| ("look", *id))
+        gone.map(|(family, id)| match family {
+            Looks::Block => ("classes", *id),
+            Looks::Text | Looks::Button => ("look", *id),
+        })
     });
     match gone {
         Some((field, name)) => Err(DbError::Refused {
@@ -182,7 +186,7 @@ async fn check_new_names_in(
 #[derive(Default)]
 struct Names<'a> {
     variables: BTreeSet<&'a str>,
-    /// Text and button styles.
+    /// Text, button and block styles.
     looks: BTreeSet<(Looks, &'a str)>,
 }
 
@@ -201,8 +205,17 @@ impl<'a> Names<'a> {
         self.looks.extend(family.zip(id.as_str()));
     }
 
+    fn classes(&mut self, ids: &'a Value) {
+        let ids = ids.as_str().unwrap_or_default().split(' ');
+        let ids = ids.filter(|id| !id.is_empty());
+        self.looks.extend(ids.map(|id| (Looks::Block, id)));
+    }
+
     fn add(&mut self, node: &'a Node) {
         node.style.values().for_each(|value| self.style(value));
+        if let Some(classes) = node.props.get("classes") {
+            self.classes(classes);
+        }
         if let Some(look) = node.props.get("look") {
             self.look(&node.kind, look);
         }

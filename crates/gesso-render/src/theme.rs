@@ -3,7 +3,7 @@
 
 use crate::dark::{Mode, SUPPORTED};
 use gesso_core::blocks::Looks;
-use gesso_core::css::sanitize_css;
+use gesso_core::css::{sanitize_css, Key};
 use gesso_core::design::{variables, Design, Group, Look};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -331,14 +331,17 @@ pub(crate) fn tokens(
 /// Text and what is behind it that are hard to tell apart.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WeakContrast {
-    /// `colors`, `text` or `buttons`: where it is changed.
+    /// `colors`, `text`, `buttons` or `classes`: where it is changed.
     pub group: &'static str,
     /// Of the colour or style.
     pub id: String,
     /// Name of the text or button style, or of the colour.
     pub name: String,
-    /// `hover` or `focus` when it is only then, or empty.
+    /// A state such as `hover` when it is only then, or empty.
     pub state: &'static str,
+    /// In dark mode.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dark: bool,
     /// Name of the colour behind it. Empty when it has none.
     pub behind: String,
     pub text: String,
@@ -358,6 +361,11 @@ fn is_large(look: &Look, design: &Design) -> bool {
         Some(name) => value(design, Group::Type, name.strip_prefix("--site-text-")?),
         None => Some(size),
     });
+    // The smallest it gets.
+    let size = size.map(|size| match size.strip_prefix("clamp(") {
+        Some(rest) => rest.split(',').next().unwrap_or_default().trim(),
+        None => size,
+    });
     let px = size
         .and_then(|size| match size.strip_suffix("rem") {
             Some(rem) => Some(rem.parse::<f64>().ok()? * 16.0),
@@ -373,6 +381,14 @@ fn is_large(look: &Look, design: &Design) -> bool {
 /// told, like a gradient, is left out.
 #[must_use]
 pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
+    let mut found = weak_in(theme, design, false);
+    if design.dark.is_some() && has_dark(theme, design) {
+        found.extend(weak_in(&dark_theme(theme, design), design, true));
+    }
+    found
+}
+
+fn weak_in(theme: &SiteTheme, design: &Design, dark: bool) -> Vec<WeakContrast> {
     let p = Palette::of(theme);
     let names = design.all_names(Group::Color);
     let called = |id: &str| {
@@ -381,11 +397,14 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
     };
     let named = |id: &str| -> Option<Rgb> {
         let own = design.names(Group::Color).iter().find(|n| n.id == id);
-        if let Some(value) = own.and_then(|n| n.value.as_deref()) {
+        let own_value = own.and_then(|n| n.value.as_deref());
+        let own_dark = own.and_then(|n| n.dark.as_deref());
+        if let Some(value) = if dark { own_dark } else { own_value } {
             return read(value);
         }
         let mut all = p.all().into_iter();
-        all.find(|(name, _)| *name == id).map(|(_, color)| color)
+        let worked_out = all.find(|(name, _)| *name == id).map(|(_, color)| color);
+        worked_out.or_else(|| read(own_value?))
     };
     // The colour of a style, and its id when it is one of the names.
     let color = |css: &str| match variables(css).next() {
@@ -419,6 +438,7 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
                 id: id.to_owned(),
                 name: called(id),
                 state: "",
+                dark,
                 behind: called(on),
                 text,
                 background,
@@ -438,12 +458,33 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
             } else {
                 READABLE
             };
-            for state in ["", "hover", "focus"] {
-                let own = |prop: &str| look.style.get(&format!("{state}:{prop}"));
+            for state in ["", "hover", "focus", "active", "current"] {
+                let find = |dark: bool, prop: &str| {
+                    let state = Key::split(&format!("{state}:x")).state;
+                    let key = Key {
+                        width: 0,
+                        dark,
+                        state,
+                        prop,
+                    };
+                    look.style.get(&key.to_string())
+                };
+                let night = |prop: &str| find(true, prop).filter(|_| dark);
+                let own = |prop: &str| night(prop).or_else(|| find(false, prop));
                 if !state.is_empty() && own("color").or(own("background-color")).is_none() {
                     continue;
                 }
-                let get = |prop: &str| own(prop).or_else(|| look.style.get(prop));
+                let get = |prop: &str| {
+                    let plain = || look.style.get(prop);
+                    let night = || look.style.get(&format!("dark:{prop}")).filter(|_| dark);
+                    own(prop).or_else(night).or_else(plain)
+                };
+                // Fixed colours stay readable by themselves: see `dark.rs`.
+                let fixed = |css: &String| css != "transparent" && variables(css).next().is_none();
+                let set = ["color", "background-color"].into_iter();
+                if dark && set.filter_map(get).any(fixed) && night("color").is_none() {
+                    continue;
+                }
                 let text = get("color").map_or(named("ink"), |css| color(css).0);
                 let behind = get("background-color").filter(|css| *css != "transparent");
                 let (behind, called) =
@@ -454,6 +495,7 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
                         id: look.id.clone(),
                         name: look.name.clone(),
                         state,
+                        dark,
                         behind: called,
                         text,
                         background,
@@ -591,6 +633,45 @@ mod tests {
                 ("link", "Second background")
             ]
         );
+    }
+
+    #[test]
+    fn dark_mode_is_worked_out_and_can_be_chosen() {
+        // The same values as in editor/src/pages/themeColors.test.ts.
+        let light = theme("#1a1916", "#f6f3ee", Some("#9a3412"));
+        let night = dark_theme(&light, &Design::default());
+        assert_eq!(
+            (&*night.ink, &*night.paper, night.accent.as_deref()),
+            ("#e2dfda", "#161513", Some("#a3492a"))
+        );
+        for (ink, paper) in [
+            ("#18181b", "#ffffff"),
+            ("#1e3a8a", "#eef2ff"),
+            ("#444444", "#dddddd"),
+        ] {
+            let mut design: Design =
+                serde_json::from_value(serde_json::json!({"dark": "device"})).unwrap();
+            assert_eq!(
+                weak_contrast(&theme(ink, paper, Some("#0b5fff")), &design),
+                []
+            );
+            let night = dark_theme(&theme(ink, paper, None), &design);
+            let ground = |css: &str| parse(css).unwrap();
+            assert!(contrast(ground(&night.ink), ground(&night.paper)) >= 10.0);
+            design.colors = vec![gesso_core::design::Named {
+                id: "paper".into(),
+                name: "Background".into(),
+                dark: Some("#999999".into()),
+                ..Default::default()
+            }];
+            let found = weak_contrast(&theme(ink, paper, None), &design);
+            assert!(
+                found.iter().all(|w| w.dark) && !found.is_empty(),
+                "{found:?}"
+            );
+        }
+        let already = theme("#f4f4f5", "#0b0c0f", None);
+        assert!(!has_dark(&already, &Design::default()));
     }
 
     #[test]

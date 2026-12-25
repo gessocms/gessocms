@@ -4,7 +4,10 @@
 use super::fonts;
 use super::info::{Export, Info, FILE, GESSO};
 use crate::appearance::Appearance;
-use gesso_render::{ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy};
+use gesso_render::{
+    modes_script, ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy,
+    MODES_SCRIPT,
+};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use std::path::Path;
@@ -60,6 +63,10 @@ pub(crate) fn files(
         if let Some(script) = crate::editor_assets::metrics_script() {
             files.push((tag.src.trim_start_matches('/').to_owned(), script));
         }
+    }
+    if let Some(path) = modes_script(&site.shell) {
+        let script = MODES_SCRIPT.as_bytes().to_vec();
+        files.push((path.trim_start_matches('/').to_owned(), script));
     }
     let tag = site.head.metrics.as_ref().map(MetricsTag::html);
     let forms = pages.iter().any(|page| page.outside.form);

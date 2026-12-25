@@ -242,6 +242,7 @@ pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
             | RenderNodeKind::Form
             | RenderNodeKind::Logo
             | RenderNodeKind::Menu
+            | RenderNodeKind::Modes
     )
 }
 

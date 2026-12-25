@@ -259,6 +259,13 @@
       "stacked": { "type": "flag", "name": "Below each other", "agent": true }
     }
   },
+  "modes": {
+    "name": "Light and dark",
+    "about": "Buttons with which visitors choose light or dark colours.",
+    "search": "dark mode light theme switch night",
+    "drawn": true,
+    "props": {}
+  },
   "section": {
     "name": "Section",
     "about": "A part of the page, as wide as the window.",

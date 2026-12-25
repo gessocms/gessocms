@@ -9,6 +9,7 @@ use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::model::{
     FieldValue, FontCss, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite,
 };
+use crate::modes::modes_script;
 use crate::paths::{metadata_url, page_url, site_href, validate_base_url};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::{data, pager, richtext, shell, theme};
@@ -530,6 +531,10 @@ fn write_head(
             out.push_str(&html);
         }
     }
+    if let Some(src) = modes_script(&site.shell) {
+        // Before anything is drawn, so that the page never shows both.
+        let _ = write!(out, "{indent}<script src=\"{src}\"></script>");
+    }
     if let Some(tag) = &site.head.metrics {
         out.push_str(indent);
         out.push_str(&tag.html());
@@ -704,7 +709,8 @@ fn write_node(
         | RenderNodeKind::Divider
         | RenderNodeKind::Form
         | RenderNodeKind::Logo
-        | RenderNodeKind::Menu => {
+        | RenderNodeKind::Menu
+        | RenderNodeKind::Modes => {
             indent(out, opts, depth);
             let worn = worn_classes(node, &site.shell.design);
             let own = intern.class_attr(&node.style);
@@ -1266,6 +1272,7 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         | RenderNodeKind::Form
         | RenderNodeKind::Logo
         | RenderNodeKind::Menu
+        | RenderNodeKind::Modes
         | RenderNodeKind::Embed => "div",
         RenderNodeKind::Accordion => "details",
         RenderNodeKind::SiteHeader => "header",

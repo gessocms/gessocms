@@ -10,6 +10,7 @@ use crate::dark::Mode;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime};
 use crate::model::{ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::modes::{modes_script, write_modes};
 use crate::phrases::{self, Phrases, ENGLISH};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::theme::{self, SiteTheme};
@@ -52,6 +53,9 @@ pub struct SiteHeader {
     pub center: bool,
     /// Line under the header.
     pub line: bool,
+    /// The buttons for light and dark colours, on a site that offers them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub modes: bool,
     /// Shown instead of the name, which describes it. Its own `alt` is not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<ImageAsset>,
@@ -129,7 +133,12 @@ fn fold_at(site: &RenderSite, header: &SiteHeader) -> u32 {
     } else {
         ems(&site.name) * 19.0 + 32.0
     };
-    (links + gaps + action + name + 48.0).clamp(480.0, 1120.0) as u32
+    let modes = if header.modes && modes_script(&site.shell).is_some() {
+        150.0
+    } else {
+        0.0
+    };
+    (links + gaps + action + modes + name + 48.0).clamp(480.0, 1120.0) as u32
 }
 
 /// Styles of the theme, header and footer of a page whose other CSS is `css`.
@@ -168,6 +177,9 @@ pub(crate) fn stylesheet(
     if let Some(h) = shell.header.as_ref().filter(|_| header) {
         if h.logo.is_some() {
             out.push_str(LOGO_CSS);
+        }
+        if css.is_some() && h.modes && modes_script(shell).is_some() {
+            out.extend(crate::blocks::rules_of("gesso-modes"));
         }
         let _ = write!(out, "@media (max-width:{}px){{", fold_at(site, h));
         out.extend(PHONE_CSS.lines());
@@ -330,7 +342,8 @@ pub(crate) fn write_header(
             None => escape_text_into(&site.name, out),
         },
     );
-    if !menu.is_empty() || header.action.is_some() {
+    let modes = header.modes && modes_script(&site.shell).is_some();
+    if !menu.is_empty() || header.action.is_some() || modes {
         let words = words(site);
         let _ = write!(
             out,
@@ -340,6 +353,9 @@ pub(crate) fn write_header(
         write_menu(out, site, slug, ext);
         if let Some(action) = &header.action {
             link(out, site, ext, None, "site-action", action);
+        }
+        if modes {
+            write_modes(out, site, "gesso-modes");
         }
         // A tap next to the open menu closes it.
         out.push_str(
