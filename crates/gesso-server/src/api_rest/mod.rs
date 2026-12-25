@@ -188,6 +188,12 @@ impl PublicState {
         }
     }
 
+    /// Let go of the database. Call it when the pool is closed: nothing opens
+    /// another connection after that.
+    pub(crate) async fn close(&self) {
+        self.kept.close().await;
+    }
+
     /// Where `site` is on the web, without a slash at the end. Empty while it
     /// has no address, so that links count from its root.
     pub(crate) fn base(&self, site: &Site) -> String {
@@ -424,7 +430,7 @@ fn busy() -> Response {
     res
 }
 
-fn with_public_headers(mut res: Response) -> Response {
+pub(crate) fn with_public_headers(mut res: Response) -> Response {
     let h = res.headers_mut();
     h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, ANY_ORIGIN);
     h.insert(
@@ -737,7 +743,7 @@ pub(crate) fn page_summary_json(page: &published::PublishedPageSummary, base: &s
 
 /// Public JSON for a published page snapshot. Takes the page by value so the
 /// tree is moved, not deep-copied (`json!` copies every node).
-pub(crate) fn page_json(page: published::PublishedPage, base: &str) -> Value {
+pub(crate) fn page_json(mut page: published::PublishedPage, base: &str) -> Value {
     let mut tree = crate::render::tree_with_props(&page);
     crate::render::clean_rich_text(&mut tree);
     let mut out = Map::new();
@@ -748,6 +754,8 @@ pub(crate) fn page_json(page: published::PublishedPage, base: &str) -> Value {
     out.insert("slug".into(), page.slug.into());
     out.insert("title".into(), page.title.into());
     out.insert("publishedAt".into(), page.published_at.into());
+    // What blocks have beside their kind stands in the tree, checked.
+    page.seo.remove("import");
     out.insert("seo".into(), Value::Object(page.seo));
     out.insert("tree".into(), tree);
     Value::Object(out)

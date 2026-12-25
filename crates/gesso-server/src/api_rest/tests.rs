@@ -291,7 +291,7 @@ async fn public_api_keeps_image_link_button_heading_props() {
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::HOST, "localhost:4848")
             .body(Body::from(
-                json!({ "query": r#"{ page(slug: "ai-media") { tree } }"# }).to_string(),
+                json!({ "query": r#"{ page(slug: "ai-media") { tree seo } }"# }).to_string(),
             ))
             .unwrap(),
     )
@@ -341,7 +341,8 @@ async fn public_api_filters_unsafe_stored_extras() {
             "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
             "ok": { "gap": 8, "padding": 16 },
             "h": { "level": 99 }
-        }}
+        }},
+        "title": "Media"
     });
     let id = fixture::page(&pool, &site, "ai-media", "AI Media", tree).await;
     sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
@@ -355,6 +356,8 @@ async fn public_api_filters_unsafe_stored_extras() {
 
     let r = get(&app, "/api/v1/pages/ai-media").await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // Nor does it stand beside the tree as it was stored.
+    assert_eq!(r.body["data"]["seo"], json!({ "title": "Media" }));
     let rest_tree = &r.body["data"]["tree"];
     let lnk = find_kind(rest_tree, "link").unwrap();
     assert!(lnk["props"].get("href").is_none(), "{lnk}");
@@ -395,13 +398,14 @@ async fn public_api_filters_unsafe_stored_extras() {
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::HOST, "localhost:4848")
             .body(Body::from(
-                json!({ "query": r#"{ page(slug: "ai-media") { tree } }"# }).to_string(),
+                json!({ "query": r#"{ page(slug: "ai-media") { tree seo } }"# }).to_string(),
             ))
             .unwrap(),
     )
     .await;
     assert_eq!(gql.status, StatusCode::OK, "{}", gql.text);
     let gql_tree = &gql.body["data"]["page"]["tree"];
+    assert_eq!(gql.body["data"]["page"]["seo"], json!({ "title": "Media" }));
     let gql_lnk = find_kind(gql_tree, "link").unwrap();
     assert!(gql_lnk["props"].get("href").is_none(), "{gql_lnk}");
     assert!(gql_lnk["props"].get("onclick").is_none(), "{gql_lnk}");

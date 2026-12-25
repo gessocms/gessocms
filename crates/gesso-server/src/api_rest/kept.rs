@@ -278,6 +278,10 @@ impl Kept {
         Ok(shapes)
     }
 
+    pub async fn close(&self) {
+        self.0.stamps.rest().await;
+    }
+
     fn held(&self) -> MutexGuard<'_, Held> {
         self.0.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
