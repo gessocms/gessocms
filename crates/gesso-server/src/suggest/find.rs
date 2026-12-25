@@ -447,6 +447,67 @@ pub(crate) async fn find(
     names: &mut Names,
     ask: Ask<'_>,
 ) -> Result<String, Problem> {
+    let filled = |part: Option<&str>| part.is_some_and(|part| !part.trim().is_empty());
+    let only_media = (ask.within).is_some_and(|part| part.trim().trim_matches('/') == "media");
+    let in_part = filled(ask.within) || ask.status.is_some();
+    let (found, next) = search(conn, names, ask).await?;
+    let mut out = match found.is_empty() {
+        true if next.is_none() => text::NONE.to_owned(),
+        _ => found.join("\n"),
+    };
+    if let Some(next) = next {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&text::more(found.len(), &next.text()));
+    }
+    let left = match (only_media, in_part) {
+        (true, _) => text::ONLY_MEDIA,
+        (_, true) => text::LEFT_OUT_PART,
+        _ => text::LEFT_OUT,
+    };
+    Ok(format!("{out}\n{left}"))
+}
+
+/// What leads to this page or entry: the menu, and the addresses of pages and
+/// entries, once each.
+pub(super) async fn leading_to(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    address: &str,
+) -> Result<Vec<String>, DbError> {
+    let ask = Ask {
+        links_to: Some(address),
+        limit: MOST,
+        ..Ask::default()
+    };
+    let found = match search(conn, names, ask).await {
+        Ok((found, _)) => found,
+        Err(Problem::Broken(error)) => return Err(error),
+        Err(Problem::Refused(_)) => return Ok(Vec::new()),
+    };
+    let mut out: Vec<String> = Vec::new();
+    for line in &found {
+        let Some((place, _)) = line.split_once("  ") else {
+            continue;
+        };
+        let place = match place {
+            text::MENU => super::say::site::MENU,
+            place => place.split('#').next().unwrap_or(place),
+        };
+        if place != address && !out.iter().any(|known| known == place) {
+            out.push(place.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// The lines of an answer, and where the next one goes on.
+async fn search(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    ask: Ask<'_>,
+) -> Result<(Vec<String>, Option<Cursor>), Problem> {
     let site_id = names.site.clone();
     let site = sites::get_in(conn, &site_id)
         .await?
@@ -609,22 +670,7 @@ pub(crate) async fn find(
             }
         }
     }
-    let mut out = match page.out.is_empty() {
-        true if next.is_none() => text::NONE.to_owned(),
-        _ => page.out.join("\n"),
-    };
-    if let Some(next) = next {
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(&text::more(page.out.len(), &next.text()));
-    }
-    let left = match (only_media, within.is_some() || ask.status.is_some()) {
-        (true, _) => text::ONLY_MEDIA,
-        (_, true) => text::LEFT_OUT_PART,
-        _ => text::LEFT_OUT,
-    };
-    Ok(format!("{out}\n{left}"))
+    Ok((page.out, next))
 }
 
 /// A page or an entry that was found before, if it is there still.

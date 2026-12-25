@@ -251,7 +251,16 @@ async fn part_in(
                 told.problems.splice(..0, left.told());
             }
         }
-        part::TRASH => told.lines.push(whole::TO_TRASH.to_owned()),
+        part::TRASH => {
+            told.lines.push(whole::TO_TRASH.to_owned());
+            if let Some(address) = match part.target() {
+                Some(target) => super::read::called(conn, &target).await?,
+                None => None,
+            } {
+                let leading = super::find::leading_to(conn, names, &address.0).await?;
+                told.problems.extend(whole::leading(&leading));
+            }
+        }
         part::ALT => {
             let file = names.file(&part.subject);
             let now = file.map(|file| Value::from(file.alt.as_str()));

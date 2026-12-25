@@ -415,3 +415,20 @@ async fn an_address_that_a_renamed_page_had_can_lead_elsewhere() {
         Some("prices-2024")
     );
 }
+
+/// Whoever keeps a page for the trash hears first what leads there.
+#[tokio::test]
+async fn the_trash_names_what_leads_to_the_page() {
+    let bench = Bench::with("blog").await;
+    let trash = json!([{ "at": "/about", "do": "trash" }]);
+    let done = bench.edit(trash).await.unwrap();
+    let notes = done.notes.join("\n");
+    assert!(notes.starts_with("/about: The menu"), "{notes}");
+    assert!(
+        notes.contains("lead here") || notes.contains("leads here"),
+        "{notes}"
+    );
+    assert!(!notes[7..].contains("/about"), "{notes}");
+    let told = bench.told(&done.set.id).await;
+    assert!(told.contains("to fix: The menu"), "{told}");
+}

@@ -26,10 +26,6 @@ pub(crate) struct Unsaid {
 }
 
 impl Unsaid {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.examples.is_empty() && self.open.is_empty()
-    }
-
     /// Everything in `doc` that `known` does not have.
     pub(crate) fn of(doc: &Doc, known: Option<&Doc>, trade: Trade) -> Self {
         let mut out = Self {

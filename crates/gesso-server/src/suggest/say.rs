@@ -298,6 +298,18 @@ pub(crate) mod whole {
     pub(crate) const TITLE: &str = "A title is one line of 1 to 120 characters.";
     pub(crate) const ADDED: &str = "added:";
     pub(crate) const TO_TRASH: &str = "goes to the trash";
+    /// What leads to a page that goes to the trash.
+    pub(crate) fn leading(all: &[String]) -> Option<String> {
+        const SOME: usize = 8;
+        let mut some: Vec<String> = all.iter().take(SOME).cloned().collect();
+        if all.len() > SOME {
+            some.push(format!("{} more", all.len() - SOME));
+        }
+        let some: Vec<&str> = some.iter().map(String::as_str).collect();
+        let lead = if all.len() == 1 { "leads" } else { "lead" };
+        let named = super::list(&some);
+        (!all.is_empty()).then(|| format!("{named} {lead} here."))
+    }
     pub(crate) const DESCRIPTION: &str = "A description has up to 160 characters.";
     pub(crate) const SLUG: &str = "A slug is made of lower-case letters, digits and hyphens, with / between the parts of a path.";
     pub(crate) const FREE_SLUG: &str = "Choose another one, or leave it out.";

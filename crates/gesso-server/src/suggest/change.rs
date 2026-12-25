@@ -249,7 +249,13 @@ pub(crate) async fn edit(
     let mut planner = Planner::new(&mut names, Some(&set.id), who.design());
     planner.rev = ask.rev;
     planner.all(conn, ask.edits).await?;
-    let plan = planner.plan;
+    let mut plan = planner.plan;
+    for work in plan.works.iter().filter(|work| work.trash.is_some()) {
+        let leading = super::find::leading_to(conn, &mut names, &work.address).await?;
+        let note = whole::leading(&leading);
+        let note = note.map(|note| format!("{}: {note}", work.address));
+        plan.notes.extend(note);
+    }
     if let Some(read) = ask.rev {
         for (address, revision) in read {
             let work = plan.works.iter().find(|work| work.address == *address);
