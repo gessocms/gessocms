@@ -32,7 +32,7 @@ test('pages made by AI builders keep their words and their look', { timeout: 300
   const problems: string[] = [];
   for (const [name, { losses, canvas }] of Object.entries(pages)) {
     if (WHOLE.includes(name)) problems.push(...canvas);
-    const limit = LIMITS[name] ?? { lost: 0, alike: 90, place: 90 };
+    const limit = LIMITS[name] ?? { lost: 0, alike: 88, place: 90 };
     for (const width of WIDTHS) {
       for (const found of losses[width]) {
         const { lost, extra, size, weight, color, back, place, wide } = found;

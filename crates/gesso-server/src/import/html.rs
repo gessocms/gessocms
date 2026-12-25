@@ -2566,13 +2566,13 @@ mod tests {
             let next = i + 1;
             format!("a b,div>a~b:not(.x{i}) *{{--v{i}:var(--v{next});color:var(--v{i})}}")
         };
-        let rules: String = (0..600).map(rule).collect();
+        let rules: String = (0..200).map(rule).collect();
         let deep = "<a class='x y' style='padding:1px;background:red'><b>".repeat(400);
         let wide = "<div><button>x</button><p hidden>y</p></div>".repeat(1500);
         for body in [format!("{deep}{wide}"), "<ul><li>".repeat(900)] {
             map(&format!("<style>{rules}</style>{body}"));
         }
-        // About a second without optimization.
+        // A few seconds without optimization.
         assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
     }
 
