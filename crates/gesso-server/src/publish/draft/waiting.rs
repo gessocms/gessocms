@@ -7,6 +7,7 @@ use crate::http::AppState;
 use crate::publish::seen::{self, Planned};
 use gesso_core::content::{is_address, Target, TargetKind};
 use gesso_db::standing::{self, Standing};
+use gesso_db::targets::Doc;
 use gesso_db::{approvals, pending, DbError};
 use serde::Serialize;
 use sqlx::SqliteConnection;
@@ -91,17 +92,33 @@ pub(crate) async fn list_page(
     .await?)
 }
 
-pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<Waiting> {
+/// `after`: what the draft would say, before anybody has made it say so.
+pub(super) async fn of(
+    state: &AppState,
+    user: &AuthUser,
+    facts: &Facts,
+    after: Option<&Doc>,
+) -> Res<Waiting> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let target = &facts.target;
     let standing = standing::of(&mut conn, target).await?.unwrap_or_default();
-    let review = match approvals::check(&mut conn, target).await {
-        Ok(()) => false,
-        Err(DbError::ApprovalRequired) => true,
-        Err(err) => return Err(err.into()),
-    };
     let me = user.0.user_id.as_str();
-    let others = others_in(&mut conn, me, target).await?;
+    let (review, others) = match after {
+        // Another text ends the approval that this one has.
+        Some(after) => {
+            let all = pending::authors_after_in(&mut conn, target, after).await?;
+            let bound = approvals::binds(&mut conn, target, &facts.site).await?;
+            (bound, but_me_in(&mut conn, me, all).await?)
+        }
+        None => {
+            let review = match approvals::check(&mut conn, target).await {
+                Ok(()) => false,
+                Err(DbError::ApprovalRequired) => true,
+                Err(err) => return Err(err.into()),
+            };
+            (review, others_in(&mut conn, me, target).await?)
+        }
+    };
     let plan = seen::planned(&mut conn, me, target).await?;
     // The name of the site leads to the front page, and a menu that has to be
     // reviewed does not change along.

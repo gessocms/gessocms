@@ -49,6 +49,10 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/changes/{change}", get(read))
         .route("/sites/{site}/changes/{change}/of/{subject}", get(page))
+        .route(
+            "/sites/{site}/changes/{change}/of/{subject}/checks",
+            get(checks),
+        )
         .route("/sites/{site}/changes/{change}/keep", post(keep))
         .route("/sites/{site}/changes/{change}/discard", post(discard))
         .route("/sites/{site}/changes/{change}/reopen", post(reopen))
@@ -659,6 +663,43 @@ struct Side {
 
 /// Both sides of one page, for drawing them. Pages come one at a time, so a
 /// change of twenty pages is never in memory as a whole.
+/// The page or entry of this address. Only what is in the change can be read
+/// by way of it.
+async fn target_in(conn: &mut SqliteConnection, set: &ChangeSet, subject: &str) -> Res<Target> {
+    for edit in change_sets::edits_in(conn, &set.id).await? {
+        if edit.target.id == subject {
+            return Ok(edit.target);
+        }
+    }
+    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let mut parts = parts.into_iter().filter(|one| one.subject == subject);
+    let target = parts.find_map(|one| one.target());
+    Ok(target.ok_or_else(ApiError::not_found)?)
+}
+
+/// What publishing would ask about once somebody has kept this page: the same
+/// checks as after it, so that nobody is promised what does not happen.
+async fn checks(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    _turn: crate::http::Turn,
+    Path(of): Path<Of>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Edit)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let at = At {
+        site: of.site,
+        change: of.change,
+    };
+    let set = found(&mut conn, &at).await?;
+    let target = target_in(&mut conn, &set, &of.subject).await?;
+    let sides = sides(&mut conn, &set, &target).await?;
+    let (_, after) = sides.ok_or_else(ApiError::not_found)?;
+    drop(conn);
+    let checks = crate::publish::checks_if(&state, &user, &target, after);
+    Ok(Json(checks.await?))
+}
+
 async fn page(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -672,19 +713,7 @@ async fn page(
         change: of.change,
     };
     let set = found(&mut conn, &at).await?;
-    // Only what is in the change can be read here.
-    let mut target = None;
-    for edit in change_sets::edits_in(&mut conn, &set.id).await? {
-        if edit.target.id == of.subject {
-            target = Some(edit.target);
-        }
-    }
-    if target.is_none() {
-        let parts = change_sets::parts_in(&mut conn, &set.id).await?;
-        let mut parts = parts.into_iter().filter(|one| one.subject == of.subject);
-        target = parts.find_map(|one| one.target());
-    }
-    let target = target.ok_or_else(ApiError::not_found)?;
+    let target = target_in(&mut conn, &set, &of.subject).await?;
     let sides = match side
         .status
         .filter(|status| *status != ChangeStatus::Proposed)

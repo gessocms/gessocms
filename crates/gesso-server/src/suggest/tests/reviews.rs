@@ -817,6 +817,69 @@ async fn a_review_names_what_else_waits_and_what_is_still_online() {
     assert_eq!(doc(&table.view().await)["still"], false);
 }
 
+/// What the review promises before somebody keeps a page is what publishing
+/// says after it.
+#[tokio::test]
+async fn what_would_go_online_is_known_before_it_is_kept() {
+    let table = Table::with(|home| price(home, "$9")).await;
+    let bench = &table.bench;
+    let target = bench.target("/").await;
+    let mut asked = Vec::new();
+    let steps = ["draft", "live", "mine", "theirs"];
+    for step in steps {
+        let home = bench.read("/").await;
+        let block = bench.block(&target, &find(&home, "h1 ")).await;
+        let say = |text: &str| Op::Set {
+            id: block.clone(),
+            prop: "text".into(),
+            value: json!(text),
+        };
+        match step {
+            "live" => bench.go_live("/").await,
+            // Ana's own words wait too, older than the decision.
+            "mine" => {
+                bench
+                    .person_writes(&bench.user, &target, vec![say("Mine")])
+                    .await
+            }
+            "theirs" => {
+                let eva = bench.colleague("Eva", Role::Editor).await;
+                bench.person_writes(&eva, &target, vec![say("Hers")]).await;
+            }
+            _ => {}
+        }
+        let of = format!("{}/of/{}/checks", table.path, target.id);
+        let before = bench.owner.get(&of).await.expect(200).json();
+        let view = bench.owner.get(&table.path).await.expect(200).json();
+        let edits = |view: &Value| {
+            let others = view["docs"][0]["others"].as_array().unwrap().clone();
+            let mine = others.iter().filter(|one| one["you"] == true);
+            mine.map(|one| one["edits"].as_i64().unwrap()).sum::<i64>()
+        };
+        let keep = format!("{}/keep", table.path);
+        let body = json!({ "seen": view["seen"], "only": [target.id] });
+        let kept = bench.owner.post(&keep, body).await.expect(200).json();
+        // Keeping it is no more writing of the person who keeps.
+        assert_eq!(edits(&kept), edits(&view), "{step}");
+        let after = format!("/pages/{}/checks", target.id);
+        let after = bench.owner.get(&after).await.expect(200).json();
+        for same in ["atOnce", "waiting", "review"] {
+            assert_eq!(before[same], after[same], "{step}: {same}");
+        }
+        asked.push(before["atOnce"] == true);
+        let undo = format!("{}/undo", table.path);
+        bench.owner.post(&undo, json!({})).await.expect(200);
+        let reopen = format!("{}/reopen", table.path);
+        bench.owner.post(&reopen, json!({})).await.expect(200);
+    }
+    assert_eq!(asked, [false, true, true, false]);
+
+    // Nobody who only comments has a page put together for it.
+    let vera = bench.app.person("Vera", "reviewer").await;
+    let of = format!("{}/of/{}/checks", table.path, target.id);
+    vera.get(&of).await.expect(403);
+}
+
 /// Whoever wrote the page does not choose which address nobody reads.
 #[tokio::test]
 async fn every_address_is_named_however_many_there_are() {

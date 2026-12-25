@@ -49,12 +49,13 @@ fn json_of(doc: &Doc) -> Result<String, DbError> {
 pub(super) async fn still_there(
     conn: &mut SqliteConnection,
     target: &Target,
+    draft: &Doc,
 ) -> Result<Vec<Finding>, DbError> {
-    let (draft, facts) = Facts::draft(conn, target).await?;
+    let (_, facts) = Facts::draft(conn, target).await?;
     let Some(live) = draft.live_in(conn).await? else {
         return Ok(Vec::new());
     };
-    let (now, before) = (json_of(&draft)?, json_of(&live)?);
+    let (now, before) = (json_of(draft)?, json_of(&live)?);
     let (now, before) = (pressed(&now), pressed(&before));
     let mut out = Vec::new();
     for old in before.difference(&now) {

@@ -141,6 +141,12 @@ impl Draft {
         Self::within(state, target, sample, Of::Draft, Around::Editor, number).await
     }
 
+    /// What the draft would be if it said `after`.
+    async fn if_it_said(state: &AppState, target: &Target, after: Doc) -> Res<Self> {
+        let (of, around) = (Of::Draft, Around::Editor);
+        Self::made(state, target, None, (of, Some(after)), around, 1).await
+    }
+
     /// With page `number` of its list. It reads what this page shows and what it
     /// leads to, not the site around it.
     async fn within(
@@ -151,11 +157,27 @@ impl Draft {
         around: Around,
         number: u32,
     ) -> Res<Self> {
+        Self::made(state, target, sample, (of, None), around, number).await
+    }
+
+    async fn made(
+        state: &AppState,
+        target: &Target,
+        sample: Option<&str>,
+        (of, instead): (Of, Option<Doc>),
+        around: Around,
+        number: u32,
+    ) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         let (mut doc, mut facts) = Facts::draft(&mut conn, target).await?;
-        if of == Of::Live {
+        let another = instead.is_some();
+        if let Some(after) = instead {
+            doc = after;
+        } else if of == Of::Live {
             doc = (doc.live_in(&mut conn).await?).ok_or_else(ApiError::not_found)?;
+        }
+        if another || of == Of::Live {
             facts.slug = match &doc {
                 Doc::Page(page) => page.slug.clone(),
                 Doc::Item { item, .. } => item.slug.clone(),
@@ -458,54 +480,79 @@ pub(super) async fn checks(
 ) -> Res<Json<Value>> {
     let sample = look.item.as_deref();
     let number = look.page.unwrap_or(1).max(1);
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let seen = seen::token(&mut conn, &target).await?;
-    drop(conn);
     let draft = Draft::load(&state, &target, sample, number).await?;
-    let drafts = named_drafts(&state, &draft).await?;
+    let checked = looked_at(&state, &user, (&target, None), draft, (sample, number)).await?;
+    Ok(Json(checked))
+}
+
+/// The same for a draft that would say `after`, before anybody keeps what makes
+/// it say so.
+pub(crate) async fn checks_if(
+    state: &AppState,
+    user: &AuthUser,
+    target: &Target,
+    after: Doc,
+) -> Res<Value> {
+    let draft = Draft::if_it_said(state, target, after.clone()).await?;
+    looked_at(state, user, (target, Some(&after)), draft, (None, 1)).await
+}
+
+async fn looked_at(
+    state: &AppState,
+    user: &AuthUser,
+    (target, after): (&Target, Option<&Doc>),
+    draft: Draft,
+    (sample, number): (Option<&str>, u32),
+) -> Res<Value> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let seen = seen::token(&mut conn, target).await?;
+    drop(conn);
+    // What visitors could press, for the places that say it too.
+    let says = draft.doc.clone();
+    let drafts = named_drafts(state, &draft).await?;
     let mut with = Offers::default();
-    with.first(&state, &draft, &drafts).await?;
+    with.first(state, &draft, &drafts).await?;
     let Examined {
         path,
         facts,
         row,
         mut findings,
         hidden,
-    } = examine(&state, draft, drafts).await?;
-    with.linked(&state, &facts, &hidden).await?;
-    with.settle(&state, &facts, &mut findings).await?;
+    } = examine(state, draft, drafts).await?;
+    with.linked(state, &facts, &hidden).await?;
+    with.settle(state, &facts, &mut findings).await?;
     let going = along::Going {
         site: &facts.site,
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
-    along::look(&state, &user, going, row.as_deref(), &mut with.0).await?;
-    let waiting = waiting::of(&state, &user, &facts).await?;
+    along::look(state, user, going, row.as_deref(), &mut with.0).await?;
+    let waiting = waiting::of(state, user, &facts, after).await?;
     // Putting the page together once more is only worth it when there is
     // something to compare.
     let asks = |f: &Finding| f.level != Level::Stop;
     if waiting.standing.public && findings.iter().any(asks) {
         let around = Around::Editor;
-        let live = Draft::within(&state, &target, sample, Of::Live, around, number).await?;
-        let named = named_drafts(&state, &live).await?;
-        let live = examine(&state, live, named).await?.findings;
+        let live = Draft::within(state, target, sample, Of::Live, around, number).await?;
+        let named = named_drafts(state, &live).await?;
+        let live = examine(state, live, named).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
             f.known |= f.is_in(&live);
         }
     }
     if waiting.standing.public {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        findings.extend(elsewhere::still_there(&mut conn, &target).await?);
+        findings.extend(elsewhere::still_there(&mut conn, target, &says).await?);
     }
     findings.sort_by_key(|f| (f.level, f.known));
     let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);
     let at_once = waiting.plain && findings.iter().all(clear);
-    let (address, _) = super::address_of(&state, &facts).await?;
+    let (address, _) = super::address_of(state, &facts).await?;
     let path = path.as_deref().map(address::url_path);
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let site = super::address_of_site(&state, &mut conn, &facts.site).await?;
+    let site = super::address_of_site(state, &mut conn, &facts.site).await?;
     drop(conn);
-    Ok(Json(json!({
+    Ok(json!({
         // What this answer is about. Publishing sends it back.
         "seen": seen,
         "url": path.as_ref().and_then(|path| Some(site? + path)),
@@ -522,7 +569,7 @@ pub(super) async fn checks(
         "shownOn": waiting.shown_on,
         "lays": waiting.lays,
         "atOnce": at_once,
-    })))
+    }))
 }
 
 struct Examined {
