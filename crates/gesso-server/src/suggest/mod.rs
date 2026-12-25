@@ -26,6 +26,7 @@ pub(crate) mod read;
 pub(crate) mod refs;
 pub(crate) mod refusal;
 pub(crate) mod say;
+pub(crate) mod site;
 pub(crate) mod tell;
 pub(crate) mod told;
 pub(crate) mod value;

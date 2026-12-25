@@ -3,7 +3,7 @@
 //!
 //! A value goes through the same checks as on the screen "Design".
 
-use super::{Appearance, Footer, HeaderButton};
+use super::{Appearance, Footer, HeaderButton, MenuEntry, MAX_LINKS};
 use gesso_core::design::{Design, Group, Named};
 use gesso_render::{theme_colors, theme_font, theme_fonts, weak_contrast};
 use std::collections::HashSet;
@@ -26,7 +26,7 @@ pub(crate) enum Wrong {
 
 const FONT: &str = "font";
 const LABEL: &str = "header.button.label";
-const TO: &str = "header.button.to";
+pub(crate) const TO: &str = "header.button.to";
 const FOOTER: &str = "footer.text";
 
 fn wrong(why: impl Into<String>) -> Wrong {
@@ -176,6 +176,25 @@ impl Appearance {
             (Some(_), None, None) => return Err(Wrong::Name),
         }
         self.design.check(&before).map_err(Wrong::Value)
+    }
+
+    /// Take these as the whole menu. Otherwise which entry does not fit, and
+    /// why.
+    pub(crate) fn set_menu(
+        &mut self,
+        links: Vec<MenuEntry>,
+    ) -> Result<(), (Option<usize>, &'static str)> {
+        if links.len() > MAX_LINKS {
+            return Err((None, "A menu can have at most 40 entries."));
+        }
+        for (at, link) in links.iter().enumerate() {
+            if let Some(why) = link.problem(at == 0) {
+                return Err((Some(at), why));
+            }
+        }
+        self.start_current();
+        self.links = links;
+        Ok(())
     }
 
     /// Whether everything fits together after the last [`Self::set_named`].

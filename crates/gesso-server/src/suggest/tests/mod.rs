@@ -6,6 +6,7 @@ mod edits;
 mod files;
 mod finding;
 mod outlines;
+mod site;
 
 use super::address;
 use super::change::{self, Done, Edits, New, Who};

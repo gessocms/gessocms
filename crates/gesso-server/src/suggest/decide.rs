@@ -9,6 +9,7 @@ use super::files;
 use super::read::called;
 use super::refusal::{Code, Problem};
 use super::say::whole;
+use super::site;
 use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
@@ -241,6 +242,7 @@ pub(crate) async fn keep(
     for alt in parts.iter().filter(|one| one.kind == part::ALT) {
         visible |= keep_alt_in(conn, (user, ip), bypass, alt).await?;
     }
+    visible |= site::keep_in(conn, state, (user, ip), bypass, set, &parts).await?;
     for trash in parts.iter().filter(|one| one.kind == part::TRASH) {
         user.require(Permission::Delete)?;
         let there = match trash.target() {
@@ -504,7 +506,12 @@ pub(crate) async fn publish(
         going.push(target);
     }
     if going.is_empty() {
-        return Err(refuse(Code::ValueRefused, whole::NOTHING_KEPT).into());
+        let parts = change_sets::parts_in(conn, &set.id).await?;
+        let what = match site::kept(&parts) {
+            true => whole::ONLINE_SINCE,
+            false => whole::NOTHING_KEPT,
+        };
+        return Err(refuse(Code::ValueRefused, what).into());
     }
     for target in &going {
         let admitted = (Approval::Required, Cleared::own());

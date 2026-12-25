@@ -72,6 +72,17 @@ impl Bench {
         Self::on(app, "product-launch").await
     }
 
+    /// The person with a session, as in the editor.
+    async fn signed_in(&self) -> AuthUser {
+        let token = crate::auth::hash_secret(&gesso_core::content::new_id());
+        let (pool, now) = (&self.app.pool, gesso_db::now_ms());
+        let id = &self.user.0.user_id;
+        let made = gesso_db::sessions::create(pool, &token, id, now, now + 60_000).await;
+        made.unwrap();
+        let user = gesso_db::sessions::lookup(pool, &token, now).await;
+        AuthUser(user.unwrap().unwrap())
+    }
+
     /// The short address of a new file, its change, and where to send it.
     async fn add_file(
         &self,
@@ -100,7 +111,7 @@ impl Bench {
     async fn load_and_keep(&self, id: &str, which: Which<'_>) -> Result<Kept, String> {
         let set = self.set(id).await;
         let state = &self.app.state;
-        let loaded = files::load(state, (&self.user, None), &set, which).await;
+        let loaded = files::load(state, (&self.signed_in().await, None), &set, which).await;
         if let Err(fail) = loaded {
             return Err(body_of(fail.into_response()).await);
         }
@@ -331,6 +342,26 @@ async fn a_file_belongs_to_its_change_and_its_app() {
     }
 }
 
+/// Loading takes a while. Whoever was signed out meanwhile brings nothing.
+#[tokio::test]
+async fn a_person_who_is_gone_loads_nothing() {
+    let there = Elsewhere::start().await;
+    let bench = Bench::near().await;
+    let url = there.at("/shop.png");
+    let (_, id, _) = bench.add_file(None, Some(&url), "The shop").await.unwrap();
+    let set = bench.set(&id).await;
+    let person = bench.signed_in().await;
+    sqlx::query("DELETE FROM sessions")
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    let state = &bench.app.state;
+    let load = files::load(state, (&person, None), &set, Which::All).await;
+    let why = body_of(load.unwrap_err().into_response()).await;
+    assert!(why.starts_with("401"), "{why}");
+    assert_eq!(bench.count("media").await, 0);
+}
+
 #[tokio::test]
 async fn what_nobody_kept_leaves_the_library() {
     let there = Elsewhere::start().await;
@@ -339,7 +370,8 @@ async fn what_nobody_kept_leaves_the_library() {
     let (_, id, _) = bench.add_file(None, Some(&url), "The shop").await.unwrap();
     let set = bench.set(&id).await;
     let state = &bench.app.state;
-    let load = files::load(state, (&bench.user, None), &set, Which::All);
+    let person = bench.signed_in().await;
+    let load = files::load(state, (&person, None), &set, Which::All);
     assert!(load.await.is_ok());
     assert_eq!(bench.count("media").await, 1);
     files::clear(state).await.unwrap();
@@ -354,7 +386,7 @@ async fn what_nobody_kept_leaves_the_library() {
     let own = bench.owner.upload(77).await;
     let (file, id, _) = bench.add_file(None, Some(&url), "The shop").await.unwrap();
     let set = bench.set(&id).await;
-    assert!(files::load(state, (&bench.user, None), &set, Which::All)
+    assert!(files::load(state, (&person, None), &set, Which::All)
         .await
         .is_ok());
     bench.take_back(&id).await;

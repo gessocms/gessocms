@@ -55,6 +55,11 @@ impl FromRequestParts<AppState> for Bypass {
 }
 
 impl Bypass {
+    /// Whether somebody gave a reason to go past an approval.
+    pub(crate) fn is_given(&self) -> bool {
+        self.reason.is_some()
+    }
+
     /// Let a change through that has no approval, or explain what is missing.
     /// Call it in the transaction that makes the change, so that the record and
     /// the change stand or fall together.

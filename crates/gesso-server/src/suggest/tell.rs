@@ -10,6 +10,7 @@ use super::read::{fields_of, learn};
 use super::refs::Refs;
 use super::refusal::Problem;
 use super::say::{self, files, tell as say_tell, whole};
+use super::site;
 use crate::http::AppState;
 use crate::notify::readable;
 use gesso_core::changes::{find, ChangeStatus, Node, Op};
@@ -270,6 +271,14 @@ async fn part_in(
                 told.since = Some(by.unwrap_or_else(|| whole::SOMEBODY.to_owned()));
             }
         }
+        part::MENU | part::DESIGN | part::REDIRECT => {
+            let (line, since, problems) = site::tell_in(conn, names, part).await?;
+            told.lines.push(line);
+            told.problems.extend(problems);
+            if since {
+                told.since = Some(whole::SOMEBODY.to_owned());
+            }
+        }
         // Whatever a tool brings: what it was and what it should be.
         kind => {
             let name = match part.name.as_str() {
@@ -337,7 +346,15 @@ pub(crate) async fn told_in(
             _ => all[*at].draft |= part.kind == part::DRAFT,
         }
     }
+    let weak = site::hard_to_read(conn, &set.site_id, &parts).await?;
     for told in &mut all {
+        if told.subject == set.site_id {
+            told.address = say::site::SITE.to_owned();
+            if told.status == ChangeStatus::Proposed {
+                told.problems.extend(weak.iter().cloned());
+            }
+            continue;
+        }
         let Some(target) = &told.target else {
             if let Some(file) = names.file(&told.subject) {
                 told.address = file.address.clone();
@@ -421,11 +438,12 @@ pub(crate) async fn read(
             (_, State::Expired) => whole::state(State::Expired),
             _ => whole::state(State::Discarded),
         };
-        out.push_str(&format!(
-            "\n\n{}  {}  {state}",
-            one.address,
-            quoted(&one.title)
-        ));
+        // The whole site has no title.
+        let title = match one.title.as_str() {
+            "" if one.target.is_none() => String::new(),
+            title => format!("  {}", quoted(title)),
+        };
+        out.push_str(&format!("\n\n{}{title}  {state}", one.address));
         if let Some(name) = &one.since {
             out.push_str(&format!(". {}", say_tell::since(name)));
             problems += 1;

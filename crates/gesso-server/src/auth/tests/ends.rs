@@ -405,6 +405,8 @@ async fn nothing_that_belongs_to_a_person_is_missing_from_the_list() {
     let known = [
         "ai_codes",
         "ai_connections",
+        // Where an app sends one file. It goes with the connection of the app.
+        "change_files",
         "invites",
         // Whom it lets in and who made it are two people. It also ends when it
         // is used, and with another new password.

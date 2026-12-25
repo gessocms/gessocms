@@ -98,6 +98,8 @@ pub(crate) struct Done {
     pub docs: Vec<DoneDoc>,
     /// Files with new alt text, one line for each.
     pub files: Vec<String>,
+    /// Menu, look and redirects, one line for each.
+    pub site: Vec<String>,
     /// What somebody should look at. Not a reason to refuse.
     pub notes: Vec<String>,
     /// How many edits are in it.
@@ -134,7 +136,14 @@ impl Done {
                 out.push_str(line);
             }
         }
-        if !self.files.is_empty() {
+        if !self.site.is_empty() {
+            out.push_str(&format!("\n\n{}  {}", say::site::SITE, say::site::ON_KEEP));
+        }
+        for line in &self.site {
+            out.push('\n');
+            out.push_str(line);
+        }
+        if !(self.files.is_empty() && self.notes.is_empty()) {
             out.push('\n');
         }
         for line in self.files.iter().chain(&self.notes) {
@@ -263,6 +272,7 @@ async fn store(
     let mut done = Done {
         docs: Vec::new(),
         files: Vec::new(),
+        site: Vec::new(),
         notes: plan.notes,
         edits: count,
         set,
@@ -492,6 +502,7 @@ pub(crate) async fn create(
             lines: text.lines().skip(1).map(str::to_owned).collect(),
         }],
         files: Vec::new(),
+        site: Vec::new(),
         notes,
         edits: 1,
         set,

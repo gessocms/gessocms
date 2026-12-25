@@ -12,7 +12,8 @@ use crate::suggest::change::{self, Done, Edits, New};
 use crate::suggest::decide::{self, Which};
 use crate::suggest::outline::quoted;
 use crate::suggest::read;
-use crate::suggest::say::whole;
+use crate::suggest::say::{site, whole};
+use crate::suggest::site as whole_site;
 use gesso_core::content::value::ms_from_utc;
 use gesso_db::change_sets::{ChangeSet, State};
 use gesso_db::connections::Level;
@@ -34,6 +35,14 @@ pub(super) const EDIT: Tool = Tool {
     level: Level::Suggest,
     needs: &[],
     run: |call| Box::pin(edit(call)),
+};
+
+pub(super) const SITE: Tool = Tool {
+    name: "edit_site",
+    told,
+    level: Level::Suggest,
+    needs: &[],
+    run: |call| Box::pin(edit_site(call)),
 };
 
 pub(super) const UNDO: Tool = Tool {
@@ -84,7 +93,8 @@ pub(super) fn places(done: &Done) -> String {
     const NAMED: usize = 3;
     let docs = done.docs.iter().map(|doc| doc.address.as_str());
     let files = done.files.iter().filter_map(|line| line.split(' ').next());
-    let all: Vec<&str> = docs.chain(files).collect();
+    let site = (!done.site.is_empty()).then_some(site::SITE);
+    let all: Vec<&str> = docs.chain(files).chain(site).collect();
     let rest = all.len().saturating_sub(NAMED);
     let mut named = all[..all.len().min(NAMED)].join(", ");
     if rest > 0 {
@@ -157,6 +167,36 @@ async fn edit(call: Call<'_>) -> Result<Answer, Problem> {
     tx.commit().await?;
     // A draft that the change made is written at once.
     crate::webhooks::wake(state);
+    Ok(suggested(state, &done))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditSite {
+    menu: Option<Vec<whole_site::Entry>>,
+    design: Option<Map<String, Value>>,
+    redirects: Option<Vec<whole_site::Lead>>,
+    note: String,
+    change: Option<String>,
+}
+
+async fn edit_site(call: Call<'_>) -> Result<Answer, Problem> {
+    let args: EditSite = call.args()?;
+    let (caller, state) = (call.caller, call.state);
+    let mut tx = caller.begin(state).await?;
+    let ask = whole_site::Ask {
+        menu: args.menu.as_deref(),
+        design: args.design.as_ref(),
+        redirects: args.redirects.as_deref(),
+        note: &args.note,
+        change: args.change.as_deref(),
+    };
+    let done = whole_site::edit(&mut tx, &caller.site, caller.who(), ask).await?;
+    let detail = places(&done);
+    caller
+        .audit(&mut tx, "change.suggest", Some(&done.set.id), &detail)
+        .await?;
+    tx.commit().await?;
     Ok(suggested(state, &done))
 }
 

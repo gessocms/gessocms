@@ -24,6 +24,7 @@ use gesso_core::content::new_id;
 use gesso_core::roles::Permission;
 use gesso_db::change_files::{self as store, File};
 use gesso_db::change_sets::{self, part, ChangeSet, Hand, Part};
+use gesso_db::connections::{self, Connected, Level};
 use gesso_db::revisions::Author;
 use gesso_db::rights::{Because, Right};
 use gesso_db::targets::Doc;
@@ -141,6 +142,7 @@ pub(crate) async fn add(
     let done = Done {
         docs: Vec::new(),
         files: vec![line],
+        site: Vec::new(),
         notes: Vec::new(),
         edits: 1,
         set,
@@ -490,16 +492,34 @@ pub(crate) async fn load(
         .map(|(file, _)| file)
         .collect();
     wanted.reverse();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let (state, set) = (state.clone(), set.clone());
+    let (user, ip) = (user.clone(), ip.map(str::to_owned));
+    // It ends as a whole, whoever stops waiting for it.
+    let all = tokio::spawn(async move { load_all(&state, &user, ip, &set, wanted).await });
+    all.await.map_err(|_| ApiError::internal())?
+}
+
+async fn load_all(
+    state: &AppState,
+    user: &AuthUser,
+    ip: Option<String>,
+    set: &ChangeSet,
+    mut wanted: Vec<File>,
+) -> Res<()> {
     let mut running = tokio::task::JoinSet::new();
     let mut failed = None;
     loop {
         while running.len() < AT_ONCE && failed.is_none() {
             let Some(file) = wanted.pop() else { break };
-            let (state, set, ip) = (state.clone(), set.clone(), ip.map(str::to_owned));
-            let user = user.0.user_id.clone();
-            // It ends as a whole, whoever stops waiting for it.
-            running
-                .spawn(async move { load_one(&state, (&user, ip.as_deref()), &set, file).await });
+            let (state, set) = (state.clone(), set.clone());
+            let (user, ip) = (user.clone(), ip.clone());
+            running.spawn(async move {
+                let by = (By::Person(&user), ip.as_deref());
+                load_one(&state, by, &set, file).await
+            });
         }
         match running.join_next().await {
             None => break,
@@ -511,9 +531,46 @@ pub(crate) async fn load(
     failed.map_or(Ok(()), Err)
 }
 
+/// Whose word a file is taken on. They are asked for again when it is here:
+/// that can be minutes later.
+#[derive(Clone, Copy)]
+pub(crate) enum By<'a> {
+    /// Who keeps the change.
+    Person(&'a AuthUser),
+    /// The app that sends the file, for the person it belongs to.
+    App(&'a Connected),
+}
+
+impl By<'_> {
+    fn id(&self) -> &str {
+        match self {
+            Self::Person(user) => &user.0.user_id,
+            Self::App(of) => &of.user_id,
+        }
+    }
+
+    async fn begin(&self, state: &AppState) -> Result<gesso_db::Tx, DbError> {
+        let of = match self {
+            Self::Person(user) => return user.begin(&state.pool).await,
+            Self::App(of) => of,
+        };
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let now = connections::by_id_in(&mut tx, &of.id, gesso_db::now_ms()).await?;
+        match now.is_some_and(|now| may_send(&now)) {
+            true => Ok(tx),
+            false => Err(DbError::NotFound),
+        }
+    }
+}
+
+/// Whether an app may send files for a change now.
+pub(crate) fn may_send(of: &Connected) -> bool {
+    !of.needs_two_factor && of.level.within(of.role) >= Level::Suggest
+}
+
 async fn load_one(
     state: &AppState,
-    by: (&str, Option<&str>),
+    by: (By<'_>, Option<&str>),
     set: &ChangeSet,
     file: File,
 ) -> Res<()> {
@@ -528,7 +585,7 @@ async fn load_one(
         Ok(Err(why)) => return Err(failed(&why.to_string())),
         Err(_) => return Err(failed(say::SLOW)),
     };
-    let got = media::ingest_file(state, &path, &file.name, &file.alt, by.0).await;
+    let got = media::ingest_file(state, &path, &file.name, &file.alt, by.0.id()).await;
     let got = got.map_err(|error| {
         let error = ApiError::from(error);
         failed(error.message())
@@ -540,7 +597,7 @@ async fn load_one(
 /// the change at once.
 pub(crate) async fn arrive(
     state: &AppState,
-    (user, ip): (&str, Option<&str>),
+    (by, ip): (By<'_>, Option<&str>),
     set: &ChangeSet,
     file: &File,
     got: Ingested<'_>,
@@ -551,8 +608,9 @@ pub(crate) async fn arrive(
         media::rollback_ingested(state, vec![got]).await;
         return Err(stopped(file, what));
     }
+    let user = by.id();
     let noted = async {
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = by.begin(state).await?;
         if let Some(new) = got.new_row() {
             gesso_db::media::insert_in(&mut tx, &new).await?;
         }

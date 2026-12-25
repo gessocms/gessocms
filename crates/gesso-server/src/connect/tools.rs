@@ -34,6 +34,7 @@ pub(super) const TOOLS: &[&Tool] = &[
     &read::CHANGE,
     &write::CREATE,
     &write::EDIT,
+    &write::SITE,
     &files::ADD,
     &write::UNDO,
     &write::PUBLISH,
@@ -321,11 +322,6 @@ mod tests {
         let all = TOLD["tools"].as_array().unwrap();
         let order: Vec<&str> = all.iter().map(|t| t["name"].as_str().unwrap()).collect();
         let names: Vec<&str> = TOOLS.iter().map(|tool| tool.name).collect();
-        // TODO edit_site and add_media.
-        let order: Vec<&str> = order
-            .into_iter()
-            .filter(|name| names.contains(name))
-            .collect();
         assert_eq!(names, order);
         for tool in TOOLS {
             let (name, told) = (tool.name, tool.listed());

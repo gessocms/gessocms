@@ -401,6 +401,7 @@ pub(crate) mod whole {
         format!("The change {id} is {state}, so there is nothing to publish.")
     }
     pub(crate) const REVIEW_NEXT: &str = "Ask a person to send it to review in the editor.";
+    pub(crate) const ONLINE_SINCE: &str = "The menu, the design and redirects are online since a person kept them, and nothing else of this change is waiting.";
     pub(crate) const NOTHING_KEPT: &str = "Nothing of this change is waiting to go online.";
 }
 
@@ -509,6 +510,74 @@ pub(crate) mod find {
             0 => format!("[No match so far, and the search is not at its end. Go on with after: \"{cursor}\"]"),
             _ => format!("[There may be more. Go on with after: \"{cursor}\"]"),
         }
+    }
+}
+
+/// Of the menu, the look and redirects.
+pub(crate) mod site {
+    use super::super::outline::quoted;
+    use super::clip;
+
+    /// In the place of an address.
+    pub(crate) const SITE: &str = "whole site";
+    pub(crate) const ON_KEEP: &str = "visitors see it as soon as a person keeps it";
+    pub(crate) const NOTHING: &str = "There is nothing to change in this call.";
+    pub(crate) const ALLOWED: &str = "Pass at least one of menu, design and redirects.";
+    pub(crate) const NO_DESIGN: &str =
+        "The person this connection belongs to may not change the design.";
+    pub(crate) const NO_MENU_RIGHT: &str =
+        "The person this connection belongs to may not change the menu.";
+    pub(crate) const NO_REDIRECT_RIGHT: &str =
+        "The person this connection belongs to may not add redirects.";
+    pub(crate) const ASK_SOMEBODY: &str = "Tell the person, who can ask somebody who may.";
+    pub(crate) const ABOVE: &str = "Put the entry above first, and pass its label as \"under\".";
+    pub(crate) const NO_ENTRIES: &str = "(no entries)";
+    pub(crate) const UNSET: &str = "(not set)";
+    pub(crate) const NAMES: &str = "get_site with part design lists every name with its value.";
+    pub(crate) const VALUE: &str = "A value is a text, and null takes the site's own value away.";
+    pub(crate) const SOURCE: &str = "\"from\" is an old address of this site, such as /old-page.";
+    pub(crate) const LEADS_TO: &str =
+        "\"to\" has to be a page or an entry with an address of its own, such as /pricing or posts/my-post.";
+    pub(crate) const FREE: &str = "Only an address where nothing answers can lead somewhere else.";
+
+    pub(crate) fn nothing_above(under: &str) -> String {
+        format!(
+            "There is no entry {} above to stand under.",
+            quoted(&clip(under, 60))
+        )
+    }
+    pub(crate) fn under(label: &str) -> String {
+        format!(" (under {label})")
+    }
+    pub(crate) fn leads(from: &str, to: &str) -> String {
+        format!("[redirect] {from} leads to {to}")
+    }
+    pub(crate) fn no_name(name: &str) -> String {
+        format!("The design has no {}.", quoted(&clip(name, 60)))
+    }
+    pub(crate) fn close(names: &str) -> String {
+        format!("There is {names}.")
+    }
+    pub(crate) fn entry(label: &str) -> String {
+        format!("Menu entry {}: ", quoted(&clip(label, 60)))
+    }
+    pub(crate) fn redirect(from: &str) -> String {
+        format!("Redirect from {}: ", quoted(&clip(from, 200)))
+    }
+    pub(crate) fn not_text(name: &str) -> String {
+        format!("{} needs another value.", quoted(&clip(name, 60)))
+    }
+    pub(crate) fn many_entries(most: usize) -> String {
+        format!("A menu can have at most {most} entries.")
+    }
+    pub(crate) fn many_redirects(most: usize) -> String {
+        format!("One call can bring at most {most} redirects.")
+    }
+    pub(crate) fn bad_source(why: &str) -> String {
+        format!("This address cannot lead on: {why}.")
+    }
+    pub(crate) fn asked_by(app: &str, note: &str) -> String {
+        format!("Suggested by {app}: {note}")
     }
 }
 

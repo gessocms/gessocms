@@ -8,7 +8,7 @@ use super::tools::{told, Answer, Call, Problem, Tool};
 use super::write::{places, suggested};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::suggest::files::{self, New};
+use crate::suggest::files::{self, By, New};
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -65,7 +65,7 @@ async fn expected(state: &AppState, token: &str) -> Res<(Expected, Connected)> {
     let found = found.ok_or_else(ApiError::not_found)?;
     let now = gesso_db::now_ms();
     let of = connections::by_id_in(&mut conn, &found.connection_id, now).await?;
-    let of = of.filter(|of| !of.needs_two_factor && of.level.within(of.role) >= Level::Suggest);
+    let of = of.filter(files::may_send);
     Ok((found, of.ok_or_else(ApiError::not_found)?))
 }
 
@@ -102,7 +102,7 @@ pub(super) async fn receive(
     let ip = ip.to_string();
     files::arrive(
         &state,
-        (&of.user_id, Some(&ip)),
+        (By::App(&of), Some(&ip)),
         &set,
         &found.file,
         got,

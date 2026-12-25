@@ -249,6 +249,12 @@ pub mod part {
     pub const ALT: &str = "alt";
     /// A file that comes with the change: see [`crate::change_files`].
     pub const FILE: &str = "file";
+    /// The whole menu of the site.
+    pub const MENU: &str = "menu";
+    /// A value of the look, by its name.
+    pub const DESIGN: &str = "design";
+    /// An address that leads to a page or an item, by the address.
+    pub const REDIRECT: &str = "redirect";
 }
 
 impl Part {
