@@ -19,6 +19,11 @@ There is no release yet. This is what the first one will contain.
 - Ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.
+- Shared parts can have several looks, say what a page may change or leave out,
+  and hold other shared parts.
+- In Build: a menu for every block, several blocks at once, handles for spaces,
+  columns and widths, copied looks, zoom, rulers, sums in fields, and a search
+  for every action. All of it works with the keyboard; `?` shows the keys.
 - Home and the bell list what waits for you, comments of guests included. The
   menu holds what your role can use.
 - Every page says what visitors see and what is only in the draft. A page that

@@ -62,6 +62,9 @@ With the keyboard, press Tab until the page has the focus.
 | Ctrl/Cmd+D | add another |
 | Delete | remove it |
 | Tab | go to its tools |
+| ? | show every key |
+
+The keys work on the page and in the panels beside it, while nobody types in a field. On a phone, tools that would cover your words stand along the lower edge of the page.
 
 Without the permission to [change the design](@/governance.md#may-change-the-design), blocks move within their own box, and boxes that only make the design cannot be removed.
 
@@ -107,9 +110,13 @@ A shared part is a section that is stored once and stands on several pages.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
 - **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
 
+- **Give it other looks.** Open the part in **Build** and choose **Add a look…**, for example a dark one. The words and blocks are the same in every look; colors, sizes and styles you change belong to the look you have open. Each page chooses its **Look** in **Design**. A part can have eight.
+- **Say what pages may change.** Select a block in the part. **Pages may change what it says** gives its words, link or picture a field on every page that uses the part, under the **Name there**. **Pages may leave it out** adds a switch, such as **Show Button on this page**.
+- **Put one into another.** A shared part can hold other shared parts, five deep. Gesso refuses a part that would hold itself, also by a detour.
+
 The list of shared parts says how much of the site shows each one, such as **Used on 4 pages** or **At the bottom of every page**. Open that line to see the part and the places, each with a link. **Delete** lists the places too: a part that something still shows cannot be deleted. **Rename** changes only the name you see here. The list of shared parts, new ones, and what stands around every page are for people who [may change the design](@/governance.md#may-change-the-design).
 
-A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is, and offers the pages whose draft shows the part and that visitors do not have yet. They are not ticked: until one is published, the part is online but nobody sees it. A shared part cannot hold another one.
+A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is, and offers the pages whose draft shows the part and that visitors do not have yet. They are not ticked: until one is published, the part is online but nobody sees it.
 
 **Ready-made sections** are something else: a finished section, which becomes an ordinary part of your page. See [below](#ready-made-sections).
 
@@ -211,13 +218,27 @@ Gesso keeps a version each time the page is published, the latest 20, and a copy
 
 **Restore this version** makes it the draft again. Visitors see it once you publish, and **Undo** brings back what you had, with the title and the search settings. What you or others wrote since then stays. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
 
+## Build on the page
+
+In **Build** the page has more tools than in **Edit**. Whatever you do with the pointer has a way with the keyboard, and screen readers hear what was done.
+
+- **Menu of a block.** Right-click it, choose the three dots in its tools, or press Shift+F10. It holds what fits the block: turn it into another kind, put a container around it, copy its look, make a shared part of it.
+- **Several blocks.** Click with Shift or Ctrl/Cmd, or drag a frame from an empty place around them. With the keyboard, hold Shift with Up or Down. You can move, copy, wrap and remove them together, and what you set in **Design** goes to all of them.
+- **Copy the look.** Ctrl/Cmd+Alt+C takes the styles of a block, Ctrl/Cmd+Alt+V gives them to those selected.
+- **Handles.** Drag the small bars at a block for the space inside and below it, the gap, its width, and the line between two columns. They stop at the spaces of your site, at parts of the whole width and at twelfths for columns. Hold Alt to drag without stops. With the focus on a handle the arrows change it, with Shift in larger steps. Escape leaves it as it was.
+- **Add between two blocks.** Point at the gap and choose **+**. In a text that is still empty, type `/` and then what you want.
+- **Below the page** you see where the block is, and can go to what is around it. Set the width of the page there or drag its edge, and make it larger or smaller with `+`, `-`, `0` for the whole width and `1` for the real size. **Rulers** measure in pixels of the page.
+- **Commands.** Ctrl/Cmd+K finds every action by its name, beside pages and posts. `?` shows the keys.
+
+Copied blocks can be pasted on another page and in another tab.
+
 ## Design
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
 The canvas uses the stylesheet of the published site, so what you see is what visitors get. The colors, web font, header, menu and footer around your page are shown too. They are locked here: choose **Edit the menu**, **Edit the header** or **Edit the footer** at one to change it. A header or footer that is a shared part opens that part. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
-Color, size, space and corner fields offer the names of your site first: open the button beside a field to choose one, such as **Accent** or **Extra large**. A block that uses a name changes with it. You can also type a value of your own, such as a hex color.
+Color, size, space and corner fields offer the names of your site first: open the button beside a field to choose one, such as **Accent** or **Extra large**. A block that uses a name changes with it. You can also type a value of your own, such as a hex color. Fields for sizes work out sums: `24+8` or `100/3`. The arrow keys go one step up or down.
 
 **Text style** and **Button style** give a block the look of a style. Choosing one takes away the values of the block that would hide it. **Change “Main” everywhere** opens the style itself. Links and buttons can have values of their own for when they are **Pointed at** and when they have the **Keyboard focus**: choose the state above the fields. A visitor on a phone has no pointer, so nothing important should show only then.
 
