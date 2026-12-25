@@ -120,6 +120,7 @@ fn line(kind: &str, name: &str, before: &Value, after: &Value) -> String {
         part::REDIRECT => say::leads(
             after["from"].as_str().unwrap_or_default(),
             after["to"].as_str().unwrap_or_default(),
+            before["to"].as_str(),
         ),
         _ => {
             let text = |value: &Value| value.as_str().map_or(say::UNSET.to_owned(), quoted);
@@ -242,9 +243,11 @@ pub(crate) async fn edit(
         if leads.len() > MAX_REDIRECTS {
             return Err(refuse(Code::ValueRefused, say::many_redirects(MAX_REDIRECTS)).into());
         }
+        let earlier = change_sets::parts_in(conn, &set.id).await?;
+        let going = going(&earlier);
         for lead in leads {
-            let found = redirect(conn, &mut names, site, lead).await;
-            let (name, after, live) =
+            let found = redirect(conn, &mut names, site, lead, &going).await;
+            let (name, before, after, live) =
                 found.map_err(|why| why.before(&say::redirect(&lead.from)))?;
             if !live {
                 notes.push(say::not_online(
@@ -252,7 +255,7 @@ pub(crate) async fn edit(
                     &name,
                 ));
             }
-            parts.push((part::REDIRECT, name, Value::Null, after));
+            parts.push((part::REDIRECT, name, before, after));
         }
     }
     for (kind, name, before, after) in &parts {
@@ -307,14 +310,66 @@ async fn menu(
     Ok(menu_of(all)?)
 }
 
-/// The address that leads on, what is stored about it, and whether visitors
-/// can see where it leads.
+/// Ids of the pages and entries that a change moves to the trash.
+fn going(parts: &[Part]) -> Vec<&str> {
+    let going = parts.iter().filter(|one| {
+        let counts = matches!(one.status, ChangeStatus::Proposed | ChangeStatus::Kept);
+        one.kind == part::TRASH && counts
+    });
+    going.map(|one| one.subject.as_str()).collect()
+}
+
+/// What keeps an address from leading to `target`, or else where it leads now
+/// because something was there before.
+async fn way_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    source: &Source,
+    target: &Target,
+    going: &[&str],
+) -> Result<Result<Option<Target>, addresses::InTheWay>, DbError> {
+    let way = addresses::source_in_the_way_past(conn, site, source, target, going).await?;
+    let Some(way) = way else {
+        return Ok(Ok(None));
+    };
+    let led = match way.kind {
+        "redirect" => addresses::led_from(conn, site, source, going).await?,
+        _ => None,
+    };
+    let led = led.filter(|led| Some(&led.id) == way.id.as_ref());
+    Ok(led.map(Some).ok_or(way))
+}
+
+/// Where a redirect leads, as a change stores it.
+async fn lead_value(
+    conn: &mut SqliteConnection,
+    name: &str,
+    target: &Target,
+) -> Result<Option<Value>, DbError> {
+    let path = address::link_to(conn, target).await?;
+    Ok(path.map(|path| {
+        json!({ "from": format!("/{name}"), "to": path, "kind": target.kind.as_str(), "id": target.id })
+    }))
+}
+
+/// Where a change says that an address leads.
+fn target_of(lead: &Value) -> Option<Target> {
+    let text = |key: &str| lead[key].as_str();
+    Some(Target {
+        kind: text("kind")?.parse().ok()?,
+        id: text("id")?.to_owned(),
+    })
+}
+
+/// The address that leads on, where it led before, where it should lead, and
+/// whether visitors can see that.
 async fn redirect(
     conn: &mut SqliteConnection,
     names: &mut Names,
     site: &str,
     lead: &Lead,
-) -> Result<(String, Value, bool), Problem> {
+    going: &[&str],
+) -> Result<(String, Value, Value, bool), Problem> {
     let source = Source::parse(&lead.from)
         .map_err(|why| refuse(Code::ValueRefused, say::bad_source(why)).allowed(say::SOURCE))?;
     let to = address::parse(&lead.to);
@@ -322,19 +377,28 @@ async fn redirect(
         Thing::Doc(target) if to.part.is_none() => target,
         _ => return Err(refuse(Code::ValueRefused, say::LEADS_TO).into()),
     };
-    let Some(path) = address::link_to(conn, &target).await? else {
+    let name = source.text();
+    let Some(after) = lead_value(conn, &name, &target).await? else {
         return Err(refuse(Code::ValueRefused, say::LEADS_TO).into());
     };
-    if let Some(found) = addresses::source_in_the_way(conn, site, &source, &target).await? {
-        return Err(refuse(Code::ValueRefused, found.message())
-            .next(say::FREE)
-            .into());
-    }
-    let name = source.text();
+    let before = match way_in(conn, site, &source, &target, going).await? {
+        Ok(Some(led)) => lead_value(conn, &name, &led).await?.unwrap_or_default(),
+        Ok(None) => Value::Null,
+        Err(found) => {
+            let next = match found.kind {
+                "page" | "item" if found.id.as_ref() == Some(&target.id) => say::LEADS_TO_ITSELF,
+                "page" | "item" => say::TRASH_FIRST,
+                "redirect" => say::LISTED,
+                _ => say::FREE,
+            };
+            return Err(refuse(Code::ValueRefused, found.message())
+                .next(next)
+                .into());
+        }
+    };
     let live = gesso_db::targets::info_in(conn, &target).await?;
     let live = live.is_some_and(|info| info.published);
-    let after = json!({ "from": format!("/{name}"), "to": path, "kind": target.kind.as_str(), "id": target.id });
-    Ok((name, after, live))
+    Ok((name, before, after, live))
 }
 
 /// Carry out what a person keeps. True when visitors see it. What somebody
@@ -396,7 +460,13 @@ pub(super) async fn keep_in(
             appearance::write_in(conn, actor, site, look).await?;
         }
     }
+    let all = change_sets::parts_in(conn, &set.id).await?;
+    let waits: Vec<&str> = going(&all);
     for one in mine().filter(|one| one.kind == part::REDIRECT) {
+        // The page that is there still goes to the trash with this change.
+        if waits_for(conn, site, one, &waits).await?.is_some() {
+            continue;
+        }
         bypass
             .live(conn, user, site, site, "redirect.create")
             .await?;
@@ -441,22 +511,41 @@ pub(super) fn now(look: &Appearance, one: &Part) -> Option<Value> {
     }
 }
 
-async fn lead_on(conn: &mut SqliteConnection, site: &str, one: &Part) -> Result<bool, DbError> {
-    let text = |key: &str| one.after[key].as_str().unwrap_or_default();
-    let (Ok(kind), Ok(source)) = (text("kind").parse(), Source::parse(text("from"))) else {
-        return Ok(false);
+/// The title of the page or entry at the address of a redirect that has to be
+/// in the trash first.
+async fn waits_for(
+    conn: &mut SqliteConnection,
+    site: &str,
+    one: &Part,
+    going: &[&str],
+) -> Result<Option<String>, DbError> {
+    let source = Source::parse(one.after["from"].as_str().unwrap_or_default());
+    let (Ok(source), Some(target)) = (source, target_of(&one.after)) else {
+        return Ok(None);
     };
-    let target = Target {
-        kind,
-        id: text("id").to_owned(),
+    let free = way_in(conn, site, &source, &target, going).await?.is_ok();
+    Ok(match way_in(conn, site, &source, &target, &[]).await? {
+        Err(way) if free => Some(way.title),
+        _ => None,
+    })
+}
+
+async fn lead_on(conn: &mut SqliteConnection, site: &str, one: &Part) -> Result<bool, DbError> {
+    let source = Source::parse(one.after["from"].as_str().unwrap_or_default());
+    let (Ok(source), Some(target)) = (source, target_of(&one.after)) else {
+        return Ok(false);
     };
     let there = address::link_to(conn, &target).await?.is_some();
     let there = there
         && gesso_db::targets::info_in(conn, &target)
             .await?
             .is_some_and(|info| !info.deleted);
-    let way = addresses::source_in_the_way(conn, site, &source, &target).await?;
-    if !there || way.is_some() {
+    // Only where it led when this was suggested.
+    let free = match way_in(conn, site, &source, &target, &[]).await? {
+        Ok(led) => led.is_none_or(|led| target_of(&one.before) == Some(led)),
+        Err(_) => false,
+    };
+    if !there || !free {
         return Ok(false);
     }
     // It leads there already, so there is nothing that somebody could take back.
@@ -480,14 +569,17 @@ pub(super) async fn tell_in(
     let since = match one.kind.as_str() {
         part::REDIRECT => {
             let source = Source::parse(one.after["from"].as_str().unwrap_or_default());
-            let id = one.after["id"].as_str().unwrap_or_default().to_owned();
-            let kind = one.after["kind"].as_str().unwrap_or_default().parse();
-            match (source, kind) {
-                (Ok(source), Ok(kind)) => {
-                    let target = Target { kind, id };
-                    let way =
-                        addresses::source_in_the_way(conn, &names.site, &source, &target).await?;
-                    way.is_some()
+            let all = change_sets::parts_in(conn, &one.set_id).await?;
+            let going = going(&all);
+            if let Some(title) = waits_for(conn, &names.site, one, &going).await? {
+                problems.push(say::trash_first(&one.name, &title));
+            }
+            match (source, target_of(&one.after)) {
+                (Ok(source), Some(target)) => {
+                    match way_in(conn, &names.site, &source, &target, &going).await? {
+                        Ok(led) => led.is_some_and(|led| target_of(&one.before) != Some(led)),
+                        Err(_) => true,
+                    }
                 }
                 _ => true,
             }
@@ -644,6 +736,9 @@ pub(super) async fn undo_in(
         bypass.live(conn, user, site, site, action).await?;
         let to = one.after["id"].as_str().unwrap_or_default();
         if redirects::delete_in(conn, site, &one.name, to).await? {
+            if let Some(led) = target_of(&one.before) {
+                redirects::add_in(conn, site, &one.name, &led).await?;
+            }
             let detail = line(&one.kind, &one.name, &one.before, &one.after);
             let me = Some(actor.user);
             audit::record(&mut *conn, action, me, Some(site), ip, Some(&detail)).await?;

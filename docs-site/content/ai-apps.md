@@ -41,6 +41,7 @@ Everything an app suggests belongs to a change with one sentence about its purpo
 - **Pages and items** get suggestions. When you keep them they are in the draft, and you publish it as always. If you wrote in the same place in the meantime, you are asked which text stays.
 - **New pages and items** are real drafts, marked as made by the app and not read yet.
 - **Menu, design and redirects** have no draft, so visitors see them as soon as somebody keeps them. That person needs the right to change the menu, the design or to publish. If your site asks for an approval, keeping a menu or a design sends a request for one, and a redirect needs an owner who gives a reason.
+- **A page that goes to the trash** can leave its address to a redirect in the same change. Both happen when you keep them together. Taking them back restores the page as a draft and ends the redirect.
 - **Pictures** can come from the app itself or from an address on another site. Gesso does not ask that address when the change is suggested or read, only when somebody keeps it or asks to see the picture. Files of a change that nobody kept leave the library again.
 
 A change that nobody has decided about ends after 30 days. Drafts it made go to the trash then, unless somebody has written in them. A connection can have 20 changes open. Every change is in the activity list with the person and the app.

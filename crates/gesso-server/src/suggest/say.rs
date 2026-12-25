@@ -609,8 +609,20 @@ pub(crate) mod site {
     pub(crate) fn under(label: &str) -> String {
         format!(" (under {label})")
     }
-    pub(crate) fn leads(from: &str, to: &str) -> String {
-        format!("[redirect] {from} leads to {to}")
+    pub(crate) const TRASH_FIRST: &str = "It can lead somewhere else once that is in the trash: suggest that first with do trash in edit_content, and pass its change here. A person keeps both together.";
+    pub(crate) const LEADS_TO_ITSELF: &str = "It cannot lead to itself.";
+    pub(crate) const LISTED: &str =
+        "A person can take it off the list there: Old web addresses in Google and sharing of that page.";
+
+    pub(crate) fn leads(from: &str, to: &str, before: Option<&str>) -> String {
+        let before = before.map_or(String::new(), |to| format!(" (now it leads to {to})"));
+        format!("[redirect] {from} leads to {to}{before}")
+    }
+    pub(crate) fn trash_first(from: &str, title: &str) -> String {
+        format!(
+            "/{from} is the address of {} until that is in the trash. Keep both, or the redirect waits.",
+            quoted(title)
+        )
     }
     pub(crate) fn not_online(to: &str, from: &str) -> String {
         format!("{to} is not online, so /{from} leads nowhere until it is.")

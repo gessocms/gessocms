@@ -73,6 +73,11 @@ impl Bench {
             .unwrap()
     }
 
+    async fn redirect_to(&self, from: &str) -> Option<String> {
+        let to = gesso_db::redirects::resolve(&self.app.pool, &self.site, from).await;
+        to.unwrap()
+    }
+
     pub(super) async fn told(&self, id: &str) -> String {
         let mut conn = self.app.pool.acquire().await.unwrap();
         let state = &self.app.state;
@@ -184,7 +189,6 @@ async fn an_old_address_leads_on() {
     assert_eq!(bench.app.audit("redirect.create").await.len(), 1);
     for (from, to, part) in [
         ("/", "posts/the-list-on-the-fridge", "Redirect from"),
-        ("/old-post", "/", "Redirect from"),
         ("/other", "https://elsewhere.example/", "Redirect from"),
         ("/other", "/nothing-here", "Redirect from"),
     ] {
@@ -196,6 +200,14 @@ async fn an_old_address_leads_on() {
         let not = not.await.unwrap_err();
         assert!(not.text().contains(part), "{from}: {}", not.text());
     }
+    // A person may have it lead somewhere else, and sees where it led before.
+    let leads = [lead("/old-post", "/about")];
+    let done = bench.site(Ask {
+        redirects: Some(&leads),
+        ..ASK
+    });
+    let said = done.await.unwrap().text("LINK");
+    assert!(said.contains("now it leads to /blog/the-list"), "{said}");
     // A change that is taken back leaves nothing.
     let leads = [lead("/another", "/")];
     let done = bench.site(Ask {
@@ -297,4 +309,109 @@ async fn a_site_with_approvals_gets_a_request() {
             .unwrap();
     assert_eq!(row.1, "Change the menu");
     assert!(row.2.contains("Another look"), "{}", row.2);
+}
+
+/// Everything that happens to a page that goes away, in one change.
+#[tokio::test]
+async fn the_address_of_a_page_that_goes_to_the_trash_leads_on() {
+    let bench = Bench::with("blog").await;
+    let made = bench
+        .create(New {
+            title: "Old prices",
+            ..NEW
+        })
+        .await
+        .unwrap();
+    bench.keep(&made.set.id, &BTreeMap::new()).await;
+    bench.go_live("/old-prices").await;
+    bench.go_live("/about").await;
+    let old = bench.target("/old-prices").await;
+    let leads = [lead("/old-prices", "/about")];
+    let ask = |change| Ask {
+        redirects: Some(&leads),
+        change,
+        ..ASK
+    };
+    // By itself it is refused, and the answer says what comes first.
+    let not = bench.site(ask(None)).await.unwrap_err().text();
+    assert!(
+        not.contains("edit_content") && not.contains("trash"),
+        "{not}"
+    );
+    let trash = json!([{ "at": "/old-prices", "do": "trash" }]);
+    let id = bench.edit(trash).await.unwrap().set.id;
+    bench.site(ask(Some(&id))).await.unwrap();
+    // A person who keeps only the redirect loses nothing of it.
+    let site = [bench.site.clone()];
+    let none = BTreeMap::new();
+    bench
+        .keep_some(&bench.user, &id, Which::Only(&site), &none)
+        .await
+        .unwrap();
+    let read = bench.told(&id).await;
+    assert!(read.contains("until that is in the trash"), "{read}");
+    assert!(!read.contains("since"), "{read}");
+    assert_eq!(bench.redirect_to("old-prices").await, None);
+    bench.keep(&id, &none).await;
+    assert_eq!(
+        bench.redirect_to("old-prices").await.as_deref(),
+        Some("about")
+    );
+    // Taken back, the page has its address again.
+    bench.undo(&id).await;
+    assert_eq!(bench.redirect_to("old-prices").await, None);
+    assert_eq!(bench.target("/old-prices").await, old);
+    bench.go_live("/old-prices").await;
+    // In the trash already.
+    let trash = json!([{ "at": "/old-prices", "do": "trash" }]);
+    let id = bench.edit(trash).await.unwrap().set.id;
+    bench.keep(&id, &none).await;
+    let id = bench.site(ask(None)).await.unwrap().set.id;
+    bench.keep(&id, &none).await;
+    assert_eq!(
+        bench.redirect_to("old-prices").await.as_deref(),
+        Some("about")
+    );
+}
+
+#[tokio::test]
+async fn an_address_that_a_renamed_page_had_can_lead_elsewhere() {
+    let bench = Bench::with("blog").await;
+    let made = bench
+        .create(New {
+            title: "Old prices",
+            ..NEW
+        })
+        .await
+        .unwrap();
+    bench.keep(&made.set.id, &BTreeMap::new()).await;
+    bench.go_live("/old-prices").await;
+    bench.go_live("/about").await;
+    let slug =
+        json!([{ "at": "/old-prices", "do": "set", "name": "slug", "value": "prices-2024" }]);
+    let id = bench.edit(slug).await.unwrap().set.id;
+    bench.keep(&id, &BTreeMap::new()).await;
+    bench.go_live("/prices-2024").await;
+    assert_eq!(
+        bench.redirect_to("old-prices").await.as_deref(),
+        Some("prices-2024")
+    );
+    let leads = [lead("/old-prices", "/about")];
+    let done = bench.site(Ask {
+        redirects: Some(&leads),
+        ..ASK
+    });
+    let done = done.await.unwrap();
+    let said = done.text("LINK");
+    assert!(said.contains("now it leads to /prices-2024"), "{said}");
+    bench.keep(&done.set.id, &BTreeMap::new()).await;
+    assert_eq!(
+        bench.redirect_to("old-prices").await.as_deref(),
+        Some("about")
+    );
+    bench.undo(&done.set.id).await;
+    assert_eq!(
+        bench.redirect_to("old-prices").await.as_deref(),
+        Some("prices-2024")
+    );
 }

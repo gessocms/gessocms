@@ -242,7 +242,6 @@ pub(crate) async fn keep(
     for alt in parts.iter().filter(|one| one.kind == part::ALT) {
         visible |= keep_alt_in(conn, (user, ip), bypass, alt).await?;
     }
-    visible |= site::keep_in(conn, state, (user, ip), bypass, set, &parts).await?;
     for trash in parts.iter().filter(|one| one.kind == part::TRASH) {
         user.require(Permission::Delete)?;
         let there = match trash.target() {
@@ -263,6 +262,8 @@ pub(crate) async fn keep(
         }
         change_sets::decided_in(conn, &trash.id, ChangeStatus::Kept).await?;
     }
+    // After the trash: an address that was used can lead on then.
+    visible |= site::keep_in(conn, state, (user, ip), bypass, set, &parts).await?;
     let detail = whole::by(&set.app);
     audit::record(
         &mut *conn,

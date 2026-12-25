@@ -295,6 +295,18 @@ impl Bench {
         gone.unwrap()
     }
 
+    /// A person takes back what was kept.
+    pub async fn undo(&self, id: &str) {
+        let set = self.set(id).await;
+        let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
+        let (state, bypass) = (&self.app.state, Bypass::default());
+        let done = decide::undo(&mut tx, state, (&self.user, None), &bypass, &set).await;
+        let after = done.map_err(|fail| fail.into_response().status()).unwrap();
+        let after = after.unwrap();
+        tx.commit().await.unwrap();
+        after.run(state).await;
+    }
+
     pub async fn publish(&self, id: &str) -> Result<Published, Refusal> {
         self.publish_at(id, None).await
     }
