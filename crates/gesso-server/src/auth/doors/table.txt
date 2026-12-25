@@ -1,0 +1,331 @@
+# Who gets in where, as the router says it. Made by auth/doors/tests.rs.
+# + in, - not with this role, o outside the part of the site that they work on.
+# Two signs: with something of their part, and with something outside.
+# `asks` is let in, and what is behind it leaves out or refuses the rest.
+# all: own role with every permission. part: with all that can be limited.
+# none: with none. branch and reads: part and none for one folder and collection.
+
+viewer     reviewer   contributoreditor     owner      all        part       none       branch     reads      
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/account
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/account
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/browsers
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/browsers
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/devices/revoke
+--         --         --         --         ++         ++         --         --         --         --         GET /api/auth/invites
+--         --         --         --         ++         ++         --         --         --         --         POST /api/auth/invites
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/auth/invites/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/change
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/enroll
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/finish
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/remove
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/rename
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/keys/verify
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/logout
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/logout/everywhere
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/logout/others
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/me
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/password
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/password
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/password/begin
+--         --         --         --         ++         ++         --         --         --         --         GET /api/auth/roles
+--         --         --         --         ++         --         --         --         --         --         POST /api/auth/roles
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/auth/roles/{id}
+--         --         --         --         ++         --         --         --         --         --         PUT /api/auth/roles/{id}
+--         --         --         --         ++         --         --         --         --         --         GET /api/auth/sessions/policy
+--         --         --         --         ++         --         --         --         --         --         PUT /api/auth/sessions/policy
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/auth/sso
+--         --         --         --         ++         --         --         --         --         --         GET /api/auth/sso
+--         --         --         --         ++         --         --         --         --         --         PUT /api/auth/sso
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/sso/connect
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/sso/disconnect
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/sso/mine
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/auth/sso/removed/{id}
+--         --         --         --         ++         --         --         --         --         --         PUT /api/auth/sso/required
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/auth/two-factor
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/two-factor/begin
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/two-factor/codes
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/two-factor/disable
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/auth/two-factor/enable
+--         --         --         --         ++         --         --         --         --         --         GET /api/auth/two-factor/policy
+--         --         --         --         ++         --         --         --         --         --         PUT /api/auth/two-factor/policy
+--         --         --         --         ++         ++         --         --         --         --         GET /api/auth/users
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/auth/users/{id}
+--         --         --         --         ++         ++         --         --         --         --         PATCH /api/auth/users/{id}
+--         --         --         --         ++         ++         --         --         --         --         POST /api/auth/users/{id}/logout
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/auth/users/{id}/reset
+--         --         --         --         ++         ++         --         --         --         --         POST /api/auth/users/{id}/reset
+--         --         ++         ++         ++         ++         ++         --         ++         --         DELETE /api/editor/ai/key
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/ai/key
+--         --         ++         ++         ++         ++         ++         --         ++         --         PUT /api/editor/ai/key
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/ai/key/test
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/editor/ai/team
+--         --         --         --         ++         --         --         --         --         --         GET /api/editor/ai/team
+--         --         --         --         ++         --         --         --         --         --         PUT /api/editor/ai/team
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/ai/team/test
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/audit
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/audit.csv
+--         --         --         --         ++         --         --         --         --         --         GET /api/editor/backups
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/verify
+--         --         --         --         ++         --         --         --         --         --         GET /api/editor/backups/{id}
+--         --         --         ++         ++         ++         --         --         --         --         DELETE /api/editor/collections/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}
+--         --         --         ++         ++         ++         --         --         --         --         PATCH /api/editor/collections/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/collections/{id}/address
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/collections/{id}/duplicate
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/collections/{id}/fields
+--         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/collections/{id}/fields/order
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/items  asks
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/collections/{id}/items
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/items.csv  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/collections/{id}/items/bulk  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/collections/{id}/items/drafts  asks
+--         --         ++         ++         ++         ++         ++         --         +o         --         PUT /api/editor/collections/{id}/items/order
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/place  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/rows  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/templates
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/collections/{id}/templates
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/views
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/editor/collections/{id}/views
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/connect
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/check
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/decision
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/keys
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/connect/limits
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/connect/others
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/request
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/connect/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/activity  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/calendar  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/pages  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/summary  asks
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/deploy
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/deploy/{kind}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/deploy/{kind}
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/deploy/{kind}
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/deploy/{kind}/now
+--         --         ++         ++         ++         ++         ++         --         oo         --         GET /api/editor/export.zip
+--         --         --         ++         ++         ++         --         --         --         --         DELETE /api/editor/fields/{id}
+--         --         --         ++         ++         ++         --         --         --         --         PATCH /api/editor/fields/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/forms/{form_id}/submissions.csv
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/import
+--         --         --         ++         ++         ++         --         --         --         --         DELETE /api/editor/imports/{id}
+--         --         --         ++         ++         ++         --         --         --         --         GET /api/editor/imports/{id}
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/cancel
+--         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/imports/{id}/choices
+--         --         --         ++         ++         ++         --         --         --         --         GET /api/editor/imports/{id}/entries
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/files
+--         --         --         ++         ++         ++         --         --         --         --         GET /api/editor/imports/{id}/plan
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/publish
+--         --         --         ++         ++         ++         --         --         --         --         GET /api/editor/imports/{id}/report
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/resume
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/run
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/undo
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}
+--         --         ++         ++         ++         ++         ++         --         +o         --         PATCH /api/editor/items/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/approval
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         POST /api/editor/items/{id}/approval
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/back-to-live
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/checks
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/duplicate
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/live
+--         --         --         --         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}/permanent
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/presence
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/preview
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/publish
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/put-back
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/items/{id}/references  asks
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/restore
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}/schedule
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/schedule
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/schedule
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{id}/unpublish
+--         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/items/{target}/comments
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments
+--         ++         ++         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{target}/comments/{thread}
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments/{thread}
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/comments/{thread}/replies
+--         --         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/items/{target}/preview-links
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/items/{target}/preview-links
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/kits
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/media
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/media
+--         --         --         ++         ++         ++         ++         --         ++         --         DELETE /api/editor/media/{id}  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/media/{id}
+--         --         ++         ++         ++         ++         ++         --         ++         --         PATCH /api/editor/media/{id}  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/media/{id}/replace  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/media/{id}/usage  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/notifications  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/notifications/preferences
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         PUT /api/editor/notifications/preferences
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/editor/notifications/read-all
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/editor/notifications/{id}/read
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/open  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/pages  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/pages  asks
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}
+--         --         ++         ++         ++         ++         ++         --         +o         --         PATCH /api/editor/pages/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/approval
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         POST /api/editor/pages/{id}/approval
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/back-to-live
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/bound
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         POST /api/editor/pages/{id}/bound
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/canvas
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/checks
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/comparison
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/pages/{id}/home
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/link-targets
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/live
+--         --         --         --         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{id}/permanent
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/presence
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/preview
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/publish
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/put-back
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/restore
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{id}/schedule
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/schedule
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/schedule
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/pages/{id}/seo
+--         --         ++         ++         ++         ++         ++         --         +o         --         PUT /api/editor/pages/{id}/seo
+--         --         --         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{id}/unpublish
+--         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/pages/{target}/comments
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments
+--         ++         ++         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/pages/{target}/comments/{thread}
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments/{thread}
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/comments/{thread}/replies
+--         --         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/pages/{target}/preview-links
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/preview-links
+--         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/people
+--         --         ++         ++         ++         ++         ++         --         ++         --         DELETE /api/editor/preview-links/{link}  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/publish/rebuild
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/publish/status  asks
+--         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/reviews/{id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         POST /api/editor/reviews/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sections
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{id}/sections
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{id}/sections/{name}/preview
+--         --         --         --         ++         ++         --         --         --         --         PATCH /api/editor/sites/{site_id}
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site_id}/ai/ask  asks
+--         --         ++         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/ai/drafts/{change}
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/analytics
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/analytics/providers
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/analytics/providers
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/appearance
+--         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/appearance
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/appearance/overrides
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/appearance/overrides
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/appearance/versions
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/appearance/versions/{id}
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/appearance/versions/{id}/restore
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/appearance/webfont
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/collections  asks
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/collections
+--         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/collections/order
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/design
+--         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/design
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/design/preview
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/design/uses
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/extensions
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/extensions/{id}/config
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/extensions/{id}/disable
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/extensions/{id}/enable
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/extensions/{id}/install
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/extensions/{id}/uninstall
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/find  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/forms
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/forms
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/sites/{site_id}/forms/{form_id}
+--         --         --         ++         ++         ++         ++         --         oo         --         PATCH /api/editor/sites/{site_id}/forms/{form_id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/forms/{form_id}/submissions
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/forms/{form_id}/submissions.csv
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/forms/{form_id}/submissions/delete
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/sites/{site_id}/forms/{form_id}/submissions/{submission_id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/items  asks
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/items/{target}/changes
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/changes
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/changes/{change_id}/keep
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/changes/{change_id}/undo
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/items/{target}/versions
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/versions
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/sites/{site_id}/items/{target}/versions/{version_id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/items/{target}/versions/{version_id}
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/versions/{version_id}/restore
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/menu
+--         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/menu
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/messages
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/messages/read
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/page-templates
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/page-templates
+--         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/page-templates/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/pages  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/pages/trashed  asks
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{page_id}/ai/prompts
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{target}/changes
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/pages/{target}/changes
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/pages/{target}/changes/{change_id}/keep
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/pages/{target}/changes/{change_id}/undo
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{target}/versions
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/pages/{target}/versions
+--         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/sites/{site_id}/pages/{target}/versions/{version_id}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{target}/versions/{version_id}
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/pages/{target}/versions/{version_id}/restore
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/parts
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/parts
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/parts/{id}/uses  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/template-file
+--         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file/contents
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/template-file/{file}
+--         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file/{file}/pages/{at}
+--         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file/{file}/pictures/{at}/{hash}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/templates
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site}/changes/{change}
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/discard
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/keep
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site}/changes/{change}/of/{subject}
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site}/changes/{change}/of/{subject}/checks
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/picture
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/reopen
+--         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/reply
+--         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/undo
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/desk  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/home  asks
+--         --         --         ++         ++         ++         --         --         --         --         GET /api/editor/sites/{site}/imports
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site}/imports
+--         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site}/imports/feed
+--         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/inbox  asks
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site}/mail
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/mail
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site}/mail/test
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/metrics
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/metrics
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/policy
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/policy
+--         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/preview-links  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/preview-links
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/reminders
+--         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/reviews  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site}/reviews  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/seo  asks
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/start
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/start/facts
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/start/facts
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/start/undo
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates/{id}/preview
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/views/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         PATCH /api/editor/views/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/webhooks
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks/events
+--         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/webhooks/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks/{id}
+--         --         --         --         ++         ++         --         --         --         --         PATCH /api/editor/webhooks/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks/{id}/deliveries
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks/{id}/deliveries/{delivery_id}
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/webhooks/{id}/deliveries/{delivery_id}/redeliver
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/webhooks/{id}/test

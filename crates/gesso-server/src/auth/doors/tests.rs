@@ -12,16 +12,17 @@ use std::fmt::Write;
 /// Addresses below `/api/auth` and `/api/editor` for people who are not signed
 /// in, or not yet. Everything else has a line in [`super`].
 const NO_SESSION: &[&str] = &[
-    "/api/auth/invites/look",
-    "/api/auth/invites/redeem",
-    "/api/auth/keys/begin",
-    "/api/auth/keys/signin",
-    "/api/auth/login",
+    "/api/auth/invite/accept",
+    "/api/auth/invite/begin",
+    "/api/auth/invite/finish",
+    "/api/auth/invite/look",
+    "/api/auth/login/begin",
+    "/api/auth/login/finish",
+    "/api/auth/password/login",
     "/api/auth/password/recover",
-    "/api/auth/password/signin",
-    "/api/auth/reset",
-    "/api/auth/reset/look",
     "/api/auth/setup",
+    "/api/auth/setup/begin",
+    "/api/auth/setup/finish",
     "/api/auth/sso/begin",
     "/api/auth/sso/callback",
     "/api/auth/status",
@@ -34,8 +35,6 @@ const SECRET: &str = "harbour";
 #[derive(Debug, Clone)]
 struct Half {
     page: String,
-    /// On its way out, with a link for the page itself.
-    trashed: String,
     collection: String,
     item: String,
     change: String,
@@ -43,6 +42,7 @@ struct Half {
     thread: String,
     version: String,
     media: String,
+    spare: String,
     link: String,
 }
 
@@ -57,7 +57,7 @@ fn id(reply: Reply) -> String {
 
 impl Half {
     /// `word` is in every text that visitors do not see.
-    async fn new(owner: &Person, at: &str, word: &str, shade: u8) -> Self {
+    async fn new(app: &App, owner: &Person, at: &str, word: &str, shade: u8) -> Self {
         let post = async |path: String, body: Value| {
             let reply = owner.post(&path, body).await;
             assert!(reply.status.is_success(), "{path}: {}", reply.text);
@@ -78,21 +78,47 @@ impl Half {
         let item = post(format!("/collections/{collection}/items"), entry).await;
         let section = json!({ "op": "insert_section", "parent": root(owner, &page).await, "index": 0,
                               "section": "opening", "ids": [new_id()] });
-        let idea = json!({ "keep": false, "patch": [section], "note": format!("{word} idea") });
+        let idea = json!({ "keep": false, "patch": [section] });
         let change = post(format!("/sites/s/pages/{page}/changes"), idea).await;
+        // The suggestions of an app, with that one in them.
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO change_sets (id, site_id, app, note, created_at, updated_at, expires_at)
+                 VALUES ('ch_{at}', '{SITE}', 'App', '{word} plan', 1, 1, 9000000000000);
+             UPDATE changes SET set_id = 'ch_{at}' WHERE id = '{change}';"
+        )))
+        .execute(&app.pool)
+        .await
+        .unwrap();
+        let change = format!("ch_{at}");
         let version = json!({ "name": format!("{word} version") });
         let version = post(format!("/sites/s/pages/{page}/versions"), version).await;
         let say = json!({ "body": format!("{word} thought") });
         let thread = post(format!("/pages/{page}/comments"), say).await;
-        let ask = json!({ "kind": "item.update", "targetId": item, "message": format!("{word} request"),
+        let gone =
+            json!({ "slug": format!("{word}-gone"), "data": { "title": format!("{word} gone") } });
+        let gone = post(format!("/collections/{collection}/items"), gone).await;
+        let gone = owner.delete(&format!("/items/{gone}")).await;
+        assert!(gone.status.is_success(), "{}", gone.text);
+        // One that visitors see, with a change that they do not.
+        let online = json!({ "slug": format!("{at}-one"), "status": "published",
+                             "data": { "title": format!("{at} one") } });
+        let online = post(format!("/collections/{collection}/items"), online).await;
+        let ask = json!({ "kind": "item.update", "targetId": online, "message": format!("{word} request"),
                           "change": { "data": { "title": format!("{word} next") } } });
         let request = post("/sites/s/reviews".into(), ask).await;
         let media = owner.upload(shade).await["id"].as_str().unwrap().to_owned();
+        let spare = owner.upload(shade + 1).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
         let link = json!({ "days": 7, "comments": false, "note": format!("{word} link"), "password": null });
         let link = post(format!("/pages/{page}/preview-links"), link).await;
+        let now = owner.get(&format!("/pages/{page}/approval")).await.json();
+        let later = json!({ "revision": now["revision"], "publish_at": "2099-01-01T00:00:00Z" });
+        let later = owner.post(&format!("/pages/{page}/schedule"), later).await;
+        assert!(later.status.is_success(), "{}", later.text);
         Self {
             page,
-            trashed,
             collection,
             item,
             change,
@@ -100,6 +126,7 @@ impl Half {
             thread,
             version,
             media,
+            spare,
             link,
         }
     }
@@ -143,7 +170,7 @@ async fn root(owner: &Person, page: &str) -> String {
         .await
         .expect(200)
         .json();
-    page["tree"]["id"].as_str().unwrap().to_owned()
+    page["root"]["id"].as_str().unwrap().to_owned()
 }
 
 struct World {
@@ -173,8 +200,8 @@ impl World {
         })
         .await;
         let owner = app.person("olga", "owner").await;
-        let mine = Half::new(&owner, "branch", "meadow", 10).await;
-        let other = Half::new(&owner, "head", SECRET, 200).await;
+        let mine = Half::new(&app, &owner, "branch", "meadow", 10).await;
+        let other = Half::new(&app, &owner, "head", SECRET, 200).await;
         Self {
             app,
             owner,
@@ -333,15 +360,35 @@ async fn no_answer_shows_what_is_outside() {
         }
         let queries: &[&str] = match route.as_str() {
             "/api/editor/sites/{site_id}/find" => &["?q=harbour", "?q=meadow", "?q=page"],
-            "/api/editor/sites/{site_id}/items" => &["", "?trash=true"],
+            "/api/editor/sites/{site_id}/items" => &[
+                "?collection=head-news",
+                "?collection=head-news&q=harbour",
+                "?ids=THEIRS,MINE",
+            ],
+            "/api/editor/collections/{id}/rows" => &["", "?q=harbour", "?state=trashed"],
+            "/api/editor/collections/{id}/place" => &["?item=THEIRS", "?item=MINE"],
+            "/api/editor/dashboard/calendar" => {
+                &["?site=01HSTVD10AAAAAAAAAAAAAAAAA&start=4070000000000&end=4072000000000"]
+            }
+            "/api/editor/dashboard/activity" => &["", "?page=THEIRS"],
+            "/api/editor/sites/{site_id}/parts" => &["", "?used=true"],
+            "/api/editor/open" => &["?path=/branch", "?path=/head"],
+            "/api/editor/pages/{id}/presence" | "/api/editor/items/{id}/presence" => {
+                &["?client=tab-of-bea"]
+            }
             _ => &[""],
         };
         for query in queries {
+            let query = &query
+                .replace("THEIRS", &world.other.item)
+                .replace("MINE", &world.mine.item);
             for (half, within) in [(&world.mine, true), (&world.other, false)] {
                 let path = format!("{}{query}", half.fill(&route));
                 let reply = bea.get(&path).await;
                 // What somebody looked for comes back with the answer.
                 let text = reply.text.replace("\"q\":\"harbour\"", "");
+                let leads = reply.headers.get("location");
+                let text = text + leads.map_or("", |to| to.to_str().unwrap());
                 let place = text.find(SECRET);
                 assert!(
                     place.is_none(),
@@ -358,6 +405,13 @@ async fn no_answer_shows_what_is_outside() {
             }
         }
     }
+    // Another way to write the same id is the same id.
+    for (kind, id) in [("pages", &world.other.page), ("items", &world.other.item)] {
+        let (first, rest) = id.split_at(1);
+        let path = format!("/{kind}/%{:02x}{rest}", first.as_bytes()[0]);
+        bea.get(&path).await.expect(403);
+        world.owner.get(&path).await.expect(200);
+    }
     // An address that refuses proves nothing, so the ones that do are known.
     let silent: Vec<_> = asked
         .iter()
@@ -365,7 +419,7 @@ async fn no_answer_shows_what_is_outside() {
             let place = door(&Method::GET, route.split('?').next().unwrap());
             let shut = matches!(place, Some((who, place)) if place == Where::Whole
                 || !super::lets_in(who, &somebody(FOR_A_PART)));
-            **status != 200 && !shut && !NOT_HERE.contains(&route.as_str())
+            !matches!(**status, 200 | 303) && !shut && !NOT_HERE.contains(&route.as_str())
         })
         .collect();
     assert!(silent.is_empty(), "{silent:#?}");
@@ -384,4 +438,218 @@ fn somebody(holds: &[&str]) -> gesso_db::sessions::SessionUser {
         own: Some(own),
         ..user.0
     }
+}
+
+/// The rest of the site, with everything that somebody could change in it.
+async fn outside(world: &World) -> String {
+    let theirs = &world.other;
+    let sql = "SELECT json_array(
+        (SELECT json_group_array(json_array(p.id, p.slug, p.title, p.tree_json, p.updated_at,
+             p.published_at, p.deleted_at)) FROM pages p WHERE p.slug LIKE 'head%'),
+        (SELECT json_group_array(json_array(i.id, i.slug, i.data_json, i.status, i.updated_at,
+             i.deleted_at)) FROM items i WHERE i.collection_id = ?1),
+        (SELECT json_group_array(json_array(m.id, m.alt, m.original_name)) FROM media m
+             WHERE m.id = ?2),
+        (SELECT count(*) FROM preview_links WHERE id = ?3),
+        (SELECT count(*) FROM schedules), (SELECT count(*) FROM collections),
+        (SELECT json_group_array(json_array(id, status)) FROM review_requests),
+        (SELECT settings_json FROM sites))";
+    sqlx::query_scalar(sql)
+        .bind(&theirs.collection)
+        .bind(&theirs.media)
+        .bind(&theirs.link)
+        .fetch_one(&world.app.pool)
+        .await
+        .unwrap()
+}
+
+/// What to send to the writes that decide themselves, with the half of the
+/// site that it is about. `None`: the address takes nothing.
+fn bodies(route: &str, half: &Half, at: &str) -> Vec<Value> {
+    let (page, item) = (&half.page, &half.item);
+    let review = |kind: &str, id: &str, change: Value| json!({ "kind": kind, "targetId": id, "change": change, "message": "Please" });
+    match route {
+        "/api/editor/collections/{id}/items/bulk" => vec![
+            json!({ "action": "set", "ids": [item], "set": { "title": "Changed" } }),
+            json!({ "action": "trash", "ids": [item] }),
+            json!({ "action": "restore", "ids": [item] }),
+            json!({ "action": "publish", "ids": [item] }),
+            json!({ "action": "unpublish", "ids": [item] }),
+        ],
+        "/api/editor/collections/{id}/items/drafts" => vec![json!({ "ids": [item] })],
+        "/api/editor/media/{id}" => vec![json!({ "alt": "Changed" })],
+        "/api/editor/pages" => vec![json!({ "title": "New", "slug": format!("{at}/new") })],
+        "/api/editor/sites/{site_id}/ai/ask" => vec![
+            json!({ "kind": "summary", "page": page }),
+            json!({ "kind": "summary", "item": item }),
+            json!({ "kind": "edit", "page": page, "prompt": "Shorter" }),
+            json!({ "kind": "entry", "collection": half.collection, "prompt": "News" }),
+        ],
+        "/api/editor/sites/{site}/reviews" => vec![
+            review("page.unpublish", page, Value::Null),
+            review("page.trash", page, Value::Null),
+            review("item.delete", item, Value::Null),
+            review(
+                "item.update",
+                item,
+                json!({ "data": { "title": "Changed" } }),
+            ),
+            review(
+                "item.create",
+                &half.collection,
+                json!({ "data": { "title": "New" } }),
+            ),
+        ],
+        "/api/editor/media/{id}/replace" => vec![json!({ "replacementId": half.spare })],
+        "/api/editor/preview-links/{link}" => vec![Value::Null],
+        _ => panic!("what does {route} take? Say it in auth/doors/tests.rs"),
+    }
+}
+
+/// Writes that the door lets through decide themselves, each of them.
+#[tokio::test]
+async fn no_write_reaches_what_is_outside() {
+    let world = World::new().await;
+    let bea = world.at_branch("bea", FOR_A_PART).await;
+    let before = outside(&world).await;
+    let mut count = 0;
+    for (method, route) in routes(&world.owner).await {
+        let line = door(&method, &route);
+
+        if method.is_safe() || !matches!(line, Some((_, Where::Asks))) {
+            continue;
+        }
+        for body in bodies(&route, &world.other, "head") {
+            let path = world.other.fill(&route);
+            let reply = bea.call(method.clone(), &path, body.clone()).await;
+            let about = format!("{method} {route} {body}: {} {}", reply.status, reply.text);
+            assert!(!reply.text.contains(SECRET), "{about}");
+            // Several at once are answered one by one.
+            let refused = reply.status == StatusCode::FORBIDDEN
+                || (route.contains("/items/") && reply.status == StatusCode::OK);
+            assert!(refused, "{about}");
+            assert_eq!(outside(&world).await, before, "{about}");
+            count += 1;
+        }
+        // The same is no question of where it is about something of theirs.
+        for body in bodies(&route, &world.mine, "branch") {
+            let path = world.mine.fill(&route);
+            let reply = bea.call(method.clone(), &path, body.clone()).await;
+            let own_file = route.contains("/media/");
+            let about = format!("{method} {route} {body}: {} {}", reply.status, reply.text);
+            assert_eq!(reply.status == StatusCode::FORBIDDEN, own_file, "{about}");
+        }
+    }
+    assert!(count > 15, "{count}");
+}
+
+/// What a write to something of theirs says about the rest of the site.
+#[tokio::test]
+async fn what_is_theirs_does_not_lead_outside() {
+    let world = World::new().await;
+    let bea = world.at_branch("bea", FOR_A_PART).await;
+    let before = outside(&world).await;
+    let page = format!("/pages/{}", world.mine.page);
+    // Not to another address, and not with the drafts of others.
+    let moved = json!({ "slug": "head/stolen" });
+    bea.patch(&page, moved).await.expect(403);
+    bea.patch(&page, json!({ "slug": "somewhere" }))
+        .await
+        .expect(403);
+    let seen = bea.seen(&page).await;
+    for with in [
+        json!([{ "kind": "item", "id": world.other.item }]),
+        json!([{ "kind": "page", "id": world.other.page }]),
+        json!([{ "kind": "menu", "id": "menu" }]),
+    ] {
+        let body = json!({ "seen": seen, "with": with });
+        let reply = bea.post(&format!("{page}/publish"), body).await;
+        assert!(!reply.status.is_success(), "{with}: {}", reply.text);
+        assert!(!reply.text.contains(SECRET), "{}", reply.text);
+        // Nor later, nor beside entries of theirs.
+        let revision = bea.get(&format!("{page}/approval")).await.json();
+        let body = json!({ "revision": revision["revision"], "seen": seen, "with": with,
+                           "publish_at": "2098-01-01T00:00:00Z" });
+        let reply = bea.post(&format!("{page}/schedule"), body).await;
+        assert!(!reply.status.is_success(), "{with}: {}", reply.text);
+        assert!(!reply.text.contains(SECRET), "{}", reply.text);
+        let body = json!({ "action": "publish", "ids": [world.mine.item], "with": with });
+        let path = format!("/collections/{}/items/bulk", world.mine.collection);
+        let reply = bea.post(&path, body).await;
+        assert!(!reply.text.contains(SECRET), "{}", reply.text);
+        assert_eq!(outside(&world).await, before, "{with}: {}", reply.text);
+    }
+    // What was planned for the same moment by somebody else stays planned.
+    let off = bea.delete(&format!("{page}/schedule?with=true")).await;
+    off.expect(204);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM schedules WHERE status = 'pending'")
+        .fetch_one(&world.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+    let before = outside(&world).await;
+    // A page of theirs that is made without an address is below their folder.
+    let made = json!({ "title": "Opening times" });
+    let made = bea.post("/pages", made).await.expect(201).json();
+    assert_eq!(made["slug"], "branch/opening-times", "{made}");
+    // A file that nothing outside uses is theirs when they uploaded it.
+    let file = bea.upload(77).await;
+    let file = format!("/media/{}", file["id"].as_str().unwrap());
+    bea.patch(&file, json!({ "alt": "A door" }))
+        .await
+        .expect(200);
+    assert_eq!(outside(&world).await, before);
+}
+
+/// The limits of a person end at once when an owner changes them, and somebody
+/// who manages the team gives nothing that they do not have.
+#[tokio::test]
+async fn nobody_gives_more_than_they_have() {
+    let world = World::new().await;
+    let holds = json!(["edit", "comment", "publish", "manageTeam"]);
+    let tom = world.app.with_role("tom", holds, None).await;
+    let vera = world.app.person("vera", "viewer").await;
+    let of_vera = format!("/api/auth/users/{}", vera.id);
+    for role in ["owner", "editor"] {
+        let more = json!({ "role": role });
+        tom.patch(&of_vera, more.clone()).await.expect(403);
+        tom.post("/api/auth/invites", more).await.expect(403);
+    }
+    tom.post("/api/auth/invites", json!({ "role": "contributor" }))
+        .await
+        .expect(200);
+    // Nobody touches somebody who may do more than they.
+    let of_owner = format!("/api/auth/users/{}", world.owner.id);
+    tom.patch(&of_owner, json!({ "role": "viewer" }))
+        .await
+        .expect(403);
+    tom.delete(&of_owner).await.expect(403);
+    tom.post(&format!("{of_owner}/reset"), json!({}))
+        .await
+        .expect(403);
+    tom.post(&format!("{of_owner}/logout"), json!({}))
+        .await
+        .expect(403);
+    let role = json!({ "name": "Mine", "holds": ["purge"], "reach": "everywhere" });
+    tom.post("/api/auth/roles", role).await.expect(403);
+    // An owner always remains.
+    let me = world
+        .owner
+        .patch(&of_owner, json!({ "role": "viewer" }))
+        .await;
+    assert!(!me.status.is_success(), "{}", me.text);
+
+    // A role that is given to somebody changes for them with the next request.
+    let bea = world.at_branch("bea", FOR_A_PART).await;
+    let theirs = format!("/pages/{}", world.other.page);
+    bea.get(&theirs).await.expect(403);
+    let of_bea = format!("/api/auth/users/{}", bea.id);
+    let me = bea.get("/api/auth/me").await.json();
+    let more = json!([{ "kind": "page", "id": world.other.page }]);
+    let more = json!({ "role": "custom", "roleId": me["roleId"], "places": more });
+    world.owner.patch(&of_bea, more).await.expect(200);
+    bea.get(&theirs).await.expect(200);
+    bea.get(&format!("/pages/{}", world.mine.page))
+        .await
+        .expect(403);
 }

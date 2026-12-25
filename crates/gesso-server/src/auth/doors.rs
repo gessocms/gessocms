@@ -8,9 +8,10 @@
 
 use super::guard::AuthUser;
 use crate::http::{ApiError, AppState};
-use axum::extract::{FromRequestParts, MatchedPath, Request};
+use axum::extract::{FromRequestParts, MatchedPath, RawPathParams, Request};
 use axum::http::request::Parts;
 use axum::http::Method;
+use axum::RequestExt;
 use gesso_core::content::Target;
 use gesso_core::reach::Reach;
 use gesso_core::roles::{Permission, Role};
@@ -680,36 +681,33 @@ fn lets_in(who: Who, user: &SessionUser) -> bool {
     }
 }
 
-/// The value of the first of these names in the address.
-fn named<'a>(route: &str, path: &'a str, names: &[&str]) -> Option<&'a str> {
-    let parts = route.split('/').zip(path.split('/'));
-    let is = |part: &str| {
-        let name = part
-            .strip_prefix('{')
-            .and_then(|part| part.strip_suffix('}'));
-        name.is_some_and(|name| names.contains(&name))
-    };
-    parts
-        .into_iter()
-        .find(|(part, _)| is(part))
-        .map(|(_, value)| value)
-}
-
 /// What somebody asks for, apart from the request, which cannot be shared
 /// while the database is read.
 pub(super) struct Knock {
     method: Method,
     route: String,
-    path: String,
+    /// The names in the address with their values, as handlers get them.
+    values: Vec<(String, String)>,
 }
 
 impl Knock {
-    pub(super) fn of(request: &Request) -> Self {
+    pub(super) async fn of(request: &mut Request) -> Self {
+        let values = request.extract_parts::<RawPathParams>().await;
+        let owned = |(name, value): (&str, &str)| (name.to_owned(), value.to_owned());
         Self {
             method: request.method().clone(),
             route: route_of(request).to_owned(),
-            path: request.uri().path().to_owned(),
+            values: values.map_or_else(|_| Vec::new(), |all| all.iter().map(owned).collect()),
         }
+    }
+
+    /// The value of the first of these names, or of nothing that exists.
+    fn id(&self, names: &[&str]) -> &str {
+        let found = self
+            .values
+            .iter()
+            .find(|(name, _)| names.contains(&name.as_str()));
+        found.map_or("", |(_, value)| value)
     }
 }
 
@@ -717,16 +715,12 @@ impl Knock {
 pub(super) async fn check(
     state: &AppState,
     user: &SessionUser,
-    Knock {
-        method,
-        route,
-        path,
-    }: Knock,
+    knock: Knock,
 ) -> Result<(), ApiError> {
-    if method == Method::OPTIONS {
+    if knock.method == Method::OPTIONS {
         return Ok(());
     }
-    let Some((who, place)) = door(&method, &route) else {
+    let Some((who, place)) = door(&knock.method, &knock.route) else {
         // Nobody decided about it, so only the roles that every site has get
         // in, by what the guard asks of them.
         return match user.role {
@@ -741,30 +735,28 @@ pub(super) async fn check(
     if !reach.is_limited() {
         return Ok(());
     }
-    let id = |names: &[&str]| named(&route, &path, names).unwrap_or_default().to_owned();
     let mut conn = match place {
         Anywhere | Asks => return Ok(()),
         Whole => return Err(ApiError::outside()),
         _ => state.pool.acquire().await.map_err(DbError::from)?,
     };
     let inside = match place {
-        Collection => reach.has_collection(&id(&["id"])),
-        Change => own_roles::has_change_in(&mut conn, &reach, &id(&["change"])).await?,
-        Review => own_roles::has_request_in(&mut conn, &reach, &id(&["id"])).await?,
+        Collection => reach.has_collection(knock.id(&["id"])),
+        Change => own_roles::has_change_in(&mut conn, &reach, knock.id(&["change"])).await?,
+        Review => own_roles::has_request_in(&mut conn, &reach, knock.id(&["id"])).await?,
         _ => {
-            let id = id(&["target", "page_id", "id"]);
-            let target = match route.contains("/items/") {
-                true => Target::item(&id),
-                false => Target::page(&id),
+            let id = knock.id(&["target", "page_id", "id"]);
+            let target = match knock.route.contains("/items/") {
+                true => Target::item(id),
+                false => Target::page(id),
             };
             match own_roles::spot_in(&mut conn, &target).await? {
                 Some(Spot::Item { collection, .. }) if place == DocAll => {
                     reach.has_collection(&collection)
                 }
-                Some(Spot::Shared) if method.is_safe() => true,
+                Some(Spot::Shared) if knock.method.is_safe() => true,
                 Some(spot) => spot.is_in(&reach),
-                // The handler says that it does not exist.
-                None => true,
+                None => return Err(ApiError::not_found()),
             }
         }
     };

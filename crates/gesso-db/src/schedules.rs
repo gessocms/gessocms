@@ -20,6 +20,7 @@ use crate::targets::{self, Doc};
 use crate::{approvals, audit, begin_immediate, items, own_roles, DbError};
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{Target, ValidationError};
+use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,10 +62,11 @@ pub struct Together {
 }
 
 /// What the same person planned for the same moment on the same site. That is
-/// how drafts end up that were scheduled in one step.
+/// how drafts end up that were scheduled in one step. Only those in `reach`.
 pub async fn together_in(
     conn: &mut SqliteConnection,
     target: &Target,
+    reach: &Reach,
 ) -> Result<Vec<Together>, DbError> {
     let Some(own) = targets::info_in(conn, target).await? else {
         return Ok(Vec::new());
@@ -87,8 +89,13 @@ pub async fn together_in(
         })
     })
     .collect::<Result<_, DbError>>()?;
+    let ids: Vec<String> = same.iter().map(|other| other.id.clone()).collect();
+    let inside = own_roles::within_in(conn, reach, &ids).await?;
     let mut out = Vec::new();
     for Target { kind, id } in same {
+        if !inside.contains(&id) {
+            continue;
+        }
         let info = targets::info_in(
             conn,
             &Target {

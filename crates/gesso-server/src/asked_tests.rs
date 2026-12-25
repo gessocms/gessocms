@@ -878,6 +878,7 @@ fn what_only_owners_do_asks_again() {
             let needs = [
                 "Permission::ManageSettings)?",
                 "Permission::ManageTeam)?",
+                "Permission::Messages)?",
                 "require_owner(",
             ];
             if needs.iter().any(|need| text.contains(need)) && !asks(text) {
@@ -901,7 +902,10 @@ fn what_only_owners_do_asks_again() {
                 let all = self::functions(code);
                 let (_, text) = all.iter().find(|(known, _)| known == name).unwrap();
                 let ended_by_db = text.contains("sessions::end_for_member(");
-                assert!(asks(text) || ended_by_db, "{file} {name}");
+                // One step that several of them share.
+                let shared = all.iter().find(|(known, _)| known == "save");
+                let shared = text.contains("save(") && shared.is_some_and(|(_, of)| asks(of));
+                assert!(asks(text) || ended_by_db || shared, "{file} {name}");
                 routed += 1;
             }
         }

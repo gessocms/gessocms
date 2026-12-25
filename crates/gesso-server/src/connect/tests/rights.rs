@@ -140,3 +140,24 @@ async fn each_person_and_level_may_do_what_the_table_says() {
     assert_eq!(desk.call("read_content", json!({ "at": "/" })).await, home);
     assert_eq!(shown(&desk).await, before);
 }
+
+/// An app reads and writes the whole site. One of somebody who works on a part
+/// of it from now on gets nothing any more, and there is no new one.
+#[tokio::test]
+async fn an_app_of_somebody_with_a_part_of_the_site_gets_nothing() {
+    let app = App::with(|config| config.rate_limit_burst = 10_000).await;
+    let places = json!([{ "kind": "folder", "at": "branch" }]);
+    let bea = app.with_role("bea", json!(["edit"]), Some(places)).await;
+    let all = app.with_role("all", json!(["edit"]), None).await;
+    let site = crate::testkit::SITE;
+    let key = key_on(&app, site, &bea.id, Level::Suggest).await;
+    let reply = app.send(modern(&key, "tools/list", json!({}))).await;
+    assert_eq!(reply.status, 401, "{}", reply.text);
+    let new = json!({ "name": "Script", "level": "look", "days": 30 });
+    bea.post("/connect/keys", new.clone()).await.expect(403);
+    all.post("/connect/keys", new).await.expect(201);
+    let key = key_on(&app, site, &all.id, Level::Publish).await;
+    let names = tool_names(&app, &key).await;
+    assert!(names.contains(&"edit_content".to_owned()), "{names:?}");
+    assert!(!names.contains(&"publish_change".to_owned()), "{names:?}");
+}

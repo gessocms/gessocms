@@ -152,7 +152,7 @@ fn by_role(user: &SessionUser, need: Need, req: &Request) -> bool {
     user.role == Role::Custom || doors::has_line(req) || permits(user.role, need)
 }
 
-async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> Response {
+async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) -> Response {
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
@@ -166,7 +166,7 @@ async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> R
     if !by_role(&user, need, &req) {
         return ApiError::not_allowed().into_response();
     }
-    let knock = doors::Knock::of(&req);
+    let knock = doors::Knock::of(&mut req).await;
     if let Err(refused) = doors::check(&state, &user, knock).await {
         return refused.into_response();
     }
@@ -194,6 +194,10 @@ pub(super) async fn enrolling(State(state): State<AppState>, req: Request, next:
     };
     if from_another_account(&req, &user) && !req.uri().path().ends_with("/logout") {
         return ApiError::other_account().into_response();
+    }
+    #[cfg(test)]
+    if req.extensions().get::<doors::JustKnocks>().is_some() {
+        return axum::http::StatusCode::NO_CONTENT.into_response();
     }
     StillIn::watch(&state, user, req).answer(next).await
 }

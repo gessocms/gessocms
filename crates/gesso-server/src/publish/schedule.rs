@@ -17,7 +17,7 @@ use gesso_core::content::Target;
 use gesso_db::published::{self, Approval};
 use gesso_db::schedules::Outcome;
 use gesso_db::targets::Doc;
-use gesso_db::{approvals, audit, schedules, DbError};
+use gesso_db::{approvals, audit, own_roles, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -38,7 +38,7 @@ async fn read(
     let schedule = schedules::status(&state.pool, &target).await?;
     let reason = schedules::reason(&state.pool, &target).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let with = schedules::together_in(&mut conn, &target).await?;
+    let with = schedules::together_in(&mut conn, &target, &user.0.reach()).await?;
     let planned = planned(&mut conn, &user.0.user_id, &target).await?;
     Ok(Json(match schedule {
         Some((publish_at, status)) => {
@@ -105,6 +105,10 @@ async fn set(
         24 => input.publish_at,
         _ => return Err(ApiError::unprocessable("enter a valid UTC publish time").into()),
     };
+    let reach = user.0.reach();
+    if input.menu && reach.is_limited() {
+        return Err(ApiError::outside().into());
+    }
     let mut tx = user.begin(&state.pool).await?;
     // The canonical round-trip rejects malformed dates and explicit offsets.
     let due_at: Option<i64> = sqlx::query_scalar(
@@ -122,7 +126,7 @@ async fn set(
     if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
-    let together = schedules::together_in(&mut tx, &target).await?;
+    let together = schedules::together_in(&mut tx, &target, &reach).await?;
     let ip = ip.to_string();
     let plan = Plan {
         state: &state,
@@ -146,7 +150,7 @@ async fn set(
         };
         super::menu_too(&mut tx, &user, &bypass, actor, &about).await?;
     }
-    let with = schedules::together_in(&mut tx, &target).await?;
+    let with = schedules::together_in(&mut tx, &target, &reach).await?;
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
     let owed = super::owe_if(&state, input.menu);
     tx.commit().await.map_err(DbError::from)?;
@@ -181,6 +185,9 @@ impl Plan<'_> {
         let target = gesso_db::targets::find_in(conn, id)
             .await?
             .ok_or_else(unknown)?;
+        if !own_roles::has_in(conn, &self.user.0.reach(), &target).await? {
+            return Err(ApiError::outside().into());
+        }
         let (doc, about) = match Facts::draft(conn, &target).await {
             Err(DbError::NotFound) => return Err(unknown()),
             found => found?,
@@ -297,7 +304,7 @@ async fn cancel(
     let mut tx = user.begin(&state.pool).await?;
     let mut all = Vec::new();
     if with {
-        for other in schedules::together_in(&mut tx, &target).await? {
+        for other in schedules::together_in(&mut tx, &target, &user.0.reach()).await? {
             all.extend(gesso_db::targets::find_in(&mut tx, &other.id).await?);
         }
     }
