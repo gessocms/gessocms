@@ -692,6 +692,13 @@ fn asks(text: &str) -> bool {
 
 /// Writes that do not ask who somebody is, and why.
 const UNASKED: &[(&str, &str, &str)] = &[
+    (
+        "addons/hooks.rs",
+        "once",
+        "`person` asks for whoever turned the program on",
+    ),
+    ("addons/hooks.rs", "run_due", "puts down when it runs next"),
+    ("addons/hooks.rs", "went", "notes how a program went"),
     ("api_rest/fixture.rs", "seed_blog", "what the tests read"),
     ("appearance.rs", "make_parts", "the start of the server"),
     (

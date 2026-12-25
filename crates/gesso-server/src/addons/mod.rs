@@ -25,7 +25,7 @@ mod program_tests;
 mod routes;
 mod source;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use pack::run_cli;
 pub use pack::PackArgs;

@@ -47,7 +47,7 @@ async fn a_file_is_looked_at_before_it_is_installed() {
     let file = example("opening-hours", |_| {});
     let seen = look(&owner, &file).await.expect(200).json();
     assert_eq!(seen["name"], "Opening hours");
-    assert_eq!(seen["license"], "MIT");
+    assert_eq!(seen["license"], "AGPL-3.0-only");
     assert_eq!(seen["file"], hash(&file));
     assert_eq!(seen["replaces"], Value::Null);
     let list = owner.get(&at("addons")).await.expect(200).json();

@@ -632,6 +632,8 @@ pub async fn store_in(
                     patch: &whole,
                 };
                 by.right.given(given).check_in(conn, page, &after).await?;
+                // Whoever suggests it can still say it right.
+                crate::addons::check_in(conn, &after, Some(page)).await?;
             }
             let mut before = before.into_iter();
             match before.next() {
