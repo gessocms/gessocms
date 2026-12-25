@@ -1,6 +1,6 @@
 import type { Node } from '../state/types';
 import { diffTrees } from './compareTrees';
-import { CAME, dyeText, rest, reword, WENT, wrap, type Dyed } from './dye';
+import { CAME, dyeText, rest, reword, unfold, WENT, wrap, type Dyed } from './dye';
 
 /** Both states of a page, each with what the other does not have marked. */
 export function dyeSides(before: Node, after: Node): [Dyed, Dyed] {
@@ -21,7 +21,7 @@ export function dyeSides(before: Node, after: Node): [Dyed, Dyed] {
       });
       return { ...shown, children } as Node;
     };
-    return { root: visit(root), marks, changed: found.length > 0 };
+    return { root: unfold(visit(root), (id) => differs.has(id)), marks, changed: found.length > 0 };
   };
   return [side(before, 'before'), side(after, 'after')];
 }

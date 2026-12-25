@@ -12,8 +12,9 @@ function indexTree(root: Node) {
   return nodes;
 }
 
-/** What a page says itself in a shared part is an object of objects. */
+/** What a page says itself in a shared part is an object of objects, and the looks of one are a list of them. */
 function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((one, i) => sameValue(one, b[i]));
   return Object.is(a, b) || (isRecord(a) && isRecord(b) && sameFields(a, b));
 }
 

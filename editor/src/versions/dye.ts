@@ -51,6 +51,21 @@ export const rest = ({ kind, props, style, binding, content }: Node) => {
   const sorted = (of: object = {}) => Object.entries(of).sort(([a], [b]) => (a < b ? -1 : 1));
   return [kind, sorted(others), sorted(style), binding, content, typeof text, typeof label];
 };
+/**
+ * What folds out stands open where something in it differs. Of tabs that differ in more than one,
+ * every one is read below the other: next to each other only one can be.
+ */
+export function unfold(node: Node, differs: (id: string) => boolean): Node {
+  const visit = (one: Node): [shown: Node, holds: boolean] => {
+    const inside = one.children.map(visit);
+    const holds = inside.filter(([, found]) => found).length;
+    const shown = { ...one, children: inside.map(([child]) => child) } as Node;
+    if (shown.kind === 'accordion' && holds) shown.props = { ...shown.props, open: true };
+    return [(shown.kind === 'tabs' && holds > 1 ? { ...shown, kind: 'container' } : shown) as Node, holds > 0 || differs(one.id)];
+  };
+  return visit(node)[0];
+}
+
 const all = (node: Node, mark: string): Node => {
   const own = reword(node, (text) => wrap(text, mark));
   return { ...own, children: node.children.map((child) => all(child, mark)) } as Node;
@@ -108,5 +123,6 @@ export function dyeTree(before: Node, after: Node): Dyed {
     });
     return { ...shown, children } as Node;
   };
-  return { root: visit(after), marks: [...marks], changed: found.length > 0 };
+  const root = visit(after);
+  return { root: unfold(root, (id) => marks.has(id) || edited.has(id)), marks: [...marks], changed: found.length > 0 };
 }

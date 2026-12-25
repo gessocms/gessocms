@@ -73,3 +73,16 @@ it('marks on each side what the other one does not have', () => {
   expect(words(now.root)).toEqual(['Costs [€14] today', 'Same', '[New]', 'Big']);
   expect([was.marks, now.marks]).toEqual([['b', 'd'], ['n', 'd']]);
 });
+
+it('opens what folds out where something in it differs, and only there', () => {
+  const tab = (id: string, words: string) => node(id, 'accordion', { text: id }, [text(id + '1', words)]);
+  const tabs = (one: string, two: string) => page(node('tabs', 'tabs', {}, [tab('a', one), tab('b', two), tab('c', 'Same')]), node('q', 'accordion', { text: 'q' }, [text('q1', 'Same')]));
+  const open = (root: Node): string[] => [...((root.props as { open?: boolean }).open ? [root.id] : []), ...root.children.flatMap(open)];
+  const [was, one, two] = [tabs('x', 'y'), tabs('x', 'z'), tabs('w', 'z')];
+  expect(open(dyeTree(was, one).root)).toEqual(['b']);
+  expect(dyeTree(was, one).root.children[0]!.kind).toBe('tabs');
+  // Next to each other, only one of them could be read.
+  expect(open(dyeTree(was, two).root)).toEqual(['a', 'b']);
+  expect(dyeTree(was, two).root.children[0]!.kind).toBe('container');
+  expect(dyeSides(was, two).map(({ root }) => open(root))).toEqual([['a', 'b'], ['a', 'b']]);
+});

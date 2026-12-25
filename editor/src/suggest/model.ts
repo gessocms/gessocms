@@ -370,7 +370,7 @@ export const describeParts = (parts: Part[]): (Detail & { now?: string; color?: 
       before: said(before),
       after: said(after),
       ...(now !== undefined && { now: said(now) }),
-      ...(kind === 'design' && name.startsWith('color.') && { color: true }),
+      ...(kind === 'design' && /^(color|dark)\./.test(name) && { color: true }),
     }];
   });
 

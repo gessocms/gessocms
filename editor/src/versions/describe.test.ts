@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import grammar from '../../../crates/gesso-core/src/grammar.json';
+import registry from '../../../crates/gesso-core/src/blocks.json';
 import type { Node } from '../state/types';
 import { apart, describeBlocks, describeSettings, gistOf, gistOfDetails, picksOf, styleName, wordDiff } from './describe';
 
@@ -117,12 +119,44 @@ it('names styles by screen width', () => {
   expect(styleName('tablet:padding-top')).toBe('Padding top on tablets');
   expect(styleName('hover:color')).toBe('Color while pointed at');
   expect(styleName('mobile:focus:color')).toBe('Color on phones with the keyboard focus');
+  expect(styleName('mobile:dark:hover:color')).toBe('Color on phones in dark mode while pointed at');
+  // Two styles that differ only in their moment never read the same.
+  const moments = ['', 'dark:', ...grammar.states.map(({ id }) => id + ':')];
+  expect(new Set(moments.map((when) => styleName(when + 'opacity'))).size).toBe(moments.length);
 });
 
 it('says what a page says itself in a shared part', () => {
   const part = (text?: string): Node => ({ id: 'q', kind: 'part', props: { part: 'x', ...(text && { own: { a: { text } } }) }, children: [] });
   const page = (block: Node): Node => ({ id: 'p', kind: 'page', props: {}, children: [block] });
   expect(describeBlocks(page(part()), page(part('Come <b>by</b>')))[0].details).toEqual([{ what: 'What this page says itself', before: '', after: 'Come by' }]);
+});
+
+it('says where a link of its own in a shared part leads', () => {
+  const part = (own: object): Node => ({ id: 'q', kind: 'part', props: { part: 'x', own } as never, children: [] });
+  const [{ details }] = describeBlocks(page(part({ a: { text: 'Call' } })), page(part({ a: { text: '<a href="https://x.test/">Call</a>' }, b: { href: 'https://y.test/' } })));
+  expect(details[0]!.after).toBe('Call (https://x.test/)\nhttps://y.test/');
+});
+
+it('says what a look of a shared part changes', () => {
+  const line = (looks?: object): Node => ({ id: 't', kind: 'text', props: { text: 'Open', shared: { name: 'Line', ...(looks && { looks }) } } as never, children: [] });
+  const part = (block: Node): Node => ({ id: 'p', kind: 'page', props: { variants: [{ id: 'night', name: 'Night' }] } as never, children: [block] });
+  const [{ details }] = describeBlocks(part(line({ night: { look: 'lead', style: { 'dark:color': '#eee' } } })), part(line({ night: { look: 'small', style: { 'dark:color': null }, hidden: true } })));
+  expect(details).toEqual([
+    { what: 'Night: Style of the site', before: 'lead', after: 'small' },
+    { what: 'Night: Color in dark mode', before: '#eee', after: 'None' },
+    { what: 'Night: Left out', before: '', after: 'Yes' },
+  ]);
+});
+
+it('speaks of every property that a block can have', () => {
+  const some: Record<string, unknown> = { text: 'x', url: '/x', flag: true, length: 3, number: 3, own: { a: { text: 'x' } }, shared: { name: 'x' }, variants: [{ id: 'x', name: 'x' }], format: 'number:0' };
+  for (const [kind, { props }] of Object.entries(registry)) {
+    for (const [name, { type }] of Object.entries(props as Record<string, { type: string }>)) {
+      const block = (own: object) => page({ id: 'b', kind, props: own, children: [] } as unknown as Node);
+      const [change] = describeBlocks(block({}), block({ [name]: some[type] ?? 'x' }));
+      expect(change?.details.length, `${kind}.${name}`).toBeGreaterThan(0);
+    }
+  }
 });
 
 it('marks only the words that differ', () => {
@@ -158,13 +192,14 @@ describe('a change in a few words', () => {
   });
 });
 
+// A section is called by its first words, here as in the review of a suggestion.
 it('offers each block that can be put back by itself, with its section and what became of it', () => {
   const then = page(section('a', text('t', 'Bread €3'), text('gone', 'Cake')), section('b', text('m', 'Tea')));
   const now = page(section('a', text('m', 'Tea'), text('t', 'Bread €4')), section('b'), section('new', text('n', 'Hours')));
   expect(picksOf(then, now)).toEqual([
     { id: 'm', title: 'Text · Tea', said: 'Moved since then. It goes back to its place.' },
     { id: 't', title: 'Text · Bread €4', said: '“Bread €3” is now “Bread €4”', inside: 'Tea' },
-    { id: 'new', title: 'Section, with 1 block inside', said: 'New since then. It goes away.' },
+    { id: 'new', title: 'Section · Hours', said: 'New since then. It goes away.' },
     { id: 'gone', title: 'Text · Cake', said: 'Gone since then. It comes back.', inside: 'Bread €3' },
   ]);
   expect(picksOf(now, now)).toEqual([]);

@@ -1,7 +1,7 @@
 import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
-import type { Node, OwnWords } from '../state/types';
+import type { Node, OwnWords, Shared } from '../state/types';
 import { bindingFacts } from './bindings';
 import { diffTrees } from './compareTrees';
 import type { Pick } from './Picks';
@@ -51,9 +51,19 @@ const PROPS: Record<string, string> = {
   open: t('versions.describe.open_from_the_start'),
   form: t('versions.describe.form'),
   stacked: t('versions.describe.links_below_each_other'),
+  classes: t('versions.describe.block_styles'),
+  marks: 'In front of each line',
+  head: t('versions.describe.first_row_is_a_heading'),
+  side: t('versions.describe.first_column_is_a_heading'),
+  depth: t('versions.describe.down_to_which_heading'),
+  here: t('versions.describe.only_what_stands_in_its'),
+  optional: t('versions.describe.hidden_while_empty'),
+  decorative: t('versions.describe.only_for_decoration'),
+  ask: t('versions.describe.ask_visitors_first'),
+  shows: t('versions.describe.what_it_shows'),
 };
 /** Properties of a shared part with more than one value in them. */
-const OWN = ['own', 'shared', 'variants'];
+const OWN = ['own', 'variants'];
 const SETTINGS: Record<string, string> = {
   title: t('versions.describe.search_title'),
   description: t('versions.describe.short_description'),
@@ -72,13 +82,24 @@ const FORMATS: Record<string, string> = {
   'number:2': '1,234.50',
 };
 const WIDTHS: Record<string, string> = { tablet: t('versions.describe.on_tablets'), mobile: t('versions.describe.on_phones') };
-const STATES: Record<string, string> = { hover: t('versions.describe.while_pointed_at'), focus: t('versions.describe.with_the_keyboard_focus') };
+/** In front of a style, in the order that they are said. */
+const STATES: Record<string, string> = {
+  dark: t('versions.describe.in_dark_mode'),
+  hover: t('versions.describe.while_pointed_at'),
+  focus: t('versions.describe.with_the_keyboard_focus'),
+  'parent-hover': t('versions.describe.while_its_box_is_pointed'),
+  active: t('versions.describe.while_pressed'),
+  visited: t('versions.describe.once_visited'),
+  current: t('versions.describe.on_the_page_it_leads'),
+  open: t('versions.describe.while_open'),
+  enter: t('versions.describe.before_it_comes_into_view'),
+};
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The full words are shown below the title. */
 const short = (text: string) => (text.length > 60 ? text.slice(0, 60).replace(/\W*\s\S*$/, '') + '…' : text);
 
-/** `mobile:hover:color` reads as `Color on phones while pointed at`. */
+/** `mobile:dark:hover:color` reads as `Color on phones in dark mode while pointed at`. */
 export function styleName(key: string): string {
   const when = key.split(':');
   const name = when.pop()!;
@@ -125,7 +146,16 @@ function allText(node: Node): string {
 
 const size = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + size(child), 0);
 
-function details(before: Node, after: Node): Detail[] {
+/** What a block of a shared part leaves to its pages, and how it differs in each other look. */
+function ofParts(shared: Shared = {}, looks: Map<string, string>): [what: string, value: string][] {
+  const { looks: own = {}, ...rest } = shared;
+  return [[PROPS.shared!, plain(ownText(rest))], ...Object.entries(own).flatMap(([id, { style = {}, hidden, ...props }]) => {
+    const facts = [...Object.entries(props).map(([key, value]) => [PROPS[key] ?? key, value]), ...Object.entries(style).map(([key, value]) => [styleName(key), value]), ...(hidden ? [[t('versions.describe.left_out'), true]] : [])];
+    return facts.map(([what, value]): [string, string] => [`${looks.get(id) ?? id}: ${what}`, value === null ? t('versions.describe.none') : shown(value)]);
+  })];
+}
+
+function details(before: Node, after: Node, looks: Map<string, string>): Detail[] {
   const out: Detail[] = [];
   const add = (what: string, a: unknown, b: unknown, image = false) => {
     const [left, right] = [shown(a), shown(b)];
@@ -141,7 +171,13 @@ function details(before: Node, after: Node): Detail[] {
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (key === words || key === 'rich') continue;
     if (key === 'format') add(PROPS.format, FORMATS[String(a.format)], FORMATS[String(b.format)]);
-    else if (OWN.includes(key)) add(PROPS[key]!, ...([a, b].map((side) => plain(ownText((side[key] ?? {}) as OwnWords))) as [string, string]));
+    else if (OWN.includes(key)) add(PROPS[key]!, ...([a, b].map((side) => withAddresses(ownText((side[key] ?? {}) as OwnWords))) as [string, string]));
+    else if (key === 'shared') {
+      const [was, is] = [a, b].map((side) => new Map(ofParts(side.shared as Shared | undefined, looks))) as [Map<string, string>, Map<string, string>];
+      for (const what of new Set([...was.keys(), ...is.keys()])) add(what, was.get(what), is.get(what));
+    }
+    // An id says nothing to a reader.
+    else if (key === 'part') { if (a.part !== b.part) out.push({ what: PROPS.part!, before: t('versions.describe.as_it_was'), after: t('versions.describe.another_shared_part') }); }
     else if (key === 'src' && after.kind === 'video') add(t('versions.describe.video'), a.src, b.src);
     else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src' || key === 'poster');
   }
@@ -149,6 +185,8 @@ function details(before: Node, after: Node): Detail[] {
   for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key]);
   const [was, is] = [new Map(bindingFacts(before)), new Map(bindingFacts(after))];
   for (const what of new Set([...was.keys(), ...is.keys()])) add(what, was.get(what), is.get(what));
+  // Nobody decides about something that no line speaks of.
+  if (!out.length) add(t('versions.describe.settings'), t('versions.describe.as_it_was'), t('versions.describe.changed'));
   return out;
 }
 
@@ -184,6 +222,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
     found.filter(({ kind }) => kind === 'added' || kind === 'removed').map(({ before, after }) => (after ?? before)!.id),
   );
   const blocks = new Map<string, BlockChange>();
+  const looks = new Map([live, draft].flatMap(({ props }) => ('variants' in props && props.variants) || []).map(({ id, name }) => [id, name]));
   const boxes = new Map([...everyNode(live), ...everyNode(draft)].map((node) => [node.id, node]));
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;
@@ -214,8 +253,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
     }
     const known = blocks.get(node.id);
     if (kind === 'edited') {
-      const list = details(before!, after!);
-      if (list.length) blocks.set(node.id, { id: node.id, kind, title, details: list });
+      blocks.set(node.id, { id: node.id, kind, title, details: details(before!, after!, looks) });
     } else if (known) {
       known.details.push({ what: t('versions.describe.position'), before: t('versions.describe.as_it_was'), after: t('versions.describe.moved') });
     } else {

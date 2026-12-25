@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { PagePreview } from '../canvas/PagePreview';
+import { useNames } from '../look/site';
 import { placeParts } from '../parts/parts';
 import type { Node } from '../state/types';
 import { Button } from '../ui/controls';
@@ -44,6 +45,8 @@ export function Sides({ siteId, pageId, before, after, pictures, files, load }: 
   load: (url: string) => Promise<void>;
 }) {
   const [phone, narrow] = useState(() => innerWidth < 640);
+  const [dark, darken] = useState(false);
+  const names = useNames(siteId);
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const drawn = useMemo(() => {
     if (!placed) return undefined;
@@ -58,7 +61,7 @@ export function Sides({ siteId, pageId, before, after, pictures, files, load }: 
   if (!drawn) return <Skeleton label={t('suggest.sides.loading')} lines={8} />;
   const width = phone ? NARROW : WIDE;
   const frame = (root: Node, marks: string[], title: string) => (
-    <Sized key={width} width={width}><PagePreview pageId={pageId} root={root} marks={marks} title={title} closed /></Sized>
+    <Sized key={width} width={width}><PagePreview pageId={pageId} root={root} marks={marks} title={title} night={dark ? names : undefined} closed /></Sized>
   );
   return (
     <>
@@ -66,6 +69,10 @@ export function Sides({ siteId, pageId, before, after, pictures, files, load }: 
         <button type="button" aria-pressed={!phone} onClick={() => narrow(false)}>{t('collections.ItemPanels.desktop')}</button>
         <button type="button" aria-pressed={phone} onClick={() => narrow(true)}>{t('collections.ItemPanels.phone')}</button>
       </div>
+      {names?.own.dark && <div class="view-toggle" role="group" aria-label={t('look.LookPreview.light') + ' / ' + t('look.LookPreview.dark')}>
+        <button type="button" aria-pressed={!dark} onClick={() => darken(false)}>{t('look.LookPreview.light')}</button>
+        <button type="button" aria-pressed={dark} onClick={() => darken(true)}>{t('look.LookPreview.dark')}</button>
+      </div>}
       <div class={phone ? 'sides is-phone' : 'sides'}>
         {drawn.was && <figure><figcaption>{t('suggest.now')}</figcaption>{frame(drawn.was, drawn.old, t('suggest.now'))}</figure>}
         <figure><figcaption>{t('suggest.then')}</figcaption>{frame(drawn.now, drawn.marks, t('suggest.then'))}</figure>
