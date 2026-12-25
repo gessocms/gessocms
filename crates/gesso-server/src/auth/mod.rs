@@ -39,6 +39,7 @@ pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session
 pub use handlers::{callback_router, router};
 pub(crate) use handlers::{hash_for_link, opens_link};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
+pub(crate) use still_in::StillIn;
 pub(crate) use webauthn::ct_eq;
 
 /// 256 random bits for an address that only some people know.

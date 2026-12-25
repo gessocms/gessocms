@@ -51,6 +51,9 @@ pub(super) enum Budget {
     Views,
     /// The public content API, which counts in its own guard.
     Public,
+    /// Programs with a key. Who has none is counted once more at the door, and
+    /// each key has its own limits.
+    Keys,
     /// Editor pages, sign-in, every other API call, and whatever is new.
     Editor,
 }
@@ -119,6 +122,14 @@ pub(super) fn decide(
     if path == "/healthz" {
         return Verdict::Free;
     }
+    if crate::manage::is_path(path) {
+        // It knows nobody by a cookie, so the name it is called by does not
+        // matter. A page of another website has no business there.
+        return match source {
+            Source::Link | Source::Elsewhere => Verdict::Foreign,
+            Source::Here | Source::Unsaid => Verdict::Count(Budget::Keys),
+        };
+    }
     if crate::api_rest::is_public_path(path) {
         return Verdict::Count(Budget::Public);
     }
@@ -160,7 +171,7 @@ pub(super) fn decide(
         Budget::Views => foreign,
         // The page of a draft can take long to put together.
         Budget::Site if share::is_path(path) => source == Source::Elsewhere,
-        Budget::Site | Budget::Assets | Budget::Forms | Budget::Public => false,
+        Budget::Site | Budget::Assets | Budget::Forms | Budget::Public | Budget::Keys => false,
     };
     if refused {
         Verdict::Foreign

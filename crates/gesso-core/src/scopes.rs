@@ -144,7 +144,7 @@ impl Scopes {
 
     /// Whether a permission of the person reaches through any of them. Never
     /// what a program should not do for somebody: deciding a review, skipping
-    /// one, deleting for good, and the team.
+    /// one, deleting for good, the look of the site, and the team.
     pub fn open(&self, permission: Permission) -> bool {
         self.iter().any(|scope| scope.opens().contains(&permission))
     }
@@ -175,7 +175,7 @@ mod tests {
             use Permission::*;
             let never = matches!(
                 permission,
-                Comment | Approve | BypassApproval | Purge | ManageTeam
+                Comment | Approve | BypassApproval | Purge | ManageTeam | ManageAppearance
             );
             assert_eq!(all.open(permission), !never, "{permission:?}");
         }

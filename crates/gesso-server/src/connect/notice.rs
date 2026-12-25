@@ -6,6 +6,7 @@ use super::clients::source;
 use super::words;
 use crate::http::AppState;
 use crate::mail::{self, About, Mail};
+use gesso_core::scopes::Scopes;
 use gesso_db::connections::{Level, Made};
 use gesso_db::DbError;
 
@@ -16,7 +17,29 @@ pub(super) async fn connected(state: &AppState, made: &Made) {
     }
 }
 
+/// The same for a key of the API.
+pub(crate) async fn api_key_made(state: &AppState, made: &Made, scopes: &Scopes) {
+    let scopes = scopes.text().replace(' ', ", ");
+    let mail = words::api_key_mail(&made.name, &scopes, &state.origin);
+    if let Err(error) = queue_with(state, made, mail).await {
+        tracing::warn!(%error, "could not queue the mail about a new API key");
+    }
+}
+
 async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
+    let level = Level::parse(&made.level).unwrap_or(Level::Look);
+    let mail = match made.client_id.as_str() {
+        "" => words::key_mail(&made.name, level, &state.origin),
+        id => words::app_mail(&made.name, &source(id), &made.host, level, &state.origin),
+    };
+    queue_with(state, made, mail).await
+}
+
+async fn queue_with(
+    state: &AppState,
+    made: &Made,
+    (subject, body): (String, String),
+) -> Result<(), DbError> {
     let site: Option<String> = sqlx::query_scalar(
         "SELECT c.site_id FROM ai_connections c
          JOIN site_mail m ON m.site_id = c.site_id AND m.enabled = 1 WHERE c.id = ?",
@@ -26,11 +49,6 @@ async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
     .await?;
     let Some(site) = site else {
         return Ok(());
-    };
-    let level = Level::parse(&made.level).unwrap_or(Level::Look);
-    let (subject, body) = match made.client_id.as_str() {
-        "" => words::key_mail(&made.name, level, &state.origin),
-        id => words::app_mail(&made.name, &source(id), &made.host, level, &state.origin),
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mail = Mail {

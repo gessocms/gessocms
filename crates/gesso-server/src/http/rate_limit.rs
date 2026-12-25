@@ -228,7 +228,7 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
             req.extensions_mut().insert(source);
             return next.run(req).await;
         }
-        Verdict::SiteOnly | Verdict::Count(Budget::Site) => &state.site_limiter,
+        Verdict::SiteOnly | Verdict::Count(Budget::Site | Budget::Keys) => &state.site_limiter,
         Verdict::Count(Budget::Assets) => &state.asset_limiter,
         Verdict::Count(Budget::Forms) => &state.answer_limiter,
         Verdict::Count(Budget::Views) => &state.view_limiter,
@@ -243,6 +243,7 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
     }
     match verdict {
         Verdict::SiteOnly | Verdict::Count(Budget::Site) => busy_page(true),
+        Verdict::Count(Budget::Keys) => crate::manage::busy(),
         Verdict::Count(Budget::Forms) => busy_page(false),
         // The password of a preview link is sent like an answer to a form.
         _ if crate::share::is_unlock(path) => busy_page(false),

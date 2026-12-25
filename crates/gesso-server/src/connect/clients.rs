@@ -277,7 +277,7 @@ fn read(id: &str, host: &str, body: &[u8]) -> Result<Client, String> {
 
 /// A name from elsewhere on one line, without characters that reorder text or
 /// that nobody sees. Empty when no letter or digit is left to read.
-pub(super) fn plain_name(raw: &str) -> String {
+pub(crate) fn plain_name(raw: &str) -> String {
     let clean: String = raw
         .chars()
         .filter(|c| c.is_whitespace() || !(c.is_control() || unseen(*c)))

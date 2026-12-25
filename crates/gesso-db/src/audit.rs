@@ -23,6 +23,17 @@ pub async fn through<T>(name: &str, work: impl Future<Output = T>) -> T {
     VIA.scope(name.to_owned(), work).await
 }
 
+/// Work for a task of its own, in the name that [`through`] gave to this one.
+pub fn carried<F: Future>(work: F) -> impl Future<Output = F::Output> {
+    let name = via();
+    async move {
+        match name {
+            Some(name) => through(&name, work).await,
+            None => work.await,
+        }
+    }
+}
+
 fn via() -> Option<String> {
     VIA.try_with(Clone::clone).ok()
 }

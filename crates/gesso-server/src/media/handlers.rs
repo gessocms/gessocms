@@ -574,7 +574,7 @@ async fn remove(
     let force = q.force == Some(1);
     // Row and files go together, under the hash lock, in a task a dropped
     // request cannot cancel half way.
-    let task = tokio::spawn(async move {
+    let task = tokio::spawn(gesso_db::audit::carried(async move {
         let lock = state
             .media
             .locks
@@ -608,6 +608,6 @@ async fn remove(
         drop(lock);
         owed.pay().await;
         Ok::<_, ApiError>(StatusCode::NO_CONTENT.into_response())
-    });
+    }));
     task.await.map_err(|_| ApiError::internal())?
 }

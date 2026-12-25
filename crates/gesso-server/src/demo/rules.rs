@@ -42,6 +42,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/collections/{id}/rows"),
     ("GET POST", "/api/editor/collections/{id}/templates"),
     ("GET POST", "/api/editor/collections/{id}/views"),
+    ("GET", "/api/editor/api-keys"),
     ("GET", "/api/editor/connect"),
     ("GET", "/api/editor/dashboard/activity"),
     ("GET", "/api/editor/dashboard/calendar"),
@@ -428,6 +429,7 @@ const SHUT: &[(&str, &str, &str)] = &[
         "/.well-known/oauth-protected-resource/mcp",
         words::APPS,
     ),
+    ("POST", "/api/editor/api-keys", words::KEYS),
     ("POST", "/api/editor/connect/check", words::APPS),
     ("POST", "/api/editor/connect/decision", words::APPS),
     ("POST", "/api/editor/connect/keys", words::APPS),
@@ -487,6 +489,7 @@ const SHUT: &[(&str, &str, &str)] = &[
 const NOTES: &[(&str, &str)] = &[
     ("/api/auth/account", words::DOOR),
     ("/api/editor/ai/key", words::AI),
+    ("/api/editor/api-keys", words::KEYS),
     ("/api/editor/connect", words::APPS),
     ("/api/editor/items/{target}/preview-links", words::SHARING),
     ("/api/editor/pages/{target}/preview-links", words::SHARING),
@@ -512,7 +515,7 @@ pub(super) fn takes_no_room(path: &str) -> bool {
 }
 
 /// `None` means open.
-type Rules = HashMap<&'static str, Vec<(&'static str, Option<&'static str>)>>;
+type Rules = HashMap<String, Vec<(&'static str, Option<&'static str>)>>;
 
 static RULES: LazyLock<Rules> = LazyLock::new(|| {
     let open = OPEN.iter().map(|(methods, path)| (methods, path, None));
@@ -521,8 +524,13 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
         .map(|(methods, path, why)| (methods, path, Some(*why)));
     let mut rules = Rules::new();
     for (methods, path, why) in open.chain(shut) {
-        let of = rules.entry(path).or_default();
+        let of = rules.entry((*path).to_owned()).or_default();
         of.extend(methods.split(' ').map(|method| (method, why)));
+    }
+    // Nobody has a key here, because nobody can make one.
+    for (method, path) in crate::manage::listed() {
+        let of = rules.entry(path).or_default();
+        of.push((method, Some(words::KEYS)));
     }
     rules
 });

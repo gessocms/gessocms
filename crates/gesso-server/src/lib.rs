@@ -38,6 +38,7 @@ mod home;
 pub mod http;
 pub mod import;
 mod mail;
+mod manage;
 pub mod media;
 mod metrics;
 mod notify;

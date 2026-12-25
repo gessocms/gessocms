@@ -39,6 +39,14 @@ pub fn new_id() -> String {
     encode((u128::from(ms) << 80) | rand80)
 }
 
+/// The id that `bytes` always make at that time, for something that a repeated
+/// request must not make twice.
+pub fn id_of(ms: i64, bytes: [u8; 10]) -> String {
+    let ms = u128::from(ms.unsigned_abs() & 0xFFFF_FFFF_FFFF);
+    let low = bytes.iter().fold(0, |all, b| (all << 8) | u128::from(*b));
+    encode((ms << 80) | low)
+}
+
 fn encode(mut value: u128) -> String {
     let mut buf = [0u8; ULID_LEN];
     for slot in buf.iter_mut().rev() {

@@ -213,6 +213,7 @@ pub(crate) fn addresses() -> BTreeSet<String> {
     sources(&src, &mut texts);
     let mut routes: Vec<_> = texts.iter().flat_map(|t| literals(t, ".route(")).collect();
     routes.extend(crate::api_rest::listed().map(str::to_owned));
+    routes.extend(crate::manage::listed().map(|(_, path)| path));
     let mounts: BTreeSet<_> = texts.iter().flat_map(|t| literals(t, ".nest(")).collect();
     assert!(routes.len() > 200, "{}", routes.len());
     assert!(mounts.iter().eq(MOUNTS), "{mounts:?}");
@@ -243,6 +244,9 @@ const UNKNOWN: &[&str] = &[
     "/api/x/y",
     "/api/v2/pages",
     "/api/v1x",
+    "/api/v1/manage",
+    "/api/v1/manage/x",
+    "/api/v1/managed",
     "/api/auth",
     "/api/auth/x",
     "/api/auth/sso/callback/x",
