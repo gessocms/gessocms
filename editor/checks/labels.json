@@ -881,6 +881,10 @@
       "means": "The other starters."
     },
     {
+      "label": "More tools",
+      "means": "The tools of a text that have no room in the row above it."
+    },
+    {
       "label": "Move back",
       "means": "One place further to the back."
     },
