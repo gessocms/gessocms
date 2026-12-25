@@ -4,10 +4,11 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { join as below } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Browser, Page } from 'playwright-core';
-import { call, withSite, type Site } from './parity.ts';
+import { call, publishAndVisit, withSite, type Site } from './parity.ts';
+import { button, focused, join } from './screens.ts';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNkYPhfz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
 
@@ -43,7 +44,7 @@ export async function suggest({ editor, dir }: Pick<Site, 'editor' | 'dir'>, sit
     made.push(change.id);
   }
   const set = 'ch_' + id().slice(-6).toLowerCase();
-  const db = new DatabaseSync(join(dir, 'gesso.db'));
+  const db = new DatabaseSync(below(dir, 'gesso.db'));
   try {
     const now = Date.now();
     const { id: user } = db.prepare('SELECT id FROM users LIMIT 1').get() as { id: string };
@@ -215,5 +216,66 @@ export function openAnUnreadDraft(browser: Browser, bin: string, look: (page: Pa
     } finally {
       await other.stop();
     }
+  });
+}
+
+/** A colleague asks for a review. The text stays open above the bar, on a phone too, and nothing lies over it. */
+export function reviewAColleague(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<void> = async () => {}) {
+  return withSite(browser, bin, 'local-business', async (site) => {
+    const { base, editor, pages } = site;
+    // Every page is online, so nothing else asks to go along.
+    for (const page of pages) await publishAndVisit(site, page);
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const home = pages.find((page) => !page.slug)!.id;
+    const writer = await join(browser, site, 'contributor', 'Wim Writer');
+    await button(writer, 'I’ve saved my key').click();
+    const change = async (value: string) => {
+      const page = await call<{ root: Block }>(writer, 'GET', `/api/editor/pages/${home}`);
+      const heading = blocksOf(page.root).find((block) => block.kind === 'heading')!;
+      await call(writer, 'POST', `/api/editor/sites/${sites[0].id}/pages/${home}/changes`, { keep: true, patch: [
+        { op: 'set', id: heading.id, prop: 'text', value },
+        { op: 'insert', parent: page.root.id, index: page.root.children.length, node: { id: id(), kind: 'button', props: { label: 'Order', href: 'https://orders.flowers.test/' + value.slice(-5) }, children: [] } },
+      ] });
+      const { revision } = await call<{ revision: string }>(writer, 'GET', `/api/editor/pages/${home}/approval`);
+      await call(writer, 'POST', `/api/editor/pages/${home}/approval`, { action: 'submit', revision, note: 'Is the date right?' });
+    };
+    await change('Open from March');
+    const bar = editor.getByRole('region', { name: 'Review' });
+    const heading = editor.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: /^Open from/ });
+    /** Where the bar begins, and where the page ends. */
+    const over = async () => (await editor.locator('.slot-canvas').boundingBox())!.y + (await editor.locator('.slot-canvas').boundingBox())!.height - (await bar.boundingBox())!.y;
+
+    await editor.setViewportSize({ width: 390, height: 844 });
+    await editor.goto(`${base}/editor/`);
+    await editor.getByRole('link', { name: 'Review' }).or(button(editor, 'Review')).first().click();
+    await bar.getByText('Wim Writer asks you to look at this.').waitFor();
+    await heading.waitFor();
+    const phone = { over: Math.max(0, Math.round(await over())), dialogs: await editor.getByRole('dialog').count(), wide: await editor.evaluate(() => document.documentElement.scrollWidth) };
+    await bar.getByText('is now “Open from March”').waitFor();
+    const leads = await bar.locator('code').allInnerTexts();
+    await look(editor, 'bar-phone');
+    await button(bar, 'Ask for changes').click();
+    const needs = await bar.getByRole('alert').innerText();
+    await bar.getByLabel('Note').fill('We open in April.');
+    await button(bar, 'Ask for changes').click();
+    await bar.getByText('You asked for changes. Wim Writer finds your note here and on Home.').waitFor();
+    const told = await focused(bar.getByRole('status'));
+
+    await change('Open from April');
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    await editor.goto(`${base}/editor/?page=${home}&review=1`);
+    await bar.getByText('Is the date right?').waitFor();
+    await editor.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'Open from April' }).waitFor();
+    const desk = { over: Math.max(0, Math.round(await over())), dialogs: await editor.getByRole('dialog').count() };
+    await look(editor, 'bar');
+    await button(bar, 'Approve and publish').click();
+    await bar.waitFor({ state: 'detached' });
+    await look(editor, 'bar-after');
+    const visitor = await editor.context().newPage();
+    await visitor.goto(base);
+    const online = await visitor.getByRole('heading', { name: 'Open from April' }).count();
+    await visitor.close();
+    await writer.context().close();
+    return { phone, leads, needs, told, desk, online, after: await editor.getByRole('dialog').count() };
   });
 }

@@ -5,15 +5,18 @@ use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::subject::{Facts, Subject};
+use crate::suggest::outside::{self, Outside};
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
+use gesso_db::targets::Doc;
 use gesso_db::{approvals, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
 
 /// Steps shown with a draft.
 const HISTORY: i64 = 20;
@@ -69,6 +72,10 @@ struct ApprovalView {
     /// Who else can approve it, once it changed after somebody had looked at it.
     reviewers: Vec<String>,
     history: Vec<Step>,
+    /// Where the draft leads that the live version does not. Only for whoever
+    /// decides about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outside: Option<Vec<Outside>>,
 }
 
 async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> Res<ApprovalView> {
@@ -148,7 +155,24 @@ async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> 
             .collect(),
         revision,
         about,
+        outside: None,
     })
+}
+
+/// New links, embeds and pictures of other sites in a draft.
+async fn outside_in(
+    state: &AppState,
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Res<Vec<Outside>> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    let own = super::address_of_site(state, conn, doc.site_id()).await?;
+    let of = |doc: &Doc| outside::of_node(&doc.node(), own.as_deref());
+    let live = doc.live_in(conn).await?;
+    let before = live.as_ref().map_or_else(BTreeSet::new, of);
+    let mut new = outside::new(&before, of(&doc));
+    new.truncate(outside::MOST);
+    Ok(new)
 }
 
 /// Names of the others who may approve the draft: whoever changed it may not.
@@ -178,7 +202,10 @@ async fn read(
 ) -> Res<Json<ApprovalView>> {
     let Extension(user) = user.ok_or_else(ApiError::unauthorized)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let result = view(&mut tx, &target, &user).await?;
+    let mut result = view(&mut tx, &target, &user).await?;
+    if result.can_approve || result.can_request_changes {
+        result.outside = Some(outside_in(&state, &mut tx, &target).await?);
+    }
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(result))
 }

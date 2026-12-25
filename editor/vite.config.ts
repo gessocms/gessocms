@@ -34,6 +34,7 @@ const ENTRIES = {
   start: 'src/pages/Start.tsx',
   reminders: 'src/pages/Reminders.tsx',
   publish: 'src/publish/PagePanel.tsx',
+  reviewBar: 'src/publish/ReviewBar.tsx',
   readable: 'src/pages/readable.ts',
   metadata: 'src/pages/Google.tsx',
   seo: 'src/pages/Seo.tsx',

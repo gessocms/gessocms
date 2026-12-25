@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { openAnUnreadDraft, reviewASuggestion } from '../support/suggestion.ts';
+import { openAnUnreadDraft, reviewAColleague, reviewASuggestion } from '../support/suggestion.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -39,4 +39,19 @@ test('a draft that nobody has read asks no other site for its pictures', { timeo
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await openAnUnreadDraft(browser, BIN)).toEqual({ note: true, requests: [], asked: ['/rose.png'] });
+});
+
+test('a colleague reads the draft above the bar with who asks, what changes and where it leads', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await reviewAColleague(browser, BIN)).toEqual({
+    phone: { over: 0, dialogs: 0, wide: 390 },
+    leads: ['https://orders.flowers.test/March'],
+    needs: 'Write what should change.',
+    told: true,
+    desk: { over: 0, dialogs: 0 },
+    online: 1,
+    after: 0,
+  });
 });

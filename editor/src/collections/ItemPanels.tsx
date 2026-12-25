@@ -113,6 +113,10 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
   return namesOf(item);
 }
 
+/** The same in one line. Empty for what visitors do not see yet. */
+export const gistOfItem = ({ collection, doc }: OpenItem): string =>
+  doc.live ? gistOfDetails(describeItem(collection.fields, doc.live, contentOf(doc))) : '';
+
 /** What the draft would change for visitors, for the panel that publishes it. */
 export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
   const { collection, doc } = item;

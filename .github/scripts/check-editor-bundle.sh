@@ -12,6 +12,7 @@
 # loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/review.js, loaded to read what an app suggests;
+# assets/reviewBar.js, loaded to decide about the draft of a colleague;
 # assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
@@ -101,6 +102,9 @@ INDEX="${DIST}/index.html"
 # the first load does without. AI apps, preview links, sessions and the identity provider
 # have that frame too.
 declare -A ON_DEMAND=(
+  # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
+  # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history.
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14336}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
@@ -116,8 +120,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
-  # the way to a preview link (0.3 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62976}"
+  # the way to a preview link (0.3 KB) and to the review of a colleague (0.3 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-63488}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -235,7 +239,8 @@ declare -A ON_DEMAND=(
   # The page editor brings its menu and the drawings of the layouts (1 KB).
   # Shows the frame of the last visit until the server answers, and names the list of a first post that
   # goes into the menu (0.2 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27392}"
+  # Opens the review of what an app suggests (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-27648}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.

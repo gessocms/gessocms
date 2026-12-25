@@ -109,6 +109,10 @@
       "means": "Agree to a change, which is made at once."
     },
     {
+      "label": "Approve and publish",
+      "means": "Approve the draft of a colleague and put it online in one step."
+    },
+    {
       "label": "Ask for changes",
       "means": "Send a draft back to its author with a note."
     },
@@ -883,6 +887,10 @@
     {
       "label": "See it as visitors will",
       "means": "Opens the draft in a new tab, drawn like the live page."
+    },
+    {
+      "label": "See what changed",
+      "means": "Show what a draft changes on the live page, before and after."
     },
     {
       "label": "Send for review",
