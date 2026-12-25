@@ -29,18 +29,66 @@ impl Version {
     }
 
     /// Ids and dates of the collection `?1` from an index that has both.
-    fn dates(self) -> &'static str {
+    fn dates(self, speaks: Option<Speaks<'_>>) -> String {
         match self {
-            Self::Live => {
+            Self::Live => format!(
                 "(SELECT id, first_published_at AS date FROM items
-                  WHERE collection_id = ?1 AND published_at IS NOT NULL)"
-            }
-            Self::Draft => {
+                  WHERE collection_id = ?1 AND published_at IS NOT NULL{})",
+                self.only(speaks, "items.published_slug", "items.id")
+            ),
+            Self::Draft => format!(
                 "(SELECT item_id AS id, first_published_at AS date
-                  FROM draft_items INDEXED BY draft_items_newest WHERE collection_id = ?1)"
-            }
+                  FROM draft_items INDEXED BY draft_items_newest WHERE collection_id = ?1{})",
+                self.only(speaks, "draft_items.slug", "draft_items.item_id")
+            ),
         }
     }
+
+    /// Condition for the items that a list in this language shows.
+    fn only(self, speaks: Option<Speaks<'_>>, slug: &str, id: &str) -> String {
+        let Some(speaks) = speaks else {
+            return String::new();
+        };
+        let main = format!("instr({slug}, '/') = 0");
+        if speaks.folder.is_empty() {
+            return format!(" AND {main}");
+        }
+        // Letters, digits and hyphens, whatever somebody put into the settings.
+        let plain = |text: &str| -> String {
+            let kept = text
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-');
+            kept.collect()
+        };
+        let folder = plain(speaks.folder);
+        let own = format!("substr({slug}, 1, {}) = '{folder}/'", folder.len() + 1);
+        if !speaks.falls_back {
+            return format!(" AND {own}");
+        }
+        let there = match self {
+            Self::Live => "j.published_at IS NOT NULL",
+            Self::Draft => "j.deleted_at IS NULL",
+        };
+        let lang = plain(speaks.lang);
+        format!(
+            " AND ({own} OR ({main} AND NOT EXISTS (
+                SELECT 1 FROM translations t
+                JOIN translations o ON o.group_id = t.group_id AND o.lang = '{lang}'
+                JOIN items j ON j.id = o.target_id
+                WHERE t.target_id = {id} AND {there})))"
+        )
+    }
+}
+
+/// The language of a list, on a site with several.
+#[derive(Debug, Clone, Copy)]
+pub struct Speaks<'a> {
+    pub lang: &'a str,
+    /// Empty for the main language.
+    pub folder: &'a str,
+    /// The items have no pages of their own, and stand as they are where nobody
+    /// has translated them.
+    pub falls_back: bool,
 }
 
 /// Place of an item among all by their dates. Of equal ones the one that was
@@ -65,11 +113,12 @@ pub async fn count(
     conn: &mut SqliteConnection,
     collection_id: &str,
     version: Version,
+    speaks: Option<Speaks<'_>>,
     but: &[&str],
 ) -> Result<usize, DbError> {
     let sql = format!(
         "SELECT count(*) FROM {} WHERE id NOT IN (SELECT value FROM json_each(?2))",
-        version.dates()
+        version.dates(speaks)
     );
     let count: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
         .bind(collection_id)
@@ -116,9 +165,14 @@ pub async fn dates(
     conn: &mut SqliteConnection,
     collection_id: &str,
     version: Version,
+    speaks: Option<Speaks<'_>>,
     stretch: Stretch<'_>,
 ) -> Result<Vec<Date>, DbError> {
-    let sql = format!("SELECT date, id FROM {} {}", version.dates(), stretch.sql());
+    let sql = format!(
+        "SELECT date, id FROM {} {}",
+        version.dates(speaks),
+        stretch.sql()
+    );
     let (date, id) = stretch.start();
     Ok(sqlx::query_as(AssertSqlSafe(sql))
         .bind(collection_id)
@@ -160,6 +214,7 @@ pub async fn look(
     conn: &mut SqliteConnection,
     version: Version,
     which: Which<'_>,
+    speaks: Option<Speaks<'_>>,
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Vec<(String, PublishedItem)>, DbError> {
     let short = version.short();
@@ -173,17 +228,31 @@ pub async fn look(
         Which::Stretch(_, stretch) => format!(
             "(SELECT id FROM {} {}) s
              CROSS JOIN {short} l ON l.collection_id = ?1 AND l.item_id = s.id",
-            version.dates(),
+            version.dates(speaks),
             stretch.sql()
         ),
     };
     let only = match which {
         Which::All(_) => "WHERE l.collection_id = ?1",
+        // On a site with several languages, by the name of the same one there.
+        Which::Naming { .. } if speaks.is_some() => {
+            "WHERE l.collection_id = ?1
+               AND (instr(l.short_json, ?2) > 0 OR instr(l.short_json, ?3) > 0
+                    OR EXISTS (SELECT 1 FROM translations t
+                               JOIN translations o ON o.group_id = t.group_id
+                               WHERE t.target_id = ?2 AND instr(l.short_json, o.target_id) > 0))"
+        }
         Which::Naming { .. } => {
             "WHERE l.collection_id = ?1
                AND (instr(l.short_json, ?2) > 0 OR instr(l.short_json, ?3) > 0)"
         }
         _ => "",
+    };
+    let only = match which {
+        Which::All(_) | Which::Naming { .. } => {
+            format!("{only}{}", version.only(speaks, "l.slug", "l.item_id"))
+        }
+        _ => only.to_owned(),
     };
     let sql = format!(
         "SELECT l.collection_id, l.item_id AS id, l.slug AS published_slug,
@@ -300,7 +369,9 @@ mod tests {
             id: &wanted,
         };
         let tag = |key: &str| key == "tag";
-        let live = look(&mut conn, Version::Live, naming, &tag).await.unwrap();
+        let live = look(&mut conn, Version::Live, naming, None, &tag)
+            .await
+            .unwrap();
         assert_eq!(slugs(&live), ["elsewhere", "many", "one"]);
         for (_, item) in &live {
             let keys: Vec<&String> = item.data.keys().collect();
@@ -308,11 +379,19 @@ mod tests {
         }
         let of_many = live.iter().find(|(_, item)| item.slug == "many").unwrap();
         assert_eq!(of_many.1.data["tag"], json!(many));
-        let drafts = look(&mut conn, Version::Draft, naming, &tag).await.unwrap();
+        let drafts = look(&mut conn, Version::Draft, naming, None, &tag)
+            .await
+            .unwrap();
         assert_eq!(slugs(&drafts), ["draft", "elsewhere", "many", "one"]);
 
         // One after the other from the newest, each time from where it ended.
-        let all = look(&mut conn, Version::Live, Which::All(collection), &|_| true);
+        let all = look(
+            &mut conn,
+            Version::Live,
+            Which::All(collection),
+            None,
+            &|_| true,
+        );
         let all = all.await.unwrap();
         assert!(all.iter().all(|(_, item)| item.data["body"].is_string()));
         let mut dates: Vec<Date> = all.iter().map(|(_, item)| Date::of(item)).collect();
@@ -328,7 +407,7 @@ mod tests {
                     after: read.last(),
                     most: 3,
                 };
-                let some = super::dates(&mut conn, collection, Version::Live, stretch);
+                let some = super::dates(&mut conn, collection, Version::Live, None, stretch);
                 let some = some.await.unwrap();
                 read.extend(some.iter().cloned());
                 if some.len() < 3 {
@@ -339,13 +418,13 @@ mod tests {
         }
         let but = [all[0].1.id.as_str()];
         assert_eq!(
-            count(&mut conn, collection, Version::Live, &but)
+            count(&mut conn, collection, Version::Live, None, &but)
                 .await
                 .unwrap(),
             3
         );
         assert_eq!(
-            count(&mut conn, collection, Version::Draft, &but)
+            count(&mut conn, collection, Version::Draft, None, &but)
                 .await
                 .unwrap(),
             4

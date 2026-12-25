@@ -78,6 +78,9 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
             return editor;
         }
     }
+    // A language of the site has a page of its own for what is not there.
+    let folder = path.trim_start_matches('/').split('/').next();
+    let folder = folder.unwrap_or_default().to_owned();
     let found = rel
         .filter(|rel| !internal(&state.public_dir, rel))
         .and_then(|rel| resolve_file(&state.public_dir, &rel));
@@ -85,7 +88,7 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     if let Some(abs) = found {
         return send(&state, abs, method, headers, false).await;
     }
-    missing(&state, method, headers).await
+    missing(&state, &folder, method, headers).await
 }
 
 /// `?edit` behind any address leads to the sign-in page and from there to that
@@ -102,9 +105,16 @@ fn in_the_editor(uri: &Uri) -> Option<Response> {
     Some(res)
 }
 
-/// The 404 page of the live site.
-pub(crate) async fn missing(state: &AppState, method: Method, headers: HeaderMap) -> Response {
-    match contained_file(&state.public_dir, Path::new("404.html")) {
+/// The 404 page of the live site, in the language with this folder if it has one.
+pub(crate) async fn missing(
+    state: &AppState,
+    folder: &str,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let own = safe_rel(folder).filter(|rel| !rel.as_os_str().is_empty());
+    let own = own.and_then(|rel| contained_file(&state.public_dir, &rel.join("404.html")));
+    match own.or_else(|| contained_file(&state.public_dir, Path::new("404.html"))) {
         Some(abs) => send(state, abs, method, headers, true).await,
         None => ApiError::not_found().into_response(),
     }

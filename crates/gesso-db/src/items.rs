@@ -479,16 +479,25 @@ pub async fn mark_sample_in(conn: &mut SqliteConnection, id: &str) -> Result<(),
     Ok(())
 }
 
-/// An item to show a template with: the newest one online, else the newest.
+/// An item to show a template with: the newest one online, else the newest. One
+/// in the language of the template comes first, whose folder is in `path`.
 pub async fn sample_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
+    path: &str,
 ) -> Result<Option<String>, DbError> {
+    let folder = match path.split_once('/') {
+        Some((folder, _)) => format!("{folder}/"),
+        None => String::new(),
+    };
     Ok(sqlx::query_scalar(
-        "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
-         ORDER BY published_at IS NULL, first_published_at DESC, updated_at DESC, id LIMIT 1",
+        "SELECT id FROM items WHERE collection_id = ?1 AND deleted_at IS NULL
+         ORDER BY CASE WHEN ?2 = '' THEN instr(slug, '/') > 0
+                       ELSE substr(slug, 1, length(?2)) <> ?2 END,
+                  published_at IS NULL, first_published_at DESC, updated_at DESC, id LIMIT 1",
     )
     .bind(collection_id)
+    .bind(folder)
     .fetch_optional(conn)
     .await?)
 }
@@ -588,6 +597,8 @@ async fn checked_in(conn: &mut SqliteConnection, item: &Item) -> Result<(Item, I
             .ok_or(DbError::NotFound)?;
         let own = Target::item(&stored.id);
         check_slug(conn, &collection, &next.slug, Some(&own)).await?;
+        let site = &collection.site_id;
+        crate::translations::check_move_in(conn, site, &stored.id, &next.slug).await?;
     }
     Ok((stored, next))
 }
@@ -952,9 +963,12 @@ pub async fn live_path_in(
                AND page_kind = 'page'"
         }
         TargetKind::Item => {
-            "SELECT c.route || '/' || i.published_slug
-             FROM items i JOIN collections c ON c.id = i.collection_id
-             WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
+            concat!(
+                "SELECT ",
+                crate::item_path!("c.route", "i.published_slug"),
+                " FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
+            )
         }
     };
     let path: Option<Option<String>> = sqlx::query_scalar(sql)

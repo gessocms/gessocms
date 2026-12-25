@@ -92,6 +92,9 @@ const tab = (id: string, label = tabLabel(id)): Tab => ({ id, label, url: tabUrl
 /** The parts of Design. */
 export const DESIGN: Tab[] = ['Themes', 'Navigation', 'Components', 'Templates', 'Collections'].map((id) => tab(id));
 
+/** What stands beside the pages on a site with several languages. */
+export const PAGES: Tab[] = ['Pages', 'Languages'].map((id) => tab(id));
+
 interface Part {
   label: string;
   /** The first one opens. */
@@ -149,6 +152,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   const screen = tabOf(search);
   if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
   if (screen === 'Analytics') return 'Overview';
+  if (screen === 'Languages') return 'Pages';
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';
   if (partOf(screen) && has('settings')) return 'settings';
   if (screen === 'Collections') return has('More') ? 'More' : '';

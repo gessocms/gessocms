@@ -2909,6 +2909,14 @@
     "Two-step sign-in stays on for them. A recovery key always works.",
     "La verificación en dos pasos sigue activa para ellas. Una clave de recuperación siempre funciona."
   ],
+  "Site.add": [
+    "Add",
+    "Añadir"
+  ],
+  "Site.add_a_language": [
+    "Add a language",
+    "Añadir un idioma"
+  ],
   "Site.address_of_the_editor": [
     "Address of the editor",
     "Dirección del editor"
@@ -2920,6 +2928,10 @@
   "Site.checking": [
     "Checking…",
     "Comprobando…"
+  ],
+  "Site.choose_a_language": [
+    "Choose a language",
+    "Elige un idioma"
   ],
   "Site.couldnt_load_the_deploy_settings": [
     "Couldn’t load the deploy settings.",
@@ -2981,6 +2993,14 @@
     "Only owners can change these settings.",
     "Solo los propietarios pueden cambiar estos ajustes."
   ],
+  "Site.other_languages": [
+    "Other languages",
+    "Otros idiomas"
+  ],
+  "Site.other_languages_what": [
+    "Pages, posts, the menu and forms can be translated. Each language has addresses of its own, such as /pt/.",
+    "Se pueden traducir páginas, entradas, el menú y formularios. Cada idioma tiene direcciones propias, como /pt/."
+  ],
   "Site.page": [
     "page",
     "página"
@@ -3012,6 +3032,14 @@
   "Site.puts_the_titles_and_texts": [
     "Only needed for a search box on this site or in another app: puts the titles and texts of everything public in one file, {code}. Pages hidden from search engines and private content types are left out.",
     "Solo hace falta para un buscador en este sitio o en otra aplicación: pone los títulos y textos de todo lo público en un archivo, {code}. Las páginas ocultas para los buscadores y los tipos de contenido privados quedan fuera."
+  ],
+  "Site.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "Site.remove_language": [
+    "Remove {name}",
+    "Quitar {name}"
   ],
   "Site.require_approval_before_publishing": [
     "Require approval before publishing",
@@ -3073,6 +3101,10 @@
     "View site",
     "Ver sitio"
   ],
+  "Site.where_to_translate": [
+    "Translate the site in {languages}, beside the pages. Links to the other languages can be shown in the header, or as a block on a page.",
+    "Traduce el sitio en {languages}, junto a las páginas. Los enlaces a los otros idiomas pueden mostrarse en el encabezado o como un bloque en una página."
+  ],
   "Site.where_visitors_find_this_site": [
     "Where visitors find this site. Search engines, feeds and shared links use it. Without it, search engines get no list of your pages, and cannot tell which address of a page is the right one.",
     "Dónde encuentran los visitantes este sitio. La usan los buscadores, los feeds y los enlaces compartidos. Sin ella, los buscadores no reciben la lista de tus páginas ni saben qué dirección de una página es la correcta."
@@ -3128,6 +3160,10 @@
   "SiteHeader.line_under_the_header": [
     "Line under the header",
     "Línea bajo el encabezado"
+  ],
+  "SiteHeader.links_to_the_other_languages": [
+    "Links to the other languages",
+    "Enlaces a los otros idiomas"
   ],
   "SiteHeader.logo": [
     "Logo",
@@ -7354,6 +7390,10 @@
   "settingsTabs.integrations": [
     "Content API",
     "API de contenido"
+  ],
+  "settingsTabs.languages": [
+    "Languages",
+    "Idiomas"
   ],
   "settingsTabs.mail": [
     "Mail",

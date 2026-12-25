@@ -15,7 +15,7 @@ use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::targets;
-use gesso_db::{change_sets, connections, DbError};
+use gesso_db::{change_sets, connections, translations, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 
@@ -208,6 +208,9 @@ struct Desk {
     /// They find other pages there, and nothing at the address of the site.
     #[serde(rename = "homeWaits")]
     home_waits: bool,
+    /// The site has more than one language.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    languages: bool,
 }
 
 /// The start of the last thing that somebody wrote in a thread. Home shows one
@@ -470,6 +473,7 @@ async fn desk(
     };
     let messages = messages(&mut tx, &site, &user).await?;
     let front = front_in(&mut tx, &site).await?;
+    let languages = translations::languages_in(&mut tx, &site).await?.several();
     let home_waits = front.is_some() && home_waits_in(&mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
     let url = match front {
@@ -484,6 +488,7 @@ async fn desk(
         messages,
         url,
         home_waits,
+        languages,
     }))
 }
 

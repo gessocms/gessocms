@@ -9,11 +9,12 @@ use axum::extract::{Path, Query, State};
 use axum::response::Redirect;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::content::address::Source;
+use gesso_core::content::address::{self, Source};
 use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
+use gesso_core::languages::{self, is_rtl, Languages};
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
-use gesso_db::{addresses, audit, collections, pages, sites, DbError};
+use gesso_db::{addresses, audit, collections, pages, sites, translations, DbError};
 use serde::{Deserialize, Serialize};
 
 const PAGE_DEFAULT: i64 = 50;
@@ -75,12 +76,41 @@ struct SiteOut {
     #[serde(rename = "effectiveUrl")]
     effective_url: Option<String>,
     lang: String,
+    /// Every language, the main one first. Absent with only one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    languages: Vec<Tongue>,
     /// Zone of the days and times visitors see. `null` while nobody has chosen
     /// one: it is UTC then.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
     /// The site has a `search.json` for a search box.
     search: bool,
+}
+
+/// One language of a site.
+#[derive(Serialize)]
+struct Tongue {
+    lang: String,
+    /// What it calls itself.
+    name: String,
+    /// In front of its addresses. Empty for the main one.
+    folder: String,
+    rtl: bool,
+}
+
+impl Tongue {
+    fn all(all: &Languages) -> Vec<Self> {
+        if !all.several() {
+            return Vec::new();
+        }
+        let each = all.all().map(|lang| Self {
+            lang: lang.to_owned(),
+            name: all.name(lang),
+            folder: all.folder(lang).unwrap_or_default(),
+            rtl: is_rtl(lang),
+        });
+        each.collect()
+    }
 }
 
 impl SiteOut {
@@ -90,6 +120,7 @@ impl SiteOut {
             public_url: publish::configured(&site),
             effective_url: Some(effective).filter(|url| !url.is_empty()),
             lang: publish::language(&site),
+            languages: Tongue::all(&Languages::of(&site.settings)),
             time_zone: site.chosen_zone().map(str::to_owned),
             search: publish::searchable(&site),
             id: site.id,
@@ -125,6 +156,8 @@ struct PatchSite {
     #[serde(rename = "publicUrl")]
     public_url: Option<String>,
     lang: Option<String>,
+    /// The other languages, in the order in which visitors choose from them.
+    languages: Option<Vec<String>>,
     /// A name like `Europe/Lisbon`, or `UTC`.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
@@ -148,6 +181,7 @@ impl WireBody for PatchSite {
     fn validate(&self) -> Res<()> {
         let settings = self.public_url.is_none()
             && self.lang.is_none()
+            && self.languages.is_none()
             && self.search.is_none()
             && self.time_zone.is_none();
         if self.name.is_none() && settings {
@@ -170,6 +204,19 @@ impl WireBody for PatchSite {
         {
             return Err(Fail::field(
                 "lang",
+                "Enter a language code such as en or pt-BR.",
+            ));
+        }
+        let others = self.languages.as_deref().unwrap_or_default();
+        if others.len() > languages::MAX_MORE {
+            return Err(Fail::field(
+                "languages",
+                "A site can have at most 30 other languages.",
+            ));
+        }
+        if others.iter().any(|l| languages::parse(l).is_none()) {
+            return Err(Fail::field(
+                "languages",
                 "Enter a language code such as en or pt-BR.",
             ));
         }
@@ -211,6 +258,17 @@ async fn patch_site(
     if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
         site.settings.insert(publish::LANG_KEY.into(), lang.into());
     }
+    if let Some(more) = &body.languages {
+        let more = more.iter().filter_map(|lang| languages::parse(lang));
+        let more: Vec<String> = more.collect();
+        match more.is_empty() {
+            true => site.settings.remove(languages::MORE_KEY),
+            false => site
+                .settings
+                .insert(languages::MORE_KEY.into(), more.into()),
+        };
+    }
+    speak(&mut tx, &before, &mut site).await?;
     if let Some(zone) = body.time_zone.as_deref().and_then(Zone::named) {
         if zone != before.time_zone() {
             move_days(&mut tx, &id, &zone, body.midnight_dates).await?;
@@ -227,6 +285,7 @@ async fn patch_site(
         None => None,
     };
     let address = |site: &Site| publish::configured(site).unwrap_or_default();
+    let others = |site: &Site| Languages::of(&site.settings).more().join(", ");
     let search = |site: &Site| {
         if publish::searchable(site) {
             "on"
@@ -247,6 +306,7 @@ async fn patch_site(
                     &publish::language(&before),
                     &publish::language(&site),
                 ),
+                ("other languages", &others(&before), &others(&site)),
                 (
                     "time zone",
                     before.time_zone().name(),
@@ -283,6 +343,65 @@ async fn patch_site(
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
     Ok(Json(SiteOut::new(&state, site)))
+}
+
+/// Bring what is written along when the languages of a site change. A language
+/// goes only when nothing is left in it, and a new one needs its folder.
+async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site) -> Res<()> {
+    let was = Languages::of(&before.settings);
+    let mut now = Languages::of(&site.settings);
+    if was.main() != now.main() {
+        // The main one may have been one of the others until now.
+        if let Some(own) = was.find(now.main()).map(str::to_owned) {
+            if own != was.main() {
+                empty(tx, &site.id, &was, &own).await?;
+            }
+        }
+        translations::rename_in(tx, &site.id, was.main(), now.main()).await?;
+    }
+    for lang in was.more().iter().filter(|lang| now.find(lang).is_none()) {
+        empty(tx, &site.id, &was, lang).await?;
+    }
+    for lang in now.more().iter().filter(|lang| was.find(lang).is_none()) {
+        let folder = languages::folder(lang);
+        let taken = address::served_name(&folder).is_some();
+        let route = collections::list_in(tx, &site.id).await?;
+        let route = route.iter().find(|c| {
+            let route = c.route.as_deref().unwrap_or_default();
+            route.split('/').next() == Some(&folder)
+        });
+        if taken || route.is_some() {
+            let name = route.map_or("This site", |c| c.name.as_str());
+            return Err(Fail::field(
+                "languages",
+                format!("{name} already uses the address /{folder}/, which this language needs."),
+            ));
+        }
+    }
+    // As they are read: without doubles, and without the main one.
+    let more = std::mem::take(&mut now).more().to_vec();
+    if !more.is_empty() {
+        site.settings
+            .insert(languages::MORE_KEY.into(), more.into());
+    } else {
+        site.settings.remove(languages::MORE_KEY);
+    }
+    Ok(())
+}
+
+/// Refuse to give up a language that something is written in.
+async fn empty(tx: &mut gesso_db::Tx, site: &str, all: &Languages, lang: &str) -> Res<()> {
+    let count = translations::count_in(tx, site, &languages::folder(lang)).await?;
+    if count > 0 {
+        return Err(Fail::field(
+            "languages",
+            format!(
+                "There is content in {} ({count}). Move it to the trash before you remove the language.",
+                all.name(lang)
+            ),
+        ));
+    }
+    Ok(translations::forget_in(tx, site, lang).await?)
 }
 
 /// Dates that an import read as a day stay that day. Of older imports nobody

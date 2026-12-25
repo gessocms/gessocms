@@ -62,6 +62,7 @@ mod shelf;
 mod shell;
 mod sitemap;
 mod theme;
+mod tongues;
 mod webfont;
 mod words;
 mod writer;
@@ -88,9 +89,10 @@ pub use html::{
 };
 pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
 pub use model::{
-    CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset,
-    FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
-    RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
+    Alternate, CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset,
+    FontAsset, FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta,
+    Person, Picked, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo,
+    SiteLanguage, Style,
 };
 pub use modes::{modes_script, MODES_SCRIPT};
 pub use pager::page_links;
@@ -98,7 +100,7 @@ pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
     Answer, At, Bound, Current, CutOff, Gaps, ListRead, Paging, Partly, Question, Reads, Resolved,
-    Resolver, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
+    Resolver, Tongue, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
     linked_file, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,

@@ -14,6 +14,7 @@ The editor can ask an AI for help. You bring your own API key, and the provider 
 | **AI** tab beside a page | Changes the page, or the block that is selected. |
 | **Home** | Drafts a page out of your ready-made sections and the colors of your theme, or a post for one of your content types. |
 | Any text you write in | Writes something new, shortens, corrects mistakes, changes the tone, or translates. With words selected, it changes only those. |
+| A page beside its [translation](@/publish.md#more-than-one-language) | Suggests every text that is not translated or not current. |
 | A picture | Writes what the picture shows, for people who cannot see it. |
 | A page or an item that needs [approval](@/governance.md) | Sums up for the reviewer what the draft changes. |
 

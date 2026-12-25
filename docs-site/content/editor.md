@@ -15,7 +15,7 @@ On a phone the page has the whole width. **Undo** and **Redo** are at the bottom
 
 The editor speaks English, Portuguese (Brazil) and Spanish. Choose one under **Account → Language of the editor**. It counts for this browser only, so everybody in a team can use their own. The sign-in page offers the language of the browser. Dates and numbers follow the choice.
 
-Your site stays in the language you write it in: **Settings → Site → Language** says which one that is. The example texts of a new site and of ready-made sections, emails from Gesso, the page that guests see behind a preview link and a few technical messages are in English for now. The translations have not been read by a native speaker yet. [Corrections are welcome](@/contributing.md#languages-of-the-editor).
+Your site stays in the language you write it in: **Settings → Site → Language** says which one that is, and it [can have others](@/publish.md#more-than-one-language). The example texts of a new site and of ready-made sections, emails from Gesso, the page that guests see behind a preview link and a few technical messages are in English for now. The translations have not been read by a native speaker yet. [Corrections are welcome](@/contributing.md#languages-of-the-editor).
 
 ### Get there from the public page
 

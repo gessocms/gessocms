@@ -27,7 +27,8 @@ pub(crate) const MENU: Permission = Permission::Publish;
 /// Whether a change of the whole look is one of the menu alone.
 pub(crate) fn is_menu(before: &Value, after: &Value) -> bool {
     let look = |doc: &Value| serde_json::from_value::<Appearance>(doc.clone());
-    matches!((look(before), look(after)), (Ok(old), Ok(new)) if old.changed(&new) == ["links"])
+    matches!((look(before), look(after)), (Ok(old), Ok(new))
+        if matches!(&*old.changed(&new), [part] if part == "links" || part == "languages"))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -104,6 +105,7 @@ pub(crate) async fn addresses(
 ) -> Result<Vec<String>, DbError> {
     let doc = load_in(conn, site).await?;
     let slugs = (doc.links.iter()).filter_map(|link| super::page_slug(&link.href));
+    let slugs = slugs.chain(doc.others_lead_to());
     Ok(slugs
         .filter(|slug| !slug.is_empty())
         .map(str::to_owned)

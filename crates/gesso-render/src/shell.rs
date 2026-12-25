@@ -9,11 +9,14 @@
 use crate::dark::Mode;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime};
-use crate::model::{ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::model::{
+    Alternate, ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage, RenderSite,
+};
 use crate::modes::{modes_script, write_modes};
 use crate::phrases::{self, Phrases, ENGLISH};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::theme::{self, SiteTheme};
+use crate::tongues::{leads, write_switch};
 use gesso_core::design::Design;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -60,6 +63,9 @@ pub struct SiteHeader {
     /// The buttons for light and dark colours, on a site that offers them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub modes: bool,
+    /// The other languages, on a site that has some.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub languages: bool,
     /// Shown instead of the name, which describes it. Its own `alt` is not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<ImageAsset>,
@@ -152,6 +158,7 @@ const TOOLS_CSS: &str = ".site-tools{display:flex;align-items:center;gap:8px 16p
 /// Without it, every name of the theme is there.
 pub(crate) fn stylesheet(
     site: &RenderSite,
+    alternates: &[Alternate],
     header: bool,
     footer: bool,
     css: Option<&[&str]>,
@@ -189,7 +196,11 @@ pub(crate) fn stylesheet(
         if css.is_some() && modes {
             out.extend(crate::blocks::rules_of("gesso-modes"));
         }
-        if modes && shell.menu.is_empty() {
+        let languages = h.languages && leads(site, alternates);
+        if css.is_some() && languages {
+            out.extend(crate::blocks::rules_of("gesso-languages"));
+        }
+        if (modes || languages) && shell.menu.is_empty() {
             out.push_str(TOOLS_CSS);
         }
         let _ = write!(out, "@media (max-width:{}px){{", fold_at(site, h));
@@ -328,7 +339,7 @@ pub(crate) fn write_links(
 pub(crate) fn write_header(
     out: &mut String,
     site: &RenderSite,
-    slug: Option<&str>,
+    (slug, alternates): (Option<&str>, &[Alternate]),
     ext: &ExtensionRuntime,
 ) {
     let Some(header) = &site.shell.header else {
@@ -347,20 +358,29 @@ pub(crate) fn write_header(
         out,
         site,
         ext,
-        (slug, "site-name", "/"),
+        (slug, "site-name", &site.home()),
         |out| match &header.logo {
             Some(logo) => write_logo(out, logo, &site.name),
             None => escape_text_into(&site.name, out),
         },
     );
     let modes = header.modes && modes_script(&site.shell).is_some();
-    if modes && menu.is_empty() {
+    let languages = header.languages && leads(site, alternates);
+    let more = |out: &mut String| {
+        if languages {
+            write_switch(out, site, alternates, "gesso-languages");
+        }
+        if modes {
+            write_modes(out, site, "gesso-modes");
+        }
+    };
+    if (modes || languages) && menu.is_empty() {
         // A menu button would open nothing but the switch.
         out.push_str("<div class=\"site-tools\">");
         if let Some(action) = &header.action {
             link(out, site, ext, None, "site-action", action);
         }
-        write_modes(out, site, "gesso-modes");
+        more(out);
         out.push_str("</div>");
     } else if !menu.is_empty() || header.action.is_some() {
         let words = words(site);
@@ -373,9 +393,7 @@ pub(crate) fn write_header(
         if let Some(action) = &header.action {
             link(out, site, ext, None, "site-action", action);
         }
-        if modes {
-            write_modes(out, site, "gesso-modes");
-        }
+        more(out);
         // A tap next to the open menu closes it.
         out.push_str(
             "</nav><a class=\"site-shade\" href=\"#\" tabindex=\"-1\" aria-hidden=\"true\"></a>",
@@ -419,15 +437,26 @@ pub struct DrawnShell {
 /// The same markup and styles a published page gets. All names and styles of
 /// the theme are there, because the open draft may start to use them.
 #[must_use]
-pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> DrawnShell {
+pub fn draw_shell(
+    site: &RenderSite,
+    slug: &str,
+    alternates: &[Alternate],
+    ext: &ExtensionRuntime,
+) -> DrawnShell {
     let shell = &site.shell;
     let mut out = DrawnShell {
         css: crate::css::all_looks(&shell.design)
-            + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None)
+            + &stylesheet(
+                site,
+                alternates,
+                shell.header.is_some(),
+                shell.footer.is_some(),
+                None,
+            )
             + &crate::blocks::whole_stylesheet(shell.buttons),
         ..DrawnShell::default()
     };
-    write_header(&mut out.header, site, Some(slug), ext);
+    write_header(&mut out.header, site, (Some(slug), alternates), ext);
     write_footer(&mut out.footer, site, Some(slug), ext);
     out
 }
@@ -450,7 +479,7 @@ pub fn not_found(site: &RenderSite) -> RenderPage {
             .with_style_prop("line-height", "1.6")
             .with_style_prop("color", "var(--site-muted)"),
         node("home", RenderNodeKind::Link, words.home)
-            .with_href("/")
+            .with_href(site.home())
             .with_style_prop("color", "var(--site-link)")
             .with_style_prop("font-size", "1.125rem"),
     ]);

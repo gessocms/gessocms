@@ -57,6 +57,11 @@ There is no release yet. This is what the first one will contain.
   views, and an item editor that saves while you type. Those made from a
   template have the names of their fields in the language that you chose for the
   editor.
+- A site can have several languages: pages, posts, shared parts, the menu and
+  forms are translated beside their originals, with what is missing and what
+  changed since. Each language has its own addresses, feeds, search file and
+  sitemap, and languages written from right to left turn the design around. The
+  AI and AI apps can suggest the texts.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
   before publishing names pages that still have the old number.

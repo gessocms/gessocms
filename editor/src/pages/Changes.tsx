@@ -77,7 +77,10 @@ function Row({ detail }: { detail: Detail }) {
 }
 
 function Pages({ id, live, draft, closed }: { id: string; live: Node; draft: Node; closed: boolean }) {
-  const { value, error } = useLoaded(async (signal) => placeParts(String((await loadSite(id, signal))?.siteId), [live, draft], signal), [live, draft]);
+  const { value, error } = useLoaded(async (signal) => {
+    const site = await loadSite(id, signal);
+    return placeParts(String(site?.siteId), [live, draft], signal, String(site?.lang ?? ''));
+  }, [live, draft]);
   if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
   if (!value) return <Skeleton label={t('versions.history.loading')} />;
   return <Both pageId={id} closed={closed} roots={[value[0]!, value[1]!]} titles={[t('versions.history.now'), t('versions.history.draft')]} />;

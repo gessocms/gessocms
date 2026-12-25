@@ -1,6 +1,7 @@
 //! Site forms and their public submission pages.
 pub(crate) mod csv;
 mod fields;
+pub(crate) mod languages;
 pub(crate) mod mail;
 pub(crate) mod messages;
 pub(crate) mod page;
@@ -58,6 +59,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/sites/{site_id}/forms/{form_id}",
             axum::routing::patch(update).delete(remove),
+        )
+        .route(
+            "/sites/{site_id}/forms/{form_id}/words/{lang}",
+            axum::routing::put(languages::save),
         )
         .route(
             "/sites/{site_id}/forms/{form_id}/submissions",
@@ -171,8 +176,8 @@ async fn list(
     gesso_db::sites::get(&state.pool, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let rows: Vec<(String, String, String, bool, String)> = sqlx::query_as(
-        "SELECT id, title, fields, active, settings FROM forms WHERE site_id = ?
+    let rows: Vec<(String, String, String, bool, String, String)> = sqlx::query_as(
+        "SELECT id, title, fields, active, settings, words FROM forms WHERE site_id = ?
          ORDER BY created_at DESC, id DESC LIMIT ?",
     )
     .bind(site)
@@ -182,16 +187,15 @@ async fn list(
     .map_err(DbError::from)?;
     let manage = user.can(Permission::ManageSettings);
     let mut forms = Vec::with_capacity(rows.len());
-    for (id, title, fields, active, settings) in rows {
+    for (id, title, fields, active, settings, words) in rows {
         let fields = decode::<Vec<Field>>(&fields)?;
         let settings = decode::<Settings>(&settings)?;
-        forms.push(form_json(
-            &id,
-            &title,
-            active,
-            &fields,
-            manage.then_some(&settings),
-        ));
+        let settings = manage.then_some(&settings);
+        let mut form = form_json(&id, &title, active, &fields, settings);
+        if words != "{}" {
+            form["words"] = languages::shown(&decode(&words)?, &title, &fields);
+        }
+        forms.push(form);
     }
     Ok(Json(json!({ "forms": forms })))
 }
@@ -284,25 +288,43 @@ pub(crate) async fn shown(
 pub(crate) async fn embedded(
     pool: &sqlx::SqlitePool,
     site: &str,
-    lang: &str,
+    (lang, folder): (&str, &str),
     ids: std::collections::BTreeSet<String>,
 ) -> Result<HashMap<String, String>, DbError> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(String, String, String, bool)> =
-        sqlx::query_as("SELECT id, title, fields, active FROM forms WHERE site_id = ?")
+    let rows: Vec<(String, String, String, bool, String)> =
+        sqlx::query_as("SELECT id, title, fields, active, words FROM forms WHERE site_id = ?")
             .bind(site)
             .fetch_all(pool)
             .await?;
     let rows = rows.into_iter().filter(|(id, ..)| ids.contains(id));
-    rows.map(|(id, title, fields, active)| {
+    rows.map(|(id, title, fields, active, words)| {
         let fields: Vec<Field> = decode(&fields)?;
+        let (title, said) = speak(&title, &fields, &words, (lang, folder))?;
         let form = active.then_some((id.as_str(), title.as_str(), fields.as_slice()));
-        let html = page::fields_of(form, lang);
+        let html = page::fields_of(form, &said, (lang, folder));
         Ok((id, html))
     })
     .collect()
+}
+
+/// The title and the fields as visitors read them in this language.
+fn speak(
+    title: &str,
+    fields: &[Field],
+    words: &str,
+    (lang, folder): (&str, &str),
+) -> Result<(String, Vec<Field>), DbError> {
+    let own = match folder {
+        "" => None,
+        _ => decode::<languages::Said>(words)?.remove(lang),
+    };
+    Ok(match own {
+        Some(own) => own.speak(title, fields),
+        None => (title.to_owned(), fields.to_vec()),
+    })
 }
 
 /// The form that a page shows before the site has one of its own.
@@ -318,7 +340,7 @@ pub(crate) fn sample(id: &str, lang: &str) -> String {
         field("Email", Kind::Email),
         field("Message", Kind::Textarea),
     ];
-    page::fields_of(Some((id, "Contact", &fields)), lang)
+    page::fields_of(Some((id, "Contact", &fields)), &fields, (lang, ""))
 }
 
 /// Start or stop accepting responses.
@@ -890,40 +912,60 @@ async fn export_csv_nested(
 struct ActiveForm {
     title: String,
     fields: Vec<Field>,
+    /// Both in the language of the visitor.
+    said: (String, Vec<Field>),
     settings: Settings,
     site_id: String,
     site_domain: String,
+}
+
+/// The page that somebody comes from is in this language. An unknown one is the
+/// main one.
+#[derive(Deserialize)]
+struct Asks {
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 /// The open form `id` and the page around it, or what a visitor gets instead.
 async fn open(
     state: &AppState,
     id: &str,
+    asked: &Asks,
     headers: &HeaderMap,
 ) -> Result<(Frame, ActiveForm), Response> {
     let refuse = |e: ApiError| e.into_response();
-    let row: Option<(String, String, String, String, bool)> =
-        sqlx::query_as("SELECT title, fields, settings, site_id, active FROM forms WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(|e| refuse(DbError::from(e).into()))?;
-    let Some((title, fields, settings, site_id, active)) = row else {
-        return Err(crate::site::missing(state, Method::GET, headers.clone()).await);
+    let row: Option<(String, String, String, String, bool, String)> = sqlx::query_as(
+        "SELECT title, fields, settings, site_id, active, words FROM forms WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| refuse(DbError::from(e).into()))?;
+    let Some((title, fields, settings, site_id, active, words)) = row else {
+        return Err(crate::site::missing(state, "", Method::GET, headers.clone()).await);
     };
     let site = gesso_db::sites::get(&state.pool, &site_id).await;
     let site = site
         .map_err(|e| refuse(e.into()))?
         .ok_or_else(|| refuse(ApiError::not_found()))?;
     let site_domain = site.domain.clone();
-    let frame = Frame::load(state, site).await.map_err(refuse)?;
+    let all = gesso_core::languages::Languages::of(&site.settings);
+    let lang = asked.lang.as_deref().and_then(|lang| all.find(lang));
+    let lang = lang.unwrap_or(all.main()).to_owned();
+    let folder = all.folder(&lang).unwrap_or_default();
+    let spoken = (lang.as_str(), folder.as_str());
+    let frame = Frame::load(state, site, spoken).await.map_err(refuse)?;
     if !active {
         // Without its title: this one may never have been approved.
         return Err(frame.closed(StatusCode::NOT_FOUND));
     }
+    let fields: Vec<Field> = decode(&fields).map_err(|e| refuse(e.into()))?;
+    let said = speak(&title, &fields, &words, spoken).map_err(|e| refuse(e.into()))?;
     let form = ActiveForm {
         title,
-        fields: decode(&fields).map_err(|e| refuse(e.into()))?,
+        fields,
+        said,
         settings: decode(&settings).map_err(|e| refuse(e.into()))?,
         site_id,
         site_domain,
@@ -934,9 +976,10 @@ async fn open(
 async fn hosted(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(asked): Query<Asks>,
     headers: HeaderMap,
 ) -> Response {
-    match open(&state, &id, &headers).await {
+    match open(&state, &id, &asked, &headers).await {
         Ok((frame, form)) => {
             let (values, problems) = (BTreeMap::new(), Problems::new());
             frame.form(StatusCode::OK, &form, &values, None, &problems)
@@ -957,10 +1000,11 @@ async fn submit(
     State(state): State<AppState>,
     Path(id): Path<String>,
     ClientIp(ip): ClientIp,
+    Query(asked): Query<Asks>,
     headers: HeaderMap,
     values: Result<Form<BTreeMap<String, String>>, FormRejection>,
 ) -> Response {
-    let (frame, form) = match open(&state, &id, &headers).await {
+    let (frame, form) = match open(&state, &id, &asked, &headers).await {
         Ok(found) => found,
         Err(instead) => return instead,
     };

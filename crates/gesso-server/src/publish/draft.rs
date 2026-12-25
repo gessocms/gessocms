@@ -23,7 +23,7 @@ use gesso_db::parts;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
-use gesso_db::{addresses, drafts, items, DbError};
+use gesso_db::{addresses, drafts, items, translations, DbError};
 use gesso_render::FieldValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -195,8 +195,12 @@ impl Draft {
             TargetKind::Item => Some(target.id.as_str()),
             TargetKind::Page => sample,
         };
+        let at_path =
+            translations::place_of(&mut conn, &facts.site, &target.id, &facts.slug).await?;
         let item = match (shape, chosen) {
-            (Some(at), chosen) => bound::sample(&mut conn, &schema[at].collection, chosen).await?,
+            (Some(at), chosen) => {
+                bound::sample(&mut conn, &schema[at].collection, &at_path, chosen).await?
+            }
             (None, Some(_)) => {
                 return Err(ApiError::bad_request("This page does not lay out items.").into());
             }
@@ -215,7 +219,10 @@ impl Draft {
             (Some(_), true) => drafts::template_rows(pool, &facts.site).await?,
             (Some(_), false) => published::template_rows(pool, &facts.site).await?,
         };
-        templates.retain(|(collection, _)| facts.collection.as_ref() == Some(collection));
+        templates.retain(|(key, _)| {
+            let collection = key.split('/').next();
+            facts.collection.as_deref() == collection
+        });
         let mut row = None;
         if let Doc::Page(page) = &doc {
             let mut own = as_row(page)?;
@@ -248,7 +255,7 @@ impl Draft {
         match &facts.collection {
             Some(id) => only.extend(
                 (templates.iter())
-                    .filter(|(collection, _)| collection == id)
+                    .filter(|(key, _)| key.split('/').next() == Some(id))
                     .map(|(_, row)| &row.uses),
             ),
             None => only.extend(row.iter().map(|row| &row.uses)),
@@ -1429,7 +1436,8 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
         return;
     };
     let fields = &subject.shape.fields;
-    let resolver = draft.site.resolver();
+    let resolvers = draft.site.resolvers();
+    let resolver = resolvers.at(draft.path.as_deref().unwrap_or_default());
 
     // Fields by what they name and nobody sees. Without a draft it is gone.
     let mut lost: BTreeMap<Option<&str>, BTreeSet<String>> = BTreeMap::new();

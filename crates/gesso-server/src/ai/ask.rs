@@ -58,6 +58,8 @@ const APP: &str = "AI";
 const MAX_EDITS: i64 = 100;
 /// Most bytes of a text that somebody wants changed.
 const MAX_TEXT: usize = 48 * 1024;
+/// Most texts of one page that are translated at once.
+const MAX_TEXTS: usize = 60;
 /// Most bytes of a tone, a language or a title.
 const MAX_SHORT: usize = 200;
 /// Most characters that a picture is described with.
@@ -74,6 +76,7 @@ const MAX_PICTURE: i64 = 4 * 1024 * 1024;
 const NO_KEY: &str = "Enter the key of an AI provider in the AI settings first.";
 const SLOWER: &str = "That was a lot of questions within a minute. Wait a moment and ask again.";
 const NO_EDITS: &str = "The AI answered something that is no edit.";
+const NO_TEXTS: &str = "The AI answered something that is no translation.";
 const NO_DRAFT: &str = "The AI answered something that is no draft.";
 const STOPPING: &str = "The server is starting again. Nothing was changed. Ask again in a minute.";
 const NOTHING_TO_DO: &str = "The AI found nothing to change.";
@@ -112,6 +115,14 @@ pub(super) enum Ask {
         #[serde(default)]
         prompt: String,
     },
+    /// Translate several texts of a page or post. Nothing is stored either.
+    Texts {
+        #[serde(default)]
+        about: String,
+        /// The language.
+        to: String,
+        texts: Vec<Piece>,
+    },
     Picture {
         media: String,
     },
@@ -131,6 +142,16 @@ pub(super) enum Ask {
         collection: String,
         prompt: String,
     },
+}
+
+/// One of the texts of [`Ask::Texts`].
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Piece {
+    text: String,
+    /// It is HTML.
+    #[serde(default)]
+    rich: bool,
 }
 
 fn said(name: &'static str, text: &str, most: usize) -> Res<()> {
@@ -185,6 +206,20 @@ impl WireBody for Ask {
                 match long.iter().find(|(_, text, most)| text.len() > *most) {
                     Some((name, ..)) => Err(Fail::field(*name, "too long")),
                     None => Ok(()),
+                }
+            }
+            Self::Texts { about, to, texts } => {
+                said("to", to, MAX_SHORT)?;
+                if about.len() > MAX_SHORT * 4 {
+                    return Err(Fail::field("about", "too long"));
+                }
+                if texts.is_empty() || texts.len() > MAX_TEXTS {
+                    return Err(Fail::field("texts", "must be from 1 to 60 texts"));
+                }
+                let whole = texts.iter().map(|piece| piece.text.len()).sum::<usize>();
+                match whole > MAX_TEXT || texts.iter().any(|piece| piece.text.trim().is_empty()) {
+                    true => Err(Fail::field("texts", "too long")),
+                    false => Ok(()),
                 }
             }
             Self::Picture { media } => id("media", media),
@@ -431,6 +466,26 @@ async fn question(
             let [about, to, wish] = [about, to, prompt].map(|said| said.trim());
             let user = prompt::about_text(*how, &text, about, to, wish, &language);
             words(prompt::text(*form), user.clone(), user)
+        }
+        Ask::Texts { about, to, texts } => {
+            let (mut plain, mut markdown) = (Map::new(), Map::new());
+            for (at, piece) in texts.iter().enumerate() {
+                let number = (at + 1).to_string();
+                match piece.rich {
+                    true => {
+                        let text = as_markdown(&mut tx, site_id, &piece.text).await?;
+                        markdown.insert(number, text.into());
+                    }
+                    false => drop(plain.insert(number, piece.text.trim().into())),
+                }
+            }
+            let user = prompt::translate(&plain.into(), &markdown.into(), about.trim(), to.trim());
+            // As in the answer, where `/` can be written in two ways.
+            let known = texts.iter().map(|piece| piece.text.as_str());
+            let known = known.collect::<Vec<_>>().join("\n");
+            let mut asked = words(prompt::texts(), user, known);
+            asked.json = true;
+            asked
         }
         Ask::Picture { media } => {
             let mut asked = words(
@@ -928,6 +983,26 @@ impl Asking {
                 };
                 Ok((done, None))
             }
+            Ask::Texts { texts, .. } => {
+                let said = prompt::object(answer).ok_or_else(|| unfit(NO_TEXTS).because())?;
+                let mut out = Vec::with_capacity(texts.len());
+                for (at, piece) in texts.iter().enumerate() {
+                    let number = at + 1;
+                    let text = said.get(&number.to_string()).and_then(Value::as_str);
+                    let text = text.map(str::trim).filter(|text| !text.is_empty());
+                    let text = text.ok_or_else(|| unfit(&format!("Text {number} is missing.")))?;
+                    out.push(match piece.rich {
+                        true => self.rich(&piece.text, text).await?,
+                        false if text.contains('\n') && !piece.text.trim().contains('\n') => {
+                            return Err(unfit(&format!(
+                                "Text {number} has more than one line. Only one fits."
+                            )));
+                        }
+                        false => text.to_owned(),
+                    });
+                }
+                Ok((json!({ "texts": out }), None))
+            }
             Ask::Picture { .. } => {
                 let line = bare(answer)
                     .split_whitespace()
@@ -1022,6 +1097,8 @@ impl Asking {
             blocks: None,
             note: note.as_deref(),
             change: None,
+            translation_of: None,
+            language: None,
         };
         let (new, which) = match &self.ask {
             Ask::Entry { collection, .. } => {

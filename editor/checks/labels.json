@@ -713,6 +713,10 @@
       "means": "the list of every key of the page editor."
     },
     {
+      "label": "Languages",
+      "means": "The languages of the site, beside its pages; those of one page, in its menu; and the block that leads to them."
+    },
+    {
       "label": "Large film",
       "means": "A ready-made section: a film as wide as the page."
     },
@@ -1061,6 +1065,10 @@
       "means": "A ready-made section: a sentence above a picture as wide as the window."
     },
     {
+      "label": "Other languages",
+      "means": "The part of the site settings where languages are added to the main one."
+    },
+    {
       "label": "over its box",
       "means": "A block lies over the box it is in."
     },
@@ -1281,6 +1289,10 @@
       "means": "Keep what was typed in this form."
     },
     {
+      "label": "Save as a draft",
+      "means": "Makes the copy of a page in another language. Nobody sees it until it is published."
+    },
+    {
       "label": "Save as template",
       "means": "Keep a copy of a page that new pages can start from."
     },
@@ -1291,6 +1303,10 @@
     {
       "label": "Save the name and the description",
       "means": "Keep what was typed about this file."
+    },
+    {
+      "label": "Save your texts first",
+      "means": "Why the layout of the original cannot be taken over right now."
     },
     {
       "label": "Schedule",
@@ -1453,12 +1469,20 @@
       "means": "What an online site still misses, such as a button that leads nowhere."
     },
     {
+      "label": "Still right",
+      "means": "The original changed, and the translation still fits."
+    },
+    {
       "label": "Stop counting and delete the numbers",
       "means": "Ends the counting and removes what was counted."
     },
     {
       "label": "Suggest",
       "means": "Ask the AI for a text."
+    },
+    {
+      "label": "Suggest texts with AI",
+      "means": "The AI writes the texts that are not translated into their fields. Nothing is stored."
     },
     {
       "label": "Table",
@@ -1491,6 +1515,10 @@
     {
       "label": "Take off",
       "means": "Remove a block style from a block."
+    },
+    {
+      "label": "Take over the layout",
+      "means": "Arranges a translation like its original again and keeps its texts."
     },
     {
       "label": "Take the picture away",

@@ -31,10 +31,10 @@ pub fn site_files(
     validate_base_url(&site.base_url)?;
     let mut files = vec![("robots.txt".to_owned(), render_robots(site))];
     if !site.base_url.is_empty() {
-        files.extend(sitemap::files(&site.base_url, pages));
+        files.extend(sitemap::files(site, pages));
     }
     if site.search {
-        files.push((search::FILE.to_owned(), search::index(site, pages)));
+        files.extend(search::files(site, pages));
     }
     files.extend(crate::ext::extra_files_for(site, pages, ext));
     Ok(files)

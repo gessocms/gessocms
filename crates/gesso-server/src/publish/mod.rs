@@ -32,6 +32,7 @@ mod stock;
 #[cfg(test)]
 mod tests;
 mod texts;
+pub(crate) mod voices;
 
 use crate::auth::AuthUser;
 use crate::config::Config;

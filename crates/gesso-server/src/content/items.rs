@@ -26,16 +26,17 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::value::{self, Problem};
 use gesso_core::content::{
-    address, new_id, validate_id, validate_slug, Collection, Dir, Field, FieldType, Filter, Item,
-    ItemStatus, SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
+    address, new_id, validate_id, Collection, Dir, Field, FieldType, Filter, Item, ItemStatus,
+    SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
 };
+use gesso_core::languages::validate_item_slug;
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
 use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::standing::{self, Standing};
-use gesso_db::{approvals, audit, collections, items, pending, DbError};
+use gesso_db::{approvals, audit, collections, items, pending, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -90,6 +91,9 @@ pub(crate) struct ItemOut {
     refs: Vec<Choice>,
     /// The files its fields hold, as the media library shows them.
     media: Vec<handlers::Item>,
+    /// The language it is in. Absent on a site with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lang: Option<String>,
 }
 
 /// Ids named in some fields, each once.
@@ -140,6 +144,7 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
             false => listing::choices_in(conn, &collection.site_id, &ids).await?,
         },
         media: handlers::named_in(conn, &files).await?,
+        lang: translations::language_of_item(conn, &collection.site_id, &item.slug).await?,
         site_id: collection.site_id,
         item,
     })
@@ -150,7 +155,7 @@ fn parse_status(raw: &str) -> Res<ItemStatus> {
 }
 
 fn check_slug(slug: &str) -> Res<()> {
-    validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))
+    validate_item_slug(slug).map_err(|_| Fail::field("slug", "invalid slug"))
 }
 
 fn check_seo_keys(seo: &Map<String, Value>) -> Res<()> {
@@ -205,7 +210,7 @@ async fn list_items(
     require_collection(&state.pool, &id).await?;
     let status = q.status.as_deref().map(parse_status).transpose()?;
     if let Some(after) = &q.after {
-        validate_slug(after, false).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
+        validate_item_slug(after).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
     let list = items::list(&state.pool, &id, status, q.after.as_deref(), limit);
@@ -1406,7 +1411,10 @@ mod tests {
         for n in [1, 2, 10_000] {
             let slug = copy_slug(&long, n);
             assert!(slug.len() <= MAX_SLUG_LEN, "{slug}");
-            assert!(validate_slug(&slug, false).is_ok(), "{slug}");
+            assert!(
+                gesso_core::content::validate_slug(&slug, false).is_ok(),
+                "{slug}"
+            );
         }
     }
 

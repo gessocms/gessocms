@@ -34,6 +34,8 @@ You choose the level when you connect the app:
 | Suggest changes | Suggest changes that a person keeps or discards. Chosen for you. |
 | Suggest, and publish what people kept | Also publish what a person has kept. Offered only to people who may publish. |
 
+On a site with [several languages](@/publish.md#more-than-one-language), `find_content` with `missing: translation` lists what is not translated or not current. `create_content` with `translation_of` and `language` suggests the copy, and `edit_content` its texts. Each is a suggestion as everything else here, and a person keeps and publishes it. The menu and the forms of another language are translated by people, in the editor.
+
 ### Changes
 
 Everything an app suggests belongs to a change with one sentence about its purpose. Nothing that visitors see is different until a person keeps it.

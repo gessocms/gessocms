@@ -919,12 +919,15 @@ pub struct Taken {
 
 /// See [`Taken::yielding`]. The index of the addresses in use covers what is
 /// published, so the last part has to say that this is what it looks for.
-pub(crate) const YIELDING: &str = "
+pub(crate) const YIELDING: &str = concat!(
+    "
     WITH hidden AS (
         SELECT id, slug AS path FROM pages
         WHERE site_id = ?1 AND page_kind = 'page' AND published_at IS NULL AND slug <> ''
         UNION ALL
-        SELECT i.id, c.route || '/' || i.slug FROM items i
+        SELECT i.id, ",
+    crate::item_path!("c.route", "i.slug"),
+    " FROM items i
         JOIN collections c ON c.id = i.collection_id
         WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NULL)
     SELECT path FROM hidden h
@@ -934,7 +937,8 @@ pub(crate) const YIELDING: &str = "
                       WHERE a.target_id = h.id AND a.status IN ('in_review', 'approved'))
       AND NOT EXISTS (SELECT 1 FROM pages p
                       WHERE p.site_id = ?1 AND p.published_slug = h.path
-                        AND p.published_at IS NOT NULL)";
+                        AND p.published_at IS NOT NULL)"
+);
 
 /// Ends with the request that asked for it.
 pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Taken, DbError> {
@@ -1034,11 +1038,13 @@ pub async fn move_back_in(
     (from, back): (&str, &str),
     by: &Author<'_>,
 ) -> Result<bool, DbError> {
-    let there: Option<String> = sqlx::query_scalar(
+    let there: Option<String> = sqlx::query_scalar(concat!(
         "SELECT 'page' FROM pages WHERE id = ?1 AND slug = ?2
          UNION ALL SELECT 'item' FROM items i JOIN collections c ON c.id = i.collection_id
-                   WHERE i.id = ?1 AND c.route || '/' || i.slug = ?2",
-    )
+                   WHERE i.id = ?1 AND ",
+        crate::item_path!("c.route", "i.slug"),
+        " = ?2",
+    ))
     .bind(id)
     .bind(from)
     .fetch_optional(&mut *conn)

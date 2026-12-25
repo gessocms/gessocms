@@ -77,7 +77,7 @@ impl<'a> Around<'a> {
     /// With the draft of one item in the place of what is live.
     async fn with(mut self, collection: &Collection, item: &str) -> Self {
         let mut conn = self.env.pool.acquire().await.unwrap();
-        let found = bound::sample(&mut conn, collection, Some(item)).await;
+        let found = bound::sample(&mut conn, collection, "", Some(item)).await;
         self.next = Some((collection.id.clone(), found.unwrap().unwrap().0));
         self
     }
@@ -129,7 +129,7 @@ impl<'a> Around<'a> {
     /// How many pages were the same.
     async fn compare(&self, step: &str) -> usize {
         let whole = self.load(None, None).await;
-        let resolver = whole.resolver();
+        let resolvers = whole.resolvers();
         let mut pages = Vec::new();
         for row in &self.rows {
             let uses = vec![row.uses.clone()];
@@ -146,7 +146,8 @@ impl<'a> Around<'a> {
                 ..Uses::default()
             };
             let designs = self.templates.iter();
-            let designs = designs.filter(|(id, _)| *id == shape.collection.id);
+            let designs =
+                { designs.filter(|(id, _)| id.split('/').next() == Some(&*shape.collection.id)) };
             let uses: Vec<Uses> = (designs.map(|(_, row)| row.uses.clone()))
                 .chain([own])
                 .collect();
@@ -163,7 +164,7 @@ impl<'a> Around<'a> {
             let uses: Vec<&Uses> = uses.iter().collect();
             let mut number = 1;
             loop {
-                let filled = whole.page(what, path, number, &resolver).unwrap();
+                let filled = whole.page(what, path, number, resolvers.at(path)).unwrap();
                 let html = whole.html(&filled.page).unwrap();
                 let (site, alone) = self.alone(which.clone(), &uses, path, number).await;
                 let at = page_path(path, number);

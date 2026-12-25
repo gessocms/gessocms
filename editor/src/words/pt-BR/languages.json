@@ -1,0 +1,278 @@
+{
+  "FormWords.how": [
+    "A text that stays empty is shown in {name}. Messages reach you with the labels of the original form.",
+    "Um texto que fica vazio aparece em {name}. As mensagens chegam a você com os nomes do formulário original."
+  ],
+  "FormWords.saved": [
+    "Published",
+    "Publicado"
+  ],
+  "Languages.about": [
+    "Each page has a copy in another language, with an address of its own. A translation starts as a draft. Visitors see it once it is published.",
+    "Cada página tem uma cópia em outro idioma, com um endereço próprio. Uma tradução começa como rascunho. Os visitantes a veem depois de publicada."
+  ],
+  "Languages.designs": [
+    "Designs of pages",
+    "Designs das páginas"
+  ],
+  "Languages.draft": [
+    "not published",
+    "não publicado"
+  ],
+  "Languages.failed": [
+    "Couldn’t load the languages.",
+    "Não foi possível carregar os idiomas."
+  ],
+  "Languages.forms": [
+    "Forms",
+    "Formulários"
+  ],
+  "Languages.into": [
+    "Language",
+    "Idioma"
+  ],
+  "Languages.loading": [
+    "Loading the languages",
+    "Carregando os idiomas"
+  ],
+  "Languages.menu": [
+    "Menu and footer",
+    "Menu e rodapé"
+  ],
+  "Languages.more": [
+    "Show more",
+    "Mostrar mais"
+  ],
+  "Languages.nothing": [
+    "There is nothing to translate here yet.",
+    "Ainda não há nada para traduzir aqui."
+  ],
+  "Languages.one": [
+    "This site has one language",
+    "Este site tem um idioma"
+  ],
+  "Languages.one_how": [
+    "Whoever owns the site can add others in the settings. Its pages can be translated then.",
+    "Quem é proprietário do site pode adicionar outros nas configurações. Depois disso, as páginas podem ser traduzidas."
+  ],
+  "Languages.open": [
+    "Open",
+    "Abrir"
+  ],
+  "Languages.open_in": [
+    "Open in {name}",
+    "Abrir em {name}"
+  ],
+  "Languages.original": [
+    "Original",
+    "Original"
+  ],
+  "Languages.settings": [
+    "Open the settings",
+    "Abrir as configurações"
+  ],
+  "Languages.this_one": [
+    "This one",
+    "Este"
+  ],
+  "Languages.translate": [
+    "Translate",
+    "Traduzir"
+  ],
+  "Languages.translate_into": [
+    "Translate {title} into {name}",
+    "Traduzir {title} para {name}"
+  ],
+  "Languages.translate_to": [
+    "Translate into {name}",
+    "Traduzir para {name}"
+  ],
+  "Languages.untitled": [
+    "Untitled",
+    "Sem título"
+  ],
+  "Languages.what": [
+    "What to translate",
+    "O que traduzir"
+  ],
+  "MenuWords.button": [
+    "Button in the header: {label}",
+    "Botão no cabeçalho: {label}"
+  ],
+  "MenuWords.button_leads": [
+    "Where the button leads",
+    "Para onde o botão leva"
+  ],
+  "MenuWords.follow": [
+    "Follow the menu in {name}",
+    "Seguir o menu em {name}"
+  ],
+  "MenuWords.follow_how": [
+    "Each entry has the title of its translated page. Pages without a translation are left out.",
+    "Cada entrada tem o título da página traduzida. Páginas sem tradução ficam de fora."
+  ],
+  "MenuWords.footer": [
+    "Text of the footer",
+    "Texto do rodapé"
+  ],
+  "MenuWords.no_menu": [
+    "The menu has no entries.",
+    "O menu não tem entradas."
+  ],
+  "MenuWords.none_yet": [
+    "No page of the menu is translated yet.",
+    "Nenhuma página do menu foi traduzida ainda."
+  ],
+  "MenuWords.save": [
+    "Publish",
+    "Publicar"
+  ],
+  "MenuWords.saved": [
+    "Published",
+    "Publicado"
+  ],
+  "Translate.address": [
+    "Web address",
+    "Endereço na web"
+  ],
+  "Translate.from": [
+    "{title}, from {from} into {to}.",
+    "{title}, de {from} para {to}."
+  ],
+  "Translate.from_title": [
+    "Made from the title",
+    "Feito a partir do título"
+  ],
+  "Translate.in": [
+    "{label} in {name}",
+    "{label} em {name}"
+  ],
+  "Translate.no_texts": [
+    "There is no text to translate here.",
+    "Não há texto para traduzir aqui."
+  ],
+  "Translate.not_there": [
+    "There is no copy in this language yet. Saving makes one. A text that stays empty shows what the original says.",
+    "Ainda não há uma cópia neste idioma. Ao salvar, ela é criada. Um texto que fica vazio mostra o que o original diz."
+  ],
+  "Translate.open": [
+    "Open the translation",
+    "Abrir a tradução"
+  ],
+  "Translate.original_changed": [
+    "The original changed",
+    "O original mudou"
+  ],
+  "Translate.other_layout": [
+    "The original has other sections now, or looks different. Taking that over keeps every text that is translated.",
+    "O original tem outras seções agora, ou está diferente. Ao copiar isso, todo texto traduzido é mantido."
+  ],
+  "Translate.picture": [
+    "Description of the picture",
+    "Descrição da imagem"
+  ],
+  "Translate.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Translate.save_first": [
+    "Save your texts first",
+    "Salve seus textos primeiro"
+  ],
+  "Translate.saved": [
+    "Translation saved as a draft",
+    "Tradução salva como rascunho"
+  ],
+  "Translate.search_text": [
+    "Description for search engines",
+    "Descrição para buscadores"
+  ],
+  "Translate.search_title": [
+    "Title for search engines",
+    "Título para buscadores"
+  ],
+  "Translate.shared": [
+    "Shared parts on this page are translated once, for every page that has them:",
+    "As partes compartilhadas desta página são traduzidas uma vez, para todas as páginas que as têm:"
+  ],
+  "Translate.shared_text": [
+    "Description of shared links",
+    "Descrição de links compartilhados"
+  ],
+  "Translate.shared_title": [
+    "Title of shared links",
+    "Título de links compartilhados"
+  ],
+  "Translate.start": [
+    "Save as a draft",
+    "Salvar como rascunho"
+  ],
+  "Translate.still_right": [
+    "Still right",
+    "Continua certo"
+  ],
+  "Translate.stop": [
+    "Stop",
+    "Parar"
+  ],
+  "Translate.suggest": [
+    {
+      "one": "Suggest {count} text with AI",
+      "other": "Suggest {count} texts with AI"
+    },
+    {
+      "one": "Sugerir {count} texto com IA",
+      "other": "Sugerir {count} textos com IA"
+    }
+  ],
+  "Translate.suggest_how": [
+    "The suggestions go into the fields below. Nothing is stored until you save.",
+    "As sugestões vão para os campos abaixo. Nada é guardado até você salvar."
+  ],
+  "Translate.suggestion": [
+    "Suggestion",
+    "Sugestão"
+  ],
+  "Translate.take_layout": [
+    "Take over the layout",
+    "Copiar o layout"
+  ],
+  "Translate.title": [
+    "Title",
+    "Título"
+  ],
+  "Translate.what_happens": [
+    "An empty text shows what the original says. Open the translation to look at it and to publish it.",
+    "Um texto vazio mostra o que o original diz. Abra a tradução para ver e publicar."
+  ],
+  "Translate.writing": [
+    "{done} of {of} texts",
+    "{done} de {of} textos"
+  ],
+  "state.done": [
+    "Translated",
+    "Traduzido"
+  ],
+  "state.layout": [
+    "The original looks different",
+    "O original está diferente"
+  ],
+  "state.missing": [
+    "{missing} of {texts} texts to translate",
+    "{missing} de {texts} textos para traduzir"
+  ],
+  "state.none": [
+    "Not translated",
+    "Não traduzido"
+  ],
+  "state.outdated": [
+    {
+      "one": "{count} text changed",
+      "other": "{count} texts changed"
+    },
+    {
+      "one": "{count} texto mudou",
+      "other": "{count} textos mudaram"
+    }
+  ]
+}

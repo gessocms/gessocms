@@ -67,9 +67,26 @@ pub fn excerpt(text: &str, max: usize) -> String {
     out
 }
 
-pub(crate) fn index(site: &RenderSite, pages: &[PageMeta]) -> String {
+/// One file for each language, in its folder.
+pub(crate) fn files(site: &RenderSite, pages: &[PageMeta]) -> Vec<(String, String)> {
+    if site.languages.is_empty() {
+        return vec![(FILE.to_owned(), index(&site.lang, pages.iter()))];
+    }
+    let each = site.languages.iter().map(|language| {
+        let own = pages
+            .iter()
+            .filter(|page| site.language_at(&page.slug) == Some(language));
+        let name = match &*language.folder {
+            "" => FILE.to_owned(),
+            folder => format!("{folder}/{FILE}"),
+        };
+        (name, index(&language.lang, own))
+    });
+    each.collect()
+}
+
+fn index<'p>(lang: &str, pages: impl Iterator<Item = &'p PageMeta>) -> String {
     let listed: Vec<&PageMeta> = pages
-        .iter()
         .filter(|p| !p.noindex && !p.private && !p.continued)
         .collect();
     let share = (BUDGET / listed.len().max(1)).min(MAX_TEXT);
@@ -87,7 +104,7 @@ pub(crate) fn index(site: &RenderSite, pages: &[PageMeta]) -> String {
         .collect();
     let index = json!({
         "version": 1,
-        "language": site.lang,
+        "language": lang,
         "fields": ["url", "title", "section", "description", "text"],
         "pages": rows,
     });

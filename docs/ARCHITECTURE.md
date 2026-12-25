@@ -162,6 +162,16 @@ The server answers in English, to everybody alike. In another language `src/api/
 
 What a site stores is in the language of whoever wrote it. Names that every site has, such as the color **Text**, are stored in English and shown in the language of the editor (`src/look/called.ts`).
 
+## Languages of a site
+
+`settings_json.lang` is the main language and `languages` lists the others; `gesso_core::languages::Languages` reads both. The address says which language a page is in (`pt-br/sobre-nos`), and the slug of an item does (`pt-br/ola`, at `/pt-br/blog/ola/`). Shared parts and layouts have no address, so `translations.lang` says it for them.
+
+`translations` joins a copy with its original. A copy is a page or an item of its own that keeps the ids of the blocks, and `seen_json` holds a short print of every original text as it was when somebody translated it. From that and the two drafts, `languages::state` says missing, outdated or done for each text; nothing has to be updated when an original is edited. `follow` puts the texts of a translation into the arrangement of its original.
+
+Publishing gives each language a voice (`publish/voices.rs`): the shell, the feeds, the search file and the folder. Lists show items of the language of their page. A site with one language takes none of these paths and its files are the same as before.
+
+For languages written from right to left `gesso_core::mirror` swaps left and right in styles when a page is drawn. The stored design stays as it was made. `editor/src/canvas/mirror.ts` does the same on the canvas, and both read `mirror.cases.json`. Styles of Gesso itself use logical properties.
+
 ## Frontend stack
 
 Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`, one brotli copy of each file; gzip is made when a browser asks for it, as over plain http. Canvas inline style/script hashes are baked into CSP at compile time (`GESSO_CANVAS_SCRIPT_HASH`, `GESSO_CANVAS_STYLE_HASH`).

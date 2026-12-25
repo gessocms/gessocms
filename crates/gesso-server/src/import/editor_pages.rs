@@ -57,6 +57,9 @@ pub struct EditorPage {
     pub collection_id: Option<String>,
     #[serde(rename = "siteId")]
     pub site_id: String,
+    /// The language it is in. Absent on a site with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
     pub root: EditorNode,
     /// Unix milliseconds, or `null` while the page is a draft.
     #[serde(rename = "publishedAt")]
@@ -152,6 +155,8 @@ pub async fn load_editor_by_id(pool: &sqlx::SqlitePool, id: &str) -> Result<Edit
     editor.standing = standing;
     editor.revision = Some(draft.revision);
     editor.collection_id = draft.collection_id;
+    let (site, slug) = (&draft.page.site_id, &draft.page.slug);
+    editor.lang = gesso_db::translations::language_of(&mut conn, site, id, slug).await?;
     Ok(editor)
 }
 
@@ -185,6 +190,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
         slug: page.has_address().then(|| page.slug.clone()),
         collection_id: None,
         site_id: page.site_id.clone(),
+        lang: None,
         root,
         published_at: None,
         standing: None,

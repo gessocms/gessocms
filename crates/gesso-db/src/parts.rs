@@ -4,6 +4,7 @@
 
 use crate::published::{PublishedPage, PublishedRow};
 use crate::standing::{page_changed, standing_columns, standing_joins, Standing};
+use crate::translations::{language_of, Spoken};
 use crate::usage::{self, Usage};
 use crate::{pages, DbError, Right};
 use futures_util::TryStreamExt;
@@ -12,7 +13,7 @@ use gesso_core::content::{new_id, part_slug, Node, Page};
 use gesso_core::parts::{self, Nesting, Parts, Refused, MAX_NESTED};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Parts one site can have.
 pub const MAX_PARTS: i64 = 200;
@@ -49,6 +50,7 @@ pub async fn list_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<S
         " FROM pages p",
         standing_joins!("p"),
         "WHERE p.site_id = ? AND p.page_kind = 'part' AND p.deleted_at IS NULL
+           AND p.id NOT IN (SELECT target_id FROM translations WHERE original_id IS NOT NULL)
          ORDER BY p.title COLLATE NOCASE, p.id",
     ))
     .bind(site_id)
@@ -396,16 +398,61 @@ pub(crate) async fn check_unused(conn: &mut SqliteConnection, id: &str) -> Resul
     )))
 }
 
-/// The parts with these ids, and those that stand in them.
+/// What stands for these parts in the language `lang`. One that is not online
+/// there yet does not, except among drafts.
+async fn in_language(
+    conn: &mut SqliteConnection,
+    lang: &str,
+    ids: &BTreeSet<String>,
+    version: Version,
+) -> Result<HashMap<String, String>, DbError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT o.target_id, t.target_id FROM json_each(?1) v
+         CROSS JOIN translations t ON t.target_id = v.value
+         CROSS JOIN translations o ON o.group_id = t.group_id AND o.lang = ?2
+         CROSS JOIN pages p ON p.id = o.target_id
+         WHERE o.target_id <> t.target_id AND p.deleted_at IS NULL
+           AND (?3 OR p.published_at IS NOT NULL)",
+    )
+    .bind(serde_json::to_string(ids)?)
+    .bind(lang)
+    .bind(version == Version::Draft)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// [`load_for`] in the main language.
 pub async fn load_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     ids: BTreeSet<String>,
     version: Version,
 ) -> Result<Parts, DbError> {
+    load_for(conn, site_id, None, ids, version).await
+}
+
+/// The parts with these ids, and those that stand in them. With a language,
+/// the version in that language stands under the id of the one that was asked
+/// for.
+pub async fn load_for(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    lang: Option<&str>,
+    ids: BTreeSet<String>,
+    version: Version,
+) -> Result<Parts, DbError> {
     let mut out = Parts::new();
     let mut next = ids;
     while !next.is_empty() {
+        let mut stands_for = match lang {
+            Some(lang) => in_language(conn, lang, &next, version).await?,
+            None => HashMap::new(),
+        };
+        for (same, id) in &stands_for {
+            next.remove(id);
+            next.insert(same.clone());
+        }
         let list = serde_json::to_string(&next)?;
         let rows: Vec<Stored> = sqlx::query_as(
             "SELECT id, published_tree_json, published_seo_json, tree_json, seo_json FROM pages
@@ -428,7 +475,7 @@ pub async fn load_in(
             let seo: Map<String, Value> = serde_json::from_str(&seo)?;
             let tree = part_tree(&serde_json::from_str(&tree)?, &seo);
             parts::used_in(&tree, &mut inner);
-            out.insert(id, tree);
+            out.insert(stands_for.remove(&id).unwrap_or(id), tree);
         }
         next = inner
             .into_iter()
@@ -457,30 +504,42 @@ pub async fn place_in<'r>(
     version: Version,
 ) -> Result<(), DbError> {
     let mut found = Vec::new();
-    let mut ids = BTreeSet::new();
     for row in rows {
         let Some(page) = read(row)? else { continue };
         let mut own = BTreeSet::new();
         parts::used_in(&merge_extras_into_tree(&page.tree, &page.seo), &mut own);
         if !own.is_empty() {
-            ids.extend(own);
-            found.push((row, page));
+            found.push((row, page, own));
         }
     }
     if found.is_empty() {
         return Ok(());
     }
-    let parts = load_in(conn, site_id, ids, version).await?;
-    for (row, page) in found {
-        row.tree_json = serde_json::to_string(&parts::expand(&page.tree, &page.seo, &parts))?;
+    let spoken = Spoken::load_in(conn, site_id).await?;
+    let lang_of = |page: &PublishedPage| {
+        let spoken = spoken.as_ref();
+        spoken.map(|spoken| spoken.of(&page.id, &page.slug).to_owned())
+    };
+    let mut by: BTreeMap<Option<String>, Vec<_>> = BTreeMap::new();
+    for one in found {
+        by.entry(lang_of(&one.1)).or_default().push(one);
+    }
+    for (lang, found) in by {
+        let ids = found.iter().flat_map(|(.., own)| own.iter().cloned());
+        let parts = load_for(conn, site_id, lang.as_deref(), ids.collect(), version).await?;
+        for (row, page, _) in found {
+            row.tree_json = serde_json::to_string(&parts::expand(&page.tree, &page.seo, &parts))?;
+        }
     }
     Ok(())
 }
 
-/// A tree that has its properties in place, with its parts.
+/// A tree that has its properties in place, with its parts, for the page with
+/// this id and slug.
 pub async fn placed(
     conn: &mut SqliteConnection,
     site_id: &str,
+    (id, slug): (&str, &str),
     tree: &Value,
     version: Version,
 ) -> Result<Value, DbError> {
@@ -489,7 +548,8 @@ pub async fn placed(
     if ids.is_empty() {
         return Ok(tree.clone());
     }
-    let parts = load_in(conn, site_id, ids, version).await?;
+    let lang = language_of(conn, site_id, id, slug).await?;
+    let parts = load_for(conn, site_id, lang.as_deref(), ids, version).await?;
     Ok(parts::expand(tree, &Map::new(), &parts))
 }
 
@@ -503,7 +563,8 @@ pub async fn place_one(
     let tree = merge_extras_into_tree(&page.tree, &page.seo);
     parts::used_in(&tree, &mut ids);
     if !ids.is_empty() {
-        let parts = load_in(conn, &page.site_id, ids, version).await?;
+        let lang = language_of(conn, &page.site_id, &page.id, &page.slug).await?;
+        let parts = load_for(conn, &page.site_id, lang.as_deref(), ids, version).await?;
         page.tree = parts::expand(&page.tree, &page.seo, &parts);
     }
     Ok(())

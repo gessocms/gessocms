@@ -27,6 +27,7 @@ const props: { [K in BlockKind]: Same<Exclude<keyof PropsOf<K>, 'classes'>, keyo
   logo: true,
   menu: true,
   modes: true,
+  languages: true,
   columns: true,
   'button-group': true,
   gallery: true,

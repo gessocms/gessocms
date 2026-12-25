@@ -15,7 +15,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-use crate::api_rest::{cached_json, resolve_site, AsOf, PublicState, Turn};
+use crate::api_rest::{cached_json, resolve_site, AsOf, Home, PublicState, Turn};
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -45,6 +45,8 @@ pub struct GraphqlState {
 struct Built {
     /// The collections it was last asked for with, and a hash of them.
     of: Arc<[Shape]>,
+    /// The site has several languages, which a question can ask for.
+    several: bool,
     print: u64,
     schema: async_graphql::dynamic::Schema,
 }
@@ -61,28 +63,30 @@ impl GraphqlState {
         &self,
         collections: Arc<[Shape]>,
         site_id: &str,
+        several: bool,
     ) -> Result<async_graphql::dynamic::Schema, Response> {
         {
             let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(built) = cache.get(site_id) {
-                if Arc::ptr_eq(&built.of, &collections) {
+                if built.several == several && Arc::ptr_eq(&built.of, &collections) {
                     return Ok(built.schema.clone());
                 }
             }
         }
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        format!("{collections:?}").hash(&mut h);
+        format!("{several}{collections:?}").hash(&mut h);
         let print = h.finish();
         {
             let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(built) = cache.get_mut(site_id) {
                 if built.print == print {
                     built.of = collections;
+                    built.several = several;
                     return Ok(built.schema.clone());
                 }
             }
         }
-        let schema = schema::build(&collections, self.introspection).map_err(|e| {
+        let schema = schema::build(&collections, several, self.introspection).map_err(|e| {
             tracing::error!(error = %e, "graphql schema build failed");
             crate::http::ApiError::internal().into_response()
         })?;
@@ -92,6 +96,7 @@ impl GraphqlState {
         }
         let built = Built {
             of: collections,
+            several,
             print,
             schema: schema.clone(),
         };
@@ -242,7 +247,8 @@ async fn execute(
         Ok(collections) => collections,
         Err(e) => return crate::http::ApiError::from(e).into_response(),
     };
-    let schema = match state.graphql.schema_for(collections, &site.id) {
+    let Home { base, tongues } = Home::of(state, &site);
+    let schema = match (state.graphql).schema_for(collections, &site.id, tongues.several()) {
         Ok(s) => s,
         Err(res) => return res,
     };
@@ -250,7 +256,8 @@ async fn execute(
         .variables(async_graphql::Variables::from_json(vars))
         .data(schema::GqlCtx {
             pool: state.pool.clone(),
-            base: state.base(&site),
+            base,
+            tongues,
             site_id: site.id,
             db: tokio::sync::Mutex::new(()),
             turn,

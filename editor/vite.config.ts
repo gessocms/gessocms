@@ -114,6 +114,7 @@ const ENTRIES = {
   brush: 'src/auth/brush.ts',
   share: 'src/share/ShareDialog.tsx',
   links: 'src/share/Links.tsx',
+  languages: 'src/languages/Languages.tsx',
   site: 'src/pages/Site.tsx',
   details: 'src/pages/Details.tsx',
   connect: 'src/connect/Connect.tsx',

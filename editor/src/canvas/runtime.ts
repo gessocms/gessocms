@@ -62,8 +62,9 @@ export function bootCanvas(
   let dyed = false;
   let direct = false;
   let preview = false;
-  /** The page is shown in dark mode, with what the blocks need besides the names of the theme. */
+  /** The page is shown in dark mode. */
   let dark = false;
+  /** What the blocks need there, or on a page that is read in the other direction. */
   let night: Fields = {};
   /** The selected block is shown as in this state. */
   let forced = '';
@@ -209,9 +210,9 @@ export function bootCanvas(
       const n = num(node.props[key]);
       if (n !== null && n >= 0 && n <= max && !(key in all)) all[key] = n + 'px';
     }
-    if (dark) Object.assign(all, rec(night[node.id]));
+    Object.assign(all, night[node.id]);
     const keys = Object.keys(all).sort();
-    const modes = ['', ...(dark ? ['dark:'] : [])];
+    const modes = dark ? ['', 'dark:'] : [''];
     const widths = ['', ...(narrow.matches ? ['tablet:'] : []), ...(phone.matches ? ['mobile:'] : [])];
     return ['', ...(forced && node.id === selId ? [forced + ':'] : [])].flatMap((state) => modes.flatMap((mode) => widths.flatMap((width) => {
       const at = width + mode + state;
@@ -268,7 +269,7 @@ export function bootCanvas(
   /** Nothing in it for visitors yet: it waits itself, or holds what waits and nothing else to see. */
   function vacant(node: CanvasNode): boolean {
     const bare = (n: CanvasNode): boolean =>
-      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
+      waits(n) || (!/^(heading|text|image|button|link|embed|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages|collection-list)$/.test(n.kind) && !(n.kind === 'icon' && str(n.props.href)) && !n.binding && !str(n.props.text) && !n.content && n.children.every(bare));
     const any = (n: CanvasNode): boolean => waits(n) || n.children.some(any);
     return any(node) && bare(node);
   }
@@ -293,7 +294,7 @@ export function bootCanvas(
     const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
     const classes = str(props.classes).replace(/[^\w -]/g, '').replace(/[^ ]+/g, 'c-$&').trim();
     if (classes) v.attrs.class = classes;
-    const worn = { ...node.style, ...(dark && rec(night[node.id])) };
+    const worn = { ...node.style, ...(night[node.id] as Fields) };
     for (const key in worn) {
       // The rest of its look is on the element itself, which outweighs a stylesheet.
       const [, at, mode, state, prop] = /^(tablet:|mobile:)?(dark:)?([a-z-]+):(.+)$/.exec(key) ?? [];
@@ -354,7 +355,7 @@ export function bootCanvas(
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
     }
-    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes)$/.test(kind)) {
+    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));
       v.style = styleOf(node);
       if (!own) {

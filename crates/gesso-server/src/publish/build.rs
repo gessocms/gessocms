@@ -18,9 +18,10 @@ use super::media::{self, Copies};
 use super::out_dir::{self, Stamp};
 use super::precompress::{self, Packed, Plain};
 use super::site::{hash, Ask, Hashes, Row, Site, Source, Uses, What};
+use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport, PublishRequest};
 use gesso_db::published::{self, PublishedRow};
-use gesso_render::{page_path, PageMeta, Reads, Resolver};
+use gesso_render::{page_path, PageMeta, Reads};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -146,12 +147,12 @@ pub async fn publish_site(
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {
         let _lock = lock;
-        let resolver = site.resolver();
+        let resolvers = site.resolvers();
         let hashes = Hashes::of_site(&site);
         let build = Build {
             incremental: req.incremental,
             site: &site,
-            resolver: &resolver,
+            resolvers: &resolvers,
             sources: site.sources(&rows, &hashes),
             hashes,
             root: &root,
@@ -220,7 +221,7 @@ impl Room {
 struct Build<'a> {
     incremental: bool,
     site: &'a Site,
-    resolver: &'a Resolver<'a>,
+    resolvers: &'a Resolvers<'a>,
     sources: Vec<Source<'a>>,
     hashes: Hashes<'a>,
     root: &'a Path,
@@ -275,7 +276,10 @@ impl<'a> Build<'a> {
         let current = source.what.current();
         let still = |entry: &&PageEntry| {
             entry.key == source.key
-                && entry.got == self.hashes.digest(&entry.reads, current, self.resolver)
+                && entry.got
+                    == self
+                        .hashes
+                        .digest(&entry.reads, current, self.resolvers.at(&source.path))
         };
         (1..=first.pages.max(1))
             .map(|n| {
@@ -355,7 +359,7 @@ impl<'a> Build<'a> {
     }
 
     fn others(&self, metas: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
-        let files = self.site.other_files(metas, self.resolver)?;
+        let files = self.site.other_files(metas, self.resolvers)?;
         let files = files.into_iter().map(|(rel, body)| Other::new(rel, body));
         Ok(files.collect())
     }
@@ -523,9 +527,10 @@ impl<'a> Build<'a> {
                 });
             }
         }
+        let resolver = self.resolvers.at(&source.path);
         let filled = self
             .site
-            .page(&source.what, &source.path, number, self.resolver)?;
+            .page(&source.what, &source.path, number, resolver)?;
         let html = self.site.html(&filled.page)?;
         staging.room.take(html.len() as u64)?;
         // Something else had this address before, such as a redirect.
@@ -544,7 +549,7 @@ impl<'a> Build<'a> {
                 row,
                 uses,
                 key: source.key.clone(),
-                got: self.hashes.digest(&filled.reads, current, self.resolver),
+                got: self.hashes.digest(&filled.reads, current, resolver),
                 reads: filled.reads,
                 pages: filled.pages,
                 meta: PageMeta::of(&self.site.render, &filled.page),

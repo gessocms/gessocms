@@ -7,8 +7,10 @@ import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
+import { deskChanged } from './desk';
 import { EditorAddress } from './EditorAddress';
 import { languageName, SITE_LANGUAGES as LANGUAGES } from './siteLanguages';
 import { LoadError, Problem, useScreen } from '../ui/loaded';
@@ -124,6 +126,67 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       </Button>
       {errors.rest()}
       {notice && <span role="status">{notice}</span>}
+    </div>
+  </form>;
+}
+
+/** The languages of the site besides its own one. */
+function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => void }) {
+  const others = site.languages?.slice(1) ?? [];
+  const [next, choose] = useState('');
+  const [other, custom] = useState(false);
+  const [busy, wait] = useState(false);
+  const errors = useFieldErrors();
+  const { done } = useUnsaved(!!next);
+  async function save(languages: string[]) {
+    wait(true);
+    errors.clear();
+    try {
+      const now = await saveSite(site.id, { languages });
+      if (now) {
+        done();
+        choose('');
+        custom(false);
+        saved(now);
+        deskChanged();
+      }
+    } catch (cause) {
+      errors.fail(cause);
+    }
+    wait(false);
+  }
+  const tags = others.map(({ lang }) => lang);
+  const pick = (tag: string) => { errors.clear(); choose(tag); };
+  return <form class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
+    <h2>{t('pages.Site.other_languages')}</h2>
+    <p>{t('pages.Site.other_languages_what')}</p>
+    {others.length > 0 && <>
+      <ul class="settings-list">
+        {others.map(({ lang, name, folder }) => <li class="settings-row" key={lang}>
+          <span><strong lang={lang}>{name}</strong> <code>/{folder}/</code></span>
+          <Button disabled={busy} aria-label={t('pages.Site.remove_language', { name })} onClick={() => void save(tags.filter(tag => tag !== lang))}>{t('pages.Site.remove')}</Button>
+        </li>)}
+      </ul>
+      <p>{t('pages.Site.where_to_translate', { languages: <a class="content-link" href="?tab=Languages" onClick={follow}>{t('pages.settingsTabs.languages')}</a> })}</p>
+    </>}
+    <label>{t('pages.Site.add_a_language')}
+      <Select value={other ? '-' : next} disabled={busy} {...(other ? {} : errors.at('languages'))} onChange={e => {
+        const tag = e.currentTarget.value;
+        custom(tag === '-');
+        pick(tag === '-' ? '' : tag);
+      }}>
+        <option value="">{t('pages.Site.choose_a_language')}</option>
+        {LANGUAGES.filter(tag => tag !== site.lang && !tags.includes(tag)).map(tag => <option key={tag} value={tag}>{languageName(tag)}</option>)}
+        <option value="-">{t('pages.Site.another_language')}</option>
+      </Select>
+    </label>
+    {other && <label>{t('pages.Site.language_code')}
+      <Input value={next} disabled={busy} placeholder={t('pages.Site.for_example_ca_or_sr')} onInput={e => pick(e.currentTarget.value)} {...errors.at('languages')} />
+    </label>}
+    {errors.note('languages')}
+    <div class="settings-actions">
+      <Button type="submit" disabled={busy || !next.trim()}>{busy ? t('pages.Site.saving') : t('pages.Site.add')}</Button>
+      {errors.rest()}
     </div>
   </form>;
 }
@@ -250,6 +313,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
         <p>{site.effectiveUrl ?? t('pages.Site.no_public_address_yet')} {t('pages.Site.only_owners_can_change_these')}</p>
       </section>}
     {can('publish') && <OwnDetails siteId={site.id} />}
+    {owner && <OtherLanguages site={site} saved={saved} />}
     <LiveSite site={site} />
     <section class="settings-card">
       <h2>{t('pages.Site.address_of_the_editor')}</h2>

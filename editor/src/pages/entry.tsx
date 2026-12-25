@@ -29,6 +29,7 @@ import { signOut } from './signOut';
 import type { Saved } from './savedApi';
 import { showPage } from '../nav';
 import { SHARE, sharePreview } from '../share/open';
+import { LANGUAGES, showLanguages } from '../languages/open';
 import { Button, Close, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { mayLeave, useUnsaved } from '../ui/unsaved';
@@ -437,6 +438,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && writer && !placeless && <button type="button" onClick={() => {
               sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: t('api.persist.page'), save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
             }}>{SHARE}</button>}
+            {page?.lang && <button type="button" onClick={() => void h.flushPersist().then(() => showLanguages('page', page.id)).catch(e => setNote(messageOf(e)))}>{LANGUAGES}</button>}
             <VersionsButton onRestored={(undoable, some) => page && tellReplaced(h, pageSubject(page), {
               title: some ? t('versions.history.picks.done') : t('versions.history.restoredTitle'), line: asLive(h.store.getState().page?.standing) ? t('versions.history.restoredLive') : t('versions.history.restoredLine'),
             }, undoable)} />

@@ -75,7 +75,7 @@ export function EditTools() {
           }}
         >
           <option value="">{t('layers.EditTools.block')}</option>
-          {CHOICES.filter((one) => one.kind !== 'modes' || names?.own.dark === 'choice').map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {CHOICES.filter(({ kind }) => (kind !== 'modes' || names?.own.dark === 'choice') && (kind !== 'languages' || page.lang)).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           {others.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
               {others.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}

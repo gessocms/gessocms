@@ -43,8 +43,10 @@ const NODE_BYTES: usize = 100;
 /// item once; share one between the pages of a publish.
 pub struct Resolver<'a> {
     collections: &'a [Collection],
-    slugs: HashMap<&'a str, usize>,
-    ids: HashMap<&'a str, (usize, usize)>,
+    slugs: Arc<HashMap<&'a str, usize>>,
+    ids: Arc<HashMap<&'a str, (usize, usize)>>,
+    /// Set on a site with several languages.
+    tongue: Option<Tongue>,
     formats: Formats,
     zone: Zone,
     /// Items of a collection in a wanted order, by collection, sort and
@@ -52,17 +54,42 @@ pub struct Resolver<'a> {
     orders: Mutex<HashMap<(usize, String), Order>>,
     /// The same orders by the item a reference field points at. Without them
     /// every author page would look at every post.
-    pointing: Mutex<HashMap<(usize, String), Pointing<'a>>>,
+    pointing: Mutex<HashMap<(usize, String), Pointing>>,
     /// Set when only a part of the items is here.
     partly: Option<&'a Partly>,
     gaps: Mutex<Gaps>,
+}
+
+/// The language that the lists and references of a page are in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tongue {
+    pub lang: String,
+    /// In front of the addresses, and of the slugs of its items. Empty for the
+    /// main language.
+    pub folder: String,
+    /// Items by the id of the same one in another language.
+    pub twins: Arc<HashMap<String, String>>,
+}
+
+impl Tongue {
+    /// The same item in this language, by its id.
+    #[must_use]
+    pub fn twin(&self, id: &str) -> Option<&str> {
+        self.twins.get(id).map(String::as_str)
+    }
+
+    /// Whether an item with this slug is in this language.
+    #[must_use]
+    pub fn has(&self, slug: &str) -> bool {
+        slug.split_once('/').map_or("", |(folder, _)| folder) == self.folder
+    }
 }
 
 /// Positions in [`Collection::items`].
 type Order = Arc<[u32]>;
 
 /// Id of an item, and what points at it, in order.
-type Pointing<'a> = Arc<HashMap<&'a str, Vec<u32>>>;
+type Pointing = Arc<HashMap<String, Vec<u32>>>;
 
 /// One walk over one tree.
 struct Pass<'r, 'a> {
@@ -129,6 +156,8 @@ pub struct Question {
     pub read: ListRead,
     /// Id of the item around the list, when the filter compares with it.
     pub current: Option<String>,
+    /// Folder of the language, on a site with several.
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -356,8 +385,9 @@ impl<'a> Resolver<'a> {
         }
         Self {
             collections,
-            slugs,
-            ids,
+            slugs: Arc::new(slugs),
+            ids: Arc::new(ids),
+            tongue: None,
             formats: Formats::new(lang),
             zone: Zone::default(),
             orders: Mutex::default(),
@@ -365,6 +395,56 @@ impl<'a> Resolver<'a> {
             partly: None,
             gaps: Mutex::default(),
         }
+    }
+
+    /// The same items for pages in this language: lists show what is in it, and
+    /// references lead to it. What has no page of its own and was not translated
+    /// stands as it is, such as the people of a team.
+    #[must_use]
+    pub fn speaking(&self, tongue: Tongue) -> Self {
+        Self {
+            collections: self.collections,
+            slugs: Arc::clone(&self.slugs),
+            ids: Arc::clone(&self.ids),
+            formats: Formats::new(&tongue.lang),
+            tongue: Some(tongue),
+            zone: self.zone.clone(),
+            orders: Mutex::default(),
+            pointing: Mutex::default(),
+            partly: self.partly,
+            gaps: Mutex::default(),
+        }
+    }
+
+    /// Id of the same item in the language of this, if there is one.
+    #[must_use]
+    pub fn twin(&self, id: &str) -> Option<&str> {
+        self.tongue.as_ref()?.twin(id)
+    }
+
+    /// One id for all that are the same in different languages.
+    fn same<'i>(&'i self, id: &'i str) -> &'i str {
+        self.twin(id).unwrap_or(id)
+    }
+
+    /// A slug without the folder of its language.
+    fn bare<'i>(&self, slug: &'i str) -> &'i str {
+        let own = slug.split_once('/').filter(|_| self.tongue.is_some());
+        own.map_or(slug, |(_, own)| own)
+    }
+
+    /// Whether a list shows this one in its language.
+    fn speaks(&self, item: &CollectionItem) -> bool {
+        let Some(tongue) = &self.tongue else {
+            return true;
+        };
+        let original = || {
+            let twin = tongue.twin(&item.id);
+            item.url.is_none()
+                && !item.slug.contains('/')
+                && !twin.is_some_and(|twin| self.ids.contains_key(twin))
+        };
+        tongue.has(&item.slug) || original()
     }
 
     /// Only a part of the items is here.
@@ -407,7 +487,16 @@ impl<'a> Resolver<'a> {
     /// A published item by its id.
     #[must_use]
     pub fn item(&self, id: &str) -> Option<Current<'a>> {
-        let Some(&(c, i)) = self.ids.get(id) else {
+        let twin = self.twin(id).and_then(|twin| {
+            let found = self.ids.get(twin);
+            if found.is_none() {
+                self.miss(|gaps| {
+                    gaps.items.insert(twin.to_owned());
+                });
+            }
+            found
+        });
+        let Some(&(c, i)) = twin.or_else(|| self.ids.get(id)) else {
             self.miss(|gaps| {
                 gaps.items.insert(id.to_owned());
             });
@@ -559,6 +648,7 @@ impl<'a> Resolver<'a> {
             current: current
                 .filter(|_| config.filter.iter().any(compares))
                 .map(|current| current.item.id.clone()),
+            folder: self.tongue.as_ref().map(|tongue| tongue.folder.clone()),
         };
         let answer = partly.answer(&question).cloned().unwrap_or_else(|| {
             self.miss(|gaps| {
@@ -664,7 +754,8 @@ impl<'a> Resolver<'a> {
         let turned = sort.last().is_some_and(|key| {
             key.dir == Dir::Asc && matches!(key.field.as_str(), "$published_at" | "$updated_at")
         });
-        let mut order: Vec<u32> = (0..items.len() as u32).collect();
+        let shown = (0..items.len() as u32).filter(|&i| self.speaks(&items[i as usize]));
+        let mut order: Vec<u32> = shown.collect();
         order.sort_by(|a, b| {
             let (a, b) = (*a as usize, *b as usize);
             for (at, key) in sort.iter().enumerate() {
@@ -709,10 +800,10 @@ impl<'a> Resolver<'a> {
         let known = lock().get(&at).cloned();
         let pointing = known.unwrap_or_else(|| {
             let items: &'a [CollectionItem] = &self.collections[c].items;
-            let mut by: HashMap<&'a str, Vec<u32>> = HashMap::new();
+            let mut by: HashMap<String, Vec<u32>> = HashMap::new();
             for &i in sorted {
                 let mut add = |id: &'a str| {
-                    let all = by.entry(id).or_default();
+                    let all = by.entry(self.same(id).to_owned()).or_default();
                     if all.last() != Some(&i) {
                         all.push(i);
                     }
@@ -727,7 +818,7 @@ impl<'a> Resolver<'a> {
             lock().insert(at, Arc::clone(&by));
             by
         });
-        let found = pointing.get(current.item.id.as_str());
+        let found = pointing.get(self.same(&current.item.id));
         Some(found.cloned().unwrap_or_default())
     }
 }
@@ -1099,8 +1190,10 @@ impl<'a> Pass<'_, 'a> {
     fn is_item(&self, field: &str, val: Val<'_>, item: &CollectionItem) -> bool {
         match val {
             Val::Text(slug) => field == "$slug" && slug == item.slug,
-            Val::Field(FieldValue::Ref(id)) => *id == item.id,
-            Val::Field(FieldValue::Refs(ids)) => ids.contains(&item.id),
+            Val::Field(FieldValue::Ref(id)) => self.same(id) == self.same(&item.id),
+            Val::Field(FieldValue::Refs(ids)) => {
+                ids.iter().any(|id| self.same(id) == self.same(&item.id))
+            }
             _ => false,
         }
     }
@@ -1111,7 +1204,8 @@ impl<'a> Pass<'_, 'a> {
         let text = f.value.as_str().unwrap_or_default();
         let names = |id: &str| {
             let slug = self.item(id).map(|c| c.item.slug.as_str());
-            id == text || slug == Some(text)
+            self.same(id) == self.same(text)
+                || slug.is_some_and(|slug| slug == text || self.bare(slug) == self.bare(text))
         };
         let ordered = |by: Ordering| match f.op {
             FilterOp::Gt => by == Ordering::Greater,
@@ -1699,6 +1793,66 @@ mod tests {
         ));
         let done = resolver.resolve(&tree, At::default()).unwrap();
         assert_eq!(done.tree.children[0].text.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn a_page_in_another_language_lists_what_is_in_it() {
+        let of = |author: &str| [("by", FieldValue::Ref(format!("id-{author}")))];
+        let posts = posts(vec![
+            item("one", &of("ana")),
+            item("two", &of("bo")),
+            item("pt/um", &of("ana")),
+        ]);
+        let person = |slug: &str| CollectionItem {
+            url: None,
+            ..item(slug, &[])
+        };
+        let mut team = Collection {
+            slug: "team".into(),
+            ..Collection::default()
+        };
+        team.items = vec![person("ana"), person("bo"), person("pt/ana")];
+        let all = [posts, team];
+        let main = Resolver::new(&all, "en");
+        let twins = |pairs: &[(&str, &str)]| -> Arc<HashMap<String, String>> {
+            let id = |slug: &str| format!("id-{slug}");
+            Arc::new(pairs.iter().map(|(a, b)| (id(a), id(b))).collect())
+        };
+        let english = main.speaking(Tongue {
+            lang: "en".into(),
+            folder: String::new(),
+            twins: twins(&[("pt/ana", "ana"), ("pt/um", "one")]),
+        });
+        let portuguese = main.speaking(Tongue {
+            lang: "pt-BR".into(),
+            folder: "pt".into(),
+            twins: twins(&[("ana", "pt/ana"), ("one", "pt/um")]),
+        });
+        let slugs = |resolver: &Resolver<'_>, collection: &str, config: Value, by: Option<&str>| {
+            let config = serde_json::from_value(config).unwrap();
+            let current = by.map(|id| main.item(id).unwrap());
+            let items = resolver.list(collection, &config, current);
+            let slugs = items.iter().map(|i| i.slug.clone());
+            slugs.collect::<Vec<String>>()
+        };
+        let sorted = || json!({ "sort": [{ "field": "$slug" }] });
+        assert_eq!(slugs(&main, "posts", sorted(), None).len(), 3);
+        assert_eq!(slugs(&english, "posts", sorted(), None), ["one", "two"]);
+        assert_eq!(slugs(&portuguese, "posts", sorted(), None), ["pt/um"]);
+        // Nobody has translated Bo, and there is no page of his to lead to.
+        assert_eq!(slugs(&english, "team", sorted(), None), ["ana", "bo"]);
+        assert_eq!(slugs(&portuguese, "team", sorted(), None), ["bo", "pt/ana"]);
+        assert_eq!(portuguese.item("id-ana").unwrap().item.slug, "pt/ana");
+        assert_eq!(portuguese.item("id-bo").unwrap().item.slug, "bo");
+        let own = json!({ "filter": [{ "field": "by", "op": "eq", "value": "$current" }] });
+        for by in ["id-ana", "id-pt/ana"] {
+            assert_eq!(
+                slugs(&portuguese, "posts", own.clone(), Some(by)),
+                ["pt/um"]
+            );
+        }
+        let named = json!({ "filter": [{ "field": "by", "op": "eq", "value": "ana" }] });
+        assert_eq!(slugs(&portuguese, "posts", named, None), ["pt/um"]);
     }
 
     #[test]

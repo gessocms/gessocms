@@ -10,16 +10,17 @@ use crate::appearance::Appearance;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, Turn};
 use crate::import::{convert, EditorNode};
+use crate::publish::voices::Voices;
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
 use gesso_core::content::{validate_id, Page};
 use gesso_db::published::PublishedPage;
-use gesso_db::{parts, DbError};
+use gesso_db::{parts, translations, DbError};
 use gesso_render::{
-    draw_shell, page_extras, DrawnShell, ExtensionRuntime, RenderNode, RenderNodeKind, RenderPage,
-    RenderSite, SiteShell, View,
+    draw_shell, page_extras, Alternate, RenderNode, RenderNodeKind, RenderPage, RenderSite,
+    SiteShell, View,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -66,6 +67,12 @@ struct Extras {
 pub(crate) struct Canvas {
     #[serde(rename = "siteId")]
     site_id: String,
+    /// The language of the page, when it is not the main one of the site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lang: Option<String>,
+    /// It is read in the other direction than its design was made for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mirrored: bool,
     /// Styles of the element around the page, or `null` when there is none.
     root: Option<BTreeMap<String, String>>,
     webfont: Option<String>,
@@ -109,20 +116,20 @@ async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<C
     let mut draft = as_published(page)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     parts::place_one(&mut conn, &mut draft, parts::Version::Draft).await?;
+    let path = translations::place_of(&mut conn, &page.site_id, &page.id, &page.slug).await?;
     drop(conn);
-    let globals = appearance.globals();
     let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
-    // The menu here is complete. What is still a draft is left out on the site.
-    let shell = appearance.shell(&HashSet::new());
+    let (site, globals, alternates) = spoken(state, appearance, page, &path).await?;
+    let shell = &site.shell;
     let mut whole = super::page(&draft, &super::NoMedia);
-    appearance.decorate(&mut whole, &globals, &shell, &super::NoMedia);
-    let (drawn, lang) = drawn(state, &page.site_id, &page.slug, shell, &runtime).await?;
-    let extras = page_extras(&whole, &lang, &runtime);
+    appearance.decorate(&mut whole, &globals, shell, &super::NoMedia);
+    let drawn = draw_shell(&site, &page.slug, &alternates, &runtime);
+    let extras = page_extras(&whole, &site.lang, &runtime);
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
     let trees: Vec<&Value> = globals.0.iter().chain(&globals.1).collect();
     if trees.iter().any(|tree| asks(tree)) {
-        let shown = super::bound::around(state, &page.site_id, &page.slug, &trees).await?;
+        let shown = super::bound::around(state, &page.site_id, &path, &trees).await?;
         for (region, (nodes, drawn)) in before.iter_mut().chain(&mut after).zip(shown) {
             region.nodes = nodes;
             region.drawn = drawn;
@@ -139,8 +146,15 @@ async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<C
     before.extend(html("site-header", drawn.header));
     after.extend(html("site-footer", drawn.footer));
     let has_shell = !before.is_empty() || !after.is_empty();
+    // The tools around the page keep their direction.
+    let turn = match gesso_core::languages::is_rtl(&site.lang) {
+        true => "#page{direction:rtl}",
+        false => "",
+    };
     Ok(Canvas {
         site_id: page.site_id.clone(),
+        lang: (!site.folder.is_empty()).then(|| site.lang.clone()),
+        mirrored: site.mirrored,
         root: appearance
             .root_style()
             .or_else(|| has_shell.then(BTreeMap::new)),
@@ -148,7 +162,7 @@ async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<C
         before,
         after,
         extras: Extras {
-            css: drawn.css + &extras.css,
+            css: drawn.css + &extras.css + turn,
             start: extras.start,
             after_heading: extras.after_heading,
             end: extras.end,
@@ -156,38 +170,72 @@ async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<C
     })
 }
 
-/// The header and footer of the site around the page at `slug`, as published,
-/// and the language of the site.
-async fn drawn(
+/// Blocks before and after a page.
+type Globals = (Vec<Value>, Vec<Value>);
+
+/// The site as it is around the page at `path`, in its language, with the parts
+/// before and after it, and where else the page is. The menu here is complete:
+/// what is still a draft is left out on the site.
+async fn spoken(
     state: &AppState,
-    site_id: &str,
-    slug: &str,
-    shell: SiteShell,
-    runtime: &ExtensionRuntime,
-) -> Result<(DrawnShell, String), ApiError> {
-    let site = with_shell(state, site_id, shell).await?;
-    Ok((draw_shell(&site, slug, runtime), site.lang))
+    appearance: &Appearance,
+    page: &Page,
+    path: &str,
+) -> Result<(RenderSite, Globals, Vec<Alternate>), ApiError> {
+    let (site, voices) = dressed(state, &page.site_id, appearance, path).await?;
+    let globals = voices.at(path).map(|voice| voice.globals.clone());
+    let same = voices.alternates(&page.id, &page.slug);
+    let site = voices.render(path, &site).clone();
+    Ok((site, globals.unwrap_or_else(|| appearance.globals()), same))
 }
 
-/// The name, the menu and the look of a site, for one block of it.
-pub(super) async fn site_of(state: &AppState, site_id: &str) -> Result<RenderSite, ApiError> {
+async fn dressed(
+    state: &AppState,
+    site_id: &str,
+    appearance: &Appearance,
+    path: &str,
+) -> Result<(RenderSite, Voices), ApiError> {
+    let shell = appearance.shell(&HashSet::new());
+    let (mut site, found) = with_shell(state, site_id, shell).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let version = parts::Version::Draft;
+    let mut voices = Voices::load(&mut conn, &found, appearance, version, Some(path)).await?;
+    if voices.several() {
+        let mut homes = HashSet::new();
+        for language in voices.listed(&|_| true) {
+            let page = gesso_db::drafts::at(&mut conn, site_id, &language.folder).await?;
+            homes.extend(page.map(|_| language.folder));
+        }
+        site.languages = voices.listed(&|folder| homes.contains(folder));
+    }
+    voices.dress(&site, appearance, &HashSet::new(), &|_| Vec::new());
+    Ok((site, voices))
+}
+
+/// The name, the menu and the look of a site, for blocks of the page at `path`.
+pub(super) async fn site_of(
+    state: &AppState,
+    site_id: &str,
+    path: &str,
+) -> Result<RenderSite, ApiError> {
     let appearance = crate::appearance::load(&state.pool, site_id).await?;
-    with_shell(state, site_id, appearance.shell(&HashSet::new())).await
+    let (site, voices) = dressed(state, site_id, &appearance, path).await?;
+    Ok(voices.render(path, &site).clone())
 }
 
 async fn with_shell(
     state: &AppState,
     site_id: &str,
     shell: SiteShell,
-) -> Result<RenderSite, ApiError> {
+) -> Result<(RenderSite, gesso_core::content::Site), ApiError> {
     let found = gesso_db::sites::get(&state.pool, site_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let default_url = state.config.site_url.as_deref();
-    Ok(RenderSite {
+    let site = RenderSite {
         base_url: crate::publish::public_url(&found, None, default_url),
         lang: crate::publish::language(&found),
-        name: found.name,
+        name: found.name.clone(),
         shell,
         ..RenderSite::single(RenderPage::new(
             "",
@@ -195,7 +243,8 @@ async fn with_shell(
             "",
             RenderNode::new("", RenderNodeKind::Unknown),
         ))
-    })
+    };
+    Ok((site, found))
 }
 
 /// The stylesheet pages use: the site's own when it has the files, as

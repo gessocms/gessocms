@@ -91,7 +91,7 @@ pub fn render_page_with(
         tree
     });
     let tree = dark_tree.as_ref().unwrap_or(tree);
-    let mut intern = CssIntern::new(dark);
+    let mut intern = CssIntern::new(dark).mirrored(site.mirrored);
     intern_tree(tree, &site.shell.design, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
     let own = ext::own_content(tree);
@@ -106,15 +106,6 @@ pub fn render_page_with(
         &mut html, site, page, tree, opts, &intern, &css, ext, &headings, words,
     )?;
     Ok(RenderedPage { html, css })
-}
-
-/// Languages written right to left, by primary subtag.
-fn is_rtl(lang: &str) -> bool {
-    let primary = lang.split('-').next().unwrap_or(lang).to_ascii_lowercase();
-    matches!(
-        primary.as_str(),
-        "ar" | "arc" | "ckb" | "dv" | "fa" | "he" | "ps" | "sd" | "ug" | "ur" | "yi"
-    )
 }
 
 /// Most pages the stand-in front page links to.
@@ -242,7 +233,7 @@ fn write_document(
     out.push_str("<html lang=\"");
     escape_attr_into(lang, out);
     out.push('"');
-    if is_rtl(lang) {
+    if gesso_core::languages::is_rtl(lang) {
         out.push_str(" dir=\"rtl\"");
     }
     out.push('>');
@@ -354,6 +345,16 @@ fn write_head(
         out.push_str("<link rel=\"canonical\" href=\"");
         escape_attr_into(canonical, out);
         out.push_str("\">");
+    }
+    if page.number() == 1 && !page.seo.noindex {
+        for (lang, href) in crate::tongues::alternates(site, page) {
+            let _ = write!(
+                out,
+                "{indent}<link rel=\"alternate\" hreflang=\"{lang}\" href=\""
+            );
+            escape_attr_into(&href, out);
+            out.push_str("\">");
+        }
     }
     if let Some(links) = &page.paging {
         let (previous, next) = pager::around(&page.slug, links);
@@ -482,6 +483,7 @@ fn write_head(
     ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons));
     let mut shell_css = shell::stylesheet(
         site,
+        &page.alternates,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
         Some(&[css, &ext_css]),
@@ -704,7 +706,7 @@ fn write_node(
         }
         RenderNodeKind::SiteHeader => {
             indent(out, opts, depth);
-            shell::write_header(out, site, slug, ext);
+            shell::write_header(out, site, (slug, &page.alternates), ext);
             return Ok(());
         }
         RenderNodeKind::SiteFooter => {
@@ -723,7 +725,8 @@ fn write_node(
         | RenderNodeKind::Breadcrumbs
         | RenderNodeKind::Contents
         | RenderNodeKind::Search
-        | RenderNodeKind::Modes => {
+        | RenderNodeKind::Modes
+        | RenderNodeKind::Languages => {
             indent(out, opts, depth);
             let worn = worn_classes(node, &site.shell.design);
             let own = intern.class_attr(&node.style);
@@ -732,6 +735,7 @@ fn write_node(
                 slug,
                 title: &page.title,
                 crumbs: &page.crumbs,
+                alternates: &page.alternates,
                 headings,
                 tree: &page.tree,
             };
@@ -1348,6 +1352,7 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         | RenderNodeKind::Contents
         | RenderNodeKind::Search
         | RenderNodeKind::Modes
+        | RenderNodeKind::Languages
         | RenderNodeKind::Embed => "div",
         RenderNodeKind::List => match node.special {
             Some(Special::Marks(Marks::Numbers)) => "ol",

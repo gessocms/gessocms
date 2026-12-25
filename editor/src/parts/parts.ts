@@ -24,9 +24,9 @@ export interface SharedPart {
 
 export const path = (site: string) => `/sites/${encodeURIComponent(site)}/parts`;
 
-/** The parts of a site, and the blocks of those in `ids`, which are those of {@link partIds}. */
-export async function loadParts(site: string, ids: string[], signal?: AbortSignal): Promise<SharedPart[]> {
-  const asked = ids.length ? '?blocks=' + ids.map(encodeURIComponent).join() : '';
+/** The parts of a site, and the blocks of those in `ids`, which are those of {@link partIds}, in the language of a page. */
+export async function loadParts(site: string, ids: string[], signal?: AbortSignal, lang?: string): Promise<SharedPart[]> {
+  const asked = ids.length ? '?blocks=' + ids.map(encodeURIComponent).join() + (lang ? '&lang=' + lang : '') : '';
   return (await request<{ parts: SharedPart[] }>(path(site) + asked, { signal })).parts;
 }
 
@@ -90,10 +90,10 @@ export function withParts(node: Node, parts: Parts): Node {
 }
 
 /** These trees of one site as they are drawn, with the drafts of their parts. */
-export async function placeParts(site: string, trees: Node[], signal?: AbortSignal): Promise<Node[]> {
+export async function placeParts(site: string, trees: Node[], signal?: AbortSignal, lang?: string): Promise<Node[]> {
   const ids = [...new Set(trees.flatMap(partIds))];
   if (!ids.length) return trees;
-  const parts = Object.fromEntries((await loadParts(site, ids, signal)).map((part) => [part.id, part]));
+  const parts = Object.fromEntries((await loadParts(site, ids, signal, lang)).map((part) => [part.id, part]));
   return trees.map((tree) => withParts(tree, parts));
 }
 

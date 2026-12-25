@@ -2,10 +2,11 @@
 //! build reads. For people who may see drafts, never for visitors. The shared
 //! parts of a page stand in it as drafts too.
 
-use crate::published::{LiveRow, PublishedRow};
+use crate::published::{self, LiveRow, PublishedRow};
 use crate::{parts, DbError};
 use futures_util::stream::BoxStream;
 use gesso_core::content::{Target, TargetKind};
+use gesso_core::languages;
 use sqlx::{SqliteConnection, SqlitePool};
 
 #[derive(sqlx::FromRow)]
@@ -35,19 +36,20 @@ impl Row {
     }
 }
 
-/// The draft of every template in use, with the id of its collection.
+/// The draft of every template in use, by [`published::design_key`].
 pub async fn template_rows(
     pool: &SqlitePool,
     site_id: &str,
 ) -> Result<Vec<(String, PublishedRow)>, DbError> {
     let mut conn = pool.acquire().await?;
+    let designs = published::designs_in(&mut conn, site_id, true).await?;
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT c.id AS collection, p.id, p.site_id, p.slug, p.title, p.tree_json, p.seo_json,
-                p.updated_at
-         FROM collections c JOIN pages p ON p.id = c.template_page_id
-         WHERE c.site_id = ? AND p.deleted_at IS NULL ORDER BY c.id",
+        "SELECT v.value ->> 1 AS collection, p.id, p.site_id, p.slug, p.title, p.tree_json,
+                p.seo_json, p.updated_at
+         FROM json_each(?) v CROSS JOIN pages p ON p.id = v.value ->> 0
+         WHERE p.deleted_at IS NULL ORDER BY 1",
     )
-    .bind(site_id)
+    .bind(serde_json::to_string(&designs)?)
     .fetch_all(&mut *conn)
     .await?;
     let rows = rows.into_iter().map(Row::parts);
@@ -105,18 +107,19 @@ pub async fn at(
     .fetch_optional(&mut *conn)
     .await?;
     let found = page.map(|id| (TargetKind::Page, id));
-    let found = match (found, path.rsplit_once('/')) {
-        (None, Some((route, slug))) => sqlx::query_scalar(
-            "SELECT i.id FROM collections c JOIN items i ON i.collection_id = c.id
-             WHERE c.site_id = ? AND c.route = ? AND i.slug = ? AND i.deleted_at IS NULL",
+    let found = match found {
+        None => sqlx::query_scalar(
+            "SELECT i.id FROM json_each(?2) v
+             CROSS JOIN collections c ON c.site_id = ?1 AND c.route = v.value ->> 0
+             CROSS JOIN items i ON i.collection_id = c.id AND i.slug = v.value ->> 1
+             WHERE i.deleted_at IS NULL ORDER BY v.key LIMIT 1",
         )
         .bind(site_id)
-        .bind(route)
-        .bind(slug)
+        .bind(serde_json::to_string(&languages::places(path))?)
         .fetch_optional(conn)
         .await?
         .map(|id| (TargetKind::Item, id)),
-        (found, _) => found,
+        found => found,
     };
     Ok(found.map(|(kind, id)| Target { kind, id }))
 }
@@ -143,8 +146,12 @@ pub async fn path_of(
             "SELECT slug FROM pages WHERE id = ? AND page_kind = 'page' AND deleted_at IS NULL"
         }
         TargetKind::Item => {
-            "SELECT c.route || '/' || i.slug FROM items i JOIN collections c ON c.id = i.collection_id
-             WHERE i.id = ? AND i.deleted_at IS NULL AND c.route IS NOT NULL"
+            concat!(
+                "SELECT ",
+                crate::item_path!("c.route", "i.slug"),
+                " FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE i.id = ? AND i.deleted_at IS NULL AND c.route IS NOT NULL"
+            )
         }
     };
     Ok(sqlx::query_scalar(sql)

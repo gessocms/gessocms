@@ -20,7 +20,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Page, Settings, SortKey, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, pending, DbError};
+use gesso_db::{audit, collections, pages, pending, translations, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -225,6 +225,25 @@ fn check_route(route: Option<&str>) -> Res<()> {
     }
 }
 
+/// The folder of a language holds everything in it, so no collection has it.
+async fn apart_from_languages(
+    conn: &mut sqlx::SqliteConnection,
+    collection: &Collection,
+) -> Res<()> {
+    let Some(route) = &collection.route else {
+        return Ok(());
+    };
+    let all = translations::languages_in(conn, &collection.site_id).await?;
+    let lang = all.at(route);
+    match lang == all.main() {
+        true => Ok(()),
+        false => Err(Fail::field(
+            "route",
+            format!("The pages in {} have this address.", all.name(lang)),
+        )),
+    }
+}
+
 /// An address in the way of a route is a problem of the route.
 fn route_taken(err: DbError) -> Fail {
     let address = matches!(err, DbError::Address(_));
@@ -282,6 +301,7 @@ async fn create_collection(
         }
         None => (simple_fields(kit, &id, language)?, Vec::new()),
     };
+    apart_from_languages(&mut tx, &collection).await?;
     // Only an address that nobody asked for gives way to another.
     match body.route {
         None => kits::create_in(&mut tx, &mut collection, &fields).await,
@@ -488,6 +508,7 @@ async fn patch_collection(
     }
     if let Some(route) = body.route {
         next.route = route;
+        apart_from_languages(&mut tx, &next).await?;
     }
     if let Some(page) = body.template_page_id {
         next.template_page_id = page;

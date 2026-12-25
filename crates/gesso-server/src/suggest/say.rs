@@ -342,6 +342,62 @@ pub(crate) mod block {
     }
 }
 
+/// Of the languages of a site.
+pub(crate) mod translate {
+    pub(crate) const ONE_LANGUAGE: &str = "This site has one language.";
+    pub(crate) const ADD_LANGUAGE: &str =
+        "An owner of the site adds others in the settings of the site.";
+    pub(crate) const WHICH_LANGUAGE: &str = "Say in \"language\" which one it is in.";
+    pub(crate) const NO_BLOCKS: &str =
+        "A translation has the blocks of the original, so \"blocks\" cannot be sent with it.";
+    pub(crate) const FILL_IT: &str =
+        "Create it first. Then set each text with edit_content, in the same change.";
+    pub(crate) const NO_FILE: &str = "A file has no translation.";
+    pub(crate) const NO_DESCRIPTION: &str =
+        "The original has no description, so yours was left out. Set it with edit_content.";
+    pub(crate) const REFUSED: &str = "This translation cannot be made.";
+    pub(crate) const MISSING: &str = "not translated yet:";
+    pub(crate) const OUTDATED: &str = "translated before the original changed:";
+
+    pub(crate) fn languages(all: &[&str]) -> String {
+        format!("Languages of this site: {}.", all.join(", "))
+    }
+    pub(crate) fn no_language(asked: &str) -> String {
+        format!("This site is not in \"{}\".", super::clip(asked, 30))
+    }
+    pub(crate) fn other_kind(of: &str, kind: &str) -> String {
+        format!("{} is of the kind {kind}.", super::clip(of, 120))
+    }
+    pub(crate) fn no_text(name: &str) -> String {
+        format!(
+            "\"{}\" is not a text of the original.",
+            super::clip(name, 60)
+        )
+    }
+    pub(crate) fn note(title: &str, language: &str) -> String {
+        format!("{title} in {language}")
+    }
+    pub(crate) fn translation_of(at: &str) -> String {
+        format!("translation of {at}")
+    }
+    pub(crate) fn translations(there: &[String], missing: &[&str]) -> String {
+        let there = match there {
+            [] => "none".to_owned(),
+            there => there.join(", "),
+        };
+        match missing {
+            [] => format!("translations: {there}"),
+            missing => format!("translations: {there}; not in {}", missing.join(", ")),
+        }
+    }
+    pub(crate) fn not_in(missing: &[&str]) -> String {
+        format!("not in {}", missing.join(", "))
+    }
+    pub(crate) fn and_more(rest: usize) -> String {
+        format!(" and {rest} more")
+    }
+}
+
 /// Of pages, entries and changes.
 pub(crate) mod whole {
     use super::clip;

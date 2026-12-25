@@ -32,7 +32,7 @@ pub(super) fn router() -> Router<AppState> {
 /// Whether this part of the document comes back with an earlier look. A change
 /// of the others alone is no new look.
 pub(super) fn is_look(part: &str) -> bool {
-    !matches!(part, "links" | "head_html" | "analytics")
+    !matches!(part, "links" | "languages" | "head_html" | "analytics")
 }
 
 /// Keep a document that just went online. A site from before this gets the one
@@ -107,6 +107,7 @@ async fn restore(
     }
     let mut next = now.back_to(&mut tx, &at.site_id, was).await?;
     next.links = now.links;
+    next.languages = now.languages;
     next.head_html = now.head_html;
     next.analytics = now.analytics;
     if approvals::required(&mut tx, &at.site_id).await? {

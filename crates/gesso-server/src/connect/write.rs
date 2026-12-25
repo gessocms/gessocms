@@ -112,6 +112,8 @@ struct Create {
     fields: Option<Map<String, Value>>,
     blocks: Option<Vec<Value>>,
     description: Option<String>,
+    translation_of: Option<String>,
+    language: Option<String>,
     change: Option<String>,
 }
 
@@ -128,6 +130,8 @@ async fn create(call: Call<'_>) -> Result<Answer, Problem> {
         blocks: args.blocks.as_deref(),
         note: None,
         change: args.change.as_deref(),
+        translation_of: args.translation_of.as_deref(),
+        language: args.language.as_deref(),
     };
     let done = change::create(&mut tx, state, &caller.site, caller.who(), new).await?;
     let detail = places(&done);

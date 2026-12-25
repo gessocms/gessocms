@@ -82,6 +82,7 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
             <Check checked={header.center} onChange={(center) => setHeader({ center })}>{t('pages.SiteHeader.center_the_name_above_the')}</Check>
             <Check checked={header.line} onChange={(line) => setHeader({ line })}>{t('pages.SiteHeader.line_under_the_header')}</Check>
             {((draft.own ?? draft.design)?.dark === 'choice' || header.modes) && <Check checked={!!header.modes} onChange={(modes) => setHeader({ modes: modes || undefined })}>{t('pages.SiteHeader.switch_between_light_and_dark')}</Check>}
+            {draft.several && <Check checked={!!header.languages} onChange={(languages) => setHeader({ languages: languages || undefined })}>{t('pages.SiteHeader.links_to_the_other_languages')}</Check>}
             <div class="ap-pair">
               <label>
                 {t('pages.SiteHeader.header_button_label')}
