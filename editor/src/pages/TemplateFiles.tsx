@@ -34,6 +34,7 @@ const LEFT: Record<Left, string> = {
   font: t('pages.TemplateFiles.left_font'),
   extra: t('pages.TemplateFiles.left_extra'),
   entries: t('pages.TemplateFiles.left_entries'),
+  addon: t('pages.TemplateFiles.left_addon'),
 };
 
 function LeftOut({ notes }: { notes: Note[] }) {

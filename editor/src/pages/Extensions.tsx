@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
-import { LoadError, Problem } from '../ui/loaded';
+import { LoadError, Problem, startAgain, useScreen } from '../ui/loaded';
 import { Screen } from '../ui/Screen';
 import { useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
 import { differs, mayLeave, useUnsaved } from '../ui/unsaved';
@@ -42,6 +42,17 @@ function err(e: unknown): FieldError | null {
 
 function fromWorkspace(tab: string): MarketTab {
   return tab === 'Integrations' ? 'integrations' : 'discover';
+}
+
+function loadFiles(): Promise<typeof import('./AddonFiles')> {
+  const url = './addonFiles.js';
+  return import.meta.env.DEV ? import('./AddonFiles') : import(/* @vite-ignore */ url);
+}
+
+function Others({ siteId, writer }: { siteId: string; writer: boolean }) {
+  const { screen, failed } = useScreen(loadFiles);
+  if (screen) return <screen.AddonFiles siteId={siteId} writer={writer} />;
+  return failed ? <LoadError retry={startAgain}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError> : <Skeleton label={t('pages.Extensions.loading')} />;
 }
 
 function Badge({ item }: { item: ExtensionItem }) {
@@ -306,13 +317,14 @@ export function Extensions({
             <button key={id} type="button" aria-pressed={state.tab === id} onClick={() => dispatch({ type: 'tab', tab: id })}>{label}</button>
           ))}
         </div>
-        <Input type="search" placeholder={t('pages.Extensions.search')} value={state.query} aria-label={t('pages.Extensions.search_extensions')}
-          onInput={(e) => dispatch({ type: 'query', query: e.currentTarget.value })} />
+        {state.tab !== 'others' && <Input type="search" placeholder={t('pages.Extensions.search')} value={state.query} aria-label={t('pages.Extensions.search_extensions')}
+          onInput={(e) => dispatch({ type: 'query', query: e.currentTarget.value })} />}
       </div>}
-      {loadErr && <LoadError retry={() => load((n) => n + 1)}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError>}
+      {state.tab === 'others' && <Others key={siteId} siteId={siteId} writer={writer} />}
+      {state.tab !== 'others' && loadErr && <LoadError retry={() => load((n) => n + 1)}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError>}
       {actionErr && <Problem>{actionErr}</Problem>}
-      {!loadErr && !catalog && <Skeleton label={t('pages.Extensions.loading')} />}
-      {catalog && state.tab !== 'integrations' && shown.length === 0 && (
+      {state.tab !== 'others' && !loadErr && !catalog && <Skeleton label={t('pages.Extensions.loading')} />}
+      {catalog && state.tab !== 'integrations' && state.tab !== 'others' && shown.length === 0 && (
         <p>{state.tab === 'installed' ? t('pages.Extensions.nothing_installed_yet') : t('pages.Extensions.no_extensions_match')}</p>
       )}
       {catalog && state.tab === 'discover' && (

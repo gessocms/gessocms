@@ -7,6 +7,7 @@ import { mediaId } from '../../media/id';
 import { RichTextField } from '../../richtext/Lazy';
 import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
+import type { AddonNode } from '../../blocks/AddonFields';
 import type { OwnNode } from '../../blocks/OwnFields';
 import { blockOf } from '../../blocks/registry';
 import { Button } from '../../ui/controls';
@@ -78,6 +79,17 @@ function Own({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
   return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_settings_of_2') : t('panels.design.ContentFields.loading_the_settings_of_this_2')}</p>;
 }
 
+function loadAddonFields(): Promise<typeof import('../../blocks/AddonFields')> {
+  const url = './addonFields.js';
+  return import.meta.env.DEV ? import('../../blocks/AddonFields') : import(/* @vite-ignore */ url);
+}
+
+function FromAddon({ node, canEdit }: { node: AddonNode; canEdit: boolean }) {
+  const { screen, failed } = useScreen(loadAddonFields);
+  if (screen) return <screen.AddonFields node={node} canEdit={canEdit} />;
+  return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_settings_of_2') : t('panels.design.ContentFields.loading_the_settings_of_this_2')}</p>;
+}
+
 type EntriesNode = Extract<Node, { kind: 'section' | 'container' | 'columns' | 'button-group' | 'gallery' | 'social-links' | 'list' | 'table' | 'tabs' }>;
 const hasEntries = (node: Node): node is EntriesNode => !!blockOf(node.kind)?.props.repeats;
 
@@ -101,12 +113,13 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   if (hasEntries(node)) return <>{hasOwn(node) && <Own node={node} canEdit={canEdit} />}<Entries node={node} canEdit={canEdit} /></>;
   if (hasOwn(node)) return <Own node={node} canEdit={canEdit} />;
   if (node.kind === 'embed') return <><Own node={node} canEdit={canEdit} /><BlockFields node={node} canEdit={canEdit} /></>;
+  if (node.kind === 'addon') return <FromAddon node={node} canEdit={canEdit} />;
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
 }
 
 const EXAMPLES = { map: 'https://maps.google.com/…', film: 'https://youtu.be/…', booking: 'https://calendly.com/…' };
 
-function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | EntriesNode | Exclude<OwnNode, { kind: 'embed' }>>; canEdit: boolean }) {
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNode | EntriesNode | Exclude<OwnNode, { kind: 'embed' }>>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;

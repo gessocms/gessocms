@@ -1,3 +1,5 @@
+import type { Values } from '../blocks/addons';
+
 export type NodeId = string;
 
 /** CSS properties a block may set. Each is one undoable `set_style`/`unset_style`. */
@@ -130,6 +132,7 @@ export type Node =
   | NodeBase<'contents', { depth?: number; here?: boolean }>
   | NodeBase<'search', {}>
   | NodeBase<'collection-list', {}>
+  | NodeBase<'addon', { block: string; fields?: Values; options?: Record<string, boolean | string | number>; anchor?: string }>
   | NodeBase<'part', { part: string; variant?: string; own?: OwnWords }>;
 
 /** The words, links and pictures given to a ready-made section, by their name in its catalogue. */

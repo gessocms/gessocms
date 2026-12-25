@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { addonChoice, loadAddonBlocks } from '../blocks/addons';
 import { CHOICES, type Choice } from '../blocks/menu';
 import { blockOf } from '../blocks/registry';
 import { can } from '../state/role';
@@ -37,7 +38,15 @@ export function AddSheet({ where, search, add, addSection, close }: {
   // Without the permission to change the design, only what every page can take.
   const [typed, type] = useState('');
   const fits = finds(typed);
-  const offered = [...(typed.trim() && can('design') ? NAMED : []), ...OFFERED].filter((choice) => (can('design') || blockOf(choice.kind)?.plain) && fits(`${choice.name} ${choice.about} ${choice.search ?? ''}`));
+  const [others, bring] = useState<Choice[]>([]);
+  useEffect(() => {
+    const site = globalThis.__gesso?.store.getState().page?.siteId;
+    let live = true;
+    // Without them the others can still be added.
+    if (site && can('design')) loadAddonBlocks(site).then((all) => live && bring(all.map(addonChoice)), () => {});
+    return () => void (live = false);
+  }, []);
+  const offered = [...(typed.trim() && can('design') ? NAMED : []), ...OFFERED, ...others].filter((choice) => (can('design') || blockOf(choice.kind)?.plain) && fits(`${choice.name} ${choice.about} ${choice.search ?? ''}`));
   const section = fits(`${t('sections.AddSection.add_a_section')} ${t('layers.AddSheet.prices_questions_opening_hours_and')}`);
   return (
     <dialog ref={dialog} class="insert-sheet" aria-label={t('layers.QuickEdit.add_content')} onClose={close}

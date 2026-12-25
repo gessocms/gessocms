@@ -354,7 +354,7 @@ export function bootCanvas(
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
     }
-    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes)$/.test(kind)) {
+    if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|addon)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));
       v.style = styleOf(node);
       if (!own) {

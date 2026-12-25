@@ -5,7 +5,7 @@ import { isRecord } from '../state/guards';
 import { t } from '../words';
 
 export type Left = 'picture_elsewhere' | 'picture_missing' | 'picture_large' | 'file' | 'embed' | 'link' | 'form' | 'part'
-  | 'style' | 'logo' | 'menu' | 'font' | 'extra' | 'entries';
+  | 'style' | 'logo' | 'menu' | 'font' | 'extra' | 'entries' | 'addon';
 export interface Note { left: Left; what: string; count: number }
 export interface Named { name: string; slug?: string }
 

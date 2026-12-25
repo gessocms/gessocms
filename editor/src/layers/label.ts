@@ -1,6 +1,7 @@
 import { blockLabel, kindLabel } from '../canvas/kinds';
 import { mainSource, sourceName } from '../canvas/names';
 import type { Parts } from '../parts/parts';
+import { firstWords } from '../blocks/addons';
 import type { Node } from '../state';
 
 function ownString(props: object, key: string): string | undefined {
@@ -41,6 +42,8 @@ export function extraText(node: Node): string {
       return clip(ownString(node.props, 'alt'));
     case 'embed':
       return clip(ownString(node.props, 'text')) || clip(ownString(node.props, 'href'));
+    case 'addon':
+      return clip(firstWords(node.props.fields));
     case 'page':
     case 'section':
     case 'container':

@@ -1,0 +1,33 @@
+.addon-files { display: grid; gap: var(--space-4); }
+.addon-files > [role=status]:empty { display: none; }
+.extension-view .addon-files article + article { margin: 0; }
+.extension-view .addon-files article { justify-items: stretch; gap: var(--space-3); }
+.addon-files h3, .addon-files h4, .addon-file h3 { margin: 0; font-size: var(--text-lead); }
+.addon-files h4 { font-size: var(--text-body); }
+.addon-files p, .addon-file p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.addon-intro { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-3); }
+.addon-intro > p { flex: 1 1 320px; max-width: 65ch; color: var(--muted); }
+.addon-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-caption); }
+.addon-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.addon-look { display: grid; gap: var(--space-2); min-width: 0; }
+.addon-look iframe { width: 100%; height: min(46vh, 360px); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.addon-look > p { color: var(--muted); }
+.addon-program, .addon-entries { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.addon-program fieldset { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.addon-program legend { padding: 0 0 var(--space-2); font-weight: var(--medium); }
+.addon-check, .addon-program .own-check { display: flex; gap: var(--space-2); align-items: start; min-height: 32px; }
+.addon-check > input { flex: none; margin-top: .2em; }
+.addon-check small { display: block; color: var(--muted); font-size: var(--text-caption); line-height: 1.5; }
+.addon-field { display: grid; gap: var(--space-1); justify-items: start; font-weight: var(--medium); }
+.addon-field .g-input, .addon-field .g-select { width: 100%; max-width: 420px; }
+.addon-field small { font-weight: 400; color: var(--muted); }
+.addon-files summary, .addon-file summary { min-height: 32px; cursor: pointer; }
+.addon-files details p { margin-bottom: var(--space-2); }
+.addon-files code, .addon-file code { overflow-wrap: anywhere; font-size: var(--text-caption); }
+.addon-file { width: min(720px, calc(100vw - 32px)); }
+.addon-file .g-dialog__body, .addon-file form { display: grid; gap: var(--space-4); }
+.addon-file form { padding-top: var(--space-2); justify-items: start; }
+.addon-file .addon-field { width: 100%; }
+.addon-file .addon-field .g-input { max-width: none; }
+.addon-file ul { margin: var(--space-1) 0; padding-left: 1.25rem; line-height: 1.5; }
+.addon-file .confirm-actions { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); }

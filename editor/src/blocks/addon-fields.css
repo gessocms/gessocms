@@ -1,0 +1,7 @@
+.addon-list { display: grid; gap: 4px; min-width: 0; margin: 12px 0; padding: 0; border: 0; }
+.addon-list legend { padding: 0 0 4px; }
+.addon-list details { border: 1px solid var(--line); border-radius: var(--radius-control); }
+.addon-list summary { min-height: 32px; padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.addon-list details[open] { padding: 0 10px 10px; }
+.addon-list details[open] > summary { padding-inline: 0; }
+.addon-list > .d-link { justify-self: start; min-height: 32px; }
