@@ -209,7 +209,7 @@ function Keys({ levels, off, changed }: { levels: Offered[]; off: boolean; chang
   </section>;
 }
 
-const FIELDS = ['perMinute', 'perDay', 'kilobytes'] as const;
+const FIELDS = ['perMinute', 'perDay', 'edits', 'kilobytes'] as const;
 
 function LimitForm({ saved }: { saved: Limits }) {
   const pick = (from: Limits) => Object.fromEntries(FIELDS.map((name) => [name, String(from[name])])) as Record<keyof Limits, string>;

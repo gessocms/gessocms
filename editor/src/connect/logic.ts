@@ -33,6 +33,8 @@ export interface Connection {
 export interface Limits {
   perMinute: number;
   perDay: number;
+  /** Edits in one call. */
+  edits: number;
   kilobytes: number;
 }
 

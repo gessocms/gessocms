@@ -115,7 +115,7 @@ impl Settings {
             (
                 Method::PUT,
                 "/connect/limits".to_owned(),
-                json!({ "perMinute": 600, "perDay": 100_000, "kilobytes": 1024 }),
+                json!({ "perMinute": 600, "perDay": 100_000, "edits": 500, "kilobytes": 1024 }),
             ),
             (
                 Method::PUT,
