@@ -94,6 +94,10 @@ export async function askAi(browser: Browser, bin: string, shot: Shot = async ()
       await blockAt(editor, text.id).click();
       await canvasOf(editor).getByRole('toolbar').first().waitFor();
       before.push((await canvasOf(editor).getByRole('button', { name: AI }).count()) > 0);
+      await button(editor, 'Build').click();
+      await editor.getByRole('tab', { name: 'Pages', exact: true }).waitFor();
+      before.push((await editor.getByRole('tab', { name: 'AI', exact: true }).count()) > 0);
+      await button(editor, 'Edit').click();
       seen.silent = !before.includes(true) && !loaded.length;
 
       // The key.

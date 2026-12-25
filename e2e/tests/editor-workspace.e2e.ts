@@ -181,8 +181,8 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
 
   // The panels start below the bar.
   await button(page, 'Inspector').click();
-  // AI has a tab for whoever has entered a key.
-  expect(await page.getByRole('tab', { name: 'AI', exact: true }).count()).toBe(0);
+  // AI has a tab for whoever has entered a key. assist.e2e.ts looks for it without and with one: here
+  // another test may have entered a key for the same person.
   await page.getByRole('tab', { name: 'Pages', exact: true }).click();
   await page.getByRole('tab', { name: 'Design', exact: true }).click();
   await page.unroute('**/changes');
