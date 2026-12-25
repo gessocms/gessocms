@@ -51,6 +51,17 @@ There is no release yet. This is what the first one will contain.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
 - Reviews, required approval, scheduled publishing, comments and mentions.
+- Releases: drafts, a new look, redirects and pages that go offline, with one
+  review, one day, one button to publish and one way back.
+- A day on which a page or an item goes offline by itself.
+- The calendar moves what is planned to another day, by dragging or with the
+  keyboard, and shows releases, end dates and reviews that are due.
+- Reviewers and a day can be chosen for a review, and a draft can be compared
+  with what was approved last.
+- Whoever may comment can suggest another text for a block or a field. Guests
+  with a preview link can point at the place they write about.
+- Changes and comments of others appear at once, on one connection for each
+  tab that ends when nobody looks at the tab.
 - A media library for pictures, documents, audio and video.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.

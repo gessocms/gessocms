@@ -80,6 +80,10 @@ An approval belongs to the exact content that was reviewed. Any later change, in
 
 If the site does not ask for approval every time, a review is about one version: when that is published, it is over.
 
+Whoever sends a draft can choose the reviewers and the day it is needed by. Only those people find it on **Home** then. Anybody else who can approve may still decide it, for example from the calendar.
+
+A [release](@/editor.md#releases) has one review for all of its drafts and changes, with the same rules: whoever sent it or edited something in it cannot approve it.
+
 **What happened so far** in the panel lists every submission and decision with its note.
 
 ### Changes that have no draft
@@ -100,9 +104,9 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 ## Notifications
 
-**Home** and the bell show comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
+**Home** and the bell show comments, replies, mentions, reviews, and what goes online or offline on a day. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when nobody approved it in time, and when it fails. So it is when a [backup is restored](@/operations.md) and the planned time has passed since. The reason is in the notification, in the publish panel and in the audit log.
+The person who planned a day hears about it when it is published, when somebody cancels it, when nobody approved it in time, and when it fails. So it is when a [backup is restored](@/operations.md) and the planned time has passed since. The reason is in the notification, in the publish panel and in the audit log.
 
 ### Email
 
