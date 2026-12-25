@@ -93,7 +93,13 @@ pub(crate) fn worth_it(bytes: u64) -> bool {
 /// `plain` compressed, where it holds up nobody else.
 pub(crate) async fn pack(plain: Bytes, coding: Coding) -> Option<Bytes> {
     let packed = tokio::task::spawn_blocking(move || compress(&plain, coding, 5)).await;
-    Some(packed.ok()?.ok()?.into())
+    Some(exactly(packed.ok()?.ok()?))
+}
+
+/// `bytes` without the room that they had to grow. `Bytes` would hold on to it
+/// for as long as they are kept, and nobody would count it.
+pub(crate) fn exactly(bytes: Vec<u8>) -> Bytes {
+    bytes.into_boxed_slice().into()
 }
 
 /// Compress JSON from the anonymous content API. Only that API: a compressed

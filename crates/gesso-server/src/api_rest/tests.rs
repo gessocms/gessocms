@@ -497,6 +497,30 @@ async fn read_only_with_cors_and_cache_headers() {
     assert_eq!(miss.headers[header::CACHE_CONTROL], "no-store");
 }
 
+/// Whatever the setting says, three connections are left for everybody else.
+#[tokio::test]
+async fn the_editor_keeps_three_connections() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config();
+    (cfg.data_dir, cfg.database_url) = (dir.path().into(), None);
+    for places in [
+        None,
+        Some(0),
+        Some(5),
+        Some(16),
+        Some(17),
+        Some(64),
+        Some(9999),
+    ] {
+        cfg.public_api.public_concurrency = places;
+        let pool = crate::startup::open_database(&cfg).await.unwrap();
+        let state = crate::http::AppState::new(&cfg, pool.clone());
+        let connections = pool.options().get_max_connections() as usize;
+        assert_eq!(connections - state.public.places.free(), 3, "{places:?}");
+        pool.close().await;
+    }
+}
+
 #[tokio::test]
 async fn public_reads_cannot_take_every_db_connection() {
     let pool = crate::http::test_pool().await;

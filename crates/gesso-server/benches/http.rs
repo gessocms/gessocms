@@ -224,7 +224,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
             public_rate_limit_refill_per_sec: 100_000,
             graphql_introspection: false,
             public_site: None,
-            public_concurrency: Some(32),
+            public_concurrency: Some(16),
             // What an answer costs, and not what giving it again does.
             public_cache_mib: 0,
         },

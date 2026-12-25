@@ -27,8 +27,9 @@ use std::time::{Duration, Instant};
 
 /// How long all of it stays after the last question.
 pub const REST: Duration = Duration::from_secs(5 * 60);
-/// What an answer takes beside its text.
-const BESIDE: usize = 250;
+/// Most that an answer takes beside its text: a place in a table that can be
+/// half empty, its tag, and what `Bytes` counts its copies with.
+const BESIDE: usize = 400;
 /// Sites whose collections are remembered.
 const MAX_SITES: usize = 64;
 
@@ -84,15 +85,13 @@ impl Answer {
 
 /// What was asked, with everything of the request that the answer depends on.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Question(String);
+pub struct Question(Box<str>);
 
 impl Question {
     /// `path` with its query, from the site that is called `host`.
     pub fn new(host: &str, path: &str, coding: Option<Coding>) -> Self {
-        Self(format!(
-            "{} {host} {path}",
-            coding.map_or("", Coding::token)
-        ))
+        let coding = coding.map_or("", Coding::token);
+        Self(format!("{coding} {host} {path}").into())
     }
 }
 

@@ -382,6 +382,42 @@ async fn there_is_a_limit_and_what_is_asked_for_stays() {
     assert!(kept.fresh(&ask(999), now).is_some());
 }
 
+/// The limit is for memory. A text that grew while it was written has up to as
+/// much room again, and that must not be kept with it.
+#[tokio::test]
+async fn an_answer_takes_no_more_memory_than_is_counted() {
+    let site = Site::new().await;
+    // Long enough to be compressed.
+    site.sql("UPDATE items SET published_data_json = json_set(published_data_json, '$.title', hex(randomblob(900)))")
+        .await;
+    let (app, state) = site.app(|_| {});
+    let graphql = "/graphql?query=%7Bposts%7Bitems%7Bslug%20data%7Btitle%20rank%7D%7D%7D%7D";
+    let mut kept = Vec::new();
+    for uri in [POSTS, ARTICLES, "/api/v1/pages", graphql] {
+        for coding in [None, Some(Coding::Br), Some(Coding::Gzip)] {
+            let accept = coding.map_or("identity", Coding::token);
+            let got = ask(&app, uri, &[(header::ACCEPT_ENCODING, accept)]).await;
+            assert_eq!(got.status, StatusCode::OK, "{uri}");
+            let now = state.public.kept.now(&site.pool).await.unwrap();
+            let host = "acme.test";
+            let answer = state
+                .public
+                .kept
+                .fresh(&Question::new(host, uri, coding), now);
+            kept.push((uri, accept, answer.unwrap()));
+        }
+    }
+    let packed = kept.iter().filter(|(_, _, answer)| answer.coding.is_some());
+    assert!(packed.count() > 3);
+    // Whoever has the only copy sees all of it.
+    drop((app, state));
+    for (uri, accept, answer) in kept {
+        let counted = answer.body.len();
+        let all = answer.body.try_into_mut().unwrap();
+        assert_eq!(all.capacity(), counted, "{uri} as {accept}");
+    }
+}
+
 #[tokio::test]
 async fn everything_goes_when_nobody_asks_any_more() {
     let site = Site::new().await;

@@ -99,7 +99,8 @@ pub struct PublicApiConfig {
     /// connection, and the pool has three more, so that the editor always finds
     /// one. Others wait briefly, then get 503 + Retry-After. All but one of them
     /// can go to questions that look at every item of a collection. Default:
-    /// half of the processor cores, at least 2 and at most 4.
+    /// half of the processor cores, at least 2 and at most 4. More than 16
+    /// count as 16.
     #[arg(long, env = "GESSO_PUBLIC_CONCURRENCY")]
     pub public_concurrency: Option<usize>,
 
@@ -113,9 +114,18 @@ impl PublicApiConfig {
     /// How many answers are worked out at once.
     pub fn places(&self) -> usize {
         let fitting = || places_for(std::thread::available_parallelism().map_or(1, |n| n.get()));
-        self.public_concurrency.unwrap_or_else(fitting).clamp(1, 64)
+        (self.public_concurrency.unwrap_or_else(fitting)).clamp(1, MOST_PLACES)
+    }
+
+    /// Most connections to the database. Three are for everybody else.
+    pub fn connections(&self) -> u32 {
+        self.places() as u32 + 3
     }
 }
+
+/// Answers are worked out by the processor, so more places than cores help
+/// nobody, and each has a connection that holds memory.
+const MOST_PLACES: usize = 16;
 
 /// Visitors and the editor keep at least half of a machine that has more than
 /// two cores. One place is never enough: see [`places`].
@@ -460,7 +470,7 @@ pub(crate) async fn resolve_site(
 /// `304` when `If-None-Match` matches.
 pub(crate) fn cached_json(body: &Value) -> Response {
     match serde_json::to_vec(body) {
-        Ok(bytes) => cached(bytes.into()),
+        Ok(bytes) => cached(encoding::exactly(bytes)),
         Err(_) => ApiError::internal().into_response(),
     }
 }
