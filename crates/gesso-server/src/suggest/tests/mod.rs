@@ -1,18 +1,34 @@
 //! The service without an app and without a model: what they would send is
 //! recorded here.
 
+mod decisions;
+mod edits;
 mod outlines;
 
+use super::address;
 use super::change::{self, Done, Edits, New, Who};
+use super::decide::{self, Kept, Published, Which};
 use super::names::Names;
 use super::outline::View;
 use super::read::{self, Read};
+use super::refs::Refs;
 use super::refusal::{Problem, Refusal};
 use crate::auth::AuthUser;
+use crate::policy::Bypass;
 use crate::testkit::{App, SITE};
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use gesso_core::changes::{ChangeSource, Op};
+use gesso_core::content::Target;
 use gesso_core::roles::Role;
+use gesso_db::change_sets::{self, ChangeSet, Overlaps};
+use gesso_db::changes::NewChange;
+use gesso_db::revisions::Base;
 use gesso_db::sessions::SessionUser;
+use gesso_db::targets::Doc;
+use gesso_db::Right;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 pub(super) const STARTERS: [&str; 7] = [
     "blog",
@@ -142,6 +158,108 @@ impl Bench {
         let done = refusal(change::edit(&mut tx, &self.site, self.who(), ask).await)?;
         tx.commit().await.unwrap();
         Ok(done)
+    }
+
+    /// Somebody else on this site.
+    pub async fn colleague(&self, name: &str, role: Role) -> AuthUser {
+        let person = self.app.person(name, role.as_str()).await;
+        as_user(&person.id, name, role, role == Role::Owner)
+    }
+
+    pub async fn target(&self, at: &str) -> Target {
+        let mut conn = self.app.pool.acquire().await.unwrap();
+        let mut names = Names::load(&mut conn, &self.site).await.unwrap();
+        match address::find(&mut conn, &mut names, at).await.unwrap() {
+            address::Thing::Doc(target) => target,
+            address::Thing::File(id) => panic!("{id} is a file"),
+        }
+    }
+
+    /// The draft as it is stored.
+    pub async fn doc(&self, target: &Target) -> Doc {
+        let mut conn = self.app.pool.acquire().await.unwrap();
+        Doc::get_in(&mut conn, target).await.unwrap().unwrap()
+    }
+
+    /// A person saves this in the editor.
+    pub async fn person_writes(&self, who: &AuthUser, target: &Target, patch: Vec<Op>) {
+        let new = NewChange {
+            site_id: &self.site,
+            target,
+            source: ChangeSource::User,
+            patch,
+            built: &[],
+            created_by: Some(&who.0.user_id),
+            ip: None,
+            keep: true,
+            right: Right::Design,
+        };
+        let here = gesso_db::sessions::Asked::Here;
+        let saved = gesso_db::changes::save(&self.app.pool, here, new, Base::default()).await;
+        saved.unwrap();
+    }
+
+    /// The full id of the block with this short name.
+    pub async fn block(&self, target: &Target, short: &str) -> String {
+        let refs = Refs::of(&self.doc(target).await.node());
+        match refs.find(short) {
+            super::refs::Found::One(id) => id,
+            other => panic!("{short}: {other:?}"),
+        }
+    }
+
+    pub async fn set(&self, id: &str) -> ChangeSet {
+        let mut conn = self.app.pool.acquire().await.unwrap();
+        let set = change_sets::get_in(&mut conn, &self.site, id).await;
+        set.unwrap().unwrap()
+    }
+
+    /// The person of this bench keeps everything that is open.
+    pub async fn keep(&self, id: &str, overlaps: &BTreeMap<String, Overlaps>) -> Kept {
+        self.keep_as(&self.user, id, overlaps).await.unwrap()
+    }
+
+    pub async fn keep_as(
+        &self,
+        user: &AuthUser,
+        id: &str,
+        overlaps: &BTreeMap<String, Overlaps>,
+    ) -> Result<Kept, StatusCode> {
+        let set = self.set(id).await;
+        let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
+        let state = &self.app.state;
+        let (bypass, all) = (Bypass::default(), Which::All);
+        let kept = decide::keep(&mut tx, state, (user, None), &bypass, &set, all, overlaps).await;
+        let (kept, after) = kept.map_err(|fail| fail.into_response().status())?;
+        tx.commit().await.unwrap();
+        after.run(state).await;
+        Ok(kept)
+    }
+
+    pub async fn take_back(&self, id: &str) -> usize {
+        let set = self.set(id).await;
+        let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
+        let by = (Some(self.user.0.user_id.as_str()), None);
+        let gone = decide::take_back(&mut tx, &self.app.state, by, &set, Which::All).await;
+        tx.commit().await.unwrap();
+        gone.unwrap()
+    }
+
+    pub async fn publish(&self, id: &str) -> Result<Published, Refusal> {
+        let set = self.set(id).await;
+        let mut tx = gesso_db::begin_immediate(&self.app.pool).await.unwrap();
+        let state = &self.app.state;
+        let done = decide::publish(&mut tx, state, self.who(), &set, None).await;
+        let (published, after) = refusal(done)?;
+        tx.commit().await.unwrap();
+        after.run(state).await;
+        Ok(published)
+    }
+
+    pub async fn count(&self, table: &str) -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        let count = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
+        count.fetch_one(&self.app.pool).await.unwrap()
     }
 
     pub async fn create(&self, new: New<'_>) -> Result<Done, Refusal> {

@@ -610,9 +610,10 @@ pub async fn made_in(
     conn: &mut SqliteConnection,
     set: &str,
     target: &Target,
-    app: &str,
+    (user, app): (&str, &str),
 ) -> Result<(), DbError> {
     let revision = revisions::current_in(conn, target).await?;
+    pending::made_for_in(conn, target, (user, app, set)).await?;
     pending::mark_unread_in(conn, target, app, set).await?;
     let new = NewPart {
         kind: part::DRAFT,

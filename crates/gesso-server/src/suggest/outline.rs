@@ -138,7 +138,7 @@ impl Outline {
         }
         self.line(depth, of, format!("[{of}] {line}"));
         for row in body {
-            self.line(depth + 1, of, format!("| {row}"));
+            self.line(depth + 1, of, format!("| {row}").trim_end().to_owned());
         }
         if view == View::Design && !node.style.is_empty() {
             self.line(depth + 1, of, format!("style: {}", styles(node)));
@@ -162,7 +162,7 @@ impl Outline {
             let text = markdown(value.as_str().unwrap_or_default(), Form::Text, names);
             self.line(0, of, format!("[{of}] {ty}"));
             for row in text.lines() {
-                self.line(1, of, format!("| {row}"));
+                self.line(1, of, format!("| {row}").trim_end().to_owned());
             }
             return;
         }
@@ -379,6 +379,7 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
         (None, None) if matches!(node.kind.as_str(), "button" | "link") => {
             line = format!("{line} {}", say::NO_LINK);
         }
+        (None, None) if node.kind == "embed" => line = format!("{line} {}", say::NO_ADDRESS),
         _ => {}
     }
     if node.kind == "image" {

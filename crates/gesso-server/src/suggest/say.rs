@@ -6,6 +6,7 @@ pub(crate) const FIND_FILE: &str = "Look for files with find_content in media.";
 pub(crate) const EMPTY: &str = "(empty)";
 pub(crate) const EMPTY_REQUIRED: &str = "(empty, required)";
 pub(crate) const NO_FILE: &str = "(no file yet)";
+pub(crate) const NO_ADDRESS: &str = "(no address yet)";
 pub(crate) const NO_LINK: &str = "(leads nowhere)";
 pub(crate) const NO_ALT: &str = "(alt missing)";
 pub(crate) const DECORATION: &str = "(decoration)";
@@ -116,7 +117,11 @@ pub(crate) mod edit {
         format!("\"{find}\" is there {count} times: in {}.", list(refs))
     }
     pub(crate) fn texts(most: usize, slots: &str) -> String {
-        format!("The copy has room for {most} texts: {slots}.")
+        match most {
+            0 => "The copy has no texts.".to_owned(),
+            1 => format!("The copy has room for one text: {slots}."),
+            most => format!("The copy has room for {most} texts: {slots}."),
+        }
     }
     pub(crate) fn cannot_hold(kind: &str) -> String {
         format!("A {kind} holds no other blocks.")

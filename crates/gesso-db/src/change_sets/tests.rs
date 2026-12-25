@@ -235,7 +235,9 @@ async fn a_draft_of_the_change_is_written_directly_until_a_person_touches_it() {
             .await
             .unwrap();
         let page = Target::page(&page.id);
-        made_in(&mut tx, &set, &page, "Claude").await.unwrap();
+        made_in(&mut tx, &set, &page, (ANA, "Claude"))
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         page
     };

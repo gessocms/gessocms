@@ -759,8 +759,12 @@ pub async fn made_of_words_in(
     target: &Target,
     user: &str,
 ) -> Result<(), DbError> {
+    words_in(conn, target, once(user)).await
+}
+
+async fn words_in(conn: &mut SqliteConnection, target: &Target, who: Who) -> Result<(), DbError> {
     let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
-    let own = [Hand::new(once(user), 0)];
+    let own = [Hand::new(who, 0)];
     for ((node, field), says) in Text::of(&doc).places() {
         if says.len() > SHORT {
             let text = mark(Some(&says));
@@ -770,6 +774,27 @@ pub async fn made_of_words_in(
         }
     }
     Ok(())
+}
+
+/// Note that `agent` made this new draft for `user`, with `change`. Long texts
+/// in it that somebody else wrote stay theirs.
+pub async fn made_for_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    (user, agent, change): (&str, &str, &str),
+) -> Result<(), DbError> {
+    let who = Who {
+        agent: agent.to_owned(),
+        change_id: change.to_owned(),
+        ..once(user)
+    };
+    // Written as if the person had made it.
+    sqlx::query("DELETE FROM text_authors WHERE target_id = ?")
+        .bind(&target.id)
+        .execute(&mut *conn)
+        .await?;
+    made_in(conn, target, vec![who.clone()]).await?;
+    words_in(conn, target, who).await
 }
 
 /// Whose long texts `doc` repeats, of those that nobody has published.

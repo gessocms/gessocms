@@ -406,6 +406,14 @@ impl<'a> Planner<'a> {
         let key = work.key(name)?;
         let was = work.shown(&key, self.names);
         let old = work.node.props.get(&key).cloned().unwrap_or(Value::Null);
+        let is_title = work.title_field.as_deref() == Some(&*key);
+        let nothing = value.as_str().is_some_and(|text| text.trim().is_empty());
+        if is_title && (nothing || value.is_null()) {
+            let what = value_text::wrong(name, &value.to_string());
+            return Err(refuse(Code::ValueRefused, what)
+                .allowed(whole::TITLE)
+                .into());
+        }
         let op = if value.is_null() && !key.starts_with("$slug") {
             Op::Unset { id, prop: key }
         } else {

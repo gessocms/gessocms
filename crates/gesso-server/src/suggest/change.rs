@@ -22,7 +22,7 @@ use gesso_db::change_sets::{
 };
 use gesso_db::rights::{Because, Right};
 use gesso_db::targets::Doc;
-use gesso_db::{addresses, approvals, audit, items, pending, revisions, sites, DbError};
+use gesso_db::{addresses, approvals, audit, items, revisions, sites, DbError};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
 
@@ -449,7 +449,7 @@ pub(crate) async fn create(
         };
         let blocks = new.blocks.unwrap_or_default();
         let target = page(conn, site, who, (&title, slug, &description), blocks).await?;
-        change_sets::made_in(conn, &set.id, &target, who.app).await?;
+        change_sets::made_in(conn, &set.id, &target, (who.id(), who.app)).await?;
         if !blocks.is_empty() {
             let mut planner = Planner::new(&mut names, Some(&set.id), who.design());
             planner.fill(conn, &target, blocks).await?;
@@ -464,7 +464,7 @@ pub(crate) async fn create(
         let fields = new.fields.cloned().unwrap_or_default();
         let about = (kind, title.as_str(), slug, description);
         let target = entry(conn, state, &mut names, who, about, &fields).await?;
-        change_sets::made_in(conn, &set.id, &target, who.app).await?;
+        change_sets::made_in(conn, &set.id, &target, (who.id(), who.app)).await?;
         target
     };
     let doc = Doc::get_in(conn, &target).await?.ok_or(DbError::NotFound)?;
@@ -553,7 +553,6 @@ async fn page(
         Some(&by),
     )
     .await?;
-    pending::made_by_in(conn, &target, user).await?;
     Ok(target)
 }
 
