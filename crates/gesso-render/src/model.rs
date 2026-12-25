@@ -565,6 +565,8 @@ pub enum RenderNodeKind {
     Content,
     /// Buttons for light and dark colours.
     Modes,
+    /// Drawn by the add-on that brings it.
+    Addon,
     /// Where the server puts HTML into a page that is already written. See
     /// [`crate::own_page`].
     Slot,

@@ -228,9 +228,7 @@ impl Prop {
             PropType::Own => crate::parts::is_own(value),
             PropType::Variants => crate::parts::is_variants(value),
             PropType::Shared => crate::parts::is_shared(value),
-            PropType::Addon => {
-                text.is_some_and(|name| crate::addons::split_name(name).is_some())
-            }
+            PropType::Addon => text.is_some_and(|name| crate::addons::split_name(name).is_some()),
             PropType::Fields => crate::addons::is_fields(value),
             PropType::Options => crate::addons::is_options(value),
         }

@@ -479,7 +479,7 @@ fn write_head(
     }
     let has = |kind| shell::has(tree, kind);
     let mut ext_css = ext::stylesheet(ext);
-    ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons));
+    ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons, ext));
     let mut shell_css = shell::stylesheet(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
@@ -606,6 +606,7 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::Breadcrumbs
                 | RenderNodeKind::Contents
                 | RenderNodeKind::Search
+                | RenderNodeKind::Addon
         );
         (here && words) || node.children.iter().any(|c| walk(c, here, family, font))
     }
@@ -723,7 +724,8 @@ fn write_node(
         | RenderNodeKind::Breadcrumbs
         | RenderNodeKind::Contents
         | RenderNodeKind::Search
-        | RenderNodeKind::Modes => {
+        | RenderNodeKind::Modes
+        | RenderNodeKind::Addon => {
             indent(out, opts, depth);
             let worn = worn_classes(node, &site.shell.design);
             let own = intern.class_attr(&node.style);
@@ -735,7 +737,7 @@ fn write_node(
                 headings,
                 tree: &page.tree,
             };
-            blocks::write(out, site, &around, node, classes.trim(), ext);
+            blocks::write(out, site, &around, node, classes.trim(), ext, first_image);
             return Ok(());
         }
         RenderNodeKind::Slot => {
@@ -1237,6 +1239,9 @@ pub fn page_extras(page: &RenderPage, lang: &str, ext: &ExtensionRuntime) -> Pag
         css: ext::stylesheet(ext),
         ..PageExtras::default()
     };
+    ext.blocks
+        .iter()
+        .for_each(|block| out.css.push_str(&block.css));
     let own = ext::own_content(&page.tree);
     let headings = ext::outline(&page.slug, own, ext);
     ext::write_start(&mut out.start, Some(&page.slug), ext, &opts);
@@ -1287,6 +1292,14 @@ pub(crate) fn each_shown<'a>(node: &'a RenderNode, visit: &mut dyn FnMut(Shown<'
         RenderNodeKind::Embed => {
             let href = node.href.as_deref();
             href.into_iter().for_each(|href| visit(Shown::Embed(href)));
+        }
+        RenderNodeKind::Addon => {
+            if let Some(Special::Addon(given)) = &node.special {
+                given
+                    .images
+                    .values()
+                    .for_each(|img| visit(Shown::Image(img)));
+            }
         }
         _ => {
             if let Some(html) = rich_html(node) {
@@ -1348,6 +1361,7 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         | RenderNodeKind::Contents
         | RenderNodeKind::Search
         | RenderNodeKind::Modes
+        | RenderNodeKind::Addon
         | RenderNodeKind::Embed => "div",
         RenderNodeKind::List => match node.special {
             Some(Special::Marks(Marks::Numbers)) => "ol",

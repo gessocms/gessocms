@@ -3,6 +3,7 @@
 //! show the same. Others give a tag and a class to the blocks inside them: a
 //! list, a quote, a table, tabs.
 
+use crate::addon::{self, Given};
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::html::{write_href, write_picture, ImageView};
@@ -11,6 +12,7 @@ use crate::modes;
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::shell;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 /// What only some kinds of block have.
@@ -30,6 +32,8 @@ pub enum Special {
     Marks(Marks),
     /// What it is in the list, quote or table around it.
     Place(Place),
+    /// What a block of an add-on shows.
+    Addon(Box<Given>),
 }
 
 /// What stands in front of each line of a list. Points without it.
@@ -113,6 +117,7 @@ fn class_of(kind: RenderNodeKind) -> Option<&'static str> {
         RenderNodeKind::Contents => "gesso-toc",
         RenderNodeKind::Search => "gesso-search",
         RenderNodeKind::Modes => "gesso-modes",
+        RenderNodeKind::Addon => addon::BOX,
         _ => return None,
     })
 }
@@ -190,8 +195,8 @@ impl Tabs {
 }
 
 /// Styles of the blocks on this page.
-pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
-    const KINDS: [RenderNodeKind; 16] = [
+pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool, ext: &ExtensionRuntime) -> String {
+    const KINDS: [RenderNodeKind; 17] = [
         RenderNodeKind::Icon,
         RenderNodeKind::Video,
         RenderNodeKind::Divider,
@@ -208,6 +213,7 @@ pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
         RenderNodeKind::Contents,
         RenderNodeKind::Search,
         RenderNodeKind::Modes,
+        RenderNodeKind::Addon,
     ];
     let used = KINDS.into_iter().filter(|kind| shell::has(tree, *kind));
     let mut out: String = used.filter_map(class_of).flat_map(rules_of).collect();
@@ -220,7 +226,23 @@ pub(crate) fn stylesheet(tree: &RenderNode, buttons: bool) -> String {
     if shell::has(tree, RenderNodeKind::Form) || shell::has(tree, RenderNodeKind::Slot) {
         out.extend(shell::FORM_CSS.lines());
     }
+    if !ext.blocks.is_empty() {
+        let mut names = BTreeSet::new();
+        addons(tree, &mut |given| {
+            names.insert(given.block.as_str());
+        });
+        let blocks = names.into_iter().filter_map(|name| ext.blocks.get(name));
+        blocks.for_each(|block| out.push_str(&block.css));
+    }
     out
+}
+
+/// Every block of an add-on in `node`.
+pub(crate) fn addons<'a>(node: &'a RenderNode, visit: &mut dyn FnMut(&'a Given)) {
+    if let Some(Special::Addon(given)) = &node.special {
+        visit(given);
+    }
+    node.children.iter().for_each(|child| addons(child, visit));
 }
 
 /// Whether something of another site waits for a click.
@@ -252,10 +274,18 @@ pub(crate) fn write(
     node: &RenderNode,
     classes: &str,
     ext: &ExtensionRuntime,
+    first_image: &mut bool,
 ) -> bool {
     let Some(own) = class_of(node.kind) else {
         return false;
     };
+    if let Some(Special::Addon(given)) = &node.special {
+        if let Some(block) = ext.blocks.get(&given.block) {
+            let anchor = node.anchor.as_deref();
+            out.push_str(&block.draw(given, anchor, classes, site, ext, first_image));
+        }
+        return true;
+    }
     let mut class = String::with_capacity(classes.len() + own.len() + 16);
     if !classes.is_empty() {
         class.push_str(classes);
@@ -557,7 +587,8 @@ impl<'a> Drawing<'a> {
             headings: &self.headings,
             tree: &self.page.tree,
         };
-        write(&mut out, self.site, &around, node, &look, self.ext);
+        let first = &mut false;
+        write(&mut out, self.site, &around, node, &look, self.ext, first);
         out
     }
 }

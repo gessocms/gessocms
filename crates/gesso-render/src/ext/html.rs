@@ -152,6 +152,9 @@ pub(crate) fn count_words(node: &RenderNode) -> u32 {
     } else {
         words(text)
     };
+    if let Some(crate::Special::Addon(given)) = &node.special {
+        given.words(&mut |text| n = n.saturating_add(words(text)));
+    }
     if node.kind != RenderNodeKind::CollectionList {
         for child in &node.children {
             n = n.saturating_add(count_words(child));

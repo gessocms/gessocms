@@ -73,12 +73,15 @@ pub fn is_fields(value: &Value) -> bool {
         value.as_object().is_some_and(|value| {
             is_plain(value)
                 || (value.len() == 1
-                    && value.get("list").and_then(Value::as_array).is_some_and(|all| {
-                        all.len() <= MAX_ENTRIES
-                            && all.iter().all(|entry| {
-                                is_map(entry, &|value| value.as_object().is_some_and(is_plain))
-                            })
-                    }))
+                    && value
+                        .get("list")
+                        .and_then(Value::as_array)
+                        .is_some_and(|all| {
+                            all.len() <= MAX_ENTRIES
+                                && all.iter().all(|entry| {
+                                    is_map(entry, &|value| value.as_object().is_some_and(is_plain))
+                                })
+                        }))
         })
     };
     is_map(value, &one)
@@ -197,8 +200,14 @@ mod tests {
 
     #[test]
     fn a_look_is_a_flag_a_number_or_a_name() {
-        assert!(is_options(&json!({"wide": true, "columns": 3, "layout": "two-up"})));
-        for bad in [json!({"a": "Not a name"}), json!({"a": null}), json!({"a": {}})] {
+        assert!(is_options(
+            &json!({"wide": true, "columns": 3, "layout": "two-up"})
+        ));
+        for bad in [
+            json!({"a": "Not a name"}),
+            json!({"a": null}),
+            json!({"a": {}}),
+        ] {
             assert!(!is_options(&bad), "{bad}");
         }
     }
@@ -209,7 +218,15 @@ mod tests {
             split_name("corner-shop/opening-hours"),
             Some(("corner-shop", "opening-hours"))
         );
-        for bad in ["corner-shop", "a/b", "corner-shop/x y", "../x", "aa/bb/cc", "Aa/bb", "a--b/cc"] {
+        for bad in [
+            "corner-shop",
+            "a/b",
+            "corner-shop/x y",
+            "../x",
+            "aa/bb/cc",
+            "Aa/bb",
+            "a--b/cc",
+        ] {
             assert_eq!(split_name(bad), None, "{bad}");
         }
         assert!(is_key("opens_at") && !is_key("opens-at") && !is_key("__proto__") && !is_key(""));
@@ -219,7 +236,9 @@ mod tests {
     fn words_links_and_pictures_are_found_and_changed_wherever_they_are() {
         let mut fields = hours();
         let mut seen = Vec::new();
-        each(&fields, &mut |key, value| seen.push(format!("{key} {value}")));
+        each(&fields, &mut |key, value| {
+            seen.push(format!("{key} {value}"))
+        });
         seen.sort();
         assert_eq!(
             seen,

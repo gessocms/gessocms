@@ -32,6 +32,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod addon;
 mod analytics;
 mod blocks;
 mod closed;
