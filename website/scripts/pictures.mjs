@@ -92,6 +92,8 @@ try {
             if (block.props[prop]?.includes?.(was)) patch.push({ op: 'set', id: block.id, prop, value: block.props[prop].replace(was, own) });
           }
         }
+        // Lower on a phone, so that the heading and the price are on one screen.
+        if (block.kind === 'image' && id === prices) patch.push({ op: 'set_style', id: block.id, prop: 'mobile:aspect-ratio', value: '16 / 9' });
         if (block.props.href?.startsWith('tel:')) patch.push({ op: 'set', id: block.id, prop: 'href', value: 'tel:02079460321' });
       }
       if (patch.length) await change(editor, id, patch);
@@ -120,11 +122,9 @@ try {
       return page.screenshot();
     }, phone);
 
-    // For the top of the website on a phone, where a whole screen would be too long.
-    await looks('phone-top', state, { width: 390, height: 640 }, async (page) => {
+    // For the top of the website on a phone: as low as it can be with the heading and the price.
+    await looks('phone-top', state, { width: 390, height: 748 }, async (page) => {
       await typing(page);
-      await blockAt(page, roses).evaluate((el) => { el.scrollIntoView({ block: 'end' }); scrollBy(0, 40); });
-      await page.waitForTimeout(400);
       return page.screenshot();
     }, phone);
 
@@ -152,15 +152,17 @@ try {
     await change(ana, weddings, [{ op: 'set', id: words, prop: 'text', value: 'Tell us the date and the colours. We make a drawing for you first, free of charge.' }]);
     const { revision, metadata } = await call(editor, 'GET', `/api/editor/pages/${weddings}/seo`);
     await call(editor, 'PUT', `/api/editor/pages/${weddings}/seo`, { revision, metadata: { ...metadata, description: 'Flowers for your wedding, made in our shop in Hove.' } });
-    await looks('publish', state, { width: 1360, height: 1000 }, async (page) => {
-      await openEditor(page, base, weddings, '#edit');
-      await button(page.locator('.topbar'), 'Publish').click();
-      const panel = page.getByRole('dialog');
-      await panel.waitFor();
-      await panel.getByText('Describe the picture').waitFor();
-      await page.waitForTimeout(600);
-      return panel.screenshot();
-    });
+    for (const [name, size, more] of [['publish', { width: 1360, height: 1000 }], ['phone-publish', { width: 360, height: 800 }, phone]]) {
+      await looks(name, state, size, async (page) => {
+        await openEditor(page, base, weddings, '#edit');
+        await button(page.locator('.topbar'), 'Publish').click();
+        const panel = page.getByRole('dialog');
+        await panel.waitFor();
+        await panel.getByText('Describe the picture').waitFor();
+        await page.waitForTimeout(600);
+        return panel.screenshot();
+      }, more);
+    }
 
     // What an AI app suggests. A version whose apps can only look has no such screen, and gets no picture of it.
     if (only.length && !only.some((name) => name.endsWith('review'))) return;

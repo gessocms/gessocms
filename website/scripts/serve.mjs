@@ -18,10 +18,19 @@ export function rules(text) {
   return out;
 }
 
+/** The path of an address, or one that does not exist if the address is broken. */
+function pathOf(address) {
+  try {
+    return normalize(decodeURIComponent(new URL(address, 'http://localhost').pathname));
+  } catch {
+    return '/404';
+  }
+}
+
 export function serve(port = 0) {
   const all = rules(readFileSync(dist + '_headers', 'utf8'));
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+    const path = pathOf(request.url);
     const wanted = join(dist, path.endsWith('/') ? path + 'index.html' : path);
     const found = wanted.startsWith(dist) && path !== '/_headers' && existsSync(wanted) && statSync(wanted).isFile();
     const file = found ? wanted : dist + '404.html';
@@ -41,7 +50,7 @@ export function serve(port = 0) {
   return new Promise((done) => server.listen(port, '127.0.0.1', () => done(server)));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const server = await serve(Number(process.argv[2] ?? 5012));
   console.log(`http://localhost:${server.address().port}`);
 }

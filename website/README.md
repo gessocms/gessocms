@@ -1,13 +1,13 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS. It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands and closes the menu on a phone.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS. It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
 
 | | |
 | --- | --- |
 | `src/page.mjs` | The words and the structure. |
 | `src/style.css`, `src/page.ts` | The look, and the script. The brush is the one of the sign-in page (`editor/src/auth/brush.ts`). |
 | `data/site.json` | Addresses, and what exists already. |
-| `data/speed.json` | What the speed table shows. `scripts/speed.mjs` writes it. |
+| `data/speed.json` | What the speed tables show. `scripts/speed.mjs` writes it. |
 | `pictures/` | Photographs of the app. `scripts/pictures.mjs` takes them. |
 | `public/` | Copied as it is: the font, and the headers for Cloudflare. |
 | `dist/` | The finished website, written by `scripts/build.mjs`. Not committed. |
@@ -24,7 +24,7 @@ node scripts/serve.mjs     # http://localhost:5012
 npm test                   # links, headers, and that nothing comes from another host
 ```
 
-`npm run look` opens it at eight widths, light and dark, with [axe](https://github.com/dequelabs/axe-core), with less motion and without scripts. It uses the browser of `e2e/` (`cd e2e && npm ci` first). `CHROMIUM=/path/to/one` takes another browser.
+`npm run look` opens it at eight widths, light and dark, with [axe](https://github.com/dequelabs/axe-core), with large text, less motion, a slow script and no script, and on paper. It uses the browser of `e2e/` (`cd e2e && npm ci` first). `CHROMIUM=/path/to/one` takes another browser.
 
 `npx wrangler dev` runs it as Cloudflare does.
 
@@ -33,8 +33,8 @@ npm test                   # links, headers, and that nothing comes from another
 The page does not name what does not exist yet. `data/site.json` turns it on:
 
 - `demo`: the address of the public demo. The button **Try the demo** then takes the place of **Read the docs**.
-- `install`: the address of the installer. The commands then change from building the source to the installer. Set it when a release is out **and** the address answers with `install.sh`.
-- `suggestions`: `true` when AI apps can suggest changes. Take the pictures again first: the script then also takes `review` and `phone-review`, and the build stops without them.
+- `install`: the address of the installer. The buttons then say **Install**, and the commands change from building the source to the installer. Set it when a release is out **and** the address answers with `install.sh`.
+- `suggestions`: `true` when AI apps can suggest changes. Until then the page leads with the AI of the editor. Take the pictures again first: the script then also takes `review` and `phone-review`, and the build stops without them.
 
 ## New pictures
 
@@ -49,15 +49,15 @@ node website/scripts/pictures.mjs edit       # only this one
 
 The script starts a Gesso of its own, makes the site of a flower shop, changes a price and opens the publish panel, and photographs that in the light and the dark look. It contacts nothing but this computer. Look at the pictures before you commit them. The README shows `edit`.
 
-## The speed table
+## The speed tables
 
-It says "Not measured yet" until the systems of [`bench/`](../bench/README.md) have been measured on one machine:
+Until the systems of [`bench/`](../bench/README.md) have been measured on one machine, the page says what will be measured, and shows no table:
 
 ```sh
 node website/scripts/speed.mjs     # reads bench/results/
 ```
 
-It writes all systems or none, with the machine and the date. Write down a system that is faster than Gesso like any other.
+It writes all systems or none, with the machine and the date. It refuses results with a number missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
 
 ## Deploy
 

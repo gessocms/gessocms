@@ -1,26 +1,31 @@
-// The only script of the website: the brush, the button Copy, and the menu on a phone. Everything can be read without it.
+// The only script of the website: the brush, the button Copy, what scrolls, and the menu on a phone. Everything can be read without it.
 import type { Live } from '../../editor/src/auth/brush';
 
 const box = document.querySelector<HTMLElement>('.brush');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let live: Live | undefined;
+/** Whether the finished picture was there already. Then nobody sees it painted once more: it only comes to life. */
+let seen = false;
 
 /** The brush of the sign-in page, alive as it is there. It draws only while something moves, and nothing while nobody sees it. */
 async function wake() {
+  const { start } = calm.matches ? {} : await import('../../editor/src/auth/brush');
+  seen ||= calm.matches || getComputedStyle(box!.querySelector('svg')!).visibility === 'visible';
   live?.stop();
   live = undefined;
   box!.querySelector('.air')?.remove();
   box!.classList.remove('live');
-  if (calm.matches) return;
-  const { start } = await import('../../editor/src/auth/brush');
+  if (!start || calm.matches) return;
   const canvas = document.createElement('canvas');
   const air = document.createElement('div');
   air.className = 'air';
   air.append(canvas);
   box!.append(air);
   try {
-    live = start(canvas, { intro: true, secret: false });
-    box!.classList.add('live');
+    live = start(canvas, { intro: !seen, secret: false });
+    seen = true;
+    // The picture goes with the first frame that moves. A program that only draws the page once never gets there, and keeps it.
+    requestAnimationFrame(() => box!.classList.toggle('live', canvas.isConnected));
   } catch {
     air.remove();
   }
@@ -28,6 +33,8 @@ async function wake() {
 if (box) {
   void wake();
   calm.addEventListener('change', wake);
+  // The brush takes its ink from the page when it starts.
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', wake);
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
@@ -36,10 +43,23 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
   button.addEventListener('click', async () => {
     const text = button.closest('.code')!.querySelector('code')!.textContent!;
     const said = await navigator.clipboard.writeText(text).then(() => 'Copied', () => 'Select it instead');
-    button.textContent = said;
-    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    const status = document.querySelector('[role=status]')!;
+    button.textContent = status.textContent = said;
+    setTimeout(() => {
+      button.textContent = 'Copy';
+      status.textContent = '';
+    }, 2000);
   });
 }
+
+// The keyboard stops only at what it can scroll there.
+const sizes = new ResizeObserver((boxes) => {
+  for (const { target } of boxes) {
+    if (target.scrollWidth > target.clientWidth) target.setAttribute('tabindex', '0');
+    else target.removeAttribute('tabindex');
+  }
+});
+for (const wide of document.querySelectorAll('pre, .scroll')) sizes.observe(wide);
 
 const menu = document.querySelector<HTMLDetailsElement>('details.narrow');
 menu?.addEventListener('click', (event) => {
@@ -50,6 +70,9 @@ document.addEventListener('keydown', (event) => {
   menu.open = false;
   menu.querySelector('summary')!.focus();
 });
-document.addEventListener('pointerdown', (event) => {
-  if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
-});
+// Closed as soon as somebody goes on elsewhere, with the pointer or the keyboard.
+for (const away of ['pointerdown', 'focusin']) {
+  document.addEventListener(away, (event) => {
+    if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+  });
+}

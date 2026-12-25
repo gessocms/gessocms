@@ -47,7 +47,7 @@ const stamp = (name) => {
   return `/${to}`;
 };
 /** A picture in the look of the reader's device, in two sizes, and another one for a phone if there is one. */
-function picture(name, alt, { phone, sizes, eager }) {
+function picture(name, alt, { phone, phoneSizes = '92vw', sizes, eager }) {
   const files = (id) => `${stamp(`${id}-small`)} ${size(`${id}-small`)[0]}w, ${stamp(id)} ${size(id)[0]}w`;
   const [width, height] = size(`${name}-light-small`);
   const source = (id, media, wide) => {
@@ -55,7 +55,7 @@ function picture(name, alt, { phone, sizes, eager }) {
     return `<source media="${media}" srcset="${files(id)}" sizes="${wide}" width="${w}" height="${h}">`;
   };
   const small = '(max-width: 640px)', dark = '(prefers-color-scheme: dark)';
-  return `<picture>${phone ? source(`${phone}-dark`, `${small} and ${dark}`, '92vw') + source(`${phone}-light`, small, '92vw') : ''}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
+  return `<picture>${phone ? source(`${phone}-dark`, `${small} and ${dark}`, phoneSizes) + source(`${phone}-light`, small, phoneSizes) : ''}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
 }
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
