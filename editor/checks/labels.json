@@ -153,6 +153,10 @@
       "means": "Close this and change nothing."
     },
     {
+      "label": "Change the logo",
+      "means": "Pick another picture for the header."
+    },
+    {
       "label": "Change the picture",
       "means": "Put another picture in the place of this one."
     },
@@ -175,6 +179,10 @@
     {
       "label": "Checking",
       "means": "The page is looked at before it goes live."
+    },
+    {
+      "label": "Choose a logo",
+      "means": "Pick the picture that stands in place of the site name in the header."
     },
     {
       "label": "Choose a name for",
@@ -763,6 +771,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove the logo",
+      "means": "Show the site name as text in the header again."
     },
     {
       "label": "Remove this",

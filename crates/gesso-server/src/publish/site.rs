@@ -249,6 +249,7 @@ impl Site {
             render::forms(tree, &mut shared_uses.forms);
             render::listed_collections(tree, &mut shared_uses.collections);
         }
+        shared_uses.images.extend(appearance.pictures());
         let all: Vec<&Uses> = match ask.only {
             Some(only) => only.iter().copied().chain([&shared_uses]).collect(),
             None => rows
@@ -412,6 +413,13 @@ impl Site {
                 Ok((id.clone(), key, row.row.parse()?))
             })
             .collect::<Result<_, DbError>>()?;
+        let mut shell = appearance.shell(&offline);
+        let logo = shell.header.as_mut().and_then(|h| h.logo.as_mut());
+        if let Some((logo, found)) =
+            logo.and_then(|logo| media.resolve(&logo.src).map(|f| (logo, f)))
+        {
+            *logo = found;
+        }
         let templates = made
             .into_iter()
             .map(|(id, key, page)| (id, (key, Template::of(&page, &media))))
@@ -433,7 +441,7 @@ impl Site {
                 webfont_family: appearance.webfont_family(),
                 head_html: appearance.head_html(),
                 head,
-                shell: appearance.shell(&offline),
+                shell,
             },
             opts: if ask.pretty {
                 RenderOptions::pretty()

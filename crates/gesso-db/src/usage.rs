@@ -459,6 +459,7 @@ fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, Str
             // `design` is where names and styles are made, not used.
             let kind = match key.as_str() {
                 "favicon" => "favicon",
+                "header" => "header",
                 _ => "appearance",
             };
             found.insert(kind, String::new());

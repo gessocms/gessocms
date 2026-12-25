@@ -21,8 +21,8 @@ use gesso_core::roles::Permission;
 use gesso_db::{approvals, parts::Version, DbError};
 use gesso_render::{
     check_head_html, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
-    sanitize_webfont_href, theme_font, webfont_host, AnalyticsProvider, AnalyticsTag, MenuLink,
-    RemovedTag, RenderNode, RenderNodeKind, SiteFooter, SiteHeader, SiteShell, SiteTheme,
+    sanitize_webfont_href, theme_font, webfont_host, AnalyticsProvider, AnalyticsTag, ImageAsset,
+    MenuLink, RemovedTag, RenderNode, RenderNodeKind, SiteFooter, SiteHeader, SiteShell, SiteTheme,
     MAX_ANALYTICS_TAGS, MAX_HEAD_HTML,
 };
 use serde::{Deserialize, Serialize};
@@ -216,6 +216,9 @@ struct Header {
     center: bool,
     #[serde(default)]
     line: bool,
+    /// A picture of the library that stands for the name of the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    logo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     button: Option<HeaderButton>,
 }
@@ -374,6 +377,8 @@ impl Appearance {
                     && t.spacing <= 96
             })
             && self.look.is_none_or(|look| look <= CURRENT_LOOK)
+            && (self.header.iter().flat_map(|h| &h.logo))
+                .all(|logo| sanitize_favicon(logo).is_some())
             && self
                 .header
                 .iter()
@@ -468,6 +473,7 @@ impl Appearance {
                 show: true,
                 center: false,
                 line: true,
+                logo: None,
                 button: None,
             });
             self.footer = Some(Footer {
@@ -556,6 +562,7 @@ impl Appearance {
                 .then(|| SiteHeader {
                     center: header.is_some_and(|h| h.center),
                     line: header.is_some_and(|h| h.line),
+                    logo: self.logo().map(|src| ImageAsset::new(src, "")),
                     action: header
                         .and_then(|h| h.button.as_ref())
                         .filter(|b| !is_offline(&b.href, offline))
@@ -575,6 +582,18 @@ impl Appearance {
         hrefs
             .chain(button.map(|b| b.href.as_str()))
             .filter_map(page_slug)
+    }
+
+    /// The picture in place of the site name, while the header is there.
+    fn logo(&self) -> Option<String> {
+        let header = self.header.as_ref().filter(|h| h.show)?;
+        header.logo.as_deref().and_then(sanitize_favicon)
+    }
+
+    /// Pictures around every page that are not blocks.
+    pub(crate) fn pictures(&self) -> impl Iterator<Item = String> {
+        let logo = self.logo().filter(|_| self.is_current());
+        self.favicon().into_iter().chain(logo)
     }
 
     pub fn favicon(&self) -> Option<String> {

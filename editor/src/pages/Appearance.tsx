@@ -39,7 +39,7 @@ export type Data = {
   theme: Theme | null;
   /** Absent on a site from before Gesso drew a header from the theme. */
   look?: number;
-  header?: { show: boolean; center: boolean; line: boolean; button?: { label: string; href: string } };
+  header?: { show: boolean; center: boolean; line: boolean; logo?: string; button?: { label: string; href: string } };
   footer?: { show: boolean; text: string; menu: boolean };
   favicon?: string | null;
   webfont_url?: string | null;

@@ -318,6 +318,52 @@ async fn srcset_uses_existing_media_variants_and_copies_files() {
     assert_eq!(files(&out.join("media")).len(), 2);
 }
 
+/// A host has nothing but the files of the site, so the pictures around the
+/// pages go along with them.
+#[tokio::test]
+async fn the_logo_and_the_icon_are_files_of_the_site() {
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let page = json!({ "id": "root", "kind": "page", "children": [] });
+    let page = fixture::page(&pool, &site, "", "Home", page).await;
+    published::publish_page(&pool, &page).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let media_dir = tmp.path().join("data/media");
+    let [logo, icon] = ["ab", "cd"].map(|start| start.repeat(32));
+    for hash in [&logo, &icon] {
+        media(&pool, &media_dir, hash, "Library words").await;
+    }
+    let shown = async |header: Value| {
+        let look = json!({ "revision": 1, "links": [], "theme": null, "look": 1, "header": header,
+            "favicon": format!("/media/{icon}.jpg") });
+        sqlx::query("INSERT OR REPLACE INTO site_appearance VALUES (?, 1, ?)")
+            .bind(&site)
+            .bind(look.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let out = tmp.path().join("dist");
+        let mut req = request(&out, &tmp.path().join("data"));
+        req.media_dir = Some(media_dir.clone());
+        publish_site(&pool, req).await.unwrap();
+        let there = [&logo, &icon].map(|hash| out.join(format!("media/{hash}.jpg")).exists());
+        (fs::read_to_string(out.join("index.html")).unwrap(), there)
+    };
+    let (html, there) = shown(json!({ "show": true })).await;
+    assert!(!html.contains("site-name img"), "{html}");
+    assert_eq!(there, [false, true]);
+    let with = json!({ "show": true, "logo": format!("/media/{logo}.jpg") });
+    let (html, there) = shown(with).await;
+    // A copy that is large enough, described by the name of the site.
+    let start = "<a class=\"site-name\" href=\"/\" aria-current=\"page\">";
+    let image = format!(
+        "{start}<img src=\"/media/{logo}-480.jpg\" width=\"1200\" height=\"600\" alt=\"Acme\"></a>"
+    );
+    assert!(html.contains(&image), "{html}");
+    assert!(html.contains(".site-name img{"));
+    assert_eq!(there, [true, true]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_publishes_never_hide_the_site_or_fail_with_io() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

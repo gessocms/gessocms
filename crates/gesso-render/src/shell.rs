@@ -8,7 +8,7 @@
 
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime};
-use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::model::{ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage, RenderSite};
 use crate::phrases::{self, Phrases, ENGLISH};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::theme::{self, SiteTheme};
@@ -51,6 +51,9 @@ pub struct SiteHeader {
     pub center: bool,
     /// Line under the header.
     pub line: bool,
+    /// Shown instead of the name, which describes it. Its own `alt` is not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<ImageAsset>,
     /// Button after the menu. Its `children` are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<MenuLink>,
@@ -64,6 +67,10 @@ pub struct SiteFooter {
 }
 
 const CSS: &str = include_str!("shell.css");
+/// Only for a header with a logo.
+const LOGO_CSS: &str = ".site-name img{display:block;width:auto;height:44px;max-width:min(240px,52vw);object-fit:contain;object-position:0}.site-center .site-name img{height:72px;margin-inline:auto;object-position:50%}";
+/// Twice the height of the largest logo, for sharp screens.
+const LOGO_HEIGHT: u64 = 144;
 const PHONE_CSS: &str = include_str!("shell-phone.css");
 
 /// Around what is the page's own, so that a screen reader can go there.
@@ -116,6 +123,8 @@ fn fold_at(site: &RenderSite, header: &SiteHeader) -> u32 {
         .map_or(0.0, |a| ems(&a.label) * 16.0 + 64.0);
     let name = if header.center {
         0.0
+    } else if header.logo.is_some() {
+        240.0 + 32.0
     } else {
         ems(&site.name) * 19.0 + 32.0
     };
@@ -151,6 +160,9 @@ pub(crate) fn stylesheet(
         out.push_str(".site-header,.site-footer{font-family:system-ui,sans-serif;background:var(--site-paper)}");
     }
     if let Some(h) = shell.header.as_ref().filter(|_| header) {
+        if h.logo.is_some() {
+            out.push_str(LOGO_CSS);
+        }
         let _ = write!(out, "@media (max-width:{}px){{", fold_at(site, h));
         out.extend(PHONE_CSS.lines());
         out.push('}');
@@ -176,7 +188,19 @@ fn link(
     class: &str,
     link: &MenuLink,
 ) {
-    let Some(href) = sanitize_url(&link.href, UrlKind::Link) else {
+    link_around(out, site, ext, (slug, class, &link.href), |out| {
+        escape_text_into(&link.label, out);
+    });
+}
+
+fn link_around(
+    out: &mut String,
+    site: &RenderSite,
+    ext: &ExtensionRuntime,
+    (slug, class, href): (Option<&str>, &str, &str),
+    inside: impl FnOnce(&mut String),
+) {
+    let Some(href) = sanitize_url(href, UrlKind::Link) else {
         return;
     };
     out.push_str("<a");
@@ -194,8 +218,36 @@ fn link(
         let _ = write!(out, " rel=\"{rel}\"{target}");
     }
     out.push('>');
-    escape_text_into(&link.label, out);
+    inside(out);
     out.push_str("</a>");
+}
+
+/// The logo of a site. A stored picture can be far larger than a header, so the
+/// smallest copy that is sharp enough stands for it.
+fn write_logo(out: &mut String, logo: &ImageAsset, name: &str) {
+    let size = logo
+        .width
+        .zip(logo.height)
+        .filter(|(w, h)| *w > 0 && *h > 0);
+    let enough = |v: &&ImageVariant| {
+        size.is_some_and(|(w, h)| u64::from(v.width) * u64::from(h) >= LOGO_HEIGHT * u64::from(w))
+    };
+    let copies = logo.variants.iter().filter(enough);
+    let src = copies
+        .min_by_key(|v| (v.width, !v.is_webp()))
+        .map_or(&logo.src, |v| &v.src);
+    let Some(src) = sanitize_url(src, UrlKind::Resource) else {
+        return escape_text_into(name, out);
+    };
+    out.push_str("<img src=\"");
+    escape_attr_into(&src, out);
+    out.push('"');
+    if let Some((w, h)) = size {
+        let _ = write!(out, " width=\"{w}\" height=\"{h}\"");
+    }
+    out.push_str(" alt=\"");
+    escape_attr_into(name, out);
+    out.push_str("\">");
 }
 
 /// The links of the menu, each with those below it.
@@ -262,12 +314,16 @@ pub(crate) fn write_header(
         out.push_str(" site-line");
     }
     out.push_str("\">");
-    let home = MenuLink {
-        label: site.name.clone(),
-        href: "/".into(),
-        children: Vec::new(),
-    };
-    link(out, site, ext, slug, "site-name", &home);
+    link_around(
+        out,
+        site,
+        ext,
+        (slug, "site-name", "/"),
+        |out| match &header.logo {
+            Some(logo) => write_logo(out, logo, &site.name),
+            None => escape_text_into(&site.name, out),
+        },
+    );
     if !menu.is_empty() || header.action.is_some() {
         let words = words(site);
         let _ = write!(

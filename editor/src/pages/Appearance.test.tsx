@@ -46,3 +46,21 @@ it('says that visitors see it once the site is online', async () => {
   await publish();
   await vi.waitFor(() => expect(status()).toBe('Published. Visitors see it now.'));
 });
+
+it('puts a logo in the header, and the name back in its place', async () => {
+  const logo = `/media/${'ab'.repeat(32)}.svg`;
+  const doc = { revision: 1, links: [], theme: null, look: 1, header: { show: true, center: false, line: false, logo } };
+  const sent: { header?: object }[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') sent.push(JSON.parse(init.body as string));
+    return Response.json(url.endsWith('/appearance') ? doc : url.includes('/pages') ? { pages: [] } : {});
+  });
+  await act(() => render(<Appearance tab="Navigation" siteId="s" writer />, host));
+  await vi.waitFor(() => expect(host.querySelector('.ap-logo img')?.getAttribute('src')).toBe(logo));
+  const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!.click());
+  await press('Remove the logo');
+  expect(host.querySelector('.ap-logo')!.textContent).toContain('Choose a logo');
+  await press('Publish changes');
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0].header).toEqual({ show: true, center: false, line: false });
+});

@@ -173,7 +173,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11264}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-17408}"
+  # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-18944}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js.
   ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-22528}"

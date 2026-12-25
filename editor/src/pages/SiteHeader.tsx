@@ -1,5 +1,9 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import { loadMediaPicker } from '../media/load';
 import { Button, Input } from '../ui/controls';
+import { messageOf } from '../api/message';
+import { announce } from '../ui/notice';
 import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data } from './Appearance';
 import { Goal } from './Goal';
@@ -11,6 +15,26 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (o
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
       <span>{children}</span>
     </label>
+  );
+}
+
+type Picker = typeof import('../media/MediaPicker').MediaPicker;
+
+/** The picture that stands for the name of the site. */
+function Logo({ src, change }: { src?: string; change: (src: string | undefined) => void }) {
+  const [Media, open] = useState<Picker | null>(null);
+  const choose = () => void loadMediaPicker().then((m) => open(() => m.MediaPicker), (cause) => announce(messageOf(cause)));
+  return (
+    <div class="ap-field ap-logo">
+      <span id="ap-logo">{t('pages.SiteHeader.logo')}</span>
+      <div class="ap-row" role="group" aria-labelledby="ap-logo">
+        {src && <img src={src} alt="" />}
+        <Button onClick={choose}>{src ? t('pages.SiteHeader.change_the_logo') : t('pages.SiteHeader.choose_a_logo')}</Button>
+        {src && <Button onClick={() => change(undefined)}>{t('pages.SiteHeader.remove_the_logo')}</Button>}
+      </div>
+      <small>{src ? t('pages.SiteHeader.it_stands_in_place_of') : t('pages.SiteHeader.without_one_the_site_name')}</small>
+      {Media && <Media onPick={(image) => { change(image.src); open(null); }} onClose={() => open(null)} />}
+    </div>
   );
 }
 
@@ -54,6 +78,7 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
         </Check>
         {header.show && (
           <>
+            <Logo src={header.logo} change={(logo) => setHeader({ logo })} />
             <Check checked={header.center} onChange={(center) => setHeader({ center })}>{t('pages.SiteHeader.center_the_name_above_the')}</Check>
             <Check checked={header.line} onChange={(line) => setHeader({ line })}>{t('pages.SiteHeader.line_under_the_header')}</Check>
             <div class="ap-pair">
