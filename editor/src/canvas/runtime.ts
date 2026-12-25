@@ -449,12 +449,10 @@ export function bootCanvas(
       if (href) v.attrs.href = href;
       else if (kind === 'button') v.attrs.type = 'button';
     }
-    // Around blocks that say it, as on a card of a page that was brought here.
-    const isSaid = kind === 'link' && props.label === '' && v.children.length > 0;
     if (words) v.text = str(shown?.text);
-    else if (isSaid) v.text = own;
     else if (kind === 'button') v.text = (!named && str(props.label)) || own || t('canvas.runtime.button');
-    else if (kind === 'link') v.text = own || str(props.href);
+    // Not around blocks that say it, as on a card of a page that was brought here.
+    else if (kind === 'link' && (props.label !== '' || !v.children.length)) v.text = own || str(props.href);
     else v.text = own;
     const awaited = waits(node);
     if (awaited) {

@@ -113,7 +113,8 @@ declare -A ON_DEMAND=(
   # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
   # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
   # whose words name where a link in a text leads (0.1 KB).
-  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14592}"
+  # Says states, dark mode, block styles and each look of a shared part (1.2 KB, shared with the history).
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-15872}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10752}"
@@ -121,7 +122,7 @@ declare -A ON_DEMAND=(
   # Shows the words of a suggestion as they come, can stop, and says what was used (0.7 KB).
   # Asks before a page is published without the suggestion on its canvas (0.4 KB, and 1.2 KB of the
   # shared dialog, which the page editor has).
-  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-10880}"
   # Help with a text, a picture, a summary or a draft, for whoever has entered a key. The entries
   # that offer it hold only the button for it, which shows nothing without a key (0.3 KB shared).
   ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-7424}"
@@ -134,13 +135,14 @@ declare -A ON_DEMAND=(
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
   # Links for calls and mail in a text follow the number or address they say (0.9 KB, shared by the three with fields).
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-53248}"
+  # Says states, dark mode, block styles and each look of a shared part in a comparison (0.5 KB, shared).
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-53888}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
   # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
   # Links for calls and mail follow what they say (0.9 KB).
   # What it shares with a page also makes one from a saved template (0.1 KB),
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65408}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-65536}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -148,7 +150,8 @@ declare -A ON_DEMAND=(
   # and where a link in a text leads (0.1 KB).
   # Any two versions can be compared, and single fields put back (1.4 KB, shared with versions.js).
   # Marks what differs in both of two versions and scrolls them together (0.1 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-39680}"
+  # Says states, dark mode, block styles and each look of a shared part in a comparison, so that no change is left unsaid (0.7 KB).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-40448}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -175,7 +178,7 @@ declare -A ON_DEMAND=(
   # each fact when its field is left, says what is still suggested (0.5 KB), and asks
   # before a tab closes over a field that is not stored yet (0.7 KB, shared).
   # The parts it shares with the other screens (0.1 KB).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17792}"
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-17920}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
   # An owner can say that a price which looks like the example is right.
   ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-9728}"
@@ -194,7 +197,8 @@ declare -A ON_DEMAND=(
   # The review says before anybody presses what goes online at once or stays a draft and why, what else waits
   # in the same draft, that visitors still read what was taken back, and brings back what was discarded
   # (1.5 KB, most of it words).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-38656}"
+  # Says states, dark mode, block styles and each look of a shared part, opens the tabs that hold a change, and shows both sides in dark mode too (1.7 KB).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-40448}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
@@ -343,7 +347,8 @@ declare -A ON_DEMAND=(
   # Says the fields a shared part gives a name to, and the same sums (0.6 KB).
   # Keeps that name when the address changes, and names the contents of one section (0.1 KB).
   # Has the button that asks the AI (0.3 KB).
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20736}"
+  # The names of the new blocks and the button of the AI in one build (0.2 KB).
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-20992}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -399,7 +404,8 @@ declare -A ON_DEMAND=(
   # Pastes and moves several blocks, copies looks, adds above or in place of a block, and says what was done (1.8 KB).
   # Keeps the name a map, a film or a calendar was chosen by, and Tab in a table (0.1 KB).
   # Puts another version of a text in its place, when somebody asks the AI for one (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-28032}"
+  # What it needs from the AI and what it needs from the design meet here for the first time (0.1 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-28160}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.
@@ -429,7 +435,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-9728}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19200}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19328}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9984}"
   # Pages in the trash: restore, delete forever, and the way there.
@@ -462,7 +468,8 @@ declare -A ON_DEMAND=(
   # Says in one line what changed in each version (2.8 KB, shared with items).
   # Any two can be compared, side by side too, and single blocks put back (1.7 KB).
   # The marks in both of two states come with a file of their own, shared with changes.js (0.9 KB for the way there).
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-23296}"
+  # Says states, dark mode, block styles and each look of a shared part (0.6 KB).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-24064}"
   ["${DIST}/assets/bothSides.js"]="${BOTH_SIDES_BUDGET_BYTES:-8192}"
 )
 

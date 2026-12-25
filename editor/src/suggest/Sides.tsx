@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
-import { useNames } from '../look/site';
+import type { Names } from '../look/names';
 import { placeParts } from '../parts/parts';
 import type { Node } from '../state/types';
 import { Button } from '../ui/controls';
@@ -46,7 +47,7 @@ export function Sides({ siteId, pageId, before, after, pictures, files, load }: 
 }) {
   const [phone, narrow] = useState(() => innerWidth < 640);
   const [dark, darken] = useState(false);
-  const names = useNames(siteId);
+  const names = useLoaded((signal) => request<Names>(`/sites/${encodeURIComponent(siteId)}/design`, { signal }), [siteId]).value;
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const drawn = useMemo(() => {
     if (!placed) return undefined;
