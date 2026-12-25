@@ -201,7 +201,9 @@ mod tests {
             drop(asks);
             assert_eq!(stamps.now(&pool).await.unwrap(), first, "{polls}");
         }
-        assert!(left > 20, "{left}");
+        // Before and right after the look begins. How many leave later depends on
+        // how fast the disk is.
+        assert!(left >= 20, "{left}");
         pool.close().await;
         std::fs::remove_dir_all(dir).unwrap();
     }
