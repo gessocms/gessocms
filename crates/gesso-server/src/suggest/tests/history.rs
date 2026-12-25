@@ -167,7 +167,7 @@ async fn a_kept_suggestion_is_taken_back_around_what_came_back_since() {
     desk.bench.undo(&id).await;
     assert_eq!(desk.text(&desk.price).await.as_deref(), Some("$8"));
     assert_eq!(desk.text(&desk.note).await.as_deref(), Some("By Carla"));
-    assert_eq!(desk.authors().await, [desk.carla.id.clone()]);
+    assert_eq!(desk.authors().await, std::slice::from_ref(&desk.carla.id));
 }
 
 #[tokio::test]
