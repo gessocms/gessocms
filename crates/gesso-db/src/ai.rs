@@ -46,6 +46,75 @@ pub struct NewPrompt<'a> {
     pub ip: Option<&'a str>,
 }
 
+/// Months of use that are kept for a person.
+const MONTHS: i64 = 12;
+
+/// Requests and tokens of one month.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Use {
+    pub asked: i64,
+    pub read: i64,
+    pub written: i64,
+}
+
+/// Add to what a person used this month, and say what it is now.
+pub async fn use_in(conn: &mut SqliteConnection, user_id: &str, add: Use) -> Result<Use, DbError> {
+    let now = sqlx::query_as!(
+        Use,
+        r#"
+        INSERT INTO ai_use (user_id, month, asked, read, written)
+        VALUES (?, strftime('%Y-%m', 'now'), ?, ?, ?)
+        ON CONFLICT (user_id, month) DO UPDATE SET
+            asked = asked + excluded.asked,
+            read = read + excluded.read,
+            written = written + excluded.written
+        RETURNING asked AS "asked!", read AS "read!", written AS "written!"
+        "#,
+        user_id,
+        add.asked,
+        add.read,
+        add.written
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    sqlx::query!(
+        r#"
+        DELETE FROM ai_use WHERE user_id = ?1 AND month NOT IN (
+            SELECT month FROM ai_use WHERE user_id = ?1 ORDER BY month DESC LIMIT ?2
+        )
+        "#,
+        user_id,
+        MONTHS
+    )
+    .execute(conn)
+    .await?;
+    Ok(now)
+}
+
+/// What a person used this month.
+pub async fn used(pool: &SqlitePool, user_id: &str) -> Result<Use, DbError> {
+    let row = sqlx::query_as!(
+        Use,
+        r#"
+        SELECT asked AS "asked!", read AS "read!", written AS "written!"
+        FROM ai_use WHERE user_id = ? AND month = strftime('%Y-%m', 'now')
+        "#,
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.unwrap_or_default())
+}
+
+/// Whether a person can ask the AI of the editor.
+pub async fn is_set_up(pool: &SqlitePool, user_id: &str) -> Result<bool, DbError> {
+    let row = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM ai_credentials WHERE user_id = ?) AS "there!: bool""#,
+        user_id
+    );
+    Ok(row.fetch_one(pool).await?)
+}
+
 pub async fn get_credential(
     pool: &SqlitePool,
     user_id: &str,

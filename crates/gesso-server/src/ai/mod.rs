@@ -1,10 +1,12 @@
 //! Bring-your-own-key AI proposals.
 //!
-//! The editor sends a prompt. This module calls the configured provider through
-//! the egress allowlist and hands the edits it returns to [`crate::suggest`],
-//! the service that connected apps use too. What comes out is a change that
-//! waits for the person: the page is unchanged until keep.
+//! The editor sends a question. This module calls the configured provider
+//! through the egress allowlist and hands on what it writes. Edits and new
+//! drafts go through [`crate::suggest`], the service that connected apps use
+//! too: a page is unchanged until the person keeps them. Words go back to the
+//! editor, where the person puts them in.
 
+mod ask;
 pub(crate) mod crypto;
 pub(crate) mod egress;
 mod limit;
@@ -13,6 +15,8 @@ mod prompt;
 mod provider;
 mod routes;
 
+#[cfg(test)]
+mod ask_tests;
 #[cfg(test)]
 mod tests;
 
