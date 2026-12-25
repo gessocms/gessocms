@@ -14,7 +14,7 @@ test('somebody who may not design adds words, and a look is refused without stop
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await writeWithoutDesign(browser, BIN)).toEqual({
-    offered: ['Heading', 'Text', 'Formatted text', 'Button', 'Picture', 'Icon', 'Video', 'Dividing line', 'Fold-out text', 'Form', 'Add a section'],
+    offered: ['Heading', 'Text', 'Formatted text', 'Button', 'Picture', 'Icon', 'Video', 'Dividing line', 'Fold-out text', 'Form', 'Code', 'Recording', 'Add a section'],
     added: true,
     mine: 1,
     refused: 'The server refused this edit: Only people who may change the design can change how this looks: Section “Who writes here”.',
@@ -40,5 +40,6 @@ test('what a writer pastes from another page or adds is never refused afterwards
   const { done, refused } = await pasteAndAddEverything(browser, BIN);
   expect(refused).toEqual([]);
   expect(done.pasted).toBeGreaterThan(300);
-  expect([done.blocks, done.sections]).toEqual([9, 14]);
+  // All but a picture, and all sections but the three that list posts.
+  expect([done.blocks, done.sections]).toEqual([11, 45]);
 });

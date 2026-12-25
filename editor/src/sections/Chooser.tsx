@@ -15,9 +15,11 @@ interface Own {
 }
 
 /** The blocks of all sections, `assets/sectionTrees.js`. They are on their way while somebody looks. */
-const loadTrees = (): Promise<typeof import('./catalogue')> => {
+type Trees = typeof import('./catalogue');
+let trees: Trees | undefined;
+const loadTrees = async (): Promise<Trees> => {
   const url = './sectionTrees.js';
-  return import.meta.env.DEV ? import('./catalogue') : import(/* @vite-ignore */ url);
+  return trees ??= await (import.meta.env.DEV ? import('./catalogue') : import(/* @vite-ignore */ url)) as Trees;
 };
 
 const ALL = SECTIONS.map((section) => ({ ...section, find: `${section.name} ${section.about} ${section.search}`.toLowerCase() }));
@@ -57,7 +59,8 @@ export function Chooser({ root, selection, site, onAdded, close }: {
   // Together under what they are for. Somebody who searches wants the few that fit.
   const groups = words.length ? [''] : [...new Set(ALL.map((section) => section.group))];
   const add = async (id: string) => {
-    const trees = await loadTrees().catch(() => null);
+    // Without waiting when they are here: a phone shows its keyboard only within the tap itself.
+    if (!trees) await loadTrees().catch(() => {});
     // Closed in the meantime.
     if (!dialog.current) return;
     const op = trees?.sectionOp(root, selection, id, own?.texts[id]);

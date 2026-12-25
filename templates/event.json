@@ -9,13 +9,13 @@
     "footer": { "text": "See you there.", "menu": true }
   },
   "samples": [
-    { "text": "Old Tram Depot, 7 Harbour Lane", "what": "address" },
     { "text": "7 Harbour Lane", "what": "address" },
     { "text": "€45", "what": "price" },
     { "text": "€75", "what": "price" },
     { "text": "hello@example.com", "what": "mail" },
     { "text": "Two days about streets, and the people who use them.", "what": "claim" },
     { "text": "Saturday and Sunday, 12 and 13 June", "what": "claim" },
+    { "text": "Old Tram Depot", "what": "claim" },
     { "text": "Doors, coffee and name badges", "what": "claim" },
     { "text": "What a street remembers", "what": "claim" },
     { "text": "Maps for people on foot", "what": "claim" },
@@ -116,13 +116,8 @@
                         "props": { "look": "body" },
                         "style": { "margin": "0", "font-weight": "700" }
                       },
-                      {
-                        "id": "hero-where",
-                        "kind": "text",
-                        "text": "Old Tram Depot, 7 Harbour Lane",
-                        "props": { "look": "body" },
-                        "style": { "margin": "0" }
-                      }
+                      { "id": "hero-where", "kind": "text", "text": "Old Tram Depot", "props": { "look": "body" }, "style": { "margin": "0" } },
+                      { "id": "hero-street", "kind": "text", "text": "7 Harbour Lane", "props": { "look": "body" }, "style": { "margin": "0" } }
                     ]
                   },
                   {
