@@ -190,3 +190,31 @@ async fn a_backup_does_not_upgrade_the_database() {
     assert_eq!(gesso_db::open::schema(&pool).await.unwrap().pending, 1);
     pool.close().await;
 }
+
+#[test]
+fn an_archive_gets_no_more_room_than_there_is() {
+    let room = |media, all| Room { media, all };
+    let take = |room: &mut Room, name: &str, size| room.take(Path::new(name), size);
+    let said = |r: Result<(), BackupError>| r.unwrap_err().to_string();
+
+    let mut small = room(u64::MAX, 100);
+    take(&mut small, "gesso.db", 60).unwrap();
+    take(&mut small, "media/a", 40).unwrap();
+    let why = said(take(&mut small, "media/b", 1));
+    assert!(why.contains("not enough disk space"), "{why}");
+
+    // A database is not among the pictures and files.
+    let mut limited = room(50, 1 << 40);
+    take(&mut limited, "gesso.db", 1 << 30).unwrap();
+    take(&mut limited, "media/a", 50).unwrap();
+    let why = said(take(&mut limited, "media/b", 1));
+    assert!(why.contains("storage limit"), "{why}");
+
+    take(&mut limited, "secret.key", 64).unwrap();
+    take(&mut limited, "manifest.json", 9 << 20).unwrap();
+    for name in ["secret.key", "manifest.json"] {
+        take(&mut limited, name, 1 << 30).unwrap_err();
+    }
+    let here = Room::on(&std::env::temp_dir(), Some(7));
+    assert!(here.media == 7 && here.all > 0);
+}

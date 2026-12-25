@@ -292,7 +292,8 @@ pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     let staging = child_temp(parent, "verify")?;
     fs::create_dir(&staging)?;
     restrict_dir(&staging)?;
-    let result = unpack(archive, &staging).and_then(|()| report_staging(&staging));
+    let room = Room::on(&staging, None);
+    let result = unpack(archive, &staging, room).and_then(|()| report_staging(&staging));
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -375,9 +376,55 @@ pub fn prune_stored(dir: &Path, keep: usize) -> Result<(), BackupError> {
     Ok(())
 }
 
-/// Unpack `archive` into the empty folder `staging` and check every file
-/// against the manifest.
-fn unpack(archive: &Path, staging: &Path) -> Result<(), BackupError> {
+/// How much an archive may take up when it is unpacked. It says so itself, one
+/// file after the other, so a small one that grows is stopped before it does.
+struct Room {
+    /// For pictures and files.
+    media: u64,
+    all: u64,
+}
+
+impl Room {
+    /// A list of a million files.
+    const LIST: u64 = 64 << 20;
+    const KEY: u64 = 4 << 10;
+
+    /// What is free on the disk with `folder`, less some for everybody else on
+    /// it. `media` is a limit of its own.
+    fn on(folder: &Path, media: Option<u64>) -> Self {
+        let free = crate::host::health::disk(folder).map_or(u64::MAX, |(free, _)| free);
+        Self {
+            media: media.unwrap_or(u64::MAX),
+            all: free - (free / 8).min(256 << 20),
+        }
+    }
+
+    fn take(&mut self, name: &Path, size: u64) -> Result<(), BackupError> {
+        let refuse = |text: &str| Err(BackupError::Message(text.into()));
+        let too_large = (name == Path::new(MANIFEST_NAME) && size > Self::LIST)
+            || (name == Path::new(crate::secretbox::KEY_FILE) && size > Self::KEY);
+        if too_large {
+            return refuse("the list of files or the key in this backup is far too large");
+        }
+        if name.starts_with(MEDIA_PREFIX) {
+            let Some(left) = self.media.checked_sub(size) else {
+                return refuse(
+                    "its pictures and files are more than the storage limit of this server",
+                );
+            };
+            self.media = left;
+        }
+        let Some(left) = self.all.checked_sub(size) else {
+            return refuse("not enough disk space to unpack the backup. Nothing was changed");
+        };
+        self.all = left;
+        Ok(())
+    }
+}
+
+/// Unpack `archive` into the empty folder `staging`, as far as there is `room`,
+/// and check every file against the manifest.
+fn unpack(archive: &Path, staging: &Path, mut room: Room) -> Result<(), BackupError> {
     let file = File::open(archive)?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(dec);
@@ -399,6 +446,8 @@ fn unpack(archive: &Path, staging: &Path) -> Result<(), BackupError> {
         }
         let rel = entry.path().map_err(tar_err)?;
         let name = archive_path_ok(&rel)?;
+        // The reader gives no more of an entry than this.
+        room.take(Path::new(&name), entry.size())?;
         let dest = staging.join(&name);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;

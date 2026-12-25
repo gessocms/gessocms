@@ -4,10 +4,11 @@
 use super::browser::Browser;
 use super::*;
 use crate::auth::totp;
+use crate::backup::restore::Installed;
 use crate::config::{Config, Secret};
 use crate::datadir::DataLock;
 use crate::host::leave;
-use crate::{secretbox, startup};
+use crate::startup;
 use std::path::{Path, PathBuf};
 
 const OWNER: &str = "owner@example.test";
@@ -33,18 +34,16 @@ impl Server {
         config.setup_token = Some(Secret::new(TOKEN));
         config.rate_limit_burst = 10_000;
         change(&mut config);
-        Self::start(config, None).await
+        Self::start(config, None, None).await
     }
 
-    async fn start(config: Config, lock: Option<DataLock>) -> Self {
+    async fn start(
+        mut config: Config,
+        lock: Option<DataLock>,
+        installed: Option<Installed>,
+    ) -> Self {
         let lock = lock.or_else(|| Some(startup::claim_data_dir(&config).unwrap()));
-        let mut now = config.clone();
-        let keys = secretbox::load(&now).unwrap();
-        let pool = startup::open_database(&now).await.unwrap();
-        secretbox::migrate(&pool, &keys).await.unwrap();
-        now.secret = Some(keys.current);
-        startup::remember_origin(&now, &pool).await;
-        let state = AppState::new(&now, pool);
+        let state = crate::start(&mut config, installed).await.unwrap();
         let app = crate::http::app_for_test(state.clone());
         Self {
             env: Env { app, state },
@@ -55,15 +54,22 @@ impl Server {
 
     /// Stop, do what somebody asked for, and start again.
     async fn next(self) -> Self {
+        self.next_with(|_| {}).await
+    }
+
+    /// `spoil` may break what is about to be done.
+    async fn next_with(self, spoil: impl FnOnce(&leave::Next)) -> Self {
         let Env { app, state } = self.env;
         let next = state.leaving.take().expect("nobody asked for anything");
+        spoil(&next);
         drop(app);
         state.pool.close().await;
         drop(state);
         let mut config = self.config;
-        config.handed = leave::carry_out(&config, next).await;
+        let installed;
+        (config.handed, installed) = leave::carry_out(&config, next).await;
         config.ensure_data_dirs().unwrap();
-        Self::start(config, self._lock).await
+        Self::start(config, self._lock, installed).await
     }
 
     fn data(&self) -> &Path {
@@ -395,4 +401,218 @@ async fn deleting_everything_goes_on_where_a_stop_interrupted_it() {
     assert!(names(&config.media_dir()).is_empty());
     drop(lock);
     crate::backup::erase::run_cli(&config, &args).unwrap();
+}
+
+const TO: &str = "/api/auth/move/finish";
+
+/// The archive with another key in it, and a list that agrees with that.
+fn with_other_key(archive: &[u8], key: &[u8]) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
+    let mut out = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::fast(),
+    ));
+    for entry in tar.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let name = entry.path().unwrap().display().to_string();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+        if name == "secret.key" {
+            bytes = key.to_vec();
+        }
+        if name == "manifest.json" {
+            let mut list: Value = serde_json::from_slice(&bytes).unwrap();
+            let files = list["files"].as_array_mut().unwrap();
+            let own = files.iter_mut().find(|f| f["path"] == "secret.key");
+            let own = own.expect("an archive with a key");
+            let hash = Sha256::digest(key);
+            own["sha256"] = json!(hash.iter().map(|b| format!("{b:02x}")).collect::<String>());
+            own["size"] = json!(key.len());
+            bytes = serde_json::to_vec(&list).unwrap();
+        }
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        out.append_data(&mut header, name, bytes.as_slice())
+            .unwrap();
+    }
+    out.into_inner().unwrap().finish().unwrap()
+}
+
+#[tokio::test]
+async fn a_key_that_is_damaged_or_opens_nothing_does_not_come_along() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    let with_key = "/api/editor/backups/with-key";
+    let made = owner.post(with_key, site.proof()).await;
+    let archive = download(&mut owner, made).await;
+    let right = std::fs::read_to_string(a.data().join("secret.key")).unwrap();
+    let wrong = "0".repeat(64);
+    for bad in ["zz", wrong.as_str(), ""] {
+        let two = tempfile::tempdir().unwrap();
+        let b = Server::open(two.path(), |_| {}).await;
+        let own = std::fs::read(b.data().join("secret.key")).unwrap();
+        let (mut new, status, report) = b.bring(&with_other_key(&archive, bad.as_bytes())).await;
+        assert_eq!((status.as_u16(), &report["key"]), (200, &json!("missing")));
+        let done = new.post(TO, json!({ "id": report["id"] })).await;
+        assert_eq!(done.status, 202, "{:?}", done.body);
+        let b = b.next().await;
+        let status = b.browser().await.get("/api/auth/status").await.body;
+        assert_eq!(status["setupRequired"], false, "the site is here");
+        let left = std::fs::read(b.data().join("secret.key")).unwrap();
+        assert_eq!(left, own, "the server keeps its key");
+    }
+
+    // The right one can still be typed.
+    let two = tempfile::tempdir().unwrap();
+    let b = Server::open(two.path(), |_| {}).await;
+    let (mut new, _, report) = b.bring(&with_other_key(&archive, b"zz")).await;
+    let settle = json!({ "id": report["id"], "key": right });
+    assert_eq!(new.post(TO, settle).await.status, 202);
+    site.lives_at(&b.next().await).await;
+
+    // Nothing is saved that it could open.
+    a.run("DELETE FROM two_factor").await;
+    let made = owner.post(with_key, site.proof()).await;
+    let archive = download(&mut owner, made).await;
+    let two = tempfile::tempdir().unwrap();
+    let b = Server::open(two.path(), |_| {}).await;
+    let (mut new, _, report) = b.bring(&with_other_key(&archive, b"zz")).await;
+    assert_eq!(report["key"], "unused", "{report}");
+    let done = new.post(TO, json!({ "id": report["id"] })).await;
+    assert_eq!(done.status, 202);
+    let mut owner = b.next().await.browser().await;
+    assert_eq!(owner.sign_in(OWNER, &site.password).await.status, 200);
+}
+
+/// Bytes below a folder, however deep.
+fn weight(dir: &Path) -> u64 {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let each = entries.map(|entry| match entry.path().is_dir() {
+        true => weight(&entry.path()),
+        false => entry.metadata().map_or(0, |meta| meta.len()),
+    });
+    each.sum()
+}
+
+#[tokio::test]
+async fn an_archive_is_unpacked_no_further_than_there_is_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::open(dir.path(), |c| c.host.storage_limit_mib = Some(1)).await;
+    let archive = |files: &[(&str, u64)]| {
+        let gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut tar = tar::Builder::new(gzip);
+        for (name, size) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(*size);
+            header.set_mode(0o644);
+            header.set_cksum();
+            let zeros = std::io::Read::take(std::io::repeat(0), *size);
+            tar.append_data(&mut header, name, zeros).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    };
+    let most = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (seen, data) = (most.clone(), server.data().to_owned());
+    let watch = std::thread::spawn(move || {
+        while std::sync::Arc::strong_count(&seen) > 1 {
+            seen.fetch_max(weight(&data), std::sync::atomic::Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    });
+    let before = weight(server.data());
+    for (files, why) in [
+        (&[("media/a", 200 << 20)][..], "storage limit"),
+        (
+            &[("media/a", 900 << 10), ("media/b", 200 << 20)],
+            "storage limit",
+        ),
+        (&[("manifest.json", 200 << 20)], "damaged"),
+        (&[("secret.key", 200 << 20)], "damaged"),
+    ] {
+        let (_, status, body) = server.bring(&archive(files)).await;
+        assert_eq!(status, 422, "{body}");
+        assert!(body["message"].as_str().unwrap().contains(why), "{body}");
+    }
+    let unpacked = most.load(std::sync::atomic::Ordering::Relaxed) - before;
+    drop(most);
+    watch.join().unwrap();
+    assert!(unpacked < 80 << 20, "{unpacked}");
+}
+
+#[tokio::test]
+async fn a_server_that_was_closed_is_open_after_the_command_deleted_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::open(dir.path(), |_| {}).await;
+    Site::make(&server).await;
+    let config = server.config.clone();
+    server.env.state.pool.close().await;
+    drop(server);
+    let switch = config.data_dir.join("switch.json");
+    let args = crate::backup::EraseArgs { yes: true };
+    std::fs::write(&switch, br#"{"readOnly":true}"#).unwrap();
+    crate::backup::erase::run_cli(&config, &args).unwrap();
+    assert!(!switch.exists());
+
+    // Also when the command was interrupted and a start goes on with it.
+    std::fs::write(&switch, br#"{"readOnly":true}"#).unwrap();
+    std::fs::write(config.data_dir.join(".gesso-erase"), b"switch").unwrap();
+    let server = Server::start(config, None, None).await;
+    let mut owner = server.browser().await;
+    owner.setup_token = Some(TOKEN.into());
+    owner.set_up(OWNER, &test_secret()).await;
+}
+
+#[tokio::test]
+async fn a_server_that_does_not_start_with_what_came_goes_back_to_what_it_had() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    let with_key = "/api/editor/backups/with-key";
+    let made = owner.post(with_key, site.proof()).await;
+    let archive = download(&mut owner, made).await;
+    for elsewhere in [false, true] {
+        let two = tempfile::tempdir().unwrap();
+        let place = two.path().join("disk");
+        std::fs::create_dir(&place).unwrap();
+        let url = format!("sqlite://{}", place.join("site.db").display());
+        let b = Server::open(two.path(), |c| {
+            c.database_url = elsewhere.then_some(url);
+        })
+        .await;
+        b.run("INSERT INTO meta (key, value) VALUES ('mine', 'yes')")
+            .await;
+        let key = b.data().join("secret.key");
+        let own = std::fs::read(&key).unwrap();
+        let (mut new, _, report) = b.bring(&archive).await;
+        assert_eq!(report["key"], "here", "{report}");
+        let done = new.post(TO, json!({ "id": report["id"] })).await;
+        assert_eq!(done.status, 202);
+        let b = b
+            .next_with(|next| {
+                let leave::Next::Install(arrived) = next else {
+                    panic!("something else was asked for")
+                };
+                std::fs::write(arrived.staged.key(), "zz").unwrap();
+            })
+            .await;
+        let status = b.browser().await.get("/api/auth/status").await.body;
+        assert_eq!(status["setupRequired"], true, "{status}");
+        assert!(status["moveProblem"].is_string(), "{status}");
+        let mine = "SELECT value FROM meta WHERE key = 'mine'";
+        assert_eq!(b.one(mine).await, "yes");
+        assert_eq!(std::fs::read(&key).unwrap(), own);
+        for left in names(b.data()).into_iter().chain(names(&place)) {
+            let ours = left.starts_with(".gesso") || left.starts_with("pre-restore");
+            assert!(!ours, "{left} stayed");
+        }
+        // And it can be tried again.
+        let (mut new, _, report) = b.bring(&archive).await;
+        let done = new.post(TO, json!({ "id": report["id"] })).await;
+        assert_eq!(done.status, 202, "{:?}", done.body);
+        site.lives_at(&b.next().await).await;
+    }
 }

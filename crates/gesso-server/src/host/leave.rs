@@ -4,7 +4,8 @@
 //! port.
 
 use super::moving::Arrived;
-use crate::backup::{erase, restore};
+use crate::backup::restore::{self, Installed};
+use crate::backup::{erase, BackupError};
 use crate::config::{Config, Secret};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tokio::sync::Notify;
@@ -60,26 +61,23 @@ impl Leaving {
     }
 }
 
-/// Call with the data lock held, after the server has stopped.
-pub(crate) async fn carry_out(config: &Config, next: Next) -> Handed {
+const AS_IT_WAS: &str = "The backup could not be put in place, and this server is as it was. The log of the server says why.";
+
+/// Call with the data lock held, after the server has stopped. A site that was
+/// put in place can be taken back when the server does not start with it.
+pub(crate) async fn carry_out(config: &Config, next: Next) -> (Handed, Option<Installed>) {
     let mut handed = Handed::default();
-    if let Some(file) = config.database().file() {
-        // Work that was under way notices that the database is closed.
-        for _ in 0..100 {
-            if !file.is_file() || !gesso_db::open::in_use(&file).await {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
-    }
+    let mut installed = None;
+    closed(config).await;
     match next {
         Next::Install(arrived) => match restore::install(config, arrived.staged).await {
-            Ok(_) => tracing::info!("a site moved here; starting with it"),
+            Ok(done) => {
+                tracing::info!("a site moved here; starting with it");
+                installed = Some(done);
+            }
             Err(error) => {
                 tracing::error!(%error, "could not put the site that arrived in place");
-                handed.problem = Some(
-                    "The backup could not be put in place, and this server is as it was. The log of the server says why.",
-                );
+                handed.problem = Some(AS_IT_WAS);
             }
         },
         Next::Erase { token } => {
@@ -91,5 +89,35 @@ pub(crate) async fn carry_out(config: &Config, next: Next) -> Handed {
             }
         }
     }
-    handed
+    (handed, installed)
+}
+
+/// The server did not start with what was put in place, because of `error`.
+pub(crate) async fn take_back(
+    config: &Config,
+    installed: Installed,
+    error: &str,
+) -> Result<Handed, BackupError> {
+    tracing::error!(
+        error,
+        "the server does not start with the site that arrived"
+    );
+    closed(config).await;
+    installed.take_back()?;
+    Ok(Handed {
+        setup_token: None,
+        problem: Some(AS_IT_WAS),
+    })
+}
+
+/// Work that was under way notices that the database is closed.
+async fn closed(config: &Config) {
+    if let Some(file) = config.database().file() {
+        for _ in 0..100 {
+            if !file.is_file() || !gesso_db::open::in_use(&file).await {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
 }

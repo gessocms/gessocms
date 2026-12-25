@@ -256,7 +256,7 @@ async fn interrupted(
     let dest = cfg.data_dir.canonicalize().unwrap();
     let incoming = crate::backup::child_temp(&dest, INCOMING).unwrap();
     fs::create_dir(&incoming).unwrap();
-    crate::backup::unpack(archive, &incoming).unwrap();
+    crate::backup::unpack(archive, &incoming, Room::on(&incoming, None)).unwrap();
     fs::remove_file(incoming.join(MANIFEST_NAME)).unwrap();
     let mut cleanup = Cleanup(Vec::new());
     let journal = plan(

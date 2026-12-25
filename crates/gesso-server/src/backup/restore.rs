@@ -20,7 +20,7 @@
 //! start (or restore) carries out the remaining moves. If a move fails while
 //! the process is alive, the finished moves are undone.
 
-use super::{BackupError, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
+use super::{BackupError, Room, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
 use crate::config::{Config, Secret};
 use crate::datadir::{self, LockError};
 use crate::secretbox::KEY_FILE;
@@ -161,7 +161,7 @@ pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn s
     println!("            delivery again under Webhooks if its receiver never got it.");
     let key = config.data_dir.join(KEY_FILE);
     if config.secret.as_ref().and_then(Secret::expose).is_none() && !key.is_file() {
-        println!("  no key    this backup has no encryption key. Before you start Gesso, put your copy at");
+        println!("  no key    this backup has no encryption key that can be read. Before you start Gesso, put your copy at");
         println!(
             "            {} or set GESSO_SECRET. Without it, enter saved",
             key.display()
@@ -272,8 +272,9 @@ async fn locked(
         LockError::Io(e) => message(format!("cannot use {}: {}", shown.display(), plain(&e))),
     })?;
     finish_interrupted(dest)?;
-    let staged = stage(dest, archive, kind).await?;
-    put(dest, shown, database, staged, confirm).await
+    let staged = stage(dest, archive, kind, None).await?;
+    let done = put(dest, shown, database, staged, confirm).await?;
+    Ok(done.map(|(done, _)| done))
 }
 
 /// An unpacked archive that was found to be good, in a folder of its own. Gone
@@ -298,8 +299,13 @@ impl Staged {
 }
 
 /// Unpack `archive` below `dest`, check it, and end every sign-in it holds.
-/// Nothing live is touched.
-async fn stage(dest: &Path, archive: &Path, kind: Kind) -> Result<Staged, BackupError> {
+/// Nothing live is touched. `limit` is for its media, in bytes.
+async fn stage(
+    dest: &Path,
+    archive: &Path,
+    kind: Kind,
+    limit: Option<u64>,
+) -> Result<Staged, BackupError> {
     let incoming = super::child_temp(dest, INCOMING)?;
     fs::create_dir(&incoming)?;
     datadir::restrict_dir(&incoming)?;
@@ -307,12 +313,13 @@ async fn stage(dest: &Path, archive: &Path, kind: Kind) -> Result<Staged, Backup
 
     let created_at = match kind {
         Kind::Archive => {
-            let report = super::unpack(archive, &incoming)
+            let report = super::unpack(archive, &incoming, Room::on(&incoming, limit))
                 .and_then(|()| super::report_staging(&incoming))
                 .map_err(unpack_problem)?;
             fs::remove_file(incoming.join(MANIFEST_NAME))?;
             // A backup without media means a site without media.
             fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
+            drop_damaged_key(&incoming.join(KEY_FILE))?;
             Some(report.created_at)
         }
         Kind::Database => {
@@ -340,6 +347,17 @@ async fn stage(dest: &Path, archive: &Path, kind: Kind) -> Result<Staged, Backup
     })
 }
 
+/// No server starts with a key it cannot read. The one in place stays.
+fn drop_damaged_key(key: &Path) -> io::Result<()> {
+    match crate::secretbox::read_key(key) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            tracing::warn!("the encryption key in this backup is damaged and is left out");
+            fs::remove_file(key)
+        }
+        _ => Ok(()),
+    }
+}
+
 /// [`stage`] for a server that arrives at a new place, which only takes whole
 /// archives.
 pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Staged, BackupError> {
@@ -352,22 +370,105 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Staged, Ba
         &super::resolve_dest(&config.data_dir)?,
         archive,
         Kind::Archive,
+        config.host.storage_limit(),
     )
     .await
 }
 
+/// What was put in place, and how to take it back.
+pub(crate) struct Installed {
+    dest: PathBuf,
+    journal: Journal,
+}
+
+impl Installed {
+    /// The server cannot start with it: put back what was here before. Call
+    /// with the data lock held and the database closed. When this is cut
+    /// short, the next start finishes it like a restore.
+    pub(crate) fn take_back(self) -> Result<(), BackupError> {
+        let Self { dest, journal } = self;
+        let failed = super::child_temp(&dest, INCOMING)?;
+        let mut cleanup = Cleanup(vec![failed.clone()]);
+        // A database elsewhere stays on its own disk.
+        let elsewhere = match journal.items.first().map(|db| dest.join(&db.live)) {
+            Some(live) if live.parent() != Some(&dest) => {
+                let folder = live.parent().unwrap_or(&dest);
+                let aside = super::child_temp(folder, INCOMING)?;
+                cleanup.0.push(aside.clone());
+                aside
+            }
+            _ => failed.clone(),
+        };
+        let relative = |path: &Path| path.strip_prefix(&dest).unwrap_or(path).to_path_buf();
+        let aside = |live: &Path| {
+            let folder = if live.is_absolute() {
+                &elsewhere
+            } else {
+                &failed
+            };
+            let to = folder.join(live.file_name().unwrap_or_default());
+            (live.to_path_buf(), relative(&to))
+        };
+        let (mut items, mut new) = (Vec::new(), Vec::new());
+        for item in &journal.items {
+            let along = item.along.iter().map(|(live, _)| aside(live));
+            if !dest.join(&item.previous).exists() {
+                new.extend(along.chain([aside(&item.live)]));
+                continue;
+            }
+            items.push(Item {
+                incoming: item.previous.clone(),
+                live: item.live.clone(),
+                previous: aside(&item.live).1,
+                along: along.collect(),
+            });
+            for (live, previous) in &item.along {
+                if dest.join(previous).exists() {
+                    items.push(Item {
+                        incoming: previous.clone(),
+                        live: live.clone(),
+                        previous: aside(live).1,
+                        along: Vec::new(),
+                    });
+                }
+            }
+        }
+        let first = items
+            .first_mut()
+            .ok_or_else(|| message("there was no site here before"))?;
+        first.along.extend(new);
+        let back = Journal {
+            version: 1,
+            incoming: relative(&failed),
+            previous: journal.previous.clone(),
+            items,
+        };
+        write_journal(&dest, &back)?;
+        let mut moved = Vec::new();
+        if let Err(e) = carry_out(&dest, &back, &mut moved, &mut || Ok(())) {
+            return Err(undo(&dest, &back, &moved, &e, &mut cleanup));
+        }
+        clear_journal(&dest)?;
+        for folder in journal.items.iter().filter_map(|i| i.previous.parent()) {
+            // Only removes an empty folder.
+            let _ = fs::remove_dir(dest.join(folder));
+        }
+        Ok(())
+    }
+}
+
 /// Put what [`arrive`] unpacked in place. Call with the data lock held and the
 /// database closed.
-pub(crate) async fn install(config: &Config, staged: Staged) -> Result<Restored, BackupError> {
+pub(crate) async fn install(config: &Config, staged: Staged) -> Result<Installed, BackupError> {
     let dest = super::resolve_dest(&config.data_dir)?;
     let database = config
         .database()
         .file()
         .ok_or_else(|| message("restore needs a SQLite file (not an in-memory database)"))?;
     let mut always = |_: &Restored| Ok(true);
-    put(&dest, &config.data_dir, &database, staged, &mut always)
-        .await?
-        .ok_or_else(|| message("nothing was restored"))
+    let done = put(&dest, &config.data_dir, &database, staged, &mut always).await?;
+    let (_, journal) = done.ok_or_else(|| message("nothing was restored"))?;
+    Ok(Installed { dest, journal })
 }
 
 async fn put(
@@ -376,7 +477,7 @@ async fn put(
     database: &Path,
     staged: Staged,
     confirm: Confirm<'_>,
-) -> Result<Option<Restored>, BackupError> {
+) -> Result<Option<(Restored, Journal)>, BackupError> {
     let Staged {
         dir: incoming,
         created_at,
@@ -421,7 +522,7 @@ async fn put(
     }
     clear_journal(dest)?;
     done.previous.retain(|dir| dir.is_dir());
-    Ok(Some(done))
+    Ok(Some((done, journal)))
 }
 
 /// Deletes unpacked files when a restore stops before it is committed.

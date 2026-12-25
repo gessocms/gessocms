@@ -73,13 +73,6 @@ fn message(text: &str) -> BackupError {
 pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, BackupError> {
     let staged = restore::arrive(config, archive).await?;
     let media = staged.media.unwrap_or_default();
-    if config
-        .host
-        .storage_limit()
-        .is_some_and(|max| media.bytes > max)
-    {
-        return Err(message("more than the storage limit of this server"));
-    }
     let pool = gesso_db::open::open(&Database::File(staged.database()), false).await?;
     gesso_db::open::migrate(&pool).await?;
     let from = gesso_db::meta::get(&pool, startup::ORIGIN).await?;
@@ -120,21 +113,29 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
     Ok(Arrived { staged, report })
 }
 
+/// Also leaves behind a key that came and opens nothing, or the one of this
+/// server would have to make room for it.
 async fn key(config: &Config, pool: &sqlx::SqlitePool, came: &Path) -> Result<Key, BackupError> {
     let (all, _) = secretbox::count(pool, None).await?;
     if all == 0 {
         return Ok(Key::Unused);
     }
-    let came = secretbox::read_key(came).ok();
-    for key in [came.as_ref(), config.secret.as_ref()]
-        .into_iter()
-        .flatten()
-    {
-        if secretbox::count(pool, key.expose()).await?.1 == 0 {
+    let mut useless = false;
+    if let Ok(key) = secretbox::read_key(came) {
+        let (_, lost) = secretbox::count(pool, key.expose()).await?;
+        if lost == 0 {
             return Ok(Key::Here);
         }
+        useless = lost == all;
     }
-    Ok(Key::Missing)
+    let ours = match &config.secret {
+        Some(key) => secretbox::count(pool, key.expose()).await?.1 == 0,
+        None => false,
+    };
+    if useless || (ours && came.exists()) {
+        std::fs::remove_file(came)?;
+    }
+    Ok(if ours { Key::Here } else { Key::Missing })
 }
 
 /// Why it cannot go on.

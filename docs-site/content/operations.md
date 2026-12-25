@@ -58,7 +58,7 @@ Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f 
 }
 ```
 
-The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS`, or when mails failed or have waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
+The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS`, or when a mail could not be sent in the last 24 hours or has waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
 
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 
@@ -156,11 +156,11 @@ A site moves whole, in either direction: from your computer to a server, from on
 - **A large site** can be larger than what a proxy in front of Gesso lets through. Raise its limit for `/api/auth/move`, or copy the file to the server and use `gesso restore`, which needs no browser.
 - The first screen asks for the setup token that a new server prints, as it does for a new site.
 
-If something goes wrong while the site is put in place, the server is as it was before and says so on the first screen.
+If something goes wrong while the site is put in place, or Gesso does not start with it, the server is as it was before and says so on the first screen. A key in the backup that is damaged or opens nothing is left out: the server keeps its own, and the first screen asks for the right one. The backup is not unpacked any further than the [storage limit](#limits) and the free space on the disk allow.
 
 ## Delete everything
 
-**Settings → Backups → Delete everything** asks for the name of the site and your password or passkey. It deletes the database, pictures and files, the published site, the key, and every backup and copy in the data directory. Gesso then starts again as on the first day and shows a new setup token once. `gesso erase` does the same while Gesso is stopped, for when nobody can sign in.
+**Settings → Backups → Delete everything** asks for the name of the site and your password or passkey. It deletes the database, pictures and files, the published site, the key, and every backup and copy in the data directory. Gesso then starts again as on the first day and shows a new setup token once. `gesso erase` does the same while Gesso is stopped, for when nobody can sign in. It also ends what was switched on with `gesso switch`; an owner who deletes everything in the editor does not.
 
 What is somewhere else stays there: copies at hosts such as Cloudflare or a bucket, backups you downloaded, snapshots of the disk, and files outside the data directory. Delete those there. On an SSD or a copy-on-write disk, deleted files can stay readable to whoever has the disk itself; only an encrypted disk helps against that.
 

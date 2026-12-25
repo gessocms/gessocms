@@ -13,6 +13,8 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 const NOTE: &str = ".gesso-erase";
+/// In the note when the switches of `gesso switch` go too.
+const OPEN: &[u8] = b"switch";
 
 /// Flags for `gesso erase`.
 #[derive(Debug, Clone, clap::Args)]
@@ -50,13 +52,28 @@ pub fn run_cli(config: &Config, args: &EraseArgs) -> Result<(), Box<dyn std::err
             return Err("nothing was deleted".into());
         }
     }
+    write_note(config, OPEN)?;
     everything(config)?;
     println!("Deleted the site in {shown}. The next start of Gesso is like the first one.");
     println!("Copies at other hosts, in object storage and on other computers are still there.");
     Ok(())
 }
 
-/// Call with the data lock held and the database closed.
+fn write_note(config: &Config, says: &[u8]) -> Result<(), BackupError> {
+    let dir = resolve_dest(&config.data_dir)?;
+    let part = dir.join(".gesso-erase.part");
+    remove_file(&part)?;
+    let mut file = datadir::create_private_file(&part)?;
+    file.write_all(says)?;
+    file.sync_all()?;
+    fs::rename(part, dir.join(NOTE))?;
+    datadir::sync_dir(&dir)?;
+    Ok(())
+}
+
+/// Call with the data lock held and the database closed. What whoever runs the
+/// server has switched stays, unless they are the one who deletes: an owner
+/// cannot open a site that was closed on the server.
 pub(crate) fn everything(config: &Config) -> Result<(), BackupError> {
     let dir = resolve_dest(&config.data_dir)?;
     let database = config
@@ -65,8 +82,10 @@ pub(crate) fn everything(config: &Config) -> Result<(), BackupError> {
         .ok_or_else(|| BackupError::Message("the database is not a file".into()))?;
     let note = dir.join(NOTE);
     if !note.exists() {
-        datadir::create_private_file(&note)?.sync_all()?;
-        datadir::sync_dir(&dir)?;
+        write_note(config, b"")?;
+    }
+    if fs::read(&note)? == OPEN {
+        remove_file(&dir.join(crate::host::switch::FILE))?;
     }
     // Of the three, the log goes last: a database without it is an older
     // state, and a log without a database is nothing.
