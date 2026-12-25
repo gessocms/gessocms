@@ -5,6 +5,7 @@
 
 mod devices;
 mod password;
+mod roles;
 mod session_rules;
 mod sso;
 mod two_factor;
@@ -26,8 +27,10 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
-use gesso_core::roles::{Access, Permission, Role};
+use gesso_core::reach::Place;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::connections::Apps;
+use gesso_db::own_roles::{Given, OwnRole};
 use gesso_db::sessions::Asked;
 use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
@@ -98,6 +101,11 @@ pub fn router(state: AppState) -> Router<AppState> {
     let owner = Router::new()
         .route("/invites", get(list_invites).post(create_invite))
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
+        .route("/roles", get(roles::list).post(roles::create))
+        .route(
+            "/roles/{id}",
+            axum::routing::put(roles::change).delete(roles::remove),
+        )
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
         .route(
@@ -147,6 +155,8 @@ pub fn callback_router() -> Router<AppState> {
 enum Reply {
     Api(ApiError),
     Locked(u64),
+    /// A field that is wrong, and what to do about it.
+    Wrong(&'static str, String),
 }
 
 impl From<ApiError> for Reply {
@@ -157,7 +167,10 @@ impl From<ApiError> for Reply {
 
 impl From<DbError> for Reply {
     fn from(e: DbError) -> Self {
-        Reply::Api(ApiError::from(e))
+        match e {
+            DbError::Refused { field, message } => Reply::Wrong(field, message),
+            e => Reply::Api(ApiError::from(e)),
+        }
     }
 }
 
@@ -165,6 +178,7 @@ impl IntoResponse for Reply {
     fn into_response(self) -> Response {
         match self {
             Reply::Api(e) => e.into_response(),
+            Reply::Wrong(field, message) => sso::wrong(field, &message),
             Reply::Locked(ms) => {
                 let mut res = ApiError::rate_limited().into_response();
                 let secs = ms.div_ceil(1000).max(1);
@@ -288,8 +302,23 @@ fn valid_name(raw: &str) -> Res<String> {
 }
 
 fn user_json(u: &users::User) -> Value {
-    json!({ "id": u.id, "name": u.name, "role": u.role, "design": u.access().can(Permission::Design),
-        "createdAt": u.created_at })
+    let mut out = json!({ "id": u.id, "name": u.name, "role": u.role,
+        "design": u.access().can(Permission::Design), "createdAt": u.created_at });
+    own_json(&mut out, u.own.as_ref());
+    out
+}
+
+/// A role of the site's own beside `role`, as the team screen and the person
+/// themselves have it.
+fn own_json(out: &mut Value, own: Option<&OwnRole>) {
+    if let Some(own) = own {
+        out["roleId"] = json!(own.id);
+        out["roleName"] = json!(own.name);
+        // Where they work. Not there: everywhere.
+        if let Some(places) = own.reach.places() {
+            out["places"] = json!(places);
+        }
+    }
 }
 
 /// Display name plus unique email used for password sign-in.
@@ -533,7 +562,11 @@ async fn status(
         Some(u) => {
             body["user"] = me_json(&u);
             // The editor offers its AI only to whoever has set one up.
-            if gesso_db::ai::is_set_up(&state.pool, &u.user_id).await? {
+            if gesso_db::ai::is_set_up(&state.pool, &u.user_id).await?
+                || gesso_db::ai_team::open_for(&state.pool, &u)
+                    .await?
+                    .is_some()
+            {
                 body["user"]["ai"] = true.into();
             }
             // The page asks for the list only when there is something on it.
@@ -551,12 +584,14 @@ async fn me(Extension(AuthUser(u)): Extension<AuthUser>) -> Json<Value> {
 }
 
 fn me_json(user: &sessions::SessionUser) -> Value {
-    json!({
+    let mut out = json!({
         "id": user.user_id,
         "name": user.name,
         "role": user.role,
         "permissions": user.access().permissions(),
-    })
+    });
+    own_json(&mut out, user.own.as_ref());
+    out
 }
 
 /// Whether the AI apps and keys of the person end as well.
@@ -981,6 +1016,9 @@ async fn verify_login(
 
 // ----------------------------------------------------------------- invites
 
+/// Room for a list of places beside the rest.
+const ROLE_BYTES: usize = 64 * 1024;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateInviteBody {
@@ -988,12 +1026,18 @@ struct CreateInviteBody {
     /// An editor who may change the design.
     #[serde(default)]
     design: bool,
+    /// Which one, for a role of the site's own.
+    #[serde(default, rename = "roleId")]
+    role_id: Option<String>,
+    /// Where they work, for a role that leaves it to the person.
+    #[serde(default)]
+    places: Option<Vec<Place>>,
     #[serde(default)]
     ttl_hours: Option<u32>,
 }
 
 impl WireBody for CreateInviteBody {
-    const MAX_BYTES: usize = 256;
+    const MAX_BYTES: usize = ROLE_BYTES;
     fn validate(&self) -> Res<()> {
         Ok(())
     }
@@ -1012,7 +1056,7 @@ async fn list_invites(
     let rows = gesso_db::dashboard::invitations(&state.pool, i64::from(q.offset)).await?;
     let more = rows.len() > 20;
     let invites = rows.into_iter().take(20).map(|i|json!({
-        "id":i.id,"role":i.role,"design":i.design,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
+        "id":i.id,"role":i.role,"roleName":i.role_name,"design":i.design,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
     })).collect::<Vec<_>>();
     Ok(Json(json!({"invites":invites,"more":more})))
 }
@@ -1052,9 +1096,11 @@ async fn create_invite(
         &state.pool,
         Asked::By(&me),
         &session::hash_token(&token),
-        Access {
+        Given {
             role: body.role,
             design: body.design,
+            role_id: body.role_id,
+            places: body.places,
         },
         &me.user_id,
         t,
@@ -1093,6 +1139,7 @@ async fn invite_look(
         "site": found.site,
         "sender": found.sender,
         "role": found.role,
+        "roleName": found.role_name,
         "design": found.may_design,
     })))
 }
@@ -1188,10 +1235,14 @@ struct RoleBody {
     role: Role,
     /// Whether an editor may change the design. Stays as it is without it.
     design: Option<bool>,
+    #[serde(default, rename = "roleId")]
+    role_id: Option<String>,
+    #[serde(default)]
+    places: Option<Vec<Place>>,
 }
 
 impl WireBody for RoleBody {
-    const MAX_BYTES: usize = 256;
+    const MAX_BYTES: usize = ROLE_BYTES;
     fn validate(&self) -> Res<()> {
         Ok(())
     }
@@ -1210,7 +1261,13 @@ async fn set_role(
         ip: Some(&ip_s),
     };
     let asked = Asked::By(&me);
-    users::set_role(&state.pool, asked, &id, body.role, body.design, by).await?;
+    let to = Given {
+        role: body.role,
+        design: false,
+        role_id: body.role_id,
+        places: body.places,
+    };
+    users::set_role(&state.pool, asked, &id, to, body.design, by).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

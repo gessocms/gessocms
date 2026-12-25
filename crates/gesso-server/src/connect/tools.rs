@@ -144,9 +144,9 @@ impl Caller {
     pub(crate) async fn begin(&self, state: &AppState) -> Result<Tx, Problem> {
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
         let person = &self.user.0;
-        let rights = (person.role, person.design);
+        let rights = person.rights();
         let id = &self.connection;
-        match connections::unchanged_in(&mut tx, id, &person.user_id, rights).await? {
+        match connections::unchanged_in(&mut tx, id, &person.user_id, &rights).await? {
             true => Ok(tx),
             false => Err(Refusal::new(Code::NeedsPerson, words::refused::MEANWHILE)
                 .next(words::refused::AGAIN)

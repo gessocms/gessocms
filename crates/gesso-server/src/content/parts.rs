@@ -4,7 +4,7 @@
 
 use super::editor_routes::{check_id, require_site};
 use super::live::Actor;
-use crate::auth::AuthUser;
+use crate::auth::{self, AuthUser};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorNode, EditorPage};
@@ -23,7 +23,7 @@ use gesso_db::parts::Version;
 use gesso_db::standing::{Pending, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::usage::{parts_shown, Spread};
-use gesso_db::{audit, bindings, pending, targets, DbError};
+use gesso_db::{audit, bindings, own_roles, pending, targets, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -239,19 +239,32 @@ async fn create(
 /// Where a part stands, also through another part.
 async fn uses(
     State(state): State<AppState>,
+    auth::Part(reach): auth::Part,
     Path((site, id)): Path<(String, String)>,
 ) -> Res<Json<Value>> {
     check_id(&id)?;
     require_site(&state.pool, &site).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let used = gesso_db::parts::reach(&mut conn, &site, &id).await?;
-    let places = used.places.iter().map(|place| {
+    // Somebody who works on a part of the site reads of the others only how
+    // many there are.
+    let ids: Vec<String> = used.places.iter().map(|place| place.id.clone()).collect();
+    let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
+    let (own, others): (Vec<_>, Vec<_>) = used
+        .places
+        .iter()
+        .partition(|place| own.contains(&place.id));
+    let places = own.into_iter().map(|place| {
         json!({
             "kind": place.kind, "id": place.id, "title": place.title, "name": place.name(),
             "draft": place.draft, "live": place.live, "trashed": place.trashed,
         })
     });
-    Ok(Json(json!({ "places": places.collect::<Vec<_>>() })))
+    let mut out = json!({ "places": places.collect::<Vec<_>>() });
+    if !others.is_empty() {
+        out["others"] = json!(others.len());
+    }
+    Ok(Json(out))
 }
 
 /// Refuse to take a part away while something shows it.

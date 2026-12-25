@@ -53,7 +53,7 @@ async fn authorize(
         return Ok(());
     }
     match crate::auth::current_user(state, headers).await {
-        Some(user) if user.role.can(Permission::ManageSettings) => Ok(()),
+        Some(user) if user.access().can(Permission::ManageSettings) => Ok(()),
         Some(_) => Err(ApiError::not_allowed()),
         None => Err(ApiError::unauthorized()),
     }

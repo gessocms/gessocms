@@ -1,6 +1,6 @@
 //! Editor routes for sites and lists of pages.
 
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
@@ -13,7 +13,7 @@ use gesso_core::content::address::Source;
 use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
-use gesso_db::{addresses, audit, collections, pages, sites, DbError};
+use gesso_db::{addresses, audit, collections, own_roles, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 
 const PAGE_DEFAULT: i64 = 50;
@@ -349,13 +349,20 @@ struct OpenQuery {
 
 /// Lead to the page or item that answers at an address, in the editor. This is
 /// where `?edit` behind an address ends, once somebody is signed in.
-async fn open(State(state): State<AppState>, Query(q): Query<OpenQuery>) -> Res<Redirect> {
+async fn open(
+    State(state): State<AppState>,
+    Part(reach): Part,
+    Query(q): Query<OpenQuery>,
+) -> Res<Redirect> {
     let asked = Source::of(&q.path, None);
     let path = asked.as_ref().and_then(Source::hides).unwrap_or("");
     let sites = sites::list(&state.pool).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     for site in sites {
         if let Some(target) = addresses::at(&mut conn, &site.id, path).await? {
+            if !own_roles::has_in(&mut conn, &reach, &target).await? {
+                break;
+            }
             let (kind, id) = (target.kind.as_str(), &target.id);
             return Ok(Redirect::to(&format!("/editor/?{kind}={id}")));
         }
@@ -374,6 +381,7 @@ async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
 
 async fn list_pages(
     State(state): State<AppState>,
+    Part(reach): Part,
     Path(site_id): Path<String>,
     Query(q): Query<ListQuery>,
 ) -> Res<Json<PagesBody>> {
@@ -382,17 +390,32 @@ async fn list_pages(
         validate_path(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
-    let pages = pages::list_summaries(&state.pool, &site_id, q.after.as_deref(), limit).await?;
+    let after = q.after.as_deref();
+    let pages = match reach.is_limited() {
+        // Nothing sorts behind this id.
+        true => {
+            let after = after.map_or(("", ""), |slug| (slug, "\u{10ffff}"));
+            let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+            pages::list_seen(&mut conn, &site_id, after, limit, &reach, false).await?
+        }
+        false => pages::list_summaries(&state.pool, &site_id, after, limit).await?,
+    };
     let next_after = next_after(pages.last().map(|p| p.slug.as_str()), pages.len(), limit);
     Ok(Json(PagesBody { pages, next_after }))
 }
 
 async fn list_trashed_pages(
     State(state): State<AppState>,
+    Part(reach): Part,
     Path(site_id): Path<String>,
 ) -> Res<Json<PagesBody>> {
     require_site(&state.pool, &site_id).await?;
-    let pages = pages::list_trashed(&state.pool, &site_id).await?;
+    let mut pages = pages::list_trashed(&state.pool, &site_id).await?;
+    let ids: Vec<String> = pages.iter().map(|page| page.id.clone()).collect();
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
+    drop(conn);
+    pages.retain(|page| own.contains(&page.id));
     Ok(Json(PagesBody {
         pages,
         next_after: None,

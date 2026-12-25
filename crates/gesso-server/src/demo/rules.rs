@@ -316,6 +316,8 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST", "/api/auth/two-factor/enable", words::DOOR),
     ("GET POST", "/api/auth/invites", words::OWNER),
     ("DELETE", "/api/auth/invites/{id}", words::OWNER),
+    ("GET POST", "/api/auth/roles", words::OWNER),
+    ("PUT DELETE", "/api/auth/roles/{id}", words::OWNER),
     ("GET PUT", "/api/auth/sessions/policy", words::OWNER),
     ("GET PUT DELETE", "/api/auth/sso", words::OWNER),
     ("DELETE", "/api/auth/sso/removed/{id}", words::OWNER),
@@ -469,6 +471,8 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("PUT", "/api/editor/notifications/preferences", words::MAIL),
     ("PUT DELETE", "/api/editor/ai/key", words::AI),
     ("POST", "/api/editor/ai/key/test", words::AI),
+    ("GET PUT DELETE", "/api/editor/ai/team", words::AI),
+    ("POST", "/api/editor/ai/team/test", words::AI),
     (
         "POST",
         "/api/editor/sites/{site}/imports/feed",
@@ -603,7 +607,7 @@ async fn with_note(response: Response, note: &str) -> Response {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::demo::tests::{config, demo, enter, get, signed};
     use axum::middleware;
@@ -614,7 +618,7 @@ mod tests {
 
     /// Every address of the app with the methods it takes, as the router
     /// itself says them.
-    async fn addresses(app: Router, guest: &str) -> BTreeMap<String, String> {
+    pub(crate) async fn addresses(app: Router, guest: &str) -> BTreeMap<String, String> {
         let found = Arc::new(Mutex::new(None));
         let note = found.clone();
         let app = app.layer(middleware::from_fn(move |request: Request, next: Next| {

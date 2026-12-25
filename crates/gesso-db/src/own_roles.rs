@@ -11,7 +11,8 @@ use gesso_core::content::{new_id, Target, TargetKind};
 use gesso_core::reach::{Place, Reach};
 use gesso_core::roles::{Access, Permission, Permissions, Role};
 use serde::{Deserialize, Serialize};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
+use std::collections::HashSet;
 
 /// Nobody can tell more of them apart.
 pub const MAX_ROLES: i64 = 50;
@@ -140,12 +141,25 @@ pub async fn rights_in(
     Ok(row.map(Rights::from))
 }
 
-/// Everybody who may do this, to `about` when it is about a page or an item.
-/// A team is small enough to look at each of them.
+/// What somebody is told about, or asked to do something about.
+#[derive(Debug, Clone, Copy)]
+pub enum About<'a> {
+    Target(&'a Target),
+    /// A review request.
+    Request(&'a str),
+    /// What belongs to all of the site, which a part of it is not.
+    Site,
+    /// Wherever they work.
+    Any,
+}
+
+/// Everybody who may do this, and works on what it is about. Without a
+/// permission: everybody who works on it. A team is small enough to look at
+/// each of them.
 pub async fn holding_in(
     conn: &mut SqliteConnection,
-    permission: Permission,
-    about: Option<&Target>,
+    permission: Option<Permission>,
+    about: About<'_>,
 ) -> Result<Vec<String>, DbError> {
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -164,21 +178,22 @@ pub async fn holding_in(
     let mut out = Vec::new();
     for row in all {
         let rights = Rights::from(row.rights);
-        if !rights.can(permission) {
+        if permission.is_some_and(|permission| !rights.can(permission)) {
             continue;
         }
         let reach = rights.reach();
         let has = match about {
-            Some(target) if reach.is_limited() => {
+            _ if !reach.is_limited() => true,
+            About::Target(target) => {
                 if spot.is_none() {
                     spot = Some(spot_in(conn, target).await?);
                 }
                 let spot = spot.as_ref().and_then(Option::as_ref);
                 spot.is_some_and(|spot| spot.is_in(&reach))
             }
-            // About the whole site, which a part of it is not.
-            None => !reach.is_limited(),
-            Some(_) => true,
+            About::Request(id) => has_request_in(conn, &reach, id).await?,
+            About::Site => false,
+            About::Any => true,
         };
         if has {
             out.push(row.user_id);
@@ -252,6 +267,24 @@ pub async fn has_in(
     Ok(spot.is_some_and(|spot| spot.is_in(reach)))
 }
 
+/// Whether this person may give a page this address. Where a page is decides
+/// who works on it, so this is asked wherever an address changes.
+pub(crate) async fn may_address_in(
+    conn: &mut SqliteConnection,
+    person: Option<&str>,
+    address: &str,
+) -> Result<(), DbError> {
+    let Some(person) = person else {
+        return Ok(());
+    };
+    let rights = rights_in(conn, person).await?;
+    let reach = rights.map_or(Reach::Everywhere, |rights| rights.reach());
+    match reach.has_address(address) {
+        true => Ok(()),
+        false => Err(DbError::Outside),
+    }
+}
+
 /// SQL for lists: conditions that leave only what is in reach.
 pub trait Within {
     /// Of the pages `t`: `id` and `slug`, and `page_kind` for visitors only.
@@ -262,6 +295,65 @@ pub trait Within {
     fn collections(&self, t: &str) -> String;
     /// Of the ids in the column `id`, which are pages or items.
     fn targets(&self, id: &str) -> String;
+    /// Of the review requests `t`: those about one page or entry in reach.
+    fn requests(&self, t: &str) -> String;
+    /// Of the change sets `t`: those that touch nothing outside.
+    fn change_sets(&self, t: &str) -> String;
+}
+
+/// Whether everything that a review request is about is in reach.
+pub async fn has_request_in(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    id: &str,
+) -> Result<bool, DbError> {
+    if !reach.is_limited() {
+        return Ok(true);
+    }
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM review_requests t WHERE t.id = ? AND {})",
+        reach.requests("t")
+    );
+    let has = sqlx::query_scalar(AssertSqlSafe(sql)).bind(id);
+    Ok(has.fetch_one(conn).await?)
+}
+
+/// Whether everything that a set of suggestions touches is in reach.
+pub async fn has_change_in(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    id: &str,
+) -> Result<bool, DbError> {
+    if !reach.is_limited() {
+        return Ok(true);
+    }
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM change_sets t WHERE t.id = ? AND {})",
+        reach.change_sets("t")
+    );
+    let has = sqlx::query_scalar(AssertSqlSafe(sql)).bind(id);
+    Ok(has.fetch_one(conn).await?)
+}
+
+/// Those of these pages and items that are in reach.
+pub async fn within_in(
+    conn: &mut SqliteConnection,
+    reach: &Reach,
+    ids: &[String],
+) -> Result<HashSet<String>, DbError> {
+    if !reach.is_limited() {
+        return Ok(ids.iter().cloned().collect());
+    }
+    let sql = format!(
+        "SELECT value FROM json_each(?) WHERE {}",
+        reach.targets("value")
+    );
+    let ids = serde_json::to_string(ids)?;
+    let found: Vec<String> = sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(ids)
+        .fetch_all(conn)
+        .await?;
+    Ok(found.into_iter().collect())
 }
 
 /// No limit: nothing for the database to do.
@@ -357,6 +449,36 @@ impl Within for Reach {
               OR EXISTS (SELECT 1 FROM items w WHERE w.id = {id} AND {}))",
             self.pages("w"),
             self.items("w")
+        )
+    }
+
+    fn requests(&self, t: &str) -> String {
+        let Some(places) = self.places() else {
+            return ALL.into();
+        };
+        // What is new has no row yet. The home page is a matter of the site.
+        format!(
+            "(({t}.kind IN ('item.update', 'item.unpublish', 'item.delete', 'page.unpublish',
+                 'page.trash') AND {})
+              OR ({t}.kind = 'item.create'
+                  AND json_extract({t}.payload, '$.after.collectionId') IN ({})))",
+            self.targets(&format!("{t}.target_id")),
+            listed(&sort(places).collections)
+        )
+    }
+
+    fn change_sets(&self, t: &str) -> String {
+        if !self.is_limited() {
+            return ALL.into();
+        }
+        format!(
+            "(NOT EXISTS (SELECT 1 FROM changes x WHERE x.set_id = {t}.id AND NOT {})
+              AND NOT EXISTS (SELECT 1 FROM change_parts x WHERE x.set_id = {t}.id
+                  AND NOT (x.subject_kind IN ('page', 'item') AND {}))
+              AND (EXISTS (SELECT 1 FROM changes x WHERE x.set_id = {t}.id)
+                   OR EXISTS (SELECT 1 FROM change_parts x WHERE x.set_id = {t}.id)))",
+            self.targets("x.target_id"),
+            self.targets("x.subject")
         )
     }
 }

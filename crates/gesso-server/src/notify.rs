@@ -5,9 +5,9 @@ use crate::http::AppState;
 use crate::mail::{self, Mail};
 use crate::subject::Facts;
 use gesso_core::content::{Target, TargetKind};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
-use gesso_db::DbError;
+use gesso_db::{own_roles, DbError};
 use serde_json::json;
 use sqlx::SqliteConnection;
 
@@ -198,22 +198,24 @@ pub(crate) async fn send(
     notice: &Notice<'_>,
     to: To<'_>,
 ) -> Result<(), DbError> {
-    let (roles, people, skip) = match to {
-        To::Holding(permission, skip) => (json!(Role::with(permission)), json!([]), json!(skip)),
-        To::People(ids) => (json!([]), json!(ids), json!([])),
+    let (permission, only, skip) = match to {
+        To::Holding(permission, skip) => (Some(permission), None, skip),
+        To::People(ids) => (None, Some(ids), &[][..]),
     };
-    let recipients: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM users
-         WHERE (role IN (SELECT value FROM json_each(?)) OR id IN (SELECT value FROM json_each(?)))
-           AND id NOT IN (SELECT value FROM json_each(?)) AND id IS NOT ?
-         ORDER BY id",
-    )
-    .bind(roles.to_string())
-    .bind(people.to_string())
-    .bind(skip.to_string())
-    .bind(notice.actor)
-    .fetch_all(&mut *conn)
-    .await?;
+    // Nobody hears about what is outside the part of the site they work on.
+    let mut recipients = match notice.about {
+        About::Draft { target, .. } => {
+            own_roles::holding_in(conn, permission, own_roles::About::Target(target)).await?
+        }
+        About::Request(id) => {
+            own_roles::holding_in(conn, permission, own_roles::About::Request(id)).await?
+        }
+    };
+    recipients.retain(|id| {
+        only.is_none_or(|only| only.contains(id))
+            && !skip.contains(id)
+            && Some(id.as_str()) != notice.actor
+    });
     if recipients.is_empty() {
         return Ok(());
     }
@@ -300,7 +302,7 @@ pub(crate) async fn form_response(
     site: &str,
     (form, title): (&str, &str),
 ) -> Result<(), DbError> {
-    let owners = holding(conn, Permission::ManageSettings).await?;
+    let owners = holding(conn, Permission::Messages).await?;
     let wanting = wanting_mail(conn, site, Topic::Forms, &owners).await?;
     let subject = format!("New response to \"{title}\"");
     let body = with_link(state, &format!("{subject}.\n"), "?panel=forms");
@@ -322,11 +324,8 @@ pub(crate) async fn holding(
     conn: &mut SqliteConnection,
     permission: Permission,
 ) -> Result<String, DbError> {
-    let ids: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
-            .bind(json!(Role::with(permission)).to_string())
-            .fetch_all(conn)
-            .await?;
+    let site = own_roles::About::Site;
+    let ids = own_roles::holding_in(conn, Some(permission), site).await?;
     Ok(json!(ids).to_string())
 }
 
@@ -389,20 +388,18 @@ pub(crate) async fn address_of(
         let found = sqlx::query_scalar(sql).bind(member).fetch_optional(conn);
         return Ok(found.await?);
     };
-    let found: Option<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT u.email, u.role FROM {}",
-        wanting(topic)
-    )))
-    .bind(json!([member]).to_string())
-    .bind(site)
-    .fetch_optional(conn)
-    .await?;
-    let may = |role: &str| {
-        needs.is_none_or(|needs| Role::parse(role).is_some_and(|role| role.can(needs)))
-    };
-    Ok(found
-        .filter(|(_, role)| may(role))
-        .map(|(address, _)| address))
+    if let Some(needs) = needs {
+        let rights = own_roles::rights_in(conn, member).await?;
+        if !rights.is_some_and(|rights| rights.can(needs)) {
+            return Ok(None);
+        }
+    }
+    let sql = format!("SELECT u.email FROM {}", wanting(topic));
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(json!([member]).to_string())
+        .bind(site)
+        .fetch_optional(conn)
+        .await?)
 }
 
 /// Those of the JSON list `people` who want mail about this now.
@@ -522,15 +519,17 @@ pub(crate) fn readable(at: &str, zone: &Zone) -> String {
 pub(crate) async fn mentioned(
     conn: &mut SqliteConnection,
     text: &str,
+    about: &Target,
 ) -> Result<Vec<String>, DbError> {
     if !text.contains('@') {
         return Ok(Vec::new());
     }
+    let about = own_roles::About::Target(about);
+    let take_part = own_roles::holding_in(conn, Some(Permission::Comment), about).await?;
     let people: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, display_name FROM users
-         WHERE role IN (SELECT value FROM json_each(?))",
+        "SELECT id, name, display_name FROM users WHERE id IN (SELECT value FROM json_each(?))",
     )
-    .bind(json!(Role::with(Permission::Comment)).to_string())
+    .bind(json!(take_part).to_string())
     .fetch_all(conn)
     .await?;
     Ok(find_mentions(text, &people))

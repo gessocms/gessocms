@@ -17,6 +17,7 @@ use gesso_core::changes::{extras_from_seo, extras_into_seo};
 use gesso_core::content::{
     address, new_id, validate_id, Node, Page, Site, Target, MAX_NAME_LEN, STARTER_KEY, ZONE_KEY,
 };
+use gesso_core::reach::Reach;
 use gesso_core::repeat::OPTIONAL;
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
@@ -154,14 +155,23 @@ async fn note_made(tx: &mut SqliteConnection, page: &Page, by: Actor<'_>) -> Res
 /// The address somebody chose, or a free one made from the title.
 async fn free_or(
     tx: &mut SqliteConnection,
+    reach: &Reach,
     site: &str,
     slug: Option<String>,
     title: &str,
 ) -> Res<String> {
     Ok(match slug {
-        Some(slug) => slug,
+        Some(slug) if reach.has_address(&slug) => slug,
+        Some(_) => return Err(ApiError::outside().into()),
         None => {
-            let base = address::slug_or(title, "page");
+            let mut base = address::slug_or(title, "page");
+            // Below the first folder that they work on.
+            if reach.is_limited() {
+                match reach.folder().ok_or_else(ApiError::outside)? {
+                    "" => {}
+                    at => base = format!("{at}/{base}"),
+                }
+            }
             gesso_db::addresses::free_path_in(tx, site, &base).await?
         }
     })
@@ -395,7 +405,7 @@ async fn write(
         }
         page.tree.children.push(text);
     }
-    page.slug = free_or(&mut tx, &site_id, slug, &title).await?;
+    page.slug = free_or(&mut tx, &user.0.reach(), &site_id, slug, &title).await?;
     page.site_id = site_id;
     page.title = title;
     page.updated_at = 0;
@@ -420,7 +430,7 @@ async fn from_template(
             .await?
             .ok_or_else(gone)?,
     };
-    let slug = free_or(&mut tx, &site, slug, &title).await?;
+    let slug = free_or(&mut tx, &user.0.reach(), &site, slug, &title).await?;
     let page = gesso_db::page_templates::page_in(&mut tx, &site, template, (title, slug));
     let page = page.await.map_err(|e| match e {
         DbError::NotFound => gone(),

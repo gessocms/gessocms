@@ -25,7 +25,9 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Target};
-use gesso_core::roles::{Access, Permission, Role};
+use gesso_core::reach::Reach;
+use gesso_core::roles::{Access, Permission};
+use gesso_db::own_roles::{self, Within};
 use gesso_db::published::Approval;
 use gesso_db::targets::Doc;
 use gesso_db::usage;
@@ -163,6 +165,7 @@ pub(crate) async fn list_in(
     site: &str,
     status: Status,
     before: Option<&str>,
+    reach: &Reach,
 ) -> Result<Vec<Summary>, DbError> {
     let compare = match status {
         Status::Pending => "=",
@@ -170,7 +173,8 @@ pub(crate) async fn list_in(
     };
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SUMMARY} WHERE r.site_id = ?1 AND r.status {compare} 'pending'
-           AND (?2 IS NULL OR r.id < ?2) ORDER BY r.id DESC LIMIT ?3"
+           AND (?2 IS NULL OR r.id < ?2) AND {} ORDER BY r.id DESC LIMIT ?3",
+        reach.requests("r")
     )))
     .bind(site)
     .bind(before)
@@ -191,35 +195,33 @@ pub(crate) async fn to_decide(
         #[sqlx(flatten)]
         request: Waiting,
         asks: String,
-        role: Option<String>,
-        may_design: Option<bool>,
+        asker: Option<String>,
     }
-    let all: Vec<Asked> = sqlx::query_as(
+    let reach = user.0.reach();
+    let sql = format!(
         "SELECT 'request' AS kind, r.id, NULL AS page_id, NULL AS item_id, NULL AS collection_id,
           NULL AS thread_id, r.id AS review_id, r.title, r.message AS note, r.requested_at AS at,
-          coalesce(u.display_name, u.name) AS by, r.kind AS asks, u.role, u.may_design
+          coalesce(u.display_name, u.name) AS by, r.kind AS asks, r.requested_by AS asker
          FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by
-         WHERE r.site_id = ? AND r.status = 'pending' AND r.requested_by IS NOT ?
+         WHERE r.site_id = ? AND r.status = 'pending' AND r.requested_by IS NOT ? AND {}
          ORDER BY r.id DESC LIMIT ?",
-    )
-    .bind(site)
-    .bind(&user.0.user_id)
-    .bind(PAGE)
-    .fetch_all(&mut *conn)
-    .await?;
+        reach.requests("r")
+    );
+    let all: Vec<Asked> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(site)
+        .bind(&user.0.user_id)
+        .bind(PAGE)
+        .fetch_all(&mut *conn)
+        .await?;
     let mut out = Vec::new();
     for Asked {
         request,
         asks,
-        role,
-        may_design,
+        asker,
     } in all
     {
         let kind = Kind::parse(&asks)?;
-        let asker = role.as_deref().and_then(Role::parse).map(|role| Access {
-            role,
-            design: may_design.unwrap_or(false),
-        });
+        let asker = access_in(conn, asker.as_deref(), &request.id).await?;
         let one_can =
             |needed| user.can(needed) || asker.is_some_and(|asker: Access| asker.can(needed));
         // The look is only read when it matters what is in it.
@@ -231,6 +233,22 @@ pub(crate) async fn to_decide(
         }
     }
     Ok(out)
+}
+
+/// What whoever asked for this may do about it today, if they are still there.
+async fn access_in(
+    conn: &mut SqliteConnection,
+    person: Option<&str>,
+    request: &str,
+) -> Result<Option<Access>, DbError> {
+    let Some(person) = person else {
+        return Ok(None);
+    };
+    let Some(rights) = own_roles::rights_in(conn, person).await? else {
+        return Ok(None);
+    };
+    let inside = own_roles::has_request_in(conn, &rights.reach(), request).await?;
+    Ok(inside.then(|| rights.access()))
 }
 
 #[derive(Deserialize)]
@@ -251,7 +269,14 @@ async fn list(
     gesso_db::sites::get_in(&mut conn, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let requests = list_in(&mut conn, &site, query.status, query.before.as_deref()).await?;
+    let requests = list_in(
+        &mut conn,
+        &site,
+        query.status,
+        query.before.as_deref(),
+        &user.0.reach(),
+    )
+    .await?;
     let next = (requests.len() as i64 == PAGE)
         .then(|| requests.last().map(|last| last.id.clone()))
         .flatten();
@@ -773,6 +798,9 @@ async fn create(
         .await?
         .ok_or_else(ApiError::not_found)?;
     let id = file_in(&mut tx, &state, actor, &site, input).await?;
+    if !own_roles::has_request_in(&mut tx, &user.0.reach(), &id).await? {
+        return Err(ApiError::outside().into());
+    }
     let view = view(&mut tx, &id, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -1010,8 +1038,6 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
         digest: String,
         status: String,
         requested_by: Option<String>,
-        role: Option<String>,
-        may_design: Option<bool>,
     }
     #[derive(Deserialize)]
     struct Payload {
@@ -1020,11 +1046,11 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
     }
     let row: Row = sqlx::query_as(
         "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
-                r.requested_by, u.role, u.may_design
-         FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by WHERE r.id = ?",
+                r.requested_by
+         FROM review_requests r WHERE r.id = ?",
     )
     .bind(id)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?
     .ok_or(DbError::NotFound)?;
     let payload: Payload = serde_json::from_str(&row.payload)?;
@@ -1040,15 +1066,8 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
         },
         digest: row.digest,
         status: row.status,
+        requester: access_in(conn, row.requested_by.as_deref(), id).await?,
         requested_by: row.requested_by,
-        requester: row
-            .role
-            .as_deref()
-            .and_then(Role::parse)
-            .map(|role| Access {
-                role,
-                design: row.may_design.unwrap_or_default(),
-            }),
     })
 }
 

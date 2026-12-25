@@ -10,7 +10,7 @@ use super::editor_routes::{check_id, require_collection, require_site};
 use super::live::{self, Actor};
 use super::presence::{save_fail, valid_token};
 use super::trash;
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
@@ -29,13 +29,14 @@ use gesso_core::content::{
     address, new_id, validate_id, validate_slug, Collection, Dir, Field, FieldType, Filter, Item,
     ItemStatus, SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
 };
+use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
 use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::standing::{self, Standing};
-use gesso_db::{approvals, audit, collections, items, pending, DbError};
+use gesso_db::{approvals, audit, collections, items, own_roles, pending, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -103,6 +104,7 @@ pub(crate) async fn named_by(
     conn: &mut SqliteConnection,
     site_id: &str,
     versions: &[&Item],
+    reach: &Reach,
 ) -> Result<(Vec<Choice>, Vec<handlers::Item>), DbError> {
     let Some(first) = versions.first() else {
         return Ok((Vec::new(), Vec::new()));
@@ -111,11 +113,15 @@ pub(crate) async fn named_by(
     let data = || versions.iter().map(|item| &item.data);
     let ids = ids_of(data().flat_map(|data| value::references(&fields, data)));
     let files = ids_of(data().flat_map(|data| value::files(&fields, data)));
-    let refs = listing::choices_in(conn, site_id, &ids).await?;
+    let refs = listing::choices_in(conn, site_id, &ids, reach).await?;
     Ok((refs, handlers::named_in(conn, &files).await?))
 }
 
-pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<ItemOut, DbError> {
+pub(crate) async fn body_of(
+    conn: &mut SqliteConnection,
+    id: &str,
+    reach: &Reach,
+) -> Result<ItemOut, DbError> {
     let item = items::get_any_in(conn, id)
         .await?
         .ok_or(DbError::NotFound)?;
@@ -137,7 +143,7 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
         problems: items::problems_in(conn, &item).await?,
         refs: match ids.is_empty() {
             true => Vec::new(),
-            false => listing::choices_in(conn, &collection.site_id, &ids).await?,
+            false => listing::choices_in(conn, &collection.site_id, &ids, reach).await?,
         },
         media: handlers::named_in(conn, &files).await?,
         site_id: collection.site_id,
@@ -198,6 +204,7 @@ struct ListQuery {
 /// very long items ends before its limit.
 async fn list_items(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<ListQuery>,
@@ -209,8 +216,9 @@ async fn list_items(
     }
     let limit = page_limit(q.limit);
     let list = items::list(&state.pool, &id, status, q.after.as_deref(), limit);
-    let (items, more) = list.await?;
+    let (mut items, more) = list.await?;
     let next_after = items.last().filter(|_| more).map(|item| item.slug.clone());
+    items.retain(|item| reach.has_item(&item.id, &id));
     Ok(Json(ItemsBody { items, next_after }))
 }
 
@@ -303,6 +311,7 @@ struct RowsBody {
 
 async fn rows(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<RowsQuery>,
@@ -344,12 +353,13 @@ async fn rows(
         offset: q.offset.unwrap_or_default().max(0),
         limit: page_limit(q.limit),
         want: Want::Cells(&keys),
+        reach: reach.clone(),
     };
     let page = listing::list_in(&mut tx, &query, &fields).await?;
     let rows: Vec<Row> = page.items.into_iter().map(row).collect();
     let data = || rows.iter().map(|row| &row.data);
     let ids = ids_of(data().flat_map(|data| value::references(&shown, data)));
-    let refs = listing::choices_in(&mut tx, &collection.site_id, &ids).await?;
+    let refs = listing::choices_in(&mut tx, &collection.site_id, &ids, &reach).await?;
     // The first of a gallery stands for all of them in a table.
     let files = ids_of(data().flat_map(|data| {
         let mut files = value::files(&shown, data);
@@ -359,7 +369,7 @@ async fn rows(
     let media = handlers::named_in(&mut tx, &files).await?;
     let counts = match q.counts {
         Some(false) => None,
-        _ => Some(listing::counts_in(&mut tx, &id).await?),
+        _ => Some(listing::counts_in(&mut tx, &id, &reach).await?),
     };
     Ok(Json(RowsBody {
         rows,
@@ -414,6 +424,7 @@ struct Choices {
 /// Items to choose from for a reference, or the names of those already chosen.
 async fn pick(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(site_id): Path<String>,
     Query(q): Query<PickQuery>,
@@ -427,13 +438,18 @@ async fn pick(
             .take(PAGE_MAX as usize)
             .map(str::to_owned)
             .collect();
-        let items = listing::choices_in(&mut tx, &site_id, &ids).await?;
+        let items = listing::choices_in(&mut tx, &site_id, &ids, &reach).await?;
         return Ok(Json(Choices { items, next: None }));
     }
     let slug = q.collection.as_deref().unwrap_or_default();
     let collection = collections::by_slug_in(&mut tx, &site_id, slug)
         .await?
         .ok_or_else(|| Fail::field("collection", "There is no such collection."))?;
+    if reach.is_limited() {
+        let (id, after, limit) = (&collection.id, q.after.as_deref(), page_limit(q.limit));
+        let (items, next) = listing::pick_in(&mut tx, id, &q.q, after, limit, &reach).await?;
+        return Ok(Json(Choices { items, next }));
+    }
     let fields = collections::list_fields_on(&mut tx, &collection.id).await?;
     let query = listing::Query {
         collection_id: &collection.id,
@@ -465,25 +481,45 @@ async fn pick(
     }))
 }
 
-async fn get_item(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<ItemOut>> {
+async fn get_item(
+    State(state): State<AppState>,
+    Part(reach): Part,
+    Subject(target): Subject,
+) -> Res<Json<ItemOut>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     if items::get_in(&mut tx, &target.id).await?.is_none() {
         return Err(ApiError::not_found().into());
     }
-    Ok(Json(body_of(&mut tx, &target.id).await?))
+    Ok(Json(body_of(&mut tx, &target.id, &reach).await?))
 }
 
-/// Items that point at this one.
+/// Items that point at this one. From outside the part of the site that
+/// somebody works on, those that visitors see.
 async fn references(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    if items::get_any_in(&mut tx, &target.id).await?.is_none() {
-        return Err(ApiError::not_found().into());
+    let item = items::get_any_in(&mut tx, &target.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if !own_roles::has_in(&mut tx, &reach, &target).await? {
+        return Err(ApiError::outside().into());
     }
-    let referrers = items::referrers_in(&mut tx, &target.id).await?;
+    let mut referrers = items::referrers_in(&mut tx, &target.id).await?;
+    if reach.is_limited() {
+        let ids: Vec<String> = referrers.iter().map(|from| from.id.clone()).collect();
+        let own = own_roles::within_in(&mut tx, &reach, &ids).await?;
+        referrers.retain(|from| from.live || own.contains(&from.id));
+        let site = live::site_of(&mut tx, &item.collection_id).await?;
+        for named in listing::choices_in(&mut tx, &site, &ids, &reach).await? {
+            for from in referrers.iter_mut().filter(|from| from.id == named.id) {
+                from.title.clone_from(&named.title);
+            }
+        }
+    }
     Ok(Json(json!({ "referrers": referrers })))
 }
 
@@ -594,7 +630,7 @@ async fn create_item(
     }
     let actor = Actor::of(&user, &ip);
     let item = live::create_item(&mut tx, &state, actor, item).await?;
-    let body = body_of(&mut tx, &item.id).await?;
+    let body = body_of(&mut tx, &item.id, &user.0.reach()).await?;
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -623,7 +659,7 @@ async fn made_before(
             })),
         ));
     }
-    let body = body_of(conn, id).await?;
+    let body = body_of(conn, id, &user.0.reach()).await?;
     Ok((StatusCode::OK, Json(Patched::unseen(body, true))))
 }
 
@@ -879,7 +915,7 @@ async fn patch_item(
             return Err(save_fail(&state.pool, &target, me, err).await);
         }
     };
-    let item = body_of(&mut tx, &target.id).await?;
+    let item = body_of(&mut tx, &target.id, &user.0.reach()).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(Patched {
@@ -947,7 +983,7 @@ async fn put_whole(
         Some(&told),
     )
     .await?;
-    let item = body_of(&mut tx, &item.id).await?;
+    let item = body_of(&mut tx, &item.id, &user.0.reach()).await?;
     let owed = owe_if(state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
@@ -1024,7 +1060,7 @@ async fn duplicate_item(
     let theirs = pending::authors_in(&mut tx, &target).await?;
     let item = live::create_item(&mut tx, &state, actor, copy).await?;
     pending::made_with_in(&mut tx, &Target::item(&item.id), actor.user, theirs).await?;
-    let body = body_of(&mut tx, &item.id).await?;
+    let body = body_of(&mut tx, &item.id, &user.0.reach()).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok((StatusCode::CREATED, Json(body)))
@@ -1345,6 +1381,9 @@ async fn one(
         .await?
         .filter(|item| item.collection_id == collection.id)
         .ok_or_else(ApiError::not_found)?;
+    if !user.0.reach().has_item(id, &collection.id) {
+        return Err(ApiError::outside().into());
+    }
     let target = Target::item(id);
     match body.action {
         BulkAction::Set => {

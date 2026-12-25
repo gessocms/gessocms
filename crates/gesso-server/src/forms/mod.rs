@@ -530,7 +530,7 @@ async fn remove_submission(
     ClientIp(ip): ClientIp,
     Path((site, form, submission)): Path<(String, String, i64)>,
 ) -> Res<StatusCode> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     if erase(
         &state,
         &user,
@@ -577,7 +577,7 @@ async fn remove_submissions(
     Path((site, form)): Path<(String, String)>,
     Wire(body): Wire<BulkDelete>,
 ) -> Res<Json<Value>> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     let which = if body.all {
         Erase::All
     } else {
@@ -752,7 +752,7 @@ async fn submissions(
     Path((site, form)): Path<(String, String)>,
     Query(cursor): Query<Cursor>,
 ) -> Res<Json<Value>> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM forms WHERE id = ? AND site_id = ?)")
             .bind(&form)
@@ -866,7 +866,7 @@ async fn export(
     form: &str,
     site: Option<&str>,
 ) -> Res<Response> {
-    user.require(Permission::ManageSettings)?;
+    user.require(Permission::Messages)?;
     let (fields, id) = form_for_export(state, form, site).await?;
     let csv = write_csv(state, &id, &fields).await?;
     let mut turn = gesso_db::turn(&state.pool).await?;

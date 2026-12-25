@@ -24,6 +24,7 @@ pub(crate) use items::{named_by, CreateItem, PatchItem};
 
 use crate::http::wire::Res;
 use gesso_core::content::{Target, TargetKind};
+use gesso_core::reach::Reach;
 use serde_json::{json, Value};
 
 pub fn router() -> axum::Router<crate::http::AppState> {
@@ -43,7 +44,11 @@ pub(crate) fn view_routes() -> axum::Router<crate::http::AppState> {
 }
 
 /// The draft of a page or an item as the editor opens it.
-pub(crate) async fn draft_body(pool: &sqlx::SqlitePool, target: &Target) -> Res<Value> {
+pub(crate) async fn draft_body(
+    pool: &sqlx::SqlitePool,
+    target: &Target,
+    reach: &Reach,
+) -> Res<Value> {
     match target.kind {
         TargetKind::Page => {
             let page = crate::import::load_editor_by_id(pool, &target.id).await?;
@@ -51,7 +56,7 @@ pub(crate) async fn draft_body(pool: &sqlx::SqlitePool, target: &Target) -> Res<
         }
         TargetKind::Item => {
             let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
-            Ok(json!(items::body_of(&mut conn, &target.id).await?))
+            Ok(json!(items::body_of(&mut conn, &target.id, reach).await?))
         }
     }
 }

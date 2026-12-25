@@ -5,6 +5,7 @@
 //! and a field that changes its type converts them.
 
 use crate::addresses::InTheWay;
+use crate::own_roles::Within;
 use crate::pending::{self, Text};
 use crate::revisions::Author;
 use crate::targets::Doc;
@@ -16,6 +17,7 @@ use gesso_core::content::{
     Collection, Field, FieldOptions, FieldType, Item, Target, ValidationError,
 };
 use gesso_core::merge;
+use gesso_core::reach::Reach;
 use serde::Serialize;
 use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -173,6 +175,28 @@ pub async fn item_counts_in(
         .into_iter()
         .map(|(id, n, live)| (id, (n, live)))
         .collect())
+}
+
+/// The same for a part of the site, by the ids of collections.
+pub async fn counts_within(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    reach: &Reach,
+) -> Result<HashMap<String, (i64, i64)>, DbError> {
+    if !reach.is_limited() {
+        return item_counts_in(conn, site_id).await;
+    }
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT i.collection_id, count(*), sum(i.published_at IS NOT NULL)
+         FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE c.site_id = ? AND i.deleted_at IS NULL AND {} GROUP BY i.collection_id",
+        reach.items("i")
+    )))
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?;
+    let counts = rows.into_iter().map(|(id, n, live)| (id, (n, live)));
+    Ok(counts.collect())
 }
 
 pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<String>, DbError> {

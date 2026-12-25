@@ -277,7 +277,9 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         ("name items", |conn, site| {
             Box::pin(async move {
                 let ids = ["item1".to_owned()];
-                let named = listing::choices_in(conn, &site.page.site_id, &ids).await?;
+                let named =
+                    listing::choices_in(conn, &site.page.site_id, &ids, &Default::default())
+                        .await?;
                 assert_eq!(named.len(), 1);
                 Ok(())
             })

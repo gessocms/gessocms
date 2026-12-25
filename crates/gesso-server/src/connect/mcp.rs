@@ -190,20 +190,24 @@ async fn caller(
     ip: &str,
 ) -> Result<Option<Caller>, gesso_db::DbError> {
     let seen = connections::lookup(&state.pool, hash, gesso_db::now_ms()).await?;
-    let Some(seen) = seen.filter(|seen| !seen.needs_two_factor) else {
+    // An app reads and writes the whole site, so there is none for people who
+    // work on a part of it.
+    let whole = |seen: &connections::Connected| !seen.rights.reach().is_limited();
+    let Some(seen) = seen.filter(|seen| !seen.needs_two_factor && whole(seen)) else {
         return Ok(None);
     };
     let limits = connections::limits(&state.pool).await?;
     Ok(Some(Caller {
         app: seen.name,
         site: seen.site_id,
-        level: seen.level.within(seen.role),
+        level: seen.level.within(seen.rights.access()),
         user: AuthUser(SessionUser {
             session: None,
             user_id: seen.user_id,
             name: seen.user_name,
-            role: seen.role,
-            design: seen.design,
+            role: seen.rights.role,
+            design: seen.rights.design,
+            own: seen.rights.own,
             strong: seen.strong,
             needs_two_factor: false,
         }),

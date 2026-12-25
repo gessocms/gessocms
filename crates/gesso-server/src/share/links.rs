@@ -15,7 +15,7 @@ use gesso_core::names;
 use gesso_core::roles::Permission;
 use gesso_db::links::{self, Link, NewLink};
 use gesso_db::sessions::Asked;
-use gesso_db::{drafts, now_ms, DbError};
+use gesso_db::{drafts, now_ms, own_roles, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -73,7 +73,7 @@ async fn of_target(
     Ok(Json(json!({
         "links": all,
         "hasPage": shows,
-        "maySite": user.can(Permission::Publish),
+        "maySite": user.can(Permission::Publish) && !user.0.reach().is_limited(),
     })))
 }
 
@@ -84,7 +84,14 @@ async fn of_site(
 ) -> Res<Json<Value>> {
     user.require(Permission::Edit)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let all = links::list_in(&mut conn, &site, None).await?;
+    let mut all = links::list_in(&mut conn, &site, None).await?;
+    let reach = user.0.reach();
+    if reach.is_limited() {
+        let about = |link: &Link| link.target.as_ref().map(|target| target.id.clone());
+        let ids: Vec<String> = all.iter().filter_map(about).collect();
+        let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
+        all.retain(|link| about(link).is_some_and(|id| own.contains(&id)));
+    }
     let talks = links::talks_by_link(&mut conn, &site).await?;
     let mut out = Vec::with_capacity(all.len());
     for link in &all {
@@ -104,7 +111,7 @@ async fn of_site(
     }
     Ok(Json(json!({
         "links": out,
-        "maySite": user.can(Permission::Publish),
+        "maySite": user.can(Permission::Publish) && !user.0.reach().is_limited(),
     })))
 }
 
@@ -295,6 +302,14 @@ async fn withdraw(
     let mut tx = user.begin(&state.pool).await?;
     let link = links::get_in(&mut tx, &id).await?;
     let link = link.ok_or_else(ApiError::not_found)?;
+    let reach = user.0.reach();
+    let inside = match &link.target {
+        Some(target) => own_roles::has_in(&mut tx, &reach, target).await?,
+        None => !reach.is_limited(),
+    };
+    if !inside {
+        return Err(ApiError::outside().into());
+    }
     if !may_withdraw(&link, &user) {
         let why = "Only who made this link and people who can publish can withdraw it.";
         return Err(ApiError::forbidden(why).into());

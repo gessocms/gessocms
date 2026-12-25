@@ -6,6 +6,8 @@ use super::{Finding, Level};
 use crate::appearance;
 use crate::subject::Facts;
 use gesso_core::content::Target;
+use gesso_core::reach::Reach;
+use gesso_db::own_roles;
 use gesso_db::targets::Doc;
 use gesso_db::DbError;
 use serde::Serialize;
@@ -50,6 +52,7 @@ pub(super) async fn still_there(
     conn: &mut SqliteConnection,
     target: &Target,
     draft: &Doc,
+    reach: &Reach,
 ) -> Result<Vec<Finding>, DbError> {
     let (_, facts) = Facts::draft(conn, target).await?;
     let Some(live) = draft.live_in(conn).await? else {
@@ -59,7 +62,7 @@ pub(super) async fn still_there(
     let (now, before) = (pressed(&now), pressed(&before));
     let mut out = Vec::new();
     for old in before.difference(&now) {
-        let places = having(conn, &facts.site, target, old).await?;
+        let places = having(conn, &facts.site, target, old, reach).await?;
         if places.is_empty() {
             continue;
         }
@@ -85,6 +88,7 @@ async fn having(
     site: &str,
     but: &Target,
     old: &str,
+    reach: &Reach,
 ) -> Result<Vec<Place>, DbError> {
     // A number can be the beginning of a longer one, so the text is read below.
     let near: Vec<(String, String, String, String)> = sqlx::query_as(
@@ -104,7 +108,10 @@ async fn having(
     .bind(4 * NAMED as i64)
     .fetch_all(&mut *conn)
     .await?;
+    let ids: Vec<String> = near.iter().map(|(id, ..)| id.clone()).collect();
+    let own = own_roles::within_in(conn, reach, &ids).await?;
     let mut out: Vec<Place> = (near.into_iter())
+        .filter(|(id, ..)| own.contains(id))
         .filter(|(.., json)| pressed(json).contains(old))
         .map(|(id, kind, title, _)| Place {
             id: Some(id),

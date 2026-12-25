@@ -1,12 +1,25 @@
 //! From the claims of a checked token to a person: name, address, role.
 
+use gesso_core::reach::Place;
 use gesso_core::roles::Role;
+use gesso_db::own_roles::Given;
 use gesso_db::sso::ByGroup;
+use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sqlx::SqliteConnection;
 
 const MAX_GROUPS: usize = 100;
 const MAX_DOMAINS: usize = 50;
+/// Which role counts for somebody with several.
+const MOST_FIRST: [Role; 6] = [
+    Role::Owner,
+    Role::Editor,
+    Role::Custom,
+    Role::Contributor,
+    Role::Reviewer,
+    Role::Viewer,
+];
 
 /// Where anybody can open an account. Coming from there says nothing about
 /// belonging to a team.
@@ -20,10 +33,32 @@ const PUBLIC: &[&str] = &[
 const GOOGLE: &str = "https://accounts.google.com";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::auth) struct GroupRole {
     pub group: String,
     pub role: Role,
+    /// Which one, for a role of the site's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<String>,
+    /// Where they work, for a role that leaves it to the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<Vec<Place>>,
+}
+
+impl GroupRole {
+    fn gives(&self) -> Given {
+        given(self.role, self.role_id.as_ref(), self.places.as_ref())
+    }
+}
+
+/// The switch for the design is on the person, and no group moves it.
+fn given(role: Role, id: Option<&String>, places: Option<&Vec<Place>>) -> Given {
+    Given {
+        role,
+        design: false,
+        role_id: id.cloned(),
+        places: places.cloned(),
+    }
 }
 
 /// What an owner decided about people who come from the provider.
@@ -40,6 +75,11 @@ pub(in crate::auth) struct Rules {
     /// people whose role came from a group: when they are in none any more,
     /// they are out.
     pub newcomer_role: Option<Role>,
+    /// Which one, for a role of the site's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newcomer_role_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newcomer_places: Option<Vec<Place>>,
     /// Only people of these email domains count as newcomers.
     pub domains: Vec<String>,
     /// Connect the account with the same checked address the first time.
@@ -60,6 +100,8 @@ impl Default for Rules {
             groups: vec![],
             create: false,
             newcomer_role: None,
+            newcomer_role_id: None,
+            newcomer_places: None,
             domains: vec![],
             match_email: false,
             second_step: false,
@@ -202,15 +244,53 @@ impl Rules {
             Some(Value::String(one)) => vec![one],
             _ => vec![],
         };
-        // The role that may do the most comes first in the list of roles.
-        Role::ALL
+        let theirs = self.groups.iter();
+        let theirs = theirs.filter(|g| names.contains(&g.group.as_str()));
+        let theirs: Vec<&GroupRole> = theirs.collect();
+        // The role that may do the most comes first. Of the site's own the one
+        // that stands first.
+        let first = MOST_FIRST
             .into_iter()
-            .find(|role| {
-                self.groups
-                    .iter()
-                    .any(|g| g.role == *role && names.contains(&g.group.as_str()))
-            })
-            .map_or(ByGroup::Nothing, ByGroup::Role)
+            .find_map(|role| theirs.iter().find(|g| g.role == role));
+        let Some(first) = first else {
+            return ByGroup::Nothing;
+        };
+        let mut gives = first.gives();
+        // Somebody in the groups of two branches works on both.
+        if let Some(places) = &mut gives.places {
+            let same = theirs.iter().filter(|g| g.role_id == first.role_id);
+            for place in same.filter_map(|g| g.places.as_ref()).flatten() {
+                if !places.contains(place) {
+                    places.push(place.clone());
+                }
+            }
+        }
+        ByGroup::Role(gives)
+    }
+
+    /// Every role that these rules can give, to bring them in order against
+    /// the roles and places there are.
+    pub(in crate::auth) async fn check_roles(
+        &mut self,
+        conn: &mut SqliteConnection,
+    ) -> Result<(), DbError> {
+        for group in &mut self.groups {
+            let (is, _) = group.gives().check_in(conn).await?;
+            (group.role_id, group.places) = (is.role_id, is.places);
+        }
+        if let Some(is) = self.newcomer() {
+            let (is, _) = is.check_in(conn).await?;
+            (self.newcomer_role_id, self.newcomer_places) = (is.role_id, is.places);
+        }
+        Ok(())
+    }
+
+    fn newcomer(&self) -> Option<Given> {
+        let (id, places) = (
+            self.newcomer_role_id.as_ref(),
+            self.newcomer_places.as_ref(),
+        );
+        self.newcomer_role.map(|role| given(role, id, places))
     }
 
     pub(in crate::auth) fn read(&self, issuer: &str, claims: &Map<String, Value>) -> Answer {
@@ -221,12 +301,13 @@ impl Rules {
         let email = shown.clone().filter(|_| checked);
         let ours = self.is_ours(issuer, claims, email.as_deref());
         let by_group = self.by_group(claims);
-        let newcomer = |ours: bool| match by_group {
+        let newcomer = |ours: bool| match &by_group {
             _ if !self.create => None,
-            ByGroup::Role(role) if ours || self.domains.is_empty() => Some(role),
+            ByGroup::Role(role) if ours || self.domains.is_empty() => Some(role.clone()),
             ByGroup::Role(_) => None,
-            ByGroup::Nothing | ByGroup::Unused => self.newcomer_role.filter(|_| ours),
+            ByGroup::Nothing | ByGroup::Unused => self.newcomer().filter(|_| ours),
         };
+        let expected = newcomer(ours);
         // Not known to be theirs, and that alone makes the difference.
         let would_be_ours = email.is_none()
             && issuer != GOOGLE
@@ -258,7 +339,7 @@ impl Rules {
             addresses,
             name,
             by_group,
-            newcomer: newcomer(ours),
+            newcomer: expected,
             unconfirmed,
         }
     }
@@ -274,7 +355,7 @@ pub(in crate::auth) struct Answer {
     pub addresses: Vec<String>,
     pub name: String,
     pub by_group: ByGroup,
-    pub newcomer: Option<Role>,
+    pub newcomer: Option<Given>,
     /// The provider did not say whether it checked the address, and its
     /// domain would let them in.
     pub unconfirmed: bool,
@@ -336,9 +417,14 @@ fn tidy(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gesso_core::roles::Access;
     use serde_json::json;
 
     const HERE: &str = "https://id.test";
+
+    fn plain(role: Role) -> Given {
+        given(role, None, None)
+    }
 
     fn claims(value: Value) -> Map<String, Value> {
         value.as_object().unwrap().clone()
@@ -385,9 +471,9 @@ mod tests {
         };
         assert_eq!(
             role(json!(["readers", "staff"])),
-            ByGroup::Role(Role::Editor)
+            ByGroup::Role(plain(Role::Editor))
         );
-        assert_eq!(role(json!("Bosses")), ByGroup::Role(Role::Owner));
+        assert_eq!(role(json!("Bosses")), ByGroup::Role(plain(Role::Owner)));
         for none in [
             json!([]),
             json!(["bosses", "staf"]),
@@ -405,6 +491,40 @@ mod tests {
     }
 
     #[test]
+    fn a_group_can_give_a_role_of_ones_own() {
+        let at = |at: &str| json!([{ "kind": "folder", "at": at }]);
+        let r = rules(json!({ "groups": [
+            { "group": "all", "role": "viewer" },
+            { "group": "austin", "role": "custom", "roleId": "r1", "places": at("austin") },
+            { "group": "boston", "role": "custom", "roleId": "r1", "places": at("boston") },
+            { "group": "press", "role": "custom", "roleId": "r2" },
+            { "group": "bosses", "role": "owner" },
+        ]}));
+        let of = |groups: Value| {
+            let who = claims(json!({ "sub": "1", "groups": groups }));
+            match r.read(HERE, &who).by_group {
+                ByGroup::Role(given) => serde_json::to_value(given).unwrap(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let two =
+            json!([{ "kind": "folder", "at": "austin" }, { "kind": "folder", "at": "boston" }]);
+        for (groups, id, places) in [
+            (json!(["all", "austin"]), json!("r1"), at("austin")),
+            (json!(["boston", "press", "austin"]), json!("r1"), two),
+            (json!(["press", "all"]), json!("r2"), Value::Null),
+            (
+                json!(["press", "austin", "bosses"]),
+                Value::Null,
+                Value::Null,
+            ),
+        ] {
+            let is = of(groups.clone());
+            assert_eq!((&is["roleId"], &is["places"]), (&id, &places), "{groups}");
+        }
+    }
+
+    #[test]
     fn groups_can_sit_deeper_or_under_a_name_with_dots() {
         let deep =
             json!({ "sub": "1", "realm_access": { "roles": ["a"] }, "https://x.test/g": ["b"] });
@@ -414,7 +534,7 @@ mod tests {
             );
             assert_eq!(
                 r.read(HERE, &claims(deep.clone())).by_group,
-                ByGroup::Role(Role::Viewer)
+                ByGroup::Role(plain(Role::Viewer))
             );
         }
         let c = claims(deep);
@@ -429,9 +549,12 @@ mod tests {
         assert_eq!(newcomer(json!({ "newcomerRole": "viewer" }), &who), None);
         assert_eq!(newcomer(json!({ "create": true }), &who), None);
         let open = json!({ "create": true, "newcomerRole": "viewer" });
-        assert_eq!(newcomer(open, &who), Some(Role::Viewer));
+        assert_eq!(newcomer(open, &who), Some(plain(Role::Viewer)));
         let team = |d: &str| json!({ "create": true, "newcomerRole": "viewer", "domains": [d] });
-        assert_eq!(newcomer(team("@Team.test"), &who), Some(Role::Viewer));
+        assert_eq!(
+            newcomer(team("@Team.test"), &who),
+            Some(plain(Role::Viewer))
+        );
         for other in ["test", "eam.test", "x.team.test"] {
             if other.contains('.') {
                 assert_eq!(newcomer(team(other), &who), None, "{other}");
@@ -455,7 +578,8 @@ mod tests {
         assert_eq!(read(&open, who.clone()), (None, true));
         assert_eq!(read(&open, json!({ "sub": "1" })), (None, true));
         who["email_verified"] = json!(true);
-        assert_eq!(read(&open, who.clone()), (Some(Role::Viewer), false));
+        let viewer = Some(Given::plain(Access::of(Role::Viewer, false)));
+        assert_eq!(read(&open, who.clone()), (viewer, false));
         // Somebody of another domain is not told to have it confirmed, and
         // neither is anybody whom the address would not let in.
         let other = json!({ "sub": "1", "email": "a@other.test" });
@@ -515,7 +639,10 @@ mod tests {
         who["hd"] = json!("other.test");
         assert_eq!(r.read(GOOGLE, &claims(who.clone())).newcomer, None);
         who["hd"] = json!("team.test");
-        assert_eq!(r.read(GOOGLE, &claims(who)).newcomer, Some(Role::Viewer));
+        assert_eq!(
+            r.read(GOOGLE, &claims(who)).newcomer,
+            Some(plain(Role::Viewer))
+        );
     }
 
     #[test]

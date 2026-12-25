@@ -1,0 +1,107 @@
+//! The roles that a site makes for itself. Owners write them, and whoever
+//! manages the team sees which there are.
+
+use super::{Res, Wire, WireBody, ROLE_BYTES};
+use crate::auth::guard::AuthUser;
+use crate::http::{AppState, ClientIp};
+use axum::extract::{Path, State};
+use axum::{Extension, Json};
+use gesso_core::roles::{Access, Permission, Role};
+use gesso_db::own_roles::{self, NewRole};
+use gesso_db::sessions::{Asked, SessionUser};
+use gesso_db::users::Audit;
+use serde_json::{json, Value};
+use std::net::IpAddr;
+
+/// A permission as the screen needs it to offer only what makes sense.
+fn permission(one: Permission) -> Value {
+    json!({ "name": one, "needs": one.needs(), "wholeSite": one.is_for_the_whole_site() })
+}
+
+/// Every role there is with what it may do, and whether this person may give
+/// it. Places are checked when it is given.
+pub(super) async fn list(
+    State(state): State<AppState>,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+) -> Res<Json<Value>> {
+    let mine = me.access();
+    let own = own_roles::list(&state.pool).await?;
+    let own: Vec<Value> = own
+        .iter()
+        .map(|role| {
+            let mut out = json!(role);
+            out["mayGive"] = json!(mine.may_give(role.access()));
+            out
+        })
+        .collect();
+    let built_in: Vec<Value> = Role::ALL
+        .into_iter()
+        .map(|role| {
+            let access = Access::of(role, false);
+            json!({ "role": role, "holds": access.permissions(),
+                    "mayGive": mine.may_give(access),
+                    "mayGiveDesign": mine.may_give(Access::of(role, true)) })
+        })
+        .collect();
+    let all: Vec<Value> = Permission::ALL.into_iter().map(permission).collect();
+    Ok(Json(
+        json!({ "roles": own, "builtIn": built_in, "permissions": all }),
+    ))
+}
+
+impl WireBody for NewRole {
+    const MAX_BYTES: usize = ROLE_BYTES;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn save(
+    state: &AppState,
+    me: &SessionUser,
+    ip: IpAddr,
+    id: Option<&str>,
+    role: NewRole,
+) -> Res<Json<Value>> {
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip),
+    };
+    let saved = own_roles::save(&state.pool, Asked::By(me), id, role, by).await?;
+    Ok(Json(json!(saved)))
+}
+
+pub(super) async fn create(
+    State(state): State<AppState>,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Wire(role): Wire<NewRole>,
+) -> Res<Json<Value>> {
+    save(&state, &me, ip, None, role).await
+}
+
+pub(super) async fn change(
+    State(state): State<AppState>,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+    Wire(role): Wire<NewRole>,
+) -> Res<Json<Value>> {
+    save(&state, &me, ip, Some(&id), role).await
+}
+
+pub(super) async fn remove(
+    State(state): State<AppState>,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip),
+    };
+    own_roles::remove(&state.pool, Asked::By(&me), &id, by).await?;
+    Ok(Json(json!({ "ok": true })))
+}

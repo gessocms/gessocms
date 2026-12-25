@@ -26,7 +26,8 @@ const KEPT: &str = "SELECT json_array(
     (SELECT json_group_array(json_array(id, published_at)) FROM pages),
     (SELECT count(*) FROM schedules), (SELECT count(*) FROM media),
     (SELECT count(*) FROM site_extensions), (SELECT count(*) FROM metric_sites),
-    (SELECT count(*) FROM ai_credentials),
+    (SELECT count(*) FROM ai_credentials), (SELECT count(*) FROM ai_team),
+    (SELECT count(*) FROM roles),
     (SELECT count(*) FROM sessions JOIN users ON users.id = user_id WHERE users.name = 'bo'),
     (SELECT json_group_array(json_array(key, value)) FROM meta WHERE key LIKE 'ai%'),
     (SELECT count(*) FROM audit_log))";
@@ -80,6 +81,12 @@ impl Settings {
         let invite = format!("/api/auth/invites/{}", self.invite);
         let closed = format!("{forms}/{}", self.closed);
         let key = json!({ "provider": "anthropic", "key": "sk-test-key-long-enough" });
+        let mut team = key.clone();
+        for (name, value) in [("on", json!(true)), ("roles", json!(["editor"]))] {
+            team[name] = value;
+        }
+        (team["each"], team["all"]) = (json!(5), json!(50));
+        let role = json!({ "name": "Branch", "holds": ["edit"], "reach": "person" });
         [
             (
                 Method::POST,
@@ -150,6 +157,9 @@ impl Settings {
                 json!({ "title": "Late", "slug": "late" }),
             ),
             (Method::PUT, "/ai/key".to_owned(), key),
+            (Method::PUT, "/ai/team".to_owned(), team),
+            (Method::DELETE, "/ai/team".to_owned(), Value::Null),
+            (Method::POST, "/api/auth/roles".to_owned(), role),
             (Method::DELETE, "/ai/key".to_owned(), Value::Null),
             (Method::DELETE, hook, Value::Null),
             (Method::DELETE, "/deploy/netlify".to_owned(), Value::Null),

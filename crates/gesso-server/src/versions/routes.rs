@@ -621,7 +621,7 @@ async fn restore_version(
         Ok(saved) => saved,
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
-    let mut body = draft_body(&state.pool, &target).await?;
+    let mut body = draft_body(&state.pool, &target, &user.reach()).await?;
     body["changeId"] = json!(saved.change.map(|change| change.id));
     tell(&state, &before, &target).await?;
     Ok(Json(body))
@@ -662,7 +662,7 @@ async fn back_to_live(
     }
     Ok(Json(json!({
         "changeId": saved.change.map(|change| change.id),
-        "draft": draft_body(&state.pool, &target).await?,
+        "draft": draft_body(&state.pool, &target, &user.reach()).await?,
     })))
 }
 
@@ -702,7 +702,7 @@ async fn delete_version(
         version_id,
     }): Path<InVersion>,
 ) -> Res<StatusCode> {
-    if !user.role.can(Permission::Delete) {
+    if !user.access().can(Permission::Delete) {
         return Err(ApiError::not_allowed().into());
     }
     check_id(&version_id)?;

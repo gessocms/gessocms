@@ -72,6 +72,14 @@ impl Reach {
         self.any(|place| matches!(place, Place::Folder { at } if is_below(at, address)))
     }
 
+    /// Where a new page goes when nobody says: the first folder.
+    pub fn folder(&self) -> Option<&str> {
+        self.places()?.iter().find_map(|place| match place {
+            Place::Folder { at } => Some(at.as_str()),
+            _ => None,
+        })
+    }
+
     /// A page for visitors. Layouts and shared parts are for the whole site.
     pub fn has_page(&self, page: &str, address: &str) -> bool {
         self.has_address(address)

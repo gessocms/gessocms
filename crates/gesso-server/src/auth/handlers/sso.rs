@@ -712,7 +712,7 @@ impl WireBody for Settings {
 }
 
 /// Which field is wrong, and what to do about it.
-fn wrong(field: &str, message: &str) -> Response {
+pub(super) fn wrong(field: &str, message: &str) -> Response {
     let body = json!({ "error": "validation", "field": field, "message": message });
     (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
 }
@@ -740,10 +740,16 @@ pub(super) async fn save(
         Ok(meta) => meta,
         Err(problem) => return Ok(wrong("issuer", problem.message())),
     };
-    let rules = match body.rules.check(&meta.issuer) {
+    let mut rules = match body.rules.check(&meta.issuer) {
         Ok(rules) => rules,
         Err((field, message)) => return Ok(wrong(field, message)),
     };
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    match rules.check_roles(&mut conn).await {
+        Err(DbError::Refused { message, .. }) => return Ok(wrong("groups", &message)),
+        checked => checked?,
+    }
+    drop(conn);
     let old = db::get(&state.pool).await?;
     let same = old
         .as_ref()

@@ -144,11 +144,7 @@ const PEOPLE: [Who; 6] = {
 
 impl Who {
     fn can(&self, permission: Permission) -> bool {
-        let access = Access {
-            role: self.role,
-            design: self.design,
-        };
-        access.can(permission)
+        Access::of(self.role, self.design).can(permission)
     }
 
     async fn sign_in(&self, app: &App) -> Person {

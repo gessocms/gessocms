@@ -3,6 +3,7 @@
 use super::ask;
 use super::crypto::{self, Sealed};
 use super::provider::{self, model_ok, normalize_base_url, Call, Provider, Turn, CATALOG};
+use super::team::{self, Shared};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -18,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use zeroize::Zeroize;
 
-const KEY_BODY: usize = 2048;
+pub(super) const KEY_BODY: usize = 2048;
 const NO_KEY_HINT: &str = "none";
 
 pub fn router() -> Router<AppState> {
@@ -31,11 +32,20 @@ pub fn router() -> Router<AppState> {
         .route("/sites/{site_id}/ai/drafts/{change}", delete(ask::discard))
 }
 
+/// The key of the team. Only owners get here.
+pub fn team_router() -> Router<AppState> {
+    Router::new().route(
+        "/ai/team",
+        get(team::read).put(team::save).delete(team::remove),
+    )
+}
+
 /// Whatever waits for a provider. Mounted on their own so they can outlive the
 /// 30s request limit.
 pub fn prompt_router() -> Router<AppState> {
     Router::new()
         .route("/ai/key/test", post(test_key))
+        .route("/ai/team/test", post(team::test))
         .route("/sites/{site_id}/ai/ask", post(ask::ask))
 }
 
@@ -43,13 +53,13 @@ pub(crate) const PROPOSAL_CAP_MESSAGE: &str =
     "Too many AI suggestions wait on this page. Keep or undo them before you ask again.";
 
 #[derive(Serialize)]
-struct ModelOut {
+pub(super) struct ModelOut {
     id: &'static str,
     label: &'static str,
 }
 
 #[derive(Serialize)]
-struct ProviderWire {
+pub(super) struct ProviderWire {
     id: &'static str,
     label: &'static str,
     default_model: &'static str,
@@ -73,6 +83,9 @@ struct KeyStatus {
     providers: Option<Vec<ProviderWire>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     used: Option<UsedWire>,
+    /// The key that the team shares with this person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team: Option<Shared>,
 }
 
 /// What was used of the key this month.
@@ -83,7 +96,7 @@ struct UsedWire {
     written: i64,
 }
 
-fn catalog_wire() -> Vec<ProviderWire> {
+pub(super) fn catalog_wire() -> Vec<ProviderWire> {
     CATALOG
         .iter()
         .map(|p| ProviderWire {
@@ -113,6 +126,7 @@ fn empty_status(state: &AppState, with_catalog: bool) -> KeyStatus {
         hint: None,
         providers: with_catalog.then(catalog_wire),
         used: None,
+        team: None,
     }
 }
 
@@ -129,24 +143,31 @@ fn status_of(state: &AppState, row: &Credential, with_catalog: bool) -> KeyStatu
         hint: Some(row.hint.clone()),
         providers: with_catalog.then(catalog_wire),
         used: None,
+        team: None,
     }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SaveKey {
-    provider: String,
+pub(super) struct SaveKey {
+    pub provider: String,
     #[serde(default)]
-    key: String,
+    pub key: String,
     #[serde(default)]
-    model: String,
+    pub model: String,
     #[serde(default)]
-    base_url: String,
+    pub base_url: String,
 }
 
 impl WireBody for SaveKey {
     const MAX_BYTES: usize = KEY_BODY;
     fn validate(&self) -> Res<()> {
+        self.check()
+    }
+}
+
+impl SaveKey {
+    pub(super) fn check(&self) -> Res<()> {
         if Provider::parse(&self.provider).is_none() {
             return Err(Fail::field("provider", "invalid provider"));
         }
@@ -223,18 +244,32 @@ fn resolved_base_url(provider: Provider, raw: &str) -> Res<Option<String>> {
     Ok(None)
 }
 
-struct Prepared {
-    provider: Provider,
-    model: String,
-    base_url: Option<String>,
-    key: String,
+pub(super) struct Prepared {
+    pub provider: Provider,
+    pub model: String,
+    pub base_url: Option<String>,
+    pub key: String,
 }
 
-async fn prepare_save(
+impl Prepared {
+    /// The key as it is stored, bound to whose it is, and its last characters.
+    pub(super) fn sealed(&self, state: &AppState, whose: &str) -> Res<(Option<Sealed>, String)> {
+        if self.key.is_empty() {
+            return Ok((None, NO_KEY_HINT.to_owned()));
+        }
+        let sealed = crypto::seal(secret_of(state)?, whose, self.provider.as_str(), &self.key);
+        let sealed = sealed.map_err(|_| ApiError::internal())?;
+        Ok((Some(sealed), crypto::hint(&self.key)))
+    }
+}
+
+/// `stored`: what `whose` has already. The key in it stays when none is sent,
+/// and never goes to another provider or address.
+pub(super) fn prepare_save(
     state: &AppState,
-    user_id: &str,
+    whose: &str,
     body: &SaveKey,
-    allow_reuse: bool,
+    stored: Option<Credential>,
 ) -> Res<Prepared> {
     let provider = Provider::parse(&body.provider)
         .ok_or_else(|| Fail::field("provider", "invalid provider"))?;
@@ -246,22 +281,10 @@ async fn prepare_save(
             return Err(Fail::field("key", "invalid key"));
         }
         presented.to_owned()
-    } else if allow_reuse {
-        if let Some(stored) = ai::get_credential(&state.pool, user_id).await? {
-            if stored.provider == provider.as_str()
-                && stored.base_url.as_deref() == base_url.as_deref()
-            {
-                open_key(state, user_id, provider, &stored)?
-            } else if provider == Provider::Custom {
-                String::new()
-            } else {
-                return Err(Fail::field("key", "invalid key"));
-            }
-        } else if provider == Provider::Custom {
-            String::new()
-        } else {
-            return Err(Fail::field("key", "invalid key"));
-        }
+    } else if let Some(stored) =
+        stored.filter(|stored| stored.provider == provider.as_str() && stored.base_url == base_url)
+    {
+        open_key(state, whose, provider, &stored)?
     } else if provider == Provider::Custom {
         String::new()
     } else {
@@ -321,6 +344,7 @@ async fn get_key(
         read,
         written,
     });
+    status.team = team::shared_with(&state, &user).await?;
     Ok(Json(status))
 }
 
@@ -330,24 +354,9 @@ async fn put_key(
     ClientIp(ip): ClientIp,
     Wire(mut body): Wire<SaveKey>,
 ) -> Res<Json<KeyStatus>> {
-    let prepared = prepare_save(&state, &user.user_id, &body, true).await?;
-    let mut sealed = None;
-    let hint;
-    if prepared.key.is_empty() {
-        hint = NO_KEY_HINT.to_owned();
-    } else {
-        let secret = secret_of(&state)?;
-        sealed = Some(
-            crypto::seal(
-                secret,
-                &user.user_id,
-                prepared.provider.as_str(),
-                &prepared.key,
-            )
-            .map_err(|_| ApiError::internal())?,
-        );
-        hint = crypto::hint(&prepared.key);
-    }
+    let stored = ai::get_credential(&state.pool, &user.user_id).await?;
+    let prepared = prepare_save(&state, &user.user_id, &body, stored)?;
+    let (sealed, hint) = prepared.sealed(&state, &user.user_id)?;
     body.key.zeroize();
     let ip = ip.to_string();
     let (nonce, ciphertext) = match &sealed {
@@ -379,6 +388,7 @@ async fn put_key(
         hint: Some(hint),
         providers: None,
         used: None,
+        team: None,
     }))
 }
 
@@ -393,7 +403,7 @@ async fn delete_key(
 }
 
 #[derive(Serialize)]
-struct TestResult {
+pub(super) struct TestResult {
     ok: bool,
 }
 
@@ -402,10 +412,20 @@ async fn test_key(
     Extension(AuthUser(user)): Extension<AuthUser>,
     Wire(mut body): Wire<SaveKey>,
 ) -> Res<Json<TestResult>> {
-    let mut prepared = prepare_save(&state, &user.user_id, &body, true).await?;
+    let stored = ai::get_credential(&state.pool, &user.user_id).await?;
+    let prepared = prepare_save(&state, &user.user_id, &body, stored)?;
     body.key.zeroize();
+    try_key(&state, &user.user_id, prepared).await
+}
+
+/// Whether the provider answers with this key.
+pub(super) async fn try_key(
+    state: &AppState,
+    person: &str,
+    mut prepared: Prepared,
+) -> Res<Json<TestResult>> {
     let result = provider::ping(Call {
-        person: &user.user_id,
+        person,
         provider: prepared.provider,
         key: &prepared.key,
         model: &prepared.model,

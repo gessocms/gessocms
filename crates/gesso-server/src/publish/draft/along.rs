@@ -84,7 +84,8 @@ impl Batch {
                     let of = |s: &&Shape| s.collection.id == item.collection_id;
                     if let Some(Shape { collection, .. }) = schema.iter().find(of) {
                         path = collection.path_of(&item.slug);
-                        let draft = bound::sample(conn, collection, Some(id)).await?;
+                        let draft =
+                            bound::sample(conn, &Reach::Everywhere, collection, Some(id)).await?;
                         let draft = draft.map(|(draft, _)| (collection.id.clone(), draft));
                         out.items.extend(draft);
                         out.uses.push(Uses {
@@ -388,7 +389,7 @@ async fn others(
             }
         }
         let ids: Vec<String> = named.keys().cloned().collect();
-        for choice in listing::choices_in(conn, going.site, &ids).await? {
+        for choice in listing::choices_in(conn, going.site, &ids, &Reach::Everywhere).await? {
             if choice.state != "draft" {
                 continue;
             }

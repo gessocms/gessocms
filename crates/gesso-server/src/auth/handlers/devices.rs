@@ -61,6 +61,7 @@ pub(super) async fn list(
         "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
         "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"seen":d.seen,"method":d.method,"current":d.current==1})).collect::<Vec<_>>()
     });
+    super::own_json(&mut body, user.own.as_ref());
     if let Some((label, _)) = gesso_db::sso::offer(&state.pool).await? {
         let connected = gesso_db::sso::identity(&state.pool, id).await?.is_some();
         body["sso"] = json!({ "label": label, "connected": connected });

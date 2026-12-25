@@ -22,6 +22,15 @@ macro_rules! item_title {
 }
 pub(crate) use item_title;
 
+/// The same of what visitors see.
+macro_rules! live_title {
+    () => {
+        "coalesce(nullif(trim(json_extract(i.published_data_json, '$.' || c.title_field)), ''),
+                  i.published_slug)"
+    };
+}
+pub(crate) use live_title;
+
 /// SQL for the pages and items whose ids the query `of` selects, with the site
 /// they belong to and what they are called, for `WITH targets AS (…)`. It looks
 /// up each of these ids, so it costs by them and not by the size of the site:

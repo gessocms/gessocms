@@ -14,6 +14,7 @@ pub(crate) mod names;
 mod prompt;
 mod provider;
 mod routes;
+mod team;
 
 #[cfg(test)]
 mod ask_tests;
@@ -22,4 +23,4 @@ mod tests;
 
 pub use egress::{parse_test_base, TestBase};
 pub use limit::AiLimiter;
-pub use routes::{prompt_router, router};
+pub use routes::{prompt_router, router, team_router};

@@ -11,9 +11,9 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::Permission;
 use gesso_db::targets::Doc;
-use gesso_db::{approvals, DbError};
+use gesso_db::{approvals, own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -180,13 +180,15 @@ async fn reviewers(
     target: &Target,
     me: &str,
 ) -> Result<Vec<String>, DbError> {
+    let about = own_roles::About::Target(target);
+    let approve = own_roles::holding_in(conn, Some(Permission::Approve), about).await?;
     Ok(sqlx::query_scalar(
         "SELECT coalesce(display_name, name) AS who FROM users
-         WHERE role IN (SELECT value FROM json_each(?1)) AND id <> ?2
+         WHERE id IN (SELECT value FROM json_each(?1)) AND id <> ?2
            AND id NOT IN (SELECT user_id FROM draft_editors WHERE target_id = ?3)
          ORDER BY who, id LIMIT ?4",
     )
-    .bind(json!(Role::with(Permission::Approve)).to_string())
+    .bind(json!(approve).to_string())
     .bind(me)
     .bind(&target.id)
     .bind(NAMES)

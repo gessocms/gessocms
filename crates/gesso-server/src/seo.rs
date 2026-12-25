@@ -1,5 +1,5 @@
 //! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Part};
 use crate::http::{
     wire::{Fail, Res, Wire, WireBody},
     ApiError, AppState, ClientIp, Turn,
@@ -197,10 +197,16 @@ async fn save(
     }
     let before = metadata(&page).redirects;
     let owner = Target::page(&id);
+    let reach = user.0.reach();
     for source in &redirects {
         // One that is in the way since must not stop other changes.
         if before.contains(&source.text()) {
             continue;
+        }
+        if !reach.has_address(source.text().trim_matches('/')) {
+            return Err(refused(
+                "This address is outside the part of the site you work on.".into(),
+            ));
         }
         let site = &page.site_id;
         if let Some(found) = addresses::source_in_the_way(&mut tx, site, source, &owner).await? {
@@ -254,9 +260,24 @@ struct Cursor {
 // Duplicate-title checks need the effective search title, not the internal name.
 async fn summaries(
     State(state): State<AppState>,
+    Part(reach): Part,
     Path(site): Path<String>,
     Query(q): Query<Cursor>,
 ) -> Res<Json<Value>> {
+    if reach.is_limited() {
+        let after = q
+            .after
+            .as_deref()
+            .map_or(("", ""), |slug| (slug, "\u{10ffff}"));
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let mut found = pages::list_seen(&mut conn, &site, after, 101, &reach, true).await?;
+        let more = found.len() > 100;
+        found.truncate(100);
+        let next = found.last().filter(|_| more).map(|page| page.slug.clone());
+        let page = |p: gesso_core::content::PageSummary| json!({ "id": p.id, "slug": p.slug, "title": p.title });
+        let pages: Vec<_> = found.into_iter().map(page).collect();
+        return Ok(Json(json!({ "pages": pages, "next_after": next })));
+    }
     let rows:Vec<(String,String,String)>=sqlx::query_as("SELECT id,slug,
         CASE WHEN json_type(seo_json,'$.title')='text' THEN coalesce(nullif(json_extract(seo_json,'$.title'),''),title) ELSE title END
         FROM pages WHERE site_id=? AND page_kind='page' AND deleted_at IS NULL
@@ -279,10 +300,15 @@ async fn summaries(
 // disappears, while all other pages retain their published paths and redirects.
 async fn link_targets(
     State(state): State<AppState>,
+    Part(reach): Part,
     _turn: Turn,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
-    let found = targets(&state, &id).await?;
+    let mut found = targets(&state, &id).await?;
+    if reach.is_limited() {
+        // Of the drafts of others only that a link leads nowhere yet.
+        found.drafts.retain(|path| reach.has_address(path));
+    }
     let lost = found.lost.iter();
     let lost = lost.map(|(host, sources)| json!({ "host": host, "sources": sources }));
     let missing = crate::publish::count_deleted(&state.pool, &state.media.dir, &id).await?;

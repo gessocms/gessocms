@@ -8,6 +8,7 @@ use crate::publish::nearby::Nearby;
 use crate::publish::site::{Ask, Row, Shown, Site, Uses, What, Which};
 use crate::render::bound;
 use gesso_core::content::Collection;
+use gesso_core::reach::Reach;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::{drafts, parts};
 use gesso_render::page_path;
@@ -77,7 +78,7 @@ impl<'a> Around<'a> {
     /// With the draft of one item in the place of what is live.
     async fn with(mut self, collection: &Collection, item: &str) -> Self {
         let mut conn = self.env.pool.acquire().await.unwrap();
-        let found = bound::sample(&mut conn, collection, Some(item)).await;
+        let found = bound::sample(&mut conn, &Reach::Everywhere, collection, Some(item)).await;
         self.next = Some((collection.id.clone(), found.unwrap().unwrap().0));
         self
     }

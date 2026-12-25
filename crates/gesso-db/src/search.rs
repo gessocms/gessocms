@@ -5,6 +5,7 @@
 //! away, so a search costs no memory and saving costs nothing more. One answer
 //! reads a fixed amount of text and says when it did not get to the end.
 
+use crate::own_roles::Within;
 use crate::standing::{self, item_changed, page_changed, Standing};
 use crate::stop::Watch;
 use crate::{collections, DbError};
@@ -14,6 +15,7 @@ use futures_util::TryStreamExt;
 use gesso_core::changes::{self, Node};
 use gesso_core::content::{self, Field, FieldType, Target};
 use gesso_core::find::{contact, Place, Query, Rank, Room, Text};
+use gesso_core::reach::Reach;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -127,6 +129,8 @@ pub struct Ask<'a> {
     pub menu: &'a [Entry],
     /// Bytes of drafts to read before this answer ends: [`MAX_READ`].
     pub read: usize,
+    /// Whose pages and items are looked at. Files and the menu are for all.
+    pub reach: &'a Reach,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -411,6 +415,16 @@ fn from(qb: &mut QueryBuilder<Sqlite>, ask: &Ask, kind: Kind) {
             .push(" AND p.deleted_at IS NULL AND p.page_kind = ")
             .push_bind(kind.page_kind()),
     };
+    match kind {
+        _ if !ask.reach.is_limited() => {}
+        Kind::Menu | Kind::Media => {}
+        Kind::Item => {
+            qb.push(" AND ").push(ask.reach.items("i"));
+        }
+        _ => {
+            qb.push(" AND ").push(ask.reach.pages("p"));
+        }
+    }
     if let Some(status) = ask.status {
         qb.push(status.sql(kind));
     }
@@ -807,6 +821,7 @@ mod tests {
                 after: None,
                 menu: &[],
                 read: MAX_READ,
+                reach: &Reach::Everywhere,
             }
         }
 
@@ -1044,6 +1059,7 @@ mod tests {
                 let ask = Ask {
                     limit,
                     read,
+                    reach: &Reach::Everywhere,
                     after: after_,
                     ..posts.ask("bread")
                 };

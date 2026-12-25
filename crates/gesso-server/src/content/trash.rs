@@ -168,7 +168,9 @@ pub(crate) async fn restore(
     take_out(&mut tx, actor, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    Ok(Json(super::draft_body(&state.pool, &target).await?))
+    Ok(Json(
+        super::draft_body(&state.pool, &target, &user.0.reach()).await?,
+    ))
 }
 
 /// Delete something in the trash for good, with its versions, comments and

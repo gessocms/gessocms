@@ -13,8 +13,10 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
+use gesso_core::reach::Reach;
 use gesso_db::changes::SaveError;
 use gesso_db::revisions::{self, Clash};
+use gesso_db::{own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
@@ -167,8 +169,18 @@ pub(crate) async fn save_fail(
     }
 }
 
+async fn reach_of(pool: &sqlx::SqlitePool, user_id: &str) -> Result<Reach, DbError> {
+    let mut conn = pool.acquire().await?;
+    let rights = own_roles::rights_in(&mut conn, user_id).await?;
+    Ok(rights.map_or_else(|| Reach::only(Vec::new()), |rights| rights.reach()))
+}
+
 async fn stale(pool: &sqlx::SqlitePool, target: &Target, user_id: &str, clash: Clash) -> Fail {
-    let now = match super::draft_body(pool, target).await {
+    let reach = match reach_of(pool, user_id).await {
+        Ok(reach) => reach,
+        Err(err) => return err.into(),
+    };
+    let now = match super::draft_body(pool, target, &reach).await {
         Ok(now) => now,
         Err(err) => return err,
     };

@@ -22,7 +22,7 @@ mod tests;
 mod words;
 
 #[cfg(test)]
-pub(crate) use rules::changing;
+pub(crate) use rules::{changing, tests::addresses};
 
 use crate::config::Config;
 use crate::http::RateLimiter;

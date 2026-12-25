@@ -68,6 +68,7 @@ pub(crate) fn as_user(id: &str, name: &str, role: Role, design: bool) -> AuthUse
         name: name.to_owned(),
         role,
         design,
+        own: None,
         strong: true,
         needs_two_factor: false,
     })

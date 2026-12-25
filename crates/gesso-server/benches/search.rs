@@ -155,6 +155,7 @@ async fn main() {
             after: None,
             menu: &[],
             read: MAX_READ,
+            reach: &gesso_core::reach::Reach::Everywhere,
         };
         let mut conn = pool.acquire().await.expect("connection");
         let first = search_in(&mut conn, &ask).await.expect("answer");

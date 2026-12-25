@@ -4,6 +4,7 @@
 //! get 403. The role is read from `users` on every request (joined into the
 //! one session query), so demotions take effect immediately.
 
+use super::doors;
 use super::session;
 use super::still_in::StillIn;
 use crate::http::{ApiError, AppState};
@@ -144,6 +145,13 @@ fn from_another_account(req: &Request, user: &SessionUser) -> bool {
     !req.method().is_safe() && made_by.is_some_and(|id| id.as_bytes() != user.user_id.as_bytes())
 }
 
+/// Whether this person may go on, by the role alone. What an address asks for
+/// is in [`doors`]; this holds for those that every site has where nobody wrote
+/// a line for it.
+fn by_role(user: &SessionUser, need: Need, req: &Request) -> bool {
+    user.role == Role::Custom || doors::has_line(req) || permits(user.role, need)
+}
+
 async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> Response {
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
@@ -155,8 +163,16 @@ async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> R
         return ApiError::other_account().into_response();
     }
     let need = need.unwrap_or_else(|| need_for_method(req.method()));
-    if !permits(user.role, need) {
+    if !by_role(&user, need, &req) {
         return ApiError::not_allowed().into_response();
+    }
+    let knock = doors::Knock::of(&req);
+    if let Err(refused) = doors::check(&state, &user, knock).await {
+        return refused.into_response();
+    }
+    #[cfg(test)]
+    if req.extensions().get::<doors::JustKnocks>().is_some() {
+        return axum::http::StatusCode::NO_CONTENT.into_response();
     }
     StillIn::watch(&state, user, req).answer(next).await
 }
