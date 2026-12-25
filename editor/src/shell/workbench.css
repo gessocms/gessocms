@@ -30,11 +30,12 @@ div.shell {
 .shell .canvas-frame { box-shadow: 0 1px 4px var(--shade-1), 0 0 0 1px var(--line); border-radius: 2px; }
 .shell .layers-tools { padding: 12px 14px; min-height: 58px; }
 .shell .layers-add select { padding: 6px 8px; background: var(--paper); border-radius: var(--radius-control); border: 1px solid var(--line); color: var(--ink); }
-.shell .layers-tree::before { content: 'Layers'; display: block; padding: 12px 8px; font-weight: var(--heading); color: var(--ink); }
+.shell .layers-tree::before { content: attr(data-title); display: block; padding: 12px 8px; font-weight: var(--heading); color: var(--ink); }
 .shell .layer { min-height: 36px; padding-right: 8px; cursor: pointer; }
 .shell .layer:hover { background: var(--paper); }
 .shell .layer[aria-selected=true] { color: var(--ink); background: var(--wash); }
-.shell .layer-kind { text-transform: capitalize; font-size: var(--text-caption); }
+.shell .layer-kind::first-letter { text-transform: uppercase; }
+.shell .layer-kind { font-size: var(--text-caption); }
 .shell .tabs { padding: 12px; gap: 2px; min-height: 58px; }
 .shell .tab { flex: 1; font-weight: var(--medium); }
 .shell .tab[aria-selected=true] { background: var(--wash); color: var(--ink); box-shadow: none; }
@@ -171,7 +172,8 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 
 .shell .home-link { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); cursor: pointer; }
 
-.shell .d-kind { text-transform: capitalize; color: var(--ink); font-size: var(--text-lead); font-weight: var(--medium); letter-spacing: -.02em; }
+.shell .d-kind::first-letter { text-transform: uppercase; }
+.shell .d-kind { text-transform: none; color: var(--ink); font-size: var(--text-lead); font-weight: var(--medium); letter-spacing: -.02em; }
 .shell .d-row { grid-template-columns: 84px minmax(0,1fr); }
 .shell .d-sec:not([open]) { padding-bottom: 0; }
 .shell .d-sec > summary::before { display: none; }

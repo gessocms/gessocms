@@ -24,13 +24,15 @@ export function changeLanguage(browser: Browser, bin: string): Promise<Record<st
 
     await editor.goto(`${base}/editor/?tab=Analytics`);
     await editor.getByRole('heading', { level: 1, name: 'Estatísticas', exact: true }).waitFor();
-    // What the server says too: this address is taken.
-    const taken = pages.find((page) => page.slug)!;
+    // What the server says too: another page has this address.
+    const seen = errors.splice(0);
+    const other = await call<{ id: string }>(editor, 'POST', '/api/editor/pages', { site_id: (await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites')).sites[0].id, title: 'Another', slug: 'another' });
     const refused = await editor.evaluate(async ({ id, slug }) => {
       const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
-      const res = await fetch(`/api/editor/pages/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ slug: slug.toUpperCase() + ' ?' }) });
-      return ((await res.json()) as { error?: { message?: string }; message?: string }).message ?? '';
-    }, taken);
+      const res = await fetch(`/api/editor/pages/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ slug }) });
+      return [res.status, ((await res.json()) as { message?: string }).message];
+    }, { id: other.id, slug: pages.find((page) => page.slug)!.slug });
+    errors.splice(0);
 
     // The canvas has an origin of its own, and needs the scripts of this language too.
     const tools = editor.waitForResponse((res) => res.url().endsWith('/editor/pt-BR/assets/hands.js'));
@@ -42,7 +44,7 @@ export function changeLanguage(browser: Browser, bin: string): Promise<Record<st
     await editor.goto(`${base}/editor/?tab=Account`);
     await editor.getByLabel('Idioma do editor').selectOption({ label: 'English' });
     await editor.getByRole('heading', { level: 1, name: 'Account', exact: true }).waitFor();
-    return { lang, others, refused, canvas, changed: revision, back: await spoken(editor), errors };
+    return { lang, others, refused, canvas, changed: revision, back: await spoken(editor), errors: [...seen, ...errors] };
   });
 }
 
@@ -80,6 +82,19 @@ function cutOff(): string[] {
     if (text.trim() && el.scrollWidth > el.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(el).overflowX)) found.push(tell(el, text));
     if (el instanceof HTMLSelectElement && el.selectedOptions[0] && needs(el, el.selectedOptions[0].text) > el.clientWidth + 1) found.push(tell(el, el.selectedOptions[0].text));
     if (el instanceof HTMLInputElement && el.placeholder && !el.value && needs(el, el.placeholder) > el.clientWidth + 1) found.push(tell(el, el.placeholder));
+  }
+  // A word that goes on in the next line.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const el = node.parentElement?.closest('button, a, summary, label, legend, th, h1, h2, h3');
+    if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.clientWidth === 1) continue;
+    for (const { 0: word, index } of node.data.matchAll(/\p{L}{3,}/gu)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      if (new Set([...range.getClientRects()].filter(({ width }) => width > 1).map(({ top }) => Math.round(top))).size > 1) found.push(tell(el, `${word} in “${el.textContent}”`));
+    }
   }
   const page = document.documentElement;
   if (page.scrollWidth > page.clientWidth) found.push(`the page is ${page.scrollWidth - page.clientWidth}px too wide`);

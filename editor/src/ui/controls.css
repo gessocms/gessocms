@@ -1,5 +1,5 @@
 .g-button, .g-input, .g-select { font: inherit; color: inherit; }
-.g-button { font-weight: var(--medium); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); cursor: pointer; }
+.g-button { font-weight: var(--medium); text-decoration: none; overflow-wrap: break-word; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); cursor: pointer; }
 .g-button:enabled:hover { background: var(--wash); }
 .g-button--primary { color: var(--on-ink); border-color: var(--ink); background: var(--ink); }
 .g-button--primary:enabled:hover { background:  var(--ink-hover); }

@@ -47,6 +47,11 @@ describe('the texts of the editor', () => {
     expect(found, "Write t('…') there, and put the text into src/words/en.").toEqual([]);
   });
 
+  it('are not in a style sheet, where no other language gets at them', () => {
+    const sheets = readdirSync(SRC, { recursive: true }).filter((file) => file.endsWith('.css'));
+    expect(sheets.flatMap((file) => [...readFileSync(join(SRC, file), 'utf8').matchAll(/content: *(['"])[^'"\n]*\p{L}{2}[^'"\n]*\1/gu)].map(([said]) => `${file}: ${said}`)), 'Use attr() and an attribute with the text.').toEqual([]);
+  });
+
   it('are used, and have a place for what is filled in', () => {
     const used = new Set();
     const wrong = [];

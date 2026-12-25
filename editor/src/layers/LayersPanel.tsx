@@ -174,6 +174,7 @@ export function LayersPanel() {
         aria-label={t('layers.LayersPanel.page_layers')}
         aria-describedby="layers-hint"
         class="layers-tree"
+        data-title={t('shell.Shell.layers')}
         onKeyDown={onKeyDown}
       >
         {rows.map(({ node, level }, i) => {
