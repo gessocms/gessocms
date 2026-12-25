@@ -38,6 +38,9 @@ const nameOf = ({ title, slug }: Named) => title || (slug === '' ? t('pages.star
 /** "12 texts and 4 pictures on “Home”" */
 const on = (page: Named, left: Pick<Left, 'what'>[]) => t('pages.reminders.on', { list: stillMadeUp(left), page: nameOf(page) });
 const amount = ({ page, texts, pictures }: Open['ours'][number]) => on(page, [...Array(texts).fill({ what: 'text' }), ...Array(pictures).fill({ what: 'picture' })]);
+/** Somebody can have the same price or the same hours as the example. Nobody has its number. */
+const canBeTrue = ({ what }: Pick<Left, 'what'>) => what === 'price' || what === 'hours';
+const trueKey = (page: Named, { what, text }: Left) => `true:${page.id}:${what}:${text}`;
 const isWord = ({ what }: Left) => what === 'text' || what === 'claim' || what === 'picture';
 
 /** `list`: only whether visitors find this one, for the screen of its posts. */
@@ -47,8 +50,8 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   if (!value) return null;
-  const hide = (key: string) => {
-    const next = [...hidden().filter((old) => old !== key), key].slice(-100);
+  const hide = (keys: string[]) => {
+    const next = [...hidden().filter((old) => !keys.includes(old)), ...keys].slice(-100);
     store(HIDDEN, next);
     go(next);
   };
@@ -71,18 +74,22 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
     }
     wait(false);
   }
-  const line = (key: string, text: ComponentChildren, actions: ComponentChildren, may = true) =>
+  const line = (key: string, text: ComponentChildren, actions: ComponentChildren, may = true, right?: string[]) =>
     gone.includes(key) && may ? [] : [(
       <div class="home-ask" key={key}>
         <p>{text}</p>
-        <div>{actions}{may && <Button variant="ghost" onClick={() => hide(key)}>{t('pages.reminders.hide')}</Button>}</div>
+        <div>{actions}{right ? <Button variant="ghost" onClick={() => hide(right)}>{t('pages.reminders.right')}</Button>
+          : may && <Button variant="ghost" onClick={() => hide([key])}>{t('pages.reminders.hide')}</Button>}</div>
       </div>
     )];
   const lists = value.lists.filter(({ slug }) => list === undefined || slug === list).flatMap((one) =>
     line(`menu:${one.id}`, t('pages.reminders.not_in_menu', { list: one.title }),
       <Button disabled={busy} onClick={() => void toMenu(one)}>{busy ? t('pages.start.busy') : t('pages.reminders.to_menu')}</Button>));
   const { around } = value;
-  const madeUp = value.ours.filter(({ facts }) => facts.length);
+  const some = (keep: (fact: Left, page: Named) => boolean) =>
+    value.ours.map(({ page, facts }) => ({ page, facts: facts.filter((fact) => keep(fact, page)) })).filter(({ facts }) => facts.length);
+  const madeUp = some((fact) => !canBeTrue(fact));
+  const maybe = some((fact, page) => canBeTrue(fact) && !gone.includes(trueKey(page, fact)));
   const ours = value.ours.filter(({ texts, pictures }) => texts + pictures);
   const rows = list !== undefined ? lists : [
     ...value.links.flatMap(({ page, on, says, prices }) => line(`link:${page.id}`,
@@ -90,6 +97,9 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
       <a class="g-button" href={editUrl(page)}>{prices ? t('pages.start.own_prices') : t('pages.reminders.open')}</a>, false)),
     ...(madeUp.length ? line('made-up', t('pages.reminders.made_up', { list: listed(madeUp.map(({ page, facts }) => on(page, facts))) }),
       <a class="g-button" href={placeUrl(madeUp[0].facts[0])}>{t('pages.reminders.own')}</a>, false) : []),
+    ...(maybe.length ? line('maybe', t('pages.reminders.same', { list: listed(maybe.map(({ page, facts }) => on(page, facts))) }),
+      <a class="g-button" href={placeUrl(maybe[0].facts[0])}>{t('pages.reminders.own')}</a>, true,
+      maybe.flatMap(({ page, facts }) => facts.map((fact) => trueKey(page, fact)))) : []),
     ...lists,
     ...(ours.length ? line('ours', t('pages.reminders.ours', { list: listed(ours.map(amount)) }),
       <a class="g-button" href={editUrl(ours[0].page)}>{t('pages.start.read')}</a>) : []),

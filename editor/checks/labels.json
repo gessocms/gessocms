@@ -913,6 +913,10 @@
       "means": "The looks for texts of the site."
     },
     {
+      "label": "That is right",
+      "means": "What the example says is true here too. Stop asking."
+    },
+    {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
     },
@@ -1003,6 +1007,10 @@
     {
       "label": "What each one shows ()",
       "means": "The parts that every post in a list shows."
+    },
+    {
+      "label": "What happened",
+      "means": "News that nobody has to do anything about."
     },
     {
       "label": "What happened so far",

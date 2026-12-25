@@ -64,14 +64,34 @@ it('names made-up details by themselves, and leaves no way to hide them', async 
   await show();
   Object.assign(open, { links, ours, around, lists });
   expect(lines()).toEqual([
-    'Visitors read details that we made up: the phone number and the opening hours on “Casa Lume” and 2 prices on “Prices”.',
+    'Visitors read details that we made up: the phone number on “Casa Lume”.',
+    'Visitors read the same as in our example: the opening hours on “Casa Lume” and 2 prices on “Prices”. Is that right for you?',
     'Visitors still read our words: 2 texts on “Casa Lume”.',
     'On every page it says: “hello@example.com”',
   ]);
   const hides = [...host.querySelectorAll('.home-ask')].map((line) => !!line.querySelector('button'));
-  expect(hides).toEqual([false, true, false]);
+  expect(hides).toEqual([false, true, true, false]);
   const own = host.querySelector('.home-ask a')!;
   expect([own.textContent, own.getAttribute('href')]).toEqual(['Put in your own', '?page=h&block=n']);
+});
+
+/** An owner whose price is the one of the example has nothing to put in. */
+it('believes that a price is right, and asks again when another one of ours turns up', async () => {
+  const { links, ours, around, lists } = open;
+  const price = (text: string) => ({ what: 'price' as const, text, pageId: 'p', nodeId: 'n', holds: true });
+  const prices = { id: 'p', title: 'Prices', slug: 'prices' };
+  const visit = async (facts: Open['ours'][number]['facts']) => {
+    render(null, host);
+    Object.assign(open, { links: [], lists, around: [], ours: [{ page: prices, facts, texts: 0, pictures: 0 }] });
+    await show();
+    Object.assign(open, { links, ours, around, lists });
+    return lines().join();
+  };
+  expect(await visit([price('€18')])).toContain('1 price on “Prices”. Is that right for you?');
+  await click('That is right');
+  expect(lines().join()).not.toContain('price');
+  expect(await visit([price('€18')])).not.toContain('price');
+  expect(await visit([price('€18'), price('€34')])).toContain('1 price on “Prices”');
 });
 
 it('puts the list into the menu with one button, and hides what somebody has read', async () => {

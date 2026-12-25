@@ -47,6 +47,8 @@ struct Book {
     facts: Vec<Sample>,
     /// Id of a starter → its bit, and whether it is for one trade.
     starters: HashMap<String, (u64, bool)>,
+    /// The bits of the ready-made sections, which any site can have.
+    sections: u64,
     /// Short titles of the entries of each starter, such as the name of a person.
     titles: HashMap<String, u64>,
 }
@@ -79,6 +81,17 @@ impl Trade {
         self.from != 0
     }
 
+    /// Whether a short text can have come with the examples in `from`. The
+    /// trades share sentences, so `around` alone would name the price that
+    /// somebody asks themselves when another trade has the same one.
+    fn may_hold(self, from: u64, around: u64) -> bool {
+        let near = match self.from {
+            0 => around,
+            own => around & (own | BOOK.sections),
+        };
+        from & (near | self.words) != 0
+    }
+
     /// Whether a page with this waits until somebody says that it is right as
     /// it is. A fact that is made up always does.
     fn holds(self, what: Fact, from: u64) -> bool {
@@ -95,6 +108,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         pictures: HashMap::new(),
         facts: Vec::new(),
         starters: HashMap::new(),
+        sections: 0,
         titles: HashMap::new(),
     };
     let mut bit = 1;
@@ -132,6 +146,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
     for (name, section) in sections::all() {
         book.add(&section.samples, bit);
         book.surround(&all[name], bit);
+        book.sections |= bit;
         bit <<= 1;
     }
     // A long text comes before one that it contains.
@@ -332,7 +347,7 @@ pub(crate) fn places<'a>(
     found.retain(|(place, _, at)| {
         let Known { sample, from } = &book.known[*at];
         let told = sample.what == Fact::Text && pictures.contains(&(*place, sample.text.as_str()));
-        !told && (is_long(&sample.text) || from & (around | trade.words) != 0)
+        !told && (is_long(&sample.text) || trade.may_hold(*from, around))
     });
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
         let Known { sample, from } = &book.known[at];
@@ -523,6 +538,35 @@ mod tests {
         );
         let section = ["$20", "Say what comes on top, for example delivery or tax."];
         assert!(message(&section).unwrap().contains("1 price"));
+    }
+
+    /// The trades share sentences. A price that another one of them has is still
+    /// the owner's own.
+    #[test]
+    fn a_price_of_another_trade_is_nobodys_sample() {
+        let chosen = Trade::of(Some("local-business"));
+        let all = (1 << BOOK.starters.len()) - 1;
+        let shared = |text: &&str| {
+            let near = BOOK.around.get(&mark(text)).copied().unwrap_or_default();
+            near & all & !chosen.from != 0 && near & chosen.from != 0
+        };
+        let shop = crate::templates::load("local-business").unwrap();
+        let sentence = (shop.samples.iter().map(|s| s.text.as_str()))
+            .chain(BOOK.by_text.keys().map(String::as_str))
+            .find(shared)
+            .unwrap();
+        let near = BOOK.around[&mark(sentence)];
+        let of = |known: &&Known, own: bool| {
+            let short = known.sample.what == Fact::Price && !is_long(&known.sample.text);
+            short && known.from & near != 0 && (known.from & chosen.from != 0) == own
+        };
+        for (own, count) in [(false, 0), (true, 1)] {
+            let price = BOOK.known.iter().find(|known| of(known, own)).unwrap();
+            let texts = [("price", &*price.sample.text), ("b", sentence)];
+            let found = places(texts.into_iter(), chosen);
+            let found = found.iter().filter(|made| made.at == "price").count();
+            assert_eq!(found, count, "{:?} next to {sentence}", price.sample);
+        }
     }
 
     #[test]
