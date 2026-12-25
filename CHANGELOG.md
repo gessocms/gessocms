@@ -24,7 +24,8 @@ There is no release yet. This is what the first one will contain.
   them.
 - Twelve starters, among them a shop in the words of five trades, a restaurant,
   a club, an event and a handbook. A new site shows what is left to do before it
-  goes online.
+  goes online. Their texts are in English; whoever uses the editor in another
+  language is asked for the language of the site.
 - Shared parts, which can have several looks, say what a page may change or
   leave out, and hold other shared parts.
 - A page can be saved as a template for new pages. A template file takes pages
