@@ -630,7 +630,10 @@ mod tests {
         const RULE: &str = ":where(.gesso-button){font:inherit;letter-spacing:inherit}";
         let button = || node(RenderNodeKind::Button).with_text("Show the way");
         let page = html(button());
-        assert!(page.contains(RULE) && page.contains("<button class=\"gesso-button\" type"), "{page}");
+        assert!(
+            page.contains(RULE) && page.contains("<button class=\"gesso-button\" type"),
+            "{page}"
+        );
         let page = html(button().with_href("/way"));
         assert!(!page.contains("gesso-button"), "{page}");
     }

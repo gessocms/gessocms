@@ -12,6 +12,11 @@ const BEHIND = ['background', 'background-color', 'background-image'];
 const NONE = /^(transparent|none|inherit|initial|unset|currentcolor)$/i;
 const OF_THE_PAGE = ['--site-paper', '--site-surface', '--site-line'];
 
+/** The accent and the text on it change together, so a button in them is the same as every other one of the site. */
+const PAIR = /^var\(--site-(on-)?accent\)$/;
+const isPair = (style: Style) => !!style['background-color'] && !!style.color && style['background-color'] !== style.color &&
+  Object.entries(style).every(([key, css]) => !/(^|:)(color|background(-[a-z-]+)?)$/.test(key) || PAIR.test(css.trim()));
+
 /** What a block wears and says itself. */
 export function worn(node: Node, names: Pick<NightNames, 'text' | 'buttons' | 'classes'>): Style {
   const family = node.kind === 'button' ? names.buttons : names.text;
@@ -36,7 +41,7 @@ export function night(root: Node, names: NightNames): Record<string, Style> {
   const visit = (node: Node, inherited: string, light: boolean) => {
     const style = worn(node, names);
     const more: Style = {};
-    const fixed = !BEHIND.some((p) => style['dark:' + p]) &&
+    const fixed = !BEHIND.some((p) => style['dark:' + p]) && !(node.kind === 'button' && isPair(style)) &&
       (BEHIND.some((p) => style[p] && !follows(style[p])) || node.children.some((child) => child.kind === 'image' && child.style?.position === 'absolute'));
     if (!light && fixed) {
       light = true;

@@ -138,6 +138,10 @@
       {"id": "poster", "kind": "section", "props": {"classes": "card poster"}, "style": {}, "children": [{"id": "in-poster", "kind": "text", "props": {"text": "a"}, "style": {"color": "#333333"}, "children": []}]},
       {"id": "band", "kind": "section", "props": {}, "style": {"background-color": "#222222"}, "children": [{"id": "in-band", "kind": "text", "props": {"text": "a"}, "style": {"color": "#ffffff"}, "children": []}]},
       {"id": "sea", "kind": "section", "props": {}, "style": {"background-color": "var(--site-c-sea)"}, "children": []},
+      {"id": "go", "kind": "button", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "var(--site-on-accent)"}, "children": []},
+      {"id": "other-way", "kind": "button", "props": {}, "style": {"background-color": "var(--site-on-accent)", "color": "var(--site-accent)"}, "children": []},
+      {"id": "not-a-pair", "kind": "button", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "#ffffff"}, "children": []},
+      {"id": "strip", "kind": "section", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "var(--site-on-accent)"}, "children": []},
       {"id": "own-dark", "kind": "section", "props": {}, "style": {"background-color": "#ffffff", "dark:background-color": "#000000"}, "children": []},
       {"id": "hero", "kind": "section", "props": {}, "style": {"color": "#ffffff"}, "children": [{"id": "photo", "kind": "image", "props": {"src": "/media/a.png"}, "style": {"position": "absolute"}, "children": []}]}
     ]},
@@ -148,7 +152,9 @@
       "fixed": {"dark:color": "#8b8b8b", "mobile:dark:color": "#8b8b8b"},
       "hero": {"color-scheme": "light"},
       "named": {"dark:color": "#a2845e"},
+      "not-a-pair": {"color-scheme": "light"},
       "poster": {"color-scheme": "light"},
+      "strip": {"color-scheme": "light"},
       "worn": {"dark:color": "#b47a7a", "dark:hover:color": "#a88383"}
     }
   }

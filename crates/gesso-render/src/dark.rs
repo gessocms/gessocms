@@ -110,6 +110,9 @@ impl Night<'_> {
         {
             return false;
         }
+        if node.kind == RenderNodeKind::Button && is_a_pair(style) {
+            return false;
+        }
         let picture = |child: &RenderNode| {
             child.kind == RenderNodeKind::Image
                 && child.style.props.get("position").map(String::as_str) == Some("absolute")
@@ -170,6 +173,22 @@ impl Night<'_> {
             }
         }
     }
+}
+
+/// The accent and the text on it change together, so a button in them is the
+/// same as every other one of the site, in a form or in the header.
+fn is_a_pair(style: &BTreeMap<String, String>) -> bool {
+    const PAIR: [&str; 2] = ["var(--site-accent)", "var(--site-on-accent)"];
+    let is = |key: &str| style.get(key).map(|css| css.trim());
+    let mut every = style.iter().map(|(key, css)| (Key::split(key).prop, css));
+    is("background-color") != is("color")
+        && ["background-color", "color"]
+            .map(is)
+            .iter()
+            .all(|css| css.is_some_and(|css| PAIR.contains(&css)))
+        && every.all(|(prop, css)| {
+            !(prop == "color" || prop.starts_with("background")) || PAIR.contains(&css.trim())
+        })
 }
 
 #[cfg(test)]
