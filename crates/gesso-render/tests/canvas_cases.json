@@ -141,7 +141,9 @@
       {"id": "go", "kind": "button", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "var(--site-on-accent)"}, "children": []},
       {"id": "other-way", "kind": "button", "props": {}, "style": {"background-color": "var(--site-on-accent)", "color": "var(--site-accent)"}, "children": []},
       {"id": "not-a-pair", "kind": "button", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "#ffffff"}, "children": []},
-      {"id": "strip", "kind": "section", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "var(--site-on-accent)"}, "children": []},
+      {"id": "strip", "kind": "section", "props": {}, "style": {"background-color": "var(--site-accent)", "color": "var(--site-on-accent)"}, "children": [{"id": "said", "kind": "text", "props": {"text": "a"}, "style": {}, "children": []}]},
+      {"id": "drawing", "kind": "container", "props": {}, "style": {"background-color": "var(--site-ink)"}, "children": [{"id": "sun", "kind": "container", "props": {}, "style": {"background": "linear-gradient(160deg, var(--site-accent), var(--site-line) 78%)"}, "children": []}]},
+      {"id": "half", "kind": "container", "props": {}, "style": {"background-color": "var(--site-ink)"}, "children": [{"id": "dot", "kind": "container", "props": {}, "style": {"background-color": "#ffffff"}, "children": []}]},
       {"id": "own-dark", "kind": "section", "props": {}, "style": {"background-color": "#ffffff", "dark:background-color": "#000000"}, "children": []},
       {"id": "hero", "kind": "section", "props": {}, "style": {"color": "#ffffff"}, "children": [{"id": "photo", "kind": "image", "props": {"src": "/media/a.png"}, "style": {"position": "absolute"}, "children": []}]}
     ]},
@@ -150,6 +152,7 @@
       "card": {"dark:color": "#8a8a8a"},
       "chosen": {"dark:hover:color": "#8a8a8a"},
       "fixed": {"dark:color": "#8b8b8b", "mobile:dark:color": "#8b8b8b"},
+      "half": {"color": "var(--site-ink)", "color-scheme": "light"},
       "hero": {"color-scheme": "light"},
       "named": {"dark:color": "#a2845e"},
       "not-a-pair": {"color-scheme": "light"},

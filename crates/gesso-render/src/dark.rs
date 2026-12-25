@@ -65,6 +65,8 @@ impl Mode {
     }
 }
 
+const BEHIND: [&str; 3] = ["background", "background-color", "background-image"];
+
 struct Night<'a> {
     design: &'a Design,
     ink: Rgb,
@@ -75,18 +77,16 @@ struct Night<'a> {
 pub(crate) fn adapt(tree: &mut RenderNode, theme: &SiteTheme, design: &Design) {
     let (ink, on) = theme::dark_ground(theme, design);
     let night = Night { design, ink, on };
-    night.walk(tree, "var(--site-ink)", false);
+    night.walk(tree, "var(--site-ink)", false, false);
 }
 
 impl Night<'_> {
     /// `inherited` is the colour of the text around the block in light mode.
-    fn walk(&self, node: &mut RenderNode, inherited: &str, mut light: bool) {
-        let mut style: BTreeMap<String, String> = BTreeMap::new();
-        for (_, look) in worn(node, self.design) {
-            style.extend(look.style.clone());
-        }
-        style.extend(node.style.entries());
-        if !light && self.stays_light(node, &style) {
+    fn walk(&self, node: &mut RenderNode, inherited: &str, mut light: bool, mut drawn: bool) {
+        let style = self.styles(node);
+        let fixed = !light && !drawn && self.stays_light(node, &style);
+        drawn |= fixed && self.is_drawn(node, &style);
+        if fixed && !drawn {
             light = true;
             node.style.set("color-scheme", "light".into());
             if !style.contains_key("color") {
@@ -98,12 +98,11 @@ impl Night<'_> {
         }
         let color = style.get("color").map_or(inherited, String::as_str);
         for child in &mut node.children {
-            self.walk(child, color, light);
+            self.walk(child, color, light, drawn);
         }
     }
 
     fn stays_light(&self, node: &RenderNode, style: &BTreeMap<String, String>) -> bool {
-        const BEHIND: [&str; 3] = ["background", "background-color", "background-image"];
         if BEHIND
             .iter()
             .any(|p| style.contains_key(&format!("dark:{p}")))
@@ -119,6 +118,41 @@ impl Night<'_> {
         };
         let fixed = |p: &&str| style.get(*p).is_some_and(|css| !self.follows(css));
         BEHIND.iter().any(fixed) || node.children.iter().any(picture)
+    }
+
+    /// Whether it is only shapes in the colours of the theme, with nothing to read in it.
+    /// They all change together, so a dark one does not vanish on the dark page.
+    fn is_drawn(&self, node: &RenderNode, style: &BTreeMap<String, String>) -> bool {
+        let shape = matches!(
+            node.kind,
+            RenderNodeKind::Container | RenderNodeKind::Section
+        ) && node.binding.is_none()
+            && node.text.as_deref().is_none_or(str::is_empty);
+        let themed = |css: &str| {
+            let name = |name: &str| !name.starts_with("--site-c-") || self.has_own_dark(name);
+            let own = ["#", "rgb", "hsl", "url("]
+                .iter()
+                .any(|own| css.contains(own));
+            self.follows(css)
+                || (!own && variables(css).next().is_some() && variables(css).all(name))
+        };
+        let mut every = style.iter().map(|(key, css)| (Key::split(key).prop, css));
+        shape
+            && every.all(|(prop, css)| !BEHIND.contains(&prop) || themed(css))
+            && node
+                .children
+                .iter()
+                .all(|child| self.is_drawn(child, &self.styles(child)))
+    }
+
+    /// What a block wears and says itself.
+    fn styles(&self, node: &RenderNode) -> BTreeMap<String, String> {
+        let mut style: BTreeMap<String, String> = BTreeMap::new();
+        for (_, look) in worn(node, self.design) {
+            style.extend(look.style.clone());
+        }
+        style.extend(node.style.entries());
+        style
     }
 
     /// Whether a background is one of the page in both modes, or none.
@@ -293,6 +327,7 @@ mod tests {
         let light = |css: &str| {
             let mut node = RenderNode::new("a", RenderNodeKind::Container);
             node.style.set("background-color", css.into());
+            node.children = vec![text("words", &[])];
             adapt(&mut node, &SiteTheme::default(), &design);
             node.style.props.contains_key("color-scheme")
         };

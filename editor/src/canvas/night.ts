@@ -38,12 +38,19 @@ export function night(root: Node, names: NightNames): Record<string, Style> {
     const name = /--site-[\w-]+/.exec(css)?.[0];
     return name ? OF_THE_PAGE.includes(name) || ownDark(name) : NONE.test(css.trim());
   };
-  const visit = (node: Node, inherited: string, light: boolean) => {
+  /** Whether it is only shapes in the colours of the theme, with nothing to read in it. They all change together. */
+  const isDrawn = (node: Node, style = worn(node, names)): boolean =>
+    /^(section|container|columns|button-group|gallery|social-links|spacer)$/.test(node.kind) && !node.binding && !('text' in node.props && node.props.text) &&
+    Object.entries(style).every(([key, css]) => !/(^|:)background(-color|-image)?$/.test(key) || follows(css) ||
+      (/--site-/.test(css) && !/#|rgb|hsl|url\(/.test(css) && (css.match(/--site-[\w-]+/g) ?? []).every((name) => !name.startsWith('--site-c-') || ownDark(name)))) &&
+    node.children.every((child) => isDrawn(child));
+  const visit = (node: Node, inherited: string, light: boolean, drawn: boolean) => {
     const style = worn(node, names);
     const more: Style = {};
     const fixed = !BEHIND.some((p) => style['dark:' + p]) && !(node.kind === 'button' && isPair(style)) &&
       (BEHIND.some((p) => style[p] && !follows(style[p])) || node.children.some((child) => child.kind === 'image' && child.style?.position === 'absolute'));
-    if (!light && fixed) {
+    drawn ||= !light && fixed && isDrawn(node, style);
+    if (!light && fixed && !drawn) {
       light = true;
       more['color-scheme'] = 'light';
       if (!style.color) more.color = inherited;
@@ -60,8 +67,8 @@ export function night(root: Node, names: NightNames): Record<string, Style> {
       }
     }
     if (Object.keys(more).length) found[node.id] = more;
-    for (const child of node.children) visit(child, style.color ?? inherited, light);
+    for (const child of node.children) visit(child, style.color ?? inherited, light, drawn);
   };
-  visit(root, 'var(--site-ink)', false);
+  visit(root, 'var(--site-ink)', false, false);
   return found;
 }
