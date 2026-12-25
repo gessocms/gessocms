@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/brand/wordmark.svg" alt="gesso." width="260">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-dark.svg">
+    <img src="assets/brand/wordmark.svg" alt="gesso." width="260">
+  </picture>
 </p>
 
 <p align="center">Fast, open-source visual CMS. Design visually, ask AI to build, own your site.<br>Rust core, one binary.</p>
