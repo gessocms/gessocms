@@ -16,6 +16,8 @@ Logo files come from [`assets/brand`](../assets/brand/mark.mjs).
 
 ## Look at it
 
+With Node 24.2 or later, as the scripts ask Node whether they were started themselves:
+
 ```sh
 cd website
 npm ci
