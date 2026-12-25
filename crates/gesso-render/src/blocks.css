@@ -5,6 +5,8 @@
 :where(.gesso-icon .gesso-mark){fill:currentColor;stroke:none}
 /* gesso-video */
 :where(.gesso-video){display:block;width:100%;height:auto;background:#111}
+/* gesso-button */
+:where(.gesso-button){font:inherit;letter-spacing:inherit}
 /* gesso-line */
 :where(.gesso-line){width:100%;margin:0;border:0;border-top:1px solid var(--site-line)}
 /* gesso-fold */

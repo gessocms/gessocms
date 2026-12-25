@@ -460,7 +460,7 @@ describe('styles of the site and shared parts', () => {
   it('wears a style by its name, beside the class of formatted text', () => {
     show(node('a', 'text', { text: 'x', look: 'lead' }), node('b', 'button', { label: 'x', look: 'quiet' }), node('c', 'text', { text: '<p>x</p>', rich: true, look: 'lead' }));
     expect(at('a').className).toBe('t-lead');
-    expect(at('b').className).toBe('b-quiet');
+    expect(at('b').className).toBe('gesso-button b-quiet');
     expect(at('c').className).toBe('gesso-rich t-lead');
   });
 
@@ -680,7 +680,7 @@ describe('blocks that give their children a place', () => {
   it('draws them as the page is published', () => {
     const button = node('b', 'button', { label: 'Go' });
     expect(shown(node('l', 'list', { marks: 'ticks' }, [line('One'), button]))).toBe(
-      '<ul class="gesso-list gesso-ticks"><li>One</li><li><button type="button">Go</button></li></ul>',
+      '<ul class="gesso-list gesso-ticks"><li>One</li><li><button type="button" class="gesso-button">Go</button></li></ul>',
     );
     expect(shown(node('q', 'quote', {}, [line('Good'), line('Ann')]))).toBe('<figure class="gesso-quote"><blockquote>Good</blockquote><figcaption>Ann</figcaption></figure>');
     const rows = [node('x', 'container', {}, [line('What'), line('Price')]), node('y', 'container', {}, [line('Cut'), line('12', { binding: { collection: 'c', field: 'f' } })])];

@@ -804,6 +804,7 @@ fn write_node(
         // The style of its words belongs to the line that opens it.
         Some(shape) => write_class(out, intern, node, &classes, shape),
         None if styled => write_class(out, intern, node, both, richtext::CLASS),
+        None if tag == "button" => write_class(out, intern, node, both, blocks::BUTTON),
         None => write_class(out, intern, node, both, ""),
     }
     if let Some(id) = html_id(node, headings) {

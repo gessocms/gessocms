@@ -82,6 +82,9 @@ pub(crate) struct Around<'a> {
 
 const CSS: &str = include_str!("blocks.css");
 
+/// A button that leads nowhere yet. A browser gives such an element a font of its own.
+pub(crate) const BUTTON: &str = "gesso-button";
+
 /// The styles for one kind of block. Each starts with its class in a comment.
 pub(crate) fn rules_of(class: &str) -> impl Iterator<Item = &'static str> {
     let start = format!("/* {class} */");
@@ -209,6 +212,9 @@ pub(crate) fn stylesheet(tree: &RenderNode) -> String {
     if asks(tree) {
         out.extend(rules_of("gesso-ask"));
     }
+    if waits(tree) {
+        out.extend(rules_of(BUTTON));
+    }
     if shell::has(tree, RenderNodeKind::Form) || shell::has(tree, RenderNodeKind::Slot) {
         out.extend(shell::FORM_CSS.lines());
     }
@@ -219,6 +225,11 @@ pub(crate) fn stylesheet(tree: &RenderNode) -> String {
 fn asks(node: &RenderNode) -> bool {
     (node.kind == RenderNodeKind::Embed && node.special == Some(Special::On))
         || node.children.iter().any(asks)
+}
+
+fn waits(node: &RenderNode) -> bool {
+    let leads = (node.href.as_deref()).is_some_and(|h| sanitize_url(h, UrlKind::Link).is_some());
+    (node.kind == RenderNodeKind::Button && !leads) || node.children.iter().any(waits)
 }
 
 /// Styles of all of them, for the canvas.
@@ -612,6 +623,16 @@ mod tests {
         assert!(
             html(fold.with_special(Special::On)).contains("<details class=\"gesso-fold\" open>")
         );
+    }
+
+    #[test]
+    fn a_button_that_leads_nowhere_has_the_type_of_the_site() {
+        const RULE: &str = ":where(.gesso-button){font:inherit;letter-spacing:inherit}";
+        let button = || node(RenderNodeKind::Button).with_text("Show the way");
+        let page = html(button());
+        assert!(page.contains(RULE) && page.contains("<button class=\"gesso-button\" type"), "{page}");
+        let page = html(button().with_href("/way"));
+        assert!(!page.contains("gesso-button"), "{page}");
     }
 
     /// A page without them stays as it was, and each brings only its own.

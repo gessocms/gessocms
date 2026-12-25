@@ -482,7 +482,7 @@ export function bootCanvas(
       return v;
     }
     if (/^(list|quote|table|tabs)$/.test(kind)) return shaped(v, node, classes);
-    const all = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look + ' ') + classes;
+    const all = (long ? 'gesso-rich ' : v.tag === 'button' ? 'gesso-button ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look + ' ') + classes;
     if (all) v.attrs.class = all.trim();
     // The title of an item can lead to its page.
     const to = kind === 'heading' && !rich ? publishedUrl(shown?.href) : '';
