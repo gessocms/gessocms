@@ -4,8 +4,8 @@
 use super::names::{self, Names, SHORT};
 use super::refusal::{Code, Problem, Refusal};
 use super::say;
-use gesso_core::content::{address, is_part_slug, Target};
-use gesso_db::targets::Doc;
+use gesso_core::content::{address, is_address, is_part_slug, Target, TargetKind};
+use gesso_db::targets::{info_in, Doc, Info};
 use gesso_db::DbError;
 use sqlx::SqliteConnection;
 
@@ -162,33 +162,40 @@ async fn nothing(conn: &mut SqliteConnection, site: &str, thing: &str) -> Result
 
 /// What the page or item is called in addresses: the way back from [`find`].
 pub(crate) async fn of(conn: &mut SqliteConnection, doc: &Doc) -> Result<String, DbError> {
-    match doc {
-        Doc::Item { item, .. } => {
-            let slug: String = sqlx::query_scalar("SELECT slug FROM collections WHERE id = ?")
-                .bind(&item.collection_id)
-                .fetch_one(conn)
+    let info = info_in(conn, &doc.target()).await?;
+    of_info(conn, &doc.target(), &info.ok_or(DbError::NotFound)?).await
+}
+
+/// The same for whatever is known about it, also in the trash.
+pub(crate) async fn of_info(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    info: &Info,
+) -> Result<String, DbError> {
+    if is_part_slug(&info.slug) {
+        let all: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM pages WHERE site_id = ? AND page_kind = 'part'")
+                .bind(&info.site_id)
+                .fetch_all(conn)
                 .await?;
-            Ok(format!("{slug}/{}", item.slug))
-        }
-        Doc::Page(page) if is_part_slug(&page.slug) => {
-            let all: Vec<String> =
-                sqlx::query_scalar("SELECT id FROM pages WHERE site_id = ? AND page_kind = 'part'")
-                    .bind(&page.site_id)
-                    .fetch_all(conn)
-                    .await?;
-            let all = all.iter().map(String::as_str);
-            Ok(format!("part/{}", names::tail(&page.id, all)))
-        }
-        Doc::Page(page) if !page.has_address() => {
-            let slug: Option<String> =
-                sqlx::query_scalar("SELECT slug FROM collections WHERE template_page_id = ?")
-                    .bind(&page.id)
-                    .fetch_optional(conn)
-                    .await?;
-            Ok(format!("{}/*", slug.unwrap_or_default()))
-        }
-        Doc::Page(page) => Ok(format!("/{}", page.slug)),
+        let all = all.iter().map(String::as_str);
+        return Ok(format!("part/{}", names::tail(&target.id, all)));
     }
+    let slug = match target.kind {
+        TargetKind::Page if is_address(&info.slug) => return Ok(format!("/{}", info.slug)),
+        TargetKind::Page => {
+            sqlx::query_scalar("SELECT slug FROM collections WHERE template_page_id = ?")
+                .bind(&target.id)
+        }
+        TargetKind::Item => sqlx::query_scalar("SELECT slug FROM collections WHERE id = ?")
+            .bind(&info.collection_id),
+    };
+    let slug: Option<String> = slug.fetch_optional(conn).await?;
+    let slug = slug.unwrap_or_default();
+    Ok(match target.kind {
+        TargetKind::Page => format!("{slug}/*"),
+        TargetKind::Item => format!("{slug}/{}", info.slug),
+    })
 }
 
 /// Where a link to this page or item leads: the address visitors would use.

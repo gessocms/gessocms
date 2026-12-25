@@ -542,6 +542,10 @@ pub(crate) mod whole {
     pub(crate) fn same_place(by: &str) -> String {
         format!("The same place was changed by {by} since. Compare both before you keep it.")
     }
+    pub(crate) fn in_trash(title: &str) -> String {
+        let title = clip(title, 80);
+        format!("\"{title}\" is in the trash. Put it back first, or discard the suggestion for it.")
+    }
     pub(crate) fn not_back(title: &str, by: &str) -> String {
         let title = clip(title, 80);
         format!("The same place on \"{title}\" was changed by {by} since. Its history has every earlier version.")
@@ -596,6 +600,8 @@ pub(crate) mod unsaid {
 pub(crate) mod tell {
     pub(crate) const WAITING: &str = "waits for a person";
     pub(crate) const KEPT: &str = "kept: it is in the draft";
+    pub(crate) const TRASHED: &str =
+        "in the trash since: nobody can keep this until a person puts it back";
     pub(crate) const ONLINE: &str = "kept, and online";
     pub(crate) const APPROVAL: &str = "kept, and waits for an approval";
     pub(crate) const STILL: &str =

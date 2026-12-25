@@ -41,6 +41,8 @@ pub(crate) struct Told {
     pub status: ChangeStatus,
     /// The change made this draft.
     pub draft: bool,
+    /// The page or entry is in the trash.
+    pub trashed: bool,
     /// Edited by a person since: of a draft, or of the same place that an edit
     /// is about.
     pub since: Option<String>,
@@ -434,6 +436,7 @@ pub(crate) async fn told_in(
                     title: String::new(),
                     status,
                     draft: false,
+                    trashed: false,
                     since: None,
                     still: false,
                     lines: Vec::new(),
@@ -482,11 +485,10 @@ pub(crate) async fn told_in(
             }
             continue;
         };
-        if let Some(doc) = Doc::get_in(conn, target).await? {
-            told.address = address::of(conn, &doc).await?;
-        }
         if let Some(info) = info_in(conn, target).await? {
+            told.address = address::of_info(conn, target, &info).await?;
             told.title = info.title;
+            told.trashed = info.deleted;
         }
     }
     all.retain(|told| !told.address.is_empty() || !told.lines.is_empty());
@@ -500,6 +502,8 @@ enum Place {
     Waiting,
     /// In the draft.
     Kept,
+    /// Nobody can keep it as long as the page is in the trash.
+    Trashed,
     Online,
     /// Goes online at this moment.
     Planned(String),
@@ -520,6 +524,7 @@ async fn place_in(
         ChangeStatus::Proposed if set.state == State::Expired => {
             return Ok(Place::Over(State::Expired))
         }
+        ChangeStatus::Proposed if one.trashed => return Ok(Place::Trashed),
         ChangeStatus::Proposed => return Ok(Place::Waiting),
         ChangeStatus::Kept => {}
         _ if one.still => return Ok(Place::Still),
@@ -636,6 +641,7 @@ pub(crate) async fn read(
         let state = match place {
             Place::Waiting => say_tell::WAITING.to_owned(),
             Place::Kept => say_tell::KEPT.to_owned(),
+            Place::Trashed => say_tell::TRASHED.to_owned(),
             Place::Online => say_tell::ONLINE.to_owned(),
             Place::Planned(at) => say_tell::planned(&readable(&at, &zone)),
             Place::Approval => say_tell::APPROVAL.to_owned(),

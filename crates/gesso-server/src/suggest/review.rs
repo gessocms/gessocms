@@ -76,6 +76,8 @@ struct Shown {
     status: ChangeStatus,
     /// The change made this draft.
     draft: bool,
+    /// It is in the trash, so nothing can be kept.
+    trashed: bool,
     /// Who changed the same place since.
     since: Option<String>,
     /// The places that somebody changed since, with all three texts.
@@ -344,6 +346,7 @@ async fn open_doc(
         address: told.address.clone(),
         status: told.status,
         draft: told.draft,
+        trashed: told.trashed,
         since: told.since.clone(),
         clashes: Vec::new(),
         rest: told.draft,
@@ -394,7 +397,7 @@ async fn open_doc(
                 at: other.at,
             });
         }
-        if is_open {
+        if is_open && !told.trashed {
             for edit in change_sets::edits_in(conn, &set.id).await? {
                 if edit.status == ChangeStatus::Proposed && edit.target == *target {
                     shown.edited = true;
@@ -422,7 +425,7 @@ async fn open_doc(
             shown.at_once = shown.at_once.max(at_once);
         }
         match one.kind.as_str() {
-            part::DRAFT => shown.edited = is_open,
+            part::DRAFT => shown.edited = is_open && !told.trashed,
             part::FIELD => {
                 let is = now.as_ref().map(|doc| field_of(doc, &one.name));
                 shown.rest |= is.as_ref().is_none_or(|is| *is == one.before);
@@ -759,6 +762,9 @@ async fn keep(
     let kept = decide::keep(&mut tx, &state, who, &bypass, &set, which, &clashes);
     let after = match kept.await? {
         (Kept::Done(_), after) => after,
+        (Kept::Trashed(title), _) => {
+            return Err(stale("moved", whole::in_trash(&title), &[]));
+        }
         (Kept::Ask(theirs), _) => {
             let first = theirs.first().map_or(whole::SOMEBODY, by);
             let all: Vec<&Theirs> = theirs.iter().collect();

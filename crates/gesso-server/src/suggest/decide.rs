@@ -23,7 +23,7 @@ use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::changes::ChangeStatus;
 use gesso_core::content::Target;
 use gesso_core::roles::Permission;
-use gesso_db::change_sets::{self, part, ChangeSet, Overlaps, Part, State};
+use gesso_db::change_sets::{self, part, ChangeSet, Expired, Overlaps, Part, State};
 use gesso_db::changes::{self, Change, SaveError};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Clash;
@@ -65,6 +65,9 @@ pub(crate) enum Kept {
     Done(Vec<Theirs>),
     /// Nothing was written: somebody has to say what to do with these.
     Ask(Vec<Theirs>),
+    /// Nothing was written: all of it is about something in the trash, such as
+    /// the page or entry with this title.
+    Trashed(String),
 }
 
 /// To run once the transaction is committed.
@@ -87,6 +90,29 @@ impl After {
 
 fn open(part: &Part) -> bool {
     part.status == ChangeStatus::Proposed
+}
+
+/// Leave out what is about something in the trash: nothing can be kept there,
+/// and it goes on waiting in case somebody puts it back. Says what it was.
+/// Drafts of the change itself stay in, see [`keep`].
+async fn without_trash_in(
+    conn: &mut SqliteConnection,
+    edits: &mut Vec<Change>,
+    parts: &mut Vec<Part>,
+) -> Result<BTreeMap<String, String>, DbError> {
+    let of = |part: &Part| part.target().filter(|_| part.kind == part::FIELD);
+    let mut all: Vec<Target> = edits.iter().map(|edit| edit.target.clone()).collect();
+    all.extend(parts.iter().filter_map(of));
+    let mut gone = BTreeMap::new();
+    for target in all {
+        let info = info_in(conn, &target).await?;
+        if info.as_ref().is_none_or(|info| info.deleted) {
+            gone.insert(target.id, info.map(|info| info.title).unwrap_or_default());
+        }
+    }
+    edits.retain(|edit| !gone.contains_key(&edit.target.id));
+    parts.retain(|part| part.kind != part::FIELD || !gone.contains_key(&part.subject));
+    Ok(gone)
 }
 
 /// The open edits and parts of a change that `which` is about.
@@ -119,7 +145,8 @@ pub(crate) async fn theirs_in(
     set: &ChangeSet,
     which: Which<'_>,
 ) -> Result<Vec<Theirs>, DbError> {
-    let (edits, parts) = waiting_in(conn, set, which).await?;
+    let (mut edits, mut parts) = waiting_in(conn, set, which).await?;
+    without_trash_in(conn, &mut edits, &mut parts).await?;
     let mut out: Vec<Theirs> = Vec::new();
     for edit in &edits {
         if let (_, _, Some(clash)) = changes::look_in(conn, edit).await? {
@@ -184,7 +211,11 @@ pub(crate) async fn keep(
     let me = user.0.user_id.as_str();
     files::keep_in(conn, set, which).await?;
     files::settle_in(conn, set, Some(me)).await?;
-    let (edits, parts) = waiting_in(conn, set, which).await?;
+    let (mut edits, mut parts) = waiting_in(conn, set, which).await?;
+    let gone = without_trash_in(conn, &mut edits, &mut parts).await?;
+    if let (Some((_, title)), true, true) = (gone.first_key_value(), edits.is_empty(), parts.is_empty()) {
+        return Ok((Kept::Trashed(title.clone()), After::none(state)));
+    }
     let actor = Actor { user: me, ip };
     let mut visible = false;
     // Drafts of the change are read now. Whoever else wrote in them stays named.
@@ -563,42 +594,62 @@ pub(crate) async fn undo(
     Ok(Ok(After { owed }))
 }
 
-/// Close changes that nobody decided about in time, a few at a time. The
-/// drafts nobody touched go to the trash. False when none is left that could
-/// expire, so that whoever calls this can sleep until there is one.
+/// Close changes that nobody decided about in time. The drafts nobody touched
+/// go to the trash. False when none is left that could expire, so that whoever
+/// calls this can sleep until there is one.
+///
+/// Each change is closed by itself: one that cannot be, whatever the reason,
+/// waits for the next run and keeps no other one open.
 pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
+    // Most of the time there is nothing to write.
+    if change_sets::due(&state.pool).await?.1 {
+        close_due(state).await?;
+    }
+    // Also what came with those that were just closed.
+    files::clear(state).await?;
+    Ok(change_sets::due(&state.pool).await?.0)
+}
+
+async fn close_due(state: &AppState) -> Result<(), DbError> {
     const AT_ONCE: i64 = 20;
-    loop {
-        files::clear(state).await?;
-        // Most of the time there is nothing to write.
-        let (any, due) = change_sets::due(&state.pool).await?;
-        if !due {
-            return Ok(any);
-        }
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-        let due = change_sets::expired_in(&mut tx, AT_ONCE).await?;
-        for (site, id) in &due {
-            if let Some(set) = change_sets::get_in(&mut tx, site, id).await? {
-                take_back(&mut tx, state, (None, None), &set, Which::All).await?;
-                change_sets::close_expired_in(&mut tx, id).await?;
-                let detail = whole::by(&set.app);
-                audit::record(
-                    &mut *tx,
-                    "change.expire",
-                    None,
-                    Some(id),
-                    None,
-                    Some(&detail),
-                )
-                .await?;
+    let mut closed = false;
+    let mut last = None;
+    while let Some(next) = change_sets::next_expired(&state.pool, last.as_ref()).await? {
+        match close(state, &next).await {
+            Ok(()) => closed = true,
+            Err(error) => {
+                tracing::error!(%error, change = %next.id, "closing a change that nobody decided about failed");
             }
         }
-        change_sets::prune_in(&mut tx, AT_ONCE).await?;
+        last = Some(next);
+    }
+    if closed {
+        crate::webhooks::wake(state);
+    }
+    loop {
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let gone = change_sets::prune_in(&mut tx, AT_ONCE).await?;
         tx.commit().await?;
-        if !due.is_empty() {
-            crate::webhooks::wake(state);
+        if gone == 0 {
+            return Ok(());
         }
     }
+}
+
+/// Close one change whose time is over, in a transaction of its own.
+async fn close(state: &AppState, due: &Expired) -> Result<(), DbError> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let set = change_sets::get_in(&mut tx, &due.site_id, &due.id).await?;
+    // Decided about, or open for longer, since it was found.
+    let Some(set) = set.filter(|set| set.state == State::Expired) else {
+        return Ok(());
+    };
+    take_back(&mut tx, state, (None, None), &set, Which::All).await?;
+    change_sets::close_expired_in(&mut tx, &set.id).await?;
+    let (id, detail) = (Some(set.id.as_str()), whole::by(&set.app));
+    audit::record(&mut *tx, "change.expire", None, id, None, Some(&detail)).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// What went online, or when it will.

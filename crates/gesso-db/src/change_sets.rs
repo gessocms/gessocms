@@ -9,7 +9,7 @@
 //! decided about for [`OPEN_DAYS`] counts as expired from that moment on;
 //! [`expired_in`] finds those that still have to be cleared away.
 
-use crate::changes::{self, Change, NewChange, SaveError, Saved};
+use crate::changes::{self, Change, NewChange, SaveError};
 use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Given, Right};
 use crate::targets::Doc;
@@ -791,18 +791,18 @@ pub async fn may_keep_in(
     }
 }
 
-/// Take back the edits of one page or item, kept or not.
+/// Take back the edits of one page or item, kept or not. What nobody kept is
+/// not in the draft, so it does not matter whether that is still there.
 pub async fn undo_edits_in(
     conn: &mut SqliteConnection,
     change: Change,
     (user, ip): (Option<&str>, Option<&str>),
-) -> Result<Saved, SaveError> {
+) -> Result<(), SaveError> {
     if change.status == ChangeStatus::Kept {
-        return changes::undo_kept_in(conn, change, (user, ip)).await;
+        changes::undo_kept_in(conn, change, (user, ip)).await?;
+        return Ok(());
     }
-    let right = Right::Allowed(Because::WasHere);
-    let undone = ChangeStatus::Undone;
-    changes::settle_in(conn, change, undone, &Base::default(), (user, ip), right).await
+    Ok(changes::drop_in(conn, change, (user, ip)).await?)
 }
 
 /// The value of a page that a part of kind [`part::FIELD`] is about.
@@ -1007,19 +1007,30 @@ pub async fn due(pool: &SqlitePool) -> Result<(bool, bool), DbError> {
     .await?)
 }
 
-/// Open changes whose time is over, as `(site, change)`, a few at a time.
-pub async fn expired_in(
-    conn: &mut SqliteConnection,
-    limit: i64,
-) -> Result<Vec<(String, String)>, DbError> {
+/// The next open change whose time is over, behind `after` in this order.
+pub async fn next_expired(
+    pool: &SqlitePool,
+    after: Option<&Expired>,
+) -> Result<Option<Expired>, DbError> {
+    let (at, id) = after.map_or((i64::MIN, ""), |last| (last.expires_at, &*last.id));
     Ok(sqlx::query_as(
-        "SELECT site_id, id FROM change_sets
-         WHERE state = 'open' AND expires_at <= ? ORDER BY expires_at LIMIT ?",
+        "SELECT site_id, id, expires_at FROM change_sets
+         WHERE state = 'open' AND expires_at <= ? AND (expires_at, id) > (?, ?)
+         ORDER BY expires_at, id LIMIT 1",
     )
     .bind(now_ms())
-    .bind(limit)
-    .fetch_all(conn)
+    .bind(at)
+    .bind(id)
+    .fetch_optional(pool)
     .await?)
+}
+
+/// An open change whose time is over.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Expired {
+    pub site_id: String,
+    pub id: String,
+    pub expires_at: i64,
 }
 
 /// Close a change whose time is over. The caller has cleared its drafts away.

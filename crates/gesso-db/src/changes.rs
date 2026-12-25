@@ -519,6 +519,24 @@ pub(crate) async fn settle_in(
     })
 }
 
+/// Refuse a suggestion. The draft never held it, and may be in the trash.
+pub(crate) async fn drop_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    (actor, ip): (Option<&str>, Option<&str>),
+) -> Result<(), DbError> {
+    if change.status != ChangeStatus::Proposed {
+        return Err(DbError::Conflict);
+    }
+    let by = Author {
+        user: actor,
+        ..Author::default()
+    };
+    let right = (Right::Allowed(Because::WasHere), &[][..]);
+    decide_in(conn, change, ChangeStatus::Undone, &by, ip, right).await?;
+    Ok(())
+}
+
 /// Keep what nobody touched since the suggestion was made, and say what was
 /// left out. A suggestion of which nothing is left counts as undone.
 pub(crate) async fn keep_rest_in(
