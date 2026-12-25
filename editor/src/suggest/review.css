@@ -6,6 +6,8 @@
 .dashboard main .review p { margin: 0; font-size: var(--text-body); }
 .dashboard main .review-over { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--wash); }
 .review [role=status]:empty { display: none; }
+.review-taken { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
+.review-doc:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .dashboard main .review-inside { display: flex; align-items: center; gap: var(--space-2); color: var(--good); }
 .dashboard main .review-expires { color: var(--muted); }
 
@@ -30,18 +32,7 @@
 .review-doc h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dashboard main .review-doc > header p { color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }
 .review-does { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.review-rows { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-.workspace .review-rows h3, .workspace .review-since h4 { margin: 0 0 6px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--medium); overflow-wrap: anywhere; }
-.review-rows h3 span { margin-right: 2px; padding: 1px 6px; border-radius: 4px; color: var(--ink); background: var(--wash); }
-.review-rows h3 span[data-kind=added] { color: var(--good); background: var(--good-wash); }
-.review-rows h3 span[data-kind=removed] { color: var(--bad); background: var(--bad-wash); }
-.beside-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.beside-row > div { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
-.beside-row small { color: var(--muted); font-size: var(--text-caption); }
-.dashboard main .review :is(.beside-row, .review-new) p, .dashboard main .review p.review-new { max-height: 320px; overflow: auto; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.review del { padding: 0 2px; border-radius: 3px; color: var(--bad); background: var(--bad-wash); text-decoration-thickness: 1px; }
-.review ins { padding: 0 2px; border-radius: 3px; color: var(--good); background: var(--good-wash); text-decoration: none; }
-.review-rows img { max-width: 100%; max-height: 160px; border-radius: 4px; }
+.workspace .review-since h4 { margin: 0 0 6px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--medium); overflow-wrap: anywhere; }
 .review-since { display: grid; gap: var(--space-3); padding: 14px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); background: var(--warn-wash); }
 .review-since > .g-button { justify-self: start; }
 .dashboard main .review-since > p { color: var(--warn); }
@@ -56,7 +47,6 @@
 .workspace .review-fix h3 { margin: 0 0 4px; color: var(--warn); font-size: var(--text-ui); font-weight: var(--medium); }
 .review-fix ul { margin: 0; padding-left: 18px; }
 .review-file { max-width: min(100%, 320px); max-height: 240px; border-radius: 4px; }
-.review-color { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 4px; vertical-align: -4px; }
 .review-look { margin-left: -14px; }
 
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); }
@@ -82,7 +72,6 @@
   .review > .screen-body { padding-bottom: 72px; }
 }
 @media (max-width: 560px) {
-  .beside-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .review-doc { padding: 16px; }
   .review-does { width: 100%; }
   .review-does .g-button { flex: 1 1 auto; min-height: 44px; }

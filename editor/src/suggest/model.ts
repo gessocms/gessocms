@@ -66,7 +66,7 @@ export interface Doc {
   parts: Part[];
   standing?: Standing;
   /** What this person lacks to keep it. `approval`: only an owner can go ahead without one. */
-  lacks?: 'design' | 'publish' | 'delete' | 'approval';
+  lacks?: 'design' | 'publish' | 'delete' | 'approval' | 'room';
   /** Visitors see it without another step: at once, after an approval, or once an owner gives a reason. */
   atOnce?: 'online' | 'review' | 'reason';
   /** Where the menu, the look and the redirects stand that were kept. */
@@ -82,6 +82,12 @@ export interface Doc {
   others: { name: string | null; you: boolean; edits: number; at: number }[];
   /** The site asks for an approval before this page goes online. */
   approval: boolean;
+  /** A person has moved it to the trash since. Nothing of it can be kept there. */
+  trashed?: boolean;
+  /** What can be decided about by itself: each place, and the name that its decision goes by. */
+  places?: Record<string, string>;
+  /** This was kept, and can be taken back without the rest. */
+  undo?: boolean;
 }
 
 export interface Lead {
@@ -124,8 +130,9 @@ export interface Sides {
 const path = (site: string, id: string) => `/sites/${encodeURIComponent(site)}/changes/${encodeURIComponent(id)}`;
 
 export const readSuggestion = (site: string, id: string, signal: AbortSignal) => request<Suggestion>(path(site, id), { signal });
-export const readSides = (site: string, id: string, of: string, signal: AbortSignal) =>
-  request<Sides>(`${path(site, id)}/of/${encodeURIComponent(of)}`, { signal });
+/** What is open of a page, or what somebody has decided about it. */
+export const readSides = (site: string, id: string, { id: of, status }: Doc, signal: AbortSignal) =>
+  request<Sides>(`${path(site, id)}/of/${encodeURIComponent(of)}${status === 'proposed' ? '' : `?status=${status}`}`, { signal });
 
 /** What to do with a place that somebody changed since: leave theirs, or replace it as it was at this revision. */
 export type Clashing = 'leave' | { replace: number };
@@ -136,9 +143,11 @@ const post = (site: string, id: string, verb: string, body: unknown, headers?: H
 export const keep = (site: string, { id, seen }: Suggestion, only: Doc[], clashes: Record<string, Clashing>, headers?: Headers) =>
   post(site, id, 'keep', { seen, only: only.map((doc) => doc.id), clashes }, headers);
 export const discard = (site: string, { id, seen }: Suggestion, only?: Doc[]) => post(site, id, 'discard', { seen, only: only?.map((doc) => doc.id) });
-/** Suggest again what somebody discarded. */
+/** Discard some of what changes on this page, and leave the rest to decide about. */
+export const leaveOut = (site: string, { id, seen }: Suggestion, doc: Doc, places: string[]) => post(site, id, 'discard', { seen, only: [doc.id], places });
+/** Suggest again what somebody discarded or took back. */
 export const reopen = (site: string, id: string, only?: Doc[]) => post(site, id, 'reopen', { only: only?.map((doc) => doc.id) });
-export const takeBack = (site: string, id: string, headers?: Headers) => post(site, id, 'undo', {}, headers);
+export const takeBack = (site: string, id: string, only?: Doc[], headers?: Headers) => post(site, id, 'undo', { only: only?.map((doc) => doc.id) }, headers);
 export const answer = (site: string, id: string, text: string) => post(site, id, 'reply', { text });
 
 /** The picture behind an address, fetched by the server, as an address that needs no other computer. */
@@ -171,7 +180,7 @@ export const isTouched = (doc: Doc) => doc.clashes.length > 0 || movedFields(doc
 /** Keeping it changes nothing as long as the text of somebody else stays. */
 export const onlyClashes = (doc: Doc) => isOpen(doc) && isTouched(doc) && !doc.rest;
 /** What "Keep all" keeps. A text of somebody is replaced one by one, never with all others. */
-export const keepable = (docs: Doc[]) => docs.filter((doc) => isOpen(doc) && !doc.lacks && !onlyClashes(doc));
+export const keepable = (docs: Doc[]) => docs.filter((doc) => isOpen(doc) && !doc.trashed && !doc.lacks && !onlyClashes(doc));
 /** A file that another site is asked for when this is kept. */
 export const isLoaded = ({ file }: Doc) => !file || !!file.path || !file.url;
 /** Pages and entries, which have a draft. Everything else is what it is as soon as somebody keeps it. */
@@ -182,17 +191,29 @@ const ofOthers = ({ others }: Doc) => others.filter(({ you }) => !you);
 
 /** Why "Keep and publish" would leave this as a draft, as far as it is known before the server is asked. */
 export function stops(doc: Doc): string {
-  const { standing, approval, problems } = doc;
+  const { standing, approval } = doc;
   if (!hasDraft(doc) || isTrash(doc)) return '';
   if (!standing?.public) return t('suggest.stops.new');
   if (approval) return t('suggest.publish.review');
   if (standing.pending === 'planned') return t('suggest.publish.planned');
   if (ofOthers(doc).length) return othersText(ofOthers(doc).map(({ name, edits, at }) => ({ name, agent: false, edits, at })));
-  return problems.length ? t('suggest.stops.problems') : '';
+  return '';
 }
 const isTrash = ({ parts }: Doc) => parts.some(({ kind }) => kind === 'trash');
-/** What can go online without another question. */
-export const mayGoOnline = (docs: Doc[]) => keepable(docs).some((doc) => hasDraft(doc) && !isTrash(doc) && !stops(doc));
+/** What "Keep and publish" is about: every page and entry that would be a draft otherwise. */
+export const publishable = (docs: Doc[]) => keepable(docs).filter((doc) => hasDraft(doc) && !isTrash(doc));
+
+/** Why this page would stay a draft, asked with the checks of publishing. Nothing when it would go online. */
+export async function forecast(site: string, id: string, doc: Doc, signal: AbortSignal): Promise<string> {
+  const known = stops(doc);
+  if (known) return known;
+  try {
+    const checks = await request<Checks>(`${path(site, id)}/of/${encodeURIComponent(doc.id)}/checks`, { signal });
+    return goesAtOnce(checks) ? '' : why(checks);
+  } catch (cause) {
+    return cause instanceof RequestError ? cause.message : t('suggest.publish.failed');
+  }
+}
 
 const SITE: Record<string, string> = { menu: t('suggest.site.menu'), design: t('suggest.site.design'), redirect: t('suggest.site.redirects'), alt: t('suggest.site.alt') };
 const listed = (names: string[]) => new Intl.ListFormat('en').format([...new Set(names)]);
@@ -302,18 +323,20 @@ function why({ review, waiting, findings, standing }: Checks): string {
   return standing.public ? t('suggest.publish.ask') : t('suggest.publish.first');
 }
 
-const edits = (doc?: Doc) => (doc ? yours(doc).reduce((sum, one) => sum + one.edits, 0) : 0);
+/** When this person last wrote something of the draft themselves. */
+const lastOwn = (doc?: Doc) => Math.max(0, ...(doc ? yours(doc).map(({ at }) => at) : []));
 
 /**
  * Publish these pages, where that needs no question. What does need one stays a draft and says why.
- * `shown` is what somebody had on screen: what they wrote in the meantime does not go along unseen.
+ * `shown` is what somebody had on screen, as it was at `at`: what they wrote since does not go along
+ * unseen. Older words of theirs can count again when something is kept, so it goes by when they were written.
  */
-export async function publishDrafts(docs: Doc[], shown: Doc[] = docs): Promise<Record<string, Outcome>> {
+export async function publishDrafts(docs: Doc[], shown: Doc[] = docs, at = 0): Promise<Record<string, Outcome>> {
   const out: Record<string, Outcome> = {};
   for (const doc of docs) {
     const { id, kind } = doc;
     if (!hasDraft(doc) || isTrash(doc)) continue;
-    if (edits(doc) > edits(shown.find((one) => one.id === id))) {
+    if (lastOwn(doc) > Math.max(at, lastOwn(shown.find((one) => one.id === id)))) {
       out[id] = { online: false, why: t('suggest.publish.yours') };
       continue;
     }
@@ -379,14 +402,15 @@ export function plain(value: unknown): string {
 }
 
 /** Everything of a page that is no block of it, in words. */
-export const describeParts = (parts: Part[]): (Detail & { now?: string; color?: boolean })[] =>
+export const describeParts = (parts: Part[]): (Detail & { key: string; now?: string; color?: boolean })[] =>
   parts.filter(({ kind }) => !['trash', 'draft'].includes(kind)).flatMap(({ kind, name, before, after, now, title }) => {
     if (kind === 'file') {
       const alt = plain((after as { alt?: unknown } | null)?.alt);
-      return alt ? [{ what: t('suggest.part.alt'), before: '', after: alt }] : [];
+      return alt ? [{ key: `${kind}:${name}`, what: t('suggest.part.alt'), before: '', after: alt }] : [];
     }
     const said = (value: unknown) => (kind === 'field' && name === 'slug' ? '/' : '') + (name === 'dark' ? MODES[plain(value)] ?? plain(value) : name === 'header.switch' && value ? t('versions.describe.yes') : plain(value));
     return [{
+      key: `${kind}:${name}`,
       what: (title && placeName(name, title)) || ((kind === 'field' ? FIELDS[name] : KINDS[kind] ?? KINDS[name]) ?? (name || kind)),
       before: said(before),
       after: said(after),

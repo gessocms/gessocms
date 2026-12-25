@@ -1,5 +1,6 @@
 import { GROUPS, type Named, type Names } from '../look/names';
 import { t } from '../words';
+import './style-value.css';
 
 const VALUE = /var\(--site-[\w-]+\)/g;
 

@@ -18,6 +18,8 @@ const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
 } as Suggestion);
 
 let answer: () => Response;
+/** What publishing would say about a page, by its id. */
+let checks: Record<string, object> = {};
 let asked: [string, unknown][] = [];
 const host = document.createElement('div');
 const page = (text: string) => ({ title: 'x', slug: 'x', metadata: {}, root: { id: 'p', kind: 'page', props: {}, children: [{ id: 'h', kind: 'heading', props: { text }, children: [] }] } });
@@ -37,6 +39,7 @@ beforeEach(() => {
   document.body.append(host);
   globalThis.__gesso!.permissions = ['edit', 'publish', 'comment'];
   asked = [];
+  checks = {};
   // Every card is in sight.
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private seen: (entries: { isIntersecting: boolean }[]) => void) {}
@@ -45,6 +48,8 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push([`${init?.method ?? 'GET'} ${url}`, init?.body ? JSON.parse(init.body as string) : undefined]);
+    const of = /\/of\/(\w+)\/checks/.exec(url)?.[1];
+    if (of) return Response.json({ seen: 's', findings: [], drafts: [], standing, waiting: [], review: false, atOnce: true, ...checks[of] });
     if (url.includes('/of/')) return Response.json({ before: page('€4'), after: page('€5'), fields: null, refs: [], media: [], revision: 3 });
     return answer();
   });
@@ -131,7 +136,7 @@ it('sends back what was on screen when it is discarded, and brings it back', asy
   answer = () => Response.json(suggestion({ state: 'discarded', outside: [], docs: [doc('prices', { status: 'undone' })], can: { decide: false, publish: true, reply: false, undo: false, reopen: true } }));
   await press('Discard');
   expect(asked.filter(([url]) => url.startsWith('POST'))).toEqual([['POST /api/editor/sites/s/changes/ch_1/discard', { seen: 'v1' }]]);
-  expect(host.textContent).toContain('Discarded. Nothing of it is on your site.');
+  expect(host.textContent).toContain('This was discarded or taken back. You can bring it back.');
   answer = () => Response.json(suggestion({ docs: [doc('prices')], outside: [] }));
   await press('Bring it back');
   expect(asked.filter(([url]) => url.startsWith('POST')).at(-1)).toEqual(['POST /api/editor/sites/s/changes/ch_1/reopen', {}]);
@@ -142,7 +147,7 @@ it('says how much it changes, and what of the same person would go online with i
   const others = [{ name: 'Ana', you: true, edits: 2, at: Date.now() - 300_000 }];
   await show(suggestion({ docs: [doc('prices', { changes: 12, others })], outside: [] }));
   expect(host.textContent).toContain('12 changes on 1 page.');
-  expect(host.textContent).toContain('Goes online too: what you changed yourself, 5 min ago.');
+  await vi.waitFor(() => expect(host.textContent).toContain('Goes online too: what you changed yourself, 5 min ago.'));
   expect(names()).toContain('Keep and publish');
   render(null, host);
   // A colleague's text needs somebody who has looked at it.
@@ -172,13 +177,14 @@ it('leads to a new page before and after somebody keeps it', async () => {
 
 it('does not say that something is gone while visitors read it', async () => {
   const can = { decide: false, publish: true, reply: false, undo: true, reopen: false };
-  const told: string[] = [];
-  vi.stubGlobal('confirm', (text: string) => !!told.push(text));
+  const confirm = vi.fn();
+  vi.stubGlobal('confirm', confirm);
   await show(suggestion({ state: 'published', outside: [], docs: [doc('prices', { status: 'kept' })], can }));
   expect(names()).toContain('Take it back and publish');
   answer = () => Response.json(suggestion({ state: 'published', outside: [], can: { ...can, undo: false }, docs: [doc('prices', { status: 'undone', still: true, standing: { ...standing, pending: 'changes' } })] }));
   await press('Take it back');
-  expect(told[0]).toContain('visitors see it until you publish');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('Taken back. What was there before is back.');
   expect(host.textContent).toContain('Taken back in the draft');
   expect(host.textContent).toContain('Visitors still read it');
   expect(host.textContent).not.toContain('Not kept');
@@ -191,4 +197,80 @@ it('names every other site, however many addresses one of them has', async () =>
   expect(host.querySelector('.review-outside summary')!.textContent).toBe('a.test 200 addresses');
   expect(host.querySelectorAll('.review-outside details code')).toHaveLength(201);
   expect(host.querySelector('.review-outside > ul > li:last-child code')!.textContent).toBe('https://z.test/last');
+});
+
+const posts = () => asked.filter(([url]) => url.startsWith('POST')).map(([url, body]) => [url.split('/').at(-1), body]);
+const pressed = async (name: string) => {
+  const button = [...host.querySelectorAll<HTMLElement>('button')].find((el) => el.getAttribute('aria-label') === name)!;
+  button.focus();
+  await act(() => button.click());
+  await settle();
+};
+
+it('discards one change of a page and leaves the rest to decide about', async () => {
+  const title = { kind: 'field', name: 'title', before: 'Prices', after: 'Our prices' };
+  const both = doc('prices', { parts: [title], places: { h: 'h', 'field:title': 'field:title' } });
+  await show(suggestion({ docs: [both], outside: [] }));
+  await vi.waitFor(() => expect(names().filter((name) => name?.startsWith('Discard'))).toEqual(['Discard', 'Discard: Page title', 'Discard: Heading']));
+  answer = () => Response.json(suggestion({ seen: 'v2', docs: [{ ...both, parts: [], places: { h: 'h' } }, { ...both, status: 'undone', edited: false }], outside: [] }));
+  await pressed('Discard: Page title');
+  expect(posts()).toEqual([['discard', { seen: 'v1', only: ['prices'], places: ['field:title'] }]]);
+  // What is left is one thing, which the buttons of the page are about.
+  expect(names().filter((name) => name?.startsWith('Discard'))).toEqual(['Discard: prices']);
+  expect(host.querySelectorAll('.review-doc')).toHaveLength(2);
+});
+
+it('goes on at the next open page, and leaves what was kept to read and to take back', async () => {
+  const [a, b, c] = [doc('home'), doc('prices'), doc('contact')];
+  await show(suggestion({ docs: [a, b, c], outside: [] }));
+  answer = () => Response.json(suggestion({ docs: [a, { ...b, status: 'kept', undo: true }, c], outside: [] }));
+  await pressed('Keep: prices');
+  await vi.waitFor(() => expect(document.activeElement === host.querySelectorAll('.review-doc')[2]).toBe(true));
+  expect(asked.map(([url]) => url)).toContain('GET /api/editor/sites/s/changes/ch_1/of/prices?status=kept');
+  await vi.waitFor(() => expect(host.querySelectorAll('.review-doc')[1]!.querySelector('ins')?.textContent).toContain('5'));
+  // The last open page keeps buttons that say what they are about.
+  answer = () => Response.json(suggestion({ docs: [{ ...a, status: 'undone' }, { ...b, status: 'kept', undo: true }, c], outside: [], can: { decide: true, publish: true, reply: true, undo: true, reopen: true } }));
+  await pressed('Discard: home');
+  expect(names()).toEqual(expect.arrayContaining(['Bring it back: home', 'Take it back: prices', 'Discard: contact', 'Keep: contact']));
+  expect(names()).not.toContain('Discard');
+});
+
+it('takes one page back, and puts it back as it was', async () => {
+  const [a, b] = [doc('home', { status: 'kept', undo: true }), doc('prices', { status: 'kept', undo: true })];
+  const can = { decide: false, publish: false, reply: false, undo: true, reopen: false };
+  await show(suggestion({ state: 'kept', docs: [a, b], outside: [], can }));
+  answer = () => Response.json(suggestion({ state: 'partly_kept', docs: [a, { ...b, status: 'undone', undo: false }], outside: [], can: { ...can, reopen: true } }));
+  await pressed('Take it back: prices');
+  expect(posts()).toEqual([['undo', { only: ['prices'] }]]);
+  answer = () => Response.json(suggestion({ seen: 'v2', docs: [a, doc('prices')], outside: [] }));
+  await press('Undo');
+  expect(posts().slice(1)).toEqual([['reopen', { only: ['prices'] }], ['keep', { seen: 'v2', only: ['prices'], clashes: {} }]]);
+});
+
+it('says on each page and on the button what goes online, before anybody presses', async () => {
+  const others = [{ name: 'Ana', you: true, edits: 2, at: Date.now() - 300_000 }];
+  checks.contact = { atOnce: false, findings: [{ code: 'same_elsewhere', level: 'warn', title: '', message: 'It is still on “Home”.' }] };
+  await show(suggestion({ docs: [doc('prices', { others }), doc('contact', { others })], outside: [] }));
+  await vi.waitFor(() => expect(names()).toContain('Keep all, 1 of 2 go online'));
+  const [first, second] = [...host.querySelectorAll('.review-doc')].map((card) => card.textContent!);
+  expect(first).toContain('This goes online when you keep and publish.');
+  expect(first).toContain('Goes online too: what you changed yourself');
+  expect(second).toContain('This stays a draft when you keep it: It is still on “Home”.');
+  expect(second).not.toContain('Goes online too');
+  render(null, host);
+  // None of them: there is nothing to promise.
+  checks.prices = checks.contact;
+  await show(suggestion({ docs: [doc('prices'), doc('contact')], outside: [] }));
+  await vi.waitFor(() => expect(names().filter((name) => name?.startsWith('Keep'))).toEqual(['Keep all', 'Keep: prices', 'Keep: contact']));
+});
+
+it('offers only to discard what is for a page in the trash, and says what is too large', async () => {
+  await show(suggestion({ docs: [doc('prices', { trashed: true, edited: false, changes: 1 })], outside: [] }));
+  expect(host.textContent).toContain('This is in the trash.');
+  expect(names().filter((name) => /Keep|Discard/.test(name ?? ''))).toEqual(['Discard']);
+  expect(host.querySelector('h2 a')).toBeNull();
+  render(null, host);
+  await show(suggestion({ docs: [doc('prices', { lacks: 'room' })], outside: [] }));
+  expect(host.textContent).toContain('larger than Gesso can save');
+  expect(names().filter((name) => /Keep/.test(name ?? ''))).toEqual([]);
 });

@@ -14,4 +14,3 @@
 .change-row ins { background: var(--wash); color: var(--good); text-decoration-thickness: 1px; }
 .page-changes .version-previews { margin-top: var(--space-3); }
 @media (max-width: 560px) { .change-row { grid-template-columns: minmax(0, 1fr); } }
-.style-color { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 4px; vertical-align: -3px; }

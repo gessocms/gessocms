@@ -1,12 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
-import { atOnce, byHost, clashText, describeParts, howMuch, isLoaded, isTouched, keepable, mayGoOnline, plain, publishDrafts, stops, whereItStands, withoutOutside, type Doc } from './model';
+import { atOnce, byHost, clashText, describeParts as partsOf, forecast, howMuch, isLoaded, isTouched, keepable, plain, publishable, publishDrafts, stops, whereItStands, withoutOutside, type Doc } from './model';
 
 const doc = (more: Partial<Doc>): Doc => ({
   id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], problems: [], changes: 1, still: false, others: [], approval: false, ...more,
 });
 const live = { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null } as const;
 const clash = { node: 'n', field: 'text', gone: false, old: 'a', suggested: 'b', current: 'c' };
+/** What it says, without the name that a decision about it goes by. */
+const describeParts = (parts: Doc['parts']) => partsOf(parts).map(({ key: _, ...said }) => said);
 const image = (src: string): Node => ({ id: 'i', kind: 'image', props: { src, alt: 'A rose' }, children: [] });
 
 it('puts a box with the whole address in the place of a picture from another site', () => {
@@ -40,9 +42,8 @@ it('says where an embed leads', () => {
 it('keeps with all others only what replaces no text of a person', () => {
   const docs = [doc({ id: 'a' }), doc({ id: 'b', clashes: [clash], rest: false }), doc({ id: 'c', clashes: [clash] }), doc({ id: 'd', status: 'undone' })];
   expect(keepable(docs).map(({ id }) => id)).toEqual(['a', 'c']);
-  expect(mayGoOnline(docs)).toBe(false);
-  expect(mayGoOnline([doc({ standing: live })])).toBe(true);
-  expect(mayGoOnline([doc({ standing: live, clashes: [clash], rest: false })])).toBe(false);
+  expect(publishable(docs).map(({ id }) => id)).toEqual(['a', 'c']);
+  expect(publishable([doc({ kind: 'site' }), doc({ trashed: true }), doc({ clashes: [clash], rest: false })])).toEqual([]);
 });
 
 it('says of a decided suggestion only what is true', () => {
@@ -58,6 +59,7 @@ it('reads values of the site one line for each', () => {
   expect(plain([{ label: 'Shop', href: '/shop', children: [{ label: 'Roses', href: '/roses' }] }])).toBe('Shop → /shop\nRoses → /roses');
   expect(plain([{ from: '/old', to: '/new' }])).toBe('/old → /new');
   expect(describeParts([{ kind: 'field', name: 'slug', before: '', after: 'roses' }, { kind: 'trash', name: '', before: null, after: null }])).toEqual([{ what: 'Address', before: '/', after: '/roses' }]);
+  expect(partsOf([{ kind: 'field', name: 'slug', before: '', after: 'roses' }])[0]!.key).toBe('field:slug');
   expect(clashText('<p>Hi &amp; bye</p><p>You</p>')).toBe('Hi & bye\nYou');
 });
 
@@ -154,9 +156,37 @@ it('says before anybody presses what would stay a draft, and why', () => {
   expect(stops(doc({ draft: true, standing: { ...live, public: false } }))).toContain('its own Publish button');
   expect(stops(doc({ standing: live, approval: true }))).toContain('approve');
   expect(stops(doc({ standing: live, others: [{ name: 'Ben', you: false, edits: 1, at: 1 }] }))).toContain('Ben');
-  expect(stops(doc({ standing: live, problems: ['3 prices are still from an example.'] }))).toContain('Look at this first');
+  // Whether what is to look at keeps a page back is up to the checks of publishing.
+  expect(stops(doc({ standing: live, problems: ['3 prices are still from an example.'] }))).toBe('');
   expect(stops(doc({ standing: live, others: [{ name: 'Ana', you: true, edits: 1, at: 1 }] }))).toBe('');
-  expect(mayGoOnline([doc({ standing: live, approval: true })])).toBe(false);
+});
+
+it('asks what publishing would ask before it promises that a page goes online', async () => {
+  const checks = { seen: 's', findings: [], drafts: [], standing: live, waiting: [], review: false, atOnce: true };
+  const elsewhere = { code: 'same_elsewhere', level: 'warn', title: '', message: 'You changed +351 here. It is still on “Home”.' };
+  const sent: string[] = [];
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', async (url: string) => {
+    sent.push(url);
+    return Response.json(url.includes('/of/b/') ? { ...checks, atOnce: false, findings: [elsewhere] } : checks);
+  });
+  const { signal } = new AbortController();
+  const why = [doc({ standing: live }), doc({ id: 'b', standing: live }), doc({ id: 'c', standing: live, approval: true })].map((one) => forecast('s', 'ch_1', one, signal));
+  expect(await Promise.all(why)).toEqual(['', elsewhere.message, 'Somebody else has to approve it first.']);
+  vi.unstubAllGlobals();
+  expect(sent).toEqual(['/api/editor/sites/s/changes/ch_1/of/a/checks', '/api/editor/sites/s/changes/ch_1/of/b/checks']);
+});
+
+it('takes older words of the same person for no change in the meantime', async () => {
+  const checks = { seen: 's', findings: [], drafts: [], standing: live, waiting: [], review: false, atOnce: true };
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/checks') ? checks : { standing: live }));
+  const mine = (edits: number, at: number) => doc({ status: 'kept', standing: live, others: [{ name: 'Ana', you: true, edits, at }] });
+  // Keeping a removal can bring words back into the draft that visitors do not see.
+  expect((await publishDrafts([mine(2, 5)], [mine(1, 5)], 9)).a).toEqual({ online: true });
+  expect((await publishDrafts([mine(1, 5)], [doc({ standing: live })], 9)).a).toEqual({ online: true });
+  expect((await publishDrafts([mine(1, 10)], [mine(1, 5)], 9)).a!.why).toBe('You have changed more of it in the meantime.');
+  vi.unstubAllGlobals();
 });
 
 it('puts nothing online that its person wrote while the suggestion was on screen', async () => {
