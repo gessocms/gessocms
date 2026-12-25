@@ -9,6 +9,7 @@ import { useNames } from '../../look/site';
 import { useHard } from './hard';
 import { blockOf } from '../../blocks/registry';
 import { applyStyles, applyToAll, classesOf, takeOffOps, wearOps } from './apply';
+import { colorAround, wornBy } from './around';
 import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, stateAt, styleAt, type State } from './breakpoints';
 import { control, momentsOf, Spacing, takenAt, type Surface } from './controls';
 import { host } from './host';
@@ -132,7 +133,7 @@ export function DesignPanel() {
   const wears = classesOf(node);
   const classes = names?.classes.filter((one) => wears.includes(one.id)) ?? [];
   /** What the styles that it wears set, where the block says nothing itself. */
-  const theirs = Object.assign({}, ...[look, ...classes].map((one) => one?.style)) as Record<string, string>;
+  const theirs = wornBy(node, names);
   const state = `${dark ? 'dark:' : ''}${moment && `${moment}:`}` as State;
   const base = styleAt({ style: theirs, props: {} } as typeof node, at);
   const p = styleAt(node, at);
@@ -163,7 +164,7 @@ export function DesignPanel() {
   };
   const surface: Surface = {
     value: (prop) => readProp(now, prop),
-    from: (prop) => from[prop] ?? '',
+    from: (prop) => from[prop] ?? ((prop === 'color' && root && colorAround(root, id, at, names, dark ? 'dark:' : '')) || ''),
     set: write,
     takes: takenAt(state),
     sides: (label, box) => cell(label, [box, ...sideNames(box)], (

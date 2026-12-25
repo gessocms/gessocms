@@ -12,6 +12,10 @@ button.d-names:hover { background: var(--wash); color: var(--ink); }
 .d-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid var(--line-strong); border-radius: 50%; vertical-align: -2px; }
 /* The colours in a field are samples, not text fields. */
 .d .d-color input[type=color] { flex: none; width: 28px; height: 28px; min-height: 0; padding: 2px; }
+/* No color is not black. */
+.d .d-color input[data-none] { background: linear-gradient(to top right, transparent 47%, var(--bad) 47% 53%, transparent 53%) center / 22px 22px no-repeat var(--surface); }
+.d .d-color input[data-none]::-webkit-color-swatch { opacity: 0; }
+.d .d-color input[data-none]::-moz-color-swatch { opacity: 0; }
 .d-about { margin: 0 0 8px; color: var(--muted); font-size: var(--text-caption); }
 .d-look { margin: 4px 0 8px; }
 .d-look a { color: var(--ink); text-underline-offset: 3px; }

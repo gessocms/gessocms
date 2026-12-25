@@ -123,6 +123,7 @@ export function ColorField({
         <input
           type="color"
           aria-label={t('panels.design.fields.swatch', { label })}
+          data-none={(!value && !from) || undefined}
           value={toColorInput(meaning(value || from, names))}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
