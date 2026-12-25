@@ -7,7 +7,7 @@
 
 use super::address::{self, Thing};
 use super::names::{self, Names};
-use super::outline::{form_of, is_rich, markdown};
+use super::outline::{form_of, is_rich, is_unseen, markdown, quoted};
 use super::refusal::{Code, Problem, Refusal};
 use super::say::value as say;
 use gesso_core::blocks::{self, Prop, PropType};
@@ -366,6 +366,11 @@ async fn led(
     Ok(html)
 }
 
+/// An address that looks like another one to whoever reads it.
+fn unseen(href: &str) -> Refusal {
+    refuse(Code::ValueRefused, say::unseen(&quoted(href))).allowed(say::LINK)
+}
+
 /// Where a link leads, as it is stored.
 pub(crate) async fn link(
     conn: &mut SqliteConnection,
@@ -379,6 +384,9 @@ pub(crate) async fn link(
     }
     if raw.starts_with("//") || raw.contains(char::is_whitespace) {
         return Err(refused().into());
+    }
+    if raw.contains(is_unseen) {
+        return Err(unseen(raw).into());
     }
     if raw.starts_with("media/") || raw.starts_with("/media/") {
         return Ok(file(conn, names, "href", &json!(raw), None).await?.0);

@@ -1,5 +1,6 @@
 //! Why something was refused, and how long an answer may be.
 
+use super::outline::seen;
 use gesso_db::DbError;
 
 /// Most characters and bytes of the text of an answer. Apps cut longer ones,
@@ -123,6 +124,8 @@ impl Refusal {
             text.push(' ');
             text.push_str(self.code.next());
         }
+        // It may quote what was sent.
+        let mut text = seen(text);
         let end = NOTHING.len() + 1;
         cut(&mut text, MAX_CHARS - end, MAX_BYTES - end);
         text.push(' ');

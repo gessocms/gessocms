@@ -120,8 +120,8 @@ pub(crate) fn lines(
 /// A place that somebody changed since, with what they wrote.
 fn clash_line(difference: &Difference, refs: &Refs) -> String {
     let said = |value: &Option<Value>| match value {
-        Some(Value::String(text)) => quoted(&say::clip(text, 200)),
-        Some(value) => say::clip(&value.to_string(), 200),
+        Some(Value::String(text)) => quoted(text),
+        Some(value) => value.to_string(),
         None => say::EMPTY.to_owned(),
     };
     let place = match find_name(difference) {
@@ -134,7 +134,7 @@ fn clash_line(difference: &Difference, refs: &Refs) -> String {
     let change = whole::from_to(&said(&difference.old), &said(&difference.suggested));
     format!(
         "[{place}] {change} {}",
-        say_tell::now(&said(&difference.current))
+        say_tell::now(&say::clip(&said(&difference.current), 200))
     )
 }
 

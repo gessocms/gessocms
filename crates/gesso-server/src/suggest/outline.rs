@@ -42,9 +42,39 @@ pub(crate) struct Outline {
     lines: Vec<Line>,
 }
 
-/// `text` in quotes on one line.
+/// `text` in quotes on one line. What some programs take for the end of a line,
+/// and what turns the direction of the text, is written out.
 pub(crate) fn quoted(text: &str) -> String {
-    Value::from(text).to_string()
+    seen(Value::from(text).to_string())
+}
+
+/// `text` with its hidden characters written out. Its lines stay lines.
+pub(crate) fn seen(text: String) -> String {
+    let hidden = |c: char| c != '\n' && is_unseen(c);
+    if !text.contains(hidden) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for c in text.chars() {
+        match hidden(c) {
+            true => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            false => out.push(c),
+        }
+    }
+    out
+}
+
+/// Characters that nobody sees: line ends other than `\n`, control and
+/// direction characters, and spaces without a width.
+pub(crate) fn is_unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// A line of Markdown, which stays one line for every program.
+fn row(text: &str) -> String {
+    let odd = |c: char| matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}');
+    text.replace(odd, " ")
 }
 
 /// Whether the words of this block are stored as rich text.
@@ -139,7 +169,11 @@ impl Outline {
         }
         self.line(depth, of, format!("[{of}] {line}"));
         for row in body {
-            self.line(depth + 1, of, format!("| {row}").trim_end().to_owned());
+            self.line(
+                depth + 1,
+                of,
+                format!("| {}", self::row(&row)).trim_end().to_owned(),
+            );
         }
         if view == View::Design && !node.style.is_empty() {
             self.line(depth + 1, of, format!("style: {}", styles(node)));
@@ -163,7 +197,7 @@ impl Outline {
             let text = markdown(value.as_str().unwrap_or_default(), Form::Text, names);
             self.line(0, of, format!("[{of}] {ty}"));
             for row in text.lines() {
-                self.line(1, of, format!("| {row}").trim_end().to_owned());
+                self.line(1, of, format!("| {}", self::row(row)).trim_end().to_owned());
             }
             return;
         }
@@ -372,7 +406,7 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
             let words = markdown(&words, form_of(&node.kind), names);
             match words.lines().count() {
                 0 => line = format!("{line} \"\""),
-                1 => line = format!("{line} | {words}"),
+                1 => line = format!("{line} | {}", row(&words)),
                 _ => body = words.lines().map(str::to_owned).collect(),
             }
         } else if !words.is_empty() || !matches!(node.kind.as_str(), "icon" | "video" | "embed") {

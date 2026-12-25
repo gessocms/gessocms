@@ -394,3 +394,40 @@ async fn what_nobody_kept_leaves_the_library() {
     assert_eq!(bench.count("media").await, 1);
     drop((own, file));
 }
+
+/// In the text of an entry as well as in a block of its own.
+#[tokio::test]
+async fn a_new_file_stands_in_a_formatted_text_until_it_is_here() {
+    let there = Elsewhere::start().await;
+    let app = App::with(|config| config.import_test_allow_loopback = true).await;
+    let bench = Bench::on(app, "blog").await;
+    let url = there.at("/shop.png");
+    let (file, id, _) = bench.add_file(None, Some(&url), "").await.unwrap();
+    let at = "posts/the-list-on-the-fridge#body";
+    let text = format!("![A tulip]({file})\n\nBetween ![A leaf]({file}) words.\n\nThe end.");
+    let set = json!([{ "at": at, "do": "set", "value": text }]);
+    let done = bench.edit_in(Some(&id), set, Map::new()).await.unwrap();
+    let answer = done.text("http://x");
+    assert_eq!(answer.matches(&format!("]({file})")).count(), 2, "{answer}");
+    bench.load_and_keep(&id, Which::All).await.unwrap();
+    let media: String = sqlx::query_scalar("SELECT id FROM media ORDER BY created_at DESC")
+        .fetch_one(&bench.app.pool)
+        .await
+        .unwrap();
+    let stored = bench.stored("posts/the-list-on-the-fridge").await;
+    let picture = format!("/media/{media}.png");
+    assert_eq!(stored.matches(&picture).count(), 2, "{stored}");
+    // The same in a draft that is new, and nothing of it once it is discarded.
+    let (file, id, _) = bench.add_file(None, Some(&url), "").await.unwrap();
+    let fields = json!({ "body": format!("![A tulip]({file})\n\nWords") });
+    let new = New {
+        kind: "posts",
+        title: "Tulips",
+        fields: fields.as_object(),
+        change: Some(&id),
+        ..NEW
+    };
+    bench.create(new).await.unwrap();
+    let read = bench.read("posts/tulips#body").await;
+    assert!(read.contains(&format!("![A tulip]({file})")), "{read}");
+}

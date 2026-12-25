@@ -4,7 +4,7 @@ use super::*;
 use crate::appearance::{load_in, Appearance};
 use crate::suggest::site::{self, Ask, Entry, Lead};
 
-fn entry(label: &str, to: &str, under: Option<&str>) -> Entry {
+pub(super) fn entry(label: &str, to: &str, under: Option<&str>) -> Entry {
     Entry {
         label: label.into(),
         to: to.into(),
@@ -12,14 +12,14 @@ fn entry(label: &str, to: &str, under: Option<&str>) -> Entry {
     }
 }
 
-fn lead(from: &str, to: &str) -> Lead {
+pub(super) fn lead(from: &str, to: &str) -> Lead {
     Lead {
         from: from.into(),
         to: to.into(),
     }
 }
 
-const ASK: Ask<'static> = Ask {
+pub(super) const ASK: Ask<'static> = Ask {
     menu: None,
     design: None,
     redirects: None,
@@ -73,7 +73,7 @@ impl Bench {
             .unwrap()
     }
 
-    async fn told(&self, id: &str) -> String {
+    pub(super) async fn told(&self, id: &str) -> String {
         let mut conn = self.app.pool.acquire().await.unwrap();
         let state = &self.app.state;
         let read = tell::read(&mut conn, state, &self.site, self.who(), Some(id)).await;

@@ -492,7 +492,10 @@ fn accepted(check: Check, value: &str) -> Option<String> {
             })
             .map(str::to_owned),
         Check::Link => sanitize_url(value, UrlKind::Link),
-        Check::Media => media_id(value).map(|_| value.to_owned()),
+        // Or what stands for a picture that a suggestion brings along.
+        Check::Media => {
+            (media_id(value).is_some() || is_file_of(value, &["file"])).then(|| value.to_owned())
+        }
         Check::Number => number(99_999),
         Check::Pixels => number(20_000),
         Check::Rel => {

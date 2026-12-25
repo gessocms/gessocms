@@ -218,6 +218,13 @@ pub(crate) mod value {
     pub(crate) fn bad_link(what: &str) -> String {
         format!("The link \"{}\" leads nowhere.", clip(what, 200))
     }
+    /// `what` is in quotes, with its hidden characters written out.
+    pub(crate) fn unseen(what: &str) -> String {
+        format!(
+            "The link {} has characters that nobody sees.",
+            clip(what, 200)
+        )
+    }
     pub(crate) fn picture(what: &str) -> String {
         format!("\"{}\" is no file of the media library.", clip(what, 200))
     }
@@ -334,10 +341,39 @@ pub(crate) mod whole {
     pub(crate) fn steps(address: &str) -> String {
         format!("That is more than one change can hold for {address}.")
     }
+    /// Both values have to be whole: what is cut here is cut where they are the
+    /// same.
     pub(crate) fn from_to(was: &str, now: &str) -> String {
+        if was == now {
+            return format!("{} (as before)", clip(now, 200));
+        }
+        let from = differs_at(was, now);
+        format!("{} => {}", part(was, from, 200), part(now, from, 400))
+    }
+    /// For what is only understood whole, such as the entries of a menu.
+    pub(crate) fn instead(was: &str, now: &str) -> String {
         match was == now {
-            true => format!("{now} (as before)"),
+            true => from_to(was, now),
             false => format!("{} => {now}", clip(was, 200)),
+        }
+    }
+    /// Where to start so that the first difference is seen, with some words
+    /// before it. `None` when it is near the start.
+    fn differs_at(was: &str, now: &str) -> Option<usize> {
+        let same = (was.char_indices().zip(now.chars())).take_while(|((_, a), b)| a == b);
+        let same: Vec<(usize, char)> = same.map(|(at, _)| at).collect();
+        if same.len() <= 120 {
+            return None;
+        }
+        let near = &same[same.len() - 60..];
+        // Not in the middle of a word, or of an escaped character.
+        let space = near.iter().position(|(_, c)| *c == ' ');
+        near.get(space.map_or(0, |at| at + 1)).map(|(at, _)| *at)
+    }
+    fn part(text: &str, from: Option<usize>, most: usize) -> String {
+        match from.and_then(|from| text.get(from..)) {
+            Some(rest) => format!("…{}", clip(rest, most)),
+            None => clip(text, most),
         }
     }
     pub(crate) fn gone(was: &str) -> String {

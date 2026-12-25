@@ -115,7 +115,7 @@ fn line(kind: &str, name: &str, before: &Value, after: &Value) -> String {
     match kind {
         part::MENU => format!(
             "[menu] {}",
-            whole::from_to(&menu_text(before), &menu_text(after))
+            whole::instead(&menu_text(before), &menu_text(after))
         ),
         part::REDIRECT => say::leads(
             after["from"].as_str().unwrap_or_default(),

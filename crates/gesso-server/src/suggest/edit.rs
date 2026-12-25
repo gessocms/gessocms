@@ -6,7 +6,7 @@
 use super::address::{self, Thing};
 use super::build::{self, spaced};
 use super::names::Names;
-use super::outline::{block_id, describe, field_value, quoted, words, Outline, View};
+use super::outline::{block_id, describe, field_value, is_unseen, quoted, words, Outline, View};
 use super::read;
 use super::refs::Refs;
 use super::refusal::{Code, Problem, Refusal};
@@ -729,11 +729,7 @@ pub(crate) fn whole_value(name: &str, value: &Value) -> Result<String, Refusal> 
         (Value::String(text), _) => text.trim().to_owned(),
         _ => return Err(refused(value_text::TEXT)),
     };
-    let odd = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    if said.contains(odd) {
+    if said.contains(is_unseen) {
         return Err(refused(value_text::ONE_LINE));
     }
     match name {
@@ -782,23 +778,43 @@ fn with_styles(before: &str, after: &str, was: &Node, now: &Node) -> String {
         None => say::EMPTY.to_owned(),
     };
     let mut styles = Vec::new();
+    let line = match before == after {
+        true => after.to_owned(),
+        false => say::whole::from_to(before, after),
+    };
+    if before == after {
+        styles = props(was, now);
+    }
     for key in keys {
         let (was, now) = (shown(was, key), shown(now, key));
         if was != now {
             styles.push(format!("style.{key}: {}", say::whole::from_to(&was, &now)));
         }
     }
-    let line = match before == after && !styles.is_empty() {
-        true => after.to_owned(),
-        false => say::whole::from_to(before, after),
-    };
     match styles.is_empty() {
+        true if before == after => say::whole::from_to(before, after),
         true => line,
         false => format!("{line}  {}", styles.join("; ")),
     }
 }
 
-/// A field on one line.
+/// Properties with another value that the line of a block does not show.
+fn props(was: &Node, now: &Node) -> Vec<String> {
+    let keys: BTreeSet<&String> = was.props.keys().chain(now.props.keys()).collect();
+    let shown = |node: &Node, key: &str| match node.props.get(key) {
+        Some(value) => value.to_string(),
+        None => say::EMPTY.to_owned(),
+    };
+    let all = keys
+        .into_iter()
+        .map(|key| (key, shown(was, key), shown(now, key)));
+    let other = all.filter(|(_, was, now)| was != now);
+    other
+        .map(|(key, was, now)| format!("{key}: {}", say::whole::from_to(&was, &now)))
+        .collect()
+}
+
+/// A field on one line, whole.
 pub(crate) fn shown(node: &Node, fields: &[Field], key: &str, names: &Names) -> String {
     let value = node.props.get(key).unwrap_or(&Value::Null);
     let field = fields.iter().find(|field| field.key == key);
@@ -807,16 +823,17 @@ pub(crate) fn shown(node: &Node, fields: &[Field], key: &str, names: &Names) -> 
         return say::EMPTY.to_owned();
     }
     match value::field_text(kind, value, names) {
-        Some(text) => quoted(&say::clip(&text, 200)),
-        None => say::clip(&field_value(kind, value, names), 200),
+        Some(text) => quoted(&text),
+        None => field_value(kind, value, names),
     }
 }
 
+/// A block on one line, with all of its words.
 pub(crate) fn line_of(node: &Node, names: &Names) -> String {
     let (line, body) = describe(node, names);
-    match body.first() {
-        Some(first) => format!("{line} | {first} …"),
-        None => line,
+    match body.is_empty() {
+        true => line,
+        false => format!("{line} | {}", body.join("\\n")),
     }
 }
 
@@ -866,7 +883,7 @@ fn folded(c: char) -> char {
     match c {
         '\u{2018}' | '\u{2019}' | '\u{201a}' => '\'',
         '\u{201c}' | '\u{201d}' | '\u{201e}' => '"',
-        '\u{a0}' | '\u{202f}' => ' ',
+        '\u{a0}' | '\u{202f}' | '\u{85}' | '\u{2028}' | '\u{2029}' => ' ',
         '\u{2010}' | '\u{2011}' => '-',
         c => c,
     }
