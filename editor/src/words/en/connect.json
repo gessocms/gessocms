@@ -122,7 +122,7 @@
   "words.the_certificate_of_this_address": "The certificate of this address is not accepted.",
   "words.the_name_in_this_address": "The name in this address leads nowhere.",
   "words.their": "their",
-  "words.they_keep_a_busy_app": "They keep a busy app from slowing down your site. An app that reaches a limit is told to wait.",
+  "words.they_keep_a_busy_app": "They keep a busy app from slowing down your site. An app that reaches a limit is told so.",
   "words.this_address_does_not_start": "This address does not start with https.",
   "words.this_address_only_works_in": "This address only works in your own network.",
   "words.this_address_only_works_on": "This address only works on this computer.",

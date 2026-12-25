@@ -74,7 +74,7 @@ async fn an_app_sends_a_file_once() {
         "{read}"
     );
     let read = desk.call("read_change", json!({ "change": id })).await;
-    assert!(read.contains("is here"), "{read}");
+    assert!(read.contains("The file has arrived."), "{read}");
     let patch: String = sqlx::query_scalar("SELECT patch_json FROM changes WHERE set_id = ?")
         .bind(&id)
         .fetch_one(&desk.app.pool)

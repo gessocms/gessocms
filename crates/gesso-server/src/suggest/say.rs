@@ -599,7 +599,7 @@ pub(crate) mod files {
     pub(crate) const TOO_LATE: &str =
         "Somebody has decided about this file meanwhile, or it is here already.";
     pub(crate) const NOT_KEPT: &str = "came with a suggestion that nobody kept";
-    pub(crate) const ARRIVED: &str = "is here";
+    pub(crate) const ARRIVED: &str = "The file has arrived.";
 
     pub(crate) fn long_alt(most: usize) -> String {
         format!("\"alt\" can have up to {most} characters.")
