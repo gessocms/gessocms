@@ -226,6 +226,35 @@ async fn a_private_collection_stays_out_of_the_public_api() {
 }
 
 #[tokio::test]
+async fn a_setting_changes_alone() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let path = format!("/collections/{posts}");
+    let send = async |settings: Value| {
+        let reply = desk.owner.patch(&path, json!({ "settings": settings }));
+        reply.await.expect(200).json()["settings"].clone()
+    };
+    // Each of these comes from a screen that knows nothing of the others.
+    send(json!({ "public_api": false })).await;
+    send(json!({ "sort": [{ "field": "title" }] })).await;
+    send(json!({ "seo": { "title": "title" } })).await;
+    let all = send(json!({ "feed": true, "seo": { "description": "title" } })).await;
+    assert_eq!(all["public_api"], false);
+    assert_eq!(all["feed"], true);
+    assert_eq!(all["sort"][0]["field"], "title");
+    assert_eq!(
+        all["seo"],
+        json!({ "title": "title", "description": "title" })
+    );
+    // Nothing is said with null, and an empty list.
+    let less = send(json!({ "sort": [], "seo": { "title": null } })).await;
+    assert_eq!(less["seo"], json!({ "description": "title" }));
+    assert_eq!(less.get("sort"), None);
+    let typo = json!({ "settings": { "feeds": true } });
+    desk.owner.patch(&path, typo).await.expect(422);
+}
+
+#[tokio::test]
 async fn collections_and_fields_are_ordered_and_copied() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;

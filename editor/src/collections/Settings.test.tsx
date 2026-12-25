@@ -25,7 +25,7 @@ it('sends what was changed here and leaves what a colleague saved meanwhile', as
   const feed = [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find((box) => /RSS|feed/i.test(box.closest('label')!.textContent!))!;
   act(() => feed.click());
   await act(async () => { host.querySelector('form')!.requestSubmit(); await new Promise((done) => setTimeout(done, 20)); });
-  expect(sent).toEqual([{ settings: { ...was.settings, public_api: false, feed: true } }]);
+  expect(sent).toEqual([{ settings: { feed: true } }]);
   render(null, host);
   vi.unstubAllGlobals();
 });

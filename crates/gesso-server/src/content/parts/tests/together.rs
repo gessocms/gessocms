@@ -126,7 +126,8 @@ async fn an_old_version_does_not_go_online_with_a_gap() {
     // The same for a version that goes into the draft.
     let versions = format!("/sites/{SITE}/pages/{about}/versions");
     let list = desk.owner.get(&versions).await.expect(200).json();
-    let old = list["versions"].as_array().unwrap().last().unwrap()["id"].clone();
+    let mut old = list["versions"].as_array().unwrap().iter();
+    let old = old.rfind(|one| one["kind"] == "published").unwrap()["id"].clone();
     let restore = format!("{versions}/{}/restore", old.as_str().unwrap());
     let refused = desk
         .owner

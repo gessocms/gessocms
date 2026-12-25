@@ -16,7 +16,7 @@ use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{
     address, new_id, validate_field_key, validate_route, validate_slug, Collection, Field,
-    FieldOptions, FieldType, Page, Settings, MAX_NAME_LEN,
+    FieldOptions, FieldType, Page, Settings, SortKey, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, pages, pending, DbError};
@@ -388,8 +388,49 @@ struct PatchCollection {
     template_page_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "sent")]
     title_field: Option<Option<String>>,
-    /// Replaces all settings.
-    settings: Option<Settings>,
+    settings: Option<PatchSettings>,
+}
+
+/// Those that were left out stay as they are, so that two people who change
+/// different ones both keep their change.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchSettings {
+    sort: Option<Vec<SortKey>>,
+    feed: Option<bool>,
+    feed_full: Option<bool>,
+    seo: Option<PatchSeo>,
+    public_api: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchSeo {
+    #[serde(default, deserialize_with = "sent")]
+    title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "sent")]
+    description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "sent")]
+    image: Option<Option<String>>,
+}
+
+impl PatchSettings {
+    fn onto(self, stored: &mut Settings) {
+        fn put<T>(slot: &mut T, sent: Option<T>) {
+            if let Some(value) = sent {
+                *slot = value;
+            }
+        }
+        put(&mut stored.sort, self.sort);
+        put(&mut stored.feed, self.feed);
+        put(&mut stored.feed_full, self.feed_full);
+        put(&mut stored.public_api, self.public_api);
+        if let Some(seo) = self.seo {
+            put(&mut stored.seo.title, seo.title);
+            put(&mut stored.seo.description, seo.description);
+            put(&mut stored.seo.image, seo.image);
+        }
+    }
 }
 
 impl WireBody for PatchCollection {
@@ -449,7 +490,7 @@ async fn patch_collection(
         next.title_field = key;
     }
     if let Some(settings) = body.settings {
-        next.settings = settings;
+        settings.onto(&mut next.settings);
     }
     let mut visible = false;
     if next != before {

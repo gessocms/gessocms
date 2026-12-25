@@ -6,7 +6,7 @@ import { Button, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useLoaded } from '../ui/loaded';
 import { differs, useUnsaved } from '../ui/unsaved';
-import { collectionsChanged, createTemplate, getCollection, listTemplates, patchCollection } from './api';
+import { collectionsChanged, createTemplate, listTemplates, patchCollection, type CollectionPatch } from './api';
 import { CROSS, Icon, PLUS } from './Icon';
 import { designUrl, lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
 import { announce } from '../ui/notice';
@@ -69,9 +69,12 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
     errors.clear();
     try {
       // Only what was changed here, so that a colleague who saved meanwhile keeps the rest.
-      const body = changed(bodyOf(first), bodyOf(draft));
+      const body: CollectionPatch = changed(bodyOf(first), bodyOf(draft));
       if (!Object.keys(body).length) return set(first);
-      if (body.settings) body.settings = { ...(await getCollection(collection.id)).settings, ...changed(first.settings, draft.settings) };
+      if (body.settings) {
+        const { seo, ...settings } = changed(first.settings, draft.settings);
+        body.settings = { ...settings, ...(seo && { seo: changed(first.settings.seo, seo) }) };
+      }
       const result = await withApproval('manageSchema', null, (extra) => patchCollection(collection.id, body, extra));
       if (!result) return;
       done();
