@@ -1,0 +1,2842 @@
+{
+  "AddressField.address": [
+    "Address",
+    "Dirección"
+  ],
+  "AddressField.could_not_check_this_address": [
+    "Could not check this address. {error}",
+    "No se pudo comprobar esta dirección. {error}"
+  ],
+  "AddressField.follows_the_title_until_you": [
+    "Follows the title until you change it.",
+    "Sigue al título hasta que la cambies."
+  ],
+  "AddressField.free_saved": [
+    "Free. Saved.",
+    "Libre. Guardada."
+  ],
+  "AddressField.make_it_from_the_title": [
+    "Make it from the title",
+    "Crear a partir del título"
+  ],
+  "AddressField.not_saved": [
+    "Not saved.",
+    "Sin guardar."
+  ],
+  "AddressField.something_else_has_this_address": [
+    "Something else has this address.",
+    "Otra cosa ya usa esta dirección."
+  ],
+  "AddressField.the_address_it_had_on": [
+    "The address it had on the site leads here, also when you change this.",
+    "La dirección que tenía en el sitio lleva aquí, también cuando cambias esta."
+  ],
+  "AddressField.use": [
+    "Use {slug}",
+    "Usar {slug}"
+  ],
+  "AddressField.visitors_find_it_at_until": [
+    "Visitors find it at {live} until you publish. Then the old address leads here.",
+    "Los visitantes lo encuentran en {live} hasta que publiques. Después, la dirección anterior lleva aquí."
+  ],
+  "AlsoDrafts.choose_all": [
+    "Choose all",
+    "Seleccionar todo"
+  ],
+  "AlsoDrafts.design_of_these_pages": [
+    "Layout of these pages",
+    "Maquetación de estas páginas"
+  ],
+  "AlsoDrafts.front_page": [
+    "Home page",
+    "Página de inicio"
+  ],
+  "AlsoDrafts.leave_all_out": [
+    "Leave all out",
+    "Dejar todo fuera"
+  ],
+  "AlsoDrafts.page_at": [
+    "Page at {path}",
+    "Página en {path}"
+  ],
+  "AlsoDrafts.planned_for_2": [
+    "planned for {scheduled_for}",
+    "programado para {scheduled_for}"
+  ],
+  "AlsoDrafts.sample_text": [
+    "still from the example",
+    "aún del ejemplo"
+  ],
+  "AlsoDrafts.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "AlsoDrafts.visitors_do_not_see_these": [
+    "Visitors do not see these drafts yet.",
+    "Los visitantes aún no ven estos borradores."
+  ],
+  "AlsoDrafts.visitors_do_not_see_this": [
+    "Visitors do not see this draft yet.",
+    "Los visitantes aún no ven este borrador."
+  ],
+  "Bulk.a_draft": [
+    "A draft",
+    "Un borrador"
+  ],
+  "Bulk.add_to_what_is_there": [
+    "Add to what is there",
+    "Añadir a lo que ya hay"
+  ],
+  "Bulk.also_those_that_other_items": [
+    "Also those that other items point at",
+    "También los que mencionan otros elementos"
+  ],
+  "Bulk.an_item_further_down": [
+    "An item further down",
+    "Un elemento más abajo"
+  ],
+  "Bulk.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "Bulk.back_to_the_list": [
+    "Back to the list",
+    "Volver a la lista"
+  ],
+  "Bulk.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Bulk.change_a_field_of": [
+    "Change a field of {items}",
+    "Cambiar un campo de {items}"
+  ],
+  "Bulk.change_it": [
+    "Change it",
+    "Cambiarlo"
+  ],
+  "Bulk.choose_a_field": [
+    "Choose a field",
+    "Elige un campo"
+  ],
+  "Bulk.choose_nothing": [
+    "Choose nothing",
+    "No seleccionar nada"
+  ],
+  "Bulk.chosen": [
+    "{items} chosen",
+    "{items} seleccionados"
+  ],
+  "Bulk.chosen_items": [
+    "Chosen items",
+    "Elementos seleccionados"
+  ],
+  "Bulk.clear": [
+    "Clear",
+    "Borrar"
+  ],
+  "Bulk.could_not_be": [
+    " {count} could not be.",
+    " {count} no se pudieron."
+  ],
+  "Bulk.couldnt_check_whether_they_name": [
+    "Couldn’t check whether they name drafts.",
+    "No se pudo comprobar si mencionan borradores."
+  ],
+  "Bulk.deleted_for_good_with_versions": [
+    "{value} deleted for good, with versions and comments. It cannot be undone.",
+    "{value} eliminados para siempre, con versiones y comentarios. No se puede deshacer."
+  ],
+  "Bulk.done": [
+    "Done",
+    "Listo"
+  ],
+  "Bulk.draft": [
+    "draft",
+    "borrador"
+  ],
+  "Bulk.drafts": [
+    "drafts",
+    "borradores"
+  ],
+  "Bulk.each_of_them_goes_on": [
+    "Each of them goes on the site as its draft is now. Those that are not complete are left out, and you see which.",
+    "Cada uno pasa al sitio tal como está su borrador ahora. Los que no están completos quedan fuera, y verás cuáles son."
+  ],
+  "Bulk.field": [
+    "Field",
+    "Campo"
+  ],
+  "Bulk.is_emptied_in_the_drafts": [
+    "{name} is emptied in the drafts of {items}.",
+    "{name} queda vacío en los borradores de {items}."
+  ],
+  "Bulk.it_is": [
+    "It is",
+    "Es"
+  ],
+  "Bulk.it_was_refused": [
+    "It was refused.",
+    "Se rechazó."
+  ],
+  "Bulk.left_as_they_were": [
+    " {left} left as they were.",
+    " {left} quedaron como estaban."
+  ],
+  "Bulk.looking_for_drafts_that_they": [
+    "Looking for drafts that they name…",
+    "Buscando borradores que mencionan…"
+  ],
+  "Bulk.more": [
+    "More",
+    "Más"
+  ],
+  "Bulk.more_to_do": [
+    "More for {items}",
+    "Más para {items}"
+  ],
+  "Bulk.nothing_is_chosen_yet": [
+    "Nothing is chosen yet.",
+    "Aún no hay nada seleccionado."
+  ],
+  "Bulk.of": [
+    "{doing} {progress} of {count}…",
+    "{doing} {progress} de {count}…"
+  ],
+  "Bulk.publish_all": [
+    "Publish all {value}",
+    "Publicar todos: {value}"
+  ],
+  "Bulk.remove_from_what_is_there": [
+    "Remove from what is there",
+    "Quitar de lo que ya hay"
+  ],
+  "Bulk.replace_everything_that_is_there": [
+    "Replace everything that is there",
+    "Reemplazar todo lo que ya hay"
+  ],
+  "Bulk.stop": [
+    "Stop",
+    "Detener"
+  ],
+  "Bulk.the_drafts_of_change": [
+    "The drafts of {items} change.",
+    "Cambian los borradores de {items}."
+  ],
+  "Bulk.the_drafts_of_lose_what": [
+    "The drafts of {items} lose what they have in {name} now.",
+    "Los borradores de {items} pierden lo que tienen ahora en {name}."
+  ],
+  "Bulk.the_references_are_taken_out": [
+    "The references are taken out there. Otherwise they are left, and you see which.",
+    "Las referencias se quitan de allí. De lo contrario se dejan fuera, y verás cuáles son."
+  ],
+  "Bulk.the_site_changes_when_you": [
+    "The site changes when you publish them, and the history of each item keeps it as it was.",
+    "El sitio cambia cuando los publicas, y el historial de cada elemento conserva cómo era."
+  ],
+  "Bulk.they_are": [
+    "They are",
+    "Son"
+  ],
+  "Bulk.they_come_back_as_drafts": [
+    "They come back as drafts.",
+    "Vuelven como borradores."
+  ],
+  "Bulk.they_leave_the_site_at": [
+    "They leave the site at once. The drafts stay.",
+    "Salen del sitio al instante. Los borradores se quedan."
+  ],
+  "Bulk.they_leave_the_site_at_2": [
+    "They leave the site at once. You can restore them from the trash.",
+    "Salen del sitio al instante. Puedes restaurarlos desde la papelera."
+  ],
+  "Bulk.what_to_do": [
+    "What to do",
+    "Qué hacer"
+  ],
+  "Bulk.with_more": [
+    ", with {also} more {value}",
+    ", con {also} {value} más"
+  ],
+  "Collections.couldnt_open_this_screen": [
+    "Couldn’t open this screen.",
+    "No se pudo abrir esta pantalla."
+  ],
+  "Collections.opening": [
+    "Opening…",
+    "Abriendo…"
+  ],
+  "FieldControl.add_a_row": [
+    "Add a row",
+    "Añadir una fila"
+  ],
+  "FieldControl.clear_the_date": [
+    "Clear the date",
+    "Borrar la fecha"
+  ],
+  "FieldControl.empty": [
+    "Empty",
+    "Vacío"
+  ],
+  "FieldControl.move_row_down": [
+    "Move row {value} down",
+    "Bajar la fila {value}"
+  ],
+  "FieldControl.move_row_up": [
+    "Move row {value} up",
+    "Subir la fila {value}"
+  ],
+  "FieldControl.needed_to_publish": [
+    "Needed to publish",
+    "Necesario para publicar"
+  ],
+  "FieldControl.no_longer_a_choice": [
+    "{text} (no longer a choice)",
+    "{text} (ya no es una opción)"
+  ],
+  "FieldControl.no_longer_a_choice_2": [
+    "{each} (no longer a choice)",
+    "{each} (ya no es una opción)"
+  ],
+  "FieldControl.none": [
+    "None",
+    "Ninguno"
+  ],
+  "FieldControl.not_saved_until_it_is": [
+    "Not saved until it is valid JSON. {wrong}",
+    "No se guarda hasta que sea JSON válido. {wrong}"
+  ],
+  "FieldControl.nothing_here_yet": [
+    "Nothing here yet",
+    "Aún no hay nada aquí"
+  ],
+  "FieldControl.pick": [
+    "Pick {name}",
+    "Elegir {name}"
+  ],
+  "FieldControl.remove_row": [
+    "Remove row {value}",
+    "Quitar la fila {value}"
+  ],
+  "FieldControl.row_was_removed_from": [
+    "Row {value} was removed from {name}.",
+    "Se quitó la fila {value} de {name}."
+  ],
+  "FieldControl.the_same_moment_on_the": [
+    "The same moment, on the clocks of {zone}.",
+    "El mismo momento, en los relojes de {zone}."
+  ],
+  "FieldControl.this_is_not_a_number": [
+    "This is not a number, so it was not saved.",
+    "Esto no es un número, así que no se guardó."
+  ],
+  "FieldControl.time_zone_of": [
+    "Time zone of {name}",
+    "Zona horaria de {name}"
+  ],
+  "FieldControl.to": [
+    "to {name}",
+    "a {name}"
+  ],
+  "FieldControl.undo": [
+    "Undo",
+    "Deshacer"
+  ],
+  "FieldForm.a_draft_can_be_saved": [
+    "A draft can be saved without it.",
+    "Un borrador se puede guardar sin él."
+  ],
+  "FieldForm.a_new_item_starts_with": [
+    "A new item starts with",
+    "Un elemento nuevo empieza con"
+  ],
+  "FieldForm.a_new_item_starts_with_2": [
+    "A new item starts with {value} it is made",
+    "Un elemento nuevo empieza con {value} en que se crea"
+  ],
+  "FieldForm.a_regular_expression_that_the": [
+    "A regular expression that the whole text has to match.",
+    "Una expresión regular que debe cumplir todo el texto."
+  ],
+  "FieldForm.add_a_choice": [
+    "Add a choice",
+    "Añadir una opción"
+  ],
+  "FieldForm.add_a_field_to_the": [
+    "Add a field to the row",
+    "Añadir un campo a la fila"
+  ],
+  "FieldForm.add_field": [
+    "Add field",
+    "Añadir campo"
+  ],
+  "FieldForm.all_values_stay_and_the": [
+    "All values stay, and the pages of this site follow. Programs that read the old key have to be changed.",
+    "Todos los valores se quedan, y las páginas de este sitio siguen el cambio. Los programas que leen la clave anterior deben modificarse."
+  ],
+  "FieldForm.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "FieldForm.another_kind": [
+    "Another kind",
+    "Otro tipo"
+  ],
+  "FieldForm.as_of_cannot_stay_whole": [
+    "As {name}, {value} of {name2} cannot stay whole.",
+    "Como {name}, {value} de {name2} no puede quedar entero."
+  ],
+  "FieldForm.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "FieldForm.choice": [
+    "Choice {value}",
+    "Opción {value}"
+  ],
+  "FieldForm.choice_2": [
+    "choice {value}",
+    "opción {value}"
+  ],
+  "FieldForm.choices": [
+    "Choices",
+    "Opciones"
+  ],
+  "FieldForm.choose_a_collection": [
+    "Choose a content type",
+    "Elige un tipo de contenido"
+  ],
+  "FieldForm.convert_and_lose_them": [
+    "Convert and lose them",
+    "Convertir y perderlos"
+  ],
+  "FieldForm.converted": [
+    ", converted",
+    ", convertido"
+  ],
+  "FieldForm.converting": [
+    "Converting…",
+    "Convirtiendo…"
+  ],
+  "FieldForm.delete_field": [
+    "Delete field",
+    "Eliminar campo"
+  ],
+  "FieldForm.deleted": [
+    "{collection} (deleted)",
+    "{collection} (eliminado)"
+  ],
+  "FieldForm.every_row_needs_it": [
+    "Every row needs it",
+    "Todas las filas lo necesitan"
+  ],
+  "FieldForm.every_row_needs_it_2": [
+    " · every row needs it",
+    " · todas las filas lo necesitan"
+  ],
+  "FieldForm.example_in_the_empty_field": [
+    "Example in the empty field",
+    "Ejemplo en el campo vacío"
+  ],
+  "FieldForm.field": [
+    "field {value}",
+    "campo {value}"
+  ],
+  "FieldForm.fields_of_a_row": [
+    "Fields of a row",
+    "Campos de una fila"
+  ],
+  "FieldForm.go_back": [
+    "Go back",
+    "Volver"
+  ],
+  "FieldForm.help_for_people_who_write": [
+    "Help for people who write",
+    "Ayuda para quien escribe"
+  ],
+  "FieldForm.item": [
+    "Item",
+    "Elemento"
+  ],
+  "FieldForm.key": [
+    "Key",
+    "Clave"
+  ],
+  "FieldForm.kind": [
+    "Kind",
+    "Tipo"
+  ],
+  "FieldForm.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "FieldForm.more_options": [
+    "More options",
+    "Más opciones"
+  ],
+  "FieldForm.more_than_one_can_be": [
+    "More than one can be chosen",
+    "Se puede elegir más de una"
+  ],
+  "FieldForm.name": [
+    "Name",
+    "Nombre"
+  ],
+  "FieldForm.needed_to_publish": [
+    "Needed to publish",
+    "Necesario para publicar"
+  ],
+  "FieldForm.new_field": [
+    "New field: {name}",
+    "Campo nuevo: {name}"
+  ],
+  "FieldForm.no_two_items_may_have": [
+    "No two items may have the same value",
+    "Dos elementos no pueden tener el mismo valor"
+  ],
+  "FieldForm.one_value": [
+    "one value",
+    "un valor"
+  ],
+  "FieldForm.others_can": [
+    " {value} others can.",
+    " {value} más sí pueden."
+  ],
+  "FieldForm.pattern": [
+    "Pattern",
+    "Patrón"
+  ],
+  "FieldForm.points_into": [
+    "Points into",
+    "Apunta a"
+  ],
+  "FieldForm.remove": [
+    "Remove {label}",
+    "Quitar {label}"
+  ],
+  "FieldForm.remove_2": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "FieldForm.save_field": [
+    "Save field",
+    "Guardar campo"
+  ],
+  "FieldForm.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "FieldForm.shown": [
+    "Shown",
+    "Se muestra"
+  ],
+  "FieldForm.some_values_would_be_lost": [
+    "Some values would be lost",
+    "Se perderían algunos valores"
+  ],
+  "FieldForm.store_another_value_than_the": [
+    "Store another value than the name",
+    "Guardar un valor distinto del nombre"
+  ],
+  "FieldForm.stored": [
+    "Stored",
+    "Se guarda"
+  ],
+  "FieldForm.stored_value_of_choice": [
+    "Stored value of choice {value}",
+    "Valor guardado de la opción {value}"
+  ],
+  "FieldForm.the_day": [
+    "the day",
+    "el día"
+  ],
+  "FieldForm.the_moment": [
+    "the moment",
+    "el momento"
+  ],
+  "FieldForm.they_are_changed_in_drafts": [
+    "They are changed in drafts and on the site. It cannot be undone.",
+    "Cambian en los borradores y en el sitio. No se puede deshacer."
+  ],
+  "FieldForm.values": [
+    "{lost} values",
+    "{lost} valores"
+  ],
+  "FieldForm.values_that_would_be_lost": [
+    "Values that would be lost",
+    "Valores que se perderían"
+  ],
+  "FieldForm.what_it_holds_now": [
+    "What it holds now",
+    "Lo que contiene ahora"
+  ],
+  "FieldForm.what_programs_call_this_field": [
+    "What programs call this field. It is made from the name.",
+    "Cómo llaman los programas a este campo. Se crea a partir del nombre."
+  ],
+  "FieldForm.without_a_name": [
+    "Without a name",
+    "Sin nombre"
+  ],
+  "FieldForm.you_see_what_would_be": [
+    "{type} You see what would be lost before anything changes.",
+    "{type} Verás lo que se perdería antes de que cambie nada."
+  ],
+  "Filters.add_a_filter": [
+    "Add a filter",
+    "Añadir un filtro"
+  ],
+  "Filters.choose": [
+    "Choose",
+    "Elegir"
+  ],
+  "Filters.chosen_item": [
+    "Chosen item",
+    "Elemento elegido"
+  ],
+  "Filters.clear": [
+    "Clear",
+    "Borrar"
+  ],
+  "Filters.condition": [
+    "Condition",
+    "Condición"
+  ],
+  "Filters.done": [
+    "Done",
+    "Listo"
+  ],
+  "Filters.field": [
+    "Field",
+    "Campo"
+  ],
+  "Filters.filter": [
+    "Filter",
+    "Filtro"
+  ],
+  "Filters.gone": [
+    "{field} (gone)",
+    "{field} (ya no existe)"
+  ],
+  "Filters.no": [
+    "No",
+    "No"
+  ],
+  "Filters.remove_filter": [
+    "Remove filter: {text}",
+    "Quitar filtro: {text}"
+  ],
+  "Filters.remove_this_filter": [
+    "Remove this filter",
+    "Quitar este filtro"
+  ],
+  "Filters.show_only_items_that_match": [
+    "Show only items that match.",
+    "Mostrar solo los elementos que coinciden."
+  ],
+  "Filters.value_for": [
+    "Value for {name}",
+    "Valor para {name}"
+  ],
+  "Filters.yes": [
+    "Yes",
+    "Sí"
+  ],
+  "Filters.you": [
+    " (you)",
+    " (tú)"
+  ],
+  "Home.and_takes_off_the_site": [
+    ", and takes {live} off the site",
+    ", y retira {live} del sitio"
+  ],
+  "Home.couldnt_load_the_collections": [
+    "Couldn’t load the content types.",
+    "No se pudieron cargar los tipos de contenido."
+  ],
+  "Home.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Home.delete_2": [
+    "Delete {name}?",
+    "¿Eliminar {name}?"
+  ],
+  "Home.delete_3": [
+    "Delete {name}",
+    "Eliminar {name}"
+  ],
+  "Home.delete_and": [
+    "Delete {name} and {items}",
+    "Eliminar {name} y {items}"
+  ],
+  "Home.duplicate_without_items": [
+    "Duplicate with its fields only",
+    "Duplicar solo con sus campos"
+  ],
+  "Home.edit_fields": [
+    "Edit fields",
+    "Editar campos"
+  ],
+  "Home.has_the_same_fields_and": [
+    "{name} has the same fields and settings, and no items yet.",
+    "{name} tiene los mismos campos y ajustes, y aún ningún elemento."
+  ],
+  "Home.item": [
+    "item",
+    "elemento"
+  ],
+  "Home.items": [
+    "items",
+    "elementos"
+  ],
+  "Home.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "Home.live": [
+    "{live} live",
+    "{live} en línea"
+  ],
+  "Home.loading_collections": [
+    "Loading content types…",
+    "Cargando los tipos de contenido…"
+  ],
+  "Home.more_for": [
+    "More for {name}",
+    "Más para {name}"
+  ],
+  "Home.move_down": [
+    "Move down",
+    "Mover hacia abajo"
+  ],
+  "Home.move_up": [
+    "Move up",
+    "Mover hacia arriba"
+  ],
+  "Home.new": [
+    "New {c}",
+    "Nuevo: {c}"
+  ],
+  "Home.new_2": [
+    "New",
+    "Nuevo"
+  ],
+  "Home.new_collection": [
+    "New content type",
+    "Nuevo tipo de contenido"
+  ],
+  "Home.none_live": [
+    "None live",
+    "Nada en línea"
+  ],
+  "Home.page": [
+    "page",
+    "página"
+  ],
+  "Home.pages": [
+    "pages",
+    "páginas"
+  ],
+  "Home.posts_products_people_content_that": [
+    "Posts, products, people: content that has the same shape and shows up in many places.",
+    "Entradas, productos, personas: contenido que tiene la misma forma y aparece en muchos lugares."
+  ],
+  "Home.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Home.start_with_a_template_and": [
+    "Start with a template and change it later, or design your own fields.",
+    "Empieza con una plantilla y cámbiala después, o crea tus propios campos."
+  ],
+  "Home.the_collection_has_no_items": [
+    "Nothing has been written in it. Its fields and settings are deleted for good.",
+    "No se ha escrito nada en él. Sus campos y ajustes se eliminan para siempre."
+  ],
+  "Home.there_are_no_collections_yet": [
+    "There are no content types yet. An editor or owner can add one.",
+    "Aún no hay tipos de contenido. Un editor o propietario puede añadir uno."
+  ],
+  "Home.this_deletes_for_good_it": [
+    "This deletes {items} for good{value}. It cannot be undone.",
+    "Esto elimina {items} para siempre{value}. No se puede deshacer."
+  ],
+  "Home.was_deleted": [
+    "{name} was deleted.",
+    "Se eliminó {name}."
+  ],
+  "Home.what_do_you_want_to": [
+    "What do you want to publish?",
+    "¿Qué quieres publicar?"
+  ],
+  "ItemEditor.all_collections": [
+    "All content types",
+    "Todos los tipos de contenido"
+  ],
+  "ItemEditor.an_image_is_still_being": [
+    "A picture is still being uploaded. Leave without it?",
+    "Una imagen aún se está subiendo. ¿Salir sin ella?"
+  ],
+  "ItemEditor.by": [
+    " · by {reviewed_by}",
+    " · por {reviewed_by}"
+  ],
+  "ItemEditor.comments": [
+    "Comments",
+    "Comentarios"
+  ],
+  "ItemEditor.comments_open": [
+    "Comments, {count} open",
+    "Comentarios, {count} abiertos"
+  ],
+  "ItemEditor.couldnt_open_this_check_your": [
+    "Couldn’t open this. Check your connection and try again.",
+    "No se pudo abrir esto. Revisa tu conexión e inténtalo de nuevo."
+  ],
+  "ItemEditor.couldnt_open_this_item": [
+    "Couldn’t open this item.",
+    "No se pudo abrir este elemento."
+  ],
+  "ItemEditor.created": [
+    "Created {created_at}",
+    "Creado: {created_at}"
+  ],
+  "ItemEditor.details": [
+    "Details",
+    "Detalles"
+  ],
+  "ItemEditor.duplicate": [
+    "Duplicate",
+    "Duplicar"
+  ],
+  "ItemEditor.edited": [
+    " · edited {updated_at}",
+    " · editado: {updated_at}"
+  ],
+  "ItemEditor.everything_is_saved": [
+    "Everything is saved",
+    "Todo está guardado"
+  ],
+  "ItemEditor.is_sent_for_review_somebody": [
+    "“{called}” is sent for review{note}. Somebody else can approve it now.",
+    "“{called}” se envió a revisión{note}. Ahora otra persona puede aprobarlo."
+  ],
+  "ItemEditor.it_is_in_the_trash": [
+    "It is in the trash, or somebody deleted it.",
+    "Está en la papelera, o alguien lo eliminó."
+  ],
+  "ItemEditor.it_was_deleted_for_good": [
+    "It was deleted for good.",
+    "Se eliminó para siempre."
+  ],
+  "ItemEditor.look_at_the_review": [
+    "Look at the review",
+    "Ver la revisión"
+  ],
+  "ItemEditor.look_in_the_trash_and": [
+    "Look in the trash and restore it",
+    "Búscalo en la papelera y restáuralo"
+  ],
+  "ItemEditor.more_for_this": [
+    "More for this {one}",
+    "Más opciones: {one}"
+  ],
+  "ItemEditor.more_ways_to_publish": [
+    "More ways to publish",
+    "Más formas de publicar"
+  ],
+  "ItemEditor.more_ways_to_send": [
+    "More ways to send",
+    "Más formas de enviar"
+  ],
+  "ItemEditor.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "ItemEditor.new": [
+    "New {one}",
+    "Nuevo: {one}"
+  ],
+  "ItemEditor.next": [
+    "Next: {title}",
+    "Siguiente: {title}"
+  ],
+  "ItemEditor.not_saved_yet": [
+    "Not saved yet",
+    "Aún sin guardar"
+  ],
+  "ItemEditor.of": [
+    "{number} of {total}",
+    "{number} de {total}"
+  ],
+  "ItemEditor.one_thing": [
+    "One thing",
+    "Una cosa"
+  ],
+  "ItemEditor.opening": [
+    "Opening…",
+    "Abriendo…"
+  ],
+  "ItemEditor.other": [
+    "Other {name}",
+    "Otros en {name}"
+  ],
+  "ItemEditor.preview": [
+    "Preview",
+    "Vista previa"
+  ],
+  "ItemEditor.previous": [
+    "Previous: {title}",
+    "Anterior: {title}"
+  ],
+  "ItemEditor.published_2": [
+    "Published {published_at}",
+    "Publicado: {published_at}"
+  ],
+  "ItemEditor.restore_it": [
+    "Restore it",
+    "Restaurar"
+  ],
+  "ItemEditor.search_and_social": [
+    "Google and sharing",
+    "Google y compartir"
+  ],
+  "ItemEditor.send_with_a_note": [
+    "Send with a note…",
+    "Enviar con una nota…"
+  ],
+  "ItemEditor.sent_by": [
+    " · sent by {submitted_by}",
+    " · enviado por {submitted_by}"
+  ],
+  "ItemEditor.somebody_changed_it_a_moment": [
+    "Somebody changed it a moment ago. Look at the latest version, then publish.",
+    "Alguien lo cambió hace un momento. Mira la última versión y luego publica."
+  ],
+  "ItemEditor.things": [
+    "{count} things",
+    "{count} cosas"
+  ],
+  "ItemEditor.this_is_a_copy_of": [
+    "This is a copy of “{called}”. It is a draft.",
+    "Esta es una copia de “{called}”. Es un borrador."
+  ],
+  "ItemEditor.this_item_is_not_here": [
+    "This item is not here any more",
+    "Este elemento ya no está aquí"
+  ],
+  "ItemEditor.this_was_moved_to_the": [
+    "This {one} was moved to the trash or deleted.",
+    "Se movió a la papelera o se eliminó ({one})."
+  ],
+  "ItemEditor.to_do_before_publishing": [
+    "To do before publishing",
+    "Pendiente antes de publicar"
+  ],
+  "ItemEditor.to_do_before_this_can": [
+    "to do before this can be published",
+    "por resolver antes de publicar"
+  ],
+  "ItemEditor.unpublish": [
+    "Unpublish",
+    "Retirar del sitio"
+  ],
+  "ItemEditor.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "ItemEditor.untitled_2": [
+    "Untitled {collection}",
+    "Sin título ({collection})"
+  ],
+  "ItemEditor.with_your_note": [
+    " with your note",
+    " con tu nota"
+  ],
+  "ItemEditor.your_last_edits_were_not": [
+    "Your last edits were not saved. Copy them before you leave. ",
+    "Tus últimos cambios no se guardaron. Cópialos antes de salir. "
+  ],
+  "ItemList.all": [
+    "all",
+    "todo"
+  ],
+  "ItemList.are_in_the_trash_you": [
+    "{gone} are in the trash. You can bring them back.",
+    "{gone} están en la papelera. Puedes recuperarlos."
+  ],
+  "ItemList.back_to_the_usual_columns": [
+    "Back to the usual columns",
+    "Volver a las columnas habituales"
+  ],
+  "ItemList.change_the_fields_first": [
+    "Change the fields first",
+    "Cambiar primero los campos"
+  ],
+  "ItemList.choose": [
+    "Choose {title}",
+    "Seleccionar {title}"
+  ],
+  "ItemList.choose_all": [
+    "Choose all",
+    "Seleccionar todo"
+  ],
+  "ItemList.clear_the_search_and_filters": [
+    "Clear the search and filters",
+    "Borrar la búsqueda y los filtros"
+  ],
+  "ItemList.columns": [
+    "Columns",
+    "Columnas"
+  ],
+  "ItemList.columns_beside_the_title": [
+    "Columns beside the title",
+    "Columnas junto al título"
+  ],
+  "ItemList.couldnt_load_the_list": [
+    "Couldn’t load the list.",
+    "No se pudo cargar la lista."
+  ],
+  "ItemList.couldnt_open_this_collection_it": [
+    "Couldn’t open this content type. It may have been deleted.",
+    "No se pudo abrir este tipo de contenido. Puede que se haya eliminado."
+  ],
+  "ItemList.design_the_page": [
+    "Set up the {one} layout",
+    "Crear la maquetación: {one}"
+  ],
+  "ItemList.drag_a_row_by_the": [
+    "Drag a row by the dots {icon} at its end, or press Alt and an arrow key. Lists on your pages can use this order.",
+    "Arrastra una fila por los puntos {icon} de su final, o pulsa Alt y una flecha. Las listas de tus páginas pueden usar este orden."
+  ],
+  "ItemList.drag_to_move": [
+    "Drag to move",
+    "Arrastra para mover"
+  ],
+  "ItemList.edit_the_page_design": [
+    "Edit the {one} layout",
+    "Editar la maquetación: {one}"
+  ],
+  "ItemList.export_as_csv": [
+    "Export {value} as CSV",
+    "Exportar {value} como CSV"
+  ],
+  "ItemList.fields": [
+    "Fields",
+    "Campos"
+  ],
+  "ItemList.item": [
+    "Item",
+    "Elemento"
+  ],
+  "ItemList.leave_the_order_by_hand": [
+    "Leave the order by hand",
+    "Salir del orden a mano"
+  ],
+  "ItemList.list_did_not_load": [
+    "Your posts did not load. Nothing is lost.",
+    "Tus entradas no se cargaron. No se perdió nada."
+  ],
+  "ItemList.loading": [
+    "Loading {collection}…",
+    "Cargando {collection}…"
+  ],
+  "ItemList.look_in_the_trash": [
+    "Look in the trash",
+    "Buscar en la papelera"
+  ],
+  "ItemList.looking": [
+    "Looking…",
+    "Buscando…"
+  ],
+  "ItemList.more_for": [
+    "More for {name}",
+    "Más para {name}"
+  ],
+  "ItemList.move_left": [
+    "Move {name} left",
+    "Mover {name} a la izquierda"
+  ],
+  "ItemList.move_right": [
+    "Move {name} right",
+    "Mover {name} a la derecha"
+  ],
+  "ItemList.new": [
+    "New {one}",
+    "Nuevo: {one}"
+  ],
+  "ItemList.no_here": [
+    "No {one} here.",
+    "Nada aquí ({one})."
+  ],
+  "ItemList.no_matches": [
+    "No {one} matches.",
+    "Nada coincide ({one})."
+  ],
+  "ItemList.no_right_now": [
+    "No {collection} right now",
+    "Nada en {collection} por ahora"
+  ],
+  "ItemList.no_yet": [
+    "No {collection} yet",
+    "Aún no hay nada en {collection}"
+  ],
+  "ItemList.nobody_has_written_one_yet": [
+    "Nobody has written one yet.",
+    "Nadie ha escrito nada aún."
+  ],
+  "ItemList.one_is_in_the_trash": [
+    "One is in the trash. You can bring it back.",
+    "Uno está en la papelera. Puedes recuperarlo."
+  ],
+  "ItemList.opening": [
+    "Opening…",
+    "Abriendo…"
+  ],
+  "ItemList.order": [
+    "Order",
+    "Orden"
+  ],
+  "ItemList.rows": [
+    "{name}, {total} rows",
+    "{name}, {total} filas"
+  ],
+  "ItemList.search": [
+    "Search {name}",
+    "Buscar en {name}"
+  ],
+  "ItemList.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "ItemList.show_the_order_by_hand": [
+    "Show the order by hand",
+    "Mostrar el orden a mano"
+  ],
+  "ItemList.space_to_choose": [
+    ", Space to choose",
+    ", Espacio para seleccionar"
+  ],
+  "ItemList.status": [
+    "Status",
+    "Estado"
+  ],
+  "ItemList.this_list": [
+    "this list",
+    "esta lista"
+  ],
+  "ItemList.to_move_enter_to_open": [
+    "↑ ↓ to move, Enter to open{pick}, / to search",
+    "↑ ↓ para moverte, Intro para abrir{pick}, / para buscar"
+  ],
+  "ItemList.write_the_first": [
+    "Write the first {one}",
+    "Escribir lo primero: {one}"
+  ],
+  "ItemList.write_the_first_it_stays": [
+    "Write the first {one}. It stays a draft until you publish it.",
+    "Escribe el primer elemento ({one}). Queda como borrador hasta que lo publiques."
+  ],
+  "ItemPanels.also_on_the_site": [
+    ", also on the site",
+    ", también en el sitio"
+  ],
+  "ItemPanels.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "ItemPanels.at_it_the_reference_is": [
+    "at it. The reference is taken out there{value}:",
+    "a él. La referencia se quita de allí{value}:"
+  ],
+  "ItemPanels.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "ItemPanels.comments": [
+    "Comments",
+    "Comentarios"
+  ],
+  "ItemPanels.couldnt_check_whether_other_items": [
+    "Couldn’t check whether other items point at it.",
+    "No se pudo comprobar si otros elementos apuntan a él."
+  ],
+  "ItemPanels.couldnt_open_the_comments": [
+    "Couldn’t open the comments.",
+    "No se pudieron abrir los comentarios."
+  ],
+  "ItemPanels.couldnt_open_the_preview": [
+    "Couldn’t open the preview. {error}",
+    "No se pudo abrir la vista previa. {error}"
+  ],
+  "ItemPanels.desktop": [
+    "Desktop",
+    "Escritorio"
+  ],
+  "ItemPanels.drawing_the_preview": [
+    "Drawing the preview…",
+    "Preparando la vista previa…"
+  ],
+  "ItemPanels.have_no_pages_of_their": [
+    "{name} have no pages of their own. They show up in lists and in other items.",
+    "{name}: sin páginas propias. Aparece en listas y en otros elementos."
+  ],
+  "ItemPanels.in_the_built_in_layout": [
+    ", in the built-in layout",
+    ", en la maquetación incluida"
+  ],
+  "ItemPanels.is_back": [
+    "“{title}” is back.",
+    "“{title}” ha vuelto."
+  ],
+  "ItemPanels.is_back_as_a_draft": [
+    "“{title}” is back as a draft. Visitors do not see it.",
+    "“{title}” ha vuelto como borrador. Los visitantes no lo ven."
+  ],
+  "ItemPanels.is_in_the_trash": [
+    "“{title}” is in the trash.",
+    "“{title}” está en la papelera."
+  ],
+  "ItemPanels.it_goes_off_the_site": [
+    "It goes off the site at once. ",
+    "Sale del sitio al instante. "
+  ],
+  "ItemPanels.it_is_off_the_site": [
+    "It is off the site. The draft stays here.",
+    "Ya no está en el sitio. El borrador se queda aquí."
+  ],
+  "ItemPanels.items_point": [
+    "{count} items point",
+    "{count} elementos apuntan"
+  ],
+  "ItemPanels.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "ItemPanels.leave_it_on_the_site": [
+    "Leave it on the site",
+    "Dejarlo en el sitio"
+  ],
+  "ItemPanels.move_this_to_the_trash": [
+    "Move this {one} to the trash?",
+    "¿Mover a la papelera ({one})?"
+  ],
+  "ItemPanels.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "ItemPanels.no_image": [
+    "No picture",
+    "Sin imagen"
+  ],
+  "ItemPanels.note_for_the_reviewer": [
+    "Note for the reviewer",
+    "Nota para quien revisa"
+  ],
+  "ItemPanels.now_empty": [
+    "Now empty.",
+    "Vacío ahora."
+  ],
+  "ItemPanels.one_item_points": [
+    "One item points",
+    "Un elemento apunta"
+  ],
+  "ItemPanels.open_the_settings": [
+    "Open the settings",
+    "Abrir los ajustes"
+  ],
+  "ItemPanels.phone": [
+    "Phone",
+    "Teléfono"
+  ],
+  "ItemPanels.preview": [
+    "Preview",
+    "Vista previa"
+  ],
+  "ItemPanels.preview_of": [
+    "Preview of {title}",
+    "Vista previa de {title}"
+  ],
+  "ItemPanels.publish_it_again": [
+    "Publish it again",
+    "Publicarlo de nuevo"
+  ],
+  "ItemPanels.put_the_cursor_in_a": [
+    "Put the cursor in a field to see its comments.",
+    "Pon el cursor en un campo para ver sus comentarios."
+  ],
+  "ItemPanels.screen": [
+    "Screen",
+    "Pantalla"
+  ],
+  "ItemPanels.send_for_review": [
+    "Send for review",
+    "Enviar a revisión"
+  ],
+  "ItemPanels.send_this_for_review": [
+    "Send this {collection} for review",
+    "Enviar a revisión ({collection})"
+  ],
+  "ItemPanels.sending": [
+    "Sending…",
+    "Enviando…"
+  ],
+  "ItemPanels.take_this_off_the_site": [
+    "Take this {one} off the site?",
+    "¿Retirar del sitio ({one})?"
+  ],
+  "ItemPanels.the_draft_as_it_will": [
+    "The draft as it will look on the site",
+    "El borrador tal como se verá en el sitio"
+  ],
+  "ItemPanels.undo": [
+    "Undo",
+    "Deshacer"
+  ],
+  "ItemPanels.unpublish": [
+    "Unpublish",
+    "Retirar del sitio"
+  ],
+  "ItemPanels.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "ItemPanels.view_the_live": [
+    "View the live {one}",
+    "Ver en el sitio: {one}"
+  ],
+  "ItemPanels.visitors_no_longer_find_it": [
+    "Visitors no longer find it, and lists stop showing it. The draft stays, and you can publish it again.",
+    "Los visitantes ya no lo encuentran y las listas dejan de mostrarlo. El borrador se queda y puedes publicarlo de nuevo."
+  ],
+  "ItemPanels.was_empty": [
+    "Was empty.",
+    "Estaba vacío."
+  ],
+  "ItemPanels.what_is_new_or_what": [
+    "What is new, or what you are not sure about",
+    "Qué hay de nuevo, o qué te genera dudas"
+  ],
+  "ItemPanels.you_can_give_them_pages": [
+    "You can give them pages in the settings of the content type.",
+    "Puedes darles páginas en los ajustes del tipo de contenido."
+  ],
+  "ItemPanels.you_can_restore_it_from": [
+    "You can restore it from the trash.",
+    "Puedes restaurarlo desde la papelera."
+  ],
+  "ItemPicker.create": [
+    "Create “{q}”",
+    "Crear “{q}”"
+  ],
+  "ItemPicker.missing_item": [
+    "Missing item",
+    "Falta el elemento"
+  ],
+  "ItemPicker.new_as_a_draft": [
+    "New {target}, as a draft",
+    "Nuevo, como borrador: {target}"
+  ],
+  "ItemPicker.no_yet_type_a_name": [
+    "No {name} yet. Type a name to add one.",
+    "Aún no hay nada en {name}. Escribe un nombre para añadirlo."
+  ],
+  "ItemPicker.nothing_called": [
+    "Nothing called “{q}”",
+    "Nada con el nombre “{q}”"
+  ],
+  "ItemPicker.nothing_more_to_choose": [
+    "Nothing more to choose",
+    "No hay más que elegir"
+  ],
+  "ItemPicker.open_in_a_new_tab": [
+    "Open in a new tab",
+    "Abrir en una pestaña nueva"
+  ],
+  "ItemPicker.remove": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "ItemPicker.search": [
+    "Search {name}",
+    "Buscar en {name}"
+  ],
+  "ItemPicker.search_2": [
+    "Search",
+    "Buscar"
+  ],
+  "ItemPicker.searching": [
+    "Searching…",
+    "Buscando…"
+  ],
+  "ItemPicker.show_more": [
+    "Show more",
+    "Mostrar más"
+  ],
+  "MediaField.a_file": [
+    "a file",
+    "un archivo"
+  ],
+  "MediaField.add_alt_text": [
+    "Describe the picture",
+    "Describir la imagen"
+  ],
+  "MediaField.add_or_remove_images": [
+    "Add or remove pictures",
+    "Añadir o quitar imágenes"
+  ],
+  "MediaField.alt_text_of": [
+    "Description of {name}",
+    "Descripción de {name}"
+  ],
+  "MediaField.an_image": [
+    "a picture",
+    "una imagen"
+  ],
+  "MediaField.change": [
+    "Change {one}",
+    "Cambiar: {one}"
+  ],
+  "MediaField.choose": [
+    "Choose {a}",
+    "Elegir {a}"
+  ],
+  "MediaField.choose_images": [
+    "Choose pictures",
+    "Elegir imágenes"
+  ],
+  "MediaField.couldnt_open_the_media_library": [
+    "Couldn’t open the media library. Try again.",
+    "No se pudo abrir la biblioteca de medios. Inténtalo de nuevo."
+  ],
+  "MediaField.describe": [
+    "Describe {name}",
+    "Describir {name}"
+  ],
+  "MediaField.file": [
+    "file",
+    "archivo"
+  ],
+  "MediaField.files": [
+    "files",
+    "archivos"
+  ],
+  "MediaField.for": [
+    "{action} for {name}",
+    "{action} para {name}"
+  ],
+  "MediaField.image": [
+    "picture",
+    "imagen"
+  ],
+  "MediaField.images": [
+    "{sending} pictures",
+    "{sending} imágenes"
+  ],
+  "MediaField.is_now_of": [
+    "{name} is now {value} of {count}.",
+    "{name} es ahora el número {value} de {count}."
+  ],
+  "MediaField.missing_file": [
+    "Missing file",
+    "Falta el archivo"
+  ],
+  "MediaField.move_back": [
+    "Move {called} back",
+    "Mover {called} hacia atrás"
+  ],
+  "MediaField.move_forward": [
+    "Move {called} forward",
+    "Mover {called} hacia delante"
+  ],
+  "MediaField.no_alt_text": [
+    "No description yet",
+    "Aún sin descripción"
+  ],
+  "MediaField.none": [
+    "None",
+    "Ninguno"
+  ],
+  "MediaField.only_images_can_be_added": [
+    "Only pictures can be added here.",
+    "Aquí solo se pueden añadir imágenes."
+  ],
+  "MediaField.or_drop_here": [
+    "or drop {value} here",
+    "o suelta {value} aquí"
+  ],
+  "MediaField.remove": [
+    "Remove {called}",
+    "Quitar {called}"
+  ],
+  "MediaField.the_library_does_not_take": [
+    "The library does not take files of this type.",
+    "La biblioteca no admite archivos de este tipo."
+  ],
+  "MediaField.uploading": [
+    "Uploading {value}…",
+    "Subiendo {value}…"
+  ],
+  "MediaField.was_not_uploaded": [
+    "{name} was not uploaded. {cause}",
+    "{name} no se subió. {cause}"
+  ],
+  "MediaField.what_it_shows": [
+    "What it shows",
+    "Qué muestra"
+  ],
+  "NewCollection.a_design_for_every_and": [
+    "A layout for every {one}, and a page at /{route}/ that lists them. The list goes online with the first one you publish.",
+    "Una maquetación para cada elemento ({one}) y una página en /{route}/ que los muestra en lista. La lista se publica con el primero que publiques."
+  ],
+  "NewCollection.also_add": [
+    "Also add {missing}",
+    "Añadir también {missing}"
+  ],
+  "NewCollection.also_make_the_pages_visitors": [
+    "Also make the pages visitors see",
+    "Crear también las páginas que ven los visitantes"
+  ],
+  "NewCollection.and": [
+    "{list} and {at}",
+    "{list} y {at}"
+  ],
+  "NewCollection.back": [
+    "Back",
+    "Volver"
+  ],
+  "NewCollection.couldnt_load_the_templates": [
+    "Couldn’t load the templates.",
+    "No se pudieron cargar las plantillas."
+  ],
+  "NewCollection.create_collection": [
+    "Create",
+    "Crear"
+  ],
+  "NewCollection.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "NewCollection.is_ready_add_the_fields": [
+    "{name} is ready. Add the fields it needs.",
+    "{name} está listo. Añade los campos que necesita."
+  ],
+  "NewCollection.is_ready_write_the_first": [
+    "{name} is ready. Write the first one.",
+    "{name} está listo. Escribe el primer elemento."
+  ],
+  "NewCollection.loading_templates": [
+    "Loading templates…",
+    "Cargando las plantillas…"
+  ],
+  "NewCollection.name": [
+    "Name",
+    "Nombre"
+  ],
+  "NewCollection.name_the_collection": [
+    "What should it be called?",
+    "¿Cómo se llamará?"
+  ],
+  "NewCollection.new_collection": [
+    "New content type",
+    "Nuevo tipo de contenido"
+  ],
+  "NewCollection.point_to_them_without_them": [
+    "{name} point to them. Without them, those fields are left out.",
+    "{name} apuntan a ellos. Sin ellos, esos campos quedan fuera."
+  ],
+  "NewCollection.recipe": [
+    "Recipe",
+    "Receta"
+  ],
+  "NewCollection.recipes": [
+    "Recipes",
+    "Recetas"
+  ],
+  "NewCollection.start_with_a_title_and": [
+    "Start with a title and add the fields you need.",
+    "Empieza con un título y añade los campos que necesites."
+  ],
+  "NewCollection.what_one_of_them_is": [
+    "What one of them is called",
+    "Cómo se llama uno de ellos"
+  ],
+  "NewCollection.with_you_can_change_all": [
+    "With {fields}. You can change all of it later.",
+    "Con {fields}. Puedes cambiarlo todo después."
+  ],
+  "NewCollection.your_own": [
+    "Your own",
+    "El tuyo propio"
+  ],
+  "Palette.1_result": [
+    "1 result",
+    "1 resultado"
+  ],
+  "Palette.close": [
+    "Close",
+    "Cerrar"
+  ],
+  "Palette.collections": [
+    "Content types",
+    "Tipos de contenido"
+  ],
+  "Palette.couldnt_search_your_content": [
+    "Couldn’t search your content. {error}",
+    "No se pudo buscar en tu contenido. {error}"
+  ],
+  "Palette.edited": [
+    "Edited {updatedAt}",
+    "Editado: {updatedAt}"
+  ],
+  "Palette.go_on": [
+    "Searched {read} of {all} pages, items and files. Go on",
+    "Se buscó en {read} de {all} páginas, elementos y archivos. Seguir"
+  ],
+  "Palette.in_your_site": [
+    "In your site",
+    "En tu sitio"
+  ],
+  "Palette.last_edited": [
+    "Last edited",
+    "Última edición"
+  ],
+  "Palette.make_something_new": [
+    "Make something new",
+    "Crear algo nuevo"
+  ],
+  "Palette.not_yet": [
+    "Nothing found for “{q}” so far",
+    "Nada encontrado para “{q}” por ahora"
+  ],
+  "Palette.nothing_found_for": [
+    "Nothing found for “{q}”",
+    "Nada encontrado para “{q}”"
+  ],
+  "Palette.results": [
+    "Results",
+    "Resultados"
+  ],
+  "Palette.results_2": [
+    "{count} results",
+    "{count} resultados"
+  ],
+  "Palette.screens": [
+    "Screens",
+    "Pantallas"
+  ],
+  "Palette.search_and_commands": [
+    "Search and commands",
+    "Búsqueda y comandos"
+  ],
+  "Palette.search_content_pages_and_commands": [
+    "Search content, pages and commands",
+    "Buscar contenido, páginas y comandos"
+  ],
+  "Palette.search_or_type_what_you": [
+    "Search, or type what you want to do",
+    "Busca o escribe lo que quieres hacer"
+  ],
+  "Palette.searching": [
+    "Searching…",
+    "Buscando…"
+  ],
+  "Palette.show_more": [
+    "Show more",
+    "Mostrar más"
+  ],
+  "Palette.type_more": [
+    "Type at least two letters to search the texts of your site.",
+    "Escribe al menos dos letras para buscar en los textos de tu sitio."
+  ],
+  "Schema.add_a_field": [
+    "Add a field",
+    "Añadir un campo"
+  ],
+  "Schema.all_its_values_are": [
+    "All its values are",
+    "Todo lo que contiene se"
+  ],
+  "Schema.checking_what_it_holds": [
+    "Checking what it holds…",
+    "Comprobando lo que contiene…"
+  ],
+  "Schema.choices": [
+    "{count} choices",
+    "{count} opciones"
+  ],
+  "Schema.couldnt_open_this_collection": [
+    "Couldn’t open this content type.",
+    "No se pudo abrir este tipo de contenido."
+  ],
+  "Schema.delete": [
+    "Delete {name}?",
+    "¿Eliminar {name}?"
+  ],
+  "Schema.delete_it_with_the_values": [
+    "Delete it with the values of {items}",
+    "Eliminarlo con los valores de {items}"
+  ],
+  "Schema.delete_the_field": [
+    "Delete the field",
+    "Eliminar el campo"
+  ],
+  "Schema.deleted_for_good_in_drafts": [
+    "deleted for good, in drafts and on the site. It cannot be undone.",
+    "elimina para siempre, en los borradores y en el sitio. No se puede deshacer."
+  ],
+  "Schema.fields": [
+    "Fields",
+    "Campos"
+  ],
+  "Schema.from": [
+    "from {collection}",
+    "de {collection}"
+  ],
+  "Schema.item": [
+    "item",
+    "elemento"
+  ],
+  "Schema.items": [
+    "items",
+    "elementos"
+  ],
+  "Schema.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "Schema.names_the_item": [
+    "Names the item",
+    "Da nombre al elemento"
+  ],
+  "Schema.needed_to_publish": [
+    "Needed to publish",
+    "Necesario para publicar"
+  ],
+  "Schema.no_item_has_a_value": [
+    "No item has a value here. Pages that show this field show nothing in its place.",
+    "Ningún elemento tiene un valor aquí. Las páginas que muestran este campo no muestran nada en su lugar."
+  ],
+  "Schema.no_two_the_same": [
+    "No two the same",
+    "Sin repetir"
+  ],
+  "Schema.one_choice": [
+    "one choice",
+    "una opción"
+  ],
+  "Schema.only_editors_and_owners_can": [
+    "Only editors and owners can change this.",
+    "Solo los editores y los propietarios pueden cambiar esto."
+  ],
+  "Schema.opening": [
+    "Opening…",
+    "Abriendo…"
+  ],
+  "Schema.settings": [
+    "Settings",
+    "Ajustes"
+  ],
+  "Schema.setup_of": [
+    "Setup of {name}",
+    "Estructura de {name}"
+  ],
+  "Schema.was_added": [
+    "{name} was added.",
+    "Se añadió {name}."
+  ],
+  "Schema.was_deleted": [
+    "{name} was deleted.",
+    "Se eliminó {name}."
+  ],
+  "Schema.was_saved": [
+    "{name} was saved.",
+    "Se guardó {name}."
+  ],
+  "Schema.what_every_is_made_of": [
+    "What every {singular_name} is made of. The writing screen shows the fields in this order.",
+    "De qué se compone cada elemento ({singular_name}). La pantalla de escritura muestra los campos en este orden."
+  ],
+  "Schema.what_hold_here_is": [
+    "What {items} hold{value} here is",
+    "Lo que {items} contienen{value} aquí se"
+  ],
+  "Schema.what_kind_of_field": [
+    "What kind of field?",
+    "¿Qué tipo de campo?"
+  ],
+  "SearchPanel.empty_is_used": [
+    "Empty: {name} is used.",
+    "Vacío: se usa {name}."
+  ],
+  "SearchPanel.empty_is_used_or_the": [
+    "Empty: {name} is used. Or the full address of another picture.",
+    "Vacío: se usa {name}. O la dirección completa de otra imagen."
+  ],
+  "SearchPanel.empty_the_name_in_search": [
+    "Empty: the name in search results is used.",
+    "Vacío: se usa el nombre en los resultados de búsqueda."
+  ],
+  "SearchPanel.empty_the_short_description_is": [
+    "Empty: the short description is used.",
+    "Vacío: se usa la descripción corta."
+  ],
+  "SearchPanel.no_image": [
+    "No picture",
+    "Sin imagen"
+  ],
+  "SearchPanel.not_saved_until_it_is": [
+    "Not saved until it is a full address that starts with https://.",
+    "No se guarda hasta que sea una dirección completa que empiece por https://."
+  ],
+  "SearchPanel.of_about_characters": [
+    "{length} of about {limit} characters",
+    "{length} de unos {limit} caracteres"
+  ],
+  "SearchPanel.one_or_two_sentences_that": [
+    "One or two sentences that make people want to read it.",
+    "Una o dos frases que den ganas de leerlo."
+  ],
+  "SearchPanel.only_if_the_same_text": [
+    "Only if the same text was published somewhere else first.",
+    "Solo si el mismo texto se publicó antes en otro lugar."
+  ],
+  "SearchPanel.people_with_the_address_can": [
+    "People with the address can still open it.",
+    "Quien tenga la dirección aún puede abrirlo."
+  ],
+  "SearchPanel.search_engines_pick_a_sentence": [
+    "Search engines pick a sentence from the page.",
+    "Los buscadores eligen una frase de la página."
+  ],
+  "SearchPanel.so_the_end_is_cut": [
+    ", so the end is cut off",
+    ", así que se corta el final"
+  ],
+  "SearchPanel.social_networks_and_original_address": [
+    "Social networks and original address",
+    "Redes sociales y dirección original"
+  ],
+  "SearchPanel.the_full_address_of_an": [
+    "The full address of a picture. An editor can choose a picture field for all of them in the settings of the content type.",
+    "La dirección completa de una imagen. Un editor puede elegir un campo de imagen para todos en los ajustes del tipo de contenido."
+  ],
+  "SearchPanel.the_title": [
+    "the title",
+    "el título"
+  ],
+  "SearchPanel.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "SearchPanel.your_own_image": [
+    "Your own picture",
+    "Tu propia imagen"
+  ],
+  "SearchPanel.your_site": [
+    "your site",
+    "tu sitio"
+  ],
+  "Settings.a_is_at_its_name": [
+    "A {one} is at /{value}its-name/",
+    "Cada elemento ({one}) está en /{value}su-nombre/"
+  ],
+  "Settings.a_to_z": [
+    "A to Z",
+    "A a Z"
+  ],
+  "Settings.address": [
+    "Address{span}{small}{note}",
+    "Dirección{span}{small}{note}"
+  ],
+  "Settings.by_hand": [
+    "By hand",
+    "A mano"
+  ],
+  "Settings.choose_an_order": [
+    "Choose an order",
+    "Elige un orden"
+  ],
+  "Settings.collection": [
+    "Content type",
+    "Tipo de contenido"
+  ],
+  "Settings.created": [
+    "Created",
+    "Creación"
+  ],
+  "Settings.delete": [
+    "Delete",
+    "Eliminar"
+  ],
+  "Settings.delete_2": [
+    "Delete {name}",
+    "Eliminar {name}"
+  ],
+  "Settings.design": [
+    "Layout",
+    "Maquetación"
+  ],
+  "Settings.direction": [
+    "Direction",
+    "Dirección"
+  ],
+  "Settings.drafts_never_can": [
+    "Drafts never can.",
+    "Los borradores, nunca."
+  ],
+  "Settings.edit_the_design": [
+    "Edit the layout",
+    "Editar la maquetación"
+  ],
+  "Settings.every_has_a_page_of": [
+    "Every {one} has a page of its own",
+    "Cada elemento ({one}) tiene su propia página"
+  ],
+  "Settings.field_that_names_an_item": [
+    "Field that names an item",
+    "Campo que da nombre a un elemento"
+  ],
+  "Settings.first_to_last": [
+    "First to last",
+    "Del primero al último"
+  ],
+  "Settings.for_lists_on_pages_feeds": [
+    "For lists on pages, feeds and programs that do not ask for another one.",
+    "Para listas en páginas, feeds y programas que no piden otro."
+  ],
+  "Settings.for_readers_and_programs": [
+    "For readers and programs",
+    "Para lectores y programas"
+  ],
+  "Settings.image_when_shared": [
+    "Picture when shared",
+    "Imagen al compartir"
+  ],
+  "Settings.largest_first": [
+    "Largest first",
+    "De mayor a menor"
+  ],
+  "Settings.last_edited": [
+    "Last edited",
+    "Última edición"
+  ],
+  "Settings.last_to_first": [
+    "Last to first",
+    "Del último al primero"
+  ],
+  "Settings.live_the_old_addresses_lead": [
+    "{live} live {value}. The old addresses lead to the new ones.",
+    "{live} {value}. Las direcciones anteriores llevan a las nuevas."
+  ],
+  "Settings.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Settings.make_a_feed_rss": [
+    "Make a feed (RSS)",
+    "Crear un feed (RSS)"
+  ],
+  "Settings.names": [
+    "Names",
+    "Nombres"
+  ],
+  "Settings.new_design_from_the_fields": [
+    "New layout from the fields",
+    "Nueva maquetación a partir de los campos"
+  ],
+  "Settings.newest_first": [
+    "Newest first",
+    "Lo más nuevo primero"
+  ],
+  "Settings.newest_first_by_the_first": [
+    "Newest first, by the first time they were published.",
+    "Lo más nuevo primero, según la fecha en que se publicó por primera vez."
+  ],
+  "Settings.none": [
+    "None",
+    "Ninguno"
+  ],
+  "Settings.none_use_the_address": [
+    "None, use the address",
+    "Ninguno, usar la dirección"
+  ],
+  "Settings.nothing": [
+    "Nothing",
+    "Nada"
+  ],
+  "Settings.oldest_first": [
+    "Oldest first",
+    "Lo más antiguo primero"
+  ],
+  "Settings.one_of_them": [
+    "One of them",
+    "Uno de ellos"
+  ],
+  "Settings.order_by": [
+    "Order by",
+    "Ordenar por"
+  ],
+  "Settings.otherwise_it_holds_the_description": [
+    "Otherwise it holds the description and a link.",
+    "De lo contrario, contiene la descripción y un enlace."
+  ],
+  "Settings.page_moves": [
+    "page moves",
+    "página en línea se mueve"
+  ],
+  "Settings.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Settings.pages_move": [
+    "pages move",
+    "páginas en línea se mueven"
+  ],
+  "Settings.people_and_services_can_subscribe": [
+    "People and services can subscribe to new {many}.",
+    "Personas y servicios pueden suscribirse a las novedades ({many})."
+  ],
+  "Settings.post": [
+    "Post",
+    "Entrada"
+  ],
+  "Settings.publication_date": [
+    "Publication date",
+    "Fecha de publicación"
+  ],
+  "Settings.published_can_be_read_with": [
+    "Published {many} can be read with the public API",
+    "Lo publicado ({many}) se puede leer con la API pública"
+  ],
+  "Settings.put_the_whole_text_into": [
+    "Put the whole text into the feed",
+    "Poner el texto completo en el feed"
+  ],
+  "Settings.readers_of_the_feed_see": [
+    "Readers of the feed see it too.",
+    "Quien lee el feed también lo ve."
+  ],
+  "Settings.remove_this_order": [
+    "Remove this order",
+    "Quitar este orden"
+  ],
+  "Settings.save_settings": [
+    "Save settings",
+    "Guardar ajustes"
+  ],
+  "Settings.save_the_settings_first": [
+    "Save the settings first.",
+    "Guarda primero los ajustes."
+  ],
+  "Settings.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Settings.search_and_social": [
+    "Google and sharing",
+    "Google y compartir"
+  ],
+  "Settings.search_description": [
+    "Short description",
+    "Descripción corta"
+  ],
+  "Settings.search_title": [
+    "Name in search results",
+    "Nombre en los resultados de búsqueda"
+  ],
+  "Settings.smallest_first": [
+    "Smallest first",
+    "De menor a mayor"
+  ],
+  "Settings.the_built_in_layout": [
+    "The built-in layout",
+    "La maquetación incluida"
+  ],
+  "Settings.the_collection_goes_with_its": [
+    "The content type goes with its fields and all items.",
+    "El tipo de contenido se elimina con sus campos y todos los elementos."
+  ],
+  "Settings.the_name_of_the_item": [
+    "The name of the item",
+    "El nombre del elemento"
+  ],
+  "Settings.the_settings_are_saved": [
+    "The settings are saved.",
+    "Se guardaron los ajustes."
+  ],
+  "Settings.then_by": [
+    "Then by",
+    "Después por"
+  ],
+  "Settings.title": [
+    "Title",
+    "Título"
+  ],
+  "Settings.undo_changes": [
+    "Undo changes",
+    "Deshacer cambios"
+  ],
+  "Settings.usual_order": [
+    "Usual order",
+    "Orden habitual"
+  ],
+  "Settings.what_is_used_when_a": [
+    "What is used when a {one} does not say it itself.",
+    "Lo que se usa cuando un elemento ({one}) no lo indica."
+  ],
+  "Settings.what_it_is_for": [
+    "What it is for",
+    "Para qué sirve"
+  ],
+  "Settings.without_one_only_show_up": [
+    "Without one, {many} only show up in lists and in other items.",
+    "Sin ella, esto solo aparece en listas y en otros elementos ({many})."
+  ],
+  "Settings.z_to_a": [
+    "Z to A",
+    "Z a A"
+  ],
+  "Views.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Views.delete_the_view": [
+    "Delete the view",
+    "Eliminar la vista"
+  ],
+  "Views.everybody_in_the_team_sees": [
+    "Everybody in the team sees it",
+    "Todo el equipo la ve"
+  ],
+  "Views.keep_a_search_with_its": [
+    "Keep a search with its filters and columns under a name.",
+    "Guarda una búsqueda con sus filtros y columnas bajo un nombre."
+  ],
+  "Views.name": [
+    "Name",
+    "Nombre"
+  ],
+  "Views.now_shows_this": [
+    "“{name}” now shows this.",
+    "“{name}” muestra esto ahora."
+  ],
+  "Views.rename": [
+    "Rename",
+    "Cambiar nombre"
+  ],
+  "Views.rename_the_view": [
+    "Rename the view",
+    "Cambiar el nombre de la vista"
+  ],
+  "Views.save_the_changes_to": [
+    "Save the changes to “{name}”",
+    "Guardar los cambios en “{name}”"
+  ],
+  "Views.save_this_as_a_view": [
+    "Save this as a view",
+    "Guardar esto como vista"
+  ],
+  "Views.save_this_view": [
+    "Save this view",
+    "Guardar esta vista"
+  ],
+  "Views.save_view": [
+    "Save view",
+    "Guardar vista"
+  ],
+  "Views.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "Views.shared": [
+    "shared",
+    "compartida"
+  ],
+  "Views.show_everything_again": [
+    "Show everything again",
+    "Mostrar todo de nuevo"
+  ],
+  "Views.the_view_is_saved": [
+    "The view “{name}” is saved.",
+    "Se guardó la vista “{name}”."
+  ],
+  "Views.the_view_was_deleted_its": [
+    "The view “{name}” was deleted. Its items are still there.",
+    "Se eliminó la vista “{name}”. Sus elementos siguen ahí."
+  ],
+  "Views.view": [
+    "View: {name}",
+    "Vista: {name}"
+  ],
+  "Views.views": [
+    "Views",
+    "Vistas"
+  ],
+  "Views.waiting_for_pictures": [
+    "Waiting for pictures",
+    "Esperando las imágenes"
+  ],
+  "commands.address_route_feed_rss_seo": [
+    "address route feed rss seo api",
+    "dirección ruta feed rss seo api url"
+  ],
+  "commands.backup_copy": [
+    "copy save download restore export",
+    "copia guardar descargar restaurar exportar respaldo backup"
+  ],
+  "commands.chatgpt_claude_keys": [
+    "chatgpt claude connect mcp keys scripts",
+    "chatgpt claude conectar mcp claves scripts ia"
+  ],
+  "commands.comments_reviews": [
+    "inbox comments reviews requests approval overview dashboard",
+    "bandeja comentarios revisiones solicitudes aprobación resumen panel"
+  ],
+  "commands.create_add": [
+    "create add",
+    "crear añadir agregar nuevo"
+  ],
+  "commands.create_add_write": [
+    "create add write {name}",
+    "crear añadir agregar escribir {name}"
+  ],
+  "commands.design_fonts": [
+    "design theme themes appearance look brand colors buttons icon favicon",
+    "diseño tema temas apariencia aspecto marca colores botones icono favicon"
+  ],
+  "commands.design_layouts": [
+    "design templates layouts of posts",
+    "diseño plantillas maquetación de entradas"
+  ],
+  "commands.domain_language": [
+    "domain web address url name language time zone search approval own details phone number opening hours mail",
+    "dominio dirección url nombre idioma zona horaria búsqueda aprobación datos teléfono horario correo"
+  ],
+  "commands.fields_of": [
+    "Fields of {name}",
+    "Campos de {name}"
+  ],
+  "commands.forms_responses": [
+    "forms responses contact answers enquiries inbox mail messages visitors wrote",
+    "formularios respuestas contacto consultas bandeja correo mensajes visitantes escribieron"
+  ],
+  "commands.item": [
+    "item",
+    "elemento"
+  ],
+  "commands.items": [
+    "items",
+    "elementos"
+  ],
+  "commands.mail_server": [
+    "email smtp newsletter notifications sender",
+    "correo smtp boletín avisos remitente"
+  ],
+  "commands.menu_header_footer": [
+    "design navigation links header footer logo",
+    "diseño navegación enlaces encabezado pie logotipo"
+  ],
+  "commands.new": [
+    "New {one}",
+    "Nuevo: {one}"
+  ],
+  "commands.new_page": [
+    "New page",
+    "Página nueva"
+  ],
+  "commands.password_sign_in": [
+    "password sign in login passkey two step devices email profile name dark light colors colours log out",
+    "contraseña iniciar sesión clave de acceso dos pasos dispositivos correo perfil nombre oscuro claro colores idioma salir"
+  ],
+  "commands.people_users_roles": [
+    "settings team people users roles invite members colleague coworker access permission reset password identity provider sso sessions",
+    "ajustes equipo personas usuarios roles invitar miembros colega acceso permiso restablecer contraseña proveedor de identidad sso sesiones"
+  ],
+  "commands.phone_opening_hours": [
+    "design components phone number opening hours address contact footer header",
+    "diseño componentes teléfono horario dirección contacto pie encabezado"
+  ],
+  "commands.schedule_plan": [
+    "schedule planned publish later date",
+    "programar planificado publicar más tarde fecha calendario"
+  ],
+  "commands.schema_structure": [
+    "schema structure",
+    "esquema estructura"
+  ],
+  "commands.settings": [
+    "settings {name}",
+    "ajustes {name}"
+  ],
+  "commands.settings_import": [
+    "settings upload wordpress move site",
+    "ajustes subir wordpress mudar sitio importar"
+  ],
+  "commands.settings_of": [
+    "Settings of {name}",
+    "Ajustes de {name}"
+  ],
+  "commands.share_guests": [
+    "share guests clients drafts withdraw",
+    "compartir invitados clientes borradores retirar"
+  ],
+  "commands.trash_deleted_restore": [
+    "trash deleted restore bin unpublish take offline",
+    "papelera eliminado restaurar retirar"
+  ],
+  "commands.trash_of_collections": [
+    "design collections fields trash deleted restore items posts",
+    "diseño colecciones campos papelera eliminado restaurar elementos entradas"
+  ],
+  "commands.undo_history": [
+    "undo history changes versions restore back",
+    "deshacer historial cambios versiones restaurar volver"
+  ],
+  "commands.unpublish": [
+    "unpublish take offline",
+    "retirar del sitio despublicar"
+  ],
+  "commands.visitors_views": [
+    "analytics visitors views numbers",
+    "analítica visitantes visitas números estadísticas"
+  ],
+  "desk.empty": [
+    "Empty",
+    "Vacío"
+  ],
+  "desk.latest_changes_loaded": [
+    "Latest changes loaded",
+    "Últimos cambios cargados"
+  ],
+  "desk.s_changes_loaded": [
+    "{name}’s changes loaded",
+    "Cambios de {name} cargados"
+  ],
+  "desk.youre_signed_out_sign_in": [
+    "You’re signed out. Sign in again to keep editing.",
+    "Tu sesión está cerrada. Vuelve a iniciar sesión para seguir editando."
+  ],
+  "fieldDraft.fewest_choices": [
+    "Fewest choices",
+    "Mínimo de opciones"
+  ],
+  "fieldDraft.fewest_images": [
+    "Fewest pictures",
+    "Mínimo de imágenes"
+  ],
+  "fieldDraft.fewest_items": [
+    "Fewest items",
+    "Mínimo de elementos"
+  ],
+  "fieldDraft.fewest_rows": [
+    "Fewest rows",
+    "Mínimo de filas"
+  ],
+  "fieldDraft.headings_links_images_and_all": [
+    "Headings, links, pictures and all formatting go. The words stay, on one line.",
+    "Desaparecen los títulos, enlaces, imágenes y todo el formato. Las palabras se quedan, en una sola línea."
+  ],
+  "fieldDraft.headings_links_images_and_all_2": [
+    "Headings, links, pictures and all formatting go. The words stay.",
+    "Desaparecen los títulos, enlaces, imágenes y todo el formato. Las palabras se quedan."
+  ],
+  "fieldDraft.highest_value": [
+    "Highest value",
+    "Valor máximo"
+  ],
+  "fieldDraft.line_breaks_become_spaces": [
+    "Line breaks become spaces.",
+    "Los saltos de línea pasan a ser espacios."
+  ],
+  "fieldDraft.longest_in_characters": [
+    "Longest, in characters",
+    "Máximo de caracteres"
+  ],
+  "fieldDraft.lowest_value": [
+    "Lowest value",
+    "Valor mínimo"
+  ],
+  "fieldDraft.most_choices": [
+    "Most choices",
+    "Máximo de opciones"
+  ],
+  "fieldDraft.most_images": [
+    "Most pictures",
+    "Máximo de imágenes"
+  ],
+  "fieldDraft.most_items": [
+    "Most items",
+    "Máximo de elementos"
+  ],
+  "fieldDraft.most_rows": [
+    "Most rows",
+    "Máximo de filas"
+  ],
+  "fieldDraft.only_the_first_image_stays": [
+    "Only the first picture stays.",
+    "Solo se queda la primera imagen."
+  ],
+  "fieldDraft.only_the_first_item_stays": [
+    "Only the first item stays.",
+    "Solo se queda el primer elemento."
+  ],
+  "fieldDraft.shortest_in_characters": [
+    "Shortest, in characters",
+    "Mínimo de caracteres"
+  ],
+  "fieldDraft.texts_that_are_not_a": [
+    "Texts that are not a number go.",
+    "Desaparecen los textos que no son un número."
+  ],
+  "fieldDraft.texts_that_are_not_a_2": [
+    "Texts that are not a date go.",
+    "Desaparecen los textos que no son una fecha."
+  ],
+  "fieldDraft.texts_that_are_not_a_3": [
+    "Texts that are not a color go.",
+    "Desaparecen los textos que no son un color."
+  ],
+  "fieldDraft.texts_that_are_not_an": [
+    "Texts that are not an address go.",
+    "Desaparecen los textos que no son una dirección."
+  ],
+  "fieldDraft.texts_that_are_not_an_2": [
+    "Texts that are not an email address go.",
+    "Desaparecen los textos que no son una dirección de correo."
+  ],
+  "fieldDraft.texts_that_are_not_one": [
+    "Texts that are not one of the choices go.",
+    "Desaparecen los textos que no son una de las opciones."
+  ],
+  "fieldDraft.the_time_of_the_day": [
+    "The time of the day goes.",
+    "Desaparece la hora del día."
+  ],
+  "fieldDraft.the_values_stay": [
+    "The values stay.",
+    "Los valores se quedan."
+  ],
+  "model.a_color_value": [
+    "A color value",
+    "Un valor de color"
+  ],
+  "model.a_day": [
+    "A day",
+    "Un día"
+  ],
+  "model.a_few_sentences_without_formatting": [
+    "A few sentences without formatting",
+    "Unas frases sin formato"
+  ],
+  "model.a_list_whose_rows_have": [
+    "A list whose rows have fields of their own",
+    "Una lista cuyas filas tienen campos propios"
+  ],
+  "model.a_moment_with_its_time": [
+    "A moment, with its time zone",
+    "Un momento, con su zona horaria"
+  ],
+  "model.a_price_a_year_an": [
+    "A price, a year, an amount",
+    "Un precio, un año, una cantidad"
+  ],
+  "model.a_switch": [
+    "A switch",
+    "Un interruptor"
+  ],
+  "model.a_title_a_name_one": [
+    "A title, a name, one line",
+    "Un título, un nombre, una línea"
+  ],
+  "model.an_address_on_the_web": [
+    "An address on the web",
+    "Una dirección en la web"
+  ],
+  "model.article_text": [
+    "Article text",
+    "Texto de artículo"
+  ],
+  "model.choice": [
+    "Choice",
+    "Opción"
+  ],
+  "model.color": [
+    "Color",
+    "Color"
+  ],
+  "model.data": [
+    "Data",
+    "Datos"
+  ],
+  "model.date": [
+    "Date",
+    "Fecha"
+  ],
+  "model.date_and_time": [
+    "Date and time",
+    "Fecha y hora"
+  ],
+  "model.email_address": [
+    "Email address",
+    "Dirección de correo"
+  ],
+  "model.file": [
+    "File",
+    "Archivo"
+  ],
+  "model.gallery": [
+    "Gallery",
+    "Galería"
+  ],
+  "model.headings_links_images_and_more": [
+    "Headings, links, pictures and more",
+    "Títulos, enlaces, imágenes y más"
+  ],
+  "model.hr_ago": [
+    "{floor} hr ago",
+    "hace {floor} h"
+  ],
+  "model.image": [
+    "Picture",
+    "Imagen"
+  ],
+  "model.item": [
+    "Item",
+    "Elemento"
+  ],
+  "model.items": [
+    "items",
+    "elementos"
+  ],
+  "model.json_for_developers": [
+    "JSON for developers",
+    "JSON para desarrolladores"
+  ],
+  "model.just_now": [
+    "just now",
+    "ahora mismo"
+  ],
+  "model.link": [
+    "Link",
+    "Enlace"
+  ],
+  "model.long_text": [
+    "Long text",
+    "Texto largo"
+  ],
+  "model.min_ago": [
+    "{minutes} min ago",
+    "hace {minutes} min"
+  ],
+  "model.missing_file": [
+    "Missing file",
+    "Falta el archivo"
+  ],
+  "model.missing_item": [
+    "Missing item",
+    "Falta el elemento"
+  ],
+  "model.no": [
+    "No",
+    "No"
+  ],
+  "model.number": [
+    "Number",
+    "Número"
+  ],
+  "model.one_file_from_the_media": [
+    "One file from the media library",
+    "Un archivo de la biblioteca de medios"
+  ],
+  "model.one_item_of_a_collection": [
+    "One item of a content type, such as an author",
+    "Un elemento de un tipo de contenido, como un autor"
+  ],
+  "model.one_or_more_from_a": [
+    "One or more from a fixed list",
+    "Una o varias de una lista fija"
+  ],
+  "model.one_picture_from_the_media": [
+    "One picture from the media library",
+    "Una imagen de la biblioteca de medios"
+  ],
+  "model.reference": [
+    "Reference",
+    "Referencia"
+  ],
+  "model.references": [
+    "References",
+    "Referencias"
+  ],
+  "model.repeating_rows": [
+    "Repeating rows",
+    "Filas que se repiten"
+  ],
+  "model.several_items_such_as_tags": [
+    "Several items, such as tags",
+    "Varios elementos, como etiquetas"
+  ],
+  "model.several_pictures_in_order": [
+    "Several pictures in order",
+    "Varias imágenes en orden"
+  ],
+  "model.short_text": [
+    "Short text",
+    "Texto corto"
+  ],
+  "model.yes": [
+    "Yes",
+    "Sí"
+  ],
+  "model.yes_or_no": [
+    "Yes or no",
+    "Sí o no"
+  ],
+  "posts.name": [
+    "Posts",
+    "Entradas"
+  ],
+  "posts.start": [
+    "Write news or posts",
+    "Escribir noticias o entradas"
+  ],
+  "posts.words": [
+    "blog news post posts article create add write",
+    "blog noticias entrada entradas post artículo crear añadir escribir"
+  ],
+  "table.address": [
+    "Address",
+    "Dirección"
+  ],
+  "table.change_a_field": [
+    "Change a field",
+    "Cambiar un campo"
+  ],
+  "table.changed": [
+    "changed",
+    "modificados"
+  ],
+  "table.changing": [
+    "Changing",
+    "Modificando"
+  ],
+  "table.created": [
+    "Created",
+    "Creación"
+  ],
+  "table.created_by": [
+    "Created by",
+    "Creado por"
+  ],
+  "table.delete_forever": [
+    "Delete forever",
+    "Eliminar para siempre"
+  ],
+  "table.deleted": [
+    "deleted",
+    "eliminados"
+  ],
+  "table.deleted_account": [
+    "Deleted account",
+    "Cuenta eliminada"
+  ],
+  "table.deleting": [
+    "Deleting",
+    "Eliminando"
+  ],
+  "table.does_not_include": [
+    "does not include",
+    "no incluye"
+  ],
+  "table.edited": [
+    "Edited",
+    "Edición"
+  ],
+  "table.is_after": [
+    "is after",
+    "es después de"
+  ],
+  "table.is_at_least": [
+    "is at least",
+    "es como mínimo"
+  ],
+  "table.is_at_most": [
+    "is at most",
+    "es como máximo"
+  ],
+  "table.is_before": [
+    "is before",
+    "es antes de"
+  ],
+  "table.is_empty": [
+    "is empty",
+    "está vacío"
+  ],
+  "table.is_less_than": [
+    "is less than",
+    "es menor que"
+  ],
+  "table.is_more_than": [
+    "is more than",
+    "es mayor que"
+  ],
+  "table.is_not": [
+    "is not",
+    "no es"
+  ],
+  "table.is_not_empty": [
+    "is not empty",
+    "no está vacío"
+  ],
+  "table.is_on_or_after": [
+    "is on or after",
+    "es el día o después de"
+  ],
+  "table.is_on_or_before": [
+    "is on or before",
+    "es el día o antes de"
+  ],
+  "table.move_to_trash": [
+    "Move to trash",
+    "Mover a la papelera"
+  ],
+  "table.moved_to_the_trash": [
+    "moved to the trash",
+    "movidos a la papelera"
+  ],
+  "table.moving_to_the_trash": [
+    "Moving to the trash",
+    "Moviendo a la papelera"
+  ],
+  "table.publication_date": [
+    "Publication date",
+    "Fecha de publicación"
+  ],
+  "table.publish": [
+    "Publish",
+    "Publicar"
+  ],
+  "table.published": [
+    "published",
+    "publicados"
+  ],
+  "table.publishing": [
+    "Publishing",
+    "Publicando"
+  ],
+  "table.restore": [
+    "Restore",
+    "Restaurar"
+  ],
+  "table.restored_as_drafts": [
+    "restored as drafts",
+    "restaurados como borradores"
+  ],
+  "table.restoring": [
+    "Restoring",
+    "Restaurando"
+  ],
+  "table.somebody_else": [
+    "somebody else",
+    "otra persona"
+  ],
+  "table.status": [
+    "Status",
+    "Estado"
+  ],
+  "table.taken_off_the_site": [
+    "taken off the site",
+    "retirados del sitio"
+  ],
+  "table.this_field_is_gone": [
+    "{field}: this field is gone",
+    "{field}: este campo ya no existe"
+  ],
+  "table.unpublish": [
+    "Unpublish",
+    "Retirar del sitio"
+  ],
+  "table.unpublishing": [
+    "Unpublishing",
+    "Retirando del sitio"
+  ],
+  "texts.file": [
+    "File",
+    "Archivo"
+  ],
+  "texts.layout": [
+    "Layout",
+    "Maquetación"
+  ],
+  "texts.menu": [
+    "Menu, header or footer",
+    "Menú, encabezado o pie de página"
+  ],
+  "texts.page": [
+    "Page",
+    "Página"
+  ],
+  "texts.shared_part": [
+    "Shared part",
+    "Parte compartida"
+  ],
+  "wire.this_text_is_too_long": [
+    "This text is too long to save: {ceil} KB of at most {value} KB. Move a part of it to another item.",
+    "Este texto es demasiado largo para guardarlo: {ceil} KB de un máximo de {value} KB. Pasa una parte a otro elemento."
+  ],
+  "words.address": [
+    "Address",
+    "Dirección"
+  ],
+  "words.as_it_was": [
+    "As it was",
+    "Como estaba"
+  ],
+  "words.changed_with_the_same_words": [
+    "Changed, with the same words",
+    "Modificado, con las mismas palabras"
+  ],
+  "words.hidden_from_search_engines": [
+    "Hidden from search engines",
+    "Oculto para los buscadores"
+  ],
+  "words.no": [
+    "No",
+    "No"
+  ],
+  "words.original_address": [
+    "Original address",
+    "Dirección original"
+  ],
+  "words.publication_date": [
+    "Publication date",
+    "Fecha de publicación"
+  ],
+  "words.search_description": [
+    "Short description",
+    "Descripción corta"
+  ],
+  "words.search_title": [
+    "Name in search results",
+    "Nombre en los resultados de búsqueda"
+  ],
+  "words.social_description": [
+    "Description when shared",
+    "Descripción al compartir"
+  ],
+  "words.social_image": [
+    "Picture when shared",
+    "Imagen al compartir"
+  ],
+  "words.social_title": [
+    "Name when shared",
+    "Nombre al compartir"
+  ],
+  "words.yes": [
+    "Yes",
+    "Sí"
+  ]
+}

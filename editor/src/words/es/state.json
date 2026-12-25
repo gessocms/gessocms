@@ -1,0 +1,18 @@
+{
+  "device.desktop": [
+    "Desktop",
+    "Escritorio"
+  ],
+  "device.mobile": [
+    "Phone",
+    "Teléfono"
+  ],
+  "device.tablet": [
+    "Tablet",
+    "Tableta"
+  ],
+  "edits.no_page_loaded": [
+    "no page loaded",
+    "no se cargó la página"
+  ]
+}

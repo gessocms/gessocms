@@ -1,0 +1,242 @@
+{
+  "open.share_a_preview": [
+    "Share a preview",
+    "Compartir una vista previa"
+  ],
+  "words.1_day": [
+    "1 day",
+    "1 día"
+  ],
+  "words.30_days": [
+    "30 days",
+    "30 días"
+  ],
+  "words.7_days": [
+    "7 days",
+    "7 días"
+  ],
+  "words.90_days": [
+    "90 days",
+    "90 días"
+  ],
+  "words.a_former_member": [
+    "a former member",
+    "un exmiembro"
+  ],
+  "words.also_delete_the_conversation_that": [
+    "Also delete the conversation that guests began with it",
+    "Eliminar también la conversación que empezaron los invitados con él"
+  ],
+  "words.also_delete_the_conversations_that": [
+    "Also delete the {n} conversations that guests began with it",
+    "Eliminar también las {n} conversaciones que empezaron los invitados con él"
+  ],
+  "words.anyone_with_the_link_sees": [
+    "Anyone with the link sees today’s draft of this {noun}, without an account. Search engines do not list it.",
+    "Quien tenga el enlace ve el borrador de hoy ({noun}), sin cuenta. Los buscadores no lo muestran."
+  ],
+  "words.by": [
+    "By {by}, {createdAt}",
+    "Por {by}, {createdAt}"
+  ],
+  "words.comments_that_are_left_can": [
+    " Comments that are left can be deleted in the draft.",
+    " Los comentarios que queden se pueden eliminar en el borrador."
+  ],
+  "words.copy_it_now_gesso_does": [
+    "Copy it now. Gesso does not show it again.",
+    "Cópialo ahora. Gesso no lo vuelve a mostrar."
+  ],
+  "words.copy_link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "words.couldnt_load_the_links": [
+    "Couldn’t load the links.",
+    "No se pudieron cargar los enlaces."
+  ],
+  "words.create_link": [
+    "Create link",
+    "Crear enlace"
+  ],
+  "words.creating": [
+    "Creating…",
+    "Creando…"
+  ],
+  "words.does_not_work_its_maker": [
+    "Does not work: its maker may not share any more",
+    "No funciona: quien lo creó ya no puede compartir"
+  ],
+  "words.everyone_with_one_of_these": [
+    "Everyone with one of these links can see drafts without an account. Make a link from the menu of a page or an item.",
+    "Quien tenga uno de estos enlaces puede ver borradores sin cuenta. Crea un enlace desde el menú de una página o un elemento."
+  ],
+  "words.for": [
+    "For",
+    "Para"
+  ],
+  "words.guests_can_comment_with_their": [
+    "Guests can comment, with their name",
+    "Los invitados pueden comentar, con su nombre"
+  ],
+  "words.guests_can_follow_the_links": [
+    "Guests can follow the links and look around.",
+    "Los invitados pueden seguir los enlaces y mirar."
+  ],
+  "words.just_made": [
+    "Just made.",
+    "Recién creado."
+  ],
+  "words.keep_it": [
+    "Keep it",
+    "Conservar"
+  ],
+  "words.link_copied": [
+    "Link copied.",
+    "Enlace copiado."
+  ],
+  "words.link_withdrawn": [
+    "Link withdrawn.",
+    "Enlace retirado."
+  ],
+  "words.link_withdrawn_and_its_comments": [
+    "Link withdrawn and its comments deleted.",
+    "Enlace retirado y sus comentarios eliminados."
+  ],
+  "words.links_to_this_draft": [
+    "Links to this draft",
+    "Enlaces a este borrador"
+  ],
+  "words.lists_on_it_show_what": [
+    "Lists on it show what is live, not other drafts.",
+    "Las listas que contiene muestran lo que está en línea, no otros borradores."
+  ],
+  "words.loading_links": [
+    "Loading links…",
+    "Cargando los enlaces…"
+  ],
+  "words.no_links_yet": [
+    "No links yet.",
+    "Aún no hay enlaces."
+  ],
+  "words.only_this": [
+    "Only this {noun}",
+    "Solo esto ({noun})"
+  ],
+  "words.open_it": [
+    "Open it",
+    "Abrirla"
+  ],
+  "words.optional_at_least_8_characters": [
+    "Optional, at least 8 characters. Send it separately from the link.",
+    "Opcional, al menos 8 caracteres. Envíala aparte del enlace."
+  ],
+  "words.optional_only_your_team_sees": [
+    "Optional. Only your team sees this, to tell links apart.",
+    "Opcional. Solo lo ve tu equipo, para distinguir los enlaces."
+  ],
+  "words.password": [
+    "Password",
+    "Contraseña"
+  ],
+  "words.preview_link": [
+    "Preview link",
+    "Enlace de vista previa"
+  ],
+  "words.ran_out_on": [
+    "Ran out on {expiresAt}",
+    "Caducó: {expiresAt}"
+  ],
+  "words.select_the_link_and_copy": [
+    "Select the link and copy it.",
+    "Selecciona el enlace y cópialo."
+  ],
+  "words.shows_nothing_the_draft_is": [
+    "Shows nothing: the draft is in the trash or has no address",
+    "No muestra nada: el borrador está en la papelera o no tiene dirección"
+  ],
+  "words.the_link_is_ready": [
+    "The link is ready",
+    "El enlace está listo"
+  ],
+  "words.the_whole_site_with_every": [
+    "The whole site, with every draft",
+    "Todo el sitio, con todos los borradores"
+  ],
+  "words.this": [
+    "This {noun}",
+    "Solo esto: {noun}"
+  ],
+  "words.this_has_no_page_of": [
+    "This {noun} has no page of its own, so there is nothing to show.",
+    "Esto no tiene página propia ({noun}), así que no hay nada que mostrar."
+  ],
+  "words.this_link_was_already_withdrawn": [
+    "This link was already withdrawn.",
+    "Este enlace ya se retiró."
+  ],
+  "words.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "words.what_guests_wrote_stays_in": [
+    "What guests wrote stays in the comments.",
+    "Lo que escribieron los invitados se queda en los comentarios."
+  ],
+  "words.what_it_shows": [
+    "What it shows",
+    "Qué muestra"
+  ],
+  "words.who_is_it_for": [
+    "Who is it for?",
+    "¿Para quién es?"
+  ],
+  "words.whole_site": [
+    "Whole site",
+    "Todo el sitio"
+  ],
+  "words.with_comments": [
+    "comments",
+    "comentarios"
+  ],
+  "words.with_every_answer_in_them": [
+    "With every answer in them, for good.",
+    "Con todas sus respuestas, para siempre."
+  ],
+  "words.with_password": [
+    "password",
+    "contraseña"
+  ],
+  "words.withdraw": [
+    "Withdraw",
+    "Retirar"
+  ],
+  "words.withdraw_the_link_for": [
+    "Withdraw the link for {note} from {createdAt}",
+    "Retirar el enlace para {note}, del {createdAt}"
+  ],
+  "words.withdraw_the_link_of": [
+    "Withdraw the link of {by} from {createdAt}",
+    "Retirar el enlace de {by}, del {createdAt}"
+  ],
+  "words.withdraw_this_link_it_stops": [
+    "Withdraw this link? It stops working at once for everyone who has it.",
+    "¿Retirar este enlace? Deja de funcionar al instante para todos los que lo tienen."
+  ],
+  "words.works_for": [
+    "Works for",
+    "Funciona durante"
+  ],
+  "words.works_until": [
+    "Works until {expiresAt}",
+    "Funciona hasta el {expiresAt}"
+  ],
+  "words.you_can_still_share_the": [
+    "You can still share the whole site.",
+    "Aún puedes compartir todo el sitio."
+  ],
+  "words.your_last_changes_are_not": [
+    "Your last changes are not saved yet, so the link would not show them. Try again in a moment.",
+    "Tus últimos cambios aún no están guardados, así que el enlace no los mostraría. Inténtalo de nuevo en un momento."
+  ]
+}

@@ -179,6 +179,10 @@ export function sameHoles(one: Message, two: Message): boolean {
   return typeof one === 'string' ? holes(one) === holes(two as string) : all(one) === all(two);
 }
 
+/** What the server fills in may be left out: its small words, "is" or "are", have no place in another language. */
+export const fewerHoles = (one: string, two: unknown): boolean =>
+  typeof two === 'string' && (two.match(new RegExp(HOLE, 'g')) ?? []).every((hole) => one.includes(hole));
+
 /** People in the same language write dates in more than one way, so the first way of the browser that fits is taken. */
 const localeModule = (language: string) =>
   `export const inLocale = navigator.languages.find((one) => one.split('-')[0] === ${quoted(language.split('-')[0])}) ?? ${quoted(language)};`;

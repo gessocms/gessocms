@@ -1,0 +1,606 @@
+{
+  "MediaDetails.also_in_saved_versions_of": [
+    "Also in saved versions of {versions} {value}. Restoring one of them needs this file.",
+    "Também em versões salvas de {versions} {value}. Restaurar uma delas precisa deste arquivo."
+  ],
+  "MediaDetails.alt_text": [
+    "Describe the picture",
+    "Descrever a imagem"
+  ],
+  "MediaDetails.captions": [
+    "Captions",
+    "Legendas"
+  ],
+  "MediaDetails.captions_file": [
+    "Captions file",
+    "Arquivo de legendas"
+  ],
+  "MediaDetails.captions_from_the_library": [
+    "Captions from the library",
+    "Legendas da biblioteca"
+  ],
+  "MediaDetails.captions_have_to_be_a": [
+    "Captions have to be a WebVTT file, which ends in .vtt.",
+    "As legendas precisam ser um arquivo WebVTT, que termina em .vtt."
+  ],
+  "MediaDetails.captions_let_people_follow_the": [
+    "Captions let people follow the video without sound. Add a WebVTT file for each language.",
+    "As legendas permitem acompanhar o vídeo sem som. Adicione um arquivo WebVTT para cada idioma."
+  ],
+  "MediaDetails.checking": [
+    "Checking…",
+    "Verificando…"
+  ],
+  "MediaDetails.close_details": [
+    "Close details",
+    "Fechar detalhes"
+  ],
+  "MediaDetails.copied": [
+    "Copied.",
+    "Copiado."
+  ],
+  "MediaDetails.copy_the_address": [
+    "Copy the address",
+    "Copiar o endereço"
+  ],
+  "MediaDetails.couldnt_check_where_it_is": [
+    "Couldn’t check where it is used.",
+    "Não foi possível verificar onde é usado."
+  ],
+  "MediaDetails.delete": [
+    "Delete {name}",
+    "Excluir {name}"
+  ],
+  "MediaDetails.delete_2": [
+    "Delete",
+    "Excluir"
+  ],
+  "MediaDetails.delete_anyway": [
+    "Delete anyway",
+    "Excluir mesmo assim"
+  ],
+  "MediaDetails.deleting": [
+    "Deleting…",
+    "Excluindo…"
+  ],
+  "MediaDetails.download": [
+    "Download",
+    "Baixar"
+  ],
+  "MediaDetails.draft_and_published": [
+    "Draft and published",
+    "Rascunho e publicado"
+  ],
+  "MediaDetails.draft_only": [
+    "Draft only",
+    "Só rascunho"
+  ],
+  "MediaDetails.en_pt_br": [
+    "en, pt-BR",
+    "en, pt-BR"
+  ],
+  "MediaDetails.file": [
+    "File",
+    "Arquivo"
+  ],
+  "MediaDetails.file_details": [
+    "File details",
+    "Detalhes do arquivo"
+  ],
+  "MediaDetails.from_the_library": [
+    "From the library…",
+    "Da biblioteca…"
+  ],
+  "MediaDetails.full_size_only": [
+    "Full size only",
+    "Só o tamanho original"
+  ],
+  "MediaDetails.language": [
+    "Language",
+    "Idioma"
+  ],
+  "MediaDetails.name": [
+    "Name",
+    "Nome"
+  ],
+  "MediaDetails.name_in_the_player": [
+    "Name in the player",
+    "Nome no player"
+  ],
+  "MediaDetails.no_alt_text": [
+    "No description yet",
+    "Ainda sem descrição"
+  ],
+  "MediaDetails.not_on_the_live_site": [
+    "Not on the live site",
+    "Não está no site"
+  ],
+  "MediaDetails.not_used_anywhere": [
+    "Not used anywhere.",
+    "Não é usado em lugar nenhum."
+  ],
+  "MediaDetails.of": [
+    "of {name}",
+    "de {name}"
+  ],
+  "MediaDetails.on_the_live_site": [
+    "On the live site",
+    "No site"
+  ],
+  "MediaDetails.page_or_item": [
+    "page or item",
+    "página ou item"
+  ],
+  "MediaDetails.pages_of": [
+    "Pages of {name}",
+    "Páginas de {name}"
+  ],
+  "MediaDetails.pages_or_items": [
+    "pages or items",
+    "páginas ou itens"
+  ],
+  "MediaDetails.pages_that_gave_this_image": [
+    "Pages that gave this picture a text of their own keep it.",
+    "As páginas que deram a esta imagem um texto próprio o mantêm."
+  ],
+  "MediaDetails.published_only": [
+    "Published only",
+    "Só publicado"
+  ],
+  "MediaDetails.px": [
+    " px",
+    " px"
+  ],
+  "MediaDetails.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "MediaDetails.remove_the_captions": [
+    "Remove the captions {mediaId}",
+    "Remover as legendas {mediaId}"
+  ],
+  "MediaDetails.replace_in_drafts": [
+    "Replace in drafts",
+    "Substituir nos rascunhos"
+  ],
+  "MediaDetails.responsive_sizes": [
+    "Responsive sizes",
+    "Tamanhos adaptáveis"
+  ],
+  "MediaDetails.save_captions": [
+    "Save captions",
+    "Salvar legendas"
+  ],
+  "MediaDetails.save_name": [
+    "Save name",
+    "Salvar nome"
+  ],
+  "MediaDetails.save_name_and_alt_text": [
+    "Save the name and the description",
+    "Salvar o nome e a descrição"
+  ],
+  "MediaDetails.saving": [
+    "Saving…",
+    "Salvando…"
+  ],
+  "MediaDetails.say_what_the_image_shows": [
+    "Say what the picture shows",
+    "Diga o que a imagem mostra"
+  ],
+  "MediaDetails.showing_the_first_50_of": [
+    "Showing the first 50 of each kind.",
+    "Mostrando os primeiros 50 de cada tipo."
+  ],
+  "MediaDetails.shown_from_the_start": [
+    "Shown from the start",
+    "Mostradas desde o início"
+  ],
+  "MediaDetails.this_browser_cannot_play_the": [
+    "This browser cannot play the file. Download it to use it.",
+    "Este navegador não consegue tocar o arquivo. Baixe-o para usá-lo."
+  ],
+  "MediaDetails.untitled_page": [
+    "Untitled page",
+    "Página sem título"
+  ],
+  "MediaDetails.upload_captions": [
+    "Upload captions",
+    "Enviar legendas"
+  ],
+  "MediaDetails.uploading": [
+    "Uploading…",
+    "Enviando…"
+  ],
+  "MediaDetails.used_in": [
+    "Used in",
+    "Usado em"
+  ],
+  "MediaDetails.where_it_is_used": [
+    "Where it is used",
+    "Onde é usado"
+  ],
+  "MediaPicker.a_document": [
+    "a document",
+    "um documento"
+  ],
+  "MediaPicker.a_file": [
+    "a file",
+    "um arquivo"
+  ],
+  "MediaPicker.a_recording": [
+    "a recording",
+    "uma gravação"
+  ],
+  "MediaPicker.a_video": [
+    "a video",
+    "um vídeo"
+  ],
+  "MediaPicker.all": [
+    "All",
+    "Todos"
+  ],
+  "MediaPicker.all_formats": [
+    "All formats",
+    "Todos os formatos"
+  ],
+  "MediaPicker.an_image": [
+    "a picture",
+    "uma imagem"
+  ],
+  "MediaPicker.audio": [
+    "Audio",
+    "Áudio"
+  ],
+  "MediaPicker.cancel_replacement": [
+    "Cancel replacement",
+    "Cancelar a substituição"
+  ],
+  "MediaPicker.choose": [
+    "Choose {WORDS}",
+    "Escolher {WORDS}"
+  ],
+  "MediaPicker.choose_another_of_the_in": [
+    "Choose another of the {several} in the library.",
+    "Escolha outro arquivo na biblioteca ({several})."
+  ],
+  "MediaPicker.choose_images": [
+    "Choose pictures",
+    "Escolher imagens"
+  ],
+  "MediaPicker.choose_or_drop_them_here": [
+    "Choose {several} from this device",
+    "Escolher deste aparelho: {several}"
+  ],
+  "MediaPicker.clear": [
+    "Clear",
+    "Limpar"
+  ],
+  "MediaPicker.clear_filters": [
+    "Clear filters",
+    "Limpar filtros"
+  ],
+  "MediaPicker.close_media_library": [
+    "Close media library",
+    "Fechar a biblioteca de mídia"
+  ],
+  "MediaPicker.confirm_replacement": [
+    "Confirm replacement",
+    "Confirmar a substituição"
+  ],
+  "MediaPicker.couldnt_load_the": [
+    "Couldn’t load the {several}.",
+    "Não foi possível carregar a lista ({several})."
+  ],
+  "MediaPicker.deleted": [
+    "Deleted {name}.",
+    "{name} foi excluído."
+  ],
+  "MediaPicker.documents": [
+    "Documents",
+    "Documentos"
+  ],
+  "MediaPicker.documents_2": [
+    "documents",
+    "documentos"
+  ],
+  "MediaPicker.done": [
+    "Done",
+    "Concluir"
+  ],
+  "MediaPicker.draft": [
+    "draft",
+    "rascunho"
+  ],
+  "MediaPicker.drafts": [
+    "drafts",
+    "rascunhos"
+  ],
+  "MediaPicker.drop": [
+    "Or drop a file here.",
+    "Ou solte um arquivo aqui."
+  ],
+  "MediaPicker.file_format": [
+    "File format",
+    "Formato do arquivo"
+  ],
+  "MediaPicker.files": [
+    "{n} files",
+    "{n} arquivos"
+  ],
+  "MediaPicker.files_2": [
+    "files",
+    "arquivos"
+  ],
+  "MediaPicker.files_to_upload": [
+    "Files to upload",
+    "Arquivos para enviar"
+  ],
+  "MediaPicker.image_format": [
+    "Picture format",
+    "Formato da imagem"
+  ],
+  "MediaPicker.images": [
+    "Pictures",
+    "Imagens"
+  ],
+  "MediaPicker.images_2": [
+    "pictures",
+    "imagens"
+  ],
+  "MediaPicker.images_up_to_documents_up": [
+    "Pictures up to {image}, documents up to {document}, audio and video up to {video}.",
+    "Imagens de até {image}, documentos de até {document}, áudio e vídeo de até {video}."
+  ],
+  "MediaPicker.is_not": [
+    "{name} is not {WORDS}.",
+    "{name} não é {WORDS}."
+  ],
+  "MediaPicker.kind_of_file": [
+    "Kind of file",
+    "Tipo de arquivo"
+  ],
+  "MediaPicker.leave_now_uploads_that_are": [
+    "Leave now? Uploads that are still running will stop.",
+    "Sair agora? Os envios em andamento param."
+  ],
+  "MediaPicker.load_more": [
+    "Load more",
+    "Carregar mais"
+  ],
+  "MediaPicker.loading": [
+    "Loading {several}…",
+    "Carregando {several}…"
+  ],
+  "MediaPicker.loading_2": [
+    "Loading…",
+    "Carregando…"
+  ],
+  "MediaPicker.media_library": [
+    "Media library",
+    "Biblioteca de mídia"
+  ],
+  "MediaPicker.new_from_this_device": [
+    "Use {one} from this device",
+    "Usar {one} deste aparelho"
+  ],
+  "MediaPicker.no_in_the_library_yet": [
+    "No {several} in the library yet.",
+    "Ainda não há {several} na biblioteca."
+  ],
+  "MediaPicker.no_match_these_filters": [
+    "No {several} match these filters.",
+    "Nenhum resultado com estes filtros ({several})."
+  ],
+  "MediaPicker.no_other_found": [
+    "No other {several} found.",
+    "Nada mais encontrado ({several})."
+  ],
+  "MediaPicker.no_saved_drafts_still_use": [
+    "No saved drafts still use this file.",
+    "Nenhum rascunho salvo usa mais este arquivo."
+  ],
+  "MediaPicker.recordings_2": [
+    "recordings",
+    "gravações"
+  ],
+  "MediaPicker.reference": [
+    "reference",
+    "referência"
+  ],
+  "MediaPicker.references": [
+    "references",
+    "referências"
+  ],
+  "MediaPicker.replace_in_drafts": [
+    "Replace {one} in drafts",
+    "Substituir {one} nos rascunhos"
+  ],
+  "MediaPicker.replace_in_drafts_2": [
+    "Replace {name} in drafts",
+    "Substituir {name} nos rascunhos"
+  ],
+  "MediaPicker.replacing": [
+    "Replacing…",
+    "Substituindo…"
+  ],
+  "MediaPicker.saved": [
+    "Saved {name}.",
+    "{name} foi salvo."
+  ],
+  "MediaPicker.search": [
+    "Search {several}",
+    "Pesquisar {several}"
+  ],
+  "MediaPicker.see_it_here": [
+    "see it here",
+    "vê-lo aqui"
+  ],
+  "MediaPicker.start_your_library": [
+    "start your library",
+    "começar sua biblioteca"
+  ],
+  "MediaPicker.the_details_could_not_be": [
+    "The details could not be loaded. Reload the page and try again.",
+    "Não foi possível carregar os detalhes. Recarregue a página e tente de novo."
+  ],
+  "MediaPicker.the_editor_is_unavailable_reload": [
+    "The editor is unavailable. Reload and try again.",
+    "O editor não está disponível. Recarregue e tente de novo."
+  ],
+  "MediaPicker.this_file_is_gone": [
+    "This file is not in the library any more.",
+    "Este arquivo não está mais na biblioteca."
+  ],
+  "MediaPicker.unused_only": [
+    "Unused only",
+    "Só os não usados"
+  ],
+  "MediaPicker.up_to_each": [
+    "Up to {limits} each.",
+    "Até {limits} cada."
+  ],
+  "MediaPicker.updated_across": [
+    "Updated {referencesUpdated} {value} across {draftsUpdated} {value2}.",
+    "{referencesUpdated} {value} atualizadas em {draftsUpdated} {value2}."
+  ],
+  "MediaPicker.upload_to": [
+    "Upload {one} to {value}.",
+    "Envie {one} para {value}."
+  ],
+  "MediaPicker.uploaded": [
+    "Uploaded {several}",
+    "Envios concluídos: {several}"
+  ],
+  "MediaPicker.uploaded_2": [
+    "Uploaded {value}.",
+    "{value} foi enviado."
+  ],
+  "MediaPicker.use_in_all_saved_drafts": [
+    "Use {strong} in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep the current file.",
+    "Usar {strong} em todos os rascunhos salvos. Isto cancela as publicações agendadas dos rascunhos afetados. As páginas publicadas mantêm o arquivo atual."
+  ],
+  "MediaPicker.videos": [
+    "Videos",
+    "Vídeos"
+  ],
+  "MediaPicker.videos_2": [
+    "videos",
+    "vídeos"
+  ],
+  "Trigger.media": [
+    "Media",
+    "Mídia"
+  ],
+  "Trigger.media_library": [
+    "Media library",
+    "Biblioteca de mídia"
+  ],
+  "api.delete_it_anyway": [
+    " Delete it anyway?",
+    " Excluir mesmo assim?"
+  ],
+  "api.that_file_is_too_large": [
+    "That file is too large.",
+    "Esse arquivo é grande demais."
+  ],
+  "api.the_library_does_not_take": [
+    "The library does not take files of this type.",
+    "A biblioteca não aceita arquivos deste tipo."
+  ],
+  "api.the_server_answered": [
+    "The server answered {status}.",
+    "O servidor respondeu {status}."
+  ],
+  "api.this_file_is_still_in": [
+    "This file is still in use.",
+    "Este arquivo ainda está em uso."
+  ],
+  "api.this_file_is_still_used": [
+    "This file is still used on a page.",
+    "Este arquivo ainda é usado em uma página."
+  ],
+  "api.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Resposta inesperada do servidor."
+  ],
+  "formats.captions_webvtt": [
+    "Captions (WebVTT)",
+    "Legendas (WebVTT)"
+  ],
+  "formats.excel": [
+    "Excel",
+    "Excel"
+  ],
+  "formats.ogg": [
+    "Ogg",
+    "Ogg"
+  ],
+  "formats.opendocument_sheet": [
+    "OpenDocument sheet",
+    "Planilha OpenDocument"
+  ],
+  "formats.opendocument_text": [
+    "OpenDocument text",
+    "Texto OpenDocument"
+  ],
+  "formats.text": [
+    "Text",
+    "Texto"
+  ],
+  "formats.word": [
+    "Word",
+    "Word"
+  ],
+  "uploads.checking_the_file": [
+    "Checking the file…",
+    "Verificando o arquivo…"
+  ],
+  "uploads.of": [
+    "{floor}% of {size}",
+    "{floor}% de {size}"
+  ],
+  "uploads.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "uploads.stop": [
+    "Stop",
+    "Parar"
+  ],
+  "uploads.stop_the_upload_of": [
+    "Stop the upload of",
+    "Parar o envio de"
+  ],
+  "uploads.the_library_does_not_take": [
+    "The library does not take files of this type.",
+    "A biblioteca não aceita arquivos deste tipo."
+  ],
+  "uploads.this_file_has_the_limit": [
+    "This file has {size}. The limit is {limits}.",
+    "Este arquivo tem {size}. O limite é {limits}."
+  ],
+  "uploads.this_file_is_empty": [
+    "This file is empty.",
+    "Este arquivo está vazio."
+  ],
+  "uploads.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "uploads.upload_again": [
+    "Upload {name} again",
+    "Enviar {name} de novo"
+  ],
+  "uploads.upload_of": [
+    "Upload of {name}",
+    "Envio de {name}"
+  ],
+  "uploads.uploads": [
+    "Uploads",
+    "Envios"
+  ],
+  "uploads.waiting": [
+    "Waiting",
+    "Esperando"
+  ]
+}

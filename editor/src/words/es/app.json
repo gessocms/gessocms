@@ -1,0 +1,14 @@
+{
+  "App.couldnt_load_the_page": [
+    "This page did not open. Nothing is lost.",
+    "Esta página no se abrió. No se perdió nada."
+  ],
+  "main.gesso_failed_to_load": [
+    "Gesso failed to load.",
+    "Gesso no se pudo cargar."
+  ],
+  "nav.no_host": [
+    "no host",
+    "sin host"
+  ]
+}

@@ -1,0 +1,624 @@
+{
+  "Trigger.history": [
+    "History",
+    "Historial"
+  ],
+  "VersionsDialog.gesso_not_booted": [
+    "gesso not booted",
+    "gesso no se ha iniciado"
+  ],
+  "VersionsDialog.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "api.the_latest_version_is_on": [
+    " The latest version is in the editor now. Restore again to replace it.",
+    " La versión más reciente está ahora en el editor. Restaura de nuevo para reemplazarla."
+  ],
+  "api.the_server_answered": [
+    "The server answered {status}.",
+    "El servidor respondió {status}."
+  ],
+  "api.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Respuesta inesperada del servidor."
+  ],
+  "bindings.all": [
+    "All",
+    "Todo"
+  ],
+  "bindings.and": [
+    " and ",
+    " y "
+  ],
+  "bindings.collection": [
+    "Content type",
+    "Tipo de contenido"
+  ],
+  "bindings.contains": [
+    "contains",
+    "contiene"
+  ],
+  "bindings.date_from": [
+    "Date from",
+    "Fecha tomada de"
+  ],
+  "bindings.first_to_last": [
+    ", first to last",
+    ", del primero al último"
+  ],
+  "bindings.hidden": [
+    "Hidden",
+    "Oculto"
+  ],
+  "bindings.image_description_from": [
+    "Picture description from",
+    "Descripción de la imagen tomada de"
+  ],
+  "bindings.image_from": [
+    "Picture from",
+    "Imagen tomada de"
+  ],
+  "bindings.is": [
+    "is",
+    "es"
+  ],
+  "bindings.is_at_least": [
+    "is at least",
+    "es como mínimo"
+  ],
+  "bindings.is_at_most": [
+    "is at most",
+    "es como máximo"
+  ],
+  "bindings.is_empty": [
+    "is empty",
+    "está vacío"
+  ],
+  "bindings.is_filled_in": [
+    "is filled in",
+    "está relleno"
+  ],
+  "bindings.is_less_than": [
+    "is less than",
+    "es menor que"
+  ],
+  "bindings.is_more_than": [
+    "is more than",
+    "es mayor que"
+  ],
+  "bindings.is_not": [
+    "is not",
+    "no es"
+  ],
+  "bindings.items_left_out_at_the": [
+    "Items left out at the start",
+    "Elementos que se omiten al principio"
+  ],
+  "bindings.items_on_a_page": [
+    "Items on a page",
+    "Elementos en una página"
+  ],
+  "bindings.items_shown": [
+    "Items shown",
+    "Elementos mostrados"
+  ],
+  "bindings.last_to_first": [
+    ", last to first",
+    ", del último al primero"
+  ],
+  "bindings.left_out_while_this_is": [
+    "Left out while this is empty",
+    "Se omite mientras esto está vacío"
+  ],
+  "bindings.links_to": [
+    "Links to",
+    "Enlaza a"
+  ],
+  "bindings.only_items_where": [
+    "Only items where",
+    "Solo elementos donde"
+  ],
+  "bindings.order": [
+    "Order",
+    "Orden"
+  ],
+  "bindings.repeats": [
+    "Repeats",
+    "Repite"
+  ],
+  "bindings.section_when_nothing_matches": [
+    "Section when nothing matches",
+    "Sección cuando nada coincide"
+  ],
+  "bindings.shows_field": [
+    "Shows field",
+    "Muestra el campo"
+  ],
+  "bindings.text_when_nothing_matches": [
+    "Text when nothing matches",
+    "Texto cuando nada coincide"
+  ],
+  "bindings.the_item_shown": [
+    "the item shown",
+    "el elemento mostrado"
+  ],
+  "bindings.then": [
+    ", then ",
+    ", después "
+  ],
+  "describe.4_mar_2027": [
+    "4 Mar 2027",
+    "4 mar 2027"
+  ],
+  "describe.4_march_2027": [
+    "4 March 2027",
+    "4 de marzo de 2027"
+  ],
+  "describe.address": [
+    "Address",
+    "Dirección"
+  ],
+  "describe.alt_text": [
+    "Description of the picture",
+    "Descripción de la imagen"
+  ],
+  "describe.anchor": [
+    "Anchor",
+    "Ancla"
+  ],
+  "describe.and_more": [
+    "{said}, and {count} more",
+    "{said} y {count} más"
+  ],
+  "describe.as_it_was": [
+    "As it was",
+    "Como estaba"
+  ],
+  "describe.block": [
+    "block",
+    "bloque"
+  ],
+  "describe.blocks": [
+    "blocks",
+    "bloques"
+  ],
+  "describe.canonical_url": [
+    "Original address",
+    "Dirección original"
+  ],
+  "describe.changed_one": [
+    "Changed: {what}",
+    "Modificado: {what}"
+  ],
+  "describe.changed_with_the_same_words": [
+    "Changed, with the same words",
+    "Modificado, con las mismas palabras"
+  ],
+  "describe.form": [
+    "Form",
+    "Formulario"
+  ],
+  "describe.gap": [
+    "Gap",
+    "Separación"
+  ],
+  "describe.gone": [
+    "Removed: {what}",
+    "Quitado: {what}"
+  ],
+  "describe.heading_level": [
+    "Heading level",
+    "Nivel del título"
+  ],
+  "describe.hidden_from_search_engines": [
+    "Hidden from search engines",
+    "Oculto para los buscadores"
+  ],
+  "describe.icon": [
+    "Icon",
+    "Icono"
+  ],
+  "describe.image": [
+    "Picture",
+    "Imagen"
+  ],
+  "describe.is_now": [
+    "“{before}” is now “{after}”",
+    "“{before}” ahora es “{after}”"
+  ],
+  "describe.kind_of_block": [
+    "Kind of block",
+    "Tipo de bloque"
+  ],
+  "describe.label": [
+    "Label",
+    "Texto"
+  ],
+  "describe.link": [
+    "Link",
+    "Enlace"
+  ],
+  "describe.links_below_each_other": [
+    "Links below each other",
+    "Enlaces uno debajo de otro"
+  ],
+  "describe.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "describe.new_one": [
+    "New: {what}",
+    "Nuevo: {what}"
+  ],
+  "describe.no": [
+    "No",
+    "No"
+  ],
+  "describe.old_addresses_that_lead_here": [
+    "Old addresses that lead here",
+    "Direcciones antiguas que llevan aquí"
+  ],
+  "describe.on_phones": [
+    " on phones",
+    " en teléfonos"
+  ],
+  "describe.on_tablets": [
+    " on tablets",
+    " en tabletas"
+  ],
+  "describe.open_from_the_start": [
+    "Open from the start",
+    "Abierto desde el principio"
+  ],
+  "describe.padding": [
+    "Padding",
+    "Espacio interior"
+  ],
+  "describe.page_title": [
+    "Page title",
+    "Título de la página"
+  ],
+  "describe.picture_before_it_plays": [
+    "Picture before it plays",
+    "Imagen antes de reproducir"
+  ],
+  "describe.position": [
+    "Position",
+    "Posición"
+  ],
+  "describe.search_title": [
+    "Name in search results",
+    "Nombre en los resultados de búsqueda"
+  ],
+  "describe.shared_part": [
+    "Shared part",
+    "Parte compartida"
+  ],
+  "describe.short_description": [
+    "Short description",
+    "Descripción corta"
+  ],
+  "describe.social_description": [
+    "Description when shared",
+    "Descripción al compartir"
+  ],
+  "describe.social_image": [
+    "Picture when shared",
+    "Imagen al compartir"
+  ],
+  "describe.social_title": [
+    "Name when shared",
+    "Nombre al compartir"
+  ],
+  "describe.style_of_the_site": [
+    "Style of the site",
+    "Estilo del sitio"
+  ],
+  "describe.text": [
+    "Text",
+    "Texto"
+  ],
+  "describe.text_formatting": [
+    "Text formatting",
+    "Formato del texto"
+  ],
+  "describe.the_whole_page": [
+    "The whole page",
+    "Toda la página"
+  ],
+  "describe.video": [
+    "Video",
+    "Video"
+  ],
+  "describe.what_this_page_says_itself": [
+    "What this page says itself",
+    "Lo que dice esta página"
+  ],
+  "describe.while_pointed_at": [
+    " while pointed at",
+    " con el ratón encima"
+  ],
+  "describe.with_inside": [
+    ", with {count} {value} inside",
+    ", con {count} {value} dentro"
+  ],
+  "describe.with_the_keyboard_focus": [
+    " with the keyboard focus",
+    " con el foco del teclado"
+  ],
+  "describe.word_for_one_more": [
+    "Word for one more",
+    "Palabra para uno más"
+  ],
+  "describe.written_as": [
+    "Written as",
+    "Escrito como"
+  ],
+  "describe.yes": [
+    "Yes",
+    "Sí"
+  ],
+  "history.back": [
+    "Back to what is live",
+    "Volver a lo que está en línea"
+  ],
+  "history.backDone": [
+    "The draft is what visitors see. Your changes are in History.",
+    "El borrador es lo que ven los visitantes. Tus cambios están en el Historial."
+  ],
+  "history.backLate": [
+    "You have written something since. Your changes are in History.",
+    "Has escrito algo desde entonces. Tus cambios están en el Historial."
+  ],
+  "history.backLine": [
+    "Your changes are in History.",
+    "Tus cambios están en el Historial."
+  ],
+  "history.backTitle": [
+    "The draft is what visitors see",
+    "El borrador es lo que ven los visitantes"
+  ],
+  "history.draft": [
+    "The draft",
+    "El borrador"
+  ],
+  "history.earlier": [
+    "Before",
+    "Antes"
+  ],
+  "history.empty": [
+    "Each time you publish, a version is kept here. You can also keep one by hand.",
+    "Cada vez que publicas, aquí se guarda una versión. También puedes guardar una a mano."
+  ],
+  "history.failed": [
+    "Couldn’t load the history.",
+    "No se pudo cargar el historial."
+  ],
+  "history.first": [
+    "This is the first version, so there is nothing to compare it with.",
+    "Esta es la primera versión, así que no hay con qué compararla."
+  ],
+  "history.former": [
+    "Former member",
+    "Exmiembro"
+  ],
+  "history.hideBoth": [
+    "Hide both",
+    "Ocultar ambas"
+  ],
+  "history.hint": [
+    "Arrow keys go from one version to the next.",
+    "Las flechas del teclado pasan de una versión a la siguiente."
+  ],
+  "history.keep": [
+    "Keep this version",
+    "Guardar esta versión"
+  ],
+  "history.keepNow": [
+    "Keep the draft as it is now",
+    "Guardar el borrador como está ahora"
+  ],
+  "history.kinds.named": [
+    "Kept by hand",
+    "Guardada a mano"
+  ],
+  "history.kinds.published": [
+    "Published",
+    "Publicado"
+  ],
+  "history.kinds.safety": [
+    "Before a big change",
+    "Antes de un cambio grande"
+  ],
+  "history.later": [
+    "After",
+    "Después"
+  ],
+  "history.list": [
+    "Versions",
+    "Versiones"
+  ],
+  "history.loading": [
+    "Loading the history…",
+    "Cargando el historial…"
+  ],
+  "history.look.differs": [
+    "Different: {parts}",
+    "Distinto: {parts}"
+  ],
+  "history.look.empty": [
+    "Each time you publish a change of the look, it is kept here.",
+    "Cada vez que publicas un cambio de la apariencia, se guarda aquí."
+  ],
+  "history.look.parts.around": [
+    "Shared parts at the top and bottom",
+    "Partes compartidas arriba y abajo"
+  ],
+  "history.look.parts.design": [
+    "Names and styles",
+    "Nombres y estilos"
+  ],
+  "history.look.parts.favicon": [
+    "Site icon",
+    "Icono del sitio"
+  ],
+  "history.look.parts.footer": [
+    "Footer",
+    "Pie de página"
+  ],
+  "history.look.parts.header": [
+    "Header",
+    "Encabezado"
+  ],
+  "history.look.parts.links": [
+    "Menu",
+    "Menú"
+  ],
+  "history.look.parts.theme": [
+    "Colors and fonts",
+    "Colores y fuentes"
+  ],
+  "history.look.parts.webfont_url": [
+    "Web font",
+    "Fuente web"
+  ],
+  "history.look.restore": [
+    "Bring this look back",
+    "Recuperar esta apariencia"
+  ],
+  "history.look.restoreLive": [
+    "Visitors see it at once. The look of now stays in this list.",
+    "Los visitantes la ven al instante. La apariencia de ahora se queda en esta lista."
+  ],
+  "history.look.restored": [
+    "This look is online again.",
+    "Esta apariencia está en línea de nuevo."
+  ],
+  "history.look.title": [
+    "History of the look",
+    "Historial de la apariencia"
+  ],
+  "history.moved": [
+    "It was changed a moment ago. Close this and open it again.",
+    "Cambió hace un momento. Cierra esto y vuelve a abrirlo."
+  ],
+  "history.name": [
+    "Name of this version",
+    "Nombre de esta versión"
+  ],
+  "history.none": [
+    "No versions yet",
+    "Aún no hay versiones"
+  ],
+  "history.notLive": [
+    "Visitors see nothing of this yet, so everything in it is new.",
+    "Los visitantes aún no ven nada de esto, así que todo es nuevo."
+  ],
+  "history.notWords": [
+    "Dashed lines show what changed in another way than its words.",
+    "Las líneas discontinuas muestran lo que cambió aparte de las palabras."
+  ],
+  "history.nothing": [
+    "Nothing is different.",
+    "No hay ninguna diferencia."
+  ],
+  "history.now": [
+    "Visitors see now",
+    "Los visitantes ven ahora"
+  ],
+  "history.putBack": [
+    "Put back online",
+    "Volver a publicar"
+  ],
+  "history.remove": [
+    "Delete this version",
+    "Eliminar esta versión"
+  ],
+  "history.removeNo": [
+    "Keep it",
+    "Conservar"
+  ],
+  "history.removeSure": [
+    "Delete it for good?",
+    "¿Eliminarla para siempre?"
+  ],
+  "history.removeYes": [
+    "Delete",
+    "Eliminar"
+  ],
+  "history.restore": [
+    "Restore this version",
+    "Restaurar esta versión"
+  ],
+  "history.restoreDraft": [
+    "It goes into your draft. Visitors see it once you publish.",
+    "Va a tu borrador. Los visitantes la verán cuando publiques."
+  ],
+  "history.restored": [
+    "The draft is as in this version again. Visitors see it once you publish.",
+    "El borrador vuelve a estar como en esta versión. Los visitantes lo verán cuando publiques."
+  ],
+  "history.restoredLine": [
+    "Visitors see it once you publish. What you had is in History.",
+    "Los visitantes lo verán cuando publiques. Lo que tenías está en el Historial."
+  ],
+  "history.restoredTitle": [
+    "The older version is your draft",
+    "La versión anterior es ahora tu borrador"
+  ],
+  "history.restoring": [
+    "Restoring…",
+    "Restaurando…"
+  ],
+  "history.same": [
+    "The draft is the same as what visitors see.",
+    "El borrador es igual a lo que ven los visitantes."
+  ],
+  "history.settings": [
+    "Address and settings",
+    "Dirección y ajustes"
+  ],
+  "history.showBoth": [
+    "Show both side by side",
+    "Mostrar ambas lado a lado"
+  ],
+  "history.since": [
+    {
+      "one": "{count} change since it was published",
+      "other": "{count} changes since it was published"
+    },
+    {
+      "one": "{count} cambio desde que se publicó",
+      "other": "{count} cambios desde que se publicó"
+    }
+  ],
+  "history.sinceBefore": [
+    "What was new in it",
+    "Qué era nuevo en ella"
+  ],
+  "history.title": [
+    "History",
+    "Historial"
+  ],
+  "history.today": [
+    "Today",
+    "Hoy"
+  ],
+  "history.untilNow": [
+    "What changed since",
+    "Qué cambió después"
+  ],
+  "history.versionFailed": [
+    "Couldn’t load this version.",
+    "No se pudo cargar esta versión."
+  ],
+  "history.what": [
+    "What to mark",
+    "Qué marcar"
+  ],
+  "history.yesterday": [
+    "Yesterday",
+    "Ayer"
+  ]
+}

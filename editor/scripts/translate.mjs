@@ -11,7 +11,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sameHoles } from '../plugins/words.ts';
+import { fewerHoles, sameHoles } from '../plugins/words.ts';
 import { LANGUAGES } from '../src/words/languages.ts';
 import { serverTexts } from './server.mjs';
 import { ROOT, SRC } from './texts.mjs';
@@ -57,6 +57,8 @@ const place = (key) => {
   return { book, name, own: mark === ':' };
 };
 
+const fits = (key, text, own) => (key.startsWith('server:') ? fewerHoles(text, own) : sameHoles(text, own));
+
 /** `{ missing, changed, left }` of a language: names of texts, the last of those that nothing shows. */
 export function state(language, all = english(), read = (book) => load(join(SRC, 'words', language, book + '.json'))) {
   const books = new Map();
@@ -66,7 +68,7 @@ export function state(language, all = english(), read = (book) => load(join(SRC,
     const { book, name, own } = place(key);
     const has = bookOf(book)[name];
     if (has === undefined) out.missing.push(key);
-    else if (own ? !sameHoles(text, has) : JSON.stringify(has[0]) !== JSON.stringify(text) || !sameHoles(text, has[1])) out.changed.push(key);
+    else if (own ? !fits(key, text, has) : JSON.stringify(has[0]) !== JSON.stringify(text) || !sameHoles(text, has[1])) out.changed.push(key);
   }
   for (const [book, texts] of books) for (const name of Object.keys(texts)) if (!all.has(`${book}.${name}`) && !all.has(`${book}:${name}`)) out.left.push(/^(names|server)$/.test(book) ? `${book}:${name}` : `${book}.${name}`);
   return out;
@@ -77,7 +79,7 @@ export function put(language, done, all = english()) {
   for (const [key, own] of Object.entries(done)) {
     const { book, name, own: itself } = place(key);
     if (!all.has(key)) throw new Error(`nothing shows ${key}`);
-    if (!sameHoles(all.get(key), own)) throw new Error(`${language}: ${key} has to fill in the same as ${JSON.stringify(all.get(key))}`);
+    if (!fits(key, all.get(key), own)) throw new Error(`${language}: ${key} has to fill in the same as ${JSON.stringify(all.get(key))}`);
     (books[book] ??= load(join(SRC, 'words', language, book + '.json')))[name] = itself ? own : [all.get(key), own];
   }
   save(language, books);

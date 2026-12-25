@@ -1,0 +1,898 @@
+{
+  "Lazy.opening_the_editor": [
+    "Opening the editor…",
+    "Abrindo o editor…"
+  ],
+  "Lazy.the_editor_could_not_be": [
+    "The editor could not be loaded.",
+    "Não foi possível carregar o editor."
+  ],
+  "Lazy.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "LinkPicker.choose_a_file_from_the": [
+    "Choose a file from the library",
+    "Escolha um arquivo da biblioteca"
+  ],
+  "LinkPicker.files": [
+    "Files",
+    "Arquivos"
+  ],
+  "LinkPicker.home_page": [
+    " (home page)",
+    " (página inicial)"
+  ],
+  "LinkPicker.items": [
+    "Items",
+    "Itens"
+  ],
+  "LinkPicker.link_to_a_page_an": [
+    "Link to a page, an item or a file",
+    "Link para uma página, um item ou um arquivo"
+  ],
+  "LinkPicker.loading_pages": [
+    "Loading pages…",
+    "Carregando as páginas…"
+  ],
+  "LinkPicker.nothing_matches": [
+    "Nothing matches “{q}”.",
+    "Nada corresponde a “{q}”."
+  ],
+  "LinkPicker.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "LinkPicker.search_pages_items_and_files": [
+    "Search pages, items and files",
+    "Pesquisar páginas, itens e arquivos"
+  ],
+  "LinkPicker.the_items_of_your_collections": [
+    "Your posts and other content could not be searched.",
+    "Não foi possível pesquisar nos seus posts e outros conteúdos."
+  ],
+  "LinkPicker.the_library_could_not_be": [
+    "The library could not be searched.",
+    "Não foi possível pesquisar na biblioteca."
+  ],
+  "LinkPicker.the_library_could_not_be_2": [
+    "The library could not be opened. Try again.",
+    "Não foi possível abrir a biblioteca. Tente de novo."
+  ],
+  "LinkPicker.the_pages_could_not_be": [
+    "The pages could not be loaded.",
+    "Não foi possível carregar as páginas."
+  ],
+  "LinkPicker.this_site_has_no_pages": [
+    "This site has no pages yet.",
+    "Este site ainda não tem páginas."
+  ],
+  "LinkPicker.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "LinkPicker.type_an_address": [
+    "Type an address",
+    "Digite um endereço"
+  ],
+  "LinkPicker.untitled_page": [
+    "Untitled page",
+    "Página sem título"
+  ],
+  "Panels.add_a_column_after": [
+    "Add a column after",
+    "Adicionar uma coluna depois"
+  ],
+  "Panels.add_a_column_before": [
+    "Add a column before",
+    "Adicionar uma coluna antes"
+  ],
+  "Panels.add_a_link": [
+    "Add a link",
+    "Adicionar um link"
+  ],
+  "Panels.add_a_row_above": [
+    "Add a row above",
+    "Adicionar uma linha acima"
+  ],
+  "Panels.add_a_row_below": [
+    "Add a row below",
+    "Adicionar uma linha abaixo"
+  ],
+  "Panels.add_an_embed": [
+    "Add an embed",
+    "Adicionar conteúdo incorporado"
+  ],
+  "Panels.add_embed": [
+    "Add embed",
+    "Incorporar"
+  ],
+  "Panels.add_link": [
+    "Add link",
+    "Adicionar link"
+  ],
+  "Panels.address_of_the_video_map": [
+    "Address of the video, map or calendar",
+    "Endereço do vídeo, mapa ou agenda"
+  ],
+  "Panels.alt_text": [
+    "Describe the picture",
+    "Descrever a imagem"
+  ],
+  "Panels.alt_text_2": [
+    "Description: {alt}",
+    "Descrição: {alt}"
+  ],
+  "Panels.blocks": [
+    "Blocks",
+    "Blocos"
+  ],
+  "Panels.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Panels.choose_from_this_site": [
+    "Choose from this site…",
+    "Escolher neste site…"
+  ],
+  "Panels.close_find": [
+    "Close find",
+    "Fechar a busca"
+  ],
+  "Panels.column": [
+    "Column",
+    "Coluna"
+  ],
+  "Panels.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "Panels.edit_link": [
+    "Edit link",
+    "Editar link"
+  ],
+  "Panels.enter_an_address": [
+    "Enter an address.",
+    "Digite um endereço."
+  ],
+  "Panels.find_in_text": [
+    "Find in text",
+    "Buscar no texto"
+  ],
+  "Panels.first_row_is_a_heading": [
+    "First row is a heading",
+    "A primeira linha é um título"
+  ],
+  "Panels.found": [
+    "{title} found.",
+    "{title} encontrado."
+  ],
+  "Panels.full_width": [
+    "Full width",
+    "Largura total"
+  ],
+  "Panels.heading_row": [
+    "Heading row",
+    "Linha de título"
+  ],
+  "Panels.image": [
+    "image",
+    "imagem"
+  ],
+  "Panels.link": [
+    "Link",
+    "Link"
+  ],
+  "Panels.link_to": [
+    "Link to",
+    "Link para"
+  ],
+  "Panels.medium": [
+    "Medium",
+    "Médio"
+  ],
+  "Panels.merge_selected_cells": [
+    "Merge selected cells",
+    "Unir as células selecionadas"
+  ],
+  "Panels.more_table_tools": [
+    "More table tools",
+    "Mais ferramentas de tabela"
+  ],
+  "Panels.name": [
+    "Name",
+    "Nome"
+  ],
+  "Panels.name_2": [
+    "Name: {name}",
+    "Nome: {name}"
+  ],
+  "Panels.next_match": [
+    "Next match",
+    "Próxima ocorrência"
+  ],
+  "Panels.no_alt_text_yet": [
+    "No description yet",
+    "Ainda sem descrição"
+  ],
+  "Panels.no_block_called": [
+    "No block called “{query}”",
+    "Nenhum bloco chamado “{query}”"
+  ],
+  "Panels.no_name_yet": [
+    "No name yet",
+    "Ainda sem nome"
+  ],
+  "Panels.not_found": [
+    "Not found",
+    "Não encontrado"
+  ],
+  "Panels.of": [
+    "{value} of {count}",
+    "{value} de {count}"
+  ],
+  "Panels.open": [
+    "Open {href}",
+    "Abrir {href}"
+  ],
+  "Panels.open_in_a_new_tab": [
+    "Open in a new tab",
+    "Abrir em uma nova aba"
+  ],
+  "Panels.original_size": [
+    "Original size",
+    "Tamanho original"
+  ],
+  "Panels.paste_or_type_an_address": [
+    "Paste or type an address",
+    "Cole ou digite um endereço"
+  ],
+  "Panels.play": [
+    "Play",
+    "Tocar"
+  ],
+  "Panels.play_or_pause_the": [
+    "Play or pause the {noun}",
+    "Tocar ou pausar: {noun}"
+  ],
+  "Panels.previous_match": [
+    "Previous match",
+    "Ocorrência anterior"
+  ],
+  "Panels.read_out_to_people_who": [
+    "Read out to people who cannot see the {noun}.",
+    "É lido em voz alta para quem não consegue ver ({noun})."
+  ],
+  "Panels.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "Panels.remove_2": [
+    "Remove {noun}",
+    "Remover: {noun}"
+  ],
+  "Panels.remove_column": [
+    "Remove column",
+    "Remover coluna"
+  ],
+  "Panels.remove_link": [
+    "Remove link",
+    "Remover link"
+  ],
+  "Panels.remove_row": [
+    "Remove row",
+    "Remover linha"
+  ],
+  "Panels.remove_table": [
+    "Remove table",
+    "Remover tabela"
+  ],
+  "Panels.replace": [
+    "Replace {noun}",
+    "Substituir: {noun}"
+  ],
+  "Panels.replace_2": [
+    "Replace",
+    "Substituir"
+  ],
+  "Panels.row": [
+    "Row",
+    "Linha"
+  ],
+  "Panels.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Panels.say_what_the_picture_shows": [
+    "Say what the picture shows, for people who cannot see it. Leave it empty if it is only decoration.",
+    "Diga o que a imagem mostra, para quem não consegue vê-la. Deixe vazio se for só decoração."
+  ],
+  "Panels.search_this_site": [
+    "Search this site",
+    "Pesquisar neste site"
+  ],
+  "Panels.size": [
+    "Size",
+    "Tamanho"
+  ],
+  "Panels.small": [
+    "Small",
+    "Pequeno"
+  ],
+  "Panels.split_cell": [
+    "Split cell",
+    "Dividir célula"
+  ],
+  "Panels.table": [
+    "Table",
+    "Tabela"
+  ],
+  "Panels.text_to_show": [
+    "Text to show",
+    "Texto a mostrar"
+  ],
+  "Panels.the_address_if_left_empty": [
+    "The address, if left empty",
+    "O endereço, se ficar vazio"
+  ],
+  "Panels.type_an_address_or_search": [
+    "Type an address, or search this site",
+    "Digite um endereço ou pesquise neste site"
+  ],
+  "Panels.use_a_web_address_an": [
+    "Use a web address, an email address, or a path such as /about.",
+    "Use um endereço da web, um e-mail ou um caminho como /sobre."
+  ],
+  "Panels.use_the_address_of_a": [
+    "Use the address of a YouTube or Vimeo video, a Google Maps embed, or a Calendly page.",
+    "Use o endereço de um vídeo do YouTube ou Vimeo, um mapa do Google Maps para incorporar ou uma página do Calendly."
+  ],
+  "Panels.visitors_load_it_from_the": [
+    "Visitors load it from the provider when they open the page.",
+    "Os visitantes o carregam do provedor quando abrem a página."
+  ],
+  "Panels.what_visitors_read_on_the": [
+    "What visitors read on the link.",
+    "O que os visitantes leem no link."
+  ],
+  "RichText.a_file": [
+    "a file",
+    "um arquivo"
+  ],
+  "RichText.dismiss_message": [
+    "Dismiss message",
+    "Dispensar mensagem"
+  ],
+  "RichText.done": [
+    "Done",
+    "Concluir"
+  ],
+  "RichText.files": [
+    "{count} files",
+    "{count} arquivos"
+  ],
+  "RichText.find_in_text": [
+    "Find in text",
+    "Buscar no texto"
+  ],
+  "RichText.min_read": [
+    " · {words} min read",
+    " · {words} min de leitura"
+  ],
+  "RichText.the_media_library_could_not": [
+    "The media library could not be opened. Try again.",
+    "Não foi possível abrir a biblioteca de mídia. Tente de novo."
+  ],
+  "RichText.uploading": [
+    "Uploading {value}…",
+    "Enviando {value}…"
+  ],
+  "RichText.use_dark_colors": [
+    "Use dark colors",
+    "Usar cores escuras"
+  ],
+  "RichText.use_light_colors": [
+    "Use light colors",
+    "Usar cores claras"
+  ],
+  "RichText.was_not_uploaded": [
+    "{name} was not uploaded. {error}",
+    "{name} não foi enviado. {error}"
+  ],
+  "RichText.word": [
+    "word",
+    "palavra"
+  ],
+  "RichText.words": [
+    "words",
+    "palavras"
+  ],
+  "RichText.write_paste_or_type_to": [
+    "Write, paste, or type / to add a block",
+    "Escreva, cole ou digite / para adicionar um bloco"
+  ],
+  "RichText.writing": [
+    "Writing: {label}",
+    "Escrevendo: {label}"
+  ],
+  "Toolbar.add_a_block": [
+    "Add a block",
+    "Adicionar um bloco"
+  ],
+  "Toolbar.alt": [
+    "Alt",
+    "Alt"
+  ],
+  "Toolbar.bold": [
+    "Bold",
+    "Negrito"
+  ],
+  "Toolbar.bulleted_list": [
+    "Bulleted list",
+    "Lista com marcadores"
+  ],
+  "Toolbar.clear_formatting": [
+    "Clear formatting",
+    "Limpar formatação"
+  ],
+  "Toolbar.code_block": [
+    "Code block",
+    "Bloco de código"
+  ],
+  "Toolbar.control": [
+    "Control",
+    "Control"
+  ],
+  "Toolbar.ctrl": [
+    "Ctrl",
+    "Ctrl"
+  ],
+  "Toolbar.find_in_text": [
+    "Find in text",
+    "Buscar no texto"
+  ],
+  "Toolbar.formatting": [
+    "Formatting",
+    "Formatação"
+  ],
+  "Toolbar.heading": [
+    "Heading",
+    "Título"
+  ],
+  "Toolbar.highlight": [
+    "Highlight",
+    "Realce"
+  ],
+  "Toolbar.inline_code": [
+    "Inline code",
+    "Código no texto"
+  ],
+  "Toolbar.italic": [
+    "Italic",
+    "Itálico"
+  ],
+  "Toolbar.link": [
+    "Link",
+    "Link"
+  ],
+  "Toolbar.meta": [
+    "Meta",
+    "Meta"
+  ],
+  "Toolbar.mod": [
+    "Mod",
+    "Mod"
+  ],
+  "Toolbar.more_formatting": [
+    "More formatting",
+    "Mais formatação"
+  ],
+  "Toolbar.numbered_list": [
+    "Numbered list",
+    "Lista numerada"
+  ],
+  "Toolbar.quote": [
+    "Quote",
+    "Citação"
+  ],
+  "Toolbar.redo": [
+    "Redo",
+    "Refazer"
+  ],
+  "Toolbar.shift": [
+    "Shift",
+    "Shift"
+  ],
+  "Toolbar.small_heading": [
+    "Small heading",
+    "Título pequeno"
+  ],
+  "Toolbar.strikethrough": [
+    "Strikethrough",
+    "Riscado"
+  ],
+  "Toolbar.style": [
+    "Style",
+    "Estilo"
+  ],
+  "Toolbar.subheading": [
+    "Subheading",
+    "Subtítulo"
+  ],
+  "Toolbar.subscript": [
+    "Subscript",
+    "Subscrito"
+  ],
+  "Toolbar.superscript": [
+    "Superscript",
+    "Sobrescrito"
+  ],
+  "Toolbar.task_list": [
+    "Task list",
+    "Lista de tarefas"
+  ],
+  "Toolbar.text": [
+    "Text",
+    "Texto"
+  ],
+  "Toolbar.underline": [
+    "Underline",
+    "Sublinhado"
+  ],
+  "Toolbar.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "Toolbar.write_in_full_screen": [
+    "Write in full screen",
+    "Escrever em tela cheia"
+  ],
+  "blocks.a_line_across": [
+    "A line across",
+    "Uma linha de lado a lado"
+  ],
+  "blocks.a_pdf_or_another_file": [
+    "A PDF or another file to open or save",
+    "Um PDF ou outro arquivo para abrir ou salvar"
+  ],
+  "blocks.a_recording_with_a_player": [
+    "A recording with a player",
+    "Uma gravação com player"
+  ],
+  "blocks.already_uploaded": [
+    "Already uploaded",
+    "Já enviado"
+  ],
+  "blocks.audio": [
+    "Audio",
+    "Áudio"
+  ],
+  "blocks.blockquote_citation": [
+    "blockquote citation",
+    "citação aspas blockquote"
+  ],
+  "blocks.bulleted_list": [
+    "Bulleted list",
+    "Lista com marcadores"
+  ],
+  "blocks.bullets_unordered_ul_points": [
+    "bullets unordered ul points",
+    "marcadores sem ordem ul pontos"
+  ],
+  "blocks.code_block": [
+    "Code block",
+    "Bloco de código"
+  ],
+  "blocks.divider": [
+    "Divider",
+    "Divisória"
+  ],
+  "blocks.document_pdf_download_attachment_media": [
+    "document pdf download attachment media",
+    "documento pdf baixar anexo mídia"
+  ],
+  "blocks.embed": [
+    "Embed",
+    "Conteúdo incorporado"
+  ],
+  "blocks.file": [
+    "File",
+    "Arquivo"
+  ],
+  "blocks.film_movie_clip_media": [
+    "film movie clip media",
+    "filme vídeo clipe mídia"
+  ],
+  "blocks.heading": [
+    "Heading",
+    "Título"
+  ],
+  "blocks.heading_h3_medium": [
+    "heading h3 medium",
+    "título h3 médio"
+  ],
+  "blocks.horizontal_rule_hr_separator": [
+    "horizontal rule hr separator",
+    "linha horizontal hr separador"
+  ],
+  "blocks.image": [
+    "Picture",
+    "Imagem"
+  ],
+  "blocks.image_from_library": [
+    "Picture from library",
+    "Imagem da biblioteca"
+  ],
+  "blocks.in_any_order": [
+    "In any order",
+    "Em qualquer ordem"
+  ],
+  "blocks.inside_a_section": [
+    "Inside a section",
+    "Dentro de uma seção"
+  ],
+  "blocks.inside_a_subsection": [
+    "Inside a subsection",
+    "Dentro de uma subseção"
+  ],
+  "blocks.keeps_every_space": [
+    "Keeps every space",
+    "Mantém todos os espaços"
+  ],
+  "blocks.media_picture_photo": [
+    "media picture photo",
+    "mídia imagem foto"
+  ],
+  "blocks.mp4_or_webm_with_its": [
+    "MP4 or WebM, with its captions",
+    "MP4 ou WebM, com as legendas"
+  ],
+  "blocks.numbered_list": [
+    "Numbered list",
+    "Lista numerada"
+  ],
+  "blocks.ordered_ol_steps": [
+    "ordered ol steps",
+    "ordenada ol passos"
+  ],
+  "blocks.paragraph_normal": [
+    "paragraph normal",
+    "parágrafo normal"
+  ],
+  "blocks.picture_photo_upload": [
+    "picture photo upload",
+    "imagem foto enviar"
+  ],
+  "blocks.plain_paragraph": [
+    "Plain paragraph",
+    "Parágrafo simples"
+  ],
+  "blocks.pre_snippet_program": [
+    "pre snippet program",
+    "pre trecho programa"
+  ],
+  "blocks.quote": [
+    "Quote",
+    "Citação"
+  ],
+  "blocks.rows_and_columns": [
+    "Rows and columns",
+    "Linhas e colunas"
+  ],
+  "blocks.small_heading": [
+    "Small heading",
+    "Título pequeno"
+  ],
+  "blocks.someone_elses_words": [
+    "Someone else’s words",
+    "Palavras de outra pessoa"
+  ],
+  "blocks.sound_music_podcast_media": [
+    "sound music podcast media",
+    "som música podcast mídia"
+  ],
+  "blocks.starts_a_section": [
+    "Starts a section",
+    "Começa uma seção"
+  ],
+  "blocks.step_by_step": [
+    "Step by step",
+    "Passo a passo"
+  ],
+  "blocks.subheading": [
+    "Subheading",
+    "Subtítulo"
+  ],
+  "blocks.table": [
+    "Table",
+    "Tabela"
+  ],
+  "blocks.task_list": [
+    "Task list",
+    "Lista de tarefas"
+  ],
+  "blocks.text": [
+    "Text",
+    "Texto"
+  ],
+  "blocks.title_h1_h2_large": [
+    "title h1 h2 large",
+    "título h1 h2 grande"
+  ],
+  "blocks.todo_checklist_checkbox": [
+    "todo checklist checkbox",
+    "tarefas lista de verificação caixa"
+  ],
+  "blocks.upload_from_this_device": [
+    "Upload from this device",
+    "Enviar deste aparelho"
+  ],
+  "blocks.video": [
+    "Video",
+    "Vídeo"
+  ],
+  "blocks.with_checkboxes": [
+    "With checkboxes",
+    "Com caixas de seleção"
+  ],
+  "blocks.youtube_video_map_calendar_iframe": [
+    "youtube video map calendar iframe",
+    "youtube vídeo mapa agenda iframe"
+  ],
+  "blocks.youtube_vimeo_google_maps_calendly": [
+    "YouTube, Vimeo, Google Maps, Calendly",
+    "YouTube, Vimeo, Google Maps, Calendly"
+  ],
+  "clipboard.files_cannot_be_added_here": [
+    "Files cannot be added here.",
+    "Não dá para adicionar arquivos aqui."
+  ],
+  "commands.file": [
+    "File",
+    "Arquivo"
+  ],
+  "inPlace.text_of_this_block": [
+    "Text of this block",
+    "Texto deste bloco"
+  ],
+  "languages.bash": [
+    "Bash",
+    "Bash"
+  ],
+  "languages.diff": [
+    "Diff",
+    "Diff"
+  ],
+  "languages.go": [
+    "Go",
+    "Go"
+  ],
+  "languages.java": [
+    "Java",
+    "Java"
+  ],
+  "languages.kotlin": [
+    "Kotlin",
+    "Kotlin"
+  ],
+  "languages.markdown": [
+    "Markdown",
+    "Markdown"
+  ],
+  "languages.plain_text": [
+    "Plain text",
+    "Texto simples"
+  ],
+  "languages.python": [
+    "Python",
+    "Python"
+  ],
+  "languages.ruby": [
+    "Ruby",
+    "Ruby"
+  ],
+  "languages.rust": [
+    "Rust",
+    "Rust"
+  ],
+  "languages.swift": [
+    "Swift",
+    "Swift"
+  ],
+  "links.untitled": [
+    "Untitled",
+    "Sem título"
+  ],
+  "paste.figure_a": [
+    "figure a",
+    "figura a"
+  ],
+  "schema.file": [
+    "File",
+    "Arquivo"
+  ],
+  "uploads.the_server_did_not_accept": [
+    "The server did not accept this file.",
+    "O servidor não aceitou este arquivo."
+  ],
+  "view.heading": [
+    "Heading",
+    "Título"
+  ],
+  "view.write_or_type_to_add": [
+    "Write, or type / to add a block",
+    "Escreva, ou digite / para adicionar um bloco"
+  ],
+  "views.add_a_caption": [
+    "Add a caption",
+    "Adicionar uma legenda"
+  ],
+  "views.choose_from_library": [
+    "Choose from library",
+    "Escolher da biblioteca"
+  ],
+  "views.code_language": [
+    "Code language",
+    "Linguagem do código"
+  ],
+  "views.done": [
+    "Done",
+    "Concluir"
+  ],
+  "views.embed": [
+    "embed",
+    "conteúdo incorporado"
+  ],
+  "views.file": [
+    "file",
+    "arquivo"
+  ],
+  "views.not_included": [
+    "{noun}{noun2} not included",
+    "{noun}{noun2}: não entrou"
+  ],
+  "views.picture": [
+    "picture",
+    "imagem"
+  ],
+  "views.plays_on_the_published_page": [
+    "Plays on the published page",
+    "Toca na página publicada"
+  ],
+  "views.recording": [
+    "recording",
+    "gravação"
+  ],
+  "views.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "views.the": [
+    "The {noun}",
+    "Seu arquivo ({noun})"
+  ],
+  "views.this_is_on_your_page": [
+    "This {noun} is on {host}. Your page only shows {noun2}s from your library.",
+    "Isto está em {host} ({noun}). Sua página só mostra o que está na sua biblioteca ({noun2})."
+  ],
+  "views.this_was_not_uploaded": [
+    "This {noun} was not uploaded.",
+    "Isto não foi enviado ({noun})."
+  ],
+  "views.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "views.uploading": [
+    "Uploading {name}…",
+    "Enviando {name}…"
+  ],
+  "views.video": [
+    "video",
+    "vídeo"
+  ],
+  "views.was_not_uploaded": [
+    "{name} was not uploaded",
+    "{name}: não foi enviado"
+  ]
+}

@@ -1,0 +1,262 @@
+{
+  "SaveStatus.also_here": [
+    "Also here: {names}",
+    "Também aqui: {names}"
+  ],
+  "SaveStatus.and_more": [
+    "And {value} more.",
+    "E mais {value}."
+  ],
+  "SaveStatus.copied": [
+    "Copied",
+    "Copiado"
+  ],
+  "SaveStatus.copy_mine": [
+    "Copy mine",
+    "Copiar a minha"
+  ],
+  "SaveStatus.couldnt_copy": [
+    "Couldn’t copy",
+    "Não foi possível copiar"
+  ],
+  "SaveStatus.discard_mine": [
+    "Discard mine",
+    "Descartar a minha"
+  ],
+  "SaveStatus.discard_my_edits": [
+    "Discard my edits",
+    "Descartar minhas edições"
+  ],
+  "SaveStatus.discard_this_edit": [
+    "Discard this edit",
+    "Descartar esta edição"
+  ],
+  "SaveStatus.edits_not_saved": [
+    "Edits not saved",
+    "Edições não salvas"
+  ],
+  "SaveStatus.edits_on_another_arent_saved": [
+    "Edits on another {noun} aren’t saved",
+    "Edições ainda não salvas em outro lugar ({noun})"
+  ],
+  "SaveStatus.keep_mine": [
+    "Keep mine",
+    "Manter a minha"
+  ],
+  "SaveStatus.loading_the_saved": [
+    "Loading the saved {noun}…",
+    "Carregando a versão salva ({noun})…"
+  ],
+  "SaveStatus.needs_attention": [
+    "Needs attention",
+    "Precisa de atenção"
+  ],
+  "SaveStatus.not_saved_will_retry": [
+    "Not saved, will retry",
+    "Não salvo, vamos tentar de novo"
+  ],
+  "SaveStatus.offline": [
+    "Offline",
+    "Sem conexão"
+  ],
+  "SaveStatus.offline_will_retry": [
+    "Offline, will retry",
+    "Sem conexão, vamos tentar de novo"
+  ],
+  "SaveStatus.open_the_demo": [
+    "Open the demo",
+    "Abrir a demonstração"
+  ],
+  "SaveStatus.other_version": [
+    "Other version",
+    "Outra versão"
+  ],
+  "SaveStatus.retry": [
+    "Retry",
+    "Tentar de novo"
+  ],
+  "SaveStatus.saved": [
+    "Saved",
+    "Salvo"
+  ],
+  "SaveStatus.saving": [
+    "Saving…",
+    "Salvando…"
+  ],
+  "SaveStatus.sign_in": [
+    "Sign in",
+    "Entrar"
+  ],
+  "SaveStatus.this_edit_is_kept_on": [
+    "This edit is kept on this device until you change or discard it. The others are saved.",
+    "Esta edição fica guardada neste aparelho até você mudá-la ou descartá-la. As outras estão salvas."
+  ],
+  "SaveStatus.untitled": [
+    "Untitled {noun}",
+    "Sem título ({noun})"
+  ],
+  "SaveStatus.use_theirs": [
+    "Use theirs",
+    "Usar a da outra pessoa"
+  ],
+  "SaveStatus.you_both_edited_the_same": [
+    "You both edited the same thing, so nothing was overwritten.",
+    "Vocês dois editaram a mesma coisa, então nada foi sobrescrito."
+  ],
+  "SaveStatus.your_edits_are_kept_on": [
+    "Your edits are kept on this device until you decide.",
+    "Suas edições ficam guardadas neste aparelho até você decidir."
+  ],
+  "SaveStatus.your_edits_are_kept_on_2": [
+    "Your edits are kept on this device. Select to try again now.",
+    "Suas edições estão guardadas neste aparelho. Selecione para tentar de novo agora."
+  ],
+  "SaveStatus.your_edits_are_older_than": [
+    "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
+    "Suas edições são mais antigas do que as alterações com que o Gesso consegue compará-las, então nada foi sobrescrito."
+  ],
+  "SaveStatus.yours": [
+    "Yours",
+    "A sua"
+  ],
+  "client.invalid_response": [
+    "invalid response",
+    "resposta inválida"
+  ],
+  "fieldLabels.collection": [
+    "collection",
+    "coleção"
+  ],
+  "fieldLabels.of_a_block": [
+    "{block} {field}",
+    "{field} ({block})"
+  ],
+  "fieldLabels.paragraph": [
+    "paragraph",
+    "parágrafo"
+  ],
+  "fieldLabels.position": [
+    "position",
+    "posição"
+  ],
+  "pageEdits.changed": [
+    "Changed",
+    "Alterado"
+  ],
+  "pageEdits.cleared": [
+    "Cleared",
+    "Esvaziado"
+  ],
+  "pageEdits.deleted": [
+    "Deleted",
+    "Excluído"
+  ],
+  "pageEdits.deleted_block": [
+    "Deleted block",
+    "Bloco excluído"
+  ],
+  "pageEdits.empty": [
+    "Empty",
+    "Vazio"
+  ],
+  "pageEdits.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "pageEdits.moved_or_changed": [
+    "Moved or changed",
+    "Movido ou alterado"
+  ],
+  "pageEdits.new": [
+    "New {kind}",
+    "Novo: {kind}"
+  ],
+  "pageEdits.none": [
+    "None",
+    "Nenhum"
+  ],
+  "pageEdits.own_words": [
+    "own words",
+    "palavras próprias"
+  ],
+  "pageEdits.removed": [
+    "Removed",
+    "Removido"
+  ],
+  "persist.page": [
+    "page",
+    "página"
+  ],
+  "queue.another_account_is_signed_in": [
+    "Another account is signed in on this browser now. Sign in as yourself again to save your edits.",
+    "Outra conta entrou neste navegador. Entre de novo com a sua para salvar as edições."
+  ],
+  "queue.someone_else_changed_this": [
+    "Someone else changed this {noun}.",
+    "Outra pessoa fez alterações aqui ({noun})."
+  ],
+  "queue.the_server_refused_this_edit": [
+    "The server refused this edit.",
+    "O servidor recusou esta edição."
+  ],
+  "queue.the_server_refused_this_edit_2": [
+    "The server refused this edit: {said}",
+    "O servidor recusou esta edição: {said}"
+  ],
+  "queue.this_was_deleted": [
+    "This {noun} was deleted.",
+    "Isto foi excluído ({noun})."
+  ],
+  "queue.you_dont_have_permission_to": [
+    "You don’t have permission to edit this {noun}.",
+    "Você não tem permissão para editar aqui ({noun})."
+  ],
+  "queue.your_edits_arent_saved_yet": [
+    "Your edits aren’t saved yet. They’re kept on this device and will be sent again.",
+    "Suas edições ainda não estão salvas. Elas ficam guardadas neste aparelho e serão enviadas de novo."
+  ],
+  "queue.youre_signed_out_sign_in": [
+    "You’re signed out. Sign in again to save your edits.",
+    "Você saiu da conta. Entre de novo para salvar suas edições."
+  ],
+  "request.couldnt_reach_the_server_check": [
+    "Couldn’t reach the server. Check your connection.",
+    "Não foi possível falar com o servidor. Verifique a conexão."
+  ],
+  "request.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "Não deu certo. Tente de novo."
+  ],
+  "saves.block_full_the_rest_isnt": [
+    "Block full, the rest isn’t kept",
+    "Bloco cheio, o resto não será guardado"
+  ],
+  "saves.latest_changes_loaded": [
+    "Latest changes loaded",
+    "Últimas alterações carregadas"
+  ],
+  "saves.only_the_blocks": [
+    "Only what is on the page changed. Its title and settings stayed as they are. Other versions are in History.",
+    "Só mudou o que está na página. O título e as configurações ficaram como estavam. As outras versões estão no Histórico."
+  ],
+  "saves.s_changes_loaded": [
+    "{name}’s changes loaded",
+    "Alterações de {name} carregadas"
+  ],
+  "saves.this_block_is_full_move": [
+    "This block is full. Move part of the text to another block.",
+    "Este bloco está cheio. Passe parte do texto para outro bloco."
+  ],
+  "saves.youre_signed_out_sign_in": [
+    "You’re signed out. Sign in again to keep editing.",
+    "Você saiu da conta. Entre de novo para continuar editando."
+  ],
+  "upload.cancelled": [
+    "Cancelled",
+    "Cancelado"
+  ],
+  "upload.the_connection_was_lost_check": [
+    "The connection was lost. Check it and try again.",
+    "A conexão caiu. Verifique-a e tente de novo."
+  ]
+}

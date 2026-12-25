@@ -1,0 +1,1538 @@
+{
+  "ai.AiPanel.api_key": [
+    "API key",
+    "Chave de API"
+  ],
+  "ai.AiPanel.ask_ai": [
+    "Ask AI",
+    "Perguntar à IA"
+  ],
+  "ai.AiPanel.base_url": [
+    "Base URL",
+    "URL base"
+  ],
+  "ai.AiPanel.browser_storage_is_unavailable_enter": [
+    "Browser storage is unavailable. Enter your prompt here.",
+    "O armazenamento do navegador não está disponível. Escreva seu pedido aqui."
+  ],
+  "ai.AiPanel.connection_succeeded": [
+    "Connection succeeded.",
+    "A conexão deu certo."
+  ],
+  "ai.AiPanel.custom_model_id": [
+    "Custom model ID",
+    "ID de um modelo próprio"
+  ],
+  "ai.AiPanel.describe_a_change": [
+    "Describe a change",
+    "Descreva uma alteração"
+  ],
+  "ai.AiPanel.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "ai.AiPanel.ends_in": [
+    "ends in {hint}",
+    "termina em {hint}"
+  ],
+  "ai.AiPanel.gesso_not_booted": [
+    "gesso not booted",
+    "o gesso não foi iniciado"
+  ],
+  "ai.AiPanel.history": [
+    "History",
+    "Histórico"
+  ],
+  "ai.AiPanel.local_and_lan_addresses_are": [
+    "Local and LAN addresses are blocked unless the server is started with --allow-local-ai.",
+    "Endereços locais e de rede local são bloqueados, a menos que o servidor seja iniciado com --allow-local-ai."
+  ],
+  "ai.AiPanel.model": [
+    "Model{value}{customModel}{note}",
+    "Modelo{value}{customModel}{note}"
+  ],
+  "ai.AiPanel.model_id": [
+    "model id",
+    "ID do modelo"
+  ],
+  "ai.AiPanel.no_api_key": [
+    "no API key",
+    "sem chave de API"
+  ],
+  "ai.AiPanel.no_page_is_open": [
+    "No page is open.",
+    "Nenhuma página aberta."
+  ],
+  "ai.AiPanel.optional": [
+    " (optional)",
+    " (opcional)"
+  ],
+  "ai.AiPanel.provider": [
+    "Provider",
+    "Provedor"
+  ],
+  "ai.AiPanel.rather_connect": [
+    "Use Claude or ChatGPT without a key",
+    "Usar Claude ou ChatGPT sem chave"
+  ],
+  "ai.AiPanel.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "ai.AiPanel.remove_the_saved_api_key": [
+    "Remove the saved API key? AI stops working until you add one again.",
+    "Remover a chave de API salva? A IA para de funcionar até você adicionar outra."
+  ],
+  "ai.AiPanel.save_key": [
+    "Save key",
+    "Salvar chave"
+  ],
+  "ai.AiPanel.send": [
+    "Send",
+    "Enviar"
+  ],
+  "ai.AiPanel.test_connection": [
+    "Test connection",
+    "Testar conexão"
+  ],
+  "ai.AiPanel.the_model_returned_an_invalid": [
+    "The model returned an invalid change.",
+    "O modelo devolveu uma alteração inválida."
+  ],
+  "ai.AiPanel.the_provider_did_not_answer": [
+    "The provider did not answer.",
+    "O provedor não respondeu."
+  ],
+  "ai.AiPanel.the_server_answered": [
+    "The server answered {status}.",
+    "O servidor respondeu {status}."
+  ],
+  "ai.AiPanel.unexpected_response_from_the_server": [
+    "Unexpected response from the server.",
+    "Resposta inesperada do servidor."
+  ],
+  "ai.AiPanel.what_it_is_for": [
+    "Only needed for the AI tab beside a page, where you describe a change and Gesso shows it to you first. It works with a key of a provider such as OpenAI, which charges you for each request.",
+    "Só é necessária para a aba IA ao lado de uma página, onde você descreve uma alteração e o Gesso a mostra antes para você. Funciona com a chave de um provedor como a OpenAI, que cobra por cada pedido."
+  ],
+  "ai.AiSlot.ai": [
+    "AI",
+    "IA"
+  ],
+  "ai.AiSlot.couldnt_load_ai": [
+    "Couldn’t load AI.",
+    "Não foi possível carregar a IA."
+  ],
+  "ai.models.anthropic": [
+    "Anthropic",
+    "Anthropic"
+  ],
+  "ai.models.claude_fable_52": [
+    "Claude Fable 5.2",
+    "Claude Fable 5.2"
+  ],
+  "ai.models.claude_haiku_55": [
+    "Claude Haiku 5.5",
+    "Claude Haiku 5.5"
+  ],
+  "ai.models.claude_opus_55": [
+    "Claude Opus 5.5",
+    "Claude Opus 5.5"
+  ],
+  "ai.models.claude_sonnet_55": [
+    "Claude Sonnet 5.5",
+    "Claude Sonnet 5.5"
+  ],
+  "ai.models.custom_openai_compatible": [
+    "Custom (OpenAI-compatible)",
+    "Outro (compatível com OpenAI)"
+  ],
+  "ai.models.gemini_38_flash": [
+    "Gemini 3.8 Flash",
+    "Gemini 3.8 Flash"
+  ],
+  "ai.models.gemini_4_carbon": [
+    "Gemini 4 Carbon",
+    "Gemini 4 Carbon"
+  ],
+  "ai.models.gemini_4_neon": [
+    "Gemini 4 Neon",
+    "Gemini 4 Neon"
+  ],
+  "ai.models.google": [
+    "Google",
+    "Google"
+  ],
+  "ai.models.gpt_oss_120b": [
+    "GPT-OSS 120B",
+    "GPT-OSS 120B"
+  ],
+  "ai.models.gpt_oss_20b": [
+    "GPT-OSS 20B",
+    "GPT-OSS 20B"
+  ],
+  "ai.models.grok_47": [
+    "Grok 4.7",
+    "Grok 4.7"
+  ],
+  "ai.models.groq": [
+    "Groq",
+    "Groq"
+  ],
+  "ai.models.llama_33_70b": [
+    "Llama 3.3 70B",
+    "Llama 3.3 70B"
+  ],
+  "ai.models.mistral": [
+    "Mistral",
+    "Mistral"
+  ],
+  "ai.models.mistral_large": [
+    "Mistral Large",
+    "Mistral Large"
+  ],
+  "ai.models.mistral_medium": [
+    "Mistral Medium",
+    "Mistral Medium"
+  ],
+  "ai.models.mistral_small": [
+    "Mistral Small",
+    "Mistral Small"
+  ],
+  "ai.models.provider": [
+    "Provider",
+    "Provedor"
+  ],
+  "content.ContentPanel.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "content.ContentPanel.collections": [
+    "Content types",
+    "Tipos de conteúdo"
+  ],
+  "content.ContentPanel.couldnt_load_content": [
+    "Couldn’t load content.",
+    "Não foi possível carregar o conteúdo."
+  ],
+  "content.ContentPanel.delete_forever": [
+    "Delete forever",
+    "Excluir de vez"
+  ],
+  "content.ContentPanel.delete_forever_with_its_saved": [
+    "Delete “{title}” forever, with its saved versions and comments? This cannot be undone.",
+    "Excluir “{title}” de vez, com as versões salvas e os comentários? Não dá para desfazer."
+  ],
+  "content.ContentPanel.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "content.ContentPanel.gesso_not_booted": [
+    "gesso not booted",
+    "o gesso não foi iniciado"
+  ],
+  "content.ContentPanel.is_back_as_a_draft": [
+    "“{restored}” is back as a draft. Visitors see it once you publish it.",
+    "“{restored}” está de volta como rascunho. Os visitantes veem quando você publicar."
+  ],
+  "content.ContentPanel.item": [
+    "item",
+    "item"
+  ],
+  "content.ContentPanel.item_template": [
+    "Post layout",
+    "Layout de posts"
+  ],
+  "content.ContentPanel.items": [
+    "items",
+    "itens"
+  ],
+  "content.ContentPanel.items_and_fields_open_in": [
+    "Items and fields open on their own screen. Your edits to this page are kept.",
+    "Itens e campos abrem em uma tela própria. Suas edições nesta página são mantidas."
+  ],
+  "content.ContentPanel.load_more": [
+    "Load more",
+    "Carregar mais"
+  ],
+  "content.ContentPanel.move_to_trash": [
+    "Move {title} to trash",
+    "Mover {title} para a lixeira"
+  ],
+  "content.ContentPanel.no_collections": [
+    "No content types",
+    "Nenhum tipo de conteúdo"
+  ],
+  "content.ContentPanel.no_pages": [
+    "No pages",
+    "Nenhuma página"
+  ],
+  "content.ContentPanel.on_this_page": [
+    "On this page · ",
+    "Nesta página · "
+  ],
+  "content.ContentPanel.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "content.ContentPanel.permanently_delete": [
+    "Permanently delete {title}",
+    "Excluir {title} de vez"
+  ],
+  "content.ContentPanel.rename": [
+    "Rename {title}",
+    "Renomear {title}"
+  ],
+  "content.ContentPanel.restore": [
+    "Restore {title}",
+    "Restaurar {title}"
+  ],
+  "content.ContentPanel.restore_2": [
+    "Restore",
+    "Restaurar"
+  ],
+  "content.ContentPanel.save": [
+    "Save",
+    "Salvar"
+  ],
+  "content.ContentPanel.set_one_up": [
+    "Set one up",
+    "Criar um"
+  ],
+  "content.ContentPanel.slug": [
+    "Address",
+    "Endereço"
+  ],
+  "content.ContentPanel.slug_for": [
+    "Address of {title}",
+    "Endereço de {title}"
+  ],
+  "content.ContentPanel.title": [
+    "Title",
+    "Título"
+  ],
+  "content.ContentPanel.trash": [
+    "Trash",
+    "Lixeira"
+  ],
+  "content.ContentPanel.you_cant_edit_this": [
+    "You can’t edit this.",
+    "Você não pode editar isto."
+  ],
+  "content.api.invalid_response": [
+    "invalid response",
+    "resposta inválida"
+  ],
+  "content.api.that_didnt_work_try_again": [
+    "That didn’t work. Try again.",
+    "Não deu certo. Tente de novo."
+  ],
+  "content.mock.a_page_with_this_slug": [
+    "A page with this address already exists.",
+    "Já existe uma página com este endereço."
+  ],
+  "content.mock.not_found": [
+    "not found",
+    "não encontrado"
+  ],
+  "design.BindMenu.as_stored": [
+    "As stored",
+    "Como está guardado"
+  ],
+  "design.BindMenu.close": [
+    "Close",
+    "Fechar"
+  ],
+  "design.BindMenu.connected": [
+    "Connected",
+    "Conectado"
+  ],
+  "design.BindMenu.couldnt_load_the_fields": [
+    "Couldn’t load the fields.",
+    "Não foi possível carregar os campos."
+  ],
+  "design.BindMenu.disconnect_and_keep_it_as": [
+    "Disconnect and keep it as it is",
+    "Desconectar e manter como está"
+  ],
+  "design.BindMenu.disconnect_and_keep_the_image": [
+    "Disconnect and keep the picture",
+    "Desconectar e manter a imagem"
+  ],
+  "design.BindMenu.disconnect_and_keep_the_text": [
+    "Disconnect and keep the text",
+    "Desconectar e manter o texto"
+  ],
+  "design.BindMenu.empty": [
+    "Empty",
+    "Vazio"
+  ],
+  "design.BindMenu.from_a_field": [
+    "{PART_NAMES} from a field",
+    "{PART_NAMES} a partir de um campo"
+  ],
+  "design.BindMenu.loading_fields": [
+    "Loading fields…",
+    "Carregando os campos…"
+  ],
+  "design.BindMenu.no_field_matches": [
+    "No field matches “{query}”.",
+    "Nenhum campo corresponde a “{query}”."
+  ],
+  "design.BindMenu.part_of_the_block": [
+    "Part of the block",
+    "Parte do bloco"
+  ],
+  "design.BindMenu.put_this_block_in_a": [
+    "Put this block in a list of posts or other content to show their fields.",
+    "Coloque este bloco em uma lista de posts ou de outro conteúdo para mostrar os campos deles."
+  ],
+  "design.BindMenu.search_fields": [
+    "Search fields",
+    "Pesquisar campos"
+  ],
+  "design.BindMenu.show_a_field": [
+    "Show a field",
+    "Mostrar um campo"
+  ],
+  "design.BindMenu.this_collection_has_no_field": [
+    "There is no field that fits here.",
+    "Nenhum campo se encaixa aqui."
+  ],
+  "design.BindMenu.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "design.BindMenu.written_as": [
+    "Written as",
+    "Escrito como"
+  ],
+  "design.ContentFields.a_file": [
+    "A file",
+    "Um arquivo"
+  ],
+  "design.ContentFields.add_formatting": [
+    "Add formatting",
+    "Adicionar formatação"
+  ],
+  "design.ContentFields.address": [
+    "Address",
+    "Endereço"
+  ],
+  "design.ContentFields.alt": [
+    "Description",
+    "Descrição"
+  ],
+  "design.ContentFields.alt_text": [
+    "Describe the picture",
+    "Descrever a imagem"
+  ],
+  "design.ContentFields.another_address": [
+    "Another address",
+    "Outro endereço"
+  ],
+  "design.ContentFields.button_label": [
+    "Button label",
+    "Texto do botão"
+  ],
+  "design.ContentFields.choose": [
+    "Choose",
+    "Escolher"
+  ],
+  "design.ContentFields.choose_image": [
+    "Choose a picture",
+    "Escolher uma imagem"
+  ],
+  "design.ContentFields.choose_or_type": [
+    "Choose, or type an address",
+    "Escolha ou digite um endereço"
+  ],
+  "design.ContentFields.content": [
+    "Content",
+    "Conteúdo"
+  ],
+  "design.ContentFields.couldnt_load_collections_select_this": [
+    "Couldn’t load content types. Select this block again to retry.",
+    "Não foi possível carregar os tipos de conteúdo. Selecione este bloco de novo para tentar outra vez."
+  ],
+  "design.ContentFields.couldnt_load_the_settings_of": [
+    "Couldn’t load the settings of this list. Select it again to retry.",
+    "Não foi possível carregar as configurações desta lista. Selecione-a de novo para tentar outra vez."
+  ],
+  "design.ContentFields.couldnt_load_the_settings_of_2": [
+    "Couldn’t load the settings of this block. Open the page again to try once more.",
+    "Não foi possível carregar as configurações deste bloco. Abra a página de novo para tentar outra vez."
+  ],
+  "design.ContentFields.couldnt_load_the_shared_part": [
+    "Couldn’t load the shared part. Select it again to retry.",
+    "Não foi possível carregar a parte compartilhada. Selecione-a de novo para tentar outra vez."
+  ],
+  "design.ContentFields.embed_title": [
+    "Embed title",
+    "Título do conteúdo incorporado"
+  ],
+  "design.ContentFields.entries": [
+    "One more",
+    "Mais um"
+  ],
+  "design.ContentFields.file": [
+    "File",
+    "Arquivo"
+  ],
+  "design.ContentFields.from_the_media_library": [
+    "From the media library",
+    "Da biblioteca de mídia"
+  ],
+  "design.ContentFields.image": [
+    "Picture",
+    "Imagem"
+  ],
+  "design.ContentFields.label": [
+    "Label",
+    "Texto"
+  ],
+  "design.ContentFields.leads_to": [
+    "Leads to",
+    "Leva para"
+  ],
+  "design.ContentFields.level": [
+    "Level",
+    "Nível"
+  ],
+  "design.ContentFields.link": [
+    "Link",
+    "Link"
+  ],
+  "design.ContentFields.link_to_another_file": [
+    "Link to another file",
+    "Link para outro arquivo"
+  ],
+  "design.ContentFields.loading_the_settings_of_this": [
+    "Loading the settings of this list…",
+    "Carregando as configurações desta lista…"
+  ],
+  "design.ContentFields.loading_the_settings_of_this_2": [
+    "Loading the settings of this block…",
+    "Carregando as configurações deste bloco…"
+  ],
+  "design.ContentFields.loading_the_shared_part": [
+    "Loading the shared part…",
+    "Carregando a parte compartilhada…"
+  ],
+  "design.ContentFields.none": [
+    "None",
+    "Nenhum"
+  ],
+  "design.ContentFields.one_is_called": [
+    "One is called",
+    "Um deles se chama"
+  ],
+  "design.ContentFields.only_decoration": [
+    "Only decoration",
+    "Só decoração"
+  ],
+  "design.ContentFields.people_get_a_button": [
+    "A button on the page says “Add another {word}”.",
+    "Um botão na página diz “Adicionar mais: {word}”."
+  ],
+  "design.ContentFields.price_person_line": [
+    "price, person, line",
+    "preço, pessoa, linha"
+  ],
+  "design.ContentFields.rank_1": [
+    "Title of the page",
+    "Título da página"
+  ],
+  "design.ContentFields.rank_2": [
+    "Title of a section",
+    "Título de uma seção"
+  ],
+  "design.ContentFields.rank_3": [
+    "Below a section",
+    "Abaixo de uma seção"
+  ],
+  "design.ContentFields.replace": [
+    "Change",
+    "Mudar"
+  ],
+  "design.ContentFields.replace_image": [
+    "Change the picture",
+    "Trocar a imagem"
+  ],
+  "design.ContentFields.text": [
+    "Text",
+    "Texto"
+  ],
+  "design.ContentFields.this_file_is_no_longer": [
+    "This file is no longer in the library.",
+    "Este arquivo não está mais na biblioteca."
+  ],
+  "design.ContentFields.this_heading_has_formatting_typing": [
+    "This heading has formatting. Typing here removes it; on the page it stays.",
+    "Este título tem formatação. Digitar aqui a remove; na página ela fica."
+  ],
+  "design.ContentFields.title": [
+    "Title",
+    "Título"
+  ],
+  "design.ContentFields.what_this_list_shows_is": [
+    "What this list shows is part of the design.",
+    "O que esta lista mostra faz parte do design."
+  ],
+  "design.ContentFields.with_a_name_people_get": [
+    "With a name, a button on the page adds another one.",
+    "Com um nome, um botão na página adiciona mais um."
+  ],
+  "design.ContentFields.youtube_vimeo_maps_or_calendly": [
+    "YouTube, Vimeo, Maps, or Calendly URL",
+    "URL do YouTube, Vimeo, Maps ou Calendly"
+  ],
+  "design.DesignPanel.align": [
+    "Align",
+    "Alinhar"
+  ],
+  "design.DesignPanel.alignment": [
+    "Alignment",
+    "Alinhamento"
+  ],
+  "design.DesignPanel.and": [
+    " and ",
+    " e "
+  ],
+  "design.DesignPanel.background": [
+    "Background",
+    "Fundo"
+  ],
+  "design.DesignPanel.blur": [
+    "Blur",
+    "Desfoque"
+  ],
+  "design.DesignPanel.border": [
+    "Border",
+    "Borda"
+  ],
+  "design.DesignPanel.border_color": [
+    "Border color",
+    "Cor da borda"
+  ],
+  "design.DesignPanel.border_width": [
+    "Border width",
+    "Largura da borda"
+  ],
+  "design.DesignPanel.button_style": [
+    "Button style",
+    "Estilo do botão"
+  ],
+  "design.DesignPanel.change_everywhere": [
+    "Change “{name}” everywhere",
+    "Mudar “{name}” em toda parte"
+  ],
+  "design.DesignPanel.changes_apply_to_every_screen": [
+    "Changes apply to every screen size.",
+    "As alterações valem para todos os tamanhos de tela."
+  ],
+  "design.DesignPanel.changes_apply_to_phones_480": [
+    "Changes apply to phones, 480 px and narrower.",
+    "As alterações valem para celulares, com 480 px ou menos."
+  ],
+  "design.DesignPanel.changes_apply_to_tablets_and": [
+    "Changes apply to tablets and phones, 768 px and narrower.",
+    "As alterações valem para tablets e celulares, com 768 px ou menos."
+  ],
+  "design.DesignPanel.choose_an_element_on_the": [
+    "Choose an element on the canvas or in Layers to adjust its layout, color and typography.",
+    "Escolha um elemento na página ou em Camadas para ajustar o layout, as cores e a tipografia."
+  ],
+  "design.DesignPanel.direction": [
+    "Direction",
+    "Direção"
+  ],
+  "design.DesignPanel.display": [
+    "Display",
+    "Exibição"
+  ],
+  "design.DesignPanel.double_click_text_on_the": [
+    "Double-click text on the canvas to edit it.",
+    "Clique duas vezes em um texto da página para editá-lo."
+  ],
+  "design.DesignPanel.effects": [
+    "Effects",
+    "Efeitos"
+  ],
+  "design.DesignPanel.fill": [
+    "Fill",
+    "Preenchimento"
+  ],
+  "design.DesignPanel.font": [
+    "Font",
+    "Fonte"
+  ],
+  "design.DesignPanel.font_size": [
+    "Font size",
+    "Tamanho da fonte"
+  ],
+  "design.DesignPanel.gap": [
+    "Gap",
+    "Vão"
+  ],
+  "design.DesignPanel.hard_to_read_contrast_or": [
+    "Hard to read. Its contrast is {value}. Most people can read {needed} or more.",
+    "Difícil de ler. O contraste é {value}. A maioria das pessoas consegue ler com {needed} ou mais."
+  ],
+  "design.DesignPanel.height": [
+    "Height",
+    "Altura"
+  ],
+  "design.DesignPanel.inherit": [
+    "Inherit",
+    "Herdar"
+  ],
+  "design.DesignPanel.inset": [
+    "Inset",
+    "Interna"
+  ],
+  "design.DesignPanel.inset_shadow": [
+    "Inset shadow",
+    "Sombra interna"
+  ],
+  "design.DesignPanel.is_around": [
+    "around",
+    "em volta"
+  ],
+  "design.DesignPanel.is_baseline": [
+    "baseline",
+    "linha de base"
+  ],
+  "design.DesignPanel.is_between": [
+    "between",
+    "entre"
+  ],
+  "design.DesignPanel.is_block": [
+    "block",
+    "bloco"
+  ],
+  "design.DesignPanel.is_center": [
+    "center",
+    "centro"
+  ],
+  "design.DesignPanel.is_column": [
+    "column",
+    "coluna"
+  ],
+  "design.DesignPanel.is_column_reverse": [
+    "column-reverse",
+    "coluna invertida"
+  ],
+  "design.DesignPanel.is_dashed": [
+    "dashed",
+    "tracejada"
+  ],
+  "design.DesignPanel.is_dotted": [
+    "dotted",
+    "pontilhada"
+  ],
+  "design.DesignPanel.is_end": [
+    "end",
+    "fim"
+  ],
+  "design.DesignPanel.is_flex": [
+    "flex",
+    "flex"
+  ],
+  "design.DesignPanel.is_grid": [
+    "grid",
+    "grade"
+  ],
+  "design.DesignPanel.is_inline": [
+    "inline",
+    "em linha"
+  ],
+  "design.DesignPanel.is_inline_block": [
+    "inline-block",
+    "bloco em linha"
+  ],
+  "design.DesignPanel.is_inline_flex": [
+    "inline-flex",
+    "flex em linha"
+  ],
+  "design.DesignPanel.is_justify": [
+    "justify",
+    "justificar"
+  ],
+  "design.DesignPanel.is_left": [
+    "left",
+    "esquerda"
+  ],
+  "design.DesignPanel.is_none": [
+    "none",
+    "nenhuma"
+  ],
+  "design.DesignPanel.is_right": [
+    "right",
+    "direita"
+  ],
+  "design.DesignPanel.is_row": [
+    "row",
+    "linha"
+  ],
+  "design.DesignPanel.is_row_reverse": [
+    "row-reverse",
+    "linha invertida"
+  ],
+  "design.DesignPanel.is_solid": [
+    "solid",
+    "sólida"
+  ],
+  "design.DesignPanel.is_start": [
+    "start",
+    "início"
+  ],
+  "design.DesignPanel.is_stretch": [
+    "stretch",
+    "esticar"
+  ],
+  "design.DesignPanel.is_the_same_everywhere": [
+    "“{name}” is the same everywhere.",
+    "“{name}” é igual em toda parte."
+  ],
+  "design.DesignPanel.is_underline": [
+    "underline",
+    "sublinhado"
+  ],
+  "design.DesignPanel.is_wrap": [
+    "wrap",
+    "quebrar"
+  ],
+  "design.DesignPanel.justify": [
+    "Justify",
+    "Distribuir"
+  ],
+  "design.DesignPanel.keyboard_focus": [
+    "Keyboard focus",
+    "Foco do teclado"
+  ],
+  "design.DesignPanel.layout": [
+    "Layout",
+    "Layout"
+  ],
+  "design.DesignPanel.line": [
+    "Line",
+    "Linha"
+  ],
+  "design.DesignPanel.line_height": [
+    "Line height",
+    "Altura da linha"
+  ],
+  "design.DesignPanel.line_through": [
+    "line through",
+    "riscado"
+  ],
+  "design.DesignPanel.margin": [
+    "Margin",
+    "Margem"
+  ],
+  "design.DesignPanel.max_h": [
+    "Max H",
+    "A máx."
+  ],
+  "design.DesignPanel.max_w": [
+    "Max W",
+    "L máx."
+  ],
+  "design.DesignPanel.min_h": [
+    "Min H",
+    "A mín."
+  ],
+  "design.DesignPanel.min_w": [
+    "Min W",
+    "L mín."
+  ],
+  "design.DesignPanel.mono": [
+    "Mono",
+    "Mono"
+  ],
+  "design.DesignPanel.none": [
+    "None",
+    "Nenhum"
+  ],
+  "design.DesignPanel.normal": [
+    "Normal",
+    "Normal"
+  ],
+  "design.DesignPanel.one_line": [
+    "one line",
+    "uma linha"
+  ],
+  "design.DesignPanel.opacity": [
+    "Opacity",
+    "Opacidade"
+  ],
+  "design.DesignPanel.padding": [
+    "Padding",
+    "Espaço interno"
+  ],
+  "design.DesignPanel.pointed_at": [
+    "Pointed at",
+    "Com o ponteiro em cima"
+  ],
+  "design.DesignPanel.radius": [
+    "Radius",
+    "Raio"
+  ],
+  "design.DesignPanel.reset": [
+    "Reset {label}",
+    "Redefinir {label}"
+  ],
+  "design.DesignPanel.reset_2": [
+    "Reset",
+    "Redefinir"
+  ],
+  "design.DesignPanel.reset_all": [
+    "Reset all {count}",
+    "Redefinir tudo ({count})"
+  ],
+  "design.DesignPanel.select_a_layer": [
+    "Select a layer",
+    "Selecione uma camada"
+  ],
+  "design.DesignPanel.serif": [
+    "Serif",
+    "Serifada"
+  ],
+  "design.DesignPanel.set_separately_for": [
+    "Set separately for {also}",
+    "Definido à parte para {also}"
+  ],
+  "design.DesignPanel.shadow": [
+    "Shadow",
+    "Sombra"
+  ],
+  "design.DesignPanel.shadow_x": [
+    "Shadow X",
+    "Sombra X"
+  ],
+  "design.DesignPanel.shadow_y": [
+    "Shadow Y",
+    "Sombra Y"
+  ],
+  "design.DesignPanel.size": [
+    "Size",
+    "Tamanho"
+  ],
+  "design.DesignPanel.spacing": [
+    "Spacing",
+    "Espaçamento"
+  ],
+  "design.DesignPanel.spread": [
+    "Spread",
+    "Expansão"
+  ],
+  "design.DesignPanel.style": [
+    "Style",
+    "Estilo"
+  ],
+  "design.DesignPanel.system": [
+    "System",
+    "Sistema"
+  ],
+  "design.DesignPanel.text_color": [
+    "Text color",
+    "Cor do texto"
+  ],
+  "design.DesignPanel.text_style": [
+    "Text style",
+    "Estilo do texto"
+  ],
+  "design.DesignPanel.tracking": [
+    "Tracking",
+    "Entre letras"
+  ],
+  "design.DesignPanel.typography": [
+    "Typography",
+    "Tipografia"
+  ],
+  "design.DesignPanel.use_the_value_from_wider": [
+    "Use the value from wider screens",
+    "Usar o valor das telas maiores"
+  ],
+  "design.DesignPanel.weight": [
+    "Weight",
+    "Peso"
+  ],
+  "design.DesignPanel.what_changes_when_a_visitor": [
+    "What changes when a visitor reaches it with the keyboard. The browser adds a ring around it.",
+    "O que muda quando um visitante chega aqui com o teclado. O navegador acrescenta um contorno em volta."
+  ],
+  "design.DesignPanel.what_changes_while_a_visitor": [
+    "What changes while a visitor points at it.",
+    "O que muda enquanto um visitante aponta para isto."
+  ],
+  "design.DesignPanel.when_these_values_show": [
+    "When these values show",
+    "Quando estes valores valem"
+  ],
+  "design.DesignPanel.width": [
+    "Width",
+    "Largura"
+  ],
+  "design.DesignPanel.wrap": [
+    "Wrap",
+    "Quebra"
+  ],
+  "design.DesignSlot.design": [
+    "Design",
+    "Design"
+  ],
+  "design.ListFields.a_list_inside_another_list": [
+    "A list inside another list can only show a field with several values, and these items have none.",
+    "Uma lista dentro de outra só pode mostrar um campo com vários valores, e estes itens não têm nenhum."
+  ],
+  "design.ListFields.add_a_filter": [
+    "Add a filter…",
+    "Adicionar um filtro…"
+  ],
+  "design.ListFields.all_items": [
+    "All items",
+    "Todos os itens"
+  ],
+  "design.ListFields.another_list_on_this_page": [
+    "Another list on this page is split over pages already. A page can have one.",
+    "Outra lista desta página já está dividida em páginas. Uma página pode ter uma."
+  ],
+  "design.ListFields.as_set_for_the_collection": [
+    "As set for the content type",
+    "Como definido no tipo de conteúdo"
+  ],
+  "design.ListFields.choose": [
+    "Choose…",
+    "Escolher…"
+  ],
+  "design.ListFields.collection": [
+    "Content type",
+    "Tipo de conteúdo"
+  ],
+  "design.ListFields.collections": [
+    "Content types",
+    "Tipos de conteúdo"
+  ],
+  "design.ListFields.comparison_filter": [
+    "Comparison, filter {value}",
+    "Comparação, filtro {value}"
+  ],
+  "design.ListFields.couldnt_save_your_edits_check": [
+    "Couldn’t save your edits. Check your connection before leaving.",
+    "Não foi possível salvar suas edições. Verifique a conexão antes de sair."
+  ],
+  "design.ListFields.create_a_collection": [
+    "Create a content type",
+    "Criar um tipo de conteúdo"
+  ],
+  "design.ListFields.direction": [
+    "Direction, {value}",
+    "Direção, {value}"
+  ],
+  "design.ListFields.edit_items": [
+    "Edit items",
+    "Editar itens"
+  ],
+  "design.ListFields.every_published_item": [
+    "Every published item",
+    "Todos os itens publicados"
+  ],
+  "design.ListFields.field_filter": [
+    "Field, filter {value}",
+    "Campo, filtro {value}"
+  ],
+  "design.ListFields.if_empty": [
+    "If empty",
+    "Se vazio"
+  ],
+  "design.ListFields.items_per_page": [
+    "Items per page",
+    "Itens por página"
+  ],
+  "design.ListFields.items_to_skip": [
+    "Items to skip",
+    "Itens a pular"
+  ],
+  "design.ListFields.loading": [
+    "Loading…",
+    "Carregando…"
+  ],
+  "design.ListFields.missing": [
+    "{value} (missing)",
+    "{value} (ausente)"
+  ],
+  "design.ListFields.missing_2": [
+    "{field} (missing)",
+    "{field} (ausente)"
+  ],
+  "design.ListFields.missing_3": [
+    "{source} (missing)",
+    "{source} (ausente)"
+  ],
+  "design.ListFields.no": [
+    "No",
+    "Não"
+  ],
+  "design.ListFields.none": [
+    "None",
+    "Nenhum"
+  ],
+  "design.ListFields.number_of_items": [
+    "Number of items",
+    "Número de itens"
+  ],
+  "design.ListFields.only_items_where": [
+    "Only items where",
+    "Só itens em que"
+  ],
+  "design.ListFields.order": [
+    "Order",
+    "Ordem"
+  ],
+  "design.ListFields.per_page": [
+    "Per page",
+    "Por página"
+  ],
+  "design.ListFields.remove_filter": [
+    "Remove filter {value}",
+    "Remover o filtro {value}"
+  ],
+  "design.ListFields.remove_sorting": [
+    "Remove sorting {value}",
+    "Remover a ordenação {value}"
+  ],
+  "design.ListFields.replaces_the_blocks_in_this": [
+    "{name}: replaces the blocks in this list",
+    "{name}: substitui os blocos desta lista"
+  ],
+  "design.ListFields.show": [
+    "Show",
+    "Mostrar"
+  ],
+  "design.ListFields.show_nothing": [
+    "Show nothing",
+    "Não mostrar nada"
+  ],
+  "design.ListFields.shows": [
+    "Shows",
+    "Mostra"
+  ],
+  "design.ListFields.skip_first": [
+    "Skip first",
+    "Pular os primeiros"
+  ],
+  "design.ListFields.sort_by": [
+    "Sort by, {value}",
+    "Ordenar por, {value}"
+  ],
+  "design.ListFields.sort_by_2": [
+    "Sort by…",
+    "Ordenar por…"
+  ],
+  "design.ListFields.split_over_several_pages": [
+    "Split over several pages",
+    "Dividir em várias páginas"
+  ],
+  "design.ListFields.start_from_a_layout": [
+    "Start from a layout",
+    "Partir de um layout"
+  ],
+  "design.ListFields.text_when_nothing_fits": [
+    "Text when nothing fits",
+    "Texto quando nada se encaixa"
+  ],
+  "design.ListFields.the_on_this_page": [
+    "The {name} on this page",
+    "O item desta página ({name})"
+  ],
+  "design.ListFields.then_hide_the_section_around": [
+    "Then hide the section around it too",
+    "Nesse caso, ocultar também a seção em volta"
+  ],
+  "design.ListFields.then_sort_by": [
+    "Then sort by…",
+    "Depois ordenar por…"
+  ],
+  "design.ListFields.this_site_has_no_collections": [
+    "This site has no content types yet. Create one to list its items here.",
+    "Este site ainda não tem tipos de conteúdo. Crie um para listar os itens dele aqui."
+  ],
+  "design.ListFields.value_filter": [
+    "Value, filter {value}",
+    "Valor, filtro {value}"
+  ],
+  "design.ListFields.values_of_one_item": [
+    "Values of one item",
+    "Valores de um item"
+  ],
+  "design.ListFields.words": [
+    "Words",
+    "Palavras"
+  ],
+  "design.ListFields.yes": [
+    "Yes",
+    "Sim"
+  ],
+  "design.Plug.as_stored": [
+    "As stored",
+    "Como está guardado"
+  ],
+  "design.Plug.couldnt_open_the_fields_try": [
+    "Couldn’t open the fields. Try again.",
+    "Não foi possível abrir os campos. Tente de novo."
+  ],
+  "design.Plug.disconnect": [
+    "Disconnect {name}",
+    "Desconectar {name}"
+  ],
+  "design.Plug.disconnect_and_keep_what_it": [
+    "Disconnect and keep what it shows now",
+    "Desconectar e manter o que mostra agora"
+  ],
+  "design.Plug.format": [
+    "Format",
+    "Formato"
+  ],
+  "design.Plug.show_a_field": [
+    "Show a field",
+    "Mostrar um campo"
+  ],
+  "design.Plug.show_a_field_as_the": [
+    "Show a field as the {name}",
+    "Mostrar um campo como {name}"
+  ],
+  "design.Plug.shows_change": [
+    "{name} shows {label}. Change",
+    "{name} mostra {label}. Mudar"
+  ],
+  "design.bind.4_mar_2027": [
+    "4 Mar 2027",
+    "4 mar. 2027"
+  ],
+  "design.bind.4_march_2027": [
+    "4 March 2027",
+    "4 de março de 2027"
+  ],
+  "design.bind.address": [
+    "Address",
+    "Endereço"
+  ],
+  "design.bind.address_of_its_page": [
+    "Address of its page",
+    "Endereço da página dele"
+  ],
+  "design.bind.date_changed": [
+    "Date changed",
+    "Data da alteração"
+  ],
+  "design.bind.date_published": [
+    "Date published",
+    "Data da publicação"
+  ],
+  "design.bind.each_of": [
+    "Each of “{name}”",
+    "Cada um de “{name}”"
+  ],
+  "design.bind.every": [
+    "Every {singular}",
+    "Cada item ({singular})"
+  ],
+  "design.bind.image": [
+    "Picture",
+    "Imagem"
+  ],
+  "design.bind.image_description": [
+    "Picture description",
+    "Descrição da imagem"
+  ],
+  "design.bind.last_part_of_the_address": [
+    "Last part of the address",
+    "Última parte do endereço"
+  ],
+  "design.bind.number_in_the_list": [
+    "Number in the list",
+    "Número na lista"
+  ],
+  "design.bind.text": [
+    "Text",
+    "Texto"
+  ],
+  "design.bind.this_image": [
+    "This picture",
+    "Esta imagem"
+  ],
+  "design.bind.title": [
+    "Title",
+    "Título"
+  ],
+  "design.bind.written_by": [
+    "Written by",
+    "Escrito por"
+  ],
+  "design.collections.item": [
+    "Item",
+    "Item"
+  ],
+  "design.collections.the_server_answered": [
+    "The server answered {status}.",
+    "O servidor respondeu {status}."
+  ],
+  "design.content.enter_a_url": [
+    "Enter a URL.",
+    "Digite um URL."
+  ],
+  "design.content.this_block_is_full_move": [
+    "This block is full. Move part of the text to another block.",
+    "Este bloco está cheio. Passe parte do texto para outro bloco."
+  ],
+  "design.content.this_cannot_be_embedded_so": [
+    "This cannot be embedded, so visitors see nothing here. Paste the address of a YouTube or Vimeo video, a Google Maps embed or a Calendly page.",
+    "Isto não pode ser incorporado, então os visitantes não veem nada aqui. Cole o endereço de um vídeo do YouTube ou Vimeo, um mapa do Google Maps para incorporar ou uma página do Calendly."
+  ],
+  "design.content.use_https_mailto_tel_a": [
+    "Use http(s), mailto, tel, a site path, or #.",
+    "Use http(s), mailto, tel, um caminho do site ou #."
+  ],
+  "design.fields.change_one_and_it_changes": [
+    "Change one and it changes everywhere.",
+    "Mude um e ele muda em toda parte."
+  ],
+  "design.fields.choose_a_name_for": [
+    "Choose a name for {label}",
+    "Escolher um nome para {label}"
+  ],
+  "design.fields.close": [
+    "Close",
+    "Fechar"
+  ],
+  "design.fields.colours_and_fonts": [
+    "Colors and fonts",
+    "Cores e fontes"
+  ],
+  "design.fields.edit_sides": [
+    "Edit sides",
+    "Editar os lados"
+  ],
+  "design.fields.link": [
+    "Link {label}",
+    "Unir {label}"
+  ],
+  "design.fields.link_sides": [
+    "Link sides",
+    "Unir os lados"
+  ],
+  "design.fields.names_of_this_site": [
+    "Names of this site",
+    "Nomes deste site"
+  ],
+  "design.fields.of_the_site": [
+    "Set by the site",
+    "Definido pelo site"
+  ],
+  "design.fields.swatch": [
+    "{label} swatch",
+    "{label}: amostra"
+  ],
+  "design.fields.unit": [
+    "{label} unit",
+    "{label}: unidade"
+  ],
+  "design.fields.unlink": [
+    "Unlink {label}",
+    "Separar {label}"
+  ],
+  "design.fields.use_an_own_value_for": [
+    "Use an own value for {label}",
+    "Usar um valor próprio para {label}"
+  ],
+  "design.host.gesso_not_booted": [
+    "gesso not booted",
+    "o gesso não foi iniciado"
+  ],
+  "design.layouts.cards": [
+    "Cards",
+    "Cartões"
+  ],
+  "design.layouts.links": [
+    "Links",
+    "Links"
+  ],
+  "design.layouts.pictures": [
+    "Pictures",
+    "Imagens"
+  ],
+  "design.layouts.rows": [
+    "Rows",
+    "Linhas"
+  ],
+  "design.lists.a_to_z": [
+    "A to Z",
+    "A a Z"
+  ],
+  "design.lists.date_published": [
+    "Date published",
+    "Data da publicação"
+  ],
+  "design.lists.does_not_have": [
+    "does not have",
+    "não tem"
+  ],
+  "design.lists.first_to_last": [
+    "First to last",
+    "Do primeiro ao último"
+  ],
+  "design.lists.highest_first": [
+    "Highest first",
+    "Maiores primeiro"
+  ],
+  "design.lists.is_after": [
+    "is after",
+    "é depois de"
+  ],
+  "design.lists.is_at_least": [
+    "is at least",
+    "é no mínimo"
+  ],
+  "design.lists.is_at_most": [
+    "is at most",
+    "é no máximo"
+  ],
+  "design.lists.is_before": [
+    "is before",
+    "é antes de"
+  ],
+  "design.lists.is_empty": [
+    "is empty",
+    "está vazio"
+  ],
+  "design.lists.is_filled_in": [
+    "is filled in",
+    "está preenchido"
+  ],
+  "design.lists.is_less_than": [
+    "is less than",
+    "é menor que"
+  ],
+  "design.lists.is_more_than": [
+    "is more than",
+    "é maior que"
+  ],
+  "design.lists.is_not": [
+    "is not",
+    "não é"
+  ],
+  "design.lists.is_on_or_after": [
+    "is on or after",
+    "é em ou depois de"
+  ],
+  "design.lists.is_on_or_before": [
+    "is on or before",
+    "é em ou antes de"
+  ],
+  "design.lists.item": [
+    "Item",
+    "Item"
+  ],
+  "design.lists.last_to_first": [
+    "Last to first",
+    "Do último ao primeiro"
+  ],
+  "design.lists.lowest_first": [
+    "Lowest first",
+    "Menores primeiro"
+  ],
+  "design.lists.newest_first": [
+    "Newest first",
+    "Mais novos primeiro"
+  ],
+  "design.lists.no_first": [
+    "No first",
+    "Não primeiro"
+  ],
+  "design.lists.of_this": [
+    "{name} of this {singular}",
+    "{name} deste item ({singular})"
+  ],
+  "design.lists.oldest_first": [
+    "Oldest first",
+    "Mais antigos primeiro"
+  ],
+  "design.lists.order_set_by_hand": [
+    "Order set by hand",
+    "Ordem definida manualmente"
+  ],
+  "design.lists.the_item_itself": [
+    "The item itself",
+    "O próprio item"
+  ],
+  "design.lists.yes_first": [
+    "Yes first",
+    "Sim primeiro"
+  ],
+  "design.lists.z_to_a": [
+    "Z to A",
+    "Z a A"
+  ],
+  "suggestion.before": [
+    "When it was suggested",
+    "Quando foi sugerido"
+  ],
+  "suggestion.compare": [
+    "Compare both before you keep it.",
+    "Compare os dois antes de manter."
+  ],
+  "suggestion.discard": [
+    "Discard",
+    "Descartar"
+  ],
+  "suggestion.empty": [
+    "Empty",
+    "Vazio"
+  ],
+  "suggestion.gone": [
+    "Not on the page any more",
+    "Não está mais na página"
+  ],
+  "suggestion.keep": [
+    "Keep",
+    "Manter"
+  ],
+  "suggestion.keepMine": [
+    "Keep the text as it is now",
+    "Manter o texto como está agora"
+  ],
+  "suggestion.kept": [
+    "The suggestion was kept, but the page did not update. Reload it.",
+    "A sugestão foi mantida, mas a página não foi atualizada. Recarregue-a."
+  ],
+  "suggestion.moved": [
+    "Moved",
+    "Movido"
+  ],
+  "suggestion.now": [
+    "Now",
+    "Agora"
+  ],
+  "suggestion.removed": [
+    "Removed",
+    "Removido"
+  ],
+  "suggestion.stale": [
+    "The page changed, and this suggestion does not fit it as a whole any more. Keep shows what is different.",
+    "A página mudou, e esta sugestão não se encaixa mais nela por inteiro. Manter mostra o que é diferente."
+  ],
+  "suggestion.suggested": [
+    "Suggestion",
+    "Sugestão"
+  ],
+  "suggestion.title": [
+    "Suggestion",
+    "Sugestão"
+  ],
+  "suggestion.useAnyway": [
+    "Use the suggestion",
+    "Usar a sugestão"
+  ]
+}

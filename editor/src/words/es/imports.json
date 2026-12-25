@@ -1,0 +1,1774 @@
+{
+  "Imports.actions": [
+    "Actions",
+    "Acciones"
+  ],
+  "Imports.added": [
+    "Added",
+    "Añadido"
+  ],
+  "Imports.bring_your_posts_pages_and": [
+    "Bring your posts, pages and pictures over from another system. You see what will be made before anything changes, and you can take it all back afterwards.",
+    "Trae tus entradas, páginas e imágenes de otro sistema. Verás qué se creará antes de que cambie nada, y después puedes revertirlo todo."
+  ],
+  "Imports.delete": [
+    "Delete {source}",
+    "Eliminar {source}"
+  ],
+  "Imports.delete_2": [
+    "Delete…",
+    "Eliminar…"
+  ],
+  "Imports.failed": [
+    "The imports couldn’t be loaded.",
+    "No se pudieron cargar las importaciones."
+  ],
+  "Imports.from": [
+    "From",
+    "De"
+  ],
+  "Imports.loading_earlier_imports": [
+    "Loading earlier imports…",
+    "Cargando las importaciones anteriores…"
+  ],
+  "Imports.only_people_who_may_change": [
+    "Only people who may change content types can import. Ask an owner of this site.",
+    "Solo quien puede cambiar tipos de contenido puede importar. Pídelo a un propietario de este sitio."
+  ],
+  "Imports.state": [
+    "State",
+    "Estado"
+  ],
+  "Imports.your_imports": [
+    "Your imports",
+    "Tus importaciones"
+  ],
+  "JobView.added_to_an_imported_collection": [
+    "added to an imported content type",
+    "añadido a un tipo de contenido importado"
+  ],
+  "JobView.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "JobView.by": [
+    " by {by}",
+    " por {by}"
+  ],
+  "JobView.changed_since_the_import": [
+    "changed since the import",
+    "modificado desde la importación"
+  ],
+  "JobView.entries_and_pages": [
+    "items and pages",
+    "elementos y páginas"
+  ],
+  "JobView.entry_or_page": [
+    "item or page",
+    "elemento o página"
+  ],
+  "JobView.everything_this_import_made_is": [
+    "Everything this import made is deleted: content types, items, pages, the menu, old addresses, and files nothing else uses. It is not moved to the trash. What was on the site before is as it was.",
+    "Se elimina todo lo que creó esta importación: tipos de contenido, elementos, páginas, el menú, direcciones antiguas y archivos que nada más usa. No va a la papelera. Lo que ya había en el sitio queda como estaba."
+  ],
+  "JobView.failed": [
+    "This import couldn’t be loaded.",
+    "No se pudo cargar esta importación."
+  ],
+  "JobView.fetching_the_feed_and_looking": [
+    "Fetching the feed and looking through it.",
+    "Obteniendo el feed y revisándolo."
+  ],
+  "JobView.go_on": [
+    "Go on",
+    "Seguir"
+  ],
+  "JobView.go_on_without_the_missing": [
+    "Go on without the missing files",
+    "Seguir sin los archivos que faltan"
+  ],
+  "JobView.has_a_value_in_an": [
+    "has a value in an imported field",
+    "tiene un valor en un campo importado"
+  ],
+  "JobView.has_comments_or_a_review": [
+    "has comments or a review",
+    "tiene comentarios o una revisión"
+  ],
+  "JobView.import": [
+    "Import",
+    "Importar"
+  ],
+  "JobView.in_the_trash": [
+    ", in the trash",
+    ", en la papelera"
+  ],
+  "JobView.large_sites_take_a_minute": [
+    "Large sites take a minute.",
+    "Los sitios grandes tardan un minuto."
+  ],
+  "JobView.looking_through_the_file": [
+    "Looking through the file.",
+    "Revisando el archivo."
+  ],
+  "JobView.move_what_you_do_not": [
+    "{message} Move what you do not need to the trash, or restore the imported version, and try again. What people wrote on stays in the trash.",
+    "{message} Mueve lo que no necesites a la papelera, o restaura la versión importada, e inténtalo de nuevo. Lo que la gente siguió escribiendo queda en la papelera."
+  ],
+  "JobView.of": [
+    "{p} of {total}",
+    "{p} de {total}"
+  ],
+  "JobView.opening_the_import": [
+    "Opening the import…",
+    "Abriendo la importación…"
+  ],
+  "JobView.or_take_it_back": [
+    ", or take it back",
+    ", o revertirla"
+  ],
+  "JobView.published_by_hand": [
+    "published or scheduled by hand",
+    "publicado o programado a mano"
+  ],
+  "JobView.reading_the_file": [
+    "Reading the file",
+    "Leyendo el archivo"
+  ],
+  "JobView.refers_to_imported_content": [
+    "refers to imported content",
+    "hace referencia a contenido importado"
+  ],
+  "JobView.remove_from_this_list": [
+    "Remove from this list",
+    "Quitar de esta lista"
+  ],
+  "JobView.stop": [
+    "Stop",
+    "Detener"
+  ],
+  "JobView.stop_taking_it_back": [
+    "Stop taking it back?",
+    "¿Dejar de revertir?"
+  ],
+  "JobView.stop_the_import": [
+    "Stop the import?",
+    "¿Detener la importación?"
+  ],
+  "JobView.take_it_back": [
+    "Take it back",
+    "Revertir"
+  ],
+  "JobView.take_this_import_back": [
+    "Take this import back…",
+    "Revertir esta importación…"
+  ],
+  "JobView.take_this_import_back_2": [
+    "Take this import back?",
+    "¿Revertir esta importación?"
+  ],
+  "JobView.taking_back": [
+    "Taking back",
+    "Revirtiendo"
+  ],
+  "JobView.the_file_is_not_on": [
+    "The file is not on the server any more. Uploads are not part of a backup. Throw this import away and choose the file again.",
+    "El archivo ya no está en el servidor. Los archivos subidos no forman parte de una copia de seguridad. Descarta esta importación y elige el archivo de nuevo."
+  ],
+  "JobView.the_plan_could_not_be": [
+    "The plan could not be opened.",
+    "No se pudo abrir el plan."
+  ],
+  "JobView.this_import_stays_for_now": [
+    "This import stays for now",
+    "Esta importación se queda por ahora"
+  ],
+  "JobView.throw_this_file_away": [
+    "Throw this file away",
+    "Descartar este archivo"
+  ],
+  "JobView.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "JobView.trying_again": [
+    "{lost} Trying again…",
+    "{lost} Reintentando…"
+  ],
+  "JobView.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "JobView.what_is_done_until_now": [
+    "What is done until now stays. You can go on later{value}.",
+    "Lo hecho hasta ahora se queda. Puedes seguir más tarde{value}."
+  ],
+  "JobView.what_is_missing_then_is": [
+    "What is missing then is listed in the report, and you can ask for it again later.",
+    "Lo que falte aparece en el informe, y puedes volver a pedirlo más tarde."
+  ],
+  "JobView.when_somebody_has_worked_with": [
+    "When somebody has worked with imported content since, nothing is deleted and you see what it is about.",
+    "Si alguien ha trabajado ya con el contenido importado, no se elimina nada y verás de qué se trata."
+  ],
+  "JobView.working_out_what_will_be": [
+    "Working out what will be made…",
+    "Calculando qué se creará…"
+  ],
+  "JobView.you_can_close_this_page": [
+    "You can close this page. The work goes on, and you find it here again.",
+    "Puedes cerrar esta página. El trabajo sigue, y lo encontrarás aquí de nuevo."
+  ],
+  "JobView.you_stopped_before_everything_was": [
+    "You stopped before everything was taken back.",
+    "Lo detuviste antes de que se revirtiera todo."
+  ],
+  "JobView.you_stopped_this_import_what": [
+    "You stopped this import. What was made until then is still there.",
+    "Detuviste esta importación. Lo que se creó hasta entonces sigue ahí."
+  ],
+  "NextSteps.add_a_menu": [
+    "Add a menu",
+    "Añadir un menú"
+  ],
+  "NextSteps.ask_somebody_who_may_publish": [
+    "Ask somebody who may publish.",
+    "Pídelo a alguien que pueda publicar."
+  ],
+  "NextSteps.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "NextSteps.entries_and_pages_were": [
+    "items and pages were",
+    "elementos y páginas eran"
+  ],
+  "NextSteps.entries_go": [
+    "items go",
+    "elementos se publican"
+  ],
+  "NextSteps.entry_goes": [
+    "item goes",
+    "elemento se publica"
+  ],
+  "NextSteps.entry_or_page_was": [
+    "item or page was",
+    "elemento o página era"
+  ],
+  "NextSteps.file_is": [
+    "file is",
+    "archivo"
+  ],
+  "NextSteps.files_are": [
+    "files are",
+    "archivos"
+  ],
+  "NextSteps.is_a_draft_of_this": [
+    "is a draft of this site, so {value}.",
+    "es un borrador de este sitio, así que {value}."
+  ],
+  "NextSteps.it": [
+    "it",
+    "el archivo"
+  ],
+  "NextSteps.it_goes_where_it_belongs": [
+    "it goes where it belongs",
+    "va a su lugar"
+  ],
+  "NextSteps.it_is": [
+    "it is",
+    "queda"
+  ],
+  "NextSteps.it_leads_to": [
+    "It leads to {value}.",
+    "Lleva a {value}."
+  ],
+  "NextSteps.itself": [
+    "itself",
+    "solo"
+  ],
+  "NextSteps.keep_this_one_if_the": [
+    " Keep this one if the site takes the place of the old one.",
+    " Conserva este si el sitio ocupa el lugar del anterior."
+  ],
+  "NextSteps.lead": [
+    "lead",
+    "no llevan"
+  ],
+  "NextSteps.leads": [
+    "leads",
+    "no lleva"
+  ],
+  "NextSteps.look_at_the_menu": [
+    "Look at the menu",
+    "Ver el menú"
+  ],
+  "NextSteps.missing": [
+    "{files} missing",
+    "{files} sin traer"
+  ],
+  "NextSteps.more": [
+    "{value} more",
+    "{value} más"
+  ],
+  "NextSteps.nowhere_here_so_not_in": [
+    " {left_out} {value} nowhere here, so {value2} not in it.",
+    " {left_out} {value} a ninguna parte aquí, así que {value2} fuera de él."
+  ],
+  "NextSteps.on_the_day_that_was": [
+    "On the day that was planned at the old site.",
+    "El día que estaba previsto en el sitio anterior."
+  ],
+  "NextSteps.online_by": [
+    "{planned} online by {value}",
+    "{planned} por su cuenta ({value})"
+  ],
+  "NextSteps.open_the_calendar": [
+    "Open the calendar",
+    "Abrir el calendario"
+  ],
+  "NextSteps.open_the_menu": [
+    "Open the menu",
+    "Abrir el menú"
+  ],
+  "NextSteps.public_or_planned_at_the": [
+    "{drafts} public or planned at the old site",
+    "{drafts} de lo público o previsto en el sitio anterior"
+  ],
+  "NextSteps.publish": [
+    "Publish {page}?",
+    "¿Publicar {page}?"
+  ],
+  "NextSteps.publish_2": [
+    "Publish",
+    "Publicar"
+  ],
+  "NextSteps.publish_3": [
+    "Publish {page}",
+    "Publicar {page}"
+  ],
+  "NextSteps.publish_all": [
+    "Publish all {drafts}",
+    "Publicar todos ({drafts})"
+  ],
+  "NextSteps.publish_it": [
+    "Publish it",
+    "Publicarla"
+  ],
+  "NextSteps.publish_them_from_their_lists": [
+    "Publish them from their lists.",
+    "Publícalos desde sus listas."
+  ],
+  "NextSteps.put_the_drafts_online": [
+    "Put the drafts online",
+    "Publicar los borradores"
+  ],
+  "NextSteps.search_engines_feeds_and_shared": [
+    "Search engines, feeds and shared links use {address} from now on.",
+    "Los buscadores, los feeds y los enlaces compartidos usan {address} de ahora en adelante."
+  ],
+  "NextSteps.the_export_is_not_on": [
+    "The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.",
+    "El archivo exportado ya no está en el servidor. Súbelo de nuevo para traer lo que falta, o añade los archivos en Medios."
+  ],
+  "NextSteps.the_old_site_did_not": [
+    "The old site did not hand {value} out. Once it does, {value2}, and what you have changed since stays.",
+    "El sitio anterior no entregó {value}. Cuando lo haga, {value2}, y lo que hayas cambiado después se queda."
+  ],
+  "NextSteps.the_page": [
+    "the page /{path}/",
+    "la página /{path}/"
+  ],
+  "NextSteps.the_public_address_is_set": [
+    "The web address is set",
+    "La dirección web está definida"
+  ],
+  "NextSteps.the_start_page": [
+    "the start page",
+    "la página de inicio"
+  ],
+  "NextSteps.them": [
+    "them",
+    "los archivos"
+  ],
+  "NextSteps.themselves": [
+    "themselves",
+    "solos"
+  ],
+  "NextSteps.they_are": [
+    "they are",
+    "quedan"
+  ],
+  "NextSteps.they_go_where_they_belong": [
+    "they go where they belong",
+    "van a su lugar"
+  ],
+  "NextSteps.they_keep_their_dates": [
+    "They keep their dates.",
+    "Conservan sus fechas."
+  ],
+  "NextSteps.this_site_asks_for_approval": [
+    "This site asks for approval first, so send it for review.",
+    "Este sitio pide aprobación antes, así que envíalo a revisión."
+  ],
+  "NextSteps.this_site_asks_for_approval_2": [
+    "This site asks for approval first, so send them for review.",
+    "Este sitio pide aprobación antes, así que envíalos a revisión."
+  ],
+  "NextSteps.try_again": [
+    "Try again",
+    "Reintentar"
+  ],
+  "NextSteps.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "NextSteps.visitors_find_no_list_of": [
+    "visitors find no list of what is online now",
+    "los visitantes no encuentran una lista de lo que está en línea ahora"
+  ],
+  "NextSteps.visitors_have_no_way_yet": [
+    "Visitors have no way yet from one page to the next.",
+    "Los visitantes aún no pueden pasar de una página a otra."
+  ],
+  "NextSteps.visitors_have_nothing_to_start": [
+    "visitors have nothing to start from",
+    "los visitantes no tienen por dónde empezar"
+  ],
+  "NextSteps.what_to_do_next": [
+    "What to do next",
+    "Qué hacer ahora"
+  ],
+  "NextSteps.without_it_there_is_no": [
+    "Without it there is no feed and no sitemap.",
+    "Sin ella no hay feed ni mapa del sitio."
+  ],
+  "Outcome.a_draft": [
+    "a draft",
+    "un borrador"
+  ],
+  "Outcome.came_in_as_drafts_because": [
+    "{count} came in as drafts, because the file does not say what was public. Days of publication stay when you publish them.",
+    "{count} entraron como borradores, porque el archivo no dice qué era público. Las fechas de publicación se conservan cuando los publiques."
+  ],
+  "Outcome.drafts": [
+    "drafts",
+    "borradores"
+  ],
+  "Outcome.entries": [
+    "Items",
+    "Elementos"
+  ],
+  "Outcome.entries_2": [
+    "items",
+    "elementos"
+  ],
+  "Outcome.entries_have": [
+    "items have",
+    "elementos sin"
+  ],
+  "Outcome.entry": [
+    "item",
+    "elemento"
+  ],
+  "Outcome.entry_has": [
+    "item has",
+    "elemento sin"
+  ],
+  "Outcome.everything_came_in_as_drafts": [
+    "Everything came in as drafts, because you may not publish. Ask somebody who can.",
+    "Todo entró como borrador, porque no puedes publicar. Pídelo a alguien que pueda."
+  ],
+  "Outcome.everything_came_in_as_drafts_2": [
+    "Everything came in as drafts, because this site asks for approval before something goes online.",
+    "Todo entró como borrador, porque este sitio pide aprobación antes de publicar algo."
+  ],
+  "Outcome.everything_came_in_as_drafts_3": [
+    "Everything came in as drafts, as you chose.",
+    "Todo entró como borrador, como elegiste."
+  ],
+  "Outcome.everything_is_here": [
+    "Everything is here",
+    "Está todo aquí"
+  ],
+  "Outcome.file": [
+    "file",
+    "archivo"
+  ],
+  "Outcome.files": [
+    "files",
+    "archivos"
+  ],
+  "Outcome.imported_except_for": [
+    "Imported, except for {failed}",
+    "Importado, excepto {failed}"
+  ],
+  "Outcome.it": [
+    "it",
+    "ese archivo"
+  ],
+  "Outcome.layout_of_each_page": [
+    "Layout of each page",
+    "Maquetación de cada página"
+  ],
+  "Outcome.loading": [
+    "Loading…",
+    "Cargando…"
+  ],
+  "Outcome.more": [
+    "{value} more",
+    "{value} más"
+  ],
+  "Outcome.no_title_in_the_file": [
+    "{count} no title in the file and came in as {value}: {value2}.",
+    "{count} título en el archivo, con entrada como {value}: {value2}."
+  ],
+  "Outcome.of_the_old_library_stayed": [
+    "{unused_files} of the old library stayed there, because nothing you imported shows {value}.",
+    "{unused_files} de la biblioteca anterior se quedaron allí, porque nada de lo que importaste muestra {value}."
+  ],
+  "Outcome.page": [
+    "Page",
+    "Página"
+  ],
+  "Outcome.page_with_the_list": [
+    "Page with the list",
+    "Página con la lista"
+  ],
+  "Outcome.show_more": [
+    "Show more",
+    "Mostrar más"
+  ],
+  "Outcome.start_page": [
+    "Start page",
+    "Página de inicio"
+  ],
+  "Outcome.them": [
+    "them",
+    "esos archivos"
+  ],
+  "Outcome.thing": [
+    "thing",
+    "cosa"
+  ],
+  "Outcome.things": [
+    "things",
+    "cosas"
+  ],
+  "Outcome.this_import_was_taken_back": [
+    "This import was taken back",
+    "Esta importación se revirtió"
+  ],
+  "Outcome.visitors_do_not_find_everything": [
+    "Visitors do not find everything yet that was public before. The next steps say why.",
+    "Los visitantes aún no encuentran todo lo que era público. Los próximos pasos dicen por qué."
+  ],
+  "Outcome.what_could_not_be_imported": [
+    "What could not be imported",
+    "Lo que no se pudo importar"
+  ],
+  "Outcome.what_did_not_come_along": [
+    "What did not come along as it was",
+    "Lo que no vino tal como era"
+  ],
+  "Outcome.what_it_had_made_is": [
+    "What it had made is gone. The export itself is not on the server any more, so upload it again to import it another time.",
+    "Lo que había creado ya no existe. El archivo exportado tampoco está ya en el servidor, así que súbelo de nuevo para importarlo otra vez."
+  ],
+  "Outcome.what_stayed": [
+    "What stayed",
+    "Lo que se quedó"
+  ],
+  "Outcome.what_was_made": [
+    "What was made",
+    "Lo que se creó"
+  ],
+  "Outcome.what_was_public_before_is": [
+    "What was public before is online here now.",
+    "Lo que era público está ahora en línea aquí."
+  ],
+  "Outcome.worth_a_look": [
+    "Worth a look",
+    "Merece un vistazo"
+  ],
+  "Review.a_menu_that_leads_to": [
+    "a menu that leads to what is imported",
+    "un menú que lleva a lo importado"
+  ],
+  "Review.add_to": [
+    "Add to {name}",
+    "Añadir a {name}"
+  ],
+  "Review.address": [
+    "address",
+    "dirección"
+  ],
+  "Review.address_of_each_entry": [
+    "Address of each item",
+    "Dirección de cada elemento"
+  ],
+  "Review.addresses": [
+    "addresses",
+    "direcciones"
+  ],
+  "Review.addresses_in_use": [
+    "Addresses in use",
+    "Direcciones en uso"
+  ],
+  "Review.also_those_that_were_changed": [
+    "Also those that were changed here since. Only what is new comes in.",
+    "También los que cambiaron aquí desde entonces. Solo entra lo nuevo."
+  ],
+  "Review.and_a_list_of": [
+    ", and a list of {lists}",
+    ", y una lista de {lists}"
+  ],
+  "Review.and_pages_that_list_them": [
+    ", and pages that list them",
+    ", y páginas que los muestran en lista"
+  ],
+  "Review.and_you_can_take_it": [
+    "{items} and {pages}. You can take it back afterwards.",
+    "{items} y {pages}. Después puedes revertirlo."
+  ],
+  "Review.are": [
+    "are",
+    "son"
+  ],
+  "Review.as_copies_with_addresses_that": [
+    "As copies, with addresses that are free.",
+    "Como copias, con direcciones libres."
+  ],
+  "Review.asks_for_which_this_export": [
+    "{name} asks for {missing_required}, which this export does not have. The items come in as drafts until you fill that in.",
+    "{name} pide {missing_required}, que esta exportación no tiene. Los elementos entran como borradores hasta que lo completes."
+  ],
+  "Review.becomes": [
+    "becomes {given}",
+    "pasa a ser {given}"
+  ],
+  "Review.bring_everything_in_as_drafts": [
+    "Bring everything in as drafts",
+    "Traer todo como borrador"
+  ],
+  "Review.collections": [
+    "Content types",
+    "Tipos de contenido"
+  ],
+  "Review.day_of_publication": [
+    "Day of publication",
+    "Día de publicación"
+  ],
+  "Review.draft": [
+    "draft",
+    "borrador"
+  ],
+  "Review.drafts": [
+    "drafts",
+    "borradores"
+  ],
+  "Review.empty": [
+    "empty",
+    "vacío"
+  ],
+  "Review.empty_the_entries_get_no": [
+    "Empty: the items get no pages of their own and only show up in lists. ",
+    "Vacío: los elementos no tienen páginas propias y solo aparecen en listas. "
+  ],
+  "Review.entries": [
+    "Items",
+    "Elementos"
+  ],
+  "Review.entries_2": [
+    "items",
+    "elementos"
+  ],
+  "Review.entries_and_pages": [
+    "items and pages",
+    "elementos y páginas"
+  ],
+  "Review.entries_and_pages_go": [
+    "items and pages go",
+    "elementos y páginas se publican"
+  ],
+  "Review.entry": [
+    "item",
+    "elemento"
+  ],
+  "Review.entry_or_page": [
+    "item or page",
+    "elemento o página"
+  ],
+  "Review.entry_or_page_goes": [
+    "item or page goes",
+    "elemento o página se publica"
+  ],
+  "Review.every_entry_gets_a_page": [
+    "Every item gets a page below this address.",
+    "Cada elemento recibe una página debajo de esta dirección."
+  ],
+  "Review.example": [
+    "Example",
+    "Ejemplo"
+  ],
+  "Review.fetch_files_from": [
+    "Fetch files from",
+    "Obtener archivos de"
+  ],
+  "Review.fields": [
+    "Fields",
+    "Campos"
+  ],
+  "Review.fields_of": [
+    "Fields of ",
+    "Campos de "
+  ],
+  "Review.file": [
+    "file",
+    "archivo"
+  ],
+  "Review.files_2": [
+    "files",
+    "archivos"
+  ],
+  "Review.gets_a_free_address": [
+    "gets a free address",
+    "recibe una dirección libre"
+  ],
+  "Review.go": [
+    "go",
+    "van"
+  ],
+  "Review.goes": [
+    "goes",
+    "va"
+  ],
+  "Review.goes_to": [
+    "Goes to",
+    "Va a"
+  ],
+  "Review.here_already": [
+    "Here already",
+    "Ya está aquí"
+  ],
+  "Review.here_already_2": [
+    "{value} here already",
+    "{value} ya están aquí"
+  ],
+  "Review.import": [
+    "Import {total}",
+    "Importar {total}"
+  ],
+  "Review.import_them_once_more": [
+    "Import them once more",
+    "Importarlos una vez más"
+  ],
+  "Review.import_them_under_a_free": [
+    "Import them under a free address",
+    "Importarlos con una dirección libre"
+  ],
+  "Review.in_of": [
+    "{kind}, in {filled} of {total}",
+    "{kind}, en {filled} de {total}"
+  ],
+  "Review.in_the_export": [
+    "In the export",
+    "En la exportación"
+  ],
+  "Review.in_the_old_library_but": [
+    " {unused} in the old library, but nothing you import shows {value}.",
+    " Hay {unused} en la biblioteca anterior, pero nada de lo que importas muestra {value}."
+  ],
+  "Review.into_your_media_library": [
+    "{total} {value} into your media library{value2}.",
+    "{total} {value} a tu biblioteca de medios{value2}."
+  ],
+  "Review.is": [
+    "is",
+    "es"
+  ],
+  "Review.is_here_already": [
+    "is here already",
+    "ya está aquí"
+  ],
+  "Review.is_left_out": [
+    "is left out",
+    "queda fuera"
+  ],
+  "Review.it": [
+    "it",
+    "ese archivo"
+  ],
+  "Review.it_gets": [
+    "It gets",
+    "Recibe"
+  ],
+  "Review.it_is": [
+    "it is",
+    "queda"
+  ],
+  "Review.lead": [
+    "lead",
+    "no llevan"
+  ],
+  "Review.lead_visitors_from_the_old": [
+    "Lead visitors from the old addresses to the new ones",
+    "Llevar a los visitantes de las direcciones antiguas a las nuevas"
+  ],
+  "Review.leads": [
+    "leads",
+    "no lleva"
+  ],
+  "Review.leave_out": [
+    "Leave out",
+    "Dejar fuera"
+  ],
+  "Review.leave_them_out": [
+    "Leave them out",
+    "Dejarlos fuera"
+  ],
+  "Review.left_out": [
+    "left out",
+    "dejados fuera"
+  ],
+  "Review.left_out_2": [
+    "{skipped} left out",
+    "{skipped} dejados fuera"
+  ],
+  "Review.links_of_the_menu": [
+    "Links of the menu",
+    "Enlaces del menú"
+  ],
+  "Review.make": [
+    "make",
+    "dejan"
+  ],
+  "Review.make_a_layout_for_the": [
+    "Make a layout for the page of each item{value}. You can design them afterwards.",
+    "Crear una maquetación para la página de cada elemento{value}. Después puedes cambiar su diseño."
+  ],
+  "Review.make_a_new_collection": [
+    "Make a new content type",
+    "Crear un nuevo tipo de contenido"
+  ],
+  "Review.make_the_import_the_home": [
+    "Make the import the home page.",
+    "Convertir la importación en la página de inicio."
+  ],
+  "Review.makes": [
+    "makes",
+    "deja"
+  ],
+  "Review.more": [
+    "{value} more",
+    "{value} más"
+  ],
+  "Review.more_file_is": [
+    "more file is",
+    "archivo más"
+  ],
+  "Review.more_files_are": [
+    "more files are",
+    "archivos más"
+  ],
+  "Review.moves_to_another_address_or": [
+    "moves to another address, or to the trash when nothing is on it.",
+    "pasa a otra dirección, o a la papelera si no tiene nada."
+  ],
+  "Review.name": [
+    "Name",
+    "Nombre"
+  ],
+  "Review.name_of_one_entry": [
+    "Name of one item",
+    "Nombre de un elemento"
+  ],
+  "Review.new_field": [
+    "New field",
+    "Campo nuevo"
+  ],
+  "Review.nobody_here": [
+    "Nobody here",
+    "Nadie de aquí"
+  ],
+  "Review.none": [
+    "none",
+    "ninguna"
+  ],
+  "Review.not_fit_there_and_left": [
+    "{misfits} not fit there and {value} left out.",
+    "{misfits} en el campo, por eso {value} descartados."
+  ],
+  "Review.not_public": [
+    "not public",
+    "no público"
+  ],
+  "Review.nothing_changes_for_visitors_you": [
+    "Nothing changes for visitors. You publish when you have looked at it.",
+    "No cambia nada para los visitantes. Publicas cuando lo hayas mirado."
+  ],
+  "Review.nothing_has_changed_on_your": [
+    "{plan}. Nothing has changed on your site yet.",
+    "{plan}. Aún no ha cambiado nada en tu sitio."
+  ],
+  "Review.nowhere_on_this_site_so": [
+    "{left_out} {value} nowhere on this site, so {value2} left out.",
+    "{left_out} {value} a ninguna parte en este sitio, así que {value2} fuera."
+  ],
+  "Review.of_the_import_taken_already": [
+    "{total} of the import {value} taken already.",
+    "{total} de la importación ya {value} de otra cosa aquí."
+  ],
+  "Review.of_them_from_the_web": [
+    ", {download} of them from the web",
+    ", {download} de ellos desde la web"
+  ],
+  "Review.of_this_export_came_in": [
+    "{entries} of this export came in with the import of {value}.",
+    "Esta exportación ya trajo {entries} en la importación del {value}."
+  ],
+  "Review.of_this_site_that_nobody": [
+    "{total} of this site that nobody has seen yet {value} room for what was public at the same address: {value2}. {value3} another address.",
+    "{total} de este sitio que nadie ha visto aún {value} sitio a lo que era público en la misma dirección: {value2}. {value3} otra dirección."
+  ],
+  "Review.old_addresses": [
+    "Old addresses",
+    "Direcciones antiguas"
+  ],
+  "Review.online_when_the_import_is": [
+    "{n} online when the import is done. Drafts and private ones stay drafts.",
+    "{n} cuando termine la importación. Los borradores y lo privado siguen siendo borradores."
+  ],
+  "Review.only_what_has_an_address": [
+    "Only what has an address of its own comes in.",
+    "Solo entra lo que tiene dirección propia."
+  ],
+  "Review.page": [
+    "page",
+    "página"
+  ],
+  "Review.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Review.pages_2": [
+    "pages",
+    "páginas"
+  ],
+  "Review.pages_and_their_addresses": [
+    "Pages and their addresses",
+    "Las páginas y sus direcciones"
+  ],
+  "Review.pictures_and_files": [
+    "Pictures and files",
+    "Imágenes y archivos"
+  ],
+  "Review.public": [
+    "{public} public",
+    "{public} públicos"
+  ],
+  "Review.publish_later_on_the_day": [
+    "Publish {scheduled} later, on the day that was planned at the old site.",
+    "Publicar {scheduled} más tarde, el día que estaba previsto en el sitio anterior."
+  ],
+  "Review.publish_what_was_public": [
+    "Publish what was public",
+    "Publicar lo que era público"
+  ],
+  "Review.replace_the_menu_of_this": [
+    "Replace the menu of this site with {old}. The colors stay.",
+    "Reemplazar el menú de este sitio por {old}. Los colores se quedan."
+  ],
+  "Review.set_up_a_header_with": [
+    "Set up a header with {old}, a footer, and colors that go with them.",
+    "Crear un encabezado con {old}, un pie de página y colores que combinen con ellos."
+  ],
+  "Review.start_the_import": [
+    "Start the import",
+    "Empezar la importación"
+  ],
+  "Review.starting": [
+    "Starting…",
+    "Empezando…"
+  ],
+  "Review.the_entries_of_were_public": [
+    "The items of {name} were public, so publish them too. The file does not say so.",
+    "Los elementos de {name} eran públicos, así que publicarlos también. El archivo no lo dice."
+  ],
+  "Review.the_file_does_not_say": [
+    "The file does not say what was public, so items come in as drafts.",
+    "El archivo no dice qué era público, así que los elementos entran como borradores."
+  ],
+  "Review.the_menu_of_the_old": [
+    "the menu of the old site, “{name}”",
+    "el menú del sitio anterior, “{name}”"
+  ],
+  "Review.the_old_addresses_go_on": [
+    "The old addresses go on showing what is on your site.",
+    "Las direcciones antiguas siguen mostrando lo que hay en tu sitio."
+  ],
+  "Review.the_one_you_have": [
+    "The one you have",
+    "La que tienes"
+  ],
+  "Review.their_names_come_along_choose": [
+    "Their names come along. Choose who has an account here, so the items belong to that person.",
+    "Sus nombres vienen también. Elige quién tiene una cuenta aquí, para que los elementos pertenezcan a esa persona."
+  ],
+  "Review.them": [
+    "them",
+    "esos archivos"
+  ],
+  "Review.they_are": [
+    "they are",
+    "quedan"
+  ],
+  "Review.they_get": [
+    "They get",
+    "Reciben"
+  ],
+  "Review.this_site_asks_for_approval": [
+    "This site asks for approval before something goes online. So everything comes in as drafts, and you can send them for review.",
+    "Este sitio pide aprobación antes de publicar algo. Por eso todo entra como borrador, y puedes enviarlo a revisión."
+  ],
+  "Review.this_site_asks_for_approval_2": [
+    "This site asks for approval, so the import does not touch its menu. You find the links of the old one in the report.",
+    "Este sitio pide aprobación, así que la importación no toca su menú. Los enlaces del anterior están en el informe."
+  ],
+  "Review.type_of": [
+    "Type of {name}",
+    "Tipo de {name}"
+  ],
+  "Review.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "Review.use_the_start_page_of": [
+    "Use the start page of the import as the home page.",
+    "Usar la página de inicio de la importación como página de inicio."
+  ],
+  "Review.value_does": [
+    "value does",
+    "valor no cabe"
+  ],
+  "Review.values_do": [
+    "values do",
+    "valores no caben"
+  ],
+  "Review.what_does_not_come_along": [
+    "What does not come along as it was",
+    "Lo que no viene tal como era"
+  ],
+  "Review.what_goes_online": [
+    "What goes online",
+    "Lo que se publica"
+  ],
+  "Review.what_is_in": [
+    "What is in “{title}”",
+    "Qué hay en “{title}”"
+  ],
+  "Review.what_is_in_this_file": [
+    "What is in this file",
+    "Qué hay en este archivo"
+  ],
+  "Review.what_stays_at_the_old": [
+    "What stays at the old site",
+    "Lo que se queda en el sitio anterior"
+  ],
+  "Review.what_visitors_see": [
+    "What visitors see",
+    "Lo que ven los visitantes"
+  ],
+  "Review.where_go": [
+    "Where {name} go",
+    "Adónde van: {name}"
+  ],
+  "Review.where_goes": [
+    "Where {name} goes",
+    "Adónde va: {name}"
+  ],
+  "Review.which_ones": [
+    "Which ones",
+    "Cuáles"
+  ],
+  "Review.with_a_new_address": [
+    "{renamed} with a new address",
+    "{renamed} con una dirección nueva"
+  ],
+  "Review.working_it_out_again": [
+    "Working it out again…",
+    "Calculando de nuevo…"
+  ],
+  "Review.working_out_what_will_be": [
+    "Working out what will be made…",
+    "Calculando qué se creará…"
+  ],
+  "Review.writers": [
+    "Writers",
+    "Autores"
+  ],
+  "Review.you_may_not_change_the": [
+    "You may not change the menu of this site, so it stays as it is. You find the links of the old one in the report.",
+    "No puedes cambiar el menú de este sitio, así que queda como está. Los enlaces del anterior están en el informe."
+  ],
+  "Review.you_may_not_publish_so": [
+    "You may not publish, so everything comes in as drafts.",
+    "No puedes publicar, así que todo entra como borrador."
+  ],
+  "Start.a_site_made_of_web": [
+    "A site made of web pages",
+    "Un sitio hecho de páginas web"
+  ],
+  "Start.a_spreadsheet": [
+    "A spreadsheet",
+    "Una hoja de cálculo"
+  ],
+  "Start.address_of_the_old_site": [
+    "Address of the old site",
+    "Dirección del sitio anterior"
+  ],
+  "Start.address_of_the_site_or": [
+    "Address of the site or its RSS feed",
+    "Dirección del sitio o de su feed RSS"
+  ],
+  "Start.choose_another_file": [
+    "Choose another file",
+    "Elegir otro archivo"
+  ],
+  "Start.choose_file": [
+    "Choose file",
+    "Elegir archivo"
+  ],
+  "Start.choose_the_file_you_exported": [
+    "Choose the file you exported.",
+    "Elige el archivo que exportaste."
+  ],
+  "Start.enter_the_address_of_the": [
+    "Enter the address of the site or its feed.",
+    "Escribe la dirección del sitio o de su feed."
+  ],
+  "Start.feeds_often_hold_only_the": [
+    "Feeds often hold only the newest posts, and some hold only their beginnings. An export has everything.",
+    "Los feeds suelen traer solo las entradas más nuevas, y algunos solo su comienzo. Una exportación lo tiene todo."
+  ],
+  "Start.from_a_feed": [
+    "From a feed",
+    "Desde un feed"
+  ],
+  "Start.from_a_file": [
+    "From a file",
+    "Desde un archivo"
+  ],
+  "Start.ghost": [
+    "Ghost",
+    "Ghost"
+  ],
+  "Start.how_to_get_the_file": [
+    "How to get the file",
+    "Cómo obtener el archivo"
+  ],
+  "Start.hugo_jekyll_astro_eleventy": [
+    "Hugo, Jekyll, Astro, Eleventy",
+    "Hugo, Jekyll, Astro, Eleventy"
+  ],
+  "Start.in_your_wordpress_dashboard_open": [
+    "In your WordPress dashboard, open Tools → Export, choose All content and select Download Export File. You get a file that ends in .xml. Leave the old site online until the import is done: the pictures are fetched from there.",
+    "En el escritorio de WordPress, abre Herramientas → Exportar, elige Todo el contenido y selecciona Descargar el archivo de exportación. Recibes un archivo que termina en .xml. Deja el sitio anterior en línea hasta que termine la importación: las imágenes se obtienen de allí."
+  ],
+  "Start.leave_now_the_upload_stops": [
+    "Leave now? The upload stops.",
+    "¿Salir ahora? La subida se detiene."
+  ],
+  "Start.open_a_collection_in_the": [
+    "Open a collection in the CMS and select Export. You get a .csv file for each collection. To bring the pages, export the code of the site as a .zip.",
+    "Abre una colección en el CMS y selecciona Export. Recibes un archivo .csv por cada colección. Para traer las páginas, exporta el código del sitio como .zip."
+  ],
+  "Start.open_settings_importexport_and_select": [
+    "Open Settings → Import/Export and select Export content. You get a .json file. Keep the old site online for the pictures.",
+    "Abre Settings → Import/Export y selecciona Export content. Recibes un archivo .json. Mantén el sitio anterior en línea por las imágenes."
+  ],
+  "Start.optional_most_exports_name_it": [
+    "Optional. Most exports name it themselves. With it, links between your pages and old addresses keep working.",
+    "Opcional. La mayoría de las exportaciones ya la indican. Con ella, los enlaces entre tus páginas y las direcciones antiguas siguen funcionando."
+  ],
+  "Start.or_drop_it_here_wordpress": [
+    "or drop it here. WordPress, Ghost, Webflow, Markdown, CSV, JSON and zips of web pages work.",
+    "o suéltalo aquí. Funcionan WordPress, Ghost, Webflow, Markdown, CSV, JSON y zips de páginas web."
+  ],
+  "Start.pack_the_folder_with_the": [
+    "Pack the folder with the Markdown files, and the pictures beside them, into one .zip.",
+    "Comprime la carpeta con los archivos Markdown, y las imágenes junto a ellos, en un solo .zip."
+  ],
+  "Start.pack_the_folder_with_the_2": [
+    "Pack the folder with the .html files, styles and pictures into one .zip.",
+    "Comprime la carpeta con los archivos .html, los estilos y las imágenes en un solo .zip."
+  ],
+  "Start.read_the_feed": [
+    "Read the feed",
+    "Leer el feed"
+  ],
+  "Start.save_it_as_csv_the": [
+    "Save it as .csv. The first row names the columns.",
+    "Guárdala como .csv. La primera fila da nombre a las columnas."
+  ],
+  "Start.saving_the_file": [
+    "Saving the file…",
+    "Guardando el archivo…"
+  ],
+  "Start.sent": [
+    "{floor}% sent",
+    "{floor}% enviado"
+  ],
+  "Start.starting": [
+    "Starting…",
+    "Empezando…"
+  ],
+  "Start.stop": [
+    "Stop",
+    "Detener"
+  ],
+  "Start.upload": [
+    "Upload",
+    "Subir"
+  ],
+  "Start.upload_and_look_inside": [
+    "Upload and look inside",
+    "Subir y ver qué hay dentro"
+  ],
+  "Start.webflow": [
+    "Webflow",
+    "Webflow"
+  ],
+  "logic.address": [
+    "Address",
+    "Dirección"
+  ],
+  "logic.and": [
+    "{parts} and {parts2}",
+    "{parts} y {parts2}"
+  ],
+  "logic.another_entry": [
+    "Reference",
+    "Referencia"
+  ],
+  "logic.another_page_answers_there": [
+    "Another page answers there.",
+    "Otra página responde allí."
+  ],
+  "logic.behind_a_password": [
+    "Behind a password",
+    "Detrás de una contraseña"
+  ],
+  "logic.block": [
+    "Block",
+    "Bloque"
+  ],
+  "logic.by_visitors_this_site_has": [
+    "{total} by visitors. This site has no comments.",
+    "{total} de visitantes. Este sitio no tiene comentarios."
+  ],
+  "logic.cancelled": [
+    "Cancelled",
+    "Cancelado"
+  ],
+  "logic.choice": [
+    "Choice",
+    "Opción"
+  ],
+  "logic.collection": [
+    "Content type",
+    "Tipo de contenido"
+  ],
+  "logic.collections": [
+    "Content types",
+    "Tipos de contenido"
+  ],
+  "logic.color": [
+    "Color",
+    "Color"
+  ],
+  "logic.comment": [
+    "comment",
+    "comentario"
+  ],
+  "logic.comments": [
+    "comments",
+    "comentarios"
+  ],
+  "logic.content_type": [
+    "Content type",
+    "Tipo de contenido"
+  ],
+  "logic.content_type_2": [
+    "content type",
+    "tipo de contenido"
+  ],
+  "logic.content_types": [
+    "content types",
+    "tipos de contenido"
+  ],
+  "logic.custom_fields_of_pages_those": [
+    "Custom fields of pages: {fields}. Those of items come along.",
+    "Campos personalizados de las páginas: {fields}. Los de los elementos sí vienen."
+  ],
+  "logic.data": [
+    "Data",
+    "Datos"
+  ],
+  "logic.date": [
+    "Date",
+    "Fecha"
+  ],
+  "logic.date_and_time": [
+    "Date and time",
+    "Fecha y hora"
+  ],
+  "logic.draft_of_this_site": [
+    "Draft of this site",
+    "Borrador de este sitio"
+  ],
+  "logic.drafts_that_make_room": [
+    "Drafts that make room",
+    "Borradores que dejan sitio"
+  ],
+  "logic.e_mail_address": [
+    "E-mail address",
+    "Dirección de correo"
+  ],
+  "logic.embedded_content": [
+    "Embedded content",
+    "Contenido incrustado"
+  ],
+  "logic.entries": [
+    "Items",
+    "Elementos"
+  ],
+  "logic.entries_2": [
+    "items",
+    "elementos"
+  ],
+  "logic.entry": [
+    "Item",
+    "Elemento"
+  ],
+  "logic.entry_2": [
+    "item",
+    "elemento"
+  ],
+  "logic.failed": [
+    "{failed} failed",
+    "{failed} con error"
+  ],
+  "logic.field": [
+    "Field",
+    "Campo"
+  ],
+  "logic.fields": [
+    "Fields",
+    "Campos"
+  ],
+  "logic.fields_of_that_go_nowhere": [
+    "Fields of {name} that go nowhere here: {lost}.",
+    "Campos de {name} que no van a ninguna parte aquí: {lost}."
+  ],
+  "logic.file": [
+    "File",
+    "Archivo"
+  ],
+  "logic.file_2": [
+    "file",
+    "archivo"
+  ],
+  "logic.files_2": [
+    "files",
+    "archivos"
+  ],
+  "logic.finishing": [
+    "Finishing",
+    "Terminando"
+  ],
+  "logic.formatted_text": [
+    "Formatted text",
+    "Texto con formato"
+  ],
+  "logic.forms_and_what_people_sent": [
+    "Forms, and what people sent with them. Build them again under Forms.",
+    "Los formularios y lo que la gente envió con ellos. Vuelve a crearlos en Formularios."
+  ],
+  "logic.here_already": [
+    "{reused}, here already",
+    "{reused}, ya aquí"
+  ],
+  "logic.here_already_2": [
+    "{reused} here already",
+    "{reused} ya aquí"
+  ],
+  "logic.home_page": [
+    "Home page",
+    "Página de inicio"
+  ],
+  "logic.imported": [
+    "Imported",
+    "Importado"
+  ],
+  "logic.importing": [
+    "Importing",
+    "Importando"
+  ],
+  "logic.in": [
+    "{total} in {value}",
+    "{total} en {value}"
+  ],
+  "logic.in_the_export": [
+    "In the export",
+    "En la exportación"
+  ],
+  "logic.it_led_to_another_site": [
+    "It led to another site.",
+    "Llevaba a otro sitio."
+  ],
+  "logic.item": [
+    "item",
+    "elemento"
+  ],
+  "logic.items": [
+    "items",
+    "elementos"
+  ],
+  "logic.layout": [
+    "Layout",
+    "Maquetación"
+  ],
+  "logic.layouts": [
+    "Layouts",
+    "Maquetaciones"
+  ],
+  "logic.left_out": [
+    "{skipped} left out",
+    "{skipped} dejados fuera"
+  ],
+  "logic.link": [
+    "Link",
+    "Enlace"
+  ],
+  "logic.list_at": [
+    "{name} at {path}",
+    "{name} en {path}"
+  ],
+  "logic.list_on_your_page": [
+    "{name} on your page {path}",
+    "{name} en tu página {path}"
+  ],
+  "logic.list_page": [
+    "List page",
+    "Página de lista"
+  ],
+  "logic.list_pages": [
+    "List pages",
+    "Páginas de lista"
+  ],
+  "logic.long_text": [
+    "Long text",
+    "Texto largo"
+  ],
+  "logic.menu": [
+    "Menu",
+    "Menú"
+  ],
+  "logic.menu_and_header": [
+    "Menu and header",
+    "Menú y encabezado"
+  ],
+  "logic.more": [
+    "{value} more",
+    "{value} más"
+  ],
+  "logic.new_content_type": [
+    "new content type",
+    "nuevo tipo de contenido"
+  ],
+  "logic.new_content_types": [
+    "new content types",
+    "nuevos tipos de contenido"
+  ],
+  "logic.no_browser_can_ask_for": [
+    "No browser can ask for it.",
+    "Ningún navegador puede pedirla."
+  ],
+  "logic.not_public": [
+    "Not public",
+    "No público"
+  ],
+  "logic.nothing": [
+    "nothing",
+    "nada"
+  ],
+  "logic.number": [
+    "Number",
+    "Número"
+  ],
+  "logic.of_the_old_library_that": [
+    "{unused} of the old library that nothing shows.",
+    "{unused} de la biblioteca anterior que nada muestra."
+  ],
+  "logic.old_address": [
+    "Old address",
+    "Dirección antigua"
+  ],
+  "logic.old_address_leads_to_its": [
+    "old address leads to its new page",
+    "dirección antigua lleva a su página nueva"
+  ],
+  "logic.old_addresses": [
+    "Old addresses",
+    "Direcciones antiguas"
+  ],
+  "logic.old_addresses_lead_to_their": [
+    "old addresses lead to their new pages",
+    "direcciones antiguas llevan a sus páginas nuevas"
+  ],
+  "logic.online": [
+    "{published} online",
+    "{published} en línea"
+  ],
+  "logic.orders_coupons_and_other_data": [
+    "Orders, coupons and other data of the shop.",
+    "Pedidos, cupones y otros datos de la tienda."
+  ],
+  "logic.other_entries": [
+    "References",
+    "Referencias"
+  ],
+  "logic.page": [
+    "Page",
+    "Página"
+  ],
+  "logic.page_2": [
+    "page",
+    "página"
+  ],
+  "logic.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "logic.pages_2": [
+    "pages",
+    "páginas"
+  ],
+  "logic.picture": [
+    "Picture",
+    "Imagen"
+  ],
+  "logic.pictures": [
+    "Pictures",
+    "Imágenes"
+  ],
+  "logic.pictures_and_files": [
+    "Pictures and files",
+    "Imágenes y archivos"
+  ],
+  "logic.private": [
+    "Private",
+    "Privado"
+  ],
+  "logic.putting_it_online": [
+    "Putting it online",
+    "Publicando"
+  ],
+  "logic.reading_the_file": [
+    "Reading the file",
+    "Leyendo el archivo"
+  ],
+  "logic.reference": [
+    "Reference",
+    "Referencia"
+  ],
+  "logic.references_between_entries": [
+    "References between items",
+    "Referencias entre elementos"
+  ],
+  "logic.scheduled": [
+    "Scheduled",
+    "Programado"
+  ],
+  "logic.short_text": [
+    "Short text",
+    "Texto corto"
+  ],
+  "logic.shortcode": [
+    "Shortcode",
+    "Shortcode"
+  ],
+  "logic.start_page": [
+    "Start page",
+    "Página de inicio"
+  ],
+  "logic.stopped": [
+    "Stopped",
+    "Detenido"
+  ],
+  "logic.style": [
+    "Style",
+    "Estilo"
+  ],
+  "logic.taken_back": [
+    "Taken back",
+    "Revertido"
+  ],
+  "logic.taken_back_in_part": [
+    "Taken back in part",
+    "Revertido en parte"
+  ],
+  "logic.taking_it_back": [
+    "Taking it back",
+    "Revirtiéndolo"
+  ],
+  "logic.the_address_is_too_long": [
+    "The address is too long.",
+    "La dirección es demasiado larga."
+  ],
+  "logic.the_menu_of_the_site": [
+    "The menu of the site, in its header",
+    "El menú del sitio, en su encabezado"
+  ],
+  "logic.the_site_keeps_this_name": [
+    "The site keeps this name for itself.",
+    "El sitio se reserva este nombre."
+  ],
+  "logic.the_theme_and_its_settings": [
+    "The theme and its settings, members, newsletters and the accounts of writers.",
+    "El tema y sus ajustes, los miembros, los boletines y las cuentas de los autores."
+  ],
+  "logic.the_theme_plugins_and_their": [
+    "The theme, plugins and their settings, and the accounts of writers and readers.",
+    "El tema, los plugins y sus ajustes, y las cuentas de autores y lectores."
+  ],
+  "logic.waits_for_you": [
+    "Waits for you",
+    "Te espera"
+  ],
+  "logic.what_plugins_showed_inside_the": [
+    "What plugins showed inside the text: {plugins}.",
+    "Lo que los plugins mostraban dentro del texto: {plugins}."
+  ],
+  "logic.without_a_title": [
+    "Without a title",
+    "Sin título"
+  ],
+  "logic.yes_or_no": [
+    "Yes or no",
+    "Sí o no"
+  ],
+  "parts.a_server_in_front_of": [
+    "A server in front of the site can redirect the ones this site cannot.",
+    "Un servidor delante del sitio puede redirigir las que este sitio no puede."
+  ],
+  "parts.and_more": [
+    "And {value} more.",
+    "Y {value} más."
+  ],
+  "parts.comment_stays_behind": [
+    "comment stays behind",
+    "comentario se queda atrás"
+  ],
+  "parts.comments_stay_behind": [
+    "comments stay behind",
+    "comentarios se quedan atrás"
+  ],
+  "parts.gesso_has_no_comments_by": [
+    "Gesso has no comments by visitors. Keep the export if you want to look at them again.",
+    "Gesso no tiene comentarios de visitantes. Conserva la exportación si quieres volver a verlos."
+  ],
+  "parts.go_back": [
+    "Go back",
+    "Volver"
+  ],
+  "parts.in": [
+    "In",
+    "En"
+  ],
+  "parts.in_places": [
+    "In {count} places",
+    "En {count} lugares"
+  ],
+  "parts.its": [
+    "its",
+    "de él"
+  ],
+  "parts.link_leads_nowhere": [
+    "link leads to nothing on this site",
+    "enlace no lleva a nada en este sitio"
+  ],
+  "parts.links_lead_nowhere": [
+    "links lead to nothing on this site",
+    "enlaces no llevan a nada en este sitio"
+  ],
+  "parts.menu_of_the_old_site": [
+    "menu of the old site",
+    "menú del sitio anterior"
+  ],
+  "parts.menus_of_the_old_site": [
+    "menus of the old site",
+    "menús del sitio anterior"
+  ],
+  "parts.nothing_was_imported_from_it": [
+    "Nothing was imported from it yet. To import it later, upload it again.",
+    "Aún no se importó nada de él. Para importarlo más tarde, súbelo de nuevo."
+  ],
+  "parts.old_address_is_lost": [
+    "old address does not lead to the new page",
+    "dirección antigua no lleva a la página nueva"
+  ],
+  "parts.old_addresses_are_lost": [
+    "old addresses do not lead to the new page",
+    "direcciones antiguas no llevan a la página nueva"
+  ],
+  "parts.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "parts.remove_from_this_list": [
+    "Remove from this list?",
+    "¿Quitar de esta lista?"
+  ],
+  "parts.their": [
+    "their",
+    "de ellos"
+  ],
+  "parts.these_are_links_with_the": [
+    "These are {value} links with the new addresses, in case you want to use them under Navigation.",
+    "Estos son los enlaces {value} con las direcciones nuevas, por si quieres usarlos en Navegación."
+  ],
+  "parts.they_point_at_pages_of": [
+    "They point at pages of the old site that are not part of the import. They stay as they are.",
+    "Apuntan a páginas del sitio anterior que no forman parte de la importación. Quedan como están."
+  ],
+  "parts.throw_away": [
+    "Throw away",
+    "Descartar"
+  ],
+  "parts.throw_this_file_away": [
+    "Throw this file away?",
+    "¿Descartar este archivo?"
+  ],
+  "parts.times": [
+    "{count} times",
+    "{count} veces"
+  ],
+  "parts.untitled": [
+    "Untitled",
+    "Sin título"
+  ],
+  "parts.what_it_made_is_gone": [
+    "What it made is gone already. Its report goes too.",
+    "Lo que creó ya no existe. Su informe también desaparece."
+  ],
+  "parts.what_it_made_stays_on": [
+    "What it made stays on the site{value}. You can no longer take it back as a whole, and its report is gone.",
+    "Lo que creó se queda en el sitio{value}. Ya no podrás revertirlo todo a la vez, y su informe desaparece."
+  ],
+  "send.the_file_could_not_be": [
+    "The file could not be sent. Please try again.",
+    "No se pudo enviar el archivo. Inténtalo de nuevo."
+  ]
+}

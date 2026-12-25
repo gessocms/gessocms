@@ -1,0 +1,90 @@
+{
+  "PartFields.choose_another_picture": [
+    "Choose another picture",
+    "Escolher outra imagem"
+  ],
+  "PartFields.choose_another_picture_for": [
+    "Choose another picture for {label}",
+    "Escolher outra imagem para {label}"
+  ],
+  "PartFields.describe_the_picture": [
+    "Describe the picture",
+    "Descrever a imagem"
+  ],
+  "PartFields.edit_the_shared_part": [
+    "Edit the shared part",
+    "Editar a parte compartilhada"
+  ],
+  "PartFields.is_the_same_on_every": [
+    "“{name}” is the same on every page that uses it. What you write here is only for this page. To correct it on every page, edit the shared part.",
+    "“{name}” é igual em todas as páginas que a usam. O que você escreve aqui vale só para esta página. Para corrigir em todas, edite a parte compartilhada."
+  ],
+  "PartFields.it_is_not_published_yet": [
+    " It is not published yet, so visitors do not see it.",
+    " Ainda não foi publicada, então os visitantes não a veem."
+  ],
+  "PartFields.link": [
+    "Link",
+    "Link"
+  ],
+  "PartFields.loading_the_shared_part": [
+    "Loading the shared part…",
+    "Carregando a parte compartilhada…"
+  ],
+  "PartFields.picture": [
+    "Picture",
+    "Imagem"
+  ],
+  "PartFields.shared_part": [
+    "Shared part",
+    "Parte compartilhada"
+  ],
+  "PartFields.this_shared_part_does_not": [
+    "This shared part does not exist any more. Remove this block.",
+    "Esta parte compartilhada não existe mais. Remova este bloco."
+  ],
+  "PartFields.use_as_a_normal_section": [
+    "Use as a normal section",
+    "Usar como seção normal"
+  ],
+  "PartFields.use_what_the_part_says": [
+    "Use what the part says for {label}",
+    "Usar o que a parte diz para {label}"
+  ],
+  "PartFields.use_what_the_part_says_2": [
+    "Use what the part says",
+    "Usar o que a parte diz"
+  ],
+  "PartFields.words": [
+    "Words",
+    "Palavras"
+  ],
+  "uses.at_the_bottom_of_every": [
+    "At the bottom of every page",
+    "No fim de todas as páginas"
+  ],
+  "uses.at_the_top_of_every": [
+    "At the top of every page",
+    "No topo de todas as páginas"
+  ],
+  "uses.not_used_yet": [
+    "Not used yet",
+    "Ainda sem uso"
+  ],
+  "uses.used_in_1_post_layout": [
+    "Used in 1 post layout",
+    "Usada em 1 layout de posts"
+  ],
+  "uses.used_in_post_layouts": [
+    "Used in {templates} post layouts",
+    "Usada em {templates} layouts de posts"
+  ],
+  "uses.used_on_1_page": [
+    "Used on 1 page",
+    "Usada em 1 página"
+  ],
+  "uses.used_on_pages": [
+    "Used on {pages} pages",
+    "Usada em {pages} páginas"
+  ]
+}
