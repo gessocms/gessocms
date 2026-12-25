@@ -171,7 +171,7 @@ const LISTS = { bullets: t('richtext.Toolbar.bulleted_list'), numbers: t('richte
 /** A tool, as a button or in the list behind the three dots. */
 type Entry = { id: string; label: string; icon: string; keys?: string; pressed?: boolean; disabled?: boolean; run: () => void };
 /** What keeps its button longest when the row is narrow. */
-const FIRST = ['strong', 'em', 'link', 'bullets', 'undo', 'ai', 'numbers', 'redo', 'underline', 'tasks', 'strike', 'highlight', 'code', 'expand', 'find'];
+const FIRST = ['strong', 'em', 'link', 'bullets', 'undo', 'redo', 'ai', 'numbers', 'expand', 'tasks', 'find', 'underline', 'strike', 'highlight', 'code'];
 const EXTRA = ['underline', 'strike', 'highlight', 'code'];
 
 /** How many tools have room in the row. It is measured, because their names and the width of the panel differ. */
