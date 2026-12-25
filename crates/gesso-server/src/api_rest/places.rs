@@ -14,12 +14,13 @@
 //! What this remembers goes with the requests that are here.
 
 use super::kept::Answer;
+use gesso_db::stamp::Stamp;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -85,8 +86,9 @@ impl Places {
             wait,
             place: Mutex::new(Some(place)),
             refused: AtomicBool::new(false),
-            look: None,
-            answer: OnceLock::new(),
+            look: Mutex::default(),
+            news: Mutex::default(),
+            ready: AtomicBool::new(false),
         })))
     }
 
@@ -169,6 +171,10 @@ impl Line {
     }
 }
 
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The place of a request, until the last copy of this is gone.
 #[derive(Clone)]
 pub struct Turn(Arc<Inner>);
@@ -180,15 +186,24 @@ struct Inner {
     place: Mutex<Option<Place>>,
     refused: AtomicBool,
     /// See [`Turn::look`].
-    look: Option<Look>,
-    answer: OnceLock<Answer>,
+    look: Mutex<Option<Look>>,
+    news: Mutex<Option<News>>,
+    /// It has the place for the long question it is about to ask.
+    ready: AtomicBool,
 }
 
-type Looked = Pin<Box<dyn Future<Output = Option<Answer>> + Send>>;
-type Look = Box<dyn Fn() -> Looked + Send + Sync>;
+type Look = Pin<Box<dyn Future<Output = Option<News>> + Send>>;
 
-/// No place came free in time, or while waiting for one the answer was worked
-/// out for somebody else. The guard knows which, and answers.
+/// What happened while a request waited for a place.
+pub(crate) enum News {
+    /// Somebody else got the answer to the same question.
+    Answer(Answer),
+    /// Something was stored. What the request has read is from before.
+    Stored(Stamp),
+}
+
+/// No place came free in time, or there is [`News`]. The guard knows which, and
+/// goes on.
 #[derive(Debug)]
 pub struct Busy;
 
@@ -196,10 +211,10 @@ impl Turn {
     /// Call it before each long question. The request gives back its place and
     /// waits for one of those that long questions can have.
     pub async fn long(&self) -> Result<(), Busy> {
-        let set = |place| {
-            let mut mine = self.0.place.lock().unwrap_or_else(|e| e.into_inner());
-            std::mem::replace(&mut *mine, place)
-        };
+        if self.0.ready.swap(false, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let set = |place| std::mem::replace(&mut *lock(&self.0.place), place);
         drop(set(None));
         let place = self.0.places.wait(self.0.who, true, self.0.wait).await;
         if place.is_none() {
@@ -207,29 +222,27 @@ impl Turn {
             return Err(Busy);
         }
         set(place);
-        let Some(look) = &self.0.look else {
+        let Some(look) = lock(&self.0.look).take() else {
             return Ok(());
         };
-        match look().await {
-            Some(answer) => {
-                let _ = self.0.answer.set(answer);
-                Err(Busy)
-            }
-            None => Ok(()),
-        }
+        let Some(news) = look.await else {
+            return Ok(());
+        };
+        let again = matches!(news, News::Stored(_));
+        self.0.ready.store(again, Ordering::Relaxed);
+        *lock(&self.0.news) = Some(news);
+        Err(Busy)
     }
 
-    /// How to find the answer that somebody else got while this one waits. Call
-    /// it before anybody else has the turn.
-    pub(crate) fn look(&mut self, look: impl Fn() -> Looked + Send + Sync + 'static) {
-        if let Some(inner) = Arc::get_mut(&mut self.0) {
-            inner.look = Some(Box::new(look));
-        }
+    /// How to find out what happened when this has waited for its first long
+    /// question.
+    pub(crate) fn look(&self, look: impl Future<Output = Option<News>> + Send + 'static) {
+        *lock(&self.0.look) = Some(Box::pin(look));
     }
 
-    /// The answer that somebody else got while this one waited.
-    pub(crate) fn answer(&self) -> Option<Answer> {
-        self.0.answer.get().cloned()
+    /// What happened while this one waited.
+    pub(crate) fn news(&self) -> Option<News> {
+        lock(&self.0.news).take()
     }
 
     /// Whether [`Turn::long`] found no place, whatever the answer says.

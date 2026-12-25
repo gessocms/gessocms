@@ -464,3 +464,43 @@ async fn what_changed_while_somebody_waited_counts() {
     drop(held);
     assert_eq!(waits.await.status, StatusCode::NOT_FOUND);
 }
+
+/// Something is stored while many are in line with the same long question. The
+/// first of them works it out as it is then, and the others get that.
+#[tokio::test]
+async fn a_change_does_not_make_everybody_in_line_work() {
+    let site = Site::new().await;
+    let (app, state) = site.app(|_| {});
+    let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let graphql = "/graphql?query=%7Bposts(orderBy:title_DESC)%7BtotalCount%20items%7Bslug%20data%7Btitle%7D%7D%7D%7D";
+    for (n, uri) in [format!("{POSTS}?sort=-title"), graphql.into()]
+        .iter()
+        .enumerate()
+    {
+        let held = state.public.places.turn(nobody, Duration::ZERO).await;
+        let held = held.unwrap();
+        held.long().await.unwrap();
+        let mut waiting: Vec<_> = (0..4).map(|_| Box::pin(get(&app, uri))).collect();
+        for one in &mut waiting {
+            let soon = tokio::time::timeout(Duration::from_millis(20), one);
+            assert!(soon.await.is_err(), "there is no place for it");
+        }
+        let title = format!("New title {n}");
+        sqlx::query("UPDATE items SET published_data_json = json_set(published_data_json, '$.title', ?) WHERE slug = 'beta'")
+            .bind(&title)
+            .execute(&site.pool)
+            .await
+            .unwrap();
+        drop(held);
+        let first = waiting.remove(0).await;
+        assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+        assert!(first.text.contains(&title), "{}", first.text);
+        // It is there for the others, and right.
+        let now = state.public.kept.now(&site.pool).await.unwrap();
+        let kept = state.public.kept.fresh(&Question::new("", uri, None), now);
+        assert_eq!(kept.unwrap().body, first.text.as_bytes());
+        for one in waiting {
+            assert_eq!(one.await.text, first.text);
+        }
+    }
+}

@@ -71,6 +71,8 @@ const KINDS = {
   "item": (n) => every(n, (slug) => `${ITEMS}/${slug}`),
   "filter": () => [`${ITEMS}?limit=10&filter[title][contains]=ba`],
   "search": (n) => words(n).map((word) => `${ITEMS}?limit=10&filter[title][contains]=${word}`),
+  // Nobody asked any of these before, so there is nothing to give again.
+  "unknown": () => Array.from({ length: 6000 }, (_, i) => `${ITEMS}?limit=10&sort=-title&filter[title][ne]=${i}`),
   "all": (n) => Array.from({ length: Math.ceil(n / 10) }, (_, i) => i), // filled in below
   "graphql": () => [`/graphql?query=${encodeURIComponent("{posts(first:10,sort:PUBLISHED_DESC){totalCount items{slug data{title body}}}}")}`],
   "same": () => [`${ITEMS}?limit=10&sort=-title`],

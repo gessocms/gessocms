@@ -56,6 +56,7 @@ use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape,
 use gesso_db::published::{self, ItemQuery, PublishedItem};
 use gesso_db::stamp::Stamp;
 use kept::{Answer, Kept, Question};
+use places::News;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -242,7 +243,7 @@ impl AsOf {
 }
 
 /// Rate limit, method allow-list, CORS preflight, headers, and what is kept.
-async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -> Response {
+async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Response {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -306,29 +307,39 @@ async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -
         }
     }
     // Held until the response is built: bounds public database use.
-    let Some(mut turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
+    let Some(turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
         return with_public_headers(busy());
     };
     // That may have taken a while, and somebody else may have asked the same.
-    let now = state.kept.now(&state.pool).await;
+    let mut now = state.kept.now(&state.pool).await;
     if let Some(question) = &question {
         if let Some(answer) = now.and_then(|now| state.kept.fresh(question, now)) {
             return with_public_headers(answer.reply(&method, req.headers()));
         }
         let (state, question) = (state.clone(), question.clone());
-        turn.look(move || {
-            let (state, question) = (state.clone(), question.clone());
-            Box::pin(async move { state.fresh(&question).await })
+        turn.look(async move {
+            let later = state.kept.now(&state.pool).await?;
+            let answer = state.kept.fresh(&question, later).map(News::Answer);
+            answer.or_else(|| (now != Some(later)).then_some(News::Stored(later)))
         });
     }
-    req.extensions_mut().insert(turn.clone());
-    req.extensions_mut().insert(AsOf(now));
-    let headers = req.headers().clone();
+    let (mut parts, body) = req.into_parts();
+    parts.extensions.insert(turn.clone());
+    let headers = parts.headers.clone();
+    let mut body = Some(body);
     let work = async {
-        let mut res = next.run(req).await;
-        if let Some(answer) = turn.answer() {
-            return answer.reply(&method, &headers);
-        }
+        let mut res = loop {
+            parts.extensions.insert(AsOf(now));
+            let req = Request::from_parts(parts.clone(), body.take().unwrap_or_default());
+            let res = next.clone().run(req).await;
+            match turn.news() {
+                None => break res,
+                Some(News::Answer(answer)) => return answer.reply(&method, &headers),
+                // Once more, and with a place this time. Otherwise the answer
+                // would be from before a change, and of no use to the next one.
+                Some(News::Stored(later)) => now = Some(later),
+            }
+        };
         let Some(text) = res.extensions_mut().remove::<Text>() else {
             return res;
         };
