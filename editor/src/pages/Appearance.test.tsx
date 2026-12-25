@@ -64,3 +64,26 @@ it('puts a logo in the header, and the name back in its place', async () => {
   await vi.waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0].header).toEqual({ show: true, center: false, line: false });
 });
+
+it('shows the picture of the browser tab itself, and keeps code folded away', async () => {
+  const favicon = `/media/${'cd'.repeat(32)}.png`;
+  globalThis.__gesso!.permissions = ['publish', 'manageAppearance', 'manageSettings'];
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  let doc: object = { revision: 1, links: [], theme: null, look: 1, favicon };
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/appearance') ? doc : {}));
+  const show = async () => {
+    await act(() => render(<Appearance tab="Themes" siteId="s" writer />, host));
+    await vi.waitFor(() => expect([...host.querySelectorAll('[role=tab]')].some((tab) => tab.textContent === 'Icon and web font')).toBe(true));
+    await act(async () => [...host.querySelectorAll<HTMLElement>('[role=tab]')].find((tab) => tab.textContent === 'Icon and web font')!.click());
+  };
+  await show();
+  expect(host.querySelector('.ap-tab-picture img')!.getAttribute('src')).toBe(favicon);
+  expect([...host.querySelectorAll('input')].some((input) => input.value === favicon)).toBe(false);
+  expect(host.textContent).not.toMatch(/favicon|stylesheet|HTML/i);
+  expect(host.querySelector('textarea')!.closest('details')!.open).toBe(false);
+  // What is in use already stays in sight.
+  act(() => render(null, host));
+  doc = { ...doc, head_html: '<meta name="a" content="b">' };
+  await show();
+  expect(host.querySelector('textarea')!.closest('details')!.open).toBe(true);
+});

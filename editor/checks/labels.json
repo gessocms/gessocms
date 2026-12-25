@@ -1073,6 +1073,10 @@
       "means": "A ready-made section: questions and answers that can all be read at once."
     },
     {
+      "label": "Code for the head of every page",
+      "means": "Tags for browsers and search engines, which visitors do not see."
+    },
+    {
       "label": "Make a list of posts",
       "means": "Adds the content type for posts with its pages, for a section that shows them."
     },
@@ -1281,6 +1285,10 @@
       "means": "Text sizes, spaces and corners, by name."
     },
     {
+      "label": "Small picture in the browser tab",
+      "means": "What browsers show beside the name of a page."
+    },
+    {
       "label": "Smaller",
       "means": "shows the page smaller, without changing it."
     },
@@ -1479,6 +1487,10 @@
     {
       "label": "Web address",
       "means": "Where visitors find a page."
+    },
+    {
+      "label": "Web font",
+      "means": "A font from a font service, which replaces the font of the site."
     },
     {
       "label": "What changed since",
@@ -1824,7 +1836,6 @@
     "Create your first site",
     "Creating",
     "Custom (OpenAI-compatible)",
-    "Custom head HTML",
     "Data",
     "Date",
     "Date and time",
@@ -1877,7 +1888,6 @@
     "Endpoint",
     "Everything is here",
     "Expand",
-    "Favicon",
     "Fetch files from",
     "Fields",
     "Fields of a row",
@@ -2173,7 +2183,6 @@
     "Viewer",
     "Views by page",
     "Waiting for your passkey",
-    "Webfont",
     "Webhooks",
     "Welcome back",
     "What changed",

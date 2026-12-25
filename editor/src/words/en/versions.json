@@ -118,7 +118,7 @@
   "history.look.empty": "Each time you publish a change of the look, it is kept here.",
   "history.look.parts.around": "Shared parts at the top and bottom",
   "history.look.parts.design": "Names and styles",
-  "history.look.parts.favicon": "Site icon",
+  "history.look.parts.favicon": "Small picture in the browser tab",
   "history.look.parts.footer": "Footer",
   "history.look.parts.header": "Header",
   "history.look.parts.links": "Menu",

@@ -134,5 +134,7 @@
 .ap-row > :is(.field-error, .ap-hint), .appearance label > .field-error { flex: 1 0 100%; margin: 0; }
 .ap-hint { color: var(--warn); font-size: var(--text-caption); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .ap-logo .ap-row { align-items: center; margin: 0; }
+.ap-tab-picture { align-items: center; }
+.ap-tab-picture img { flex: none; width: 32px; height: 32px; object-fit: contain; }
 .ap-logo img { flex: 0 1 auto; max-width: 40%; height: 44px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; object-fit: contain; }
 .ap-logo small { color: var(--muted); font-weight: normal; }

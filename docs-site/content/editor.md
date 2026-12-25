@@ -278,7 +278,7 @@ Behind **Other moments** is what a link or button looks like while it is pressed
 - **Sizes** are the sizes of text, the spaces and the corners to choose from. A size of text can grow with the screen. Below them are widths, shadows, fonts, weights and line heights.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
 - **Block styles** fit every kind of block, and a block can have several. Where two of them say something different, the one further down in this list wins. What a block says itself wins over both. The list says how many times each is used and where. To start from a block you have, choose **Make a block style from this block** in its settings.
-- **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
+- **Icon and web font** holds the rest: the small picture in the browser tab, the web font and, for owners, code for the head of every page.
 
 A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style. The pencil gives a name another one. Everything that uses it keeps its look.
 

@@ -260,14 +260,8 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
   const more = () => <>
       <h2>{t('pages.Appearance.favicon')}</h2>
       <p>{t('pages.Appearance.pick_an_image_from_the')}</p>
-      <div class="ap-row">
-        <Input
-          aria-label={t('pages.Appearance.favicon_path')}
-          value={draft.favicon ?? ''}
-          placeholder="/media/…"
-          onInput={(e) => change({ ...draft, favicon: e.currentTarget.value || null })}
-          {...errors.at('favicon')}
-        />
+      <div class="ap-row ap-tab-picture">
+        {draft.favicon && <img src={draft.favicon} alt="" />}
         <Button
           onClick={() => {
             void loadPicker().then((m) => setPicker(() => m.MediaPicker));
@@ -289,7 +283,6 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       <label>
         {t('pages.Appearance.stylesheet_url')}{' '}
         <Input
-          aria-label={t('pages.Appearance.webfont_stylesheet_url')}
           style={{ flex: 1 }}
           value={draft.webfont_url ?? ''}
           placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
@@ -301,7 +294,6 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       <label>
         {t('pages.Appearance.family')}{' '}
         <Input
-          aria-label={t('pages.Appearance.webfont_family')}
           value={draft.webfont_family ?? ''}
           placeholder={t('pages.look.familyLater')}
           onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
@@ -316,23 +308,18 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         </p>
       ) : null}
       {owner ? (
-        <>
-          <h2>{t('pages.Appearance.custom_head_html')}</h2>
-          <p>
-            {t('pages.Appearance.owner_only_for_meta_and')}
-          </p>
-          <label>
-            {t('pages.Appearance.head_html')}{' '}
-            <textarea
-              class="g-input"
-              aria-label={t('pages.Appearance.custom_head_html')}
-              rows={6}
-              maxlength={8192}
-              value={draft.head_html ?? ''}
-              placeholder={'<meta name="google-site-verification" content="…">'}
-              onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
-            />
-          </label>
+        <details class="look-further" open={!!draft.head_html || !!draft.removed?.length}>
+          <summary>{t('pages.Appearance.head_html')}</summary>
+          <p>{t('pages.Appearance.owner_only_for_meta_and')}</p>
+          <textarea
+            class="g-input"
+            aria-label={t('pages.Appearance.head_html')}
+            rows={6}
+            maxlength={8192}
+            value={draft.head_html ?? ''}
+            placeholder={'<meta name="google-site-verification" content="…">'}
+            onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
+          />
           {draft.removed?.length && !dirty ? (
             <div role="status">
               <p>{t('pages.Appearance.these_tags_were_not_saved')}</p>
@@ -345,7 +332,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               </ul>
             </div>
           ) : null}
-        </>
+        </details>
       ) : null}
       {Picker && (
         <Picker

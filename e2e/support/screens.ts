@@ -243,9 +243,9 @@ export function refusedFields(browser: Browser, bin: string): Promise<Record<str
     out.address = await refusal(editor.getByLabel('Web address of the site'));
     await open('Themes');
     await editor.getByRole('tab', { name: 'Icon and web font' }).click();
-    await editor.getByLabel('Stylesheet URL').fill('https://example.com/font.css');
+    await editor.getByLabel('Address of the font').fill('https://example.com/font.css');
     await button(editor, 'Publish changes').click();
-    out.webfont = await refusal(editor.getByLabel('Stylesheet URL'));
+    out.webfont = await refusal(editor.getByLabel('Address of the font'));
     await open('Webhooks');
     await button(editor, 'New webhook').click();
     await editor.getByLabel('Endpoint URL').fill('http://127.0.0.1/hook');

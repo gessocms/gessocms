@@ -111,21 +111,13 @@
     "Could not load the design settings.",
     "Não foi possível carregar as configurações do design."
   ],
-  "Appearance.custom_head_html": [
-    "Custom head HTML",
-    "HTML próprio no head"
-  ],
   "Appearance.family": [
-    "Family",
-    "Família"
+    "Name of the font",
+    "Nome da fonte"
   ],
   "Appearance.favicon": [
-    "Favicon",
-    "Favicon"
-  ],
-  "Appearance.favicon_path": [
-    "Favicon path",
-    "Caminho do favicon"
+    "Small picture in the browser tab",
+    "Imagem pequena na aba do navegador"
   ],
   "Appearance.file": [
     "file",
@@ -144,8 +136,8 @@
     "Dê a este link um texto de até 60 caracteres."
   ],
   "Appearance.head_html": [
-    "Head HTML",
-    "HTML do head"
+    "Code for the head of every page",
+    "Código para o head de todas as páginas"
   ],
   "Appearance.link_destination": [
     "Link destination",
@@ -160,16 +152,16 @@
     "Carregada do serviço de fontes. {reason}"
   ],
   "Appearance.owner_only_for_meta_and": [
-    "Owner only. For meta and verification tags. Add analytics by ID in Statistics → Services instead of pasting a script.",
-    "Só para proprietários. Para meta tags e tags de verificação. Adicione serviços de estatísticas pelo ID em Estatísticas → Serviços em vez de colar um script."
+    "Only owners see this. When a search engine asks you to show that the site is yours, paste the code it gives you here. Statistics do not need it: they have their place in Statistics → Services.",
+    "Só os proprietários veem isto. Quando um buscador pedir que você mostre que o site é seu, cole aqui o código que ele der. As estatísticas não precisam disso: elas têm o seu lugar em Estatísticas → Serviços."
   ],
   "Appearance.paste_the_stylesheet_address_from": [
-    "Paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso copies the font to your site, except Adobe’s, whose licence does not allow it.",
-    "Cole o endereço da folha de estilo do Google Fonts, Bunny Fonts, Fontshare ou Adobe Fonts. O Gesso copia a fonte para o seu site, exceto as da Adobe, cuja licença não permite."
+    "Choose a font at Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts and paste its address. Gesso copies the font to your site, except Adobe’s, whose licence does not allow it.",
+    "Escolha uma fonte no Google Fonts, Bunny Fonts, Fontshare ou Adobe Fonts e cole o endereço dela. O Gesso copia a fonte para o seu site, exceto as da Adobe, cuja licença não permite."
   ],
   "Appearance.pick_an_image_from_the": [
-    "Pick a picture from the media library. Published pages link it as the site icon.",
-    "Escolha uma imagem da biblioteca de mídia. As páginas publicadas a usam como ícone do site."
+    "Browsers show it beside the name of your page. A square picture works best.",
+    "Os navegadores a mostram ao lado do nome da página. O melhor é uma imagem quadrada."
   ],
   "Appearance.remove": [
     "Remove",
@@ -188,8 +180,8 @@
     "Comece com / para uma página deste site, ou com https:// ou mailto:."
   ],
   "Appearance.stylesheet_url": [
-    "Stylesheet URL",
-    "URL da folha de estilo"
+    "Address of the font",
+    "Endereço da fonte"
   ],
   "Appearance.these_tags_were_not_saved": [
     "These tags were not saved:",
@@ -204,16 +196,8 @@
     "Use uma cor hexadecimal com seis dígitos, como #18181b."
   ],
   "Appearance.webfont": [
-    "Webfont",
+    "Web font",
     "Fonte da web"
-  ],
-  "Appearance.webfont_family": [
-    "Webfont family",
-    "Família da fonte da web"
-  ],
-  "Appearance.webfont_stylesheet_url": [
-    "Webfont stylesheet URL",
-    "URL da folha de estilo da fonte da web"
   ],
   "Approval.can_approve_it": [
     "{who} can approve it.",
