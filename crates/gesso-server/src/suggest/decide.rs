@@ -14,6 +14,7 @@ use super::unsaid::{self, Unsaid};
 use super::value::refuse;
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
+use crate::host::switch;
 use crate::http::wire::Res;
 use crate::http::AppState;
 use crate::policy::Bypass;
@@ -664,7 +665,8 @@ pub(crate) async fn undo(
 /// calls this can sleep until there is one.
 ///
 /// Each change is closed by itself: one that cannot be, whatever the reason,
-/// waits for the next run and keeps no other one open.
+/// waits for the next run and keeps no other one open. While nothing may be
+/// changed on the site, all of this waits.
 pub(crate) async fn expire(state: &AppState) -> Result<bool, DbError> {
     // Most of the time there is nothing to write.
     if change_sets::due(&state.pool).await?.1 {
@@ -692,7 +694,7 @@ async fn close_due(state: &AppState) -> Result<(), DbError> {
         crate::webhooks::wake(state);
     }
     loop {
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = switch::turn(state).await?;
         let gone = change_sets::prune_in(&mut tx, AT_ONCE).await?;
         tx.commit().await?;
         if gone == 0 {
@@ -703,7 +705,7 @@ async fn close_due(state: &AppState) -> Result<(), DbError> {
 
 /// Close one change whose time is over, in a transaction of its own.
 async fn close(state: &AppState, due: &Expired) -> Result<(), DbError> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = switch::turn(state).await?;
     let set = change_sets::get_in(&mut tx, &due.site_id, &due.id).await?;
     // Decided about, or open for longer, since it was found.
     let Some(set) = set.filter(|set| set.state == State::Expired) else {

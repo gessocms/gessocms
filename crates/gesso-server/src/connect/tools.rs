@@ -143,6 +143,9 @@ impl Caller {
     /// call came in, or given its person other rights.
     pub(crate) async fn begin(&self, state: &AppState) -> Result<Tx, Problem> {
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        if state.switch.now().read_only() {
+            return Err(closed().into());
+        }
         let person = &self.user.0;
         let rights = (person.role, person.design);
         let id = &self.connection;
@@ -178,6 +181,13 @@ impl Caller {
         .await
     }
 
+    /// Why a tool that changes something says no while the site is closed to
+    /// changes. Looking works meanwhile.
+    pub(super) fn waits(&self, state: &AppState, tool: &Tool) -> Option<Refusal> {
+        let changes = tool.level > Level::Look;
+        (changes && state.switch.now().read_only()).then(closed)
+    }
+
     pub(super) fn has(&self, tool: &Tool) -> bool {
         self.refuses(tool).is_none()
     }
@@ -210,6 +220,10 @@ impl Caller {
                 .next(say::PERSON_NEXT)
         })
     }
+}
+
+fn closed() -> Refusal {
+    Refusal::new(Code::ReadOnly, words::refused::CLOSED).next(words::refused::CLOSED_NEXT)
 }
 
 /// What a tool answers.

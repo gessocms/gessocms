@@ -382,6 +382,9 @@ async fn run_counted(
     if let Some(refusal) = caller.refuses(tool) {
         return Err(refusal.into());
     }
+    if let Some(refusal) = caller.waits(state, tool) {
+        return Err(refusal.into());
+    }
     tools::run(tool, state, caller, args).await
 }
 

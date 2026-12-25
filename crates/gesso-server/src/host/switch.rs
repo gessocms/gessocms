@@ -132,6 +132,29 @@ impl Switch {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
+
+    /// Ask again once the turn at the database has come, in a request that can
+    /// take long: the door was open when it came in.
+    pub(crate) fn still_open(&self) -> Result<(), ApiError> {
+        match self.now().read_only() {
+            true => Err(ApiError::read_only()),
+            false => Ok(()),
+        }
+    }
+}
+
+/// A turn at the database for work of the server itself. While nobody can
+/// change anything it waits. The switch is stored in a transaction too, so
+/// nothing is written after that one.
+pub(crate) async fn turn(state: &AppState) -> Result<gesso_db::Tx, DbError> {
+    loop {
+        state.switch.writable().await;
+        let tx = gesso_db::begin_immediate(&state.pool).await?;
+        // Switched on while this waited for its turn.
+        if !state.switch.now().read_only() {
+            return Ok(tx);
+        }
+    }
 }
 
 /// A file that cannot be read says nothing. It would be a pity to close a site
@@ -341,6 +364,9 @@ const ASKS: &[&str] = &[
     "/api/editor/switch",
     "/graphql",
 ];
+/// Apps read the site and renew their sign-in. A tool that would change
+/// something says no itself, in words that the app can pass on.
+const APPS: &[(Method, &str)] = &[(Method::POST, "/mcp"), (Method::POST, "/oauth/token")];
 const ASKS_AT_THE_END: &[&str] = &["/design/preview", "/bound"];
 /// Taking access away, which cannot wait until something may be changed again.
 /// `*` stands for one name.
@@ -352,6 +378,7 @@ const SHUTS: &[(Method, &str)] = &[
     (Method::POST, "/api/auth/users/*/logout"),
     (Method::POST, "/api/auth/keys/remove"),
     (Method::DELETE, "/api/editor/connect/*"),
+    (Method::DELETE, "/api/editor/ai/key"),
     (Method::DELETE, "/api/editor/preview-links/*"),
     (Method::POST, "/oauth/revoke"),
 ];
@@ -381,6 +408,7 @@ pub(super) fn only_asks(method: &Method, path: &str) -> bool {
     method.is_safe()
         || is_one_of(SHUTS, method, path)
         || is_one_of(HELPS, method, path)
+        || is_one_of(APPS, method, path)
         || ASKS.iter().any(|start| path.starts_with(start))
         || (path.starts_with("/api/editor/") && ASKS_AT_THE_END.iter().any(|e| path.ends_with(e)))
 }

@@ -13,6 +13,7 @@ use super::refusal::{Code, Problem};
 use super::say::{files as say, whole};
 use super::value::refuse;
 use crate::auth::AuthUser;
+use crate::host::switch;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
 use crate::import::migrate::{fetch_document, FetchError};
@@ -559,16 +560,21 @@ impl By<'_> {
         }
     }
 
-    async fn begin(&self, state: &AppState) -> Result<gesso_db::Tx, DbError> {
+    async fn begin(&self, state: &AppState) -> Result<gesso_db::Tx, ApiError> {
         let of = match self {
-            Self::Person(user) => return user.begin(&state.pool).await,
+            Self::Person(user) => {
+                let tx = user.begin(&state.pool).await?;
+                state.switch.still_open()?;
+                return Ok(tx);
+            }
             Self::App(of) => of,
         };
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        state.switch.still_open()?;
         let now = connections::by_id_in(&mut tx, &of.id, gesso_db::now_ms()).await?;
         match now.is_some_and(|now| may_send(&now)) {
             true => Ok(tx),
-            false => Err(DbError::NotFound),
+            false => Err(ApiError::not_found()),
         }
     }
 }
@@ -650,8 +656,8 @@ pub(crate) async fn arrive(
             let user = Some(user);
             audit::record(&mut *tx, "media.upload", user, Some(id), ip, Some(&detail)).await?;
         }
-        tx.commit().await?;
-        Ok::<_, DbError>(true)
+        tx.commit().await.map_err(DbError::from)?;
+        Ok::<_, ApiError>(true)
     };
     match noted.await {
         Ok(true) => {}
@@ -678,12 +684,14 @@ pub(crate) async fn clear(state: &AppState) -> Result<(), DbError> {
     let left = store::leftovers(&mut conn, MOST).await?;
     drop(conn);
     for id in left {
+        // Not with the lock of a file in hand.
+        state.switch.writable().await;
         // Somebody works with the same file right now. The next round comes.
         let locks = &state.media.locks;
         let Ok(_lock) = locks.lock_timeout(&id, media::HASH_LOCK_WAIT).await else {
             continue;
         };
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = switch::turn(state).await?;
         let Some(row) = gesso_db::media::get_in(&mut tx, &id).await? else {
             continue;
         };

@@ -756,6 +756,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes a download that begins right away",
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
+    ("host/switch.rs", "turn", "the server's own work"),
     (
         "import/jobs/mod.rs",
         "wait_for_turn",
@@ -817,7 +818,8 @@ fn a_write_in_somebodys_name_asks_for_them() {
         for (name, text) in functions(&code) {
             let theirs = text.split(") ->").next().unwrap().contains("AuthUser");
             let notes = theirs && text.contains("gesso_db::turn(");
-            if notes || text.contains("gesso_db::begin_immediate(") {
+            let ways = ["gesso_db::begin_immediate(", "switch::turn("];
+            if notes || ways.iter().any(|way| text.contains(way)) {
                 found.push((file.clone(), name));
             }
         }

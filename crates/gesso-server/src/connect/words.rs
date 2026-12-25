@@ -71,6 +71,10 @@ pub(super) mod refused {
     pub(crate) const MEANWHILE: &str =
         "The connection was ended meanwhile, or its person has other rights now.";
     pub(crate) const AGAIN: &str = "Send the call again.";
+    pub(crate) const CLOSED: &str =
+        "Nothing can be changed right now: the site is set to read-only.";
+    pub(crate) const CLOSED_NEXT: &str =
+        "Reading still works. Tell the person, and send this again when they say that the site is open.";
     pub(crate) const PERSON: &str = "The person this connection belongs to may not do this.";
     pub(crate) const PERSON_ALLOWED: &str = "A connection can never do more than its person.";
     pub(crate) const PERSON_NEXT: &str =

@@ -205,6 +205,7 @@ async fn store(
     let right = user.design();
     let template = opened.file.template.name.clone();
     let mut tx = user.begin(&state.pool).await?;
+    state.switch.still_open()?;
     // The site may have changed since the preview, so it is fitted again.
     let Arranged {
         built,

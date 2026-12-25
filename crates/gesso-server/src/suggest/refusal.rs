@@ -25,6 +25,7 @@ pub(crate) enum Code {
     NeedsPerson,
     NotPublic,
     SlowDown,
+    ReadOnly,
 }
 
 impl Code {
@@ -41,6 +42,7 @@ impl Code {
             Code::NeedsPerson => "needs_person",
             Code::NotPublic => "not_public",
             Code::SlowDown => "slow_down",
+            Code::ReadOnly => "read_only",
         }
     }
 }
@@ -58,6 +60,7 @@ impl Code {
                 "Tell the person, who can do it in the editor."
             }
             Code::SlowDown => "Wait a minute, then go on.",
+            Code::ReadOnly => "Send it again when the site is open.",
         }
     }
 }

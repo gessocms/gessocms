@@ -156,3 +156,28 @@ async fn time_runs_out_for_each_change_by_itself() {
     decide::expire(&bench.app.state).await.unwrap();
     assert_eq!(bench.count("change_sets WHERE state = 'open'").await, 0);
 }
+
+/// Nothing that this server does by itself changes a site that is closed to
+/// changes. It goes on once the site is open.
+#[tokio::test]
+async fn expiry_waits_while_nobody_can_change_anything() {
+    let bench = Bench::with("product-launch").await;
+    let id = bench.create(NEW).await.unwrap().set.id;
+    sqlx::query("UPDATE change_sets SET expires_at = 1")
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    let closed = json!({ "readOnly": true, "offline": false });
+    bench.owner.put("/switch", closed).await.expect(200);
+    let state = bench.app.state.clone();
+    let work = tokio::spawn(async move { decide::expire(&state).await });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let ended = "change_sets WHERE state = 'expired'";
+    assert_eq!(bench.count(ended).await, 0);
+    // The person sees that its time is over, and can do nothing about it yet.
+    assert_eq!(bench.set(&id).await.state, State::Expired);
+    let open = json!({ "readOnly": false, "offline": false });
+    bench.owner.put("/switch", open).await.expect(200);
+    work.await.unwrap().unwrap();
+    assert_eq!(bench.count(ended).await, 1);
+}

@@ -26,6 +26,7 @@ pub(crate) use routes::{router, upload_router};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
 use crate::alarm::Alarm;
+use crate::host::switch;
 use crate::http::AppState;
 use gesso_core::content::value::civil_from_days;
 use gesso_core::content::ValidationError;
@@ -185,12 +186,8 @@ fn reason(err: DbError) -> Result<String, Stop> {
 /// can change anything it waits. Everything a job writes begins here.
 async fn wait_for_turn(state: &AppState) -> Result<gesso_db::Tx, DbError> {
     loop {
-        state.switch.writable().await;
-        match gesso_db::begin_immediate(&state.pool).await {
+        match switch::turn(state).await {
             Err(DbError::Busy) => tracing::warn!("an import waits for the database"),
-            // Switched on while this waited for its turn. The switch is stored
-            // in a transaction too, so nothing is written after that one.
-            Ok(_) if state.switch.now().read_only() => {}
             other => return other,
         }
     }

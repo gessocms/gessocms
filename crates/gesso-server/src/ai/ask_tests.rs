@@ -21,6 +21,8 @@ enum Turn {
     Hangs(String),
     /// Say it, and end for a reason of its own.
     Ends(String, &'static str),
+    /// Say it, and end when the test says so.
+    Waits(String, Arc<Notify>),
 }
 
 #[derive(Default)]
@@ -80,7 +82,8 @@ async fn provider(turns: Vec<Turn>) -> (String, Arc<Heard>) {
             let (mut sock, _) = listener.accept().await.unwrap();
             let asked = request(&mut sock).await;
             hears.asked.lock().unwrap().push(asked);
-            let (Turn::Says(text) | Turn::Hangs(text) | Turn::Ends(text, _)) = &turn;
+            let (Turn::Says(text) | Turn::Hangs(text) | Turn::Ends(text, _) | Turn::Waits(text, _)) =
+                &turn;
             let head =
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
             sock.write_all(head.as_bytes()).await.unwrap();
@@ -98,6 +101,10 @@ async fn provider(turns: Vec<Turn>) -> (String, Arc<Heard>) {
                 }
                 Turn::Ends(_, why) => why,
                 Turn::Says(_) => "stop",
+                Turn::Waits(_, go) => {
+                    go.notified().await;
+                    "stop"
+                }
             };
             let end = event(&json!({ "choices": [{ "delta": {}, "finish_reason": why }] }));
             let used = event(&json!({
@@ -545,6 +552,54 @@ async fn a_page_that_nobody_waits_for_does_not_stay() {
     .await
     .unwrap();
     assert_eq!(there, 0);
+}
+
+/// The site is closed to changes while the model writes. The words are there,
+/// what they were asked for is not stored, and the use is counted all the same.
+#[tokio::test]
+async fn an_answer_that_comes_after_the_site_was_closed_is_not_stored() {
+    let insert = json!({ "edits": [{
+        "at": "/", "do": "insert", "blocks": [{ "kind": "section", "blocks": [
+            { "kind": "text", "text": "Open on Sundays" }
+        ]}],
+    }]});
+    for (body, asked) in [(insert.to_string(), "edit"), (PAGE.to_owned(), "page")] {
+        let (env, editor, _) = says(&[]).await;
+        let go = Arc::new(Notify::new());
+        let (base, heard) = provider(vec![Turn::Waits(body, go.clone())]).await;
+        let client = designer(&env, &editor, base).await;
+        let ask = match asked {
+            "edit" => env.edit("Add a line."),
+            _ => json!({ "do": "page", "prompt": "A page with our prices." }),
+        };
+        let closes = async {
+            while heard.asked().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let on = json!({ "readOnly": true, "offline": false });
+            let uri = "/api/editor/switch";
+            let done = client.send(Method::PUT, uri, Some(on), true).await;
+            assert_eq!(done.status(), StatusCode::OK);
+            go.notify_one();
+        };
+        let uri = env.ask();
+        let (reply, ()) = tokio::join!(client.post(&uri, ask), closes);
+        assert_eq!(reply.body["error"]["code"], "read_only", "{}", reply.text);
+        for table in ["changes", "change_sets", "ai_prompts"] {
+            assert_eq!(count(&env, table).await, 0, "{asked}: {table}");
+        }
+        assert_eq!(count(&env, "pages").await, 1);
+        assert_eq!(count(&env, "ai_use").await, 1);
+        // The next question does not reach the provider.
+        let late = client.post(&env.ask(), env.edit("Again.")).await;
+        assert_eq!(late.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(heard.asked().len(), 1);
+        // One's own key can go at any time.
+        let key = "/api/editor/ai/key";
+        let gone = client.send(Method::DELETE, key, None, true).await;
+        assert!(gone.status().is_success(), "{}", gone.status());
+        assert_eq!(count(&env, "ai_credentials").await, 0);
+    }
 }
 
 #[tokio::test]

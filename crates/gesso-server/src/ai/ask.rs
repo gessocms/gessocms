@@ -930,6 +930,16 @@ impl Asking {
         }
     }
 
+    /// The turn to store an answer. A model can write for a minute, and the
+    /// site may be closed to changes since it was asked.
+    async fn begin(&self) -> Result<gesso_db::Tx, Stop> {
+        let tx = self.user.begin(&self.state.pool).await?;
+        match self.state.switch.still_open() {
+            Ok(()) => Ok(tx),
+            Err(closed) => Err(Stop::Said("read_only", closed.message().to_owned())),
+        }
+    }
+
     /// Edits of the page that is open, as a change that waits.
     async fn edited(
         &self,
@@ -939,7 +949,7 @@ impl Asking {
     ) -> Result<(Value, Option<String>), Stop> {
         let page = pages::get(&self.state.pool, page).await?;
         let page = page.ok_or(DbError::NotFound)?;
-        let mut tx = self.user.begin(&self.state.pool).await?;
+        let mut tx = self.begin().await?;
         let (set, change) =
             suggest(&mut tx, self.who(), &page, &self.question.rev, said, asked).await?;
         let new = NewPrompt {
@@ -989,7 +999,7 @@ impl Asking {
         let description = text("description").filter(|text| !text.is_empty());
         let note = text("note").filter(|note| !note.is_empty());
         let note: Option<String> = note.map(|note| note.chars().take(MAX_NOTE).collect());
-        let mut tx = self.user.begin(&self.state.pool).await?;
+        let mut tx = self.begin().await?;
         let new = New {
             kind: "page",
             title,
@@ -1050,6 +1060,10 @@ impl Asking {
     async fn undo(&self, set: &str) {
         let undone = async {
             let mut tx = self.user.begin(&self.state.pool).await?;
+            if self.state.switch.now().read_only() {
+                // It waits then, like every suggestion.
+                return Ok(());
+            }
             take_back(&mut tx, &self.state, &self.site, self.who(), set).await?;
             tx.commit().await.map_err(DbError::from)?;
             Ok::<_, Problem>(())

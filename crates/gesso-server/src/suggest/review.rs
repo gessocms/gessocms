@@ -840,6 +840,7 @@ async fn keep(
     // Nothing is locked while other sites are asked for their files.
     files::load(&state, who, &set, which).await?;
     let mut tx = user.begin(&state.pool).await?;
+    state.switch.still_open()?;
     let set = as_seen(&mut tx, &at, &body.seen).await?;
     let say = |say: &Clashing| match *say {
         Clashing::Leave => Overlaps::Leave,

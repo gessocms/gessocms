@@ -3,6 +3,7 @@
 //! server on this computer.
 
 mod addresses;
+mod closed;
 mod files;
 mod oauth;
 mod people;

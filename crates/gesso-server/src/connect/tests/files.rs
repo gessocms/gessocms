@@ -4,7 +4,7 @@
 use super::working::Desk;
 use super::*;
 
-fn png(shade: u8) -> Vec<u8> {
+pub(super) fn png(shade: u8) -> Vec<u8> {
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(40, 30, image::Rgb([shade; 3]))
         .write_to(&mut png, image::ImageFormat::Png)
@@ -13,7 +13,7 @@ fn png(shade: u8) -> Vec<u8> {
 }
 
 /// As a program sends it: no cookie, no key.
-fn put(path: &str, bytes: Vec<u8>) -> Request<Body> {
+pub(super) fn put(path: &str, bytes: Vec<u8>) -> Request<Body> {
     Request::put(path)
         .header(header::HOST, "localhost:4848")
         .header(header::CONTENT_LENGTH, bytes.len())
@@ -22,7 +22,7 @@ fn put(path: &str, bytes: Vec<u8>) -> Request<Body> {
 }
 
 /// The change, the short address of the file, and where it is sent.
-async fn expect_file(desk: &Desk, name: &str) -> (String, String, String) {
+pub(super) async fn expect_file(desk: &Desk, name: &str) -> (String, String, String) {
     let ask = json!({ "name": name, "alt": "The shop" });
     let result = desk.result("add_media", ask).await;
     let text = Desk::text(&result);

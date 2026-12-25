@@ -605,6 +605,7 @@ async fn persist(
     let row = stored.row(up, &user.user_id, &variants);
     // A film can take an hour to arrive, and a while to look through.
     let mut tx = Asked::By(user).begin(&state.pool).await?;
+    state.switch.still_open()?;
     let created = gesso_db::media::insert_in(&mut tx, &row).await?;
     let row = gesso_db::media::get_in(&mut tx, row.id).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;

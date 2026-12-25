@@ -91,6 +91,7 @@ pub(super) async fn replace(
     }
 
     let mut tx = Asked::By(&user).begin(&state.pool).await?;
+    state.switch.still_open()?;
     let used = usage::find(&mut tx, usage::Target::Media(&id)).await?;
     let mut candidates: Vec<String> = used
         .pages()
