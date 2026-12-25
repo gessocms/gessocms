@@ -47,6 +47,11 @@
 .dashboard main .review-since > p { color: var(--warn); }
 .dashboard main .review-trash { color: var(--bad); }
 .dashboard main .review p.review-why { color: var(--muted); }
+.dashboard main .review p.review-warn { color: var(--warn); }
+.dashboard main .review p.review-over.review-warn { border-color: var(--warn-line); background: var(--warn-wash); }
+.review-outside li:has(> details) { display: block; }
+.review-outside summary { cursor: pointer; }
+.review-outside summary span { color: var(--muted); font-size: var(--text-ui); }
 .review-fix { padding: 12px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius-control); background: var(--warn-wash); }
 .workspace .review-fix h3 { margin: 0 0 4px; color: var(--warn); font-size: var(--text-ui); font-weight: var(--medium); }
 .review-fix ul { margin: 0; padding-left: 18px; }

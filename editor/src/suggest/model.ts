@@ -73,6 +73,14 @@ export interface Doc {
   file?: Brought;
   /** What to look at first. */
   problems: string[];
+  /** How many blocks, fields and values change. */
+  changes: number;
+  /** It was taken back in the draft, and visitors go on reading it. */
+  still: boolean;
+  /** What waits in the same draft and is not of the suggestion. */
+  others: { name: string | null; you: boolean; edits: number; at: number }[];
+  /** The site asks for an approval before this page goes online. */
+  approval: boolean;
 }
 
 export interface Lead {
@@ -97,7 +105,7 @@ export interface Suggestion {
   docs: Doc[];
   outside: Lead[];
   replies: { id: string; name: string | null; body: string; createdAt: number }[];
-  can: { decide: boolean; publish: boolean; reply: boolean; undo: boolean };
+  can: { decide: boolean; publish: boolean; reply: boolean; undo: boolean; reopen: boolean };
 }
 
 type Side = { root: Node } | Content;
@@ -163,22 +171,109 @@ export const onlyClashes = (doc: Doc) => isOpen(doc) && isTouched(doc) && !doc.r
 export const keepable = (docs: Doc[]) => docs.filter((doc) => isOpen(doc) && !doc.lacks && !onlyClashes(doc));
 /** A file that another site is asked for when this is kept. */
 export const isLoaded = ({ file }: Doc) => !file || !!file.path || !file.url;
-/** What can go online without another question, as far as it is known before the server is asked. */
-export const mayGoOnline = (docs: Doc[]) => keepable(docs).some((doc) => doc.kind !== 'media' && !!doc.standing?.public);
+/** Pages and entries, which have a draft. Everything else is what it is as soon as somebody keeps it. */
+const hasDraft = ({ kind }: Doc) => kind !== 'media' && kind !== 'site';
+/** What of the same person waits in the draft, and goes online with it. */
+export const yours = ({ others }: Doc) => others.filter(({ you }) => you);
+const ofOthers = ({ others }: Doc) => others.filter(({ you }) => !you);
+
+/** Why "Keep and publish" would leave this as a draft, as far as it is known before the server is asked. */
+export function stops(doc: Doc): string {
+  const { standing, approval, problems } = doc;
+  if (!hasDraft(doc) || isTrash(doc)) return '';
+  if (!standing?.public) return t('suggest.stops.new');
+  if (approval) return t('suggest.publish.review');
+  if (standing.pending === 'planned') return t('suggest.publish.planned');
+  if (ofOthers(doc).length) return othersText(ofOthers(doc).map(({ name, edits, at }) => ({ name, agent: false, edits, at })));
+  return problems.length ? t('suggest.stops.problems') : '';
+}
+const isTrash = ({ parts }: Doc) => parts.some(({ kind }) => kind === 'trash');
+/** What can go online without another question. */
+export const mayGoOnline = (docs: Doc[]) => keepable(docs).some((doc) => hasDraft(doc) && !isTrash(doc) && !stops(doc));
+
+const SITE: Record<string, string> = { menu: t('suggest.site.menu'), design: t('suggest.site.design'), redirect: t('suggest.site.redirects'), alt: t('suggest.site.alt') };
+const listed = (names: string[]) => new Intl.ListFormat('en').format([...new Set(names)]);
+/** What of the menu, the design, the redirects and the files is in it, in words. */
+const siteNames = (docs: Doc[]) => docs.flatMap(({ parts }) => parts.flatMap(({ kind }) => SITE[kind] ?? []));
+
+/** What visitors see as soon as somebody keeps these: "the menu and the design". */
+export function atOnce(docs: Doc[]): { names: string; count: number; gone: number } {
+  const now = docs.filter((doc) => doc.atOnce === 'online');
+  const names = [...new Set(siteNames(now))];
+  return { names: listed(names), count: names.length, gone: now.filter(isTrash).length };
+}
 
 /** Kept, and visitors see it: nothing of the draft waits. */
 export const isOnline = ({ status, standing, stands }: Doc) => status === 'kept' && (stands === 'online' || (!!standing?.public && standing.pending === 'none'));
 
+/** An entry of the menu is not shown as long as its page is not online. */
+const hidesEntry = (docs: Doc[]) => {
+  const menus = docs.filter(({ status }) => status === 'kept').flatMap(({ parts }) => parts.filter(({ kind }) => kind === 'menu').map(({ after }) => JSON.stringify(after)));
+  return docs.some(({ address, standing }) => standing && !standing.public && address.startsWith('/') && menus.some((menu) => menu.includes(`"${address}"`)));
+};
+
 /** Where a suggestion stands that nobody has to decide about any more. */
-export function whereItStands({ state, docs }: Pick<Suggestion, 'state' | 'docs'>): string {
+export function whereItStands({ state, docs, can }: Pick<Suggestion, 'state' | 'docs'> & Partial<Pick<Suggestion, 'can'>>): string {
+  if (docs.some(({ still }) => still)) return t('suggest.over.still');
   if (state === 'expired') return t('suggest.over.expired');
-  if (state === 'discarded') return t('suggest.over.discarded');
-  const online = docs.filter(({ status, standing }) => status === 'kept' && standing).every(isOnline);
-  if (docs.some(({ stands }) => stands === 'waiting')) return online ? t('suggest.over.waiting') : t('suggest.over.both_wait');
-  if (docs.every(({ status, kind, stands }) => status !== 'kept' || (kind === 'site' && stands === 'changed'))) return t('suggest.over.changed');
-  if (!online && docs.some(({ stands }) => stands === 'online')) return t('suggest.over.mixed');
-  return state === 'partly_kept' ? (online ? t('suggest.over.partly_online') : t('suggest.over.partly_kept'))
-    : online || state === 'published' ? t('suggest.over.published') : t('suggest.over.kept');
+  const kept = docs.filter(({ status }) => status === 'kept');
+  if (!kept.length) return can?.reopen ? t('suggest.over.reopen') : t('suggest.over.discarded');
+  if (kept.every(({ kind, stands }) => kind === 'site' && stands === 'changed')) return t('suggest.over.changed');
+  const part = state === 'partly_kept';
+  const waits = kept.filter(({ stands }) => stands === 'waiting');
+  const online = kept.filter(isOnline);
+  const drafts = kept.filter((doc) => hasDraft(doc) && !isTrash(doc) && !isOnline(doc));
+  const entry = hidesEntry(docs) ? ' ' + t('suggest.over.entry') : '';
+  if (!waits.length && !drafts.length) return (part ? t('suggest.over.partly_online') : t('suggest.over.published')) + entry;
+  if (!waits.length && !online.length) return part ? t('suggest.over.partly_kept') : t('suggest.over.kept');
+  const named = (some: Doc[]) => {
+    const names = [...siteNames(some), ...some.filter(hasDraft).map(({ title }) => `“${title || t('pages.home.untitled')}”`)];
+    return [listed(names), new Set(names).size] as const;
+  };
+  const sentences = {
+    online: ([what, count]: ReturnType<typeof named>) => t('suggest.over.is_online', { what, count }),
+    waiting: ([what, count]: ReturnType<typeof named>) => t('suggest.over.is_waiting', { what, count }),
+    draft: ([what, count]: ReturnType<typeof named>) => t('suggest.over.is_draft', { what, count }),
+  };
+  const said = [part ? t('suggest.over.partly') : t('suggest.over.all')];
+  if (online.length) said.push(sentences.online(named(online)));
+  if (waits.length) said.push(sentences.waiting(named(waits)));
+  if (drafts.length) said.push(sentences.draft(named(drafts)));
+  // A sentence that begins with "the menu".
+  return said.map((one) => one.charAt(0).toUpperCase() + one.slice(1)).join(' ') + entry;
+}
+
+/** How much a suggestion changes: "12 changes on 1 page". */
+export function howMuch(docs: Doc[]): string {
+  const changes = t('suggest.changes', { count: docs.reduce((sum, doc) => sum + doc.changes, 0) });
+  return docs.every(hasDraft) ? t('suggest.on_pages', { changes, count: docs.length }) : docs.length > 1 ? t('suggest.in_places', { changes, count: docs.length }) : changes;
+}
+
+export interface Host {
+  /** Nothing for mail, telephone and what is no address. */
+  name: string;
+  leads: (Lead & { shown: string })[];
+}
+/**
+ * New addresses by the site they lead to, so that one more site is never hidden behind many of the same.
+ * An address is written as the browser reads it: a name with foreign letters has its plain form.
+ */
+export function byHost(outside: Lead[]): Host[] {
+  const hosts = new Map<string, Host>();
+  for (const lead of outside) {
+    let name = '';
+    let shown = lead.url;
+    if (lead.what !== 'redirect') {
+      try {
+        const url = new URL(lead.url, 'https://gesso.invalid');
+        [name, shown] = [url.host, url.href];
+      } catch { /* No address: it is shown as it is written. */ }
+    }
+    const key = name || shown;
+    if (!hosts.has(key)) hosts.set(key, { name, leads: [] });
+    hosts.get(key)!.leads.push({ ...lead, shown });
+  }
+  return [...hosts.values()];
 }
 
 /** Where the draft is edited. */
@@ -200,11 +295,21 @@ function why({ review, waiting, findings, standing }: Checks): string {
   return standing.public ? t('suggest.publish.ask') : t('suggest.publish.first');
 }
 
-/** Publish what was kept, where that needs no question. What does need one stays a draft and says why. */
-export async function publishKept(docs: Doc[]): Promise<Record<string, Outcome>> {
+const edits = (doc?: Doc) => (doc ? yours(doc).reduce((sum, one) => sum + one.edits, 0) : 0);
+
+/**
+ * Publish these pages, where that needs no question. What does need one stays a draft and says why.
+ * `shown` is what somebody had on screen: what they wrote in the meantime does not go along unseen.
+ */
+export async function publishDrafts(docs: Doc[], shown: Doc[] = docs): Promise<Record<string, Outcome>> {
   const out: Record<string, Outcome> = {};
-  for (const { id, kind, status } of docs) {
-    if (status !== 'kept' || kind === 'media' || kind === 'site') continue;
+  for (const doc of docs) {
+    const { id, kind } = doc;
+    if (!hasDraft(doc) || isTrash(doc)) continue;
+    if (edits(doc) > edits(shown.find((one) => one.id === id))) {
+      out[id] = { online: false, why: t('suggest.publish.yours') };
+      continue;
+    }
     const target = kind === 'item' ? 'item' : 'page';
     try {
       const checks = await checksOf(target, id);

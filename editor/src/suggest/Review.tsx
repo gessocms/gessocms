@@ -20,8 +20,8 @@ import { useUnsaved } from '../ui/unsaved';
 import { describeBlocks, type Detail } from '../versions/describe';
 import { shorten, textDiff } from '../versions/textDiff';
 import {
-  answer, clashText, describeParts, discard, editUrl, isLoaded, isOnline, isOpen, isStale, isTouched, keep, keepable, loadPicture, mayGoOnline, movedFields, onlyClashes, publishKept,
-  readSides, readSuggestion, takeBack, whereItStands, type Brought, type Clashing, type Doc, type Lead, type Outcome, type Sides as Both, type Suggestion,
+  answer, atOnce, byHost, clashText, describeParts, discard, editUrl, howMuch, isLoaded, isOnline, isOpen, isStale, isTouched, keep, keepable, loadPicture, mayGoOnline, movedFields, onlyClashes,
+  publishDrafts, readSides, readSuggestion, reopen, stops, takeBack, whereItStands, yours, type Brought, type Clashing, type Doc, type Lead, type Outcome, type Sides as Both, type Suggestion,
 } from './model';
 import { Load, Sides } from './Sides';
 import './review.css';
@@ -29,8 +29,8 @@ import { t } from '../words';
 
 const SPARK = 'M12 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9z';
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
-/** Changes that are read at first in each page. */
-const FEW = 8;
+/** Addresses of one other site that are listed at once. The site itself always is. */
+const FEW = 3;
 
 const KINDS: Record<Doc['kind'], string> = {
   page: t('pages.home.page'), part: t('pages.home.part'), template: t('publish.things.design'), item: t('pages.home.post'),
@@ -140,7 +140,7 @@ function File({ file, app, pictures }: { file: Brought; app: string; pictures: R
   return <p>{file.url ? t('suggest.file.loads') : t('suggest.file.awaited', { app })}</p>;
 }
 
-type Decide = (what: 'keep' | 'discard' | 'replace', docs: Doc[]) => void;
+type Decide = (what: 'keep' | 'discard' | 'replace' | 'reopen', docs: Doc[]) => void;
 
 function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pictures, load }: {
   siteId: string;
@@ -159,7 +159,6 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
   const open = isOpen(doc) && set.state === 'open';
   const [near, come] = useState(false);
   const [drawn, draw] = useState(false);
-  const [all, showAll] = useState(false);
   // One page after the other, as somebody comes to it.
   useEffect(() => {
     if (!doc.edited || !open) return;
@@ -175,12 +174,18 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
   const href = doc.status === 'undone' ? undefined : editUrl(doc);
   const field = (key: string) => collections.find(({ id }) => id === doc.collectionId)?.fields.find((one) => one.key === key)?.name ?? '';
   const heading = `change-${doc.id}`;
+  /** Where the panel that publishes it opens. */
+  const panel = href && href + '&review=1';
+  const go = doc.kind === 'item' ? follow : undefined;
+  const mayPublish = set.can.publish && can('publish');
+  const [mine] = yours(doc);
+  const held = open && set.can.decide && mayPublish && !doc.lacks ? stops(doc) : '';
   const name = doc.kind === 'site' ? t('suggest.part.whole_site') : doc.title || t('pages.home.untitled');
   return (
     <article class="review-doc" ref={box} aria-labelledby={heading}>
       <header>
         <div>
-          <h2 id={heading}>{href && !doc.draft ? <a href={href} onClick={doc.kind === 'item' ? follow : undefined}>{name}</a> : name}</h2>
+          <h2 id={heading}>{href ? <a href={href} onClick={go}>{name}</a> : name}</h2>
           <p>{KINDS[doc.kind]}{doc.kind !== 'site' && doc.address && ` · ${doc.address}`}{doc.draft && ` · ${t('suggest.new')}`}</p>
         </div>
         {open && set.can.decide && !alone && (
@@ -189,19 +194,28 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
             {!doc.lacks && !onlyClashes(doc) && <Button disabled={busy} aria-label={`${t('suggest.keep')}: ${name}`} onClick={() => decide('keep', [doc])}>{t('suggest.keep')}</Button>}
           </div>
         )}
-        {isOnline(doc) ? <Badge tone="good">{t('suggest.did.online')}</Badge>
+        {doc.status === 'undone' && set.state === 'open' && set.can.reopen
+          && <Button disabled={busy} aria-label={`${t('suggest.reopen')}: ${name}`} onClick={() => decide('reopen', [doc])}>{t('suggest.reopen')}</Button>}
+        {doc.still ? <Badge tone="warn">{t('suggest.did.still')}</Badge> : isOnline(doc) ? <Badge tone="good">{t('suggest.did.online')}</Badge>
           : doc.status === 'kept' ? <Badge tone="good">{t('suggest.did.kept')}</Badge>
           : doc.status === 'undone' || !open ? <Badge>{t('suggest.did.not')}</Badge> : null}
       </header>
-      {outcome && !outcome.online && !isOnline(doc) && (
-        <p class="review-why" role="status">{t('suggest.publish.not', { why: outcome.why ?? '' })}{' '}
-          {href && <a href={doc.kind === 'item' ? href : href + '&review=1'} onClick={doc.kind === 'item' ? follow : undefined}>{t('suggest.publish.look')}</a>}</p>
-      )}
+      {doc.still && <p class="review-why review-warn">{t('suggest.still')}</p>}
+      {outcome && !outcome.online && !isOnline(doc) && <p class="review-why" role="status">{t('suggest.publish.not', { why: outcome.why ?? '' })}</p>}
+      {(doc.still || (doc.status === 'kept' && doc.standing && !isOnline(doc))) && !trash && <>
+        {doc.draft && <p class="review-why">{t('suggest.stays_draft')}</p>}
+        <p class="review-does">
+          {!doc.still && <a class="g-button g-button--secondary" href={href} onClick={go}>{t('suggest.open_page')}</a>}
+          {mayPublish && <a class="g-button g-button--secondary" href={editUrl(doc) + '&review=1'} onClick={go}>{outcome ? t('suggest.publish.look') : t('suggest.publish.button')}</a>}
+        </p>
+      </>}
       {open && <>
         {trash && <p class="review-trash">{t('suggest.trash')}</p>}
         {set.can.decide && doc.lacks ? <p class="review-why">{LACKS[doc.lacks]}</p>
-          : set.can.decide && doc.atOnce && <p class="review-why">{AT_ONCE[doc.atOnce]}</p>}
+          : set.can.decide && doc.atOnce && <p class="review-why review-warn">{AT_ONCE[doc.atOnce]}</p>}
         {doc.problems.length > 0 && <div class="review-fix"><h3>{t('suggest.problems')}</h3><ul>{doc.problems.map((one) => <li key={one}>{one}</li>)}</ul></div>}
+        {held ? <p class="review-why">{t('suggest.stops.title', { why: held })}</p>
+          : mayPublish && set.can.decide && mine && <p class="review-why review-warn">{t('suggest.also_yours', { when: sinceText(mine.at) })} <a href={panel}  onClick={go}>{t('suggest.see')}</a></p>}
         {doc.file && <File file={doc.file} app={set.app} pictures={pictures} />}
         {isTouched(doc) && (
           <Since doc={doc} app={set.app} field={field}>
@@ -212,7 +226,7 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
         {doc.edited && !value && !error && <Skeleton label={t('suggest.sides.loading')} />}
         {rows.length > 0 && (
           <ol class="review-rows">
-            {rows.slice(0, all ? undefined : FEW).map((row, at) => (
+            {rows.map((row, at) => (
               <li key={at}>
                 <h3>{row.kind && row.kind !== 'edited' && <span data-kind={row.kind}>{BLOCK[row.kind]}</span>} {[row.block, row.what].filter(Boolean).join(' · ')}</h3>
                 {(row.before || row.after) && (row.before ? <Beside left={t('suggest.now')} right={t('suggest.then')} row={row} />
@@ -222,7 +236,6 @@ function Card({ siteId, set, doc, collections, alone, busy, decide, outcome, pic
             ))}
           </ol>
         )}
-        {rows.length > FEW && !all && <Button variant="ghost" onClick={() => showAll(true)}>{t('pages.Changes.show_more', { value: rows.length - FEW })}</Button>}
         {page && <Button variant="ghost" class="review-look" aria-expanded={drawn} onClick={() => draw(!drawn)}>{drawn ? t('suggest.sides.hide') : t('suggest.sides.show')}</Button>}
         {page && drawn && <Sides siteId={siteId} pageId={doc.id} before={(page.before as { root: Node } | null)?.root ?? null} after={(page.after as { root: Node }).root} pictures={pictures} files={files} load={load} />}
       </>}
@@ -241,13 +254,17 @@ function Outside({ set, pictures, load }: { set: Suggestion; pictures: Readonly<
       {/* A redirect sends people to another place, which may be a page of the site. */}
       <h2 id="outside">{outside.some(({ what }) => what === 'redirect') ? t('suggest.outside.title_look', { count }) : t('suggest.outside.title', { count })}</h2>
       <ul>
-        {outside.map(({ what, url, of }) => (
-          <li key={what + url + of}>
-            <div><small>{LEADS[what]}{docs.length > 1 && title(of) && ` · ${title(of)}`}</small><code>{url}</code></div>
-            {what === 'picture' && (pictures[url] ? <img src={pictures[url]} alt="" /> : <Load url={url} load={() => load(url)} />)}
-            {what === 'embed' && /^https:\/\//.test(url) && <a class="g-button g-button--secondary" href={url} target="_blank" rel="noopener noreferrer">{t('suggest.outside.open')}</a>}
-          </li>
-        ))}
+        {byHost(outside).map(({ name, leads }) => {
+          const all = leads.map(({ what, url, of, shown }) => (
+            <li key={what + url + of}>
+              <div><small>{LEADS[what]}{docs.length > 1 && title(of) && ` · ${title(of)}`}</small><code>{shown}</code></div>
+              {what === 'picture' && (pictures[url] ? <img src={pictures[url]} alt="" /> : <Load url={url} load={() => load(url)} />)}
+              {what === 'embed' && /^https:\/\//.test(url) && <a class="g-button g-button--secondary" href={url} target="_blank" rel="noopener noreferrer">{t('suggest.outside.open')}</a>}
+            </li>
+          ));
+          return leads.length <= FEW ? all
+            : <li key={name}><details><summary><code>{name}</code> <span>{t('suggest.outside.many', { count: leads.length })}</span></summary><ul>{all}</ul></details></li>;
+        })}
       </ul>
     </section>
   );
@@ -338,7 +355,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
     return (await withApproval('edit', null, (headers) => keep(siteId, set, docs, clashes, headers)))?.value;
   };
   const decide: Decide = (what, docs) => void run(what, async () => {
-    const next = what === 'discard' ? await discard(siteId, set, docs) : await kept(docs, what === 'replace');
+    const next = what === 'discard' ? await discard(siteId, set, docs) : what === 'reopen' ? await reopen(siteId, id, docs) : await kept(docs, what === 'replace');
     if (next) take(next);
   });
   const load = async (url: string) => {
@@ -351,23 +368,39 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
   const alone = open.length === 1;
   const decides = set.state === 'open' && set.can.decide;
   const publishes = decides && set.can.publish && can('publish') && mayGoOnline(set.docs);
+  const now = atOnce(good);
+  const parts = [now.count && t('suggest.at_once.names', { names: now.names, count: now.count }), now.gone && t('suggest.at_once.gone', { count: now.gone })].filter((one) => typeof one === 'string');
+  const what = parts.length > 1 ? t('suggest.at_once.and', { one: parts[0]!, other: parts[1]! }) : parts[0] ?? '';
+  const fresh = async () => take(await readSuggestion(siteId, id, new AbortController().signal));
+  const online = set.docs.filter((doc) => isOnline(doc) && doc.standing);
+  const titles = online.map(({ title }) => title || t('pages.home.untitled')).join(', ');
+  const count = online.length;
+  const undo = (ask: string, publish: boolean) => confirm(ask) && void run('undo', async () => {
+    const next = await withApproval('edit', null, (headers) => takeBack(siteId, id, headers));
+    if (!next) return;
+    take(next.value);
+    say({});
+    if (!publish) return;
+    say(await publishDrafts(next.value.docs.filter(({ still }) => still)));
+    await fresh();
+  });
   const actions: ComponentChildren = decides ? <>
     <Button variant="ghost" disabled={!!busy} onClick={() => void run('discard', async () => take(await discard(siteId, set)))}>{alone ? t('suggest.discard') : t('suggest.discard_all')}</Button>
-    {good.length > 0 && <Button variant={publishes ? 'secondary' : 'primary'} aria-busy={busy === 'keep'} disabled={!!busy} onClick={() => decide('keep', good)}>{alone ? t('suggest.keep') : t('suggest.keep_all')}</Button>}
+    {good.length > 0 && <Button variant={publishes ? 'secondary' : 'primary'} aria-busy={busy === 'keep'} disabled={!!busy} onClick={() => decide('keep', good)}>{what
+      ? alone ? t('suggest.at_once.keep', { what }) : t('suggest.at_once.keep_all', { what })
+      : alone ? t('suggest.keep') : t('suggest.keep_all')}</Button>}
     {publishes && <Button variant="primary" aria-busy={busy === 'publish'} disabled={!!busy} onClick={() => void run('publish', async () => {
       const next = await kept(good);
       if (!next) return;
       take(next);
-      say(await publishKept(next.docs.filter((doc) => good.some((one) => one.id === doc.id))));
-      take(await readSuggestion(siteId, id, new AbortController().signal));
+      say(await publishDrafts(next.docs.filter((doc) => doc.status === 'kept' && good.some((one) => one.id === doc.id)), good));
+      await fresh();
     })}>{busy === 'publish' ? t('publish.publishing') : t('suggest.keep_publish')}</Button>}
-  </> : set.can.undo ? (
-    <Button disabled={!!busy} onClick={() => confirm(t('suggest.undo.ask')) && void run('undo', async () => {
-      const next = await withApproval('edit', null, (headers) => takeBack(siteId, id, headers));
-      if (!next) return;
-      take(next.value);
-      say({});
-    })}>{t('suggest.undo.button')}</Button>
+  </> : set.can.undo ? <>
+    <Button disabled={!!busy} onClick={() => undo(online.length ? t('suggest.undo.ask_online', { titles, count }) : t('suggest.undo.ask'), false)}>{t('suggest.undo.button')}</Button>
+    {online.length > 0 && set.can.publish && can('publish') && <Button disabled={!!busy} onClick={() => undo(t('suggest.undo.ask_publish', { titles, count }), true)}>{t('suggest.undo.publish')}</Button>}
+  </> : set.can.reopen ? (
+    <Button disabled={!!busy} onClick={() => void run('reopen', async () => take(await reopen(siteId, id)))}>{t('suggest.reopen')}</Button>
   ) : undefined;
   const tried = Object.values(outcomes);
   const loads = !!busy && busy !== 'discard' && !good.every(isLoaded);
@@ -378,7 +411,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
         <span>
           <strong>{t('suggest.by', { app: set.app, when: sinceText(set.updatedAt) })}</strong>{' '}
           {set.yours ? t('suggest.yours', { app: set.app }) : set.userName && t('suggest.theirs', { who: set.userName, app: set.app })}{' '}
-          {set.state === 'open' && (open.length === set.docs.length ? t('suggest.untouched') : t('suggest.partly'))}
+          {set.state === 'open' && <>{open.length === set.docs.length ? t('suggest.untouched') : t('suggest.partly')} <strong>{howMuch(open)}</strong></>}
         </span>
       </span>
     }>
@@ -387,6 +420,7 @@ export function Review({ siteId, id, collections }: { siteId: string; id: string
           : tried.length > 0 && <p class="review-over">{tried.every((one) => one.online) ? t('suggest.publish.all') : t('suggest.publish.some', { count: tried.filter((one) => one.online).length, all: tried.length })}</p>}
       </div>
       {problem && <Problem>{problem}</Problem>}
+      {decides && what && <p class="review-over review-warn">{alone || good.every((doc) => doc.atOnce) ? t('suggest.at_once.title', { what }) : t('suggest.at_once.title_rest', { what })}</p>}
       {set.state === 'open' && <Outside set={set} pictures={pictures} load={load} />}
       {set.docs.map((doc) => (
         <Card key={doc.id} siteId={siteId} set={set} doc={doc} collections={collections} alone={alone} busy={!!busy} decide={decide}

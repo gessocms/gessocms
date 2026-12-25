@@ -180,7 +180,7 @@ pub(crate) struct Waiting {
     #[sqlx(default)]
     pub guest: bool,
     /// How many comments of guests on this draft are new: the row is about the
-    /// last one. Of a suggestion, how many pages, entries and files it is about.
+    /// last one. Of a suggestion, how many changes wait in it.
     #[sqlx(default)]
     pub count: i64,
 }

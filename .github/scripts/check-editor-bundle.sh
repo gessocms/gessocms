@@ -104,8 +104,9 @@ INDEX="${DIST}/index.html"
 # have that frame too.
 declare -A ON_DEMAND=(
   # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
-  # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history.
-  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14336}"
+  # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
+  # whose words name where a link in a text leads (0.1 KB).
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-14592}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3584}"
@@ -130,8 +131,9 @@ declare -A ON_DEMAND=(
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
-  # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-36864}"
+  # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB),
+  # and where a link in a text leads (0.1 KB).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-37120}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -171,7 +173,10 @@ declare -A ON_DEMAND=(
   # away, and the decision. Loads with the address of a suggestion. 8 KB are its own: the words for what
   # differs between two pages, the frames and saving are what the history and the page editor have too. Files that come with it, the
   # menu and the look, which are online at once, and what somebody lacks the right to keep (0.8 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-36864}"
+  # The review says before anybody presses what goes online at once or stays a draft and why, what else waits
+  # in the same draft, that visitors still read what was taken back, and brings back what was discarded
+  # (1.5 KB, most of it words).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-38656}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"

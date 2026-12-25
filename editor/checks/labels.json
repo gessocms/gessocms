@@ -149,6 +149,10 @@
       "means": "Holds blocks together, beside or below one another."
     },
     {
+      "label": "Bring it back",
+      "means": "Suggests again what somebody has just discarded."
+    },
+    {
       "label": "Bring this look back",
       "means": "Use an earlier menu, header, footer and colors again."
     },
@@ -489,6 +493,10 @@
       "means": "Takes everything of a suggestion into the drafts."
     },
     {
+      "label": "Keep all,",
+      "means": "Keeps everything of a suggestion, and names what of it goes online at once."
+    },
+    {
       "label": "Keep and publish",
       "means": "Takes a suggestion into the drafts and puts online what needs no question."
     },
@@ -503,6 +511,10 @@
     {
       "label": "Keep UTC",
       "means": "Do not use the time zone of this browser."
+    },
+    {
+      "label": "Keep,",
+      "means": "Keeps what is on screen, and names what of it goes online at once."
     },
     {
       "label": "Kept by hand",
@@ -1039,6 +1051,10 @@
     {
       "label": "Take it back",
       "means": "The author takes a draft out of review."
+    },
+    {
+      "label": "Take it back and publish",
+      "means": "Undoes what was kept of a suggestion, and publishes the pages that visitors read without it."
     },
     {
       "label": "Take it off the schedule",

@@ -58,6 +58,18 @@ it('says who asks, what changes and where it leads, before the buttons', async (
   expect(compare).toHaveBeenCalled();
 });
 
+it('takes the keyboard to the bar, and leaves it with somebody who writes', async () => {
+  await show();
+  expect(document.activeElement).toBe(host.querySelector('.review-bar'));
+  render(null, host);
+  const field = document.createElement('textarea');
+  document.body.append(field);
+  field.focus();
+  await show();
+  expect(document.activeElement).toBe(field);
+  field.remove();
+});
+
 it('approves what is on screen, and publishes it in the same step', async () => {
   await show({ publish });
   expect(host.textContent).toContain('No new links to other sites');

@@ -86,6 +86,11 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
       root.style.removeProperty('--review-bar');
     };
   }, []);
+  // The bar comes last on the screen. Who asked for the review goes on there, unless they are writing already.
+  const shown = !!value || !!failed;
+  useLayoutEffect(() => {
+    if (shown && !document.activeElement?.closest('input, textarea, select, [contenteditable]')) bar.current?.focus({ preventScroll: true });
+  }, [shown]);
   useLayoutEffect(() => {
     if (said) answer.current?.focus({ preventScroll: true });
   }, [said]);
@@ -124,7 +129,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
   const open = value && !said ? value : undefined;
   const hint = open && (lookAgain(open) || approvalHint(open));
   return (
-    <section class="review-bar" ref={bar} aria-label={t('publish.review.title')} aria-busy={busy}>
+    <section class="review-bar" ref={bar} tabIndex={-1} aria-label={t('publish.review.title')} aria-busy={busy}>
       <div class="review-bar-head">
         {said
           ? <p ref={answer} tabIndex={-1} role="status">{said}</p>

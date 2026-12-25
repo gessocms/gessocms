@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
-import { clashText, describeParts, isLoaded, isTouched, keepable, mayGoOnline, plain, publishKept, whereItStands, withoutOutside, type Doc } from './model';
+import { atOnce, byHost, clashText, describeParts, howMuch, isLoaded, isTouched, keepable, mayGoOnline, plain, publishDrafts, stops, whereItStands, withoutOutside, type Doc } from './model';
 
 const doc = (more: Partial<Doc>): Doc => ({
-  id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], problems: [], ...more,
+  id: 'a', kind: 'page', title: 'Home', address: '/', status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 1, parts: [], problems: [], changes: 1, still: false, others: [], approval: false, ...more,
 });
 const live = { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null } as const;
 const clash = { node: 'n', field: 'text', gone: false, old: 'a', suggested: 'b', current: 'c' };
@@ -69,7 +69,7 @@ it('publishes what needs no question, and says why the rest stays', async () => 
     sent.push(`${method} ${url}`);
     return Response.json(url.includes('/b/') ? checks({ atOnce: false, review: true }) : url.endsWith('/checks') ? checks({}) : { standing: live });
   });
-  const out = await publishKept([doc({ status: 'kept' }), doc({ id: 'b', status: 'kept' }), doc({ id: 'c' })]);
+  const out = await publishDrafts([doc({ status: 'kept' }), doc({ id: 'b', status: 'kept' })]);
   vi.unstubAllGlobals();
   expect(out).toEqual({ a: { online: true }, b: { online: false, why: 'Somebody else has to approve it first.' } });
   expect(sent).toEqual(['GET /api/editor/pages/a/checks', 'POST /api/editor/pages/a/publish', 'GET /api/editor/pages/b/checks']);
@@ -85,11 +85,12 @@ it('leaves out what somebody may not keep, and asks about a title that a person 
 });
 
 it('says where the menu and the look stand', () => {
-  const site = (stands: Doc['stands']) => [doc({ kind: 'site', status: 'kept', stands }), doc({ kind: 'media', status: 'undone' })];
+  const menu = { kind: 'menu', name: '', before: [], after: [{ label: 'Shop', to: '/shop' }] };
+  const site = (stands: Doc['stands']) => [doc({ kind: 'site', status: 'kept', stands, parts: [menu] }), doc({ kind: 'media', status: 'undone' })];
   expect(whereItStands({ state: 'kept', docs: site('online') })).toContain('it is online');
   const draft = doc({ status: 'kept', standing: { ...live, pending: 'changes' } });
-  expect(whereItStands({ state: 'kept', docs: [draft, ...site('online')] })).toContain('visitors see them once you publish');
-  expect(whereItStands({ state: 'kept', docs: [draft, ...site('waiting')] })).toContain('waits for an approval. The texts are in the draft');
+  expect(whereItStands({ state: 'kept', docs: [draft, ...site('online')] })).toBe('This was kept. The menu is online. “Home” is in the draft now, and visitors see it once you publish.');
+  expect(whereItStands({ state: 'kept', docs: [draft, ...site('waiting')] })).toBe('This was kept. The menu waits for an approval, and visitors see it after that. “Home” is in the draft now, and visitors see it once you publish.');
   expect(whereItStands({ state: 'kept', docs: site('waiting') })).toContain('waits for an approval');
   expect(whereItStands({ state: 'kept', docs: site('changed') })).toContain('changed it again');
 });
@@ -115,4 +116,58 @@ it('names a value of the look as the screen "Design" does, and shows what a menu
   expect(describeParts([color])).toEqual([{ what: 'Accent', before: '#000000', after: '#0c6b4d', color: true }]);
   expect(plain([{ label: 'Shop', to: '/shop' }, { label: 'Roses', to: '/roses', under: 'Shop' }])).toBe('Shop → /shop\n    Roses → /roses');
   expect(describeParts([{ kind: 'file', name: '', before: null, after: { name: 'rose.jpg', alt: 'A rose', url: 'https://pics.test' } }])).toEqual([{ what: 'Description of the picture', before: '', after: 'A rose' }]);
+});
+
+it('names what is online and what is a draft, and says when visitors read what was taken back', () => {
+  const draft = doc({ status: 'kept', title: 'Prices', standing: { ...live, pending: 'changes' } });
+  const both = { state: 'kept', docs: [doc({ status: 'kept', standing: live }), draft] } as const;
+  expect(whereItStands({ ...both, docs: [...both.docs] })).toBe('This was kept. “Home” is online. “Prices” is in the draft now, and visitors see it once you publish.');
+  const color = doc({ kind: 'site', status: 'kept', stands: 'online', parts: [{ kind: 'design', name: 'color.accent', before: '#000', after: '#fff' }] });
+  expect(whereItStands({ state: 'kept', docs: [draft, color] })).toContain('The design is online.');
+  const undone = doc({ status: 'undone', still: true, standing: { ...live, pending: 'changes' } });
+  expect(whereItStands({ state: 'discarded', docs: [undone] })).toContain('Visitors still read it');
+  // Nothing of it is kept, and nobody has changed it again.
+  expect(whereItStands({ state: 'published', docs: [doc({ status: 'undone' }), { ...color, status: 'undone', stands: undefined }] })).toBe('This was discarded or taken back.');
+  const entry = doc({ kind: 'site', status: 'kept', stands: 'online', parts: [{ kind: 'menu', name: '', before: [], after: [{ label: 'Shop', to: '/shop' }] }] });
+  const shop = doc({ status: 'kept', draft: true, title: 'Shop', address: '/shop', standing: { ...live, public: false } });
+  expect(whereItStands({ state: 'kept', docs: [shop, entry] })).toContain('appears once its page is online');
+});
+
+it('says before anybody presses what would stay a draft, and why', () => {
+  const live1 = doc({ standing: live });
+  expect(stops(live1)).toBe('');
+  expect(stops(doc({ draft: true, standing: { ...live, public: false } }))).toContain('its own Publish button');
+  expect(stops(doc({ standing: live, approval: true }))).toContain('approve');
+  expect(stops(doc({ standing: live, others: [{ name: 'Ben', you: false, edits: 1, at: 1 }] }))).toContain('Ben');
+  expect(stops(doc({ standing: live, problems: ['3 prices are still from an example.'] }))).toContain('Look at this first');
+  expect(stops(doc({ standing: live, others: [{ name: 'Ana', you: true, edits: 1, at: 1 }] }))).toBe('');
+  expect(mayGoOnline([doc({ standing: live, approval: true })])).toBe(false);
+});
+
+it('puts nothing online that its person wrote while the suggestion was on screen', async () => {
+  vi.stubGlobal('fetch', () => { throw new Error('nothing to ask'); });
+  const shown = doc({ status: 'kept', standing: live });
+  const out = await publishDrafts([{ ...shown, others: [{ name: 'Ana', you: true, edits: 1, at: 1 }] }], [shown]);
+  vi.unstubAllGlobals();
+  expect(out.a!.online).toBe(false);
+});
+
+it('names what is online as soon as somebody keeps it, and how much changes', () => {
+  const part = (kind: string) => ({ kind, name: '', before: null, after: null });
+  const site = doc({ kind: 'site', atOnce: 'online', parts: [part('menu'), part('design'), part('design')], changes: 3 });
+  const trash = doc({ atOnce: 'online', parts: [part('trash')] });
+  expect(atOnce([site, trash, doc({})])).toEqual({ names: 'the menu and the design', count: 2, gone: 1 });
+  expect(howMuch([doc({ changes: 12 })])).toBe('12 changes on 1 page.');
+  expect(howMuch([doc({ changes: 12 }), site])).toBe('15 changes in 2 places.');
+});
+
+it('groups addresses by the site they lead to, each as a browser reads it', () => {
+  const link = (url: string) => ({ what: 'link', url, of: 'a' }) as const;
+  // The second letter is a Cyrillic one.
+  const hosts = byHost([link('https://a.test/1'), link('https://p\u0430y.test/'), link('https://a.test/\u202e2'), link('mailto:ana@a.test')]);
+  expect(hosts.map(({ name, leads }) => [name, leads.map(({ shown }) => shown)])).toEqual([
+    ['a.test', ['https://a.test/1', 'https://a.test/%E2%80%AE2']],
+    ['xn--py-7kc.test', ['https://xn--py-7kc.test/']],
+    ['', ['mailto:ana@a.test']],
+  ]);
 });

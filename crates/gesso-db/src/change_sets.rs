@@ -19,6 +19,7 @@ use gesso_core::content::{new_id, Target};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::BTreeSet;
 
 pub const OPEN_DAYS: i64 = 30;
 /// Open changes that one app may have at a time.
@@ -217,16 +218,54 @@ pub async fn open_count_in(conn: &mut SqliteConnection, connection: &str) -> Res
     .await?)
 }
 
-/// How many pages, entries and files wait for a decision in this change.
+/// How many blocks and fields these edits of a page or an entry are about. A
+/// block that comes with others inside is one.
+pub fn places(edit: &Change) -> usize {
+    let mut new: BTreeSet<&str> = BTreeSet::new();
+    let mut out: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for op in &edit.patch {
+        let (id, prop) = match op {
+            Op::Insert { node, parent, .. } => {
+                let inside = new.contains(parent.as_str());
+                new.insert(&node.id);
+                if inside {
+                    continue;
+                }
+                (&node.id, "")
+            }
+            // Fields of the whole page or entry are read one by one.
+            Op::Set { id, prop, .. } | Op::Unset { id, prop } if *id == edit.target.id => {
+                (id, prop.as_str())
+            }
+            Op::Set { id, .. }
+            | Op::Unset { id, .. }
+            | Op::SetStyle { id, .. }
+            | Op::UnsetStyle { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBinding { id, .. }
+            | Op::Remove { id }
+            | Op::Move { id, .. } => (id, ""),
+        };
+        if !new.contains(id.as_str()) || matches!(op, Op::Insert { .. }) {
+            out.insert((id, prop));
+        }
+    }
+    out.len()
+}
+
+/// How many changes wait for a decision in this change: blocks, fields, files
+/// and values of the site. A new page is one.
 pub async fn size_in(conn: &mut SqliteConnection, set: &str) -> Result<i64, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT count(*) FROM (
-             SELECT target_id FROM changes WHERE set_id = ?1 AND status = 'proposed'
-             UNION SELECT subject FROM change_parts WHERE set_id = ?1 AND status = 'proposed')",
-    )
-    .bind(set)
-    .fetch_one(conn)
-    .await?)
+    let edits = edits_in(conn, set).await?;
+    let edits = edits
+        .iter()
+        .filter(|edit| edit.status == ChangeStatus::Proposed);
+    let parts = parts_in(conn, set).await?;
+    let parts = parts
+        .iter()
+        .filter(|part| part.status == ChangeStatus::Proposed);
+    let all = edits.map(places).sum::<usize>() + parts.count();
+    Ok(i64::try_from(all).unwrap_or(i64::MAX))
 }
 
 /// Something of a change that is not an edit of blocks or fields.

@@ -109,7 +109,7 @@ export function reviewASuggestion(browser: Browser, bin: string, look: (page: Pa
       const outside = await watched(editor);
       await editor.setViewportSize({ width: 1440, height: 1000 });
       await editor.goto(`${base}/editor/`);
-      const row = editor.getByRole('listitem').filter({ hasText: 'Claude suggests 3 changes' });
+      const row = editor.getByRole('listitem').filter({ hasText: 'Claude suggests 6 changes' });
       await look(editor, 'home');
       await row.getByRole('link', { name: /^Review: / }).click();
       await editor.getByRole('heading', { level: 1, name: 'New words for the season, on 3 pages' }).waitFor();

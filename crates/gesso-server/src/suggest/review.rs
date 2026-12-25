@@ -356,7 +356,7 @@ async fn open_doc(
         stands: None,
         file: None,
         problems: told.problems.clone(),
-        changes: told.lines.len(),
+        changes: 0,
         still: told.still,
         others: Vec::new(),
         approval: false,
@@ -365,6 +365,12 @@ async fn open_doc(
     let mine = |one: &&Part| one.subject == told.subject && one.status == told.status;
     let mut leads: BTreeSet<Outside> = nothing();
     let mut now: Option<Doc> = None;
+    shown.changes = parts.iter().filter(mine).count();
+    for edit in change_sets::edits_in(conn, &set.id).await? {
+        if edit.target.id == told.subject && edit.status == told.status {
+            shown.changes += change_sets::places(&edit);
+        }
+    }
     if let Some(target) = &told.target {
         if let Some(info) = info_in(conn, target).await? {
             shown.revision = info.revision;

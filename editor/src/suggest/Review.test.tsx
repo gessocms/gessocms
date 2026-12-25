@@ -8,12 +8,12 @@ import type { Doc, Suggestion } from './model';
 
 const standing = { public: true, pending: 'none', goesLiveAt: null, review: null, unreadBy: null } as const;
 const doc = (id: string, more: Partial<Doc> = {}): Doc => ({
-  id, kind: 'page', title: id, address: '/' + id, status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 3, parts: [], problems: [], standing, ...more,
+  id, kind: 'page', title: id, address: '/' + id, status: 'proposed', draft: false, since: null, clashes: [], rest: true, edited: true, revision: 3, parts: [], problems: [], standing, changes: 1, still: false, others: [], approval: false, ...more,
 });
 const clash = { node: 'h', field: 'text', gone: false, old: 'old', suggested: 'by the app', current: 'by Ana' };
 const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
   id: 'ch_1', app: 'Claude', note: 'New prices', state: 'open', yours: true, seen: 'v1', docs: [doc('prices'), doc('contact', { clashes: [clash], since: 'Ana', rest: false })],
-  outside: [{ what: 'picture', url: 'https://pics.test/a.png?w=draft', of: 'prices' }], replies: [], can: { decide: true, publish: true, reply: true, undo: false },
+  outside: [{ what: 'picture', url: 'https://pics.test/a.png?w=draft', of: 'prices' }], replies: [], can: { decide: true, publish: true, reply: true, undo: false, reopen: false },
   createdAt: Date.now(), updatedAt: Date.now(), expiresAt: Date.now() + 1e9, ...more,
 } as Suggestion);
 
@@ -89,11 +89,11 @@ it('shows what is there now when it moved, and keeps nothing', async () => {
 });
 
 it('offers no decision to whoever may not decide, or once it has expired', async () => {
-  await show(suggestion({ can: { decide: false, publish: false, reply: true, undo: false } }));
+  await show(suggestion({ can: { decide: false, publish: false, reply: true, undo: false, reopen: false } }));
   expect(names().filter((name) => /Keep|Discard|Use the text/.test(name ?? ''))).toEqual([]);
   expect(names()).toContain('Reply to Claude');
   render(null, host);
-  await show(suggestion({ state: 'expired', docs: [doc('prices', { status: 'undone' })], outside: [], can: { decide: false, publish: false, reply: false, undo: false } }));
+  await show(suggestion({ state: 'expired', docs: [doc('prices', { status: 'undone' })], outside: [], can: { decide: false, publish: false, reply: false, undo: false, reopen: false } }));
   expect(host.textContent).toContain('This has expired');
   expect(names().filter((name) => /Keep|Discard|Reply/.test(name ?? ''))).toEqual([]);
 });
@@ -124,4 +124,71 @@ it('asks which title stays when a person wrote another one', async () => {
   expect(host.textContent).toContain('All prices');
   await press('Use the text of Claude here');
   expect(asked.filter(([url]) => url.startsWith('POST')).at(-1)![1]).toEqual({ seen: 'v1', only: ['prices'], clashes: { prices: { replace: 3 } } });
+});
+
+it('sends back what was on screen when it is discarded, and brings it back', async () => {
+  await show(suggestion({ docs: [doc('prices')], outside: [] }));
+  answer = () => Response.json(suggestion({ state: 'discarded', outside: [], docs: [doc('prices', { status: 'undone' })], can: { decide: false, publish: true, reply: false, undo: false, reopen: true } }));
+  await press('Discard');
+  expect(asked.filter(([url]) => url.startsWith('POST'))).toEqual([['POST /api/editor/sites/s/changes/ch_1/discard', { seen: 'v1' }]]);
+  expect(host.textContent).toContain('Discarded. Nothing of it is on your site.');
+  answer = () => Response.json(suggestion({ docs: [doc('prices')], outside: [] }));
+  await press('Bring it back');
+  expect(asked.filter(([url]) => url.startsWith('POST')).at(-1)).toEqual(['POST /api/editor/sites/s/changes/ch_1/reopen', {}]);
+  expect(names()).toContain('Keep');
+});
+
+it('says how much it changes, and what of the same person would go online with it', async () => {
+  const others = [{ name: 'Ana', you: true, edits: 2, at: Date.now() - 300_000 }];
+  await show(suggestion({ docs: [doc('prices', { changes: 12, others })], outside: [] }));
+  expect(host.textContent).toContain('12 changes on 1 page.');
+  expect(host.textContent).toContain('Goes online too: what you changed yourself, 5 min ago.');
+  expect(names()).toContain('Keep and publish');
+  render(null, host);
+  // A colleague's text needs somebody who has looked at it.
+  await show(suggestion({ docs: [doc('prices', { others: [{ ...others[0]!, name: 'Ben', you: false }] })], outside: [] }));
+  expect(host.textContent).toContain('“Keep and publish” leaves this as a draft: changes by Ben');
+  expect(names()).not.toContain('Keep and publish');
+});
+
+it('names the menu on the button that puts it online at once', async () => {
+  const menu = { kind: 'menu', name: '', before: [], after: [] };
+  await show(suggestion({ docs: [doc('site', { kind: 'site', edited: false, parts: [menu], atOnce: 'online', standing: undefined }), doc('prices')], outside: [] }));
+  expect(names()).toContain('Keep all, the menu goes online');
+  expect(host.textContent).toContain('As soon as you keep all, the menu goes online. The pages stay drafts until you publish them.');
+});
+
+it('leads to a new page before and after somebody keeps it', async () => {
+  const fresh = doc('jobs', { draft: true, standing: { ...standing, public: false } });
+  await show(suggestion({ docs: [fresh], outside: [] }));
+  expect(host.querySelector('h2 a')!.getAttribute('href')).toBe('?page=jobs');
+  expect(host.textContent).toContain('its own Publish button');
+  answer = () => Response.json(suggestion({ state: 'kept', outside: [], docs: [{ ...fresh, status: 'kept' }], can: { decide: false, publish: true, reply: false, undo: false, reopen: false } }));
+  await press('Keep');
+  const links = [...host.querySelectorAll('.review-does a')].map((link) => [link.textContent, link.getAttribute('href')]);
+  expect(links).toEqual([['Open the page', '?page=jobs'], ['Publish…', '?page=jobs&review=1']]);
+  expect(host.textContent).toContain('The new page stays as a draft.');
+});
+
+it('does not say that something is gone while visitors read it', async () => {
+  const can = { decide: false, publish: true, reply: false, undo: true, reopen: false };
+  const told: string[] = [];
+  vi.stubGlobal('confirm', (text: string) => !!told.push(text));
+  await show(suggestion({ state: 'published', outside: [], docs: [doc('prices', { status: 'kept' })], can }));
+  expect(names()).toContain('Take it back and publish');
+  answer = () => Response.json(suggestion({ state: 'published', outside: [], can: { ...can, undo: false }, docs: [doc('prices', { status: 'undone', still: true, standing: { ...standing, pending: 'changes' } })] }));
+  await press('Take it back');
+  expect(told[0]).toContain('visitors see it until you publish');
+  expect(host.textContent).toContain('Taken back in the draft');
+  expect(host.textContent).toContain('Visitors still read it');
+  expect(host.textContent).not.toContain('Not kept');
+  expect(host.querySelector('.review-does a')!.getAttribute('href')).toBe('?page=prices&review=1');
+});
+
+it('names every other site, however many addresses one of them has', async () => {
+  const many = Array.from({ length: 200 }, (_, at) => ({ what: 'link', url: `https://a.test/${at}`, of: 'prices' }) as const);
+  await show(suggestion({ docs: [doc('prices')], outside: [...many, { what: 'link', url: 'https://z.test/last', of: 'prices' }] }));
+  expect(host.querySelector('.review-outside summary')!.textContent).toBe('a.test 200 addresses');
+  expect(host.querySelectorAll('.review-outside details code')).toHaveLength(201);
+  expect(host.querySelector('.review-outside > ul > li:last-child code')!.textContent).toBe('https://z.test/last');
 });
