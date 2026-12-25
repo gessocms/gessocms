@@ -8,7 +8,7 @@ use super::refusal::{Code, Problem, Refusal};
 use super::say::block as say;
 use super::told::texts_of;
 use super::value::{self, refuse, Around};
-use gesso_core::blocks::{self, PropType};
+use gesso_core::blocks::{self, PropType, Seed};
 use gesso_core::changes::{apply_mut, Node, Op, MAX_OPS};
 use gesso_core::content::new_id;
 use gesso_core::sections::{self, Said, SectionError, Texts};
@@ -91,7 +91,7 @@ pub(crate) async fn all(
         let built = match value.get("section") {
             Some(_) => section(conn, names, around, value).await,
             None => {
-                let node = block(conn, names, around, value, &mut left, 0).await;
+                let node = block(conn, names, around, value, &mut left, (0, false)).await;
                 node.map(|node| Built {
                     node,
                     section: false,
@@ -133,7 +133,7 @@ fn block<'a>(
     around: &'a Around,
     value: &'a Value,
     left: &'a mut usize,
-    depth: usize,
+    (depth, in_table): (usize, bool),
 ) -> Making<'a> {
     Box::pin(async move {
         let shape = || refuse(Code::ValueRefused, say::SHAPE);
@@ -149,20 +149,13 @@ fn block<'a>(
         let level = level.filter(|level| (1..=6).contains(level));
         let kind = match named {
             _ if level.is_some() => "heading",
-            "list" => "collection-list",
+            // Before there were lists of lines, it stood for one of entries.
+            "list" if object.contains_key("binding") => "collection-list",
             named => named,
         };
         let known = blocks::block(kind).filter(|block| block.agent);
         let known = known.ok_or_else(|| unknown_kind(named))?;
-        let mut node = Node {
-            id: new_id(),
-            kind: kind.to_owned(),
-            props: BTreeMap::new(),
-            style: BTreeMap::new(),
-            content: None,
-            binding: None,
-            children: Vec::new(),
-        };
+        let mut node = empty(kind);
         dress(&mut node, &known.start.props, &known.start.style);
         if let Some(level) = level {
             node.props.insert("level".into(), level.into());
@@ -170,9 +163,17 @@ fn block<'a>(
         for (name, value) in object {
             match name.as_str() {
                 "kind" | "blocks" => continue,
-                "items" | "text" | "texts" if kind == "collection-list" => {
+                "items" | "rows" | "text" | "texts"
+                    if known.holds && (known.text.is_none() || name != "text") =>
+                {
                     let what = super::say::value::no_name(named, name);
-                    return Err(refuse(Code::UnknownField, what).next(say::POINTS).into());
+                    let next = match kind {
+                        "list" => say::POINTS,
+                        "collection-list" => say::ENTRIES,
+                        "table" => say::ROWS,
+                        _ => say::SHAPE,
+                    };
+                    return Err(refuse(Code::UnknownField, what).next(next).into());
                 }
                 "style" => {
                     let styles = value.as_object().ok_or_else(shape)?;
@@ -193,17 +194,7 @@ fn block<'a>(
             Some(Value::Array(list)) => list.as_slice(),
             Some(_) => return Err(shape().into()),
             None => {
-                for seed in &known.start.children {
-                    let mut child = Node {
-                        id: new_id(),
-                        kind: seed.kind.clone(),
-                        ..node.clone()
-                    };
-                    (child.props, child.style) = Default::default();
-                    (child.binding, child.children) = Default::default();
-                    dress(&mut child, &seed.props, &seed.style);
-                    node.children.push(child);
-                }
+                node.children = known.start.children.iter().map(grown).collect();
                 &[]
             }
         };
@@ -215,13 +206,38 @@ fn block<'a>(
             if value.get("section").is_some() {
                 return Err(shape().into());
             }
-            let child = block(&mut *conn, &mut *names, around, value, left, depth + 1).await?;
+            let place = (depth + 1, kind == "table");
+            let child = block(&mut *conn, &mut *names, around, value, left, place).await?;
             let index = node.children.len();
-            let child = spaced(&node, index, child);
+            // The cells of a table have the room of the table.
+            let child = match in_table || kind == "table" {
+                true => child,
+                false => spaced(&node, index, child),
+            };
             node.children.push(child);
         }
         Ok(node)
     })
+}
+
+fn empty(kind: &str) -> Node {
+    Node {
+        id: new_id(),
+        kind: kind.to_owned(),
+        props: BTreeMap::new(),
+        style: BTreeMap::new(),
+        content: None,
+        binding: None,
+        children: Vec::new(),
+    }
+}
+
+/// What stands in a new block from the start, however deep.
+fn grown(seed: &Seed) -> Node {
+    let mut node = empty(&seed.kind);
+    dress(&mut node, &seed.props, &seed.style);
+    node.children = seed.children.iter().map(grown).collect();
+    node
 }
 
 /// What a new block starts with, without the example words.

@@ -637,7 +637,9 @@ impl<'a> Planner<'a> {
                     let like = format!("{}#{}", work.address, work.refs.short(&like.id));
                     self.plan.notes.push(text::plain_beside(&like));
                 }
-                node = spaced(parent, at as usize, node);
+                if !in_table(&work.node, &parent.id) {
+                    node = spaced(parent, at as usize, node);
+                }
             }
             let id = node.id.clone();
             let op = Op::Insert {
@@ -715,6 +717,14 @@ impl<'a> Planner<'a> {
         work.told.push(Told::Moved { id });
         Ok(())
     }
+}
+
+/// Whether this block is a table or a row of one: what stands in it has the
+/// room of the table.
+fn in_table(page: &Node, id: &str) -> bool {
+    let here = |node: &Node| node.id == id;
+    page.kind == "table" && (here(page) || page.children.iter().any(here))
+        || page.children.iter().any(|child| in_table(child, id))
 }
 
 /// The block beside the place of a new one that is of the same kind and has a

@@ -8,13 +8,14 @@
 use super::address::{self, Thing};
 use super::names::{self, Names};
 use super::outline::{form_of, is_rich, is_unseen, markdown, quoted};
+use super::own;
 use super::refusal::{Code, Problem, Refusal};
 use super::say::value as say;
 use gesso_core::blocks::{self, Prop, PropType};
 use gesso_core::changes::{looks_like_href, node_text, Node, Op};
 use gesso_core::content::value::Problem as FieldProblem;
 use gesso_core::content::{Binding, FieldOptions, FieldType};
-use gesso_core::css::{normalize_style_key, sanitize_style, style_prop, style_props, Key};
+use gesso_core::css::{self, normalize_style_key, sanitize_style, style_prop, style_props, Key};
 use gesso_core::icons;
 use gesso_db::DbError;
 use gesso_render::{from_markdown, Form, MarkdownError, Picture};
@@ -34,7 +35,7 @@ pub(crate) fn refuse(code: Code, what: impl Into<String>) -> Refusal {
     Refusal::new(code, what)
 }
 
-fn wrong(name: &str, value: &Value, allowed: impl Into<String>) -> Refusal {
+pub(super) fn wrong(name: &str, value: &Value, allowed: impl Into<String>) -> Refusal {
     let shown = match value {
         Value::String(text) => format!("\"{text}\""),
         value => value.to_string(),
@@ -42,7 +43,7 @@ fn wrong(name: &str, value: &Value, allowed: impl Into<String>) -> Refusal {
     refuse(Code::ValueRefused, say::wrong(name, &shown)).allowed(allowed)
 }
 
-fn string<'a>(name: &str, value: &'a Value) -> Result<&'a str, Refusal> {
+pub(super) fn string<'a>(name: &str, value: &'a Value) -> Result<&'a str, Refusal> {
     let text = value.as_str();
     let text = text.ok_or_else(|| wrong(name, value, say::TEXT))?;
     let bad = |c: char| c == '\0' || ('\u{e000}'..='\u{e002}').contains(&c);
@@ -76,9 +77,8 @@ fn loosely(value: &Value) -> Value {
 /// The property that is meant when an edit names none.
 pub(crate) fn main_prop(kind: &str) -> Option<&'static str> {
     match kind {
-        "image" | "logo" => Some("src"),
+        "image" | "logo" | "video" | "audio" => Some("src"),
         "embed" => Some("href"),
-        "video" => Some("src"),
         "icon" => Some("icon"),
         "form" => Some("form"),
         "part" => Some("part"),
@@ -95,9 +95,9 @@ fn settable(kind: &str, name: &str) -> Option<&'static Prop> {
 
 pub(crate) fn names_of(kind: &str) -> Vec<&'static str> {
     let block = blocks::block(kind);
-    let props = block.into_iter().flat_map(|block| block.props.keys());
+    let props = block.into_iter().flat_map(blocks::props);
     props
-        .map(String::as_str)
+        .map(|(name, _)| name.as_str())
         .filter(|name| settable(kind, name).is_some())
         .collect()
 }
@@ -159,6 +159,13 @@ pub(crate) async fn set(
             }
             ops
         }
+        PropType::Text if kind == "code" => {
+            let said = string(name, value)?;
+            // Spaces at the start of a line belong to a program.
+            vec![set(name, said.trim_end().trim_start_matches('\n').into())]
+        }
+        PropType::Own => vec![set(name, own::said(conn, names, node, value).await?)],
+        PropType::Variant => vec![set(name, own::look(conn, names, node, value).await?.into())],
         PropType::Text => {
             let said = string(name, value)?.trim();
             if said.contains('\n') && name != "text" {
@@ -182,7 +189,7 @@ pub(crate) async fn set(
         },
         PropType::Picture => {
             let wants = match (kind, name) {
-                ("video", "src") => "video",
+                ("video" | "audio", "src") => kind,
                 _ => "image",
             };
             let (path, alt) = file(conn, names, name, value, Some(wants)).await?;
@@ -247,6 +254,8 @@ fn what_fits(prop: &Prop, value: &Value) -> String {
         }
         PropType::Level => say::LEVEL.into(),
         PropType::Anchor => say::ANCHOR.into(),
+        PropType::Look => say::LOOK.into(),
+        PropType::Classes => say::CLASSES.into(),
         PropType::Number | PropType::Length => say::range(prop.min, prop.max),
         _ => say::TEXT.into(),
     }
@@ -425,10 +434,12 @@ pub(crate) async fn dead_links(
         node.children.iter().for_each(|child| hrefs(child, out));
     }
     fn said(prop: &str, value: &Value, out: &mut Vec<String>) {
-        match value.as_str() {
-            Some(href) if prop == "href" => out.push(href.to_owned()),
-            Some(html) => out.extend(hrefs_in(html).map(str::to_owned)),
-            None => {}
+        match value {
+            Value::String(href) if prop == "href" => out.push(href.to_owned()),
+            Value::String(html) => out.extend(hrefs_in(html).map(str::to_owned)),
+            // What a page says of its own in a shared part.
+            Value::Object(all) => all.iter().for_each(|(prop, value)| said(prop, value, out)),
+            _ => {}
         }
     }
     let mut all = Vec::new();
@@ -497,6 +508,12 @@ fn style(around: &Around, node: &Node, key: &str, value: &Value) -> Result<Op, R
     let known = normalize_style_key(key);
     let agent = |key: &String| style_prop(Key::split(key).prop).is_some_and(|prop| prop.agent);
     let Some(key) = known.filter(agent) else {
+        // The property is right, and what stands before it is not.
+        let split = Key::split(key);
+        let prop = split.prop.rsplit(':').next().unwrap_or_default();
+        if split.prop != key && style_prop(prop).is_some_and(|prop| prop.agent) {
+            return Err(refuse(Code::UnknownField, say::no_style(key)).allowed(moments(prop)));
+        }
         let all = style_props().filter(|(_, prop)| prop.agent);
         let all: Vec<&str> = all.map(|(name, _)| name).collect();
         let close = address::closest(key, all.iter().copied(), 6);
@@ -514,6 +531,16 @@ fn style(around: &Around, node: &Node, key: &str, value: &Value) -> Result<Op, R
                 .next(say::DESIGN_NEXT),
         );
     }
+    let block = blocks::block(&node.kind);
+    if let Some(state) = Key::split(&key).when() {
+        if !block.is_some_and(|block| block.has_state(state)) {
+            let what = say::no_state(&node.kind, &state.id);
+            let there = css::states().iter().filter(|one| !one.is_enter());
+            let there = there.filter(|one| block.is_some_and(|block| block.has_state(one)));
+            let there: Vec<&str> = there.map(|one| one.id.as_str()).collect();
+            return Err(refuse(Code::UnknownField, what).allowed(say::states(&there)));
+        }
+    }
     let id = node.id.clone();
     let text = match value {
         Value::Null => return Ok(Op::UnsetStyle { id, prop: key }),
@@ -528,6 +555,20 @@ fn style(around: &Around, node: &Node, key: &str, value: &Value) -> Result<Op, R
         prop: key,
         value: text.into(),
     })
+}
+
+/// When this style can be another one.
+fn moments(prop: &str) -> String {
+    let takes = |state: &&css::State| {
+        let key = format!("{}:{prop}", state.id);
+        normalize_style_key(&key).is_some()
+    };
+    let (enter, states): (Vec<_>, Vec<_>) = css::states()
+        .iter()
+        .filter(takes)
+        .partition(|one| one.is_enter());
+    let states: Vec<&str> = states.iter().map(|one| one.id.as_str()).collect();
+    say::moments(prop, &states, !enter.is_empty())
 }
 
 /// A binding must name a collection of this site and fields it has: a wrong

@@ -13,6 +13,11 @@ pub(crate) const NOT_LOADED: &str = "(not loaded yet)";
 pub(crate) const DECORATION: &str = "(decoration)";
 pub(crate) const WAITS: &str = "(not shown until it has words)";
 pub(crate) const PART: &str = "(shared part)";
+pub(crate) const FIXED: &str = "(the same on every page)";
+pub(crate) const HIDEABLE: &str = "(a page can leave it out)";
+pub(crate) fn looks(looks: &[&str]) -> String {
+    format!("(variants: {})", looks.join(", "))
+}
 pub(crate) const REPEATS: &str = "(its blocks repeat for each entry)";
 pub(crate) const NO_DESCRIPTION: &str = "(missing)";
 
@@ -189,6 +194,43 @@ pub(crate) mod value {
     pub(crate) const NO_BINDING: &str = "This kind of block cannot show a field.";
     pub(crate) const STYLE: &str =
         "A style is one CSS value, such as 24px, 50%, #0c6b4d or var(--site-space-m).";
+    pub(crate) fn no_state(kind: &str, state: &str) -> String {
+        format!("{} is never \"{state}\".", super::a(kind))
+    }
+    pub(crate) fn states(states: &[&str]) -> String {
+        format!("It can have a style for {}.", list(states))
+    }
+    /// In which order the parts of the name of a style stand.
+    pub(crate) fn moments(prop: &str, states: &[&str], enter: bool) -> String {
+        let enter = match enter {
+            true => format!(" enter:{prop} stands alone."),
+            false => String::new(),
+        };
+        let states = match states {
+            [] => String::new(),
+            states => format!(", then one of {}", list(states)),
+        };
+        format!("In front of {prop} can stand, in this order: tablet or mobile, then dark{states}, each with a colon behind it.{enter}")
+    }
+    pub(crate) const LOOK: &str =
+        "It has to be the name of one style: get_site with part design lists them.";
+    pub(crate) const CLASSES: &str = "It has to be names of block styles with a space between two: get_site with part design lists them.";
+    pub(crate) const OWN: &str = "\"own\" is what this page says differently in the shared part, by the refs that read_content shows for the part: {\"0aww\":{\"text\":\"…\",\"href\":\"…\"}}. A block takes text, href, src and alt, and \"hidden\":true.";
+    pub(crate) fn own_block(part: &str, block: &str) -> String {
+        format!("{part} has no \"{}\".", clip(block, 80))
+    }
+    pub(crate) fn own_fixed(block: &str) -> String {
+        format!("\"{block}\" is the same on every page.")
+    }
+    pub(crate) fn own_shown(block: &str) -> String {
+        format!("No page can leave out \"{block}\".")
+    }
+    pub(crate) fn own_next(part: &str) -> String {
+        format!("Suggest it for {part} itself, and it changes on every page that shows it.")
+    }
+    pub(crate) fn no_looks(part: &str) -> String {
+        format!("{part} has one look only.")
+    }
     pub(crate) const KEPT: &str =
         "Every {{keep …}} line stands for something that Markdown cannot say. Put it back, on a line of its own.";
     pub(crate) const KEPT_NEXT: &str =
@@ -259,7 +301,9 @@ pub(crate) mod block {
     pub(crate) const SHAPE: &str = "A block is {\"kind\":\"heading\",\"level\":2,\"text\":\"…\"} or a ready-made section {\"section\":\"…\",\"texts\":{…}}. Blocks inside a box go into \"blocks\".";
     pub(crate) const NEXT: &str = "get_site with part blocks lists all of them.";
     pub(crate) const TOO_MANY: &str = "That is more than one change can hold.";
-    pub(crate) const POINTS: &str = "It shows entries of a collection. A list of points is Markdown in a text: {\"kind\":\"text\",\"text\":\"- One\\n- Two\"}.";
+    pub(crate) const POINTS: &str = "The lines of a list are its blocks: {\"kind\":\"list\",\"marks\":\"ticks\",\"blocks\":[{\"kind\":\"text\",\"text\":\"One\"}]}. Points within a text are Markdown there.";
+    pub(crate) const ROWS: &str = "The rows of a table are its blocks, and each is a container with one text for each column: {\"kind\":\"table\",\"blocks\":[{\"kind\":\"container\",\"blocks\":[{\"kind\":\"text\",\"text\":\"One\"}]}]}.";
+    pub(crate) const ENTRIES: &str = "It shows the entries of a collection by itself: give it a \"binding\", and \"blocks\" that repeat for each entry.";
 
     pub(crate) fn which(at: usize) -> String {
         format!("Block {at}: ")
@@ -588,7 +632,7 @@ pub(crate) mod tell {
 pub(crate) mod read {
     pub(crate) const PAGE: &str = "page";
     pub(crate) const PART: &str = "shared part";
-    pub(crate) const DESIGN: &str = "design of every entry";
+    pub(crate) const DESIGN: &str = "layout of every entry";
     pub(crate) const DRAFT: &str = "Draft";
     pub(crate) const LIVE: &str = "Live";
     pub(crate) const CHANGED: &str = "Live. Changes not published";

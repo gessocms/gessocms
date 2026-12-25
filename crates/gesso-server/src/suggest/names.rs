@@ -3,10 +3,12 @@
 //!
 //! Only what a page or a call mentions is looked up.
 
+use super::own::Part;
 use gesso_core::content::Schema;
 use gesso_db::{change_files, DbError};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// Fewest characters of the id of a file in its address.
 const FILE: usize = 6;
@@ -38,6 +40,8 @@ pub(crate) struct Names {
     /// Forms and shared parts by id: their short address and their name.
     others: HashMap<String, (String, String)>,
     items: HashMap<String, String>,
+    /// Shared parts by id, of which a page says more than that they stand there.
+    parts: HashMap<String, Arc<Part>>,
     /// Whose files that are not here yet can be named: those of this
     /// connection, or of the AI of the editor.
     app: Option<String>,
@@ -270,6 +274,49 @@ impl Names {
         .await?;
         self.items.extend(items);
         Ok(())
+    }
+
+    /// Look up what a page can say differently in these parts: those that have
+    /// other looks, and those that it says more about than which they are.
+    pub(crate) async fn learn_parts(
+        &mut self,
+        conn: &mut SqliteConnection,
+        used: BTreeMap<String, bool>,
+    ) -> Result<(), DbError> {
+        if used.is_empty() {
+            return Ok(());
+        }
+        let with_looks: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM pages WHERE id IN (SELECT value FROM json_each(?)) AND site_id = ?
+               AND page_kind = 'part' AND instr(seo_json, '\"variants\"') > 0",
+        )
+        .bind(serde_json::to_string(&used.keys().collect::<Vec<_>>())?)
+        .bind(&self.site)
+        .fetch_all(&mut *conn)
+        .await?;
+        let said = used.into_iter().filter_map(|(id, more)| more.then_some(id));
+        let mut wanted: BTreeSet<String> = said.chain(with_looks).collect();
+        wanted.retain(|id| !self.parts.contains_key(id));
+        if !wanted.is_empty() {
+            let new = Part::load(conn, &self.site, wanted).await?;
+            let new = new.into_iter().map(|(id, part)| (id, Arc::new(part)));
+            self.parts.extend(new);
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn learn_part(
+        &mut self,
+        conn: &mut SqliteConnection,
+        id: &str,
+    ) -> Result<Arc<Part>, DbError> {
+        self.learn_parts(conn, [(id.to_owned(), true)].into())
+            .await?;
+        Ok(self.part(id).cloned().unwrap_or_default())
+    }
+
+    pub(crate) fn part(&self, id: &str) -> Option<&Arc<Part>> {
+        self.parts.get(id)
     }
 
     pub(crate) fn file(&self, id: &str) -> Option<&File> {

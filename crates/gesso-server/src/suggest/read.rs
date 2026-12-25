@@ -3,6 +3,7 @@
 use super::address::{self, Thing};
 use super::names::{File, Names};
 use super::outline::{others_in, quoted, Outline, View};
+use super::own;
 use super::refusal::{Code, Problem, Refusal};
 use super::say::read as say;
 use crate::notify::readable;
@@ -14,7 +15,7 @@ use gesso_db::targets::Doc;
 use gesso_db::{revisions, sites, DbError};
 use serde_json::Value;
 use sqlx::SqliteConnection;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What to read.
 pub(crate) struct Read<'a> {
@@ -58,7 +59,10 @@ pub(crate) async fn learn(
             _ => {}
         }
     }
-    names.learn_ids(conn, &ids).await
+    names.learn_ids(conn, &ids).await?;
+    let mut parts = BTreeMap::new();
+    own::used(node, &mut parts);
+    names.learn_parts(conn, parts).await
 }
 
 /// The answer to `read_content`.

@@ -23,6 +23,7 @@ pub(crate) mod find;
 pub(crate) mod names;
 pub(crate) mod outline;
 pub(crate) mod outside;
+mod own;
 pub(crate) mod picture;
 pub(crate) mod read;
 pub(crate) mod refs;

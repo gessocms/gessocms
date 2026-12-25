@@ -4,14 +4,16 @@
 //! line of the outline.
 
 use super::names::Names;
+use super::own;
 use super::refs::{Found, Refs};
 use super::refusal::{Code, Refusal, MAX_BYTES, MAX_CHARS};
 use super::say;
 use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::{node_text, Node};
 use gesso_core::content::{Binding, Field, FieldType};
+use gesso_core::parts;
 use gesso_render::Form;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 /// Most characters of an answer with the styles. It is read for a few blocks.
@@ -124,6 +126,14 @@ impl Outline {
         let mut out = Self::default();
         if view == View::Design && !page.style.is_empty() {
             out.line(0, "", format!("style: {}", styles(page)));
+        }
+        let looks = parts::variants(&json!({ "props": page.props }));
+        if !looks.is_empty() {
+            let looks = looks
+                .iter()
+                .map(|(id, name)| format!("{id} {}", quoted(name)));
+            let looks = looks.collect::<Vec<_>>().join(", ");
+            out.line(0, "", format!("{}: {looks}", parts::VARIANTS));
         }
         for child in &page.children {
             out.block(child, 0, &refs, names, view);
@@ -377,6 +387,7 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
         if let Some((address, name)) = text("part").and_then(|id| names.other(id)) {
             line = format!("{address} {} {}", quoted(name), say::PART);
         }
+        line.push_str(&own::shown(node, names));
         return (line, body);
     }
     if let Some(name) = text("icon") {
@@ -423,7 +434,12 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
         (None, None) if matches!(node.kind.as_str(), "button" | "link") => {
             line = format!("{line} {}", say::NO_LINK);
         }
-        (None, None) if node.kind == "embed" => line = format!("{line} {}", say::NO_ADDRESS),
+        (None, None) if node.kind == "embed" => {
+            if let Some(shows) = text("shows") {
+                line = format!("{line} {shows}");
+            }
+            line = format!("{line} {}", say::NO_ADDRESS);
+        }
         _ => {}
     }
     if node.kind == "image" {
@@ -449,6 +465,16 @@ pub(crate) fn describe(node: &Node, names: &Names) -> (String, Vec<String>) {
     }
     if flag("optional") && words.is_empty() && field.is_none() && text("src").is_none() {
         line = format!("{line} {}", say::WAITS);
+    }
+    if let Some(shared) = node.props.get(parts::SHARED) {
+        if let Some(name) = shared["name"].as_str() {
+            line = format!("{line} field={}", quoted(name));
+        }
+        for (key, says) in [("fixed", say::FIXED), ("hideable", say::HIDEABLE)] {
+            if shared[key] == true {
+                line = format!("{line} {says}");
+            }
+        }
     }
     (line, body)
 }
@@ -488,10 +514,18 @@ fn list(binding: &Binding) -> String {
 /// The properties that are look and no content.
 fn design_props(node: &Node) -> String {
     let shown = |name: &str| {
-        let kind = blocks::prop(&node.kind, name).map(|prop| prop.kind);
-        !matches!(kind, None | Some(PropType::Level | PropType::Anchor))
-            && !blocks::prop(&node.kind, name).is_some_and(|prop| prop.content)
-            && name != "open"
+        let prop = blocks::prop(&node.kind, name);
+        let said = |kind| {
+            matches!(
+                kind,
+                PropType::Level | PropType::Anchor | PropType::Part | PropType::Variant
+            )
+        };
+        prop.is_some_and(|prop| match name {
+            "optional" | "shows" => true,
+            "open" => false,
+            _ => !prop.content && !said(prop.kind),
+        })
     };
     let props = node.props.iter().filter(|(name, _)| shown(name));
     let props: Vec<String> = props
