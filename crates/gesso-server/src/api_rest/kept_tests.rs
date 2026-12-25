@@ -444,3 +444,23 @@ async fn those_in_line_for_a_long_question_get_the_answer_of_the_first() {
         assert_eq!((got.status, got.text.as_str()), (StatusCode::OK, "xxx"));
     }
 }
+
+/// Somebody who waits for a place is answered by what is right when they get
+/// it: by then a collection may not be public any more.
+#[tokio::test]
+async fn what_changed_while_somebody_waited_counts() {
+    let site = Site::new().await;
+    let (app, state) = site.app(|c| c.public_api.public_concurrency = Some(1));
+    // The collections are remembered as they are now.
+    assert_eq!(get(&app, POSTS).await.status, StatusCode::OK);
+    let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let held = state.public.places.turn(nobody, Duration::ZERO).await;
+    let uri = format!("{POSTS}/alpha");
+    let mut waits = Box::pin(get(&app, &uri));
+    let soon = tokio::time::timeout(Duration::from_millis(20), &mut waits);
+    assert!(soon.await.is_err(), "there is no place for it");
+    site.sql("UPDATE collections SET settings_json = json_set(settings_json, '$.public_api', json('false'))")
+        .await;
+    drop(held);
+    assert_eq!(waits.await.status, StatusCode::NOT_FOUND);
+}

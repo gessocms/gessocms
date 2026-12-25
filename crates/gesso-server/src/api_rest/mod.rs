@@ -226,9 +226,20 @@ async fn not_found() -> ApiError {
     ApiError::not_found()
 }
 
-/// The database as it was when the request came, for what is kept.
+/// The database as it was when the request got its place, for what is kept.
 #[derive(Clone, Copy)]
 pub(crate) struct AsOf(Option<Stamp>);
+
+impl AsOf {
+    /// The public collections of a site.
+    pub(crate) async fn collections(
+        self,
+        state: &PublicState,
+        site: &str,
+    ) -> Result<Arc<[Shape]>, gesso_db::DbError> {
+        state.kept.collections(&state.pool, self.0, site).await
+    }
+}
 
 /// Rate limit, method allow-list, CORS preflight, headers, and what is kept.
 async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -> Response {
@@ -289,26 +300,26 @@ async fn guard(State(state): State<PublicState>, mut req: Request, next: Next) -
         let path = req.uri().path_and_query().map_or("", |p| p.as_str());
         Question::new(host, path, coding)
     });
-    let now = match question {
-        Some(_) => state.kept.now(&state.pool).await,
-        None => None,
-    };
-    let (kept, asked) = (state.kept.clone(), question.clone());
-    let fresh = move || kept.fresh(asked.as_ref()?, now?);
-    if let Some(answer) = fresh() {
-        return with_public_headers(answer.reply(&method, req.headers()));
+    if let Some(question) = &question {
+        if let Some(answer) = state.fresh(question).await {
+            return with_public_headers(answer.reply(&method, req.headers()));
+        }
     }
     // Held until the response is built: bounds public database use.
-    let turn = state
-        .places
-        .turn_unless(bucket_key(ip), state.place_wait, Box::new(fresh.clone()))
-        .await;
-    let Some(turn) = turn else {
+    let Some(mut turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
         return with_public_headers(busy());
     };
-    // Somebody else may have asked the same meanwhile.
-    if let Some(answer) = fresh() {
-        return with_public_headers(answer.reply(&method, req.headers()));
+    // That may have taken a while, and somebody else may have asked the same.
+    let now = state.kept.now(&state.pool).await;
+    if let Some(question) = &question {
+        if let Some(answer) = now.and_then(|now| state.kept.fresh(question, now)) {
+            return with_public_headers(answer.reply(&method, req.headers()));
+        }
+        let (state, question) = (state.clone(), question.clone());
+        turn.look(move || {
+            let (state, question) = (state.clone(), question.clone());
+            Box::pin(async move { state.fresh(&question).await })
+        });
     }
     req.extensions_mut().insert(turn.clone());
     req.extensions_mut().insert(AsOf(now));
@@ -345,6 +356,12 @@ struct Text {
 }
 
 impl PublicState {
+    /// The answer, if nothing was stored since it was worked out.
+    async fn fresh(&self, question: &Question) -> Option<Answer> {
+        let now = self.kept.now(&self.pool).await?;
+        self.kept.fresh(question, now)
+    }
+
     /// `text` in the form that was asked for. It is compressed once, for as long
     /// as the answer says the same.
     async fn pack(&self, question: &Question, text: Text, coding: Option<Coding>) -> Answer {
@@ -467,7 +484,7 @@ async fn open(
     headers: &HeaderMap,
 ) -> Result<(Arc<[Shape]>, String), ApiError> {
     let site = resolve_site(state, now, headers).await?;
-    let schema = state.kept.collections(&state.pool, now.0, &site.id).await?;
+    let schema = now.collections(state, &site.id).await?;
     Ok((schema, state.base(&site)))
 }
 

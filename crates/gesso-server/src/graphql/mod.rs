@@ -22,11 +22,12 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Extension;
+use gesso_core::content::Shape;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Largest query document.
 pub const MAX_QUERY_BYTES: usize = 8 * 1024;
@@ -38,7 +39,14 @@ const MAX_CACHED: usize = 64;
 /// Built schemas, keyed by site and rebuilt when the collections change.
 pub struct GraphqlState {
     introspection: bool,
-    cache: Mutex<HashMap<String, (u64, async_graphql::dynamic::Schema)>>,
+    cache: Mutex<HashMap<String, Built>>,
+}
+
+struct Built {
+    /// The collections it was last asked for with, and a hash of them.
+    of: Arc<[Shape]>,
+    print: u64,
+    schema: async_graphql::dynamic::Schema,
 }
 
 impl GraphqlState {
@@ -49,26 +57,32 @@ impl GraphqlState {
         }
     }
 
-    async fn schema_for(
+    fn schema_for(
         &self,
-        pool: &sqlx::SqlitePool,
+        collections: Arc<[Shape]>,
         site_id: &str,
     ) -> Result<async_graphql::dynamic::Schema, Response> {
-        let collections = gesso_db::published::public_schema(pool, site_id)
-            .await
-            .map_err(|e| crate::http::ApiError::from(e).into_response())?;
+        {
+            let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(built) = cache.get(site_id) {
+                if Arc::ptr_eq(&built.of, &collections) {
+                    return Ok(built.schema.clone());
+                }
+            }
+        }
         let mut h = std::collections::hash_map::DefaultHasher::new();
         format!("{collections:?}").hash(&mut h);
         let print = h.finish();
         {
-            let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((p, s)) = cache.get(site_id) {
-                if *p == print {
-                    return Ok(s.clone());
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(built) = cache.get_mut(site_id) {
+                if built.print == print {
+                    built.of = collections;
+                    return Ok(built.schema.clone());
                 }
             }
         }
-        let built = schema::build(&collections, self.introspection).map_err(|e| {
+        let schema = schema::build(&collections, self.introspection).map_err(|e| {
             tracing::error!(error = %e, "graphql schema build failed");
             crate::http::ApiError::internal().into_response()
         })?;
@@ -76,8 +90,13 @@ impl GraphqlState {
         if cache.len() >= MAX_CACHED {
             cache.clear();
         }
-        cache.insert(site_id.to_owned(), (print, built.clone()));
-        Ok(built)
+        let built = Built {
+            of: collections,
+            print,
+            schema: schema.clone(),
+        };
+        cache.insert(site_id.to_owned(), built);
+        Ok(schema)
     }
 }
 
@@ -219,7 +238,11 @@ async fn execute(
         Ok(site) => site,
         Err(e) => return e.into_response(),
     };
-    let schema = match state.graphql.schema_for(&state.pool, &site.id).await {
+    let collections = match now.collections(state, &site.id).await {
+        Ok(collections) => collections,
+        Err(e) => return crate::http::ApiError::from(e).into_response(),
+    };
+    let schema = match state.graphql.schema_for(collections, &site.id) {
         Ok(s) => s,
         Err(res) => return res,
     };

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// The database has five connections. These leave three for short work.
+/// The database has five connections or more. These leave three for short work.
 const TOGETHER: usize = 2;
 
 pub(crate) struct Heavy {

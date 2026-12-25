@@ -15,7 +15,9 @@
 
 use super::kept::Answer;
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::IpAddr;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -75,19 +77,6 @@ impl Places {
     }
 
     /// The turn of a request from `who`, or `None` when none came up in `wait`.
-    /// `fresh` says whether its answer is there already.
-    pub(crate) async fn turn_unless(
-        &self,
-        who: IpAddr,
-        wait: Duration,
-        fresh: Fresh,
-    ) -> Option<Turn> {
-        let mut turn = self.turn(who, wait).await?;
-        Arc::get_mut(&mut turn.0)?.fresh = Some(fresh);
-        Some(turn)
-    }
-
-    /// [`Places::turn_unless`] for what is never kept.
     pub async fn turn(&self, who: IpAddr, wait: Duration) -> Option<Turn> {
         let place = self.wait(who, false, wait).await?;
         Some(Turn(Arc::new(Inner {
@@ -96,7 +85,7 @@ impl Places {
             wait,
             place: Mutex::new(Some(place)),
             refused: AtomicBool::new(false),
-            fresh: None,
+            look: None,
             answer: OnceLock::new(),
         })))
     }
@@ -190,12 +179,13 @@ struct Inner {
     wait: Duration,
     place: Mutex<Option<Place>>,
     refused: AtomicBool,
-    /// Whether somebody else has worked out the answer by now.
-    fresh: Option<Fresh>,
+    /// See [`Turn::look`].
+    look: Option<Look>,
     answer: OnceLock<Answer>,
 }
 
-type Fresh = Box<dyn Fn() -> Option<Answer> + Send + Sync>;
+type Looked = Pin<Box<dyn Future<Output = Option<Answer>> + Send>>;
+type Look = Box<dyn Fn() -> Looked + Send + Sync>;
 
 /// No place came free in time, or while waiting for one the answer was worked
 /// out for somebody else. The guard knows which, and answers.
@@ -217,12 +207,23 @@ impl Turn {
             return Err(Busy);
         }
         set(place);
-        match self.0.fresh.as_ref().and_then(|fresh| fresh()) {
+        let Some(look) = &self.0.look else {
+            return Ok(());
+        };
+        match look().await {
             Some(answer) => {
                 let _ = self.0.answer.set(answer);
                 Err(Busy)
             }
             None => Ok(()),
+        }
+    }
+
+    /// How to find the answer that somebody else got while this one waits. Call
+    /// it before anybody else has the turn.
+    pub(crate) fn look(&mut self, look: impl Fn() -> Looked + Send + Sync + 'static) {
+        if let Some(inner) = Arc::get_mut(&mut self.0) {
+            inner.look = Some(Box::new(look));
         }
     }
 
