@@ -16,6 +16,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::{validate_id, Page, Schema, Target};
+use gesso_core::design::Design;
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
 use gesso_db::sessions::Asked;
@@ -475,12 +476,17 @@ async fn list_prompts(
     }))
 }
 
-/// What bindings can name, and the collection when the page is an item template.
-async fn known(pool: &sqlx::SqlitePool, page: &Page) -> Result<(Schema, Option<String>), DbError> {
+/// What bindings can name, the collection when the page is an item template, and
+/// the design of the site.
+async fn known(
+    pool: &sqlx::SqlitePool,
+    page: &Page,
+) -> Result<(Schema, Option<String>, Design), DbError> {
     let mut conn = pool.acquire().await?;
     let schema = gesso_db::bindings::schema_in(&mut conn, &page.site_id).await?;
     let template = gesso_db::bindings::template_of(&mut conn, &page.id).await?;
-    Ok((schema, template))
+    let frame = crate::appearance::load_in(&mut conn, &page.site_id).await?;
+    Ok((schema, template, frame.into_design()))
 }
 
 async fn create_prompt(
@@ -501,14 +507,14 @@ async fn create_prompt(
     let mut key = open_key(&state, &user.user_id, provider, &stored)?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
     let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    let (schema, template) = match known(&state.pool, &page).await {
+    let (schema, template, design) = match known(&state.pool, &page).await {
         Ok(known) => known,
         Err(err) => {
             key.zeroize();
             return Err(err.into());
         }
     };
-    let built = match prompt::build(&tree, selection, &schema.collections, &body.prompt) {
+    let built = match prompt::build(&tree, selection, &schema.collections, &design, &body.prompt) {
         Ok(built) => built,
         Err(err) => {
             key.zeroize();

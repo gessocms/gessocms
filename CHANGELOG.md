@@ -59,6 +59,13 @@ There is no release yet. This is what the first one will contain.
   address changes everywhere at once, also when the site is online.
 - The panel before publishing names pages that still have the old number.
 - Home names a page of your menu that is not online.
+- Dark mode for visitors, as their device says or as they choose with a switch.
+  Gesso works out the dark colors, and you can change each of them.
+- **Block styles** for every kind of block, with where each is used.
+- Names for shadows, widths, fonts, weights, line heights and gradients, and
+  sizes of text that grow with the screen. Every name can have another one.
+- **All settings** of a block: gradients, filters, layers, places that stay while
+  scrolling, movement into view, and what changes while a button is pressed.
 
 - The server says no instead of overwriting: a program that writes a whole item
   over text of others that is not published yet gets `409` with `look_first`,

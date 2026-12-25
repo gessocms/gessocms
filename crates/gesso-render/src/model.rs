@@ -346,6 +346,9 @@ pub struct RenderNode {
     /// Id of the text or button style of the site it wears.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
+    /// Ids of the block styles of the site it wears.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
     /// Literal text. A binding takes its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -404,6 +407,7 @@ impl RenderNode {
             kind,
             style: Style::default(),
             look: None,
+            classes: Vec::new(),
             text: None,
             rich: false,
             binding: None,
@@ -559,6 +563,8 @@ pub enum RenderNodeKind {
     /// The blocks of the page itself, between what the site puts around them.
     /// It has no element of its own.
     Content,
+    /// Buttons for light and dark colours.
+    Modes,
     /// Where the server puts HTML into a page that is already written. See
     /// [`crate::own_page`].
     Slot,
@@ -566,8 +572,7 @@ pub enum RenderNodeKind {
     Unknown,
 }
 
-/// CSS props plus optional overrides for narrow windows and for states, which
-/// can have widths of their own.
+/// The style of a block.
 ///
 /// Property names are CSS kebab-case (`font-size`). Values are sanitized before
 /// they are emitted; `url(` is rejected so background images cannot inject CSS.
@@ -575,19 +580,15 @@ pub enum RenderNodeKind {
 pub struct Style {
     #[serde(default)]
     pub props: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tablet: Option<Box<Style>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mobile: Option<Box<Style>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hover: Option<Box<Style>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub focus: Option<Box<Style>>,
+    /// What only applies at a width, in dark mode or in a state, by the whole
+    /// key: `mobile:font-size`. See [`Key`](gesso_core::css::Key).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub when: BTreeMap<String, String>,
 }
 
 impl Style {
-    /// From a stored style map, whose keys can start with a width and a state.
-    /// Names and values are checked when they are written.
+    /// From a stored style map. Names and values are checked when they are
+    /// written.
     #[must_use]
     pub fn of(map: &BTreeMap<String, String>) -> Self {
         let mut style = Self::default();
@@ -598,18 +599,17 @@ impl Style {
     }
 
     pub fn set(&mut self, key: &str, value: String) {
-        let key = gesso_core::css::Key::split(key);
-        let state = match key.state {
-            "hover:" => self.hover.get_or_insert_default(),
-            "focus:" => self.focus.get_or_insert_default(),
-            _ => self,
+        let map = match key.contains(':') {
+            true => &mut self.when,
+            false => &mut self.props,
         };
-        let place = match key.width {
-            "tablet:" => state.tablet.get_or_insert_default(),
-            "mobile:" => state.mobile.get_or_insert_default(),
-            _ => state,
-        };
-        place.props.insert(key.prop.to_owned(), value);
+        map.insert(key.to_owned(), value);
+    }
+
+    /// As it is stored.
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (String, String)> + '_ {
+        let all = self.props.iter().chain(&self.when);
+        all.map(|(key, value)| (key.clone(), value.clone()))
     }
 }
 

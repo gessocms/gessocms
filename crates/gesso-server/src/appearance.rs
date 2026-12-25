@@ -221,6 +221,9 @@ struct Header {
     logo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     button: Option<HeaderButton>,
+    /// The buttons for light and dark colours. They need `design.dark`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    modes: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -475,6 +478,7 @@ impl Appearance {
                 line: true,
                 logo: None,
                 button: None,
+                modes: false,
             });
             self.footer = Some(Footer {
                 show: true,
@@ -562,6 +566,7 @@ impl Appearance {
                 .then(|| SiteHeader {
                     center: header.is_some_and(|h| h.center),
                     line: header.is_some_and(|h| h.line),
+                    modes: header.is_some_and(|h| h.modes),
                     logo: self.logo().map(|src| ImageAsset::new(src, "")),
                     action: header
                         .and_then(|h| h.button.as_ref())
@@ -678,8 +683,13 @@ impl Appearance {
                 let font = theme_font(&t.font).unwrap_or("system-ui");
                 font.into()
             });
-            style.insert("color".into(), t.ink.clone());
-            style.insert("background-color".into(), t.paper.clone());
+            let (ink, paper) = match self.design.dark {
+                // The names of the colours change with the mode.
+                Some(_) => ("var(--site-ink)", "var(--site-paper)"),
+                None => (&*t.ink, &*t.paper),
+            };
+            style.insert("color".into(), ink.into());
+            style.insert("background-color".into(), paper.into());
             style.insert("padding".into(), format!("{}px", t.spacing));
         }
         if self.is_current() && (self.theme.is_some() || self.footer.is_some()) {
@@ -831,6 +841,10 @@ pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
 }
 
 impl Appearance {
+    pub(crate) fn into_design(self) -> Design {
+        self.design
+    }
+
     /// The words of the menu, the header and the footer, for a search.
     pub(crate) fn texts(&self) -> Vec<gesso_db::search::Entry> {
         let entry = |id: String, text: &str, href: &str| gesso_db::search::Entry {

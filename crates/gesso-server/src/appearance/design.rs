@@ -1,5 +1,5 @@
-//! The names of the theme and the text and button styles of a site, as the
-//! editor reads and changes them.
+//! The names of the theme and the text, button and block styles of a site, as
+//! the editor reads and changes them.
 
 use super::{around::blocks, load_in, load_site, stale, write_in, Appearance};
 use crate::auth::AuthUser;
@@ -12,7 +12,8 @@ use crate::policy::Bypass;
 use crate::publish::owe;
 use crate::render::canvas::{self, Canvas};
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Extension, Json, Router,
 };
@@ -22,8 +23,9 @@ use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
 use gesso_db::usage::{self, Usage};
 use gesso_db::{approvals, DbError};
-use gesso_render::{theme_colors, weak_contrast, SiteTheme, WeakContrast};
+use gesso_render::{dark_colors, theme_colors, weak_contrast, SiteTheme, WeakContrast};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, HashSet};
 
@@ -31,6 +33,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site_id}/design", get(read).put(save))
         .route("/sites/{site_id}/design/preview", post(preview))
+        .route("/sites/{site_id}/design/uses", get(read_uses))
 }
 
 #[derive(Serialize)]
@@ -39,6 +42,9 @@ struct Name {
     id: String,
     name: String,
     value: String,
+    /// In dark mode, when it is another one there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dark: Option<String>,
     /// What a style is set to.
     css: String,
     built_in: bool,
@@ -63,8 +69,15 @@ struct Offer {
     r#type: Vec<Name>,
     space: Vec<Name>,
     radius: Vec<Name>,
+    shadow: Vec<Name>,
+    width: Vec<Name>,
+    font: Vec<Name>,
+    weight: Vec<Name>,
+    line: Vec<Name>,
+    gradient: Vec<Name>,
     text: Vec<Style>,
     buttons: Vec<Style>,
+    classes: Vec<Style>,
     /// What the site stores: only its changes. This is what a change sends.
     own: Design,
     warnings: Vec<WeakContrast>,
@@ -94,17 +107,24 @@ fn offer(doc: Appearance) -> Offer {
         r#type: names(Group::Type),
         space: names(Group::Space),
         radius: names(Group::Radius),
+        shadow: names(Group::Shadow),
+        width: names(Group::Width),
+        font: names(Group::Font),
+        weight: names(Group::Weight),
+        line: names(Group::Line),
+        gradient: names(Group::Gradient),
         text: styles(Looks::Text),
         buttons: styles(Looks::Button),
+        classes: styles(Looks::Block),
         warnings: weak_contrast(&theme, &doc.design),
         own: doc.design,
     }
 }
 
 fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
-    let colors = match group {
-        Group::Color => theme_colors(theme, design),
-        _ => Vec::new(),
+    let (colors, dark) = match group {
+        Group::Color => (theme_colors(theme, design), dark_colors(theme, design)),
+        _ => Default::default(),
     };
     let built_in = Design::built_in().names(group);
     let all = design.all_names(group).into_iter();
@@ -113,7 +133,11 @@ fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
         name: n.name.clone(),
         value: match colors.iter().find(|(id, _)| *id == n.id) {
             Some((_, value)) => value.clone(),
-            None => n.value.clone().unwrap_or_default(),
+            None => design.value(group, &n.id).unwrap_or_default().to_owned(),
+        },
+        dark: match dark.iter().find(|(id, _)| *id == n.id) {
+            Some((_, value)) => Some(value.clone()),
+            None => n.dark.clone(),
         },
         css: format!("var({})", group.variable(&n.id)),
         built_in: built_in.iter().any(|b| b.id == n.id),
@@ -228,9 +252,46 @@ async fn preview(
     Ok(Json(Tried { design, canvas }))
 }
 
+#[derive(Deserialize)]
+struct Of {
+    /// A custom property, like `--site-c-sand`.
+    name: Option<String>,
+    /// The id of a text or button style.
+    look: Option<String>,
+    /// The id of a block style.
+    class: Option<String>,
+}
+
+/// How many pages use each name and style, or where one of them is used.
+async fn read_uses(
+    State(s): State<AppState>,
+    _turn: Turn,
+    Path(site): Path<String>,
+    Query(of): Query<Of>,
+) -> Res<Response> {
+    load_site(&s, &site).await?;
+    let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    let site = &*site;
+    let target = match (&of.name, &of.look, &of.class) {
+        (Some(variable), ..) => usage::Target::Variable { site, variable },
+        (_, Some(look), _) => usage::Target::Look { site, look },
+        (.., Some(class)) => usage::Target::Class { site, class },
+        _ => return Ok(Json(usage::design_uses(&mut conn, site).await?).into_response()),
+    };
+    let used = usage::find(&mut conn, target).await?;
+    let places = used.places.iter().map(|place| {
+        json!({
+            "kind": place.kind, "id": place.id, "title": place.title, "slug": place.slug,
+            "name": place.name(), "live": place.live, "trashed": place.trashed,
+        })
+    });
+    Ok(Json(json!({ "places": places.collect::<Vec<_>>() })).into_response())
+}
+
 async fn uses(conn: &mut SqliteConnection, site: &str, of: &Used) -> Result<Usage, DbError> {
     let target = match of {
         Used::Variable(variable, _) => usage::Target::Variable { site, variable },
+        Used::Look(Looks::Block, class, _) => usage::Target::Class { site, class },
         Used::Look(_, look, _) => usage::Target::Look { site, look },
     };
     usage::find(conn, target).await
@@ -441,6 +502,142 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_block_style_is_worn_counted_and_kept_while_it_is_used() {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let own = json!({
+            "colors": [{"id": "sand", "name": "Sand", "value": "#eeddcc"}],
+            "classes": [
+                {"id": "card", "name": "Card", "style": {"padding": "24px", "parent-hover:opacity": "0.8"}},
+                {"id": "wide", "name": "Wide", "style": {"background-color": "var(--site-c-sand)", "enter:opacity": "0"}}],
+        });
+        let saved = owner
+            .put(PATH, json!({"revision": 0, "own": own}))
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(find(&saved["classes"], "card")["builtIn"], false);
+        let page = app.page("offer").await;
+        let changes = format!("/sites/{SITE}/pages/{page}/changes");
+        let id = "01HSTVD10BTTN0AAAAAAAAAAAA";
+        let insert = |classes: &str| {
+            json!({"keep": true, "patch": [{"op": "insert", "parent": page, "index": 0, "node":
+                {"id": id, "kind": "container", "props": {"classes": classes},
+                 "style": {"color": "var(--site-c-sand)"}, "children": []}}]})
+        };
+        let refused = owner
+            .post(&changes, insert("card gone"))
+            .await
+            .expect(422)
+            .json();
+        assert_eq!(refused["field"], "classes");
+        owner.post(&changes, insert("card wide")).await.expect(201);
+        owner
+            .post(&format!("/pages/{page}/publish"), json!({}))
+            .await
+            .expect(200);
+        let public = app.state.public_dir.join("offer/index.html");
+        let html = std::fs::read_to_string(&public).unwrap();
+        assert!(html.contains("class=\"c-card c-wide a\""), "{html}");
+        assert!(
+            html.contains(":where(:hover)>.c-card{opacity:0.8}"),
+            "{html}"
+        );
+        assert!(
+            html.contains("@keyframes enter-c-wide{from{opacity:0}}"),
+            "{html}"
+        );
+        app.same_as_a_full_build().await;
+
+        let uses = owner.get(&format!("{PATH}/uses")).await.expect(200).json();
+        assert_eq!(uses["classes"], json!({"card": 1, "wide": 1}));
+        assert_eq!(uses["names"]["--site-c-sand"], 1);
+        let place = owner
+            .get(&format!("{PATH}/uses?class=card"))
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(place["places"][0]["id"], page.as_str());
+        assert_eq!(place["places"][0]["live"], true);
+        let gone = json!({"revision": saved["revision"], "own": {"colors": own["colors"]}});
+        assert_eq!(
+            owner.put(PATH, gone).await.expect(409).json()["error"],
+            "in_use"
+        );
+        // The editor finds it when it opens the page again.
+        let open = owner.get(&format!("/pages/{page}")).await.json();
+        let worn = open["root"].to_string();
+        assert!(worn.contains(r#""classes":""#), "{worn}");
+        // A new name changes nothing else.
+        let mut renamed = own.clone();
+        renamed["classes"][0]["name"] = json!("Box with a frame");
+        // Neither does another name for one that every site has.
+        renamed["radius"] = json!([{"id": "s", "name": "A little round"}]);
+        let after = owner
+            .put(PATH, json!({"revision": saved["revision"], "own": renamed}))
+            .await
+            .expect(200)
+            .json();
+        let round = find(&after["radius"], "s");
+        assert_eq!(round["name"], "A little round");
+        assert_eq!(round["value"], find(&saved["radius"], "s")["value"]);
+        app.rebuilt(0).await;
+        assert_eq!(std::fs::read_to_string(&public).unwrap(), html);
+    }
+
+    #[tokio::test]
+    async fn dark_mode_brings_its_script_and_policy_only_when_visitors_choose() {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let page = app.page("offer").await;
+        owner
+            .post(&format!("/pages/{page}/publish"), json!({}))
+            .await
+            .expect(200);
+        let look = format!("/sites/{SITE}/appearance");
+        let public = app.state.public_dir.join("offer/index.html");
+        let headers = || std::fs::read_to_string(app.state.public_dir.join("_headers")).unwrap();
+        let mut doc = owner.get(&look).await.json();
+        doc["theme"] = json!({"font": "system", "ink": "#101010", "paper": "#fafafa"});
+        for (dark, script) in [("device", false), ("choice", true)] {
+            doc["own"] = json!({ "dark": dark });
+            doc["header"] = json!({ "modes": true });
+            doc = owner.put(&look, doc).await.expect(200).json();
+            app.rebuilt(0).await;
+            let html = std::fs::read_to_string(&public).unwrap();
+            assert!(html.contains("light-dark(#101010,"), "{html}");
+            assert_eq!(
+                html.contains("<script src=\"/media/gesso/modes-"),
+                script,
+                "{html}"
+            );
+            assert_eq!(headers().contains("script-src 'self'"), script);
+            let path = html.split("src=\"/media/gesso/modes-").nth(1);
+            if let Some(name) = path.and_then(|rest| rest.split('"').next()) {
+                let file = app
+                    .state
+                    .public_dir
+                    .join(format!("media/gesso/modes-{name}"));
+                assert!(std::fs::read_to_string(file)
+                    .unwrap()
+                    .contains("gesso-mode"));
+                assert!(
+                    html.contains("class=\"gesso-modes\""),
+                    "in the header: {html}"
+                );
+            }
+        }
+        doc["own"] = json!({});
+        owner.put(&look, doc).await.expect(200);
+        app.rebuilt(0).await;
+        let html = std::fs::read_to_string(&public).unwrap();
+        assert!(
+            !html.contains("modes") && !html.contains("light-dark"),
+            "{html}"
+        );
+    }
+
+    #[tokio::test]
     async fn colors_and_names_go_live_together_and_can_be_tried_first() {
         let app = App::new().await;
         let owner = app.person("olga", "owner").await;
@@ -500,8 +697,8 @@ mod tests {
         let owner = app.person("olga", "owner").await;
         let writer = app.person("wim", "contributor").await;
         let change = |own: Value| json!({"revision": 0, "own": own});
-        let dark = json!({"colors": [{"id": "sand", "name": "Sand", "value": "#ffeecc", "dark": "#332211"}]});
-        let refused = owner.put(PATH, change(dark)).await.expect(422).json();
+        let later = json!({"colors": [{"id": "sand", "name": "Sand", "value": "#ffeecc", "print": "#332211"}]});
+        let refused = owner.put(PATH, change(later)).await.expect(422).json();
         assert_eq!(refused["field"], "own");
         let pale = json!({"colors": [{"id": "muted", "name": "Quiet text", "value": "#cccccc"}]});
         writer.put(PATH, change(pale.clone())).await.expect(403);

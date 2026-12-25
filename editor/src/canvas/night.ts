@@ -1,0 +1,62 @@
+/** What the blocks of a page need in dark mode besides the names of the theme, as `adapt` in crates/gesso-render/src/dark.rs. */
+import type { LookStyle, Named } from '../look/names';
+import { read, readable, toHex, type Rgb } from '../pages/themeColors';
+import type { Node } from '../state/types';
+
+type Style = Record<string, string>;
+type Look = Pick<LookStyle, 'id' | 'style'>;
+/** The colours and styles of a site, as `GET /sites/{id}/design` sends them. */
+export type NightNames = { colors: Pick<Named, 'id' | 'css' | 'value' | 'dark' | 'changed'>[]; own: { colors?: { id: string; dark?: string }[] }; text: Look[]; buttons: Look[]; classes: Look[] };
+
+const BEHIND = ['background', 'background-color', 'background-image'];
+const NONE = /^(transparent|none|inherit|initial|unset|currentcolor)$/i;
+const OF_THE_PAGE = ['--site-paper', '--site-surface', '--site-line'];
+
+/** What a block wears and says itself. */
+export function worn(node: Node, names: Pick<NightNames, 'text' | 'buttons' | 'classes'>): Style {
+  const family = node.kind === 'button' ? names.buttons : names.text;
+  const look = 'look' in node.props && node.props.look;
+  const classes = ('classes' in node.props && node.props.classes ? node.props.classes : '').split(' ');
+  const looks = [...family.filter(({ id }) => id === look), ...names.classes.filter(({ id }) => classes.includes(id))];
+  return Object.assign({}, ...looks.map(({ style }) => style), node.style);
+}
+
+/** Styles by the id of a block. Blocks that need none are left out. */
+export function night(root: Node, names: NightNames): Record<string, Style> {
+  const found: Record<string, Style> = {};
+  const dark = (id: string) => read(names.colors.find((one) => one.id === id)?.dark ?? '') ?? [0, 0, 0];
+  const ink = dark('ink');
+  const on: Rgb[] = [dark('paper'), dark('surface')];
+  const ownDark = (variable: string) => !!names.own.colors?.some((one) => one.dark !== undefined && names.colors.find(({ id }) => id === one.id)?.css === `var(${variable})`);
+  /** Whether a background is one of the page in both modes, or none. */
+  const follows = (css: string) => {
+    const name = /--site-[\w-]+/.exec(css)?.[0];
+    return name ? OF_THE_PAGE.includes(name) || ownDark(name) : NONE.test(css.trim());
+  };
+  const visit = (node: Node, inherited: string, light: boolean) => {
+    const style = worn(node, names);
+    const more: Style = {};
+    const fixed = !BEHIND.some((p) => style['dark:' + p]) &&
+      (BEHIND.some((p) => style[p] && !follows(style[p])) || node.children.some((child) => child.kind === 'image' && child.style?.position === 'absolute'));
+    if (!light && fixed) {
+      light = true;
+      more['color-scheme'] = 'light';
+      if (!style.color) more.color = inherited;
+    }
+    if (!light) {
+      for (const [key, css] of Object.entries(style)) {
+        const found = /^(tablet:|mobile:)?(dark:)?([a-z-]+:)?color$/.exec(key);
+        const inDark = found && `${found[1] ?? ''}dark:${found[3] ?? ''}color`;
+        if (!inDark || found[2] || style[inDark]) continue;
+        const named = /^var\(--site-c-/.test(css) ? names.colors.find((one) => one.css === css && !ownDark(css.slice(4, -1)))?.value ?? '' : css;
+        const color = read(named);
+        const kept = color && readable(color, ink, on);
+        if (kept && toHex(kept) !== toHex(color)) more[inDark] = toHex(kept);
+      }
+    }
+    if (Object.keys(more).length) found[node.id] = more;
+    for (const child of node.children) visit(child, style.color ?? inherited, light);
+  };
+  visit(root, 'var(--site-ink)', false);
+  return found;
+}

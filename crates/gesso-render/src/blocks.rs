@@ -7,6 +7,7 @@ use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::html::{write_href, write_picture, ImageView};
 use crate::model::{Crumb, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::modes;
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::shell;
 use serde::{Deserialize, Serialize};
@@ -82,7 +83,7 @@ pub(crate) struct Around<'a> {
 const CSS: &str = include_str!("blocks.css");
 
 /// The styles for one kind of block. Each starts with its class in a comment.
-fn rules_of(class: &str) -> impl Iterator<Item = &'static str> {
+pub(crate) fn rules_of(class: &str) -> impl Iterator<Item = &'static str> {
     let start = format!("/* {class} */");
     let lines = CSS.lines().skip_while(move |line| *line != start).skip(1);
     lines.take_while(|line| !line.starts_with("/*"))
@@ -106,6 +107,7 @@ fn class_of(kind: RenderNodeKind) -> Option<&'static str> {
         RenderNodeKind::Breadcrumbs => "gesso-crumbs",
         RenderNodeKind::Contents => "gesso-toc",
         RenderNodeKind::Search => "gesso-search",
+        RenderNodeKind::Modes => "gesso-modes",
         _ => return None,
     })
 }
@@ -184,7 +186,7 @@ impl Tabs {
 
 /// Styles of the blocks on this page.
 pub(crate) fn stylesheet(tree: &RenderNode) -> String {
-    const KINDS: [RenderNodeKind; 15] = [
+    const KINDS: [RenderNodeKind; 16] = [
         RenderNodeKind::Icon,
         RenderNodeKind::Video,
         RenderNodeKind::Divider,
@@ -200,6 +202,7 @@ pub(crate) fn stylesheet(tree: &RenderNode) -> String {
         RenderNodeKind::Breadcrumbs,
         RenderNodeKind::Contents,
         RenderNodeKind::Search,
+        RenderNodeKind::Modes,
     ];
     let used = KINDS.into_iter().filter(|kind| shell::has(tree, *kind));
     let mut out: String = used.filter_map(class_of).flat_map(rules_of).collect();
@@ -221,7 +224,9 @@ fn asks(node: &RenderNode) -> bool {
 /// Styles of all of them, for the canvas.
 pub(crate) fn whole_stylesheet() -> String {
     let rules = CSS.lines().filter(|line| !line.starts_with("/*"));
-    rules.chain(shell::FORM_CSS.lines()).collect()
+    // No script shows them there.
+    let shown = [".gesso-modes[hidden]{display:inline-flex}"];
+    rules.chain(shell::FORM_CSS.lines()).chain(shown).collect()
 }
 
 /// Write `node` if it is one of these. `classes` are those of its style and
@@ -281,6 +286,7 @@ pub(crate) fn write(
             out.push_str("</nav>");
         }
         RenderNodeKind::Search => write_search(out, site, &class),
+        RenderNodeKind::Modes => modes::write_modes(out, site, &class),
         _ => return false,
     }
     true
@@ -505,16 +511,14 @@ impl<'a> Drawing<'a> {
     #[must_use]
     pub fn block(&self, node: &RenderNode) -> String {
         let mut out = String::new();
-        let look = crate::html::look(node, &self.site.shell.design);
-        let look = look.map(|(family, look)| crate::css::look_class(family, &look.id));
+        let look = crate::html::worn_classes(node, &self.site.shell.design);
         let around = Around {
             slug: Some(&self.page.slug),
             title: &self.page.title,
             crumbs: &self.page.crumbs,
             headings: &self.headings,
         };
-        let classes = look.as_deref().unwrap_or("");
-        write(&mut out, self.site, &around, node, classes, self.ext);
+        write(&mut out, self.site, &around, node, &look, self.ext);
         out
     }
 }

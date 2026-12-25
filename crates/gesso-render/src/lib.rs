@@ -36,6 +36,7 @@ mod analytics;
 mod blocks;
 mod csp;
 mod css;
+mod dark;
 mod data;
 mod embed;
 mod error;
@@ -46,6 +47,7 @@ mod format;
 mod head;
 mod html;
 mod model;
+mod modes;
 mod pager;
 mod paths;
 mod phrases;
@@ -85,6 +87,7 @@ pub use model::{
     FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
     RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
+pub use modes::{modes_script, MODES_SCRIPT};
 pub use pager::page_links;
 pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
@@ -105,7 +108,7 @@ pub use shell::{
 };
 pub use sitemap::render_sitemap;
 pub use theme::{
-    contrast_between, theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast,
+    contrast_between, dark_colors, theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast,
 };
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,

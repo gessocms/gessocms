@@ -242,7 +242,7 @@ fn props_for(
         return Map::new();
     };
     let text = text.filter(|s| !s.is_empty()).map(Value::from);
-    let props = block.props.iter().filter_map(|(name, prop)| {
+    let props = blocks::props(block).filter_map(|(name, prop)| {
         let stored = match extra.and_then(|extra| extra.get(name)) {
             // The words of a block are in its text, and so is the address of
             // some imported pictures.

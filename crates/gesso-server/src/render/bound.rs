@@ -247,6 +247,7 @@ pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
             | RenderNodeKind::Breadcrumbs
             | RenderNodeKind::Contents
             | RenderNodeKind::Search
+            | RenderNodeKind::Modes
     )
 }
 

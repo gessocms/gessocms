@@ -2,7 +2,7 @@
 //! the same while somebody chooses a theme.
 
 use super::{Finding, Level};
-use gesso_core::blocks;
+use gesso_core::blocks::{self, Looks};
 use gesso_core::changes::Node;
 use gesso_core::design::{Design, Group};
 use gesso_render::{contrast_between, theme_colors, SiteTheme};
@@ -35,7 +35,10 @@ pub(super) fn hard_to_read(
     let mut values = BTreeMap::new();
     for group in [Group::Color, Group::Type] {
         let names = design.all_names(group).into_iter();
-        values.extend(names.filter_map(|n| Some((group.variable(&n.id), n.value.clone()?))));
+        values.extend(names.filter_map(|n| {
+            let value = design.value(group, &n.id)?.to_owned();
+            Some((group.variable(&n.id), value))
+        }));
     }
     let colors = theme_colors(theme.unwrap_or(&plain), design).into_iter();
     values.extend(colors.map(|(id, value)| (Group::Color.variable(id), value)));
@@ -94,10 +97,14 @@ impl Reader<'_> {
         let look = (blocks::block(&node.kind).and_then(|block| block.looks))
             .zip(node.props.get("look").and_then(Value::as_str))
             .and_then(|(family, id)| self.design.look(family, id));
-        // What the block says itself wins over the style it wears.
+        let worn: Vec<&str> = blocks::classes(&node.props).collect();
+        let classes = self.design.looks(Looks::Block).iter().rev();
+        let classes: Vec<_> = classes.filter(|one| worn.contains(&&*one.id)).collect();
+        // What the block says itself wins over the styles it wears.
         let style = |key: &str| {
             let own = node.style.get(key).and_then(Value::as_str);
-            own.or_else(|| Some(look?.style.get(key)?.as_str()))
+            let worn = || classes.iter().find_map(|one| one.style.get(key));
+            own.or_else(|| Some(worn().or_else(|| look?.style.get(key))?.as_str()))
         };
         if style("display") == Some("none") {
             return;
@@ -219,6 +226,13 @@ mod tests {
             vec![
                 look("Go", "button", "main"),
                 look("Said quietly", "text", "note"),
+                block("Worn", "text", json!({ "classes": "faint" }), json!({})),
+                block(
+                    "The later style wins",
+                    "text",
+                    json!({ "classes": "firm faint" }),
+                    json!({}),
+                ),
                 block(
                     "Sand",
                     "text",
@@ -247,9 +261,11 @@ mod tests {
         let own = json!({
             "colors": [{ "id": "sand", "name": "Sand", "value": "#eeddcc" },
                        { "id": "on-accent", "name": "On accent", "value": "#222222" }],
+            "classes": [{ "id": "faint", "name": "Faint", "style": { "color": "#eeeeee" } },
+                        { "id": "firm", "name": "Firm", "style": { "color": "#111111" } }],
             "text": [{ "id": "note", "name": "Note", "style": { "color": "var(--site-c-sand)" } }],
         });
-        assert_eq!(found(own), ["Go", "Said quietly", "Sand"]);
+        assert_eq!(found(own), ["Go", "Said quietly", "Worn", "Sand"]);
     }
 
     #[test]

@@ -49,6 +49,7 @@ function drawn(surface: Surface, root: string): Promise<Drawn[]> {
       'display', 'flexDirection', 'flexWrap', 'opacity', 'boxShadow', 'objectFit',
       'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
       'borderTopColor', 'borderBottomColor', 'borderTopLeftRadius',
+      'filter', 'backdropFilter', 'transform', 'position', 'zIndex', 'overflowX', 'backgroundSize', 'backgroundPositionX', 'mixBlendMode', 'textDecorationColor',
       'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
     ] as const;
     const out = [];
@@ -582,6 +583,71 @@ async function compareOpen({ editor, visitor }: Site, path: string, found: Found
     const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
     if (wide > width) problems.push(`${path} at ${width}px: the published page is ${wide}px wide`);
   }
+}
+
+/** Names, block styles and a dark mode that a site gave itself. */
+const DESIGN = {
+  dark: 'device',
+  colors: [{ id: 'sand', name: 'Sand', value: '#eeddcc', dark: '#443322' }, { id: 'muted', name: 'Muted', dark: '#aab0b8' }],
+  shadow: [{ id: 'glow', name: 'Glow', value: '0 0 12px var(--site-c-sand), 0 1px 2px #00000033' }],
+  gradient: [{ id: 'dawn', name: 'Dawn', value: 'linear-gradient(135deg, var(--site-c-sand), var(--site-paper))' }],
+  classes: [
+    { id: 'card', name: 'Card', style: { 'background-color': 'var(--site-surface)', padding: '20px', 'border-radius': 'var(--site-radius-m)', 'box-shadow': 'var(--site-shadow-glow)', 'mobile:padding': '10px', 'dark:border': '1px solid #556677' } },
+    { id: 'loud', name: 'Loud', style: { 'font-weight': '700', padding: '28px', 'dark:color': '#ffcc00' } },
+  ],
+};
+
+/** A page that uses block styles, effects, layers and values for dark mode. */
+function styled(): Block {
+  let n = 0;
+  const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = []): Block => ({ id: String(++n).padStart(26, '0'), kind, props, style, children });
+  const words = (text: string, style: Record<string, string> = {}, props: Json = {}) => block('text', { text, ...props }, style);
+  return block('section', { padding: 24 }, {}, [
+    words('In a card', {}, { classes: 'card' }),
+    words('Two styles, the later one wins', {}, { classes: 'loud card' }),
+    words('A value of its own wins', { padding: '3px', color: '#884422' }, { classes: 'card loud' }),
+    words('A gradient with a name', { 'background-image': 'var(--site-gradient-dawn)', 'background-size': 'cover', 'background-position': 'center' }),
+    words('A fixed color behind it stays', { 'background-color': '#ffffff', padding: '12px' }),
+    words('Unless it says so', { 'background-color': '#ffffff', 'dark:background-color': '#101820', 'dark:color': '#f0f0f0' }),
+    words('Quiet', { color: 'var(--site-muted)', 'text-decoration': 'underline', 'text-decoration-color': 'var(--site-c-sand)' }),
+    words('Some <mark>marked</mark> words', {}, { rich: true }),
+    block('container', {}, { position: 'relative', height: '120px', overflow: 'hidden', 'border-left': '4px solid var(--site-accent)', 'border-bottom': '1px dashed #cc8844' }, [
+      block('container', {}, { position: 'absolute', top: '10px', right: '10px', width: '40px', height: '40px', 'z-index': '2', 'background-color': 'var(--site-accent)', transform: 'rotate(12deg)', filter: 'blur(1px) saturate(1.4)', 'mix-blend-mode': 'multiply' }),
+      words('Glass', { position: 'absolute', left: '0', bottom: '0', 'backdrop-filter': 'blur(4px)', opacity: '0.8' }),
+    ]),
+    block('button', { label: 'Go', href: '/', look: 'main' }, { 'hover:transform': 'translateY(-2px)', 'mobile:dark:opacity': '0.9' }),
+  ]);
+}
+
+/** Compare a page full of styles with what visitors get, on a light device and on a dark one. */
+export function compareStyles(browser: Browser, bin: string): Promise<Found> {
+  return withSite(browser, bin, 'blank', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const home = pages.find((page) => !page.slug)!;
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const address = `/api/editor/sites/${sites[0].id}`;
+    const look = await call(editor, 'GET', `${address}/appearance`);
+    await call(editor, 'PUT', `${address}/appearance`, { ...look, theme: SITE_CHROME.theme });
+    const { revision } = await call<{ revision: number }>(editor, 'GET', `${address}/design`);
+    await call(editor, 'PUT', `${address}/design`, { revision, own: DESIGN });
+    const { root } = await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${home.id}`);
+    await call(editor, 'POST', `${address}/pages/${home.id}/changes`, {
+      keep: true,
+      patch: [...root.children.map(({ id }) => ({ op: 'remove', id })), { op: 'insert', parent: root.id, index: 0, node: styled() }],
+    });
+    await publishAndVisit(site, home);
+    const found: Found = { compared: 0, problems: [] };
+    await visitor.emulateMedia({ colorScheme: 'light' });
+    await editor.goto(`${base}/editor/?page=${home.id}#design`);
+    await compareOpen(site, 'light', found);
+    await visitor.emulateMedia({ colorScheme: 'dark' });
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    await canvas.getByText('Quiet', { exact: true }).click();
+    await editor.getByRole('button', { name: 'In dark mode' }).click();
+    await canvas.locator('html[data-mode=dark]').waitFor({ state: 'attached' });
+    await compareOpen(site, 'dark', found);
+    return found;
+  });
 }
 
 /**

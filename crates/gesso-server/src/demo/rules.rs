@@ -156,6 +156,7 @@ const OPEN: &[(&str, &str)] = &[
     ("PUT", "/api/editor/sites/{site_id}/collections/order"),
     ("GET PUT", "/api/editor/sites/{site_id}/design"),
     ("POST", "/api/editor/sites/{site_id}/design/preview"),
+    ("GET", "/api/editor/sites/{site_id}/design/uses"),
     ("GET", "/api/editor/sites/{site_id}/extensions"),
     ("GET", "/api/editor/sites/{site_id}/find"),
     ("GET POST", "/api/editor/sites/{site_id}/forms"),

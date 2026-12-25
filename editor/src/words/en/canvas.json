@@ -108,6 +108,7 @@
   "runtime.the_menu_has_no_links": "The menu has no links yet",
   "runtime.this_item_has_nothing_in": "This item has nothing in “{field}”, so ",
   "runtime.this_shared_part_has_nothing": "This shared part has nothing to show",
+  "runtime.visitors_cannot_choose_between_light": "Visitors cannot choose between light and dark yet",
   "runtime.visitors_do_not_see_this": "visitors do not see this part of the page",
   "runtime.visitors_read": "visitors read “{empty}”",
   "runtime.write_here": "Write here"

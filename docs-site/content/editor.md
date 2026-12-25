@@ -233,16 +233,30 @@ Color, size, space and corner fields offer the names of your site first: open th
 
 A note appears under the color when the text is hard to read against what is behind it. It does not stop you.
 
+The panel shows the few settings a kind of block needs most. **All settings** opens the rest, in groups: **Typography**, **Layout**, **Place in its box**, **Spacing**, **Size**, **Background**, **Border**, **Position**, **Effects** and **Movement**. Gradients, several shadows, blur, layers and a picture behind a section are there. This browser remembers that you opened them.
+
+Behind **Other moments** is what a link or button looks like while it is pressed, after a visit or when it leads to the page people are on, and what a block looks like while the box around it is pointed at. **Movement** lets a block fade or rise into place when a visitor scrolls to it. Visitors who ask their device for less movement see the page without it, and so do those with an older browser.
+
 ### Colors and fonts
 
 **Design → Colors and fonts** holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
 
 - **Colors and font** has the colors and the font of the site, and your own colors under a name.
-- **Sizes** are the sizes of text, the spaces and the corners to choose from.
+- **Sizes** are the sizes of text, the spaces and the corners to choose from. A size of text can grow with the screen. Below them are widths, shadows, fonts, weights and line heights.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
+- **Block styles** fit every kind of block, and a block can have several. Where two of them say something different, the one further down in this list wins. What a block says itself wins over both. The list says how many times each is used and where. To start from a block you have, choose **Make a block style from this block** in its settings.
 - **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
 
-A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style.
+A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style. The pencil gives a name another one. Everything that uses it keeps its look.
+
+### Dark mode for visitors
+
+A site is light until you choose something else for **Visitors see dark colors**, under **Colors and fonts**: when their device is set to dark, or also when they choose it. Gesso works out the dark colors from yours, and you can choose each of them yourself. **Dark** above the page shows it.
+
+- When visitors may choose, turn on **Switch between light and dark** under **Menu and footer**. Pages with the switch have a small script. Without JavaScript the device decides, and the switch is not shown.
+- A block with a fixed color or a picture behind it stays light, with everything in it. For a block that should change too, choose **In dark mode** in its settings and give it a color.
+- A site whose colors are dark already has no dark mode of its own.
+- The check before publishing looks at the light colors. The panel and **Colors and fonts** warn about the dark ones.
 
 The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colors of the editor**. The choice stays in this browser.
 

@@ -104,3 +104,7 @@
 .d-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .d-go { margin: 0 0 8px; text-decoration: underline; }
 .d-check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--text-ui); }
+.d-used { letter-spacing: 0; text-transform: none; color: var(--ink); }
+.d-worn { display: inline-flex; align-items: center; gap: 2px; margin: 0 4px 4px 0; padding: 0 0 0 8px; border-radius: 4px; background: var(--wash); font-size: var(--text-caption); }
+.d-worn button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.d-worn button:hover { color: var(--ink); }

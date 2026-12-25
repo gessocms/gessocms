@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import cases from '../../../crates/gesso-render/tests/canvas_cases.json';
 import styles from '../../../crates/gesso-core/src/styles.json';
-import cssSource from '../../../crates/gesso-core/src/css.rs?raw';
+import grammar from '../../../crates/gesso-core/src/grammar.json';
 import { cssOk } from './css';
 import { embedOf } from './embed';
 import { FRAME_HTML, FRAME_SCRIPT, FRAME_STYLE } from './frame';
@@ -27,20 +27,26 @@ describe('the canvas follows gesso-render', () => {
     for (const [prop, about] of Object.entries(styles)) {
       for (const at of ['', 'tablet:', 'mobile:']) {
         expect(cssOk(at + prop, '0'), at + prop).toBe(true);
-        for (const state of ['hover:', 'focus:']) expect(cssOk(at + state + prop, '0'), at + state + prop).toBe('states' in about);
+        expect(cssOk(at + 'dark:' + prop, '0'), at + prop).toBe(true);
+        for (const { id, only, also } of grammar.states as { id: string; only?: string[]; also?: string[] }[]) {
+          const taken = only ? only.includes(prop) : 'states' in about || !!also?.includes(prop);
+          for (const dark of ['', 'dark:']) {
+            expect(cssOk(`${at}${dark}${id}:${prop}`, '0'), `${at}${dark}${id}:${prop}`).toBe(taken && (id !== 'enter' || !(at + dark)));
+          }
+        }
       }
     }
-    for (const key of ['content', 'behavior', 'desktop:color', 'tablet:mobile:color', 'mobile:', '-color', 'dark:color', 'hover:mobile:color']) {
+    for (const key of ['content', 'behavior', 'desktop:color', 'tablet:mobile:color', 'mobile:', '-color', 'dark:', 'hover:mobile:color', 'hover:dark:color', 'dark:tablet:color', 'checked:color']) {
       expect(cssOk(key, '0'), key).toBe(false);
     }
   });
 
+  it('takes the functions of a property and no others', () => {
+    for (const [prop, value, kept] of cases.functions as [string, string, boolean][]) expect(cssOk(prop, value), `${prop}: ${value}`).toBe(kept);
+  });
+
   it('switches styles at the published widths', () => {
-    for (const name of ['TABLET', 'MOBILE']) {
-      const px = new RegExp(name + '_MAX_PX: u32 = (\\d+)').exec(cssSource)?.[1];
-      expect(px).toBeDefined();
-      expect(FRAME_SCRIPT).toContain(`(max-width:${px}px)`);
-    }
+    for (const px of Object.values(grammar.widths)) expect(FRAME_SCRIPT).toContain(`(max-width:${px}px)`);
   });
 
   it('is a static document with one style, one script and no page content', () => {

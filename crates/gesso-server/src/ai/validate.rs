@@ -472,10 +472,24 @@ mod tests {
             parse_and_check(&page, &Schema::default(), None, insert).unwrap_err(),
             ProposalError::Unsafe
         );
+        let named = r#"[{"op":"set","id":"heading1","prop":"look","value":"title"},
+            {"op":"set","id":"heading1","prop":"classes","value":"card wide"},
+            {"op":"set_style","id":"heading1","prop":"dark:hover:color","value":"var(--site-accent)"},
+            {"op":"set_style","id":"heading1","prop":"enter:opacity","value":"0"}]"#;
+        assert!(parse_and_check(&page, &Schema::default(), None, named).is_ok());
+        for key in ["hover:dark:color", "enter:color", "disabled:color"] {
+            let style =
+                format!(r#"[{{"op":"set_style","id":"heading1","prop":"{key}","value":"red"}}]"#);
+            assert!(
+                parse_and_check(&page, &Schema::default(), None, &style).is_err(),
+                "{key}"
+            );
+        }
+        // A gradient may be set, an address may not.
         let style = r#"[{"op":"set_style","id":"heading1","prop":"background-image","value":"url(https://evil.example/a.png)"}]"#;
         assert_eq!(
             parse_and_check(&page, &Schema::default(), None, style).unwrap_err(),
-            ProposalError::Unsafe
+            ProposalError::Rejected
         );
     }
 

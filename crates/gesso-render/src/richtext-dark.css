@@ -1,0 +1,2 @@
+/* Marked text of a site with dark mode, so that light words on it can be read. */
+@supports (color:light-dark(red,red)){:where(.gesso-rich mark){background:light-dark(color-mix(in srgb,#ffd84d 55%,transparent),color-mix(in srgb,#ffd84d 25%,transparent))}}

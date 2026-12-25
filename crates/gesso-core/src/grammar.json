@@ -1,0 +1,21 @@
+{
+  "widths": { "tablet": 768, "mobile": 480 },
+  "states": [
+    { "id": "open", "after": "[open]", "on": "folds", "also": ["font-weight"] },
+    { "id": "visited", "after": ":visited", "on": "links", "only": ["color", "background-color", "border-color", "text-decoration-color", "outline-color"] },
+    { "id": "current", "after": "[aria-current]", "on": "links", "also": ["font-weight"] },
+    { "id": "parent-hover", "before": ":hover>", "media": "(hover:hover)", "on": "blocks" },
+    { "id": "hover", "after": ":hover", "media": "(hover:hover)", "on": "blocks" },
+    { "id": "focus", "after": ":focus-visible", "on": "links" },
+    { "id": "active", "after": ":active", "on": "links" },
+    { "id": "enter", "on": "blocks", "only": ["opacity", "transform", "filter"] }
+  ],
+  "later": ["checked", "disabled"],
+  "functions": {
+    "any": ["calc", "clamp", "color-mix", "hsl", "hsla", "linear-gradient", "max", "min", "minmax", "oklch", "radial-gradient", "repeat", "rgb", "rgba", "var"],
+    "paint": ["conic-gradient", "repeating-linear-gradient", "repeating-radial-gradient"],
+    "filter": ["blur", "brightness", "contrast", "drop-shadow", "grayscale", "hue-rotate", "invert", "opacity", "saturate", "sepia"],
+    "transform": ["rotate", "scale", "scalex", "scaley", "skew", "skewx", "skewy", "translate", "translatex", "translatey"],
+    "transition": ["cubic-bezier"]
+  }
+}

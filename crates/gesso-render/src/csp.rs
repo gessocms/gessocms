@@ -77,6 +77,8 @@ pub struct SitePolicy {
     script: BTreeSet<String>,
     connect: BTreeSet<String>,
     form: BTreeSet<String>,
+    /// Whether visitors choose between light and dark colours.
+    modes: bool,
     /// Site ID when Gesso's own page-view script is on.
     metrics: Option<String>,
     /// Whether a page runs Gesso's own script for searching.
@@ -94,6 +96,7 @@ impl SitePolicy {
                 .ok()
                 .and_then(|url| plain_origin(&url))
                 .unwrap_or_default(),
+            modes: crate::modes_script(&site.shell).is_some(),
             metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
             search: site.head.search.is_some() && pages.iter().any(|page| page.outside.search),
             ..Self::default()
@@ -183,7 +186,7 @@ impl SitePolicy {
             Reports::To(_) => self.metrics.as_deref(),
         };
         let mut out = String::from("default-src 'self'");
-        let own_script = (site.is_some() || self.search).then_some("'self'");
+        let own_script = (site.is_some() || self.search || self.modes).then_some("'self'");
         directive(&mut out, "script-src", own_script, &self.script);
         directive(&mut out, "style-src", Some("'unsafe-inline'"), &self.style);
         directive(&mut out, "img-src", Some("'self' data:"), &self.img);

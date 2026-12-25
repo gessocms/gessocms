@@ -8,7 +8,7 @@ import { written } from './written';
 import { t } from '../words';
 
 /** The logo and the menu belong to the header and the footer. */
-const OFFERED = CHOICES.filter(({ kind }) => written(kind) && kind !== 'logo' && kind !== 'menu');
+const OFFERED = CHOICES.filter(({ kind }) => written(kind) && !['logo', 'menu', 'modes'].includes(kind));
 
 /** Choose a block or a ready-made section to add. `where` says where it goes. */
 export function AddSheet({ where, add, addSection, close }: {

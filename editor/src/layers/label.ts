@@ -59,6 +59,7 @@ export function extraText(node: Node): string {
     case 'breadcrumbs':
     case 'contents':
     case 'search':
+    case 'modes':
     case 'part':
       return '';
     default: {
