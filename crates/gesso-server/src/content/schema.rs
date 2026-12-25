@@ -1009,6 +1009,7 @@ async fn remove_pieces(
                 next => break next?,
             }
         };
+        state.switch.still_open()?;
     }
     live::end_field(&mut tx, actor, id, begun).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -1024,6 +1025,7 @@ fn half_done(fail: Fail, items: usize) -> Fail {
         // Somebody else was faster.
         Fail::Api(e) if e.body().0 == StatusCode::NOT_FOUND => return fail,
         Fail::Api(e) if e.body().0.is_client_error() => e.message(),
+        Fail::Api(e) if e.message() == ApiError::read_only().message() => e.message(),
         Fail::Field { message, .. } => message,
         Fail::Body(_, body) => body["message"].as_str().unwrap_or_default(),
         Fail::Api(_) => "The server could not go on.",

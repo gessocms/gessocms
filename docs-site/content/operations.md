@@ -101,7 +101,7 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
 
-People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite, reset link, preview link and [connected AI app or key](@/ai-apps.md) in the backup is [ended](@/auth.md#what-ends), and everyone signs in again.
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite, reset link, preview link and [connected AI app or key](@/ai-apps.md) in the backup is [ended](@/auth.md#what-ends), and everyone signs in again. What an app had suggested still waits for a person.
 
 Passkeys, webhooks, publishing targets and saved keys are back as well: look through **Settings** for those you removed since. What was scheduled between the backup and now does not go live by itself, because somebody may have called it off. Whoever scheduled it is told. Later dates stay, so check the **Calendar** too.
 
@@ -143,10 +143,11 @@ A site moves whole, in either direction: from your computer to a server, from on
 
 | Comes along | Does not |
 | --- | --- |
-| Pages, drafts, versions, posts, forms and their messages | Sessions: everybody signs in again |
+| Pages, drafts, versions, also the hourly ones, posts, templates, forms and their messages | Sessions: everybody signs in again |
+| [Suggestions](@/ai-apps.md) that wait, and what was decided about others | A file that an app had not sent yet: discard that part, or connect the app again and ask for a new suggestion |
 | Pictures and files | Passkeys, when the host name of the editor changes. A passkey belongs to one host name. People sign in with their password and add a new one. |
 | People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
-| Saved passwords for mail, hosts, webhooks and AI | `GESSO_SECRET` and every other variable or flag: set them on the new server |
+| Saved passwords for mail, hosts and webhooks, everybody's own AI key, and what it used each month | `GESSO_SECRET` and every other variable or flag: set them on the new server |
 | The audit log | Backups that are on the old server, and the read-only switch |
 | Planned pages whose time is still to come | Mail and webhooks that were waiting, and plans whose time has passed |
 

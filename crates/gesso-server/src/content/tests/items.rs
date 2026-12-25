@@ -1306,6 +1306,33 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
         [row("field.delete", "ada", "more".into())]
     );
     assert_eq!(with("more").await, 0);
+
+    // The site is closed to changes on the way: the rest stays, and the answer
+    // says why.
+    let before = with("note").await;
+    let request = tokio::spawn({
+        let (owner, field) = (Arc::clone(&owner), fields[1].clone());
+        let reason = [("x-gesso-approval-bypass", "Moving")];
+        async move {
+            let gone = owner.call_with(Method::DELETE, &field, Value::Null, &reason);
+            gone.await
+        }
+    });
+    while with("note").await == before {
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    let on = json!({ "readOnly": true, "offline": false });
+    owner.put("/switch", on).await.expect(200);
+    let closed = with("note").await;
+    let refused = request.await.unwrap().expect(409).json();
+    assert_eq!(with("note").await, closed, "nothing after the switch");
+    assert_eq!(refused["error"], "half_done");
+    let said = refused["message"].as_str().unwrap();
+    assert!(
+        said.starts_with("Nothing can be changed right now"),
+        "{said}"
+    );
+    assert!(0 < closed && closed < before, "{closed}");
 }
 
 /// Whoever leaves while many items change does not leave the site behind: it

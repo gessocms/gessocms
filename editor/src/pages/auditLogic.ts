@@ -328,6 +328,8 @@ const WORDS: Record<string, string> = {
   media: t('pages.auditLogic.w_media'),
   pages: t('pages.auditLogic.w_pages'),
   forms: t('pages.auditLogic.w_forms'),
+  changes: t('pages.auditLogic.w_suggestions'),
+  'page-templates': t('pages.auditLogic.w_templates'),
 };
 const COUNTED: Record<string, (count: number) => string> = {
   block: (count) => t('pages.auditLogic.n_block', { count }),

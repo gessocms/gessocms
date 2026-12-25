@@ -218,7 +218,7 @@ Owners can list unused invites and revoke them from **Settings → People** (`DE
 
 Somebody who helps you does not need an account. Under **Settings → People → Access for support**, an owner enters the name of the person, what they come for, whether they may only look or also change and publish pages, and a time between one hour and seven days. Gesso shows a link once. It works one time, and only until the time is over.
 
-- The person is not a member. They have no password and no passkey, cannot make one, and cannot connect an app.
+- The person is not a member. They have no password and no passkey, cannot make one, cannot connect an app, and cannot use the AI, which needs a key of their own. What apps have suggested they see like everybody else in the editor, and with the right to change pages they can keep or discard it.
 - They never see settings, people, backups, saved passwords or the audit log. What needs an owner, you do yourself.
 - Every page and list they look at and everything they change is in the audit log with their name. **What they did** shows it beside the visit.
 - **End now** signs them out at once. So does the end of the time, and the removal of the owner who made the link. Their preview links end then too, and what they had planned does not go live.

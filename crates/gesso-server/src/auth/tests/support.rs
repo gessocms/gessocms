@@ -169,11 +169,19 @@ async fn nobody_from_support_reaches_settings_people_or_a_way_to_come_back() {
         "/api/auth/invites",
         "/api/editor/connect/keys",
         "/api/editor/connect/decision",
+        "/api/editor/ai/key/test",
         "/api/editor/backups/with-key",
         DOOR,
     ] {
         assert_eq!(ana.post(shut, json!({})).await.status, 403, "{shut}");
     }
+    let key = json!({ "provider": "anthropic", "key": "sk-ant-x" });
+    let key = ana.put("/api/editor/ai/key", key).await;
+    assert_eq!(key.status, 403, "{:?}", key.body);
+    let templates = format!("/api/editor/sites/{}/page-templates", crate::testkit::SITE);
+    assert_eq!(ana.get(&templates).await.status, 200);
+    let seen = ("support.look".to_owned(), Some("page-templates".to_owned()));
+    assert!(visit.log().await.contains(&seen));
     let all = json!({ "name": "Studio", "proof": {} });
     assert_eq!(ana.post("/api/editor/erase", all).await.status, 403);
     // Leaving is for good.

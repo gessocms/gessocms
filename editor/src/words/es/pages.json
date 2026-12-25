@@ -5889,6 +5889,10 @@
     "suggested change",
     "cambio sugerido"
   ],
+  "auditLogic.w_suggestions": [
+    "suggestions",
+    "sugerencias"
+  ],
   "auditLogic.w_taken_back": [
     "taken back",
     "revertida"
@@ -5896,6 +5900,10 @@
   "auditLogic.w_template": [
     "template",
     "plantilla"
+  ],
+  "auditLogic.w_templates": [
+    "templates",
+    "plantillas"
   ],
   "auditLogic.w_time_zone": [
     "time zone",

@@ -87,6 +87,10 @@ fn looked_at(path: &str) -> Option<(Option<String>, Option<String>)> {
     if let ["pages" | "items", id, ..] = parts.as_slice() {
         return Some((Some((*id).to_owned()), None));
     }
+    // Of a suggestion, whichever part of it the review shows.
+    if let ["sites", _, "changes", ..] = parts.as_slice() {
+        return Some((None, Some("changes".to_owned())));
+    }
     let is_word = |part: &&&str| {
         let word = part.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
         word && part.len() < 24
@@ -113,6 +117,8 @@ mod tests {
         let place = |path: &str| looked_at(path).and_then(|l| l.1);
         assert_eq!(place(&format!("sites/{page}/forms")), Some("forms".into()));
         assert_eq!(place("media"), Some("media".into()));
+        let change = format!("sites/{page}/changes/ch_7k2m/of/{page}/checks");
+        assert_eq!(place(&change), Some("changes".into()));
         assert_eq!(looked_at("notifications"), None);
         assert_eq!(looked_at("sites"), None);
     }
