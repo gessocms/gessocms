@@ -147,6 +147,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
   const empty = source.total === 0;
   const nothing = empty && !isNarrowed(query);
   const never = nothing && !query.state && countOf(source.counts, '') === 0;
+  const gone = countOf(source.counts, 'trashed') ?? 0;
   const actions = bulkActions(query.state);
   return (
     <Screen class="item-list" title={collection.name} actions={<>
@@ -185,7 +186,13 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
       {source.busy && <Skeleton rows label={t('collections.ItemList.loading', { collection: plural(collection) })} />}
       {empty && !source.error && (
         <div class="list-empty">
-          {never ? (
+          {never && gone > 0 ? (
+            <>
+              <h2>{t('collections.ItemList.no_right_now', { collection: plural(collection) })}</h2>
+              <p>{gone === 1 ? t('collections.ItemList.one_is_in_the_trash') : t('collections.ItemList.are_in_the_trash_you', { gone })}</p>
+              <Button onClick={() => show({ state: 'trashed' }, { view: null })}>{t('collections.ItemList.look_in_the_trash')}</Button>
+            </>
+          ) : never ? (
             <>
               <h2>{t('collections.ItemList.no_yet', { collection: plural(collection) })}</h2>
               <p>{can('edit') ? t('collections.ItemList.write_the_first_it_stays', { one }) : t('collections.ItemList.nobody_has_written_one_yet')}</p>

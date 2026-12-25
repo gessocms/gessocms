@@ -10,7 +10,7 @@ import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
-import { follow } from '../ui/route';
+import { follow, go } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import { gistOfDetails, type Detail } from '../versions/describe';
@@ -268,7 +268,10 @@ function Trash({ item, plan: told, trashed, close }: PanelProps) {
   const undo = () =>
     void restoreItem(item.id).then(() => {
       collectionsChanged();
-      announce({ text: t('collections.ItemPanels.is_back', { title: doc.title || t('collections.ItemPanels.untitled'), value: doc.live ? t('collections.ItemPanels.as_a_draft') : '' }) });
+      const title = doc.title || t('collections.ItemPanels.untitled');
+      announce(!doc.live ? t('collections.ItemPanels.is_back', { title })
+        : !can('publish') ? t('pages.Trash.is_back_as_a_draft', { title })
+        : { text: t('collections.ItemPanels.is_back_as_a_draft', { title }), action: { label: t('collections.ItemPanels.publish_it_again'), run: () => void go(itemUrl(item.id) + '&review=1') } });
     }, (cause) => announce(messageOf(cause)));
   async function remove() {
     wait(true);

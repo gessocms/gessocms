@@ -489,6 +489,10 @@
       "means": "A ready-made section: marks of customers and partners"
     },
     {
+      "label": "Look in the trash",
+      "means": "Show what is in the trash of this list."
+    },
+    {
       "label": "Make a shared part",
       "means": "Turn this section into one that can stand on several pages."
     },
@@ -575,6 +579,10 @@
     {
       "label": "No description yet",
       "means": "Nobody has said yet what this picture shows."
+    },
+    {
+      "label": "No right now",
+      "means": "The list has nothing outside the trash."
     },
     {
       "label": "No, they are exact times",
@@ -675,6 +683,10 @@
     {
       "label": "Publish changes",
       "means": "Visitors see what changed since it was published."
+    },
+    {
+      "label": "Publish it again",
+      "means": "Open the publish panel of something that came back from the trash as a draft."
     },
     {
       "label": "Publish now",

@@ -51,7 +51,7 @@ export type StyleName =
 export type StyleKey = `${'' | 'tablet:' | 'mobile:'}${'' | 'hover:' | 'focus:'}${StyleName}`;
 
 /** Parts of a node that take a value of their own from an item. */
-export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime';
+export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime' | 'shown';
 export type FilterOp = 'eq' | 'ne' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'empty' | 'not_empty';
 export interface SortKey {
   field: string;
