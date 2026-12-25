@@ -46,7 +46,7 @@
     "Tools to borrow",
     "For children",
     "Become a member",
-    "What it costs",
+    "What a year costs",
     "Who",
     "A year",
     "What you get",
@@ -654,7 +654,7 @@
                       {
                         "id": "fees-title",
                         "kind": "heading",
-                        "text": "What it costs",
+                        "text": "What a year costs",
                         "props": { "level": 2, "look": "subheading" },
                         "style": { "margin": "0" }
                       },

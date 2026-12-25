@@ -240,7 +240,10 @@ mod tests {
         let app = App::new().await;
         let person = app.person("edna", "editor").await;
         let own = person.get("/sites/s/sections").await.expect(200).json();
-        assert_eq!(own["missing"], json!(["latest"]));
+        assert_eq!(
+            own["missing"],
+            json!(["front-page", "latest", "posts-list"])
+        );
         for name in sections::all().keys() {
             let url = format!("/sites/s/sections/{name}/preview");
             let shown = person.get(&url).await.expect(200);
@@ -280,7 +283,11 @@ mod tests {
         ] });
         let form = owner.post("/sites/s/forms", form).await.expect(201).json();
         let own = owner.get("/sites/s/sections").await.expect(200).json();
-        let texts = json!({ "latest": { "posts": "blog" }, "contact": { "form": form["id"] } });
+        let (posts, form) = (json!({ "posts": "blog" }), json!({ "form": form["id"] }));
+        let texts = json!({
+            "front-page": posts, "latest": posts, "posts-list": posts,
+            "contact": form, "opening-form": form,
+        });
         assert_eq!(own, json!({ "texts": texts, "missing": [] }));
         let shown = owner.get("/sites/s/sections/contact/preview").await;
         assert!(shown.text.contains("Which cake"));

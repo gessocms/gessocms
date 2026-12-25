@@ -1931,8 +1931,8 @@
     "samples": [
       { "text": "First offer", "what": "text" },
       { "text": "Second offer", "what": "text" },
-      { "text": "$20", "what": "text" },
-      { "text": "$45", "what": "text" },
+      { "text": "$20", "what": "price" },
+      { "text": "$45", "what": "price" },
       { "text": "What is in the first one", "what": "text" },
       { "text": "What is in the second one", "what": "text" },
       { "text": "A day or two", "what": "text" },
