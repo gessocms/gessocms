@@ -1,0 +1,148 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.id AS \"id!\", u.name AS \"name!\", u.role AS \"role!\",\n                  u.may_design AS \"design!: bool\",\n                  r.role_id AS \"role_id?: String\", r.role_name AS \"role_name?: String\",\n                  r.holds AS \"holds?: String\", r.places AS \"places?: String\",\n                  s.strong AS \"strong!: bool\",\n                  COALESCE(s.seen_at, s.created_at) AS \"seen!: i64\",\n                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS \"idle?: String\",\n                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS \"policy?: String\"\n           FROM sessions s JOIN users u ON u.id = s.user_id\n                JOIN person_rights r ON r.user_id = u.id\n           WHERE s.token_hash = ? AND s.expires_at > ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "role!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "design!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "may_design"
+          }
+        }
+      },
+      {
+        "name": "role_id?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "role_name?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "holds?: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "holds"
+          }
+        }
+      },
+      {
+        "name": "places?: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "strong!: bool",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "strong"
+          }
+        }
+      },
+      {
+        "name": "seen!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "idle?: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "meta",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "name": "policy?: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "meta",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "40a4c885c9211a4e97dea91ab8a0aee84593487d86627013f555aea6b32b5786"
+}
