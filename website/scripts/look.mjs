@@ -79,6 +79,13 @@ try {
             return (await Promise.all([...document.images].map((image) => image.decode().then(() => '', () => image.currentSrc)))).filter(Boolean);
           });
           check(!pictures.length, `${where}: no picture at ${pictures}`);
+          // The width in the page is that of the app when the picture was taken, so this says how much smaller its words are.
+          const tiny = await page.evaluate(() => [...document.querySelectorAll('figure picture')].flatMap((picture) => {
+            const image = picture.querySelector('img'), used = [...picture.querySelectorAll('source')].find((one) => matchMedia(one.media).matches) ?? image;
+            const scale = image.getBoundingClientRect().width / used.getAttribute('width');
+            return scale < 0.7 ? [`${image.currentSrc.split('/').at(-1)} at ${Math.round(scale * 100)} %`] : [];
+          }));
+          check(!tiny.length, `${where}: too small to read: ${tiny}`);
           check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: scrolls sideways`);
           for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
           if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : 'missing'}-${width}-${colorScheme}.png`, fullPage: true });

@@ -56,7 +56,7 @@ function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager }
   };
   const dark = '(prefers-color-scheme: dark)';
   const upTo = (id, width, wide) => id ? source(`${id}-dark`, `(max-width: ${width}px) and ${dark}`, wide) + source(`${id}-light`, `(max-width: ${width}px)`, wide) : '';
-  return `<picture>${upTo(phone, 640, phoneSizes)}${upTo(tablet, 1000, '94vw')}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
+  return `<picture>${upTo(phone, 640, phoneSizes)}${upTo(tablet, 1100, '94vw')}${source(`${name}-dark`, dark, sizes)}<img src="${stamp(`${name}-light-small`)}" srcset="${files(`${name}-light`)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
 }
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
