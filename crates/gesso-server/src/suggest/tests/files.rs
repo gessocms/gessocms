@@ -17,13 +17,13 @@ fn picture(shade: u8) -> Vec<u8> {
 }
 
 /// Another website. It has `/shop.png`, and notes who asks for what.
-struct Elsewhere {
+pub(crate) struct Elsewhere {
     port: u16,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Elsewhere {
-    async fn start() -> Self {
+    pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let asked: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -57,11 +57,11 @@ impl Elsewhere {
         Self { port, asked }
     }
 
-    fn at(&self, path: &str) -> String {
+    pub fn at(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 
-    fn count(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.asked.lock().unwrap().len()
     }
 }

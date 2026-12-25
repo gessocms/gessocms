@@ -3,7 +3,7 @@
 
 mod decisions;
 mod edits;
-mod files;
+pub(crate) mod files;
 mod finding;
 mod outlines;
 mod site;

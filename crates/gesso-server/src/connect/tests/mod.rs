@@ -7,7 +7,9 @@ mod files;
 mod oauth;
 mod people;
 mod protocol;
+mod quiet;
 mod recorded;
+mod rights;
 mod working;
 
 use super::tools::{Answer, Call, Running, Tool, TOOLS};

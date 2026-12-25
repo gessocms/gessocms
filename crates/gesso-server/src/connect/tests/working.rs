@@ -13,7 +13,10 @@ pub(super) struct Desk {
 
 impl Desk {
     pub async fn new(starter: &str) -> Self {
-        let app = App::new().await;
+        Self::on(App::new().await, starter).await
+    }
+
+    pub async fn on(app: App, starter: &str) -> Self {
         sqlx::query("DELETE FROM sites")
             .execute(&app.pool)
             .await
