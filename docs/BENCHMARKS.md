@@ -295,9 +295,8 @@ full posts, sorted by title.
 | single posts in a second, at most | 8,057 (7,688-8,837) | 48,392 (41,681-51,721) | 8,572 (7,318-9,376) | 15,922 (15,617-18,226) |
 | lists nobody asked for before, at most | 1,088 (1,079-1,117) | 1,929 (1,567-2,336) | 119 (98-128) | 344 (325-388) |
 
-The last row is what an answer costs that is not there yet. It is hardly cheaper
-than before: up to four of them are worked out side by side now, and it was two.
-It still grows with the posts of a collection. All 10,000 single posts do not fit
+The last row is what an answer costs that is not there yet, and that still grows
+with the posts of a collection. See below for what a flood of them costs. All 10,000 single posts do not fit
 in the 8 MiB that are kept, so most of those are read each time. Feeds are files
 and did not change (about 6,700 in a second).
 
@@ -306,8 +305,28 @@ than a tenth of a second. 1,000 lists of 10,000 posts in a second are then answe
 with a p95 of 12 ms (5-13) and 547 ms of processor time for 1,000 (320-557), and
 before, 54% were refused.
 
+A flood of filters that nobody asked for before, from 64 connections and with
+10,000 posts, takes up to three cores with the default of four places on this
+machine, and it was one core before. One place is not for such questions. With
+`--public-concurrency 2` it is one core again. Medians of 3 runs of 4 seconds:
+
+| | before | four places | two places |
+| --- | ---: | ---: | ---: |
+| part of the title: in a second | 318 (306-322) | 788 (717-809) | 349 (334-353) |
+| processor time for one | 3.4 ms | 3.9 ms | 3.0 ms |
+| cores | 1.1 | 3.1 | 1.0 |
+| not this title, sorted by it: in a second | 145 (137-149) | 385 (331-394) | 136 (131-141) |
+| processor time for one | 7.3 ms | 7.9 ms | 7.4 ms |
+
+One costs a little more when others are worked out beside it: they share the
+caches of the machine, and some ran on the slower cores of the laptop. The limits
+of requests for each address were off here. With them, one address gets 10 in a
+second.
+
 The memory of the server right after its start is the same (about 210 MB with
-10,000 posts, 100 MB with 1,000), and what is kept adds up to 8 MiB to it.
+10,000 posts, 100 MB with 1,000), and what is kept adds up to 8 MiB to it. Filled
+to its limit it added 5 MiB, and 47 MiB with a limit of 64: it is counted with what
+the system gives out for a text, and half of it is thrown away when it is full.
 
 While 64 connections ask for the same list of 10,000 posts as fast as they can and
 somebody saves about 20 times a second, 35,121 to 37,121 lists a second are
