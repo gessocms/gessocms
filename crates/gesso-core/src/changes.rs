@@ -1514,8 +1514,8 @@ mod tests {
                 hero.style.insert("color".into(), json!(value.clone()));
             })
         };
-        assert_eq!(css("red"), Ok(()));
-        assert!(css("red;}</style>").is_err());
+        assert_eq!(css("#6d28d9"), Ok(()));
+        assert!(css("#6d28d9;}</style>").is_err());
         let mut deep = text("last", "x");
         for i in 0..=MAX_DEPTH {
             deep = n(&format!("n{i}"), vec![deep]);
