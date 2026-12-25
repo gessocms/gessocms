@@ -70,6 +70,10 @@ title = "Reference"
 links = [
   { title = "API", path = "/api/" },
   { title = "API reference", path = "/api-reference/" },
+  { title = "Management API", path = "/management-api/" },
+  { title = "Management API reference", path = "/management-api-reference/" },
+  { title = "Command line", path = "/command-line/" },
+  { title = "A site with Astro", path = "/astro/" },
   { title = "Operations", path = "/operations/" },
   { title = "Architecture", path = "/architecture/" },
   { title = "Contributing", path = "/contributing/" },

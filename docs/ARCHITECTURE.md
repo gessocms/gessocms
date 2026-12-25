@@ -100,6 +100,9 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`). `api_rest/openapi.json` describes the REST part; a test compares it with the routes, their queries and real answers, and writes `docs-site/content/api-reference.md` from it.
+- `manage`: the management API at `/api/v1/manage`, for programs with a key. `ROUTES` names every address with its scope, parameters and body, and the router is built from it. No route has rules of its own: `Ctx::call` asks the route of the editor inside the process, as the person of the key with the part of their rights that the key has, and the answer is put into the form of the API. `door` finds the key and counts what it asks, `once` keeps the answer of a call with an `Idempotency-Key` for a day, `problem` turns every refusal into RFC 9457. A test compares `manage/openapi.json` with `ROUTES` and with the answers of all other tests, and writes `docs-site/content/management-api-reference.md` from it. Keys are rows of `connections`, next to those of AI apps (`gesso_db::api_keys`).
+- `cli`: `gesso content`, `schema`, `media` and `types`. They know a site only through the management API, so they work with one on another computer, and never open the database.
+- `field_indexes`: counts by which fields public lists are filtered. With the tenth question about one, `gesso_db::field_indexes` gives it an index over the live items of its collection, if there are 1000 or more. It goes with the field.
 - `share`: preview links and what guests see behind one: a bar, the draft in a frame, comments. `share/words.rs` has its texts. `publish::draft::guests` renders the draft and keeps other drafts out. `gesso_db::links` asks for the permission of the maker again on every request, and once more after the request has waited in `heavy`. `share/news.rs` holds the one rule for how the team hears about comments of guests, in the bell and by mail.
 - `media`: `sniff` names a file by its first bytes and `inspect` checks the whole of a document, recording or video; `upload` spools to disk and commits the row and the file together (`ingest_file` and `ingest_bytes` do the same inside a transaction of the caller); re-encode, WebP versions, SVG sanitize, `serve` with a policy per kind, usage, replace-in-drafts.
 - `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. Samples are drafts, marked `items.sample` until somebody changes them. `{site}` in a text is the site name and `{today-N}` or `{today+N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
@@ -124,6 +127,10 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - Later: `plugins` (wasmtime).
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.
+
+### `packages/client`
+
+`@gessocms/client`, the TypeScript client for both APIs, without dependencies and under the MIT licence. `gesso types` writes the types of a site for it. A test calls everything it has and compares the requests with `manage/openapi.json`.
 
 ### `editor/`
 

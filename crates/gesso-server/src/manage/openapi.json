@@ -4,7 +4,7 @@
   "title": "GessoCMS management API",
   "version": "1",
   "summary": "Write to a site with a key.",
-  "description": "Reads and writes drafts, publishes them, and looks after collections, files, the menu and old addresses. Every request carries a key as `Authorization: Bearer gso_…`; a person makes it in the editor under Settings, API keys. A key can do what it was given and what its person may do, and the checks, approvals and history are those of the editor."
+  "description": "Reads and writes drafts, publishes them, and looks after collections, files, the menu and old addresses. Every request carries a key as `Authorization: Bearer gso_…`; a person makes it in the editor under Settings, Connections, API keys. A key can do what it was given and what its person may do, and the checks, approvals and history are those of the editor."
  },
  "servers": [
   {

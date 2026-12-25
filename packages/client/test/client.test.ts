@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { after, beforeEach, test } from 'node:test';
 import { createClient, GessoError } from '../dist/index.js';
@@ -88,4 +89,37 @@ test('a key is not sent where others can read it, and is needed to write', async
   assert.throws(() => createClient({ url: 'http://example.com', key: 'gso_test' }), /https/);
   await assert.rejects(createClient({ url }).manage.pages.list(), /needs a key/);
   assert.equal(seen.length, 0);
+});
+
+test('every request is one that the API describes, and none is missing', async () => {
+  const described = JSON.parse(readFileSync(new URL('../../../crates/gesso-server/src/manage/openapi.json', import.meta.url), 'utf8'));
+  const known = Object.entries<object>(described.paths).flatMap(([path, methods]) =>
+    Object.keys(methods).filter((method) => method !== 'parameters').map((method) => `${method.toUpperCase()} ${path.replace(/\{\w+\}/g, '*')}`));
+  const asked = new Set<string>();
+  const { manage } = createClient({
+    url,
+    key: 'gso_test',
+    fetch: async (to, how) => {
+      asked.add(`${how!.method} ${new URL(String(to)).pathname.replace(/ID\d?/g, '*')}`);
+      return Response.json({ data: {} });
+    },
+  });
+  const item = manage.items('ID');
+  // Whatever a method takes, these are ids that the address holds.
+  const call = async (part: object) => {
+    for (const [name, value] of Object.entries(part)) {
+      if (name === 'upload') await value(new Blob(['x']));
+      else if (typeof value === 'object') await call(value);
+      else if (/^all/.test(name) || name === 'items') continue;
+      else if (name === 'schedule') await value('ID', '2030-01-01T09:00:00Z');
+      else if (name === 'list' || name === 'whoami' || name === 'status') await value();
+      else if (/^(create|set)$/.test(name)) await value({});
+      else if (name === 'get' && part === manage.menu) await value();
+      else await value('ID', /^(goBack|changeField|deleteField)$/.test(name) ? 'ID2' : {});
+    }
+  };
+  await call(manage);
+  await call(item);
+  const only = '/api/v1/manage/openapi.json';
+  assert.deepEqual([...asked].sort(), known.filter((one) => !one.endsWith(only)).sort());
 });

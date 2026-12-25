@@ -70,7 +70,7 @@ async fn known(state: &AppState, key: Option<String>, ip: IpAddr) -> Result<ApiK
     let Some(key) = key else {
         return Err(no_key(
             "no_key",
-            "Send a key of this site as Authorization: Bearer gso_… Somebody makes one in the editor, under Settings, API keys.",
+            "Send a key of this site as Authorization: Bearer gso_… Somebody makes one in the editor, under Settings, Connections, API keys.",
         ));
     };
     let now = gesso_db::now_ms();

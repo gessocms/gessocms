@@ -59,6 +59,13 @@ There is no release yet. This is what the first one will contain.
   an answer does not fit.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
+- Programs can read drafts, write and publish with a key, as far as the key and
+  its person may: over the management API, with `gesso content`, `schema`,
+  `media` and `types`, or with a client for TypeScript. A change that somebody
+  else made meanwhile is not overwritten, and a request that is sent again does
+  nothing twice.
+- Lists of the content API that are filtered by a field stay fast in long
+  collections: the field gets an index once it is asked for often.
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. They read the site, suggest changes that a person
   keeps or discards, and publish what was kept when they are allowed to.
