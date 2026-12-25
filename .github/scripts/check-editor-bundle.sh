@@ -203,8 +203,8 @@ declare -A ON_DEMAND=(
   # (1.5 KB, most of it words).
   # Says states, dark mode, block styles and each look of a shared part, opens the tabs that hold a change, and shows both sides in dark mode too (1.7 KB).
   # Values of the whole site and styles have their names in the language of the editor (0.4 KB).
-  # Decides about single changes, says before a page is kept whether it can go online, takes one page back, and keeps the changes readable once they are decided (4.5 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-45696}"
+  # Decides about single changes, says before a page is kept whether it can go online, takes one page back, and keeps the changes readable once they are decided; the header and a page do not both offer to take the same thing back (4.6 KB).
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-45824}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5376}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-9472}"
