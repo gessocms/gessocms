@@ -14,8 +14,11 @@ import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
 export interface Message { id: number; form: string; createdAt: number; answers: string[]; read: boolean }
-/** `mail` says whether this person gets one for each message. `none`: the site sends no mail. */
-interface Batch { messages: Message[]; nextBefore: number | null; mail: 'on' | 'off' | 'none' }
+/** `unread` counts those that are not loaded as well. `mail` says whether this person gets one for each message. `none`: the site sends no mail. */
+interface Batch { messages: Message[]; nextBefore: number | null; unread: number; mail: 'on' | 'off' | 'none' }
+
+/** The server counts no further than this. */
+const COUNTED = 100;
 
 /** Whether somebody hears of a new message without looking here. */
 function Mailed({ mail, forms }: { mail: Batch['mail']; forms: SiteForm[] }) {
@@ -39,6 +42,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
   const id = useId();
   const [rows, setRows] = useState<Message[]>();
   const [next, setNext] = useState<number | null>(null);
+  const [unread, count] = useState(0);
   const [mail, know] = useState<Batch['mail']>('on');
   const [open, show] = useState<number>();
   const [chosen, choose] = useState<ReadonlySet<number>>(new Set());
@@ -55,6 +59,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
       const batch = await request<Batch>(`${base}/messages?${query}`);
       setRows((old) => (before === undefined ? batch.messages : [...(old ?? []), ...batch.messages]));
       setNext(batch.nextBefore);
+      count(batch.unread < COUNTED ? batch.unread : Infinity);
       know(batch.mail);
     } catch {
       fail(true);
@@ -75,10 +80,12 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
     wait(false);
   }
   /** `ids`, or everything up to the newest one on this list. */
-  const read = (ids?: number[]) => run(async () => {
+  const read = (ids?: number[], then?: () => void) => run(async () => {
     for (const body of ids ? deletionBatches({ ids }) : [{ upTo: rows![0].id }]) await request(base + '/messages/read', { method: 'POST', body });
+    const news = rows!.filter((row) => !row.read && ids?.includes(row.id));
+    count((old) => (ids ? old - news.length : 0));
     setRows((old) => old?.map((row) => (!ids || ids.includes(row.id) ? { ...row, read: true } : row)));
-    choose(new Set());
+    then?.();
   });
   const remove = (ids: number[]) => run(async () => {
     const of = (form: string) => rows!.filter((row) => row.form === form && ids.includes(row.id)).map((row) => row.id);
@@ -87,6 +94,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
         await request(`${base}/forms/${encodeURIComponent(form.id)}/submissions/delete`, { method: 'POST', body });
       }
     }
+    count((old) => old - rows!.filter((row) => !row.read && ids.includes(row.id)).length);
     setRows((old) => old?.filter((row) => !ids.includes(row.id)));
     choose(new Set());
     announce(t('pages.Messages.deleted', { count: ids.length }));
@@ -97,7 +105,6 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
   const mailed = <Mailed mail={mail} forms={only ? forms.filter((form) => form.id === only) : forms} />;
   if (!rows.length) return <><Empty title={t('pages.Messages.none')}>{t('pages.Messages.arrive_here')}</Empty>{mailed}</>;
   const several = !only && forms.length > 1;
-  const unread = rows.filter((row) => !row.read);
   return (
     <section class="messages" aria-label={t('pages.settingsTabs.forms')}>
       {error && <Problem>{error}</Problem>}
@@ -106,7 +113,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
         <label><input type="checkbox" checked={chosen.size === rows.length} ref={(box) => {
           if (box) box.indeterminate = chosen.size > 0 && chosen.size < rows.length;
         }} onChange={() => choose(new Set(chosen.size ? [] : rows.map((row) => row.id)))} /> {t('pages.Messages.choose_all')}</label>
-        {!only && unread.length > 0 && <Button variant="ghost" disabled={busy} onClick={() => void read()}>{t('pages.Messages.read_all')}</Button>}
+        {!only && unread > 0 && <Button variant="ghost" disabled={busy} onClick={() => void read()}>{t('pages.Messages.read_all')}</Button>}
       </div>
       <ul class="message-list">
         {rows.map((row) => {
@@ -150,7 +157,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
       {chosen.size > 0 && <div class="bulk-bar" role="region" aria-label={t('pages.Messages.chosen')}>
         <strong role="status">{t('pages.Messages.number', { count: chosen.size })}</strong>
         <span>
-          <Button disabled={busy} onClick={() => void read([...chosen])}>{t('pages.Messages.read')}</Button>
+          <Button disabled={busy} onClick={() => void read([...chosen], () => choose(new Set()))}>{t('pages.Messages.read')}</Button>
           <Button disabled={busy} onClick={() => doom([...chosen])}>{t('pages.Messages.delete')}</Button>
           <Close label={t('collections.Bulk.clear')} onClick={() => choose(new Set())} />
         </span>

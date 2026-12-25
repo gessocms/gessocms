@@ -58,6 +58,8 @@ pub(super) struct Waiting {
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub(crate) struct ListPage {
     pub id: String,
+    /// What visitors read, as long as they can open it: a new title in the
+    /// draft goes online with that page and not with the menu.
     pub title: String,
     #[serde(skip)]
     pub slug: String,
@@ -72,7 +74,8 @@ pub(crate) async fn list_page(
     first: bool,
 ) -> Result<Option<ListPage>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT p.id, p.title, p.slug, p.published_at IS NOT NULL AS online
+        "SELECT p.id, iif(p.published_at IS NULL, p.title, coalesce(p.published_title, p.title)) AS title,
+          p.slug, p.published_at IS NOT NULL AS online
          FROM items i JOIN collections c ON c.id = i.collection_id
          JOIN pages p ON p.site_id = c.site_id AND p.slug = c.route AND p.page_kind = 'page'
          WHERE i.id = ?1 AND p.deleted_at IS NULL AND c.route <> ''

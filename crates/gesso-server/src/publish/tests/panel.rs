@@ -1038,6 +1038,37 @@ async fn the_first_words_come_back_with_who_wrote_them() {
     }
 }
 
+/// A new title of the list waits in its draft. The menu that a post brings along
+/// says what visitors read on that page, and so does what Home offers.
+#[tokio::test]
+async fn the_menu_does_not_say_the_unpublished_title_of_a_list() {
+    let app = App::new().await;
+    let ana = app.person("ana", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let kit = json!({ "name": "Posts", "kit": "posts", "pages": true });
+    let made = ana.post("/sites/s/collections", kit).await.expect(201);
+    let items = format!("/collections/{}/items", made.json()["id"].as_str().unwrap());
+    let body = json!({ "data": { "title": "We open" } });
+    let item = ana.post(&items, body).await.expect(201).json();
+    let item = format!("/items/{}", item["id"].as_str().unwrap());
+    let checks = || async { ana.get(&format!("{item}/checks")).await.expect(200).json() };
+    let list = format!("/pages/{}", checks().await["list"]["id"].as_str().unwrap());
+    ana.publish(&list).await.expect(200);
+    let title = json!({ "title": "Secret plans" });
+    ben.patch(&list, title).await.expect(200);
+
+    let shown = checks().await;
+    assert_eq!(shown["list"]["title"], "Posts", "{shown}");
+    let body = json!({ "seen": shown["seen"] });
+    ana.post(&format!("{item}/publish"), body).await.expect(200);
+    let open = ana.get("/sites/s/reminders").await.expect(200).json();
+    assert_eq!(open["lists"][0]["title"], "Posts", "{open}");
+    let body = json!({ "seen": checks().await["seen"], "menu": true });
+    ana.post(&format!("{item}/publish"), body).await.expect(200);
+    let menu = ana.get("/sites/s/menu").await.expect(200).json();
+    assert_eq!(menu["links"][0]["label"], "Posts", "{menu}");
+}
+
 /// Posts are online while nothing leads to them: the first one can put their
 /// list into the menu, and Home names the list until something does.
 #[tokio::test]

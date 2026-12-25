@@ -133,7 +133,7 @@ async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
 /// menu leads to.
 async fn lists(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Named>> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT p.id, p.title, p.slug FROM collections c
+        "SELECT p.id, coalesce(p.published_title, p.title), p.slug FROM collections c
          JOIN pages p ON p.site_id = c.site_id AND p.slug = c.route AND p.page_kind = 'page'
          WHERE c.site_id = ? AND c.route <> ''
            AND p.published_at IS NOT NULL AND p.deleted_at IS NULL

@@ -60,6 +60,7 @@ pub(super) async fn list(
     .await
     .map_err(DbError::from)?;
     let mail = crate::notify::form_mail(&mut conn, &site, &user.0.user_id).await?;
+    let unread = unread(&mut conn, &site, &user).await?;
     let next = (rows.len() > SUBMISSION_BATCH).then(|| rows[SUBMISSION_BATCH - 1].0);
     let messages = rows
         .into_iter()
@@ -70,7 +71,7 @@ pub(super) async fn list(
         })
         .collect::<Result<Vec<_>, DbError>>()?;
     Ok(Json(
-        json!({ "messages": messages, "nextBefore": next, "mail": mail }),
+        json!({ "messages": messages, "nextBefore": next, "unread": unread, "mail": mail }),
     ))
 }
 
