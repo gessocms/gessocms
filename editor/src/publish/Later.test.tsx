@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
 import { NEW } from '../state/standing';
-import { Later } from './Later';
+import { Later, LaterDialog } from './Later';
 
 const host = document.createElement('div');
 let asked: [string, unknown][] = [];
@@ -40,6 +40,7 @@ beforeEach(() => {
       if (init?.method === 'DELETE') return new Response(null, { status: 204 });
       return Response.json(end);
     }
+    if (url.endsWith('/checks')) return Response.json({ standing: { ...NEW, public: true, pending: 'none' }, release: null });
     if (url.endsWith('/releases') && init?.method === 'POST') return Response.json({ id: 'r', name: body.name });
     if (url.endsWith('/releases')) return Response.json({ releases: open, canEdit: true });
     return Response.json({});
@@ -84,4 +85,20 @@ it('puts a draft into a new release, and what is only online there to go offline
   await show();
   await press('Put it in');
   expect(asked).toEqual([['POST /api/editor/releases/r2/entries', { change: { kind: 'unpublish', id: 'p' } }]]);
+});
+
+it('gives an end, or a place in a release, to something that has nothing to publish', async () => {
+  HTMLDialogElement.prototype.showModal ??= () => {};
+  HTMLDialogElement.prototype.close ??= () => {};
+  const changed = vi.fn();
+  await act(() => render(<LaterDialog kind="item" id="p" siteId="s" title="Easter opening hours" flush={async () => {}} changed={changed} close={() => {}} />, host));
+  await settle();
+  await vi.waitFor(() => expect(host.textContent).not.toContain('Loading'));
+  expect(host.querySelector('dialog')!.getAttribute('aria-label')).toBe('End date and release');
+  expect(host.textContent).toContain('Easter opening hours');
+  expect(host.textContent).toContain('It is online. The release can take it offline.');
+  await type(host.querySelector<HTMLInputElement>('input[type=datetime-local]')!, '2099-05-04T18:00');
+  await press('Take it offline then');
+  expect(asked[0]![0]).toBe('POST /api/editor/items/p/end');
+  expect(changed).toHaveBeenCalled();
 });

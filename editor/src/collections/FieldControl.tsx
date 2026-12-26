@@ -168,7 +168,7 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
                 learn({ refs: [choice] });
                 set(several ? [...ids, choice.id] : [choice.id]);
               }}
-              onEmptyBack={several && ids.length ? () => set(ids.slice(0, -1)) : undefined} />
+              onEmptyBack={several && ids.length && names.refs.get(ids.at(-1)!)?.state !== 'outside' ? () => set(ids.slice(0, -1)) : undefined} />
           )}
           {form.readOnly && !ids.length && <p class="muted">{t('collections.FieldControl.none')}</p>}
         </div>

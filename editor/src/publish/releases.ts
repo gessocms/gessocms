@@ -9,6 +9,8 @@ export interface Entry {
   kind: 'page' | 'item' | 'appearance.update' | 'redirect.create' | 'unpublish';
   targetId: string;
   title: string;
+  /** Its name, on a site with several languages. */
+  language?: string;
   collectionId?: string;
   seen: string;
   gone: boolean;
@@ -60,6 +62,10 @@ export interface Candidate {
   kind: 'page' | 'item';
   id: string;
   title: string;
+  page_kind?: string;
+  /** What the site calls the content of an item. */
+  collection?: string;
+  language?: string;
 }
 
 export const releaseUrl = (id: string): string => '?release=' + encodeURIComponent(id);

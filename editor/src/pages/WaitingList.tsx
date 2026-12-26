@@ -8,7 +8,7 @@ import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { plainDay } from '../ui/time';
 import { headers } from '../api/csrf';
-import { isSaid, isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
+import { isSaid, isTask, isTold, nextStep, placeOf, whatHappened, type Desk, type Seen, type Waiting } from './desk';
 import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
@@ -33,16 +33,40 @@ export function Happened(event: Parameters<typeof whatHappened>[0]) {
 
 const Mark = ({ name }: { name: string | null }) => <span class="row-mark" aria-hidden="true">{Array.from(name || 'g')[0].toUpperCase()}</span>;
 
-/** What waits for this person. Home and the bell show the same rows. */
-export function WaitingList({ desk: { waiting, more, seen, messages: { unread } }, changed }: { desk: Desk; changed: () => void }) {
+/** What waits for this person, and below it what is only told. Home and the bell show the same rows. */
+export function WaitingList({ desk, changed, titled }: { desk: Desk; changed: () => void; /** What stands above it says already that things are told. */ titled?: boolean }) {
+  const { waiting, more, seen, messages: { unread } } = desk;
   const [failed, fail] = useState(false);
   const read = (id?: string) => {
     fail(false);
     void markRead(seen, id).then(changed, () => fail(true));
   };
+  const row = (row: Waiting) => {
+    const task = isTask(row.kind);
+    const open = (event: MouseEvent) => {
+      if (!task) read(row.id);
+      if (!row.pageId) follow(event);
+    };
+    return (
+      <li key={row.kind + row.id}>
+        {row.kind === 'unread' || row.kind === 'suggestion' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
+        <div>
+          <a href={placeOf(row)} onClick={open}>{row.title}</a>
+          <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time>{row.dueOn && <> · <b>{t('pages.waiting.by_day', { day: plainDay(row.dueOn) })}</b></>}</p>
+          {row.note && <p class="row-note">{isSaid(row.kind) ? t('pages.waiting.note', { note: row.note }) : row.note}</p>}
+        </div>
+        <span class="row-does">
+          {!task && <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>}
+          <a class="g-button g-button--secondary" href={placeOf(row)} onClick={open} aria-label={`${nextStep(row.kind)}: ${row.title}`}>{nextStep(row.kind)}</a>
+        </span>
+      </li>
+    );
+  };
+  const told = waiting.filter(isTold);
+  const asks = waiting.filter((one) => !isTold(one));
   return (
     <>
-      <ul class="rows rows--waiting">
+      {(unread > 0 || asks.length > 0) && <ul class="rows rows--waiting">
         {unread > 0 && (
           <li key="messages">
             <span class="row-mark" aria-hidden="true"><Icon path="M4 4h16v12h-9l-5 4v-4H4z" /></span>
@@ -53,28 +77,12 @@ export function WaitingList({ desk: { waiting, more, seen, messages: { unread } 
             <a class="g-button g-button--secondary" href={tabUrl('Forms')} onClick={follow}>{t('pages.waiting.read_them', { count: unread })}</a>
           </li>
         )}
-        {waiting.map((row) => {
-          const task = isTask(row.kind);
-          const open = (event: MouseEvent) => {
-            if (!task) read(row.id);
-            if (!row.pageId) follow(event);
-          };
-          return (
-            <li key={row.kind + row.id}>
-              {row.kind === 'unread' || row.kind === 'suggestion' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
-              <div>
-                <a href={placeOf(row)} onClick={open}>{row.title}</a>
-                <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time>{row.dueOn && <> · <b>{t('pages.waiting.by_day', { day: plainDay(row.dueOn) })}</b></>}</p>
-                {row.note && <p class="row-note">{isSaid(row.kind) ? t('pages.waiting.note', { note: row.note }) : row.note}</p>}
-              </div>
-              <span class="row-does">
-                {!task && <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>}
-                <a class="g-button g-button--secondary" href={placeOf(row)} onClick={open} aria-label={`${nextStep(row.kind)}: ${row.title}`}>{nextStep(row.kind)}</a>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+        {asks.map(row)}
+      </ul>}
+      {told.length > 0 && <>
+        {!titled && <h3 class="rows-told">{t('pages.waiting.told')}</h3>}
+        <ul class="rows rows--waiting">{told.map(row)}</ul>
+      </>}
       {failed && <Problem>{t('pages.waiting.not_read')}</Problem>}
       {waiting.filter((row) => !isTask(row.kind)).length + more > 1 && (
         <div class="rows-foot">

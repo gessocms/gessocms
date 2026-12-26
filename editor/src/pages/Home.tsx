@@ -202,7 +202,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
         <section aria-label={asks || !waits ? t('pages.waiting.title') : t('pages.waiting.told')}>
           {waits > 0 && <>
             <header><h2>{asks ? t('pages.waiting.title') : t('pages.waiting.told')}</h2></header>
-            <WaitingList desk={desk} changed={reload} />
+            <WaitingList desk={desk} changed={reload} titled={!asks} />
           </>}
           <OpenComments siteId={siteId} count={desk.comments} />
         </section>

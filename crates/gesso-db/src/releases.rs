@@ -8,7 +8,9 @@
 //! in.
 
 use crate::schedules;
+use crate::standing;
 use crate::targets::targets;
+use crate::translations::names_in;
 use crate::{now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
 use serde::Serialize;
@@ -216,6 +218,31 @@ pub async fn holding_in(
     target: &Target,
 ) -> Result<Option<(String, String)>, DbError> {
     let sql = "SELECT r.id, r.name FROM release_entries e JOIN releases r ON r.id = e.release_id
+               WHERE e.target_id = ? AND e.kind = ? AND r.state IN ('open', 'planned')";
+    Ok(sqlx::query_as(sql)
+        .bind(&target.id)
+        .bind(target.kind.as_str())
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// The release that a draft waits in, as a draft names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Belongs {
+    pub id: String,
+    pub name: String,
+    /// The day of the release, once somebody planned it.
+    pub publish_at: Option<String>,
+}
+
+/// [`holding_in`], with the day.
+pub async fn belongs_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Belongs>, DbError> {
+    let sql = "SELECT r.id, r.name, iif(r.state = 'planned', r.publish_at, NULL) AS publish_at
+               FROM release_entries e JOIN releases r ON r.id = e.release_id
                WHERE e.target_id = ? AND e.kind = ? AND r.state IN ('open', 'planned')";
     Ok(sqlx::query_as(sql)
         .bind(&target.id)
@@ -500,6 +527,15 @@ pub struct Candidate {
     pub id: String,
     pub collection_id: Option<String>,
     pub title: String,
+    /// `page`, `part` or `item_template`, for a page.
+    pub page_kind: Option<String>,
+    /// What the kind of an item is called.
+    pub collection: Option<String>,
+    #[serde(skip)]
+    pub slug: String,
+    /// What its language is called. Nothing on a site with one.
+    #[sqlx(skip)]
+    pub language: Option<String>,
 }
 
 /// Everything of a site that says something else than what visitors see and is
@@ -510,28 +546,31 @@ pub async fn candidates_in(
     search: &str,
     most: i64,
 ) -> Result<Vec<Candidate>, DbError> {
-    use crate::standing::{changed_items, changed_pages};
-    let found = concat!(
-        "SELECT id FROM pages WHERE deleted_at IS NULL AND published_at IS NULL
-         UNION ALL SELECT id FROM items WHERE deleted_at IS NULL AND published_at IS NULL
-         UNION ALL ",
-        changed_pages!(),
-        " UNION ALL ",
-        changed_items!()
-    );
-    Ok(sqlx::query_as(AssertSqlSafe(format!(
+    let mut found: Vec<Candidate> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH targets AS ({})
-         SELECT t.kind, t.id, t.collection_id, t.title FROM targets t
+         SELECT t.kind, t.id, t.collection_id, t.title, p.page_kind, c.name AS collection,
+                coalesce(p.slug, i.slug, '') AS slug
+         FROM targets t
+         LEFT JOIN pages p ON t.kind = 'page' AND p.id = t.id
+         LEFT JOIN items i ON t.kind = 'item' AND i.id = t.id
+         LEFT JOIN collections c ON t.kind = 'item' AND c.id = t.collection_id
          WHERE t.site_id = ?1 AND t.deleted_at IS NULL
            AND (?2 = '' OR instr(lower(t.title), lower(?2)) > 0)
            AND t.id NOT IN (SELECT e.target_id FROM release_entries e JOIN releases r
                             ON r.id = e.release_id WHERE r.state IN ('open', 'planned'))
          ORDER BY t.updated_at DESC, t.id LIMIT ?3",
-        targets(found)
+        targets(standing::WAITING)
     )))
     .bind(site)
     .bind(search)
     .bind(most)
-    .fetch_all(conn)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let places = found.iter().map(|one| (&*one.id, &*one.slug)).collect();
+    if let Some(names) = names_in(conn, site, places).await? {
+        for (one, name) in found.iter_mut().zip(names) {
+            one.language = Some(name);
+        }
+    }
+    Ok(found)
 }

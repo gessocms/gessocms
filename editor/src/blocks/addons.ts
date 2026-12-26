@@ -61,5 +61,6 @@ export const addonChoice = ({ block, name, about, search, addon, start }: AddonB
   name,
   about: about || addon,
   search: `${search ?? ''} ${addon}`,
-  start: { props: { block, fields: start } },
+  // As wide as its column, as in the preview before installing.
+  start: { props: { block, fields: start }, style: { width: '100%' } },
 });

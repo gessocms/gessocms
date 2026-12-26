@@ -20,6 +20,7 @@ use gesso_core::content::{
     address, validate_id, value, Collection, Field, FieldType, Filter, SortKey, Target,
     MAX_NAME_LEN,
 };
+use gesso_core::languages;
 use gesso_core::names;
 use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
@@ -103,7 +104,23 @@ async fn check_address(
         "" => "item",
         name => name,
     };
-    let wanted = address::slug_or(&q.text, fallback);
+    // An item in another language stays in its folder, whatever its title is.
+    let slug = match &item {
+        Some(item) => items::slug_of_in(&mut tx, &item.id).await?,
+        None => None,
+    };
+    let folder = slug.as_deref().and_then(|slug| languages::split(slug).0);
+    let wanted = match folder {
+        Some(folder) => {
+            let text = q.text.trim().trim_start_matches('/');
+            let text = text
+                .strip_prefix(folder)
+                .filter(|rest| rest.starts_with('/'));
+            let own = address::slug_or(text.unwrap_or(&q.text), fallback);
+            format!("{folder}/{own}")
+        }
+        None => address::slug_or(&q.text, fallback),
+    };
     let mut problem = None;
     let mut numbers = address::Numbers::default();
     while let Some(slug) = numbers.next(&wanted) {

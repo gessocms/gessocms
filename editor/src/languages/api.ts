@@ -78,6 +78,9 @@ export interface Version {
 export type Texts = Record<string, { text: string; seen: string }>;
 
 const id = encodeURIComponent;
+/** An address as the lists of the editor write it: `/about`, and not `/about/`. */
+export const shownPath = (path?: string | null) => path?.replace(/(.)\/$/, '$1');
+
 const pathOf = (kind: Kind, at: string, lang: string) => `/${kind}s/${id(at)}/languages/${id(lang)}`;
 
 export const readOverview = (site: string, lang: string, of: string, after: string, signal?: AbortSignal) =>

@@ -11,7 +11,7 @@ import { follow, go, useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { FormWords } from './FormWords';
 import { MenuWords } from './MenuWords';
-import { editorOf, placeOf, readOverview, readVersions, type Kind, type Row } from './api';
+import { editorOf, placeOf, readOverview, readVersions, shownPath, type Kind, type Row } from './api';
 import { stateOf } from './state';
 import { Translate } from './Translate';
 import './languages.css';
@@ -44,11 +44,11 @@ export function Languages({ siteId }: { siteId: string }) {
     ['pages', t('pages.settingsTabs.pages')],
     ...(collections ?? []).map(({ id, name }): [string, string] => [id, name]),
     ...(everywhere() ? [['parts', t('pages.settingsTabs.shared_parts')] as [string, string]] : []),
-    ...(everywhere() && collections?.some(({ route }) => route) ? [['templates', t('languages.Languages.designs')] as [string, string]] : []),
+    ...(everywhere() && collections?.some(({ route }) => route) ? [['templates', t('pages.settingsTabs.templates')] as [string, string]] : []),
     ...(can('publish') && everywhere() ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
   ];
   return (
-    <Screen about={t('languages.Languages.about')}>
+    <Screen about={of === 'menu' || of === 'forms' ? t('languages.Languages.about_words') : t('languages.Languages.about')}>
       <div class="lang-tools">
         <label>{t('languages.Languages.into')}
           <Select value={tongue.lang} onChange={(e) => go(placeOf(e.currentTarget.value, { of }))}>
@@ -104,10 +104,10 @@ function Line({ row, name, url }: { row: Row; name: string; url: string }) {
     <li>
       <div>
         <a href={url} onClick={follow}>{row.title || t('languages.Languages.untitled')}</a>
-        <p>{row.own ? row.own.path ?? row.own.title : row.path}{row.own?.live === false && <> · {t('languages.Languages.draft')}</>}</p>
+        <p>{row.own ? shownPath(row.own.path) ?? row.own.title : shownPath(row.path)}{row.own?.live === false && <> · {t('languages.Languages.draft')}</>}</p>
       </div>
       <Badge tone={tone}>{words}</Badge>
-      <a class="g-button" href={url} onClick={follow} aria-label={t('languages.Languages.translate_into', { title: row.title, name })}>{row.own ? t('languages.Languages.open') : t('languages.Languages.translate')}</a>
+      <a class="g-button" href={url} onClick={follow} aria-label={row.own ? t('languages.Languages.open_translation', { title: row.title, name }) : t('languages.Languages.translate_into', { title: row.title, name })}>{row.own ? t('languages.Languages.open') : t('languages.Languages.translate')}</a>
     </li>
   );
 }
@@ -134,7 +134,7 @@ export function Versions({ kind, id, close }: { kind: Kind; id: string; close: (
             <li key={one.lang}>
               <div>
                 <strong lang={one.lang}>{one.name}</strong>
-                <p>{one.current ? t('languages.Languages.this_one') : one.own?.path ?? ''}</p>
+                <p>{one.current ? t('languages.Languages.this_one') : shownPath(one.own?.path) ?? ''}</p>
               </div>
               <Badge tone={tone}>{words}</Badge>
               {!one.original && <a class="g-button" href={placeOf(one.lang, { translate: { kind, id: value.original } })} aria-label={t('languages.Languages.translate_to', { name: one.name })}>{t('languages.Languages.translate')}</a>}

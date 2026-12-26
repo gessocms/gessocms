@@ -1545,6 +1545,10 @@
     "Settings",
     "Ajustes"
   ],
+  "Extensions.show_from_others": [
+    "Show them",
+    "Mostrarlos"
+  ],
   "Extensions.static_form_actions": [
     "— static form actions",
     "— acciones de formularios estáticos"
@@ -2136,6 +2140,10 @@
   "Library.no_pages_yet": [
     "No pages yet.",
     "Aún no hay páginas."
+  ],
+  "Library.none_in_your_part": [
+    "No page is in your part of the site.",
+    "No hay ninguna página en tu parte del sitio."
   ],
   "Library.older_activity": [
     "Older activity",
@@ -2900,8 +2908,8 @@
     "Cambiar los ajustes"
   ],
   "OwnRoles.settings_what": [
-    "Name, domain, mail, webhooks, plugins and the audit log.",
-    "Nombre, dominio, correo, webhooks, plugins y el registro de auditoría."
+    "Name, domain, mail, webhooks, add-ons and the audit log.",
+    "Nombre, dominio, correo, webhooks, complementos y el registro de auditoría."
   ],
   "OwnRoles.still_used": [
     {
@@ -3737,6 +3745,10 @@
     "Language code",
     "Código del idioma"
   ],
+  "Site.leave_the_languages": [
+    "Leave the languages as they are",
+    "Dejar los idiomas como están"
+  ],
   "Site.live_site": [
     "Live site",
     "Sitio en línea"
@@ -3780,6 +3792,16 @@
   "Site.pages": [
     "pages",
     "páginas"
+  ],
+  "Site.pages_change_language": [
+    {
+      "one": "One page is there already: “{title}” at {path}. It will count as a page in {language}.",
+      "other": "{count} pages are there already, such as “{title}” at {path}. They will count as pages in {language}."
+    },
+    {
+      "one": "Ya hay una página ahí: “{title}” en {path}. Contará como página en {language}.",
+      "other": "Ya hay {count} páginas ahí, como “{title}” en {path}. Contarán como páginas en {language}."
+    }
   ],
   "Site.pages_collection_items_forms_the": [
     "Pages, posts and other items, forms, the design, unpublishing and deleting then wait until somebody else has approved exactly that change. Owners can go ahead alone with a reason, which the audit log keeps. They also give a reason to change these site settings or an add-on.",
@@ -3852,6 +3874,10 @@
   "Site.tells_browsers_and_screen_readers": [
     "Tells browsers and screen readers how to read your pages aloud and translate them.",
     "Indica a los navegadores y lectores de pantalla cómo leer tus páginas en voz alta y traducirlas."
+  ],
+  "Site.they_are_in": [
+    "Yes, they are in {language}",
+    "Sí, están en {language}"
   ],
   "Site.try_again": [
     "Try again",
@@ -3996,6 +4022,10 @@
   "Team.change_role": [
     "Change role",
     "Cambiar rol"
+  ],
+  "Team.change_to_own": [
+    "Give {name} the role {role}?",
+    "¿Dar a {name} el rol {role}?"
   ],
   "Team.choose_what_they_can_do": [
     "Choose what they can do on this site.",
@@ -4145,6 +4175,10 @@
     "Select the link and copy it manually.",
     "Selecciona el enlace y cópialo a mano."
   ],
+  "Team.share_link_of_own": [
+    "Share this link privately. Whoever opens it gets the role {role}. It works once and expires in 72 hours.",
+    "Envía este enlace en privado. Quien lo abra recibe el rol {role}. Sirve una vez y caduca en 72 horas."
+  ],
   "Team.share_this_link_privately_it": [
     "Share this {role} link privately. It works once and expires in 72 hours.",
     "Envía este enlace de {role} en privado. Sirve una vez y caduca en 72 horas."
@@ -4168,6 +4202,10 @@
   "Team.where_for": [
     "Where {name} works",
     "Dónde trabaja {name}"
+  ],
+  "Team.works_at": [
+    "Works on: {where}",
+    "Trabaja en: {where}"
   ],
   "Team.works_nowhere": [
     "No part of the site is chosen yet, so they only see what visitors see.",
@@ -8363,6 +8401,10 @@
     "A part of the site",
     "Una parte del sitio"
   ],
+  "roleChoice.and_more": [
+    "{all} and {count} more",
+    "{all} y {count} más"
+  ],
   "roleChoice.everywhere": [
     "The whole site",
     "Todo el sitio"
@@ -8374,6 +8416,10 @@
   "roleChoice.not_loaded": [
     "Couldn’t load the roles.",
     "No se pudieron cargar los roles."
+  ],
+  "roleChoice.of_each": [
+    "A part of the site, chosen for each person",
+    "Una parte del sitio, elegida para cada persona"
   ],
   "sections.section": [
     "Section {value}",

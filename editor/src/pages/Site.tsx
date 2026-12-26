@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
-import { request } from '../api/request';
+import { request, RequestError } from '../api/request';
 import { HERE, zoneName, zones } from '../collections/zones';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';
@@ -18,6 +18,31 @@ import { Skeleton } from '../ui/kit';
 import { HostPart } from './hostParts';
 import { t } from '../words';
 
+/** Pages that would count as pages in another language, because they are in its folder. */
+interface Turning {
+  language: string;
+  count: number;
+  title: string;
+  path: string;
+}
+
+/** What the server asks before it changes the languages, if that is why it refused. */
+function turningIn(cause: unknown): Turning | undefined {
+  if (!(cause instanceof RequestError) || cause.code !== 'pages_change_language') return;
+  const { language, count, pages } = cause.body as { language: string; count: number; pages: { title: string; path: string }[] };
+  return { language, count, title: pages[0]?.title ?? '', path: pages[0]?.path ?? '' };
+}
+
+function TurningQuestion({ about: { language, count, title, path }, busy, yes, no }: { about: Turning; busy: boolean; yes: () => void; no: () => void }) {
+  return <div class="zone-days" role="alert">
+    <p>{t('pages.Site.pages_change_language', { count, title, path: <code>{path}</code>, language })}</p>
+    <div>
+      <Button variant="primary" disabled={busy} onClick={yes}>{t('pages.Site.they_are_in', { language })}</Button>
+      <Button disabled={busy} onClick={no}>{t('pages.Site.leave_the_languages')}</Button>
+    </div>
+  </div>;
+}
+
 function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => void }) {
   const [name, setName] = useState(site.name);
   const [url, setUrl] = useState(site.publicUrl ?? '');
@@ -25,6 +50,9 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [search, setSearch] = useState(site.search);
   const [zone, setZone] = useState(site.timeZone ?? '');
   const [unclear, ask] = useState<Unclear>();
+  const [turning, turn] = useState<Turning>();
+  /** What was answered already. A change can bring more than one question. */
+  const [answers, answer] = useState<{ midnightDates?: MidnightDates; pagesChangeLanguage?: true }>({});
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
   const [notice, note] = useState('');
@@ -43,10 +71,12 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const edit = (set: (value: string) => void) => (e: { currentTarget: { value: string } }) => {
     note('');
     ask(undefined);
+    turn(undefined);
+    answer({});
     errors.clear();
     set(e.currentTarget.value);
   };
-  async function submit(midnightDates?: MidnightDates) {
+  async function submit(answered: typeof answers = {}) {
     if (busy) return;
     const question = change.publicUrl && change.publicUrl !== doubted ? addressDoubt(change.publicUrl) : '';
     if (question) {
@@ -57,7 +87,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     wait(true);
     errors.clear();
     try {
-      const next = await saveSite(site.id, { ...change, ...(midnightDates && { midnightDates }) });
+      const next = await saveSite(site.id, { ...change, ...answered });
       if (!next) return;
       setName(next.name);
       setUrl(next.publicUrl ?? '');
@@ -67,12 +97,17 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       knowZone(next.timeZone);
       custom(false);
       ask(undefined);
+      turn(undefined);
+      answer({});
       saved(next);
       note(t('pages.Site.settings_saved'));
     } catch (cause) {
+      const turns = turningIn(cause);
       const question = unclearIn(cause, zone);
-      if (question) ask(question);
-      else errors.fail(cause);
+      answer(answered);
+      ask(question);
+      turn(turns);
+      if (!question && !turns) errors.fail(cause);
     } finally {
       wait(false);
     }
@@ -116,7 +151,8 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       {errors.note('timeZone')}
       <small id="zone-help">{t('publish.zones.hint')}</small>
     </label>
-    {unclear && <div class="zone-days"><DaysQuestion about={unclear} busy={busy} answer={is => void submit(is)} /></div>}
+    {unclear && <div class="zone-days"><DaysQuestion about={unclear} busy={busy} answer={is => void submit({ ...answers, midnightDates: is })} /></div>}
+    {turning && <TurningQuestion about={turning} busy={busy} yes={() => void submit({ ...answers, pagesChangeLanguage: true })} no={() => turn(undefined)} />}
     <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
       onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
     <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>
@@ -131,18 +167,20 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
 }
 
 /** The languages of the site besides its own one. */
-function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => void }) {
+export function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => void }) {
   const others = site.languages?.slice(1) ?? [];
   const [next, choose] = useState('');
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors();
   const { done } = useUnsaved(!!next);
-  async function save(languages: string[]) {
+  const [turning, ask] = useState<Turning & { languages: string[] }>();
+  async function save(languages: string[], turn?: true) {
     wait(true);
     errors.clear();
+    ask(undefined);
     try {
-      const now = await saveSite(site.id, { languages });
+      const now = await saveSite(site.id, { languages, ...(turn && { pagesChangeLanguage: turn }) });
       if (now) {
         done();
         choose('');
@@ -151,12 +189,14 @@ function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow)
         deskChanged();
       }
     } catch (cause) {
-      errors.fail(cause);
+      const turns = turningIn(cause);
+      if (turns) ask({ ...turns, languages });
+      else errors.fail(cause);
     }
     wait(false);
   }
   const tags = others.map(({ lang }) => lang);
-  const pick = (tag: string) => { errors.clear(); choose(tag); };
+  const pick = (tag: string) => { errors.clear(); ask(undefined); choose(tag); };
   return <form class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
     <h2>{t('pages.Site.other_languages')}</h2>
     <p>{t('pages.Site.other_languages_what')}</p>
@@ -184,6 +224,7 @@ function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: SiteRow)
       <Input value={next} disabled={busy} placeholder={t('pages.Site.for_example_ca_or_sr')} onInput={e => pick(e.currentTarget.value)} {...errors.at('languages')} />
     </label>}
     {errors.note('languages')}
+    {turning && <TurningQuestion about={turning} busy={busy} yes={() => void save(turning.languages, true)} no={() => ask(undefined)} />}
     <div class="settings-actions">
       <Button type="submit" disabled={busy || !next.trim()}>{busy ? t('pages.Site.saving') : t('pages.Site.add')}</Button>
       {errors.rest()}

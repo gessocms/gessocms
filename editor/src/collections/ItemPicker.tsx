@@ -4,7 +4,7 @@ import { can, everywhere } from '../state/role';
 import { createItem, pickItems } from './api';
 import { useCollections } from './collectionList';
 import { CROSS, Icon } from './Icon';
-import { itemUrl, lower, singular, STATES, titleField, type Choice } from './model';
+import { itemUrl, lower, OUTSIDE, singular, STATES, titleField, type Choice } from './model';
 import './fields.css';
 import { Problem } from '../ui/loaded';
 import { t } from '../words';
@@ -150,7 +150,7 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
             {items.map((item, i) => (
               <li key={item.id} id={at(i)} role="option" aria-selected={active === i} onPointerDown={(e) => e.preventDefault()} onClick={() => pick(item)}>
                 <span>{item.title}</span>
-                {item.state !== 'published' && <small>{STATES[item.state]}</small>}
+                {item.state !== 'published' && item.state !== 'outside' && <small>{STATES[item.state]}</small>}
               </li>
             ))}
             {canMake && (
@@ -176,6 +176,8 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
 
 /** An item that was chosen, with a way to it and a way to take it out. */
 export function ChosenItem({ choice, id, remove, disabled }: { choice?: Choice; id: string; remove: () => void; disabled?: boolean }) {
+  // It is there, and only for others to see: whoever takes it out could not put it back.
+  if (choice?.state === 'outside') return <span class="chosen">{OUTSIDE}</span>;
   const name = choice?.title ?? t('collections.ItemPicker.missing_item');
   return (
     <span class={choice && choice.state !== 'trashed' ? 'chosen' : 'chosen is-missing'}>

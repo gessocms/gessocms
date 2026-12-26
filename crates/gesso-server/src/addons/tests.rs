@@ -128,6 +128,23 @@ async fn a_file_that_is_no_add_on_says_why() {
         let message = seen["message"].as_str().unwrap();
         assert!(message.contains(why), "{message}");
     }
+    // What a program has to say about it is for the command `gesso addon`.
+    let odd = example("opening-hours", |a| a["colour"] = json!("red"));
+    for (file, says) in [
+        (&b"PK\x03\x04"[..], "This is not the file of an add-on."),
+        (b"[1", "This is not the file of an add-on."),
+        (b"{}", "This is not the file of an add-on."),
+        (
+            &odd,
+            "Something in this file does not belong into an add-on.",
+        ),
+    ] {
+        let seen = look(&owner, file).await.expect(422).json();
+        assert_eq!(seen["message"], says);
+        let why = gesso_render::addon::Addon::read(file).unwrap_err();
+        assert_eq!(why.detail.is_some(), file != b"{}", "{why}");
+        assert!(why.to_string().starts_with(says), "{why}");
+    }
 }
 
 #[tokio::test]

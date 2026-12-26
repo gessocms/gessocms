@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { Explained } from '../auth/api';
 import { send } from '../auth/send';
@@ -9,7 +9,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem, startAgain, useLoaded } from '../ui/loaded';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
-import { failed, loadRoles, type OwnRole, type Permitted, type Place, type Roles } from './roleChoice';
+import { called, failed, keyOf, loadRoles, usePlaceNames, whereOf, type OwnRole, type Permitted, type Place, type Roles } from './roleChoice';
 import './ownRoles.css';
 
 /** What each permission is called, with a word on what it allows. */
@@ -39,21 +39,12 @@ export function held(holds: string[], name: string, on: boolean, all: Permitted[
   return all.filter((p) => next.has(p.name)).map((p) => p.name);
 }
 
-const keyOf = (place: Place) => JSON.stringify([place.kind, 'at' in place ? place.at : place.id]);
-
-function called(place: Place, name: string | null | undefined): string {
-  if (place.kind === 'folder') return place.at ? t('pages.OwnRoles.below', { at: '/' + place.at }) : t('pages.OwnRoles.every_page');
-  if (name === undefined) return '…';
-  const it = name ?? t('pages.OwnRoles.gone');
-  if (place.kind === 'collection') return t('pages.OwnRoles.every_item', { name: it });
-  return place.kind === 'page' ? t('pages.OwnRoles.one_page', { name: it }) : t('pages.OwnRoles.one_item', { name: it });
-}
-
 interface Hit { kind: 'page' | 'item'; id: string; title: string; collection_id?: string; path?: string }
 
 /** Choose the parts of the site that somebody works on. */
 export function Places({ value, change, disabled }: { value: Place[]; change: (places: Place[]) => void; disabled?: boolean }) {
-  const [names, setNames] = useState<Record<string, string | null>>({});
+  // What is added here brings its own name.
+  const [names, setNames] = usePlaceNames(value);
   const [text, setText] = useState('');
   const [hits, setHits] = useState<Hit[]>();
   const [problem, setProblem] = useState('');
@@ -63,15 +54,6 @@ export function Places({ value, change, disabled }: { value: Place[]; change: (p
     const { collections } = await request<{ collections: Collection[] }>(`/sites/${id}/collections`, { signal });
     return { id, collections };
   }, []);
-
-  // Names of what was chosen before. What is added here brings its own.
-  useEffect(() => {
-    const unknown = value.filter((place) => place.kind !== 'folder' && !(keyOf(place) in names));
-    if (!unknown.length) return;
-    void send('/roles/places', 'POST', '', { places: unknown }).then(({ names: found }) => {
-      if (Array.isArray(found)) setNames((now) => ({ ...now, ...Object.fromEntries(unknown.map((place, n) => [keyOf(place), found[n] ?? null])) }));
-    }, () => {});
-  }, [value]);
 
   useEffect(() => {
     if (!site || text.trim().length < 2) return setHits(undefined);
@@ -235,6 +217,7 @@ export function OwnRoles({ changed }: { changed: (roles: Roles) => void }) {
   const [gone, setGone] = useState<OwnRole>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [names] = usePlaceNames(all?.roles.flatMap(({ places }) => places) ?? []);
   const refresh = async (said = '') => {
     setError('');
     setNotice(said);
@@ -247,14 +230,17 @@ export function OwnRoles({ changed }: { changed: (roles: Roles) => void }) {
     }
   };
   useEffect(() => void refresh(), []);
+  // The button that opened it is gone.
+  const heading = useRef<HTMLLegendElement>(null);
+  useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   return <fieldset class="access-policy">
-    <legend>{t('pages.OwnRoles.title')}</legend>
+    <legend ref={heading} tabIndex={-1}>{t('pages.OwnRoles.title')}</legend>
     <p>{t('pages.OwnRoles.intro')}</p>
     {!all ? (error ? <LoadError retry={() => void refresh()}>{t('pages.roleChoice.not_loaded')}</LoadError> : <Skeleton label={t('pages.OwnRoles.loading')} lines={2} />) : <>
       {all.roles.map((role) => <div class="member" key={role.id}>
         <span><strong>{role.name}</strong><small>{[
-          role.reach === 'everywhere' ? t('pages.roleChoice.everywhere') : t('pages.roleChoice.a_part'),
+          role.reach === 'everywhere' ? t('pages.roleChoice.everywhere') : role.reach === 'person' ? t('pages.roleChoice.of_each') : whereOf(role.places, names) || t('pages.roleChoice.a_part'),
           ...role.holds.map((name) => PERMISSIONS[name]?.[0] ?? name),
         ].join(' · ')}</small>
           <small>{role.people ? t('pages.OwnRoles.people', { count: role.people }) : t('pages.OwnRoles.nobody')}</small></span>

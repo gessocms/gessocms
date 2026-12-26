@@ -5,7 +5,7 @@
 //! through:
 //!
 //! 1. other words, links and pictures: the properties that `blocks.json` marks
-//!    as content;
+//!    as content, and the words that a list has for when it is empty;
 //! 2. a copy of a block that stands beside it, with other words;
 //! 3. a new plain block with the look every new one has, and a ready-made
 //!    section that the server built;
@@ -243,7 +243,14 @@ impl Past {
         own.hash(&mut look);
         design.hash(&mut look);
         node.style.hash(&mut look);
-        let binding = node.binding.as_ref().map(serde_json::to_string);
+        let binding = node.binding.clone().map(|mut binding| {
+            // What a list says while it is empty is words. That it says
+            // something is not.
+            if let Some(text) = binding.list.as_mut().and_then(|list| list.empty.as_mut()) {
+                text.clear();
+            }
+            serde_json::to_string(&binding)
+        });
         binding.map(Result::unwrap_or_default).hash(&mut look);
         let mut shape = look.clone();
         // The name of a place stands once on a page, so a copy goes without.
@@ -649,6 +656,28 @@ mod tests {
         let why = needs_design_in_steps(&page(), &after, &steps, &Past::default());
         let why = why.expect("needs the permission");
         assert_eq!((why.what, why.name().as_str()), (what, message));
+    }
+
+    #[test]
+    fn what_an_empty_list_says_is_words() {
+        let bind = |list: Value| {
+            json!({"op": "set_binding", "id": "posts",
+                   "binding": {"collection": "posts", "list": list}})
+        };
+        let says = |text: &str| bind(json!({"empty": text}));
+        let (with, _) = then(&page(), json!([says("Nothing yet.")]));
+        let look = |op: Value| {
+            let (after, steps) = then(&with, json!([op]));
+            needs_design_in_steps(&with, &after, &steps, &Past::default())
+        };
+        assert_eq!(look(says("Come back soon.")), None);
+        for op in [
+            bind(json!({})),
+            bind(json!({"empty": "Nothing yet.", "limit": 3})),
+        ] {
+            assert_eq!(look(op).map(|why| why.what), Some(What::Look));
+        }
+        refused(json!([says("Nothing yet.")]), What::Look, "List of posts");
     }
 
     #[test]

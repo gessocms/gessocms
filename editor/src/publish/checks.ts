@@ -54,6 +54,8 @@ export interface NamedDraft {
   unreadBy?: string;
   /** When it goes live by itself. */
   scheduled_for?: string;
+  /** The release that it waits in. */
+  release?: Belongs;
   /** What to look at in it, the worst first. */
   findings: Finding[];
 }
@@ -77,6 +79,12 @@ export interface Planned {
   current: boolean;
 }
 
+export interface Belongs {
+  id: string;
+  name: string;
+  publishAt: string | null;
+}
+
 export interface Checks {
   /** What this answer is about. Publishing sends it back, and the server refuses when the draft has moved. */
   seen: string;
@@ -91,6 +99,8 @@ export interface Checks {
   standing: Standing;
   waiting: Others[];
   plan?: Planned | null;
+  /** The release that it waits in, with its day once it is planned. */
+  release?: Belongs | null;
   /** Somebody else has to approve it first. */
   review: boolean;
   /** Whether the menu leads there, or to `list`. `null`: it cannot be put there with this. */
@@ -163,12 +173,12 @@ export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts
 
 /** The same for whoever has just approved the draft: what others wrote in it was read. */
 export const approvedGoes = (checks: Checks) =>
-  checks.standing.public && !checks.review && !checks.plan && !checks.waiting.some(({ agent }) => agent)
+  checks.standing.public && !checks.review && !checks.plan && !checks.release && !checks.waiting.some(({ agent }) => agent)
   && !checks.findings.some(({ level, known }) => level === 'stop' || (level === 'warn' && !known)) && !asks(checks.drafts);
 
 /** The same for a draft that says again what was online a moment ago. Whatever there is to look at, visitors have read it. */
-export const goesBack = ({ standing, review, plan, waiting, findings }: Checks) =>
-  standing.public && !review && !plan && !waiting.length && !findings.some(({ level }) => level === 'stop');
+export const goesBack = ({ standing, review, plan, release, waiting, findings }: Checks) =>
+  standing.public && !review && !plan && !release && !waiting.length && !findings.some(({ level }) => level === 'stop');
 
 /** "Still our suggestions: 2 texts · 1 older problem on this page". Words of the example are no problem of their own. */
 export function olderText(older: readonly Finding[]): string {

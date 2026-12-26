@@ -6,13 +6,13 @@ import './alsoDrafts.css';
 import { t } from '../words';
 
 /** What it is, and where visitors find it. */
-function about({ kind, path, collection, sample, scheduled_for, unreadBy, waiting = [], review, public: older }: NamedDraft): string {
+function about({ kind, path, collection, sample, scheduled_for, unreadBy, waiting = [], review, release, public: older }: NamedDraft): string {
   const what = kind === 'template' ? t('collections.AlsoDrafts.design_of_these_pages')
     : kind === 'part' ? t('publish.too.part')
     : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : t('collections.AlsoDrafts.page_at', { path }))
     : [collection, sample && t('collections.AlsoDrafts.sample_text')].filter(Boolean).join(', ');
   const others = waiting.filter(({ agent }) => !agent || !unreadBy).map(({ name }) => name ?? t('publish.others.former'));
-  return [what, older && t('publish.too.older'), others.length > 0 && t('publish.too.others', { who: others.join(', ') }), review && t('publish.too.review'), scheduled_for && t('collections.AlsoDrafts.planned_for_2', { scheduled_for: plannedText(scheduled_for) }), unreadBy && t('publish.too.unread', { agent: unreadBy })].filter(Boolean).join(', ');
+  return [what, older && t('publish.too.older'), others.length > 0 && t('publish.too.others', { who: others.join(', ') }), review && t('publish.too.review'), release && t('publish.too.release', { name: release.name }), !release && scheduled_for && t('collections.AlsoDrafts.planned_for_2', { scheduled_for: plannedText(scheduled_for) }), unreadBy && t('publish.too.unread', { agent: unreadBy })].filter(Boolean).join(', ');
 }
 
 /** What to look at in one of them. What is only good to know waits until somebody opens it. */

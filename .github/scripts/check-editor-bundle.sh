@@ -22,6 +22,7 @@
 # assets/savedTemplates.js, loaded by Layouts and by the menu of a page, and
 # assets/templateFiles.js, loaded from there to use or make a template file;
 # assets/addonFiles.js, loaded by Add-ons for those that other people made;
+# assets/locations.js, loaded by Locations or Head office: one brand with many websites;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/connect.js, loaded by AI apps: how to connect one, and the list;
 # assets/apiKeys.js, loaded by the API keys tab of the settings;
@@ -333,10 +334,10 @@ declare -A ON_DEMAND=(
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-13568}"
-  # The settings screens that Workspace opens one at a time.
   # One brand with many websites: locations with groups, values and a table from a file, what is shared,
   # services with exceptions, changes with progress, requests, and the side of a location.
   ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-30720}"
+  # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9216}"
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of

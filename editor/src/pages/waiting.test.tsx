@@ -48,6 +48,11 @@ it('does not call it waiting when something is only told', async () => {
   await show(['schedule_published', 'schedule_failed']);
   expect(host.textContent).toContain('One thing is waiting for you.');
   expect(host.querySelector('.home section h2')!.textContent).toBe('Waiting for you');
+  // What is counted is what stands below it. The rest has a heading of its own.
+  const section = host.querySelector('.home section')!;
+  expect([...section.querySelectorAll('ul')].map((list) => list.children.length)).toEqual([1, 1]);
+  expect(section.querySelector('ul + h3 + ul')!.textContent).toContain('Went online as planned');
+  expect(section.querySelector('h3')!.textContent).toBe('What happened');
 });
 
 it('has a dot on the way to the messages on a phone', async () => {

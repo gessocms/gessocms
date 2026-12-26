@@ -1,6 +1,9 @@
 //! What guests read. Kept apart so that it can be translated in one place.
 
 pub(super) const BADGE: &str = "Draft preview";
+/// The list of drafts that the link leads to.
+pub(super) const DRAFTS: &str = "Drafts to look at";
+pub(super) const UNTITLED: &str = "Untitled";
 pub(super) const UNTIL: &str = "Until";
 pub(super) const COMMENTS: &str = "Comments";
 pub(super) const CLOSE: &str = "Close";
@@ -20,6 +23,10 @@ pub(super) const SCRIPT: &[(&str, &str)] = &[
     (
         "pointing",
         "Choose a text on the page. The arrow keys go from one to the next, Enter takes it and Escape goes back.",
+    ),
+    (
+        "touching",
+        "Choose a text on the page. Swipe to see more of it.",
     ),
     ("about", "About: "),
     ("nowhere", "This text is not on the page any more."),
