@@ -181,7 +181,7 @@ function ValuesForm({ api, values, saved }: { api: Brand; values: Record<string,
   }}>
     <h2>{t('locations.Home.facts_about_your_location')}</h2>
     <p>{t('locations.Home.head_office_uses_them_in')}</p>
-    <div class="settings-fields">{Object.keys(values).map((key) => <label key={key}>{`{${key}}`}
+    <div class="settings-fields">{Object.keys(values).filter((key) => key !== 'name').map((key) => <label key={key}>{`{${key}}`}
       <Input maxLength={2000} value={draft[key] ?? ''} disabled={busy} onInput={(e) => { errors.clear(); setDraft({ ...draft, [key]: e.currentTarget.value }); }} {...errors.at('values')} />
     </label>)}</div>
     {errors.note('values')}

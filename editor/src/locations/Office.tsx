@@ -50,7 +50,7 @@ export function Office({ api, office, reload }: { api: Brand; office: State; rel
 }
 
 function OfficeSettings({ api, office, close, saved }: { api: Brand; office: State; close: () => void; saved: () => void }) {
-  const [start] = useState({ name: office.name, ownUpdates: office.ownUpdates, keys: office.keys.join(', ') });
+  const [start] = useState({ name: office.name, ownUpdates: office.ownUpdates, keys: office.keys.filter((key) => key !== 'name').join(', ') });
   const [draft, setDraft] = useState(start);
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();

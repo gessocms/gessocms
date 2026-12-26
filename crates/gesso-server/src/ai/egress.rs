@@ -382,7 +382,9 @@ async fn resolve_url<R: Resolve>(
             }
         }
     }
-    let ip = *ips.first().ok_or(EgressError::Dns)?;
+    // `localhost` is often ::1 first, and servers there listen on 127.0.0.1.
+    let here = ips.iter().find(|ip| ip.is_ipv4() && ip.is_loopback());
+    let ip = *here.or(ips.first()).ok_or(EgressError::Dns)?;
     Ok(Dest {
         host: host
             .trim_start_matches('[')

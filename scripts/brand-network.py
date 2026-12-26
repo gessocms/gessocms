@@ -11,7 +11,7 @@ the published files of every location. It says how long each step took and what 
 programs together cost, at rest and while they fetch. Only the standard library,
 and nothing but 127.0.0.1.
 """
-import argparse, concurrent.futures, hashlib, json, os, shutil, subprocess, sys, tempfile, time, uuid
+import argparse, concurrent.futures, hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
 import footprint
 from footprint import API, MB, Client, Server, free_port, usage
 
@@ -93,8 +93,13 @@ def until(done, what, seconds=180, every=0.05):
     return time.monotonic() - began
 
 
+def new_id():
+    signs = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+    return '01' + ''.join(random.choices(signs, k=24))
+
+
 def block(kind, children=(), **props):
-    return {'id': uuid.uuid4().hex, 'kind': kind, 'props': props, 'children': list(children)}
+    return {'id': new_id(), 'kind': kind, 'props': props, 'children': list(children)}
 
 
 def items_of(collection):

@@ -32,10 +32,6 @@ impl Appearance {
         all
     }
 
-    pub(crate) fn hrefs(&self) -> Vec<String> {
-        self.links.iter().map(|link| link.href.clone()).collect()
-    }
-
     /// This document with what head office shares. The parts in `free` stay as
     /// they are here, and so do entries of the menu that are not in `theirs`.
     fn with(

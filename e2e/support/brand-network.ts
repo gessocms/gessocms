@@ -8,6 +8,7 @@ type Shot = (page: Page, name: string) => Promise<unknown>;
 type Node = { id: string; children: Node[] };
 
 const LOCAL = ['--brand-local'];
+const [VISIT, PLACE, OURS] = ['V', 'P', '0'].map((sign) => '01' + sign.repeat(24));
 const text = (id: string, words: string) => ({ id, kind: 'text', props: { text: words }, children: [] });
 
 /** Clicks and typing in the page between two moments. Counted by the page itself. */
@@ -61,8 +62,8 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     const { root } = await call<{ root: Node }>(office, 'GET', `/api/editor/pages/${page.id}`);
     const change = (patch: unknown[]) => call(office, 'POST', `${site}/pages/${page.id}/changes`, { patch, keep: true });
     await change([
-      { op: 'insert', parent: root.id, index: 0, node: text('visit', 'Visit us in {city}, call {phone}.') },
-      { op: 'insert', parent: root.id, index: 1, node: { id: 'place', kind: 'part', props: { part: place.id }, children: [] } },
+      { op: 'insert', parent: root.id, index: 0, node: text(VISIT, 'Visit us in {city}, call {phone}.') },
+      { op: 'insert', parent: root.id, index: 1, node: { id: PLACE, kind: 'part', props: { part: place.id }, children: [] } },
     ]);
 
     await screen(head);
@@ -76,7 +77,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     // A location, with an invitation that is shown once.
     await button(office, 'New location').click();
     const form = office.getByRole('dialog', { name: 'New location' });
-    await form.getByLabel('Name').fill('Austin');
+    await form.getByLabel('Name', { exact: true }).fill('Austin');
     await form.getByLabel('Groups').fill('Texas');
     await form.getByLabel('{city}').fill('Austin');
     await look(office, 'new location');
@@ -126,7 +127,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     const first = await shown('/visit/', (html) => html.includes('Visit us in Austin, call 555 0100.'));
 
     // One more change, counted from the screen: nothing but two clicks, for one location or for hundreds.
-    await change([{ op: 'set', id: 'visit', prop: 'text', value: 'Closed on Monday in {city}. {phone}' }]);
+    await change([{ op: 'set', id: VISIT, prop: 'text', value: 'Closed on Monday in {city}. {phone}' }]);
     await screen(head);
     await button(office, 'Send a change').waitFor();
     const clicks = await counting(office);
@@ -143,11 +144,11 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await look(local, 'location');
     const own = await call<{ root: Node }>(local, 'GET', `/api/editor/pages/${place.id}`);
     const homeSite = (await call<{ sites: { id: string }[] }>(local, 'GET', '/api/editor/sites')).sites[0].id;
-    await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${place.id}/changes`, { keep: true, patch: [{ op: 'insert', parent: own.root.id, index: 0, node: text('ours', 'Our team in Austin') }] });
+    await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${place.id}/changes`, { keep: true, patch: [{ op: 'insert', parent: own.root.id, index: 0, node: text(OURS, 'Our team in Austin') }] });
     await call(local, 'POST', `/api/editor/pages/${place.id}/publish`);
     const ours = await shown('/visit/', (html) => html.includes('Our team in Austin'));
     // What is fixed says so, wherever somebody tries.
-    const fixed = await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'set', id: 'visit', prop: 'text', value: 'Mine' }] })
+    const fixed = await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'set', id: VISIT, prop: 'text', value: 'Mine' }] })
       .then(() => 'changed', (cause: Error) => cause.message);
 
     // A service that Austin does not have, and asks for.
@@ -181,7 +182,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await look(local, 'leave');
     await button(local, 'Leave').click();
     await local.getByLabel('Head office').waitFor();
-    await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'set', id: 'visit', prop: 'text', value: 'On our own' }] });
+    await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'set', id: VISIT, prop: 'text', value: 'On our own' }] });
     await call(local, 'POST', `/api/editor/pages/${page.id}/publish`);
     const alone = await shown('/visit/', (html) => html.includes('On our own') && html.includes('Our team in Austin'));
     await screen(head);

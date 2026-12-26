@@ -33,7 +33,9 @@ export function LocationTable({ api }: { api: Brand }) {
   useUnsaved(!!invited.length, SHOWN_ONCE);
   if (error && !value) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton rows label={t('locations.Table.loading_locations')} />;
-  const { locations, groups, keys } = value;
+  const { locations, groups } = value;
+  // `{name}` is there without anybody filling it in.
+  const keys = value.keys.filter((key) => key !== 'name');
   const run = async (work: () => Promise<unknown>) => {
     setProblem('');
     try {
