@@ -1,5 +1,6 @@
 //! Making, listing and withdrawing links in the editor.
 
+use super::guest::address;
 use super::ROOT;
 use crate::auth::{hash_for_link, hash_secret, new_secret, AuthUser};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -125,6 +126,8 @@ struct Wish {
     comments: bool,
     /// Who it is for.
     note: Option<String>,
+    /// For a link to the whole site: the id of the draft that it opens at.
+    from: Option<String>,
 }
 
 const MAX_NOTE: usize = 80;
@@ -180,12 +183,15 @@ async fn for_site(
     Path(site): Path<String>,
     Wire(wish): Wire<Wish>,
 ) -> Result<Response, Response> {
-    make(&state, &user, ip, Shows::Site(site), wish).await
+    let mut wish = wish;
+    let from = wish.from.take();
+    make(&state, &user, ip, Shows::Site(site, from), wish).await
 }
 
 enum Shows {
     Draft(Target),
-    Site(String),
+    /// The whole site, opened at this draft.
+    Site(String, Option<String>),
 }
 
 async fn make(
@@ -197,7 +203,7 @@ async fn make(
 ) -> Result<Response, Response> {
     let target = match &shows {
         Shows::Draft(target) => Some(target),
-        Shows::Site(_) => None,
+        Shows::Site(..) => None,
     };
     let allowed = user.require(links::needs(target));
     allowed.map_err(IntoResponse::into_response)?;
@@ -234,12 +240,16 @@ async fn store(
 ) -> Res<(StatusCode, Json<Value>)> {
     let secret = new_secret().map_err(|_| ApiError::internal())?;
     let mut tx = user.begin(&state.pool).await?;
+    let mut first = String::new();
     let (site, target) = match shows {
-        Shows::Site(site) => {
+        Shows::Site(site, from) => {
             validate_id(site).map_err(|_| ApiError::not_found())?;
             gesso_db::sites::get_in(&mut tx, site)
                 .await?
                 .ok_or_else(ApiError::not_found)?;
+            if let Some(from) = from {
+                first = path_in(&mut tx, site, from).await?.unwrap_or_default();
+            }
             (site.clone(), None)
         }
         Shows::Draft(target) => {
@@ -281,8 +291,25 @@ async fn store(
     };
     tx.commit().await.map_err(DbError::from)?;
     let mut answer = view(&link, 0, user);
-    answer["url"] = json!(format!("{}{ROOT}/{secret}/", state.origin));
+    let url = address(&format!("{}{ROOT}/{secret}", state.origin), &first);
+    answer["url"] = json!(url);
     Ok((StatusCode::CREATED, Json(answer)))
+}
+
+/// Where this draft of the site is, if it has a page.
+async fn path_in(
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<Option<String>, DbError> {
+    let Some(target) = gesso_db::targets::find_in(conn, id).await? else {
+        return Ok(None);
+    };
+    let about = gesso_db::targets::info_in(conn, &target).await?;
+    match about.filter(|about| about.site_id == site) {
+        Some(_) => drafts::path_of(conn, &target).await,
+        None => Ok(None),
+    }
 }
 
 #[derive(Deserialize)]

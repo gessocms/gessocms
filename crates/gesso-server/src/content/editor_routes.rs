@@ -158,6 +158,9 @@ struct PatchSite {
     lang: Option<String>,
     /// The other languages, in the order in which visitors choose from them.
     languages: Option<Vec<String>>,
+    /// Pages in the folder of a language that comes or goes may change theirs.
+    #[serde(rename = "pagesChangeLanguage", default)]
+    pages_change_language: bool,
     /// A name like `Europe/Lisbon`, or `UTC`.
     #[serde(rename = "timeZone")]
     time_zone: Option<String>,
@@ -268,7 +271,7 @@ async fn patch_site(
                 .insert(languages::MORE_KEY.into(), more.into()),
         };
     }
-    speak(&mut tx, &before, &mut site).await?;
+    speak(&mut tx, &before, &mut site, body.pages_change_language).await?;
     if let Some(zone) = body.time_zone.as_deref().and_then(Zone::named) {
         if zone != before.time_zone() {
             move_days(&mut tx, &id, &zone, body.midnight_dates).await?;
@@ -347,7 +350,7 @@ async fn patch_site(
 
 /// Bring what is written along when the languages of a site change. A language
 /// goes only when nothing is left in it, and a new one needs its folder.
-async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site) -> Res<()> {
+async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site, moves: bool) -> Res<()> {
     let was = Languages::of(&before.settings);
     let mut now = Languages::of(&site.settings);
     if was.main() != now.main() {
@@ -361,6 +364,8 @@ async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site) -> Res<()>
     }
     for lang in was.more().iter().filter(|lang| now.find(lang).is_none()) {
         empty(tx, &site.id, &was, lang).await?;
+        let main = now.name(now.main());
+        housed(tx, &site.id, (lang, false), &main, moves).await?;
     }
     for lang in now.more().iter().filter(|lang| was.find(lang).is_none()) {
         let folder = languages::folder(lang);
@@ -377,6 +382,7 @@ async fn speak(tx: &mut gesso_db::Tx, before: &Site, site: &mut Site) -> Res<()>
                 format!("{name} already uses the address /{folder}/, which this language needs."),
             ));
         }
+        housed(tx, &site.id, (lang, true), &now.name(lang), moves).await?;
     }
     // As they are read: without doubles, and without the main one.
     let more = std::mem::take(&mut now).more().to_vec();
@@ -402,6 +408,56 @@ async fn empty(tx: &mut gesso_db::Tx, site: &str, all: &Languages, lang: &str) -
         ));
     }
     Ok(translations::forget_in(tx, site, lang).await?)
+}
+
+/// Ask first when pages in the folder of `lang` would count as `becomes` from
+/// now on: a page about IT services may be at `/it`, and visitors see at once
+/// what language a page says it is in.
+async fn housed(
+    tx: &mut gesso_db::Tx,
+    site: &str,
+    (lang, comes): (&str, bool),
+    becomes: &str,
+    moves: bool,
+) -> Res<()> {
+    const NAMED: i64 = 5;
+    let folder = languages::folder(lang);
+    let (pages, count) = translations::housed_in(tx, site, &folder, NAMED).await?;
+    let Some(first) = pages.first() else {
+        return Ok(());
+    };
+    if comes && first.tied {
+        return Err(Fail::field(
+            "languages",
+            format!(
+                "“{}” is at {} and has translations, so it cannot become {becomes}. Give it another address first.",
+                first.title,
+                address::url_path(&first.slug)
+            ),
+        ));
+    }
+    if moves {
+        return Ok(());
+    }
+    let message = format!(
+        "Pages at the address /{folder} would count as {becomes} ({count}), such as “{}”. \
+         Say with pagesChangeLanguage that this is right.",
+        first.title
+    );
+    let pages: Vec<_> = pages
+        .iter()
+        .map(|page| serde_json::json!({ "title": page.title, "path": address::url_path(&page.slug) }))
+        .collect();
+    Err(Fail::Body(
+        axum::http::StatusCode::CONFLICT,
+        Box::new(serde_json::json!({
+            "error": "pages_change_language",
+            "language": becomes,
+            "count": count,
+            "pages": pages,
+            "message": message,
+        })),
+    ))
 }
 
 /// Dates that an import read as a day stay that day. Of older imports nobody

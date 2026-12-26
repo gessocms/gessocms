@@ -11,9 +11,9 @@
     "Each page has a copy in another language, with an address of its own. A translation starts as a draft. Visitors see it once it is published.",
     "Cada página tiene una copia en otro idioma, con una dirección propia. Una traducción empieza como borrador. Los visitantes la ven cuando se publica."
   ],
-  "Languages.designs": [
-    "Designs of pages",
-    "Diseños de páginas"
+  "Languages.about_words": [
+    "These words have no draft. Visitors see them as soon as you publish them here.",
+    "Estas palabras no tienen borrador. Los visitantes las ven en cuanto las publicas aquí."
   ],
   "Languages.draft": [
     "not published",
@@ -63,6 +63,10 @@
     "Open in {name}",
     "Abrir en {name}"
   ],
+  "Languages.open_translation": [
+    "Open {title} in {name}",
+    "Abrir {title} en {name}"
+  ],
   "Languages.original": [
     "Original",
     "Original"
@@ -111,10 +115,6 @@
     "Each entry has the title of its translated page. Pages without a translation are left out.",
     "Cada entrada tiene el título de su página traducida. Las páginas sin traducción se omiten."
   ],
-  "MenuWords.footer": [
-    "Text of the footer",
-    "Texto del pie de página"
-  ],
   "MenuWords.no_menu": [
     "The menu has no entries.",
     "El menú no tiene entradas."
@@ -134,6 +134,10 @@
   "Translate.address": [
     "Web address",
     "Dirección web"
+  ],
+  "Translate.empty_list": [
+    "Shown while the list is empty",
+    "Se muestra mientras la lista está vacía"
   ],
   "Translate.from": [
     "{title}, from {from} into {to}.",
@@ -183,25 +187,9 @@
     "Translation saved as a draft",
     "Traducción guardada como borrador"
   ],
-  "Translate.search_text": [
-    "Description for search engines",
-    "Descripción para buscadores"
-  ],
-  "Translate.search_title": [
-    "Title for search engines",
-    "Título para buscadores"
-  ],
   "Translate.shared": [
     "Shared parts on this page are translated once, for every page that has them:",
     "Las partes compartidas de esta página se traducen una vez, para todas las páginas que las tienen:"
-  ],
-  "Translate.shared_text": [
-    "Description of shared links",
-    "Descripción de enlaces compartidos"
-  ],
-  "Translate.shared_title": [
-    "Title of shared links",
-    "Título de enlaces compartidos"
   ],
   "Translate.start": [
     "Save as a draft",

@@ -6,9 +6,10 @@ use crate::http::wire::Res;
 use crate::http::AppState;
 use crate::publish::seen::{self, Planned};
 use gesso_core::content::{is_address, Target, TargetKind};
+use gesso_db::releases::{self, Belongs};
 use gesso_db::standing::{self, Standing};
 use gesso_db::targets::Doc;
-use gesso_db::{approvals, pending, DbError};
+use gesso_db::{approvals, pending, translations, DbError};
 use serde::Serialize;
 use sqlx::SqliteConnection;
 
@@ -40,6 +41,8 @@ pub(super) struct Waiting {
     pub others: Vec<Others>,
     /// The date it goes live by itself. Publishing now ends that.
     pub plan: Option<Planned>,
+    /// The release that it waits in. Publishing now takes it out of the rest.
+    pub release: Option<Belongs>,
     /// It has to be reviewed before it can go out.
     pub review: bool,
     /// Whether the menu leads to this page, or to the list of these items.
@@ -51,7 +54,7 @@ pub(super) struct Waiting {
     pub shown_on: Option<ShownOn>,
     /// The name of the items whose pages this layout is for.
     pub lays: Option<String>,
-    /// It is public, needs no review, is not planned for a date, and holds only
+    /// It is public, needs no review, is in no release, is not planned for a date, and holds only
     /// what this person wrote or kept. A shared part has to stand where visitors
     /// see it. Whether it can go out at once is then up to the findings.
     pub plain: bool,
@@ -70,7 +73,8 @@ pub(crate) struct ListPage {
     pub online: bool,
 }
 
-/// `first`: only while no other item of the collection is public.
+/// The page that lists an item, in the language of that item. `first`: only
+/// while no other item of the collection is public in this language.
 pub(crate) async fn list_page(
     conn: &mut SqliteConnection,
     item: &str,
@@ -80,16 +84,32 @@ pub(crate) async fn list_page(
         "SELECT p.id, iif(p.published_at IS NULL, p.title, coalesce(p.published_title, p.title)) AS title,
           p.slug, p.published_at IS NOT NULL AS online
          FROM items i JOIN collections c ON c.id = i.collection_id
-         JOIN pages p ON p.site_id = c.site_id AND p.slug = c.route AND p.page_kind = 'page'
+         JOIN pages p ON p.site_id = c.site_id AND p.page_kind = 'page'
+           AND p.slug = substr(i.slug, 1, instr(i.slug, '/')) || c.route
          WHERE i.id = ?1 AND p.deleted_at IS NULL AND c.route <> ''
            AND NOT (?2 AND EXISTS (SELECT 1 FROM items o WHERE o.collection_id = c.id
                                    AND o.id <> i.id AND o.published_at IS NOT NULL
+                                   AND substr(o.slug, 1, instr(o.slug, '/'))
+                                       = substr(i.slug, 1, instr(i.slug, '/'))
                                    AND o.deleted_at IS NULL))",
     )
     .bind(item)
     .bind(first)
     .fetch_optional(conn)
     .await?)
+}
+
+/// Whether a page or an item is in another language than the main one.
+pub(crate) async fn is_translated(
+    conn: &mut SqliteConnection,
+    about: &Facts,
+) -> Result<bool, DbError> {
+    let all = translations::languages_in(conn, &about.site).await?;
+    let lang = match about.target.kind {
+        TargetKind::Page => all.at(&about.slug),
+        TargetKind::Item => all.of_item(&about.slug),
+    };
+    Ok(all.folder(lang).is_some())
 }
 
 /// `after`: what the draft would say, before anybody has made it say so.
@@ -120,6 +140,7 @@ pub(super) async fn of(
         }
     };
     let plan = seen::planned(&mut conn, me, target).await?;
+    let release = releases::belongs_in(&mut conn, target).await?;
     // The name of the site leads to the front page, and a menu that has to be
     // reviewed does not change along.
     let is_page = target.kind == TargetKind::Page && is_address(&facts.slug);
@@ -130,6 +151,11 @@ pub(super) async fn of(
     let slug = match &list {
         Some(list) => Some(&list.slug),
         None => Some(&facts.slug).filter(|slug| is_page && !slug.is_empty()),
+    };
+    // The menu of another language is the one of the main language, translated.
+    let slug = match slug {
+        Some(_) if is_translated(&mut conn, facts).await? => None,
+        slug => slug,
     };
     let menu = match slug {
         Some(slug) if !approvals::required(&mut conn, &facts.site).await? => {
@@ -161,11 +187,13 @@ pub(super) async fn of(
     .await
     .map_err(DbError::from)?;
     let nobody = others.is_empty() && standing.unread_by.is_none();
-    let plain = standing.public && !review && nobody && plan.is_none() && !unseen;
+    let plain =
+        standing.public && !review && nobody && plan.is_none() && release.is_none() && !unseen;
     Ok(Waiting {
         standing,
         others,
         plan,
+        release,
         review,
         menu,
         list,

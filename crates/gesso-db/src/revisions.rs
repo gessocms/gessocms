@@ -55,6 +55,8 @@ pub struct Base<'a> {
     /// Overlaps up to this revision were shown to the author, who chose to
     /// overwrite them.
     pub accept: Option<i64>,
+    /// Nobody may have written since `revision`, not even what would fit.
+    pub exact: bool,
 }
 
 /// The latest write to a draft.

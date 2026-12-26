@@ -180,7 +180,9 @@
       const sheet = make('div', '', { className: 'sheet', tabIndex: 0 });
       sheet.setAttribute('role', 'application');
       sheet.setAttribute('aria-label', words.pointing);
-      const hint = make('p', words.pointing, { className: 'pointing' });
+      // A phone has no keys to speak of.
+      const keys = matchMedia('(any-hover: hover)').matches;
+      const hint = make('p', keys ? words.pointing : words.touching, { className: 'pointing' });
       hint.setAttribute('role', 'status');
       sheet.append(hint);
       const base = frame.getBoundingClientRect();

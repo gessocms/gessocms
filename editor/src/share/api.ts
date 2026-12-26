@@ -60,7 +60,8 @@ export const readLinks = (draft: Draft, signal?: AbortSignal) => request<Links>(
 export const makeLink = (draft: Draft, whole: boolean, wish: Wish) =>
   request<PreviewLink & { url: string }>(
     whole ? `/sites/${encodeURIComponent(draft.siteId)}/preview-links` : of(draft),
-    { method: 'POST', body: wish },
+    // A link to the whole site opens where it was made.
+    { method: 'POST', body: whole ? { ...wish, from: draft.id } : wish },
   );
 
 export const readAllLinks = (siteId: string, signal?: AbortSignal) =>

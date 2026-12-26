@@ -141,10 +141,11 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   useEffect(() => onOpened(setOpened), []);
   const main = useRef<HTMLElement>(null);
   const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere()), !!collections && !!state.desk);
-  // The first choice of the menu moves people on into the screen it opened.
+  // The first choice of the menu moves people on into the screen it opened, and so does a link that went with the last one.
   const before = useRef(at);
   useEffect(() => {
-    if (before.current !== at && document.activeElement?.closest('.site-nav')) main.current?.focus({ preventScroll: true });
+    const { activeElement } = document;
+    if (before.current !== at && (activeElement === document.body || activeElement?.closest('.site-nav'))) main.current?.focus({ preventScroll: true });
     before.current = at;
   }, [at]);
 

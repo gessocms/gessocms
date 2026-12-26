@@ -215,8 +215,85 @@ fn validation(err: ValidationError) -> Fail {
     }
 }
 
+/// A body that is JSON and has another form, with the place where it differs
+/// and why. The editor shows only that it was refused; a program is told more.
+fn misshapen(bytes: &[u8], err: &serde_json::Error) -> Fail {
+    if !err.is_data() {
+        return parse_fail();
+    }
+    let why = err.to_string();
+    let why = why.rsplit_once(" at line ").map_or(&*why, |(why, _)| why);
+    misshapen_at(&place(bytes, err.line(), err.column()), why)
+}
+
+/// The same for a place that is known.
+pub(crate) fn misshapen_at(at: &str, why: &str) -> Fail {
+    Fail::Body(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Box::new(json!({
+            "error": "validation",
+            "message": INVALID,
+            "shape": { "at": at, "why": why },
+        })),
+    )
+}
+
+/// The keys and positions that lead to a place in JSON: `options.fields[2].key`.
+fn place(json: &[u8], line: usize, column: usize) -> String {
+    let above: usize = json
+        .split_inclusive(|b| *b == b'\n')
+        .take(line - 1)
+        .map(<[u8]>::len)
+        .sum();
+    let mut rest = json[..json.len().min(above + column)].iter().copied();
+    // What is open there, each with the key or the position it is at.
+    let mut open: Vec<(Option<String>, usize)> = Vec::new();
+    let mut word: Option<String> = None;
+    while let Some(byte) = rest.next() {
+        match byte {
+            b'{' => open.push((Some(String::new()), 0)),
+            b'[' => open.push((None, 0)),
+            b'}' | b']' => drop(open.pop()),
+            b',' => {
+                if let Some((key, n)) = open.last_mut() {
+                    *n += 1;
+                    key.iter_mut().for_each(String::clear);
+                }
+            }
+            b':' => {
+                if let (Some((Some(key), _)), Some(word)) = (open.last_mut(), word.take()) {
+                    *key = word;
+                }
+            }
+            b'"' => {
+                let mut text = Vec::new();
+                while let Some(byte) = rest.next().filter(|b| *b != b'"') {
+                    text.push(byte);
+                    if byte == b'\\' {
+                        text.extend(rest.next());
+                    }
+                }
+                word = Some(String::from_utf8_lossy(&text).into_owned());
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    for (key, n) in open {
+        match key {
+            Some(key) if out.is_empty() => out = key,
+            Some(key) if key.is_empty() => {}
+            Some(key) => out.push_str(&format!(".{key}")),
+            None => out.push_str(&format!("[{n}]")),
+        }
+    }
+    out
+}
+
+const INVALID: &str = "invalid request";
+
 pub(crate) fn parse_fail() -> Fail {
-    ApiError::unprocessable("invalid request").into()
+    ApiError::unprocessable(INVALID).into()
 }
 
 fn is_json(headers: &axum::http::HeaderMap) -> bool {
@@ -239,7 +316,8 @@ impl<T: WireBody> FromRequest<AppState> for Wire<T> {
 
     async fn from_request(req: Request, _: &AppState) -> Res<Self> {
         let text = json_text(req, T::MAX_BYTES).await?;
-        let value: T = serde_json::from_str(&text).map_err(|_| parse_fail())?;
+        let value: T =
+            serde_json::from_str(&text).map_err(|err| misshapen(text.as_bytes(), &err))?;
         value.validate()?;
         Ok(Wire(value))
     }
@@ -272,6 +350,53 @@ pub(crate) fn json_text(
         if bytes.len() > most {
             return Err(ApiError::payload_too_large());
         }
-        String::from_utf8(bytes.into()).map_err(|_| ApiError::unprocessable("invalid request"))
+        String::from_utf8(bytes.into()).map_err(|_| ApiError::unprocessable(INVALID))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gesso_core::content::FieldOptions;
+
+    #[test]
+    fn a_wrong_form_says_where_and_why() {
+        #[derive(Debug, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Body {
+            #[allow(dead_code)]
+            name: String,
+            #[allow(dead_code)]
+            options: FieldOptions,
+        }
+        let told = |raw: &str| {
+            let err = serde_json::from_str::<Body>(raw).unwrap_err();
+            let (_, body) = misshapen(raw.as_bytes(), &err).body();
+            let part = |name: &str| body["shape"][name].as_str().unwrap_or("-").to_owned();
+            (part("at"), part("why"))
+        };
+        for (raw, at, why) in [
+            (
+                r#"{"name":"a","options":{"min":1,"choices":["b"]}}"#,
+                "options",
+                "unknown field `choices`, expected one of `default`",
+            ),
+            (
+                r#"{"name":"a\\\",\"","options":{"unique":"yes"}}"#,
+                "options.unique",
+                "invalid type: string \"yes\", expected a boolean",
+            ),
+            (
+                "{\"name\":\"é\",\n\"options\":{\"fields\":[{\"key\":\"a\",\"name\":\"A\",\"type\":\"text\"},\n{\"key\":\"b\"}]}}",
+                "options.fields[1]",
+                "missing field `name`",
+            ),
+            (r#"{"nam":"a"}"#, "", "unknown field `nam`"),
+            ("{", "-", "-"),
+        ] {
+            let (where_, said) = told(raw);
+            assert_eq!(where_, at, "{raw}");
+            assert!(said.starts_with(why), "{said}");
+        }
+    }
 }

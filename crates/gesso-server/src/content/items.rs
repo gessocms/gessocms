@@ -103,6 +103,36 @@ fn ids_of<'a>(links: impl Iterator<Item = value::Link<'a>>) -> Vec<String> {
     ids.into_iter().map(str::to_owned).collect()
 }
 
+/// Names for what references point at. Of a draft outside the part of the site
+/// that somebody works on they read that it is there, and nothing about it: a
+/// reference to it is not a broken one.
+async fn refs_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    ids: &[String],
+    reach: &Reach,
+) -> Result<Vec<Choice>, DbError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut found = listing::choices_in(conn, site_id, ids, reach).await?;
+    if reach.is_limited() && found.len() < ids.len() {
+        let all = listing::choices_in(conn, site_id, ids, &Reach::Everywhere).await?;
+        let hidden = all.into_iter().filter(|choice| choice.state != "trashed");
+        let hidden: Vec<Choice> = hidden
+            .filter(|choice| !found.iter().any(|known| known.id == choice.id))
+            .map(|choice| Choice {
+                title: String::new(),
+                slug: String::new(),
+                state: "outside".into(),
+                ..choice
+            })
+            .collect();
+        found.extend(hidden);
+    }
+    Ok(found)
+}
+
 /// Names for what these versions of one item point at.
 pub(crate) async fn named_by(
     conn: &mut SqliteConnection,
@@ -117,7 +147,7 @@ pub(crate) async fn named_by(
     let data = || versions.iter().map(|item| &item.data);
     let ids = ids_of(data().flat_map(|data| value::references(&fields, data)));
     let files = ids_of(data().flat_map(|data| value::files(&fields, data)));
-    let refs = listing::choices_in(conn, site_id, &ids, reach).await?;
+    let refs = refs_in(conn, site_id, &ids, reach).await?;
     Ok((refs, handlers::named_in(conn, &files).await?))
 }
 
@@ -145,10 +175,7 @@ pub(crate) async fn body_of(
             .path_of(&item.slug)
             .map(|path| address::url_path(&path)),
         problems: items::problems_in(conn, &item).await?,
-        refs: match ids.is_empty() {
-            true => Vec::new(),
-            false => listing::choices_in(conn, &collection.site_id, &ids, reach).await?,
-        },
+        refs: refs_in(conn, &collection.site_id, &ids, reach).await?,
         media: handlers::named_in(conn, &files).await?,
         lang: translations::language_of_item(conn, &collection.site_id, &item.slug).await?,
         site_id: collection.site_id,
@@ -296,6 +323,9 @@ struct Row {
     /// `in_review`, `changes_requested` or `approved`.
     review: Option<String>,
     standing: Standing,
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
     data: Map<String, Value>,
 }
 
@@ -361,10 +391,16 @@ async fn rows(
         reach: reach.clone(),
     };
     let page = listing::list_in(&mut tx, &query, &fields).await?;
-    let rows: Vec<Row> = page.items.into_iter().map(row).collect();
+    let mut rows: Vec<Row> = page.items.into_iter().map(row).collect();
+    let all = rows.iter().map(|row| (&*row.id, &*row.slug)).collect();
+    if let Some(names) = translations::names_in(&mut tx, &collection.site_id, all).await? {
+        for (row, name) in rows.iter_mut().zip(names) {
+            row.language = Some(name);
+        }
+    }
     let data = || rows.iter().map(|row| &row.data);
     let ids = ids_of(data().flat_map(|data| value::references(&shown, data)));
-    let refs = listing::choices_in(&mut tx, &collection.site_id, &ids, &reach).await?;
+    let refs = refs_in(&mut tx, &collection.site_id, &ids, &reach).await?;
     // The first of a gallery stands for all of them in a table.
     let files = ids_of(data().flat_map(|data| {
         let mut files = value::files(&shown, data);
@@ -402,6 +438,7 @@ fn row(listed: Listed) -> Row {
         scheduled_for: listed.standing.goes_live_at.clone(),
         review: listed.standing.review.clone(),
         standing: listed.standing,
+        language: None,
         id: item.id,
         slug: item.slug,
         data: item.data,
@@ -681,6 +718,9 @@ pub(crate) struct PatchItem {
     seo: Option<Map<String, Value>>,
     /// Draft revision the writer had on screen. Without it nothing is compared.
     base: Option<i64>,
+    /// Refuse it when anybody has written since `base`, also when it would fit.
+    #[serde(default)]
+    exact: bool,
     /// The tab. Its own earlier writes count as seen.
     client: Option<String>,
     /// Names this write, so sending it twice applies it once.
@@ -729,6 +769,7 @@ impl PatchItem {
             client: self.client.as_deref(),
             batch: self.batch.as_deref(),
             accept: self.accept,
+            exact: self.exact,
         }
     }
 

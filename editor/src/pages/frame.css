@@ -95,7 +95,7 @@
 .bell-panel:focus { outline: none; }
 .bell-panel > header { display: flex; align-items: center; justify-content: space-between; margin-right: -10px; }
 .bell-panel h2 { margin: 0; font-size: var(--text-lead); }
-.bell-panel h3 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-body); }
+.bell-panel h3, .rows-told { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-body); }
 .bell-panel p { margin: 0; color: var(--muted); }
 .bell-panel > .g-button { margin: var(--space-2) 0 0 -14px; }
 

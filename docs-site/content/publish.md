@@ -94,7 +94,7 @@ Set the **Web address of the site** under **Settings** before you publish for th
 
 ## More than one language
 
-An owner adds them under **Settings → Site → Other languages**. Each gets a folder in front of its addresses, such as `/pt-br/`, and the addresses of the main language stay as they are. While a site has one language, nothing of this is on any screen or in any file.
+An owner adds them under **Settings → Site → Other languages**. Each gets a folder in front of its addresses, such as `/pt-br/`, and the addresses of the main language stay as they are. While a site has one language, nothing of this is on any screen or in any file. If a page is at such an address already, for example a page about IT services at `/it/`, Gesso names it and asks first: it would count as a page in that language, and visitors and search engines are told so.
 
 Then **Pages → Languages** lists what the site says, with where each translation stands:
 
@@ -105,7 +105,7 @@ Then **Pages → Languages** lists what the site says, with where each translati
 | 2 texts changed | The original was changed after somebody translated it. The old words are still there. |
 | Translated | Every text has its own words. |
 
-**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
+**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. The words that stand for an empty list are in it too, and those of blocks from add-ons. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
 
 With your own [AI key](@/ai.md), **Suggest texts with AI** fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
 
@@ -120,7 +120,7 @@ To let visitors change the language, turn on **Links to the other languages** un
 
 For search engines, every version of a page names the others with `hreflang`, and `sitemap.xml` becomes a list with one file for each language. Each language has its own feeds and search file (`/pt-br/search.json`). Pages in a language written from right to left get `dir="rtl"`, and left and right change places in their design: spaces, borders, alignment and corners.
 
-A language can be removed again once nothing is left in it: move its pages and items to the trash first.
+A language can be removed again once nothing is left in it that was translated: move those pages and items to the trash first. Pages that only have its folder in their address can stay. Gesso asks, because they count as pages in the main language then.
 
 ## Time zone
 
@@ -138,10 +138,10 @@ The page with an empty slug is what visitors see at `/`. Choose another with **M
 
 Under **Settings → Site → Close the site for a while**, an owner can switch two things on, together or each alone:
 
-- **Nobody can change anything.** The editor, its API and the AI refuse every change and say why. Connected apps go on reading, and hear the reason when they try to suggest, send or publish something. Nothing goes live by itself; what was planned waits, and old suggestions do not expire in that time. Forms on the site take no messages in that time, and say so. Owners can still sign in, make backups and switch it off. An import that is running stops where it is, and goes on when changes are possible again.
+- **Nobody can change anything.** The site is read-only: the editor, its API and the AI refuse every change and say why. Connected apps go on reading, and hear the reason when they try to suggest, send or publish something. Nothing goes live by itself; what was planned waits, and old suggestions do not expire in that time. Forms on the site take no messages in that time, and say so. Owners can still sign in, make backups and switch it off. An import that is running stops where it is, and goes on when changes are possible again.
 - **Visitors see a notice instead of the site.** Every page answers with status 503 and your notice, so search engines come back later and forget nothing. A copy at another host stays online: Gesso cannot close that.
 
-Taking access away does not wait: owners can remove people, sign them out, withdraw invites and reset links, and disconnect apps, everybody can remove their own AI key, and a preview link can be withdrawn as long as its comments stay. An owner can also [delete everything](@/operations.md#delete-everything), for example after moving to another server. Owners can also [let support in](@/auth.md#access-for-support), who can then look and change nothing.
+Taking access away works on a read-only site too: owners can remove people, sign them out, withdraw invites and reset links, and disconnect apps, everybody can remove their own AI key, and a preview link can be withdrawn as long as its comments stay. An owner can also [delete everything](@/operations.md#delete-everything), for example after moving to another server. Owners can also [let support in](@/auth.md#access-for-support), who can then look and change nothing.
 
 Everybody in the editor sees that it is on. On the server, `gesso switch` closes the site in the same way, beside this setting: the site is closed while one of the two is on. No owner can undo what was switched on the server, and `gesso switch --read-only off` does not open what an owner has closed. The command says so when that is the case. After it opened a site, work that waited goes on with the next request, or within half a minute.
 

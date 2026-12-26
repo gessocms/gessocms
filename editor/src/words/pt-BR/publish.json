@@ -59,6 +59,10 @@
     "It did not go offline {endAt}. {reason}",
     "Não saiu do ar em {endAt}. {reason}"
   ],
+  "Later.it_goes_online_after_that": [
+    "It goes online after that. Choose a later time.",
+    "Entra no ar depois disso. Escolha um horário posterior."
+  ],
   "Later.it_goes_online_with_a": [
     "It goes online with a release.",
     "Entra no ar com um lançamento."
@@ -119,9 +123,29 @@
     "Loading",
     "Carregando"
   ],
+  "Panel.belongs": [
+    "This belongs to the release {name}, which has no day yet.",
+    "Isto faz parte do lançamento {name}, que ainda não tem dia."
+  ],
+  "Panel.belongs_planned": [
+    "This belongs to the release {name}, planned for {when}.",
+    "Isto faz parte do lançamento {name}, planejado para {when}."
+  ],
   "Panel.end_date_and_release": [
     "End date and release",
     "Data final e lançamento"
+  ],
+  "Panel.publish_alone": [
+    "Publish only this",
+    "Publicar só isto"
+  ],
+  "Panel.publish_it_alone": [
+    "Publish it without the rest?",
+    "Publicar sem o resto?"
+  ],
+  "Panel.the_rest_of_release_stays": [
+    "Visitors will see this at once. The rest of the release {name} waits.",
+    "Os visitantes verão isto imediatamente. O resto do lançamento {name} espera."
   ],
   "Release.add": [
     "Add",
@@ -319,10 +343,6 @@
     "Prepare it again",
     "Preparar de novo"
   ],
-  "Release.publish_all_of_it_now": [
-    "Publish all of it now",
-    "Publicar tudo agora"
-  ],
   "Release.publish_now": [
     "Publish now",
     "Publicar agora"
@@ -398,10 +418,6 @@
   "Release.take_out_2": [
     "Take out",
     "Tirar"
-  ],
-  "Release.take_the_day_back": [
-    "Take the day back",
-    "Cancelar o dia"
   ],
   "Release.the_day_is_taken_back": [
     "The day is taken back.",
@@ -1090,6 +1106,10 @@
   "too.part": [
     "Shared part",
     "Parte compartilhada"
+  ],
+  "too.release": [
+    "part of the release {name}",
+    "parte do lançamento {name}"
   ],
   "too.review": [
     "waits for a review",

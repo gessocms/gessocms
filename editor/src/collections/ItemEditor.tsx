@@ -16,14 +16,16 @@ import { STATE } from '../pages/reviewStates';
 import { describeMedia } from '../media/api';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
+import { releaseUrl } from '../publish/releases';
 import { Button } from '../ui/controls';
+import { hasLater, laterTitle, showLater } from '../publish/moreLater';
 import { SHARE, sharePreview } from '../share/open';
 import { LANGUAGES, showLanguages } from '../languages/open';
 import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
-import { AddressField, followsTitle, useAddress } from './AddressField';
+import { AddressField, followsTitle, placeOfItem, useAddress } from './AddressField';
 import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
@@ -482,7 +484,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const control = (f: (typeof fields)[number]) => (
     <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={form} />
   );
-  const path = `/${[collection.route, content.slug].filter(Boolean).join('/')}/`;
+  const address = placeOfItem(collection.route, content.slug);
+  const path = address.before + (address.own && address.own + '/');
   const shownProblems = strict ? problems : [];
   const sectionOf = (event: Event) => (event.target as Element).closest?.<HTMLElement>('[data-field]')?.dataset.field?.split('[')[0] ?? '';
 
@@ -542,6 +545,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {adds && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
               {adds && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}
+              {doc.live && hasLater() && <button type="button" onClick={() => {
+                showLater({ kind: 'item', id: item.id, siteId: collection.site_id, title: title || t('collections.ItemEditor.untitled'), flush: () => item.flush(), changed: () => again((n) => n + 1) }).catch((cause) => announce(messageOf(cause)));
+              }}>{laterTitle()}</button>}
               {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>{t('collections.ItemEditor.unpublish')}</button>}
               {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>{t('collections.ItemEditor.move_to_trash')}</button>}
             </Menu>
@@ -573,8 +579,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {approval && follows(plan, approval)}</span>{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(plan, approval)}</span>{' '}
+          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">

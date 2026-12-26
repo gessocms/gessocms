@@ -89,6 +89,10 @@ pub(super) async fn menu(ctx: Ctx) -> Res<Answer> {
 }
 
 pub(super) async fn set_menu(ctx: Ctx) -> Res<Answer> {
+    ctx.settle(|ctx| Box::pin(set_menu_now(ctx))).await
+}
+
+async fn set_menu_now(ctx: &Ctx) -> Res<Answer> {
     let path = format!("/sites/{}/menu", ctx.site());
     let now = ctx.call(Method::GET, &path, None).await?;
     let revision = now["revision"].as_i64().unwrap_or_default();
@@ -98,7 +102,11 @@ pub(super) async fn set_menu(ctx: Ctx) -> Res<Answer> {
         Ok(said) => Ok(menu_of(said)),
         // Somebody was faster by a moment.
         Err(Fail::Body(StatusCode::CONFLICT, body)) if body["error"] == "conflict" => {
-            Err(changed(None))
+            let now = ctx.call(Method::GET, &path, None).await?;
+            match now["revision"].as_i64().unwrap_or_default() {
+                now if now == revision => Err(Fail::Body(StatusCode::CONFLICT, body)),
+                now => Err(changed(Some(now))),
+            }
         }
         Err(fail) => Err(fail),
     }

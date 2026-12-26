@@ -76,3 +76,21 @@ it('is there to read for whoever may not edit', async () => {
   expect([...host.querySelectorAll('textarea')].every((field) => field.disabled)).toBe(true);
   expect([...host.querySelectorAll('button')].some((button) => /Save/.test(button.textContent!))).toBe(false);
 });
+
+it('says what the words of an empty list are', async () => {
+  pair.texts = [text('l.empty', 'The first post is on its way.', { kind: 'empty' })];
+  await show();
+  expect(host.querySelector('.lang-original small')!.textContent).toBe('Shown while the list is empty');
+});
+
+it('keeps the focus on the button that saves', async () => {
+  await show();
+  await type('Title in Português', 'Sobre');
+  const button = [...host.querySelectorAll('button')].find((one) => one.textContent === 'Save as a draft')!;
+  button.focus();
+  pair = { ...pair, own: { id: 'q', title: 'Sobre', path: '/pt/sobre/', live: false, slug: 'sobre', revision: 1, layout: false } };
+  await act(async () => button.click());
+  await vi.waitFor(() => expect(button.textContent).toBe('Save'));
+  expect(button.disabled).toBe(false);
+  expect(document.activeElement).toBe(button);
+});

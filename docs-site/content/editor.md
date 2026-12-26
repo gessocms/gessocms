@@ -200,7 +200,7 @@ The top bar says [where the page stands](@/publish.md#where-it-stands). **Publis
 
 **Share a preview**, in the **Menu** of a page and the **More** menu of an item, makes a link that shows the draft to somebody without an account.
 
-- **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links. It is there for people who can publish.
+- **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links, and **Drafts to look at** in the bar above the page lists the drafts, so that one link is enough for the pages of a campaign. It is there for people who can publish.
 - The link works for 1 to 90 days. Search engines are told not to list it.
 - A **password** is optional. Send it by another way than the link.
 - **Who is it for?** is a note for your team, so that you withdraw the right link later. Guests do not see it.
@@ -238,20 +238,20 @@ The server stores the schedule and checks for due pages while running. If it was
 
 ### End dates
 
-In the publish panel, **End date and release** has a day on which a page or an item goes offline by itself. The draft stays. **Leave it online** takes the day back. A page that is still in use elsewhere, such as the home page, does not go offline, and the person who chose the day reads why.
+**End date and release** has a day on which a page or an item goes offline by itself. It is in the publish panel, and in the “…” menu of a page or an item that is online and has nothing to publish. A day that you typed is taken along when you select **Publish** or **Schedule**. The draft stays. **Leave it online** takes the day back. A page that is still in use elsewhere, such as the home page, does not go offline, and the person who chose the day reads why.
 
 ### Releases
 
 A release holds drafts and changes that belong together: pages, items, the look of the site, redirects, and pages that go offline. It has one review, one day and one button to publish, and visitors see all of it or nothing.
 
 1. Choose **New release** in the **Calendar**, and give it a name.
-2. Choose **Add drafts**, or open **End date and release** in the publish panel of a page or an item. Under **Colors and fonts**, **Put it in a release** takes a change of colors and fonts along without showing it to visitors.
+2. Choose **Add drafts**, or open **End date and release** in the publish panel or in the “…” menu of a page or an item. For something that is online without changes, that puts taking it offline into the release. Under **Colors and fonts**, **Put it in a release** takes a change of colors and fonts along without showing it to visitors.
 3. Select **Send for review** if somebody should look at it. One approval covers everything in it. After a change to one of its drafts it has to be sent again.
 4. Choose **Publish all of it now**, or a day and **Schedule**. If something is in the way, nothing goes online, and the reason stands beside each entry. **Check whether it could go online** tells you before.
 
 **Put back what was there before** takes all of it back at once. The drafts stay as they are, and **Prepare it again** makes a new release from them. When something of it was published again since, nothing goes back, and you read what it is.
 
-A draft can be in one release at a time. A release holds up to 100 entries, and a site up to 50 releases that are not online yet.
+A draft can be in one release at a time. Its publish panel names the release and has no day of its own. If you publish it there without the rest, Gesso asks first, and the rest of the release goes online as planned. A release holds up to 100 entries, and a site up to 50 releases that are not online yet.
 
 ### After publishing
 

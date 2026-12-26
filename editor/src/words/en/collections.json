@@ -1,5 +1,5 @@
 {
-  "AddressField.address": "Address",
+  "AddressField.address": "Web address",
   "AddressField.could_not_check_this_address": "Could not check this address. {error}",
   "AddressField.follows_the_title_until_you": "Follows the title until you change it.",
   "AddressField.free_saved": "Free. Saved.",
@@ -644,6 +644,7 @@
   "model.one_item_of_a_collection": "One item of a content type, such as an author",
   "model.one_or_more_from_a": "One or more from a fixed list",
   "model.one_picture_from_the_media": "One picture from the media library",
+  "model.outside": "Not in your part of the site",
   "model.reference": "Reference",
   "model.references": "References",
   "model.repeating_rows": "Repeating rows",
@@ -703,7 +704,7 @@
   "texts.page": "Page",
   "texts.shared_part": "Shared part",
   "wire.this_text_is_too_long": "This text is too long to save: {ceil} KB of at most {value} KB. Move a part of it to another item.",
-  "words.address": "Address",
+  "words.address": "Web address",
   "words.as_it_was": "As it was",
   "words.changed_with_the_same_words": "Changed, with the same words",
   "words.hidden_from_search_engines": "Hidden from search engines",

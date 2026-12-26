@@ -1,14 +1,15 @@
 //! Pages and items: their drafts, and what of them is online.
 
 use super::{camel, changed, parameter, snake, Answer, Ctx};
-use crate::http::wire::{Fail, Res};
+use crate::http::wire::{misshapen_at, Fail, Res};
 use crate::http::ApiError;
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 use gesso_core::changes::{editor_page_tree, patch_to, Node};
 use gesso_core::content::{
     id_of, is_address, new_id, validate_id, Collection, Dir, Field, FieldType, Filter, FilterOp,
     SortKey, Target, TargetKind,
 };
+use gesso_core::sections::Drafted;
 use gesso_db::listing::{self, State, Want};
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::{approvals, collections, pages, targets, DbError};
@@ -29,6 +30,32 @@ impl Found {
             TargetKind::Item => "items",
         };
         format!("/{kind}/{}", self.target.id)
+    }
+}
+
+/// Ask the editor to write. When it refuses because somebody was faster than the
+/// revision that this is based on, that is the 412 of `If-Match`: a race looks
+/// the same as a revision that was old from the start.
+async fn write(
+    ctx: &Ctx,
+    found: &Found,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Res<Value> {
+    let refused = match ctx.call(method, path, body).await {
+        Err(Fail::Body(StatusCode::CONFLICT, body)) if body["error"] == "conflict" => body,
+        done => return done,
+    };
+    let now = targets::info_in(&mut *conn(ctx).await?, &found.target).await?;
+    // Search settings that are saved again as they were do not move the revision,
+    // and are newer than the ones that were read.
+    let resaved = path.ends_with("/seo");
+    match now {
+        Some(now) if resaved || now.revision != ctx.seen.unwrap_or(found.revision) => {
+            Err(changed(Some(now.revision)))
+        }
+        _ => Err(Fail::Body(StatusCode::CONFLICT, refused)),
     }
 }
 
@@ -243,7 +270,11 @@ fn name_blocks(node: &mut Value) {
 }
 
 pub(super) async fn change_page(ctx: Ctx) -> Res<Answer> {
-    let found = find(&ctx, Look::Draft).await?;
+    ctx.settle(|ctx| Box::pin(change_page_now(ctx))).await
+}
+
+async fn change_page_now(ctx: &Ctx) -> Res<Answer> {
+    let found = find(ctx, Look::Draft).await?;
     ctx.check_seen(found.revision)?;
     let id = found.target.id.as_str();
     let names = ctx.body.contains_key("title") || ctx.body.contains_key("slug");
@@ -258,10 +289,13 @@ pub(super) async fn change_page(ctx: Ctx) -> Res<Answer> {
     if names {
         let mut body = Value::Object(ctx.body.clone());
         body["base"] = json!(ctx.seen);
-        ctx.call(Method::PATCH, &found.path(), Some(body)).await?;
+        write(ctx, &found, Method::PATCH, &found.path(), Some(body)).await?;
     } else if let Some(seo) = ctx.map("seo")? {
         let path = format!("{}/seo", found.path());
         let mut now = ctx.call(Method::GET, &path, None).await?;
+        // Somebody may have been faster than this look at the settings.
+        let read = targets::info_in(&mut *conn(ctx).await?, &found.target).await?;
+        ctx.check_seen(read.map_or(found.revision, |now| now.revision))?;
         let known = now["metadata"].as_object().cloned().unwrap_or_default();
         for (key, value) in snake(Value::Object(seo.clone()))
             .as_object()
@@ -282,7 +316,7 @@ pub(super) async fn change_page(ctx: Ctx) -> Res<Answer> {
             };
         }
         let body = json!({ "revision": now["revision"], "metadata": now["metadata"] });
-        ctx.call(Method::PUT, &path, Some(body)).await?;
+        write(ctx, &found, Method::PUT, &path, Some(body)).await?;
     } else {
         let patch = match ctx.body.get("content") {
             None => {
@@ -291,6 +325,10 @@ pub(super) async fn change_page(ctx: Ctx) -> Res<Answer> {
                 nodes
                     .filter_map(|op| op.get_mut("node"))
                     .for_each(name_blocks);
+                for (n, op) in ops.as_array().into_iter().flatten().enumerate() {
+                    Drafted::read(vec![op.clone()])
+                        .map_err(|why| misshapen_at(&format!("changes[{n}]"), &why))?;
+                }
                 ops
             }
             Some(content) => {
@@ -309,13 +347,14 @@ pub(super) async fn change_page(ctx: Ctx) -> Res<Answer> {
             let path = format!("/sites/{}/pages/{id}/changes", ctx.site());
             // What `content` replaces is what was read a moment ago.
             let base = ctx.seen.or(ctx.body.get("content").map(|_| found.revision));
-            let body = json!({ "patch": patch, "keep": true, "base": base, "batch": ctx.batch });
-            ctx.call(Method::POST, &path, Some(body)).await?;
+            let body = json!({ "patch": patch, "keep": true, "base": base, "batch": ctx.batch,
+                "exact": ctx.seen.is_some() });
+            write(ctx, &found, Method::POST, &path, Some(body)).await?;
         } else if !patch.is_array() {
             return Err(Fail::field("changes", "This has to be a list."));
         }
     }
-    page_of(&ctx, id).await
+    page_of(ctx, id).await
 }
 
 /// `-publishedAt` and `filter[price][gte]` in the names of the lists of the
@@ -473,7 +512,8 @@ pub(super) async fn change_item(ctx: Ctx) -> Res<Answer> {
     if ctx.body.is_empty() {
         return Err(ApiError::unprocessable("Send data, seo or slug to change.").into());
     }
-    let mut body = json!({ "set": ctx.map("data")?, "seo": seo_of(&ctx)?, "base": ctx.seen });
+    let mut body = json!({ "set": ctx.map("data")?, "seo": seo_of(&ctx)?, "base": ctx.seen,
+        "exact": ctx.seen.is_some() });
     body["batch"] = json!(ctx.batch);
     if body["set"].is_null() {
         // Without fields it would be the whole item of an older client.
@@ -488,7 +528,8 @@ pub(super) async fn change_item(ctx: Ctx) -> Res<Answer> {
     if same {
         return now(&ctx, &found.target).await;
     }
-    let done = ctx.call(Method::PATCH, &found.path(), Some(body)).await?;
+    let path = found.path();
+    let done = write(&ctx, &found, Method::PATCH, &path, Some(body)).await?;
     Ok(item_of(done))
 }
 
@@ -511,7 +552,7 @@ pub(super) async fn trash(ctx: Ctx) -> Res<Answer> {
     if let Some(seen) = ctx.seen {
         path.push_str(&format!("&base={seen}"));
     }
-    match ctx.call(Method::DELETE, &path, None).await {
+    match write(&ctx, &found, Method::DELETE, &path, None).await {
         Ok(_) => Ok(Answer::nothing()),
         Err(fail) => Err(without_others(&ctx, fail)),
     }
@@ -597,26 +638,33 @@ pub(super) async fn publish(ctx: Ctx) -> Res<Answer> {
         body["seen"] = json!(seen);
     }
     let path = format!("{}/publish", found.path());
-    let said = ctx.call(Method::POST, &path, Some(body)).await?;
+    let said = write(&ctx, &found, Method::POST, &path, Some(body)).await?;
     told(&ctx, &found, &said).await
 }
 
 pub(super) async fn unpublish(ctx: Ctx) -> Res<Answer> {
     let found = find(&ctx, Look::Draft).await?;
     ctx.check_seen(found.revision)?;
-    let path = format!("{}/unpublish", found.path());
-    let said = ctx.call(Method::POST, &path, None).await?;
+    let mut path = format!("{}/unpublish", found.path());
+    if let Some(seen) = ctx.seen {
+        path.push_str(&format!("?base={seen}"));
+    }
+    let said = write(&ctx, &found, Method::POST, &path, None).await?;
     told(&ctx, &found, &said).await
 }
 
 pub(super) async fn plan(ctx: Ctx) -> Res<Answer> {
-    let found = find(&ctx, Look::Draft).await?;
+    ctx.settle(|ctx| Box::pin(plan_now(ctx))).await
+}
+
+async fn plan_now(ctx: &Ctx) -> Res<Answer> {
+    let found = find(ctx, Look::Draft).await?;
     ctx.check_seen(found.revision)?;
     let at = ctx
         .text("at")?
         .ok_or_else(|| Fail::field("at", "Say when, like 2030-01-31T09:00:00Z."))?;
     // The plan holds this draft, and the handler asks which one was meant.
-    let mut read = conn(&ctx).await?;
+    let mut read = conn(ctx).await?;
     let doc = targets::Doc::get_in(&mut read, &found.target).await?;
     let doc = doc.ok_or_else(ApiError::not_found)?;
     let info = targets::info_in(&mut read, &found.target).await?;
@@ -630,8 +678,8 @@ pub(super) async fn plan(ctx: Ctx) -> Res<Answer> {
         body["seen"] = json!(seen);
     }
     let path = format!("{}/schedule", found.path());
-    ctx.call(Method::POST, &path, Some(body)).await?;
-    now(&ctx, &found.target).await
+    write(ctx, &found, Method::POST, &path, Some(body)).await?;
+    now(ctx, &found.target).await
 }
 
 pub(super) async fn unplan(ctx: Ctx) -> Res<Answer> {
@@ -686,6 +734,6 @@ pub(super) async fn go_back(ctx: Ctx) -> Res<Answer> {
         found.path()
     );
     let body = json!({ "base": ctx.seen, "batch": ctx.batch });
-    ctx.call(Method::POST, &path, Some(body)).await?;
+    write(&ctx, &found, Method::POST, &path, Some(body)).await?;
     now(&ctx, &found.target).await
 }

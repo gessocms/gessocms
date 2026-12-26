@@ -17,7 +17,7 @@
 .publish-panel small { display: block; color: var(--muted); font-size: var(--text-caption); line-height: 1.5; }
 .publish-panel [role=alert] { color: var(--bad); }
 .panel-effect { display: grid; gap: 6px; }
-.publish-panel :is(.panel-effect, .panel-findings, .panel-older) a { color: inherit; text-underline-offset: 3px; }
+.publish-panel :is(.panel-effect, .panel-findings, .panel-older, [role=status]) a { color: inherit; text-underline-offset: 3px; }
 .publish-panel .g-button--ghost { min-height: 0; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .publish-panel .g-dialog__header .g-button--ghost { text-decoration: none; }
 .panel-findings ul, .panel-older ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }

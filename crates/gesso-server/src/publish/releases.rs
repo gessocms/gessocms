@@ -27,7 +27,7 @@ use gesso_core::roles::Permission;
 use gesso_db::approvals::Reviewer;
 use gesso_db::releases::{self, Entry, New, Release, MAX_ENTRIES, MAX_OPEN};
 use gesso_db::standing::{self, Standing};
-use gesso_db::{approvals, audit, targets, users, DbError};
+use gesso_db::{approvals, audit, targets, translations, users, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -80,7 +80,9 @@ async fn open_one(conn: &mut SqliteConnection, id: &str) -> Res<Release> {
         return Ok(release);
     }
     Err(ApiError::conflict(match release.state.as_str() {
-        "planned" => "This release is planned. Take the plan back before you change what is in it.",
+        "planned" => {
+            "This release is planned. Take it off the schedule before you change what is in it."
+        }
         _ => "This release is online already.",
     })
     .into())
@@ -481,6 +483,11 @@ struct EntryView {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     collection_id: Option<String>,
+    #[serde(skip)]
+    slug: Option<String>,
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
     /// What this says is about the entry as it was then. Publishing sends it
     /// back.
     seen: String,
@@ -547,6 +554,18 @@ async fn view(conn: &mut SqliteConnection, user: &AuthUser, release: Release) ->
     for entry in &held {
         entries.push(entry_view(conn, user, entry, bound && !approved).await?);
     }
+    let drafts = |entries: &[EntryView]| -> Vec<usize> {
+        let all = entries.iter().enumerate();
+        all.filter_map(|(at, one)| one.slug.as_ref().map(|_| at))
+            .collect()
+    };
+    let drafts = drafts(&entries);
+    let places = drafts.iter().map(|&at| &entries[at]);
+    let places = places.map(|one| (&*one.target_id, one.slug.as_deref().unwrap_or_default()));
+    let names = translations::names_in(conn, &release.site_id, places.collect()).await?;
+    for (at, name) in drafts.into_iter().zip(names.unwrap_or_default()) {
+        entries[at].language = Some(name);
+    }
     let waits = release.is_open() || release.state == "planned";
     let deciding = waits && release.review == "in_review" && user.can(Permission::Approve);
     let conflict = match deciding {
@@ -601,6 +620,8 @@ async fn entry_view(
         target_id: entry.target_id.clone(),
         title: entry.title.clone(),
         collection_id: None,
+        slug: None,
+        language: None,
         seen: entry.id.clone(),
         gone: false,
         settled: false,
@@ -622,6 +643,7 @@ async fn entry_view(
     };
     out.title = info.title;
     out.collection_id = info.collection_id;
+    out.slug = Some(info.slug);
     out.gone = info.deleted;
     if info.deleted {
         return Ok(out);

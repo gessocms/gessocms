@@ -14,6 +14,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use gesso_core::addons;
 use gesso_core::changes::{patch_to, ChangeSource, Node, Op, Patch};
 use gesso_core::content::{
     address, is_address, new_id, part_slug, Collection, Field, FieldType, Item, Page, Target,
@@ -529,6 +530,68 @@ async fn both(
     Ok((all, lang, original, own))
 }
 
+/// What each text in the blocks of add-ons is called, such as `Opening hours:
+/// Days 1, Note`, by its key. The texts of a block then stand in the order that
+/// the block has them in.
+async fn in_their_order(
+    conn: &mut SqliteConnection,
+    original: &Text,
+    units: &mut [Unit],
+) -> Result<BTreeMap<String, String>, DbError> {
+    let mut names = BTreeMap::new();
+    let brought = |unit: &Unit| unit.kind == addons::KIND;
+    if !units.iter().any(brought) {
+        return Ok(names);
+    }
+    let blocks = gesso_db::addons::blocks_in(conn, original.doc.site_id()).await?;
+    let node = original.doc.node();
+    for some in units.chunk_by_mut(|one, next| {
+        brought(one) && brought(next) && one.key.split('.').next() == next.key.split('.').next()
+    }) {
+        let id = some[0].key.split('.').next().unwrap_or_default();
+        let block = find(&node, id).and_then(|node| node.props.get(addons::BLOCK)?.as_str());
+        let Some(block) = block.filter(|_| brought(&some[0])) else {
+            continue;
+        };
+        let Some(block) = blocks.get(block) else {
+            continue;
+        };
+        some.sort_by_cached_key(|unit| {
+            let found = in_block(&block.spec.fields, &unit.key);
+            found.map_or_else(|| vec![usize::MAX], |(place, _)| place)
+        });
+        for unit in some {
+            if let Some((_, name)) = in_block(&block.spec.fields, &unit.key) {
+                names.insert(unit.key.clone(), format!("{}: {name}", block.spec.name));
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// Place and name of the field with the text at `key`, `block.fields.days.0.day.text`.
+fn in_block(mut fields: &[gesso_render::addon::Field], key: &str) -> Option<(Vec<usize>, String)> {
+    let (mut place, mut names) = (Vec::new(), Vec::new());
+    let mut parts = key.split('.').skip(2);
+    loop {
+        let id = parts.next()?;
+        let at = fields.iter().position(|field| field.id == id)?;
+        let (field, name) = (&fields[at], &fields[at].name);
+        place.push(at);
+        match parts.next()?.parse::<usize>() {
+            Ok(nr) => {
+                place.push(nr);
+                names.push(format!("{name} {}", nr + 1));
+                fields = &field.fields;
+            }
+            Err(_) => {
+                names.push(name.clone());
+                return Some((place, names.join(", ")));
+            }
+        }
+    }
+}
+
 async fn shown(
     conn: &mut SqliteConnection,
     reach: &Reach,
@@ -537,7 +600,9 @@ async fn shown(
 ) -> Res<Json<Value>> {
     let (all, lang, original, own) = both(conn, target, lang).await?;
     let node = own.as_ref().map(|(_, text)| text.doc.node());
-    let texts = original.units().into_iter().map(|unit| {
+    let mut units = original.units();
+    let of_addons = in_their_order(conn, &original, &mut units).await?;
+    let texts = units.into_iter().map(|unit| {
         let there = own.as_ref().zip(node.as_ref());
         let now = there.and_then(|((_, text), node)| text.say(node, &unit.key));
         let seen = own.as_ref().and_then(|(link, _)| link.seen.get(&unit.key));
@@ -546,7 +611,7 @@ async fn shown(
         let field = original.field(&unit.key);
         json!({
             "key": unit.key, "kind": unit.kind, "rich": unit.rich, "text": unit.text,
-            "name": field.map(|(name, _)| name),
+            "name": field.map_or(of_addons.get(&unit.key).map(String::as_str), |(name, _)| Some(name)),
             "lines": unit.kind == "text"
                 || field.is_some_and(|(_, kind)| kind == FieldType::LongText),
             "seen": print(&unit.text), "now": now, "state": worth,
@@ -1070,21 +1135,25 @@ fn steps(texts: &Texts, before: &Node, after: &Node) -> Patch {
         let Some((id, name)) = key.split_once('.') else {
             continue;
         };
-        let prop = if name.starts_with("own.") {
-            "own"
-        } else {
-            name
-        };
         let (Some(was), Some(is)) = (find(before, id), find(after, id)) else {
             continue;
         };
-        if was.props.get(prop) == is.props.get(prop) {
+        // What stands deeper, such as `own.title.text`, is part of one property.
+        let prop = name.split('.').next().unwrap_or_default();
+        let id = id.to_owned();
+        let step = if was.props.get(prop) != is.props.get(prop) {
+            Op::Set {
+                id,
+                prop: prop.to_owned(),
+                value: is.props.get(prop).cloned().unwrap_or_default(),
+            }
+        } else if was.binding != is.binding {
+            Op::SetBinding {
+                id,
+                binding: is.binding.clone(),
+            }
+        } else {
             continue;
-        }
-        let step = Op::Set {
-            id: id.to_owned(),
-            prop: prop.to_owned(),
-            value: is.props.get(prop).cloned().unwrap_or_default(),
         };
         if !out.contains(&step) {
             out.push(step);

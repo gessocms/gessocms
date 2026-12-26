@@ -46,6 +46,16 @@ macro_rules! changed_items {
     };
 }
 
+/// The ids of everything that says something else than what visitors see.
+pub(crate) const WAITING: &str = concat!(
+    "SELECT id FROM pages WHERE deleted_at IS NULL AND published_at IS NULL
+     UNION ALL SELECT id FROM items WHERE deleted_at IS NULL AND published_at IS NULL
+     UNION ALL ",
+    changed_pages!(),
+    " UNION ALL ",
+    changed_items!()
+);
+
 /// Columns of a [`Standing`] for the row `$t`, with the joins of
 /// [`standing_joins`].
 macro_rules! standing_columns {

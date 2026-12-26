@@ -21,6 +21,7 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .collections .item-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); margin-bottom: var(--space-3); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--bg); font-size: var(--text-ui); }
 .collections .item-note.is-warning { border-color: var(--warn-line); background: var(--warn-wash); }
 .item-note .g-button { min-height: 28px; padding: 2px 8px; text-decoration: underline; text-underline-offset: 3px; }
+.item-note a { color: inherit; text-underline-offset: 3px; }
 .item-note strong { flex-basis: 100%; }
 .item-note svg + span { max-width: calc(100% - 28px); }
 .item-note span strong { flex-basis: auto; }

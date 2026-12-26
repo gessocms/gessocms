@@ -53,8 +53,7 @@ afterEach(() => {
 it('publishes all of it, and names what was on the screen', async () => {
   await show(release());
   answer = () => Response.json(release({ state: 'published', publishedAt: Date.now(), can: { putBack: true } }));
-  await press('Publish all of it now');
-  if (button('Publish now')) await press('Publish now');
+  await press('Publish now');
   expect(asked.at(-1)!).toEqual(['POST /api/editor/releases/r/publish', { seen: [{ id: 'eone', seen: 'sone' }, { id: 'etwo', seen: 'stwo' }] }]);
   expect(host.textContent).toContain('All of it is online.');
   expect(button('Put back what was there before')).toBeTruthy();
@@ -64,8 +63,7 @@ it('publishes all of it, and names what was on the screen', async () => {
 it('says beside each one what is in the way, and publishes nothing', async () => {
   await show(release());
   answer = (url) => url.endsWith('/publish') ? Response.json({ error: 'release', message: '“two” is in the way.', problems: [{ id: 'two', title: 'two', message: 'It is gone.' }] }, { status: 422 }) : Response.json(release());
-  await press('Publish all of it now');
-  if (button('Publish now')) await press('Publish now');
+  await press('Publish now');
   const rows = [...host.querySelectorAll('.rows li')].map((row) => row.querySelector('.field-error')?.textContent);
   expect(rows).toEqual([undefined, 'It is gone.']);
   expect(host.textContent).not.toContain('All of it is online.');
@@ -91,4 +89,34 @@ it('wants to know what should change before it sends that back', async () => {
   await type(host.querySelector('textarea')!, 'The date');
   await press('Ask for changes');
   expect(asked.at(-1)![1]).toMatchObject({ action: 'request_changes', note: 'The date' });
+});
+
+it('takes the day that it proposes itself', async () => {
+  await show(release());
+  const day = host.querySelector<HTMLInputElement>('input[type=datetime-local]')!.value;
+  expect(Date.parse(day + 'Z')).toBeGreaterThan(Date.now());
+  answer = () => Response.json(release({ state: 'planned', publishAt: day + ':00Z', plannedBy: 'Ana' }));
+  // Nobody has touched the field.
+  await press('Schedule');
+  const [step, body] = asked.at(-1)!;
+  expect(step).toBe('POST /api/editor/releases/r/schedule');
+  expect(Date.parse((body as { publishAt: string }).publishAt)).toBe(Date.parse(day + 'Z'));
+  expect(host.textContent).toContain('It is planned.');
+  expect(button('Take it off the schedule')).toBeTruthy();
+});
+
+it('says what a draft is before it is added, and in which language', async () => {
+  const drafts = [
+    { kind: 'item', id: 'a', title: 'Bread day', collection: 'Events', language: 'English' },
+    { kind: 'item', id: 'b', title: 'A lista na geladeira', collection: 'Posts', language: 'Português' },
+    { kind: 'page', id: 'c', title: 'Easter', page_kind: 'page' },
+  ];
+  HTMLDialogElement.prototype.showModal ??= () => {};
+  HTMLDialogElement.prototype.close ??= () => {};
+  await show(release({ entries: [entry('one', { language: 'Português' })] }));
+  expect(host.querySelector('.rows li')!.textContent).toContain('Português');
+  answer = () => Response.json({ drafts, more: false });
+  await press('Add drafts');
+  await vi.waitFor(() => expect(host.querySelectorAll('.release-pick')).toHaveLength(3));
+  expect([...host.querySelectorAll('.release-pick small')].map((el) => el.textContent)).toEqual(['Events · English', 'Posts · Português', 'Page']);
 });
