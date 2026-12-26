@@ -993,6 +993,10 @@
     "Menu",
     "Menú"
   ],
+  "Shared.not_sent_yet": [
+    "Not sent yet",
+    "Todavía sin enviar"
+  ],
   "Shared.nothing_is_shared_yet": [
     "Nothing is shared yet",
     "Todavía no se comparte nada"
@@ -1063,12 +1067,12 @@
   ],
   "Shared.waits": [
     {
-      "one": "{count} thing changed since it was sent.",
-      "other": "{count} things changed since they were sent."
+      "one": "{count} thing is not at the locations yet.",
+      "other": "{count} things are not at the locations yet."
     },
     {
-      "one": "{count} cosa cambió desde que se envió.",
-      "other": "{count} cosas cambiaron desde que se enviaron."
+      "one": "{count} cosa todavía no está en los locales.",
+      "other": "{count} cosas todavía no están en los locales."
     }
   ],
   "Shared.what_is_free": [

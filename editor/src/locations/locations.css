@@ -19,6 +19,12 @@
 .brand-each > * { background: var(--wash); }
 .brand-save { position: sticky; bottom: var(--space-4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
 .brand-save > span { margin-right: auto; }
+.brand-invited .connect-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.brand-invited .connect-copy > .g-input { flex: 1 1 240px; width: auto; min-width: 0; }
+.brand .settings-card p { margin: 0; }
+.brand .settings-card a:not(.g-button) { color: inherit; }
+.brand-what { max-height: 50vh; overflow: auto; }
+.brand-choices fieldset + fieldset { margin-top: var(--space-4); }
 .brand-form form, .brand-form .g-dialog__body, .brand-send, .reach, .reach-names, .reach-list { display: grid; gap: var(--space-4); }
 .brand-form label:not(.check), .settings-card form > label { display: grid; gap: var(--space-2); }
 .brand-form :is(.g-input, textarea), .settings-card textarea { width: 100%; }

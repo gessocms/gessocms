@@ -4,7 +4,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Screen } from '../ui/Screen';
-import { brand, type Brand, type Overview } from './api';
+import { again, brand, type Brand, type Overview } from './api';
 import { Home } from './Home';
 import { Office } from './Office';
 import './locations.css';
@@ -19,7 +19,7 @@ export function Locations({ siteId }: { siteId: string }) {
   if (!value.on) return <Screen><Empty title={t('locations.Locations.brand_network_is_off')}>{t('locations.Locations.turn_it_on_under_settings')}</Empty></Screen>;
   if (value.home) return <Home api={api} home={value.home} manages={value.manages} reload={reload} />;
   if (value.office) return <Office api={api} office={value.office} reload={reload} />;
-  return value.manages ? <Start api={api} done={reload} /> : <Screen about={t('locations.Locations.nobody_has_said_yet_whether')} />;
+  return value.manages ? <Start api={api} done={again} /> : <Screen about={t('locations.Locations.nobody_has_said_yet_whether')} />;
 }
 
 function Start({ api, done }: { api: Brand; done: () => void }) {

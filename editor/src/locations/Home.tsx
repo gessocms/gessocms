@@ -8,7 +8,7 @@ import { plainDay, readable } from '../ui/time';
 import { Screen } from '../ui/Screen';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
-import type { Brand, HomeState, Service, Thing } from './api';
+import { again, type Brand, type HomeState, type Service, type Thing } from './api';
 import { kindOf, titleOf } from './names';
 import { askedFor, STATES } from './Requests';
 
@@ -57,7 +57,10 @@ export function Home({ api, home, manages, reload }: { api: Brand; home: HomeSta
       <p>{t('locations.Home.every_page_stays_online_as')}</p>
       <div class="confirm-actions">
         <Button onClick={() => setLeaving(false)}>{t('locations.Home.cancel')}</Button>
-        <Button variant="danger" onClick={() => { setLeaving(false); void run(() => api.drop('/home')); }}>{t('locations.Home.leave_2')}</Button>
+        <Button variant="danger" onClick={() => { setLeaving(false); void run(async () => {
+        await api.drop('/home');
+        again();
+      }); }}>{t('locations.Home.leave_2')}</Button>
       </div>
     </Dialog>}
     {problem && <Problem>{problem}</Problem>}
@@ -128,13 +131,13 @@ export function Home({ api, home, manages, reload }: { api: Brand; home: HomeSta
         <Button disabled={busy} onClick={() => void run(() => api.post(`/home/things/${one.id}`, { to: 'theirs' }), t('locations.Home.the_version_of_head_office'))}>{t('locations.Home.use_the_one_of_head')}</Button></li>)}</ul>
     </section>}
 
-    <details class="settings-card">
+    {!!others.length && <details class="settings-card">
       <summary>{t('locations.Home.from_head_office', { count: others.length })}</summary>
       <ul class="brand-open">{others.map((one) => {
         const href = linkTo(one);
         return <li key={one.id}>{href ? <a href={href}>{titleOf(one)}</a> : <strong>{titleOf(one)}</strong>} {kindOf(one.kind)} · {MAY[one.sharing]}{one.adds && t('locations.Home.you_can_add_entries')}</li>;
       })}</ul>
-    </details>
+    </details>}
 
     {!!home.requests?.length && <details class="settings-card">
       <summary>{t('locations.Home.your_requests')}</summary>

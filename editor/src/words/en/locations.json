@@ -270,6 +270,7 @@
   "Shared.loading_what_is_shared": "Loading what is shared",
   "Shared.locations_can_add_entries_of": "Locations can add entries of their own",
   "Shared.menu": "Menu",
+  "Shared.not_sent_yet": "Not sent yet",
   "Shared.nothing_is_shared_yet": "Nothing is shared yet",
   "Shared.only_some_kinds_of_blocks": "Only some kinds of blocks",
   "Shared.parts_that_each_location_can": "Parts that each location can change",
@@ -288,8 +289,8 @@
   "Shared.text": "Text",
   "Shared.video": "Video",
   "Shared.waits": {
-    "one": "{count} thing changed since it was sent.",
-    "other": "{count} things changed since they were sent."
+    "one": "{count} thing is not at the locations yet.",
+    "other": "{count} things are not at the locations yet."
   },
   "Shared.what_is_free": "What is free",
   "Shared.what_is_free_2": "What is free: {one}",

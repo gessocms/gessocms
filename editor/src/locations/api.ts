@@ -37,7 +37,6 @@ export interface Location {
   trouble: string | null;
   own: number;
   codeUntil: number | null;
-  valuesOpen: number;
 }
 export interface Group { id: string; name: string }
 
@@ -144,6 +143,9 @@ export const brand = (site: string) => {
 export type Brand = ReturnType<typeof brand>;
 
 export const TONES: Record<Standing, Tone> = { none: 'plain', silent: 'warn', trouble: 'bad', waits: 'plan', behind: 'plan', live: 'good' };
+
+/** The other side has another menu, so all of it is drawn anew. */
+export const again = () => location.assign('?tab=Locations');
 
 /** Whom a rule means, among these. */
 export function reached(rule: Audience, all: { id: string; groups: string[] }[], groups: Group[]): string[] {

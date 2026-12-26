@@ -235,7 +235,6 @@ struct LocationOut {
     trouble: Option<String>,
     own: usize,
     code_until: Option<i64>,
-    values_open: usize,
 }
 
 fn standing(one: &Location) -> &'static str {
@@ -281,7 +280,6 @@ async fn list_locations(
         out.push(LocationOut {
             standing: standing(&one),
             groups: of.map(|group| group.name.clone()).collect(),
-            values_open: values.values().filter(|value| value.is_empty()).count(),
             values,
             trusted: one.trusted,
             version: one.version,

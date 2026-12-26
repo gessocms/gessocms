@@ -114,6 +114,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await office.getByText('is empty there').waitFor();
     await look(office, 'missing');
     await button(office, 'Locations').click();
+    await office.getByRole('tab', { name: 'Locations' }).click();
     await button(office, 'Edit Austin').click();
     await office.getByRole('dialog', { name: 'Edit Austin' }).getByLabel('{phone}').fill('555 0100');
     await button(office.getByRole('dialog', { name: 'Edit Austin' }), 'Save').click();

@@ -64,7 +64,7 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
           <div class="settings-row">
             <div>
               <h2>{titleOf(one)}</h2>
-              <p>{kindOf(one.kind)}{!!of.length && ' · ' + t('locations.Shared.entries', { count: of.length })} {!!news && <Badge tone="plan">{t('locations.Shared.changed_since_it_was_sent')}</Badge>}</p>
+              <p>{kindOf(one.kind)}{!!of.length && ' · ' + t('locations.Shared.entries', { count: of.length })} {!!news && <Badge tone="plan">{one.state === 'new' ? t('locations.Shared.not_sent_yet') : t('locations.Shared.changed_since_it_was_sent')}</Badge>}</p>
             </div>
             <div class="settings-actions">
               <Select aria-label={t('locations.Shared.what_locations_may_do_with', { one: titleOf(one) })} value={one.sharing} onChange={(e) => void save(one.id, one.kind, e.currentTarget.value as Sharing, one.rules)}>
@@ -91,7 +91,7 @@ function Choose({ others, close, share }: { others: SharedAnswer['others']; clos
     <Input type="search" aria-label={t('locations.Shared.search')} placeholder={t('locations.Shared.search')} value={text} onInput={(e) => setText(e.currentTarget.value)} />
     <div class="brand-choices">{kinds.map((kind) => {
       const of = others.filter((one) => one.kind === kind && titleOf(one).toLowerCase().includes(words));
-      return !!of.length && <fieldset key={kind}><legend>{kindOf(kind)}</legend>
+      return !!of.length && <fieldset key={kind}><legend class={kind === 'look' ? 'sr-only' : undefined}>{kindOf(kind)}</legend>
         {of.map((one) => <label class="check" key={one.id}>
           <input type="checkbox" checked={chosen.includes(one.id)} onChange={(e) => setChosen(e.currentTarget.checked ? [...chosen, one.id] : chosen.filter((id) => id !== one.id))} /> {titleOf(one)}
         </label>)}

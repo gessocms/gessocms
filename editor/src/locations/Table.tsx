@@ -36,6 +36,9 @@ export function LocationTable({ api }: { api: Brand }) {
   const { locations, groups } = value;
   // `{name}` is there without anybody filling it in.
   const keys = value.keys.filter((key) => key !== 'name');
+  // A value that no location has is one that nobody needs.
+  const used = keys.filter((key) => locations.some((one) => one.values[key]));
+  const without = (one: Location) => used.filter((key) => !one.values[key]);
   const run = async (work: () => Promise<unknown>) => {
     setProblem('');
     try {
@@ -59,7 +62,7 @@ export function LocationTable({ api }: { api: Brand }) {
   }
   const words = text.trim().toLowerCase();
   const matches = locations.filter((one) => (!words || [one.name, ...one.groups, ...Object.values(one.values)].some((said) => said.toLowerCase().includes(words)))
-    && (!only || (only === '!' ? ['silent', 'trouble', 'waits', 'behind'].includes(one.standing) || one.valuesOpen > 0 : one.groups.includes(only))));
+    && (!only || (only === '!' ? ['silent', 'trouble', 'waits', 'behind'].includes(one.standing) || !!without(one).length : one.groups.includes(only))));
   const add = <Button onClick={() => edit('new')}>{t('locations.Table.new_location')}</Button>;
   const file = <label class="g-button g-button--secondary brand-file">{t('locations.Table.table_from_a_file')}
     <input class="sr-only" type="file" accept=".csv,.tsv,text/csv" onChange={(e) => { void choose(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
@@ -109,7 +112,7 @@ export function LocationTable({ api }: { api: Brand }) {
           <td data-label={t('locations.Table.where_it_stands')}>
             <Badge tone={one.state === 'joined' ? TONES[one.standing] : 'plain'}>{one.state === 'joined' ? standingOf(one.standing) : one.state === 'left' ? t('locations.Table.left') : t('locations.Table.invited')}</Badge>
             {one.trouble && <small>{one.trouble}</small>}
-            {!!one.valuesOpen && <small>{t('locations.Table.without', { keys: inBraces(keys.filter((key) => !one.values[key])) })}</small>}
+            {!!without(one).length && <small>{t('locations.Table.without', { keys: inBraces(without(one)) })}</small>}
             {!!one.own && <small>{t('locations.Table.own', { count: one.own })}</small>}
           </td>
           <td data-label={t('locations.Table.website')}>{one.address ? <a href={one.address} target="_blank" rel="noopener noreferrer">{one.address.replace(/^https?:\/\//, '')}</a> : '—'}</td>

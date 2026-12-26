@@ -82,7 +82,7 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
       setBusy(false);
     }
   }}>
-    <fieldset class="settings-card"><legend>{t('locations.Send.what')}</legend>
+    <div class="settings-card"><fieldset class="brand-what"><legend>{t('locations.Send.what')}</legend>
       {!changed.length && <p>{t('locations.Send.nothing_changed_since_the_last')}</p>}
       {shown.map((one) => <label class="check" key={one.id}>
         <input type="checkbox" checked={things.includes(one.id)} disabled={busy} onChange={(e) => setThings(e.currentTarget.checked ? [...things, one.id] : things.filter((id) => id !== one.id))} />
@@ -91,7 +91,7 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
       {!more && shared.length > changed.length && <Button variant="ghost" onClick={() => setMore(true)}>{t('locations.Send.show_what_did_not_change')}</Button>}
       {errors.note('things')}
       {!!along.length && <p class="settings-note">{t('locations.Send.goes_along_because_it_is', { along: along.map(titleOf).join(', ') })}</p>}
-    </fieldset>
+    </fieldset></div>
 
     <div class="settings-card">
       <Reach value={reach} change={setReach} locations={present} groups={groups} disabled={busy} />
