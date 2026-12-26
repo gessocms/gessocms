@@ -40,6 +40,17 @@ export default {
     }
   },
 
+  admin: {
+    async enter(page, { url }) {
+      const answer = await page.request.post(`${url}/auth/login`, {
+        data: { email: "bench@example.com", password: "only-for-this-benchmark", mode: "session" },
+      });
+      if (!answer.ok()) throw new Error(`Directus lets nobody in: ${answer.status()}`);
+    },
+    open: (post) => `/admin/content/posts/${post.id}`,
+    ready: (page) => ["title", "body"].map((field) => page.locator(`[data-field="${field}"] :is(input, textarea)`)),
+  },
+
   async retitle({ url, post, title }) {
     await ask(`${url}/items/posts/${post.id}`, { method: "PATCH", body: { title }, headers });
   },

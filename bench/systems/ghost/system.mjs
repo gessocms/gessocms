@@ -36,6 +36,18 @@ const system = {
     system.api.list = `/ghost/api/content/posts/?limit=10&key=${key}`;
   },
 
+  admin: {
+    async enter(page, { url }) {
+      const answer = await page.request.post(`${url}/ghost/api/admin/session/`, {
+        headers: { origin: url },
+        data: { username: "bench@example.com", password: "only-for-this-benchmark" },
+      });
+      if (!answer.ok()) throw new Error(`Ghost lets nobody in: ${answer.status()}`);
+    },
+    open: (post) => `/ghost/#/editor/post/${post.id}`,
+    ready: (page, post) => [page.locator("[data-test-editor-title-input]"), page.getByText(`End of post ${post.number}.`)],
+  },
+
   async retitle({ post, title }) {
     const { posts: [now] } = await admin(`/posts/${post.id}/?fields=updated_at`);
     await admin(`/posts/${post.id}/`, { posts: [{ title, updated_at: now.updated_at }] }, "PUT");

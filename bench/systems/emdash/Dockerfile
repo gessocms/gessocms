@@ -7,5 +7,4 @@ COPY . .
 ENV NODE_ENV=production ASTRO_TELEMETRY_DISABLED=1 HOST=0.0.0.0 PORT=4321
 RUN npm run build
 USER node
-# Fills the database on the first start. Later starts leave it as it is.
-CMD ["sh", "-c", "[ -e data/filled ] || { npx --no-install emdash seed /content/emdash/seed.json --database ./data/data.db && touch data/filled; }; exec node ./dist/server/entry.mjs"]
+CMD ["sh", "start.sh"]

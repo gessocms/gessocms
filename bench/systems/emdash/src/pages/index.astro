@@ -2,7 +2,8 @@
 import { getEmDashCollection } from "emdash";
 import Base from "../layouts/Base.astro";
 
-const { entries } = await getEmDashCollection("posts", { limit: 10, orderBy: { date: "desc" } });
+const { entries, cacheHint } = await getEmDashCollection("posts", { limit: 10, orderBy: { date: "desc" } });
+Astro.cache.set({ ...cacheHint, maxAge: 3600 });
 ---
 <Base title="Bench">
   {entries.map((post) => (

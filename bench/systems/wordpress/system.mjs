@@ -22,6 +22,18 @@ const system = {
     auth = `Basic ${Buffer.from(`bench:${password}`).toString("base64")}`;
   },
 
+  admin: {
+    async enter(page, { url }) {
+      await page.goto(`${url}/wp-login.php`);
+      await page.fill("#user_login", "bench");
+      await page.fill("#user_pass", "only-for-this-benchmark");
+      await page.click("#wp-submit");
+      await page.waitForURL("**/wp-admin/**");
+    },
+    open: (post) => `/wp-admin/post.php?post=${post.id}&action=edit`,
+    ready: (page, post) => [post.title, `End of post ${post.number}.`].map((text) => page.frameLocator('iframe[name="editor-canvas"]').getByText(text)),
+  },
+
   async retitle({ url, post, title }) {
     await ask(`${url}/wp-json/wp/v2/posts/${post.id}`, { body: { title }, headers: { authorization: auth } });
   },

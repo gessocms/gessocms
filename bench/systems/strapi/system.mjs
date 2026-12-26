@@ -24,6 +24,21 @@ export default {
     }
   },
 
+  admin: {
+    async enter(page, { url }) {
+      const person = { email: "bench@example.com", password: "Only-for-this-benchmark-1" };
+      // The first one to come becomes the owner. Later there is one already.
+      await page.request.post(`${url}/admin/register-admin`, { data: { firstname: "Bench", ...person } });
+      await page.goto(`${url}/admin/auth/login`);
+      await page.fill('input[name="email"]', person.email);
+      await page.fill('input[name="password"]', person.password);
+      await page.click('button[type="submit"]');
+      await page.waitForURL((to) => !to.pathname.includes("/auth/"));
+    },
+    open: (post) => `/admin/content-manager/collection-types/api::post.post/${post.id}`,
+    ready: (page) => [page.locator('input[name="title"]'), page.locator(".CodeMirror-line")],
+  },
+
   // The API publishes what it changes.
   async retitle({ url, post, title }) {
     await ask(`${url}/api/posts/${post.id}`, { method: "PUT", body: { data: { title } }, headers });

@@ -2,13 +2,14 @@
 // Measure systems, one at a time and in turns. See README.md.
 //
 //   node run.mjs <system>… [--rounds 3] [--quick] [--keep] [--beside <command>]
-//                [--binary <gesso> [--port <port>]]
+//                [--browser <chromium>] [--binary <gesso> [--port <port>]]
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { browse } from "./lib/browser.mjs";
 import { LIST, POSTS, write } from "./lib/content.mjs";
 import { inContainers } from "./lib/docker.mjs";
 import { each, sleep, until } from "./lib/http.mjs";
@@ -24,6 +25,8 @@ const { values: flags, positionals: names } = parseArgs({
     // Runs during each measurement: for example a lock that keeps other work on
     // this computer away. It says a line when it is ready, and ends with its input.
     beside: { type: "string" },
+    // Opens pages and the screen to change a post in this Chromium.
+    browser: { type: "string" },
     binary: { type: "string" },
     port: { type: "string", default: "4984" },
   },
@@ -222,6 +225,11 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
       await until(url + system[kind].post(post), (text) => text.includes(title), { every: 5 });
       round.editMs[kind].push(Math.round(performance.now() - from));
     }
+  }
+  if (flags.browser) {
+    say(`${system.name}: open pages in a browser`);
+    // One that was not changed, so that its title is known.
+    round.browser = await browse(flags.browser, { system, url, post: posts[POSTS / 2 + 1] });
   }
   result.rounds.push(round);
 }
