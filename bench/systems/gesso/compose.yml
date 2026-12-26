@@ -10,6 +10,8 @@ services:
     cpuset: "0,1"
     mem_limit: 2g
     memswap_limit: 2g
+    # Finds no other computer, so nothing leaves this one.
+    dns: ["127.0.0.1"]
     environment:
       GESSO_ORIGIN: http://localhost:4900
       GESSO_SETUP_TOKEN: only-for-this-benchmark

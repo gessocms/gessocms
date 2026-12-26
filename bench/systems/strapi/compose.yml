@@ -1,5 +1,7 @@
 # Strapi with PostgreSQL. There is no official image, so it is built here.
 name: bench-strapi
+# Finds the other containers and no other computer, so nothing leaves this one.
+x-alone: &alone ["127.0.0.1"]
 services:
   web:
     build: .
@@ -8,6 +10,7 @@ services:
     cpuset: "0,1"
     mem_limit: 1280m
     memswap_limit: 1280m
+    dns: *alone
     environment:
       DATABASE_HOST: db
       APP_KEYS: only-for-this-benchmark-a,only-for-this-benchmark-b

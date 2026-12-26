@@ -6,6 +6,9 @@ services:
     cpuset: "0,1"
     mem_limit: 512m
     memswap_limit: 512m
+    environment:
+      # As many processes as it may use cores, not as many as the computer has.
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - pages:/out:ro

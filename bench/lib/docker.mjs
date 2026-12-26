@@ -1,7 +1,8 @@
 // A system in containers. Only this file knows about Docker.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 // The same image as in the compose files that need Node.
@@ -9,6 +10,8 @@ export const NODE = "node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4
 
 const docker = (args, quiet = true) =>
   execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", quiet ? "pipe" : "inherit", "inherit"], maxBuffer: 1 << 26 });
+// While the load runs, this program may have something else to do.
+const later = async (args) => (await promisify(execFile)("docker", args, { maxBuffer: 1 << 26 })).stdout;
 
 export function inContainers(id, system) {
   const compose = ["compose", "-f", fileURLToPath(new URL(`../systems/${id}/compose.yml`, import.meta.url))];
@@ -23,23 +26,33 @@ export function inContainers(id, system) {
     /** A command in a new container, for tools that only the setup needs. */
     run: (service, ...command) => docker([...compose, "run", "--rm", "--no-TTY", service, ...command]),
     logs: (service) => docker([...compose, "logs", "--no-log-prefix", service]),
-    /** Memory without the file cache the kernel could drop, and processor time. */
+    /**
+     * Memory of the programs, which is what they hold themselves, share between
+     * them and need in the kernel, and processor time. Files the kernel keeps in
+     * memory because there is room are not in it: systems with a database have
+     * many of them, and would look worse than they are. "withFiles" is what
+     * `docker stats` shows.
+     */
     async usage() {
       const all = await Promise.all(ids().map((container) => engine(`/containers/${container}/stats?stream=false&one-shot=true`)));
-      const memory = (s) => s.memory_stats.usage - (s.memory_stats.stats?.inactive_file ?? 0);
+      const own = ({ usage, stats: s }) => usage - s.file + s.shmem - s.slab_reclaimable;
+      const sum = (what) => all.reduce((total, s) => total + what(s), 0);
       return {
-        memory: all.reduce((sum, s) => sum + memory(s), 0),
-        cpuMs: all.reduce((sum, s) => sum + s.cpu_stats.cpu_usage.total_usage / 1e6, 0),
+        memory: sum((s) => own(s.memory_stats)),
+        withFiles: sum((s) => s.memory_stats.usage - s.memory_stats.stats.inactive_file),
+        cpuMs: sum((s) => s.cpu_stats.cpu_usage.total_usage / 1e6),
       };
     },
     /** From a container in the same network, on two other cores. */
-    load(options) {
-      const out = docker(["run", "--rm", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
+    async load(options) {
+      const out = await later(["run", "--rm", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
         NODE, "node", "/bench/load.mjs", JSON.stringify({ ...system.service, name: `localhost:${system.port}`, ...options })]);
       return JSON.parse(out);
     },
     describe: () => ({
       docker: docker(["version", "--format", "{{.Server.Version}}"]).trim(),
+      // On a Mac and on Windows, Docker runs in a virtual machine.
+      engine: docker(["info", "--format", "{{.OperatingSystem}}, Linux {{.KernelVersion}}, {{.NCPU}} cores, {{.MemTotal}} bytes of memory"]).trim(),
       images: ids().map((c) => docker(["inspect", "--format", "{{.Config.Image}} {{.Image}}", c]).trim()),
     }),
   };
