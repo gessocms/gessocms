@@ -254,7 +254,7 @@ async fn site(State(front): State<Front>, request: Request) -> Response {
     };
     let leaves = path == "/api/auth/logout";
     let mut response = if start && request.method().is_safe() {
-        editor(front.editor, &demo.mold.page, &here, request).await
+        editor(&demo.mold.page, &here, request).await
     } else {
         inside(demo, &here, request).await
     };
@@ -278,7 +278,7 @@ async fn site(State(front): State<Front>, request: Request) -> Response {
 
 /// The editor, with a bar that says when the copy ends. The script of the bar
 /// is loaded nowhere else, so the editor of everybody else does not know it.
-async fn editor(editor: Router, page: &str, here: &Here, mut request: Request) -> Response {
+async fn editor(page: &str, here: &Here, mut request: Request) -> Response {
     // Plain, and never "as you have it": the time is another one each time.
     for name in [
         header::ACCEPT_ENCODING,
@@ -287,7 +287,7 @@ async fn editor(editor: Router, page: &str, here: &Here, mut request: Request) -
     ] {
         request.headers_mut().remove(name);
     }
-    let Ok(mut response) = editor.oneshot(request).await;
+    let Ok(mut response) = here.copy.router.clone().oneshot(request).await;
     if response.status() != StatusCode::OK {
         return response;
     }

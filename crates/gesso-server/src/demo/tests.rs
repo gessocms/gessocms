@@ -406,6 +406,9 @@ async fn the_editor_of_a_copy_has_the_bar_and_no_other_has_it() {
     let editor = send(&app, request, Body::empty()).await;
     assert_eq!(editor.status, StatusCode::OK);
     assert_eq!(editor.header("content-encoding"), "");
+    // Without this cookie nothing can be saved.
+    let cookie = editor.header("set-cookie");
+    assert!(cookie.starts_with("gesso_csrf="), "{cookie}");
     assert_eq!(
         editor.header("etag"),
         "",

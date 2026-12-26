@@ -14,6 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import { brotliDecompressSync } from 'node:zlib';
 
 const [, , base = 'http://127.0.0.1:5014', many = '200', container] = process.argv;
 const VISITORS = Number(many);
@@ -41,9 +42,11 @@ function visitor(n) {
       answer.on('data', (part) => parts.push(part));
       answer.on('end', () => {
         (times[step] ??= []).push(performance.now() - began);
-        if (answer.statusCode >= 400) (failed[`${step} ${answer.statusCode}`] ??= []).push(Buffer.concat(parts).toString().slice(0, 200));
+        const whole = Buffer.concat(parts);
+        const text = (answer.headers['content-encoding'] === 'br' ? brotliDecompressSync(whole) : whole).toString();
+        if (answer.statusCode >= 400) (failed[`${step} ${answer.statusCode}`] ??= []).push(text.slice(0, 200));
         for (const one of answer.headers['set-cookie'] ?? []) cookie += `; ${one.split(';')[0]}`;
-        done({ status: answer.statusCode, headers: answer.headers, text: Buffer.concat(parts).toString() });
+        done({ status: answer.statusCode, headers: answer.headers, text });
       });
     });
     request.on('socket', (socket) => { if (!socket.counted) { socket.counted = true; connections++; } });

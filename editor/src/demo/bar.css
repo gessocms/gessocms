@@ -4,5 +4,6 @@
 .demo-bar p a { color: inherit; }
 .demo-bar .button { flex: none; display: flex; align-items: center; min-height: 36px; box-sizing: border-box; padding: 6px 12px; font-weight: var(--medium); color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .demo-bar .button:hover { background: var(--wash); }
-/* Above the bar at the bottom of a phone. */
+/* Above what is at the bottom of a phone and a tablet. */
+@media (max-width: 1120px) { .demo-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
 @media (max-width: 760px) { .demo-bar { inset: auto var(--space-3) calc(68px + env(safe-area-inset-bottom)); width: auto; transform: none; font-size: var(--text-ui); } }
