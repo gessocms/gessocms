@@ -772,7 +772,7 @@ Nine first-party exporters. Any role may `GET`; only owners install, enable, dis
 | `POST` | `/sites/{site}/extensions/{id}/disable` | **200** item |
 | `PUT` | `/sites/{site}/extensions/{id}/config` | `{ "config" }` merged against the extension schema. **200** item |
 
-Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`.
+Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`. `locations` is there too, see [Locations](@/locations.md).
 
 ### Deploy
 

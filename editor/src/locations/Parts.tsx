@@ -143,7 +143,7 @@ function Sections({ title, sections, change, disabled }: { title: string; sectio
         {sections.map((section, at) => (
           <li key={section.id} class={open === section.id ? 'is-open' : ''}>
             <button type="button" class="loc-name" aria-expanded={open === section.id} onClick={() => setOpen(open === section.id ? '' : section.id)}>
-              {nameOf(section)} <small>{KINDS[section.kind]}</small>
+              {nameOf(section)} {nameOf(section) !== KINDS[section.kind] && <small>{KINDS[section.kind]}</small>}
             </button>
             {open === section.id && (
               <>

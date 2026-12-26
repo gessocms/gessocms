@@ -140,7 +140,7 @@
   "HeadOffice.set_up_help": "This makes three content types: locations, services, and news and offers. A site that has them keeps what is in them.",
   "HeadOffice.state": "State",
   "HeadOffice.table": "All facts as a table",
-  "HeadOffice.table_drafts": "Visitors see it once you publish the locations.",
+  "HeadOffice.table_drafts": "Then choose them in the list and publish them.",
   "HeadOffice.table_found": "This changes {changed} locations and adds {added}.",
   "HeadOffice.table_help": "Take all addresses, phone numbers and opening hours to a spreadsheet, change them there, and bring the file back. You see what it changes before anything is saved.",
   "HeadOffice.table_in": "Bring a CSV file",

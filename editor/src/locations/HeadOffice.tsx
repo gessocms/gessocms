@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { getCollection } from '../collections/api';
+import { BulkBar } from '../collections/Bulk';
 import { collectionsChanged } from '../collections/changed';
-import { itemUrl } from '../collections/model';
+import { itemUrl, NO_NAMES } from '../collections/model';
 import { newItemUrl } from '../collections/newItem';
+import type { RowSource } from '../collections/rows';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { Badge, Empty, Skeleton, type Tone } from '../ui/kit';
@@ -94,7 +97,7 @@ function Locations({ siteId, all, reload }: ViewProps) {
   );
 }
 
-function List({ all, change }: ViewProps & { change?: (where: Where) => void }) {
+function List({ siteId, all, reload, change }: ViewProps & { change?: (where: Where) => void }) {
   const [query, search] = useState('');
   const [group, only] = useState('');
   const [state, being] = useState('');
@@ -105,6 +108,8 @@ function List({ all, change }: ViewProps & { change?: (where: Where) => void }) 
     && (!group || row.groups.includes(group)) && (!state || (state === 'own' ? row.own > 0 : row.state === state)));
   const names = new Map(all.groups.map(({ id, name }) => [id, name]));
   const chosen = rows.filter(({ id }) => picked.has(id));
+  const some = !!change && chosen.length > 0;
+  const type = useLoaded((signal) => (some ? getCollection(all.collection!.id, signal) : Promise.resolve(undefined)), [some]);
   const toggle = (ids: string[], on: boolean) => pick(new Set(on ? [...picked, ...ids] : [...picked].filter((id) => !ids.includes(id))));
   return (
     <>
@@ -148,10 +153,24 @@ function List({ all, change }: ViewProps & { change?: (where: Where) => void }) 
           ))}
         </tbody>
       </Table>
+      {some && type.value && (
+        <BulkBar
+          collection={type.value} siteId={siteId} actions={['publish', 'unpublish', 'trash']} total={rows.length} source={sourceOf(chosen)}
+          selection={{ all: false, ids: new Set(chosen.map(({ id }) => id)) }} clear={() => pick(new Set())}
+          done={() => { pick(new Set()); reload(); }}
+        />
+      )}
       {rows.length > shown && <Button onClick={() => more(shown + LISTED)}>{t('locations.HeadOffice.more', { count: rows.length - shown })}</Button>}
     </>
   );
 }
+
+/** What the question about several of them needs to know. */
+const sourceOf = (rows: Row[]): RowSource => ({
+  total: rows.length, error: '', busy: false, stale: false, names: NO_NAMES,
+  row: (at) => rows[at] && ({ id: rows[at].id, title: rows[at].name } as ReturnType<RowSource['row']>),
+  ensure: () => {}, reload: () => {}, shift: () => {}, idsOf: (from, to) => Promise.resolve(rows.slice(from, to).map(({ id }) => id)),
+});
 
 /** `2 own versions, 1 section`. */
 const ownOf = ({ own, added, pages }: Row) => [

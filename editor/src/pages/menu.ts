@@ -8,7 +8,7 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 const IN_MENU = 5;
 
 /** Tab of one view of the screen with all locations. */
-export const viewTab = (view: string) => `Locations:${view}`;
+export const viewTab = (view: string) => `locations.${view}`;
 
 export interface Entry {
   /** A screen of tabs.ts, or the id of a collection. */

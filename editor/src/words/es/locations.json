@@ -500,8 +500,8 @@
     "Todos los datos en una tabla"
   ],
   "HeadOffice.table_drafts": [
-    "Visitors see it once you publish the locations.",
-    "Los visitantes lo ven cuando publiques las sedes."
+    "Then choose them in the list and publish them.",
+    "Después elígelas en la lista y publícalas."
   ],
   "HeadOffice.table_found": [
     "This changes {changed} locations and adds {added}.",

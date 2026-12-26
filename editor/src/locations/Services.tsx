@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { itemUrl } from '../collections/model';
+import { deskChanged } from '../pages/desk';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { Badge, Empty, Field, Skeleton } from '../ui/kit';
@@ -34,6 +35,7 @@ export function Services({ siteId, all, reload }: ViewProps) {
       if (done !== undefined && said) announce(said);
       got.reload();
       asked.reload();
+      if (rest === '/requests') deskChanged();
       reload();
       return done !== undefined;
     } catch (cause) {
