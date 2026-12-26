@@ -288,6 +288,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   # Not of the editor: the script behind a search box on a published page.
   ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1536}"
+  # The same for the search for a location, which only pages with one have.
+  ["${DIST}/assets/finder.js"]="${FINDER_BUDGET_BYTES:-1728}"
   # A tab for the add-ons of others, which loads addonFiles.js (0.1 KB).
   # Says what locations are for and leads to them (0.6 KB).
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-12288}"
