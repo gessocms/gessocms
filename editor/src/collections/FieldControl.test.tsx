@@ -35,3 +35,22 @@ it('lets the link for a call follow its number in the text of a post, and leaves
   act(() => shown.onChange(link('mailto:hello@example.com', 'rosa@casa.test')));
   expect(stored).toBe(link('mailto:rosa@casa.test', 'rosa@casa.test'));
 });
+
+it('asks for a time of day with a clock, and shows one that was written in another way as it is', () => {
+  const field = { key: 'opens', name: 'Opens', type: 'text', options: { pattern: '([01][0-9]|2[0-3]):[0-5][0-9]' } } as SubField;
+  const seen: (Value | undefined)[] = [];
+  const shownAs = (value?: string) => {
+    const box = document.createElement('div');
+    act(() => render(<FieldControl field={field} path="opens" value={value} onChange={(next) => seen.push(next)}
+      form={{ problem: () => undefined, readOnly: false } as unknown as Parameters<typeof FieldControl>[0]['form']} />, box));
+    return box;
+  };
+  const input = shownAs().querySelector('input')!;
+  expect(input.type).toBe('time');
+  input.value = '07:30';
+  act(() => void input.dispatchEvent(new Event('input', { bubbles: true })));
+  expect(seen).toEqual(['07:30']);
+  act(() => shownAs('09:00').querySelector<HTMLButtonElement>('[aria-label="Clear the time"]')!.click());
+  expect(seen).toEqual(['07:30', undefined]);
+  expect(shownAs('9 am').querySelector('input')!.type).toBe('text');
+});

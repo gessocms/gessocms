@@ -68,6 +68,7 @@
   "Collections.opening": "Opening…",
   "FieldControl.add_a_row": "Add a row",
   "FieldControl.clear_the_date": "Clear the date",
+  "FieldControl.clear_the_time": "Clear the time",
   "FieldControl.empty": "Empty",
   "FieldControl.move_row_down": "Move row {value} down",
   "FieldControl.move_row_up": "Move row {value} up",

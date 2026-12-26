@@ -50,9 +50,10 @@ export function extraText(node: Node): string {
       return clip(ownString(node.props, 'text')) || clip(ownString(node.props, 'href'));
     case 'addon':
       return clip(firstWords(node.props.fields));
-    case 'page':
     case 'section':
     case 'container':
+      return clip(ownString(node.props, 'called'));
+    case 'page':
     case 'columns':
     case 'button-group':
     case 'gallery':

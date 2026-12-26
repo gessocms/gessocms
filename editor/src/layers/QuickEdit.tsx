@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { Parts } from '../parts/parts';
+import { loadAddonBlocks } from '../blocks/addons';
 import { blockName, type BlockKind } from '../blocks/registry';
+import { PlaceUse } from '../locations/PlaceUse';
 import { Sign } from './Sign';
 import { AddSection } from '../sections/AddSection';
 import { emptyOps, isCell, mayRemove, placeOf, repeats, wordOf } from './acts';
@@ -92,11 +94,18 @@ const COUNTS: Record<string, (count: number) => string> = {
 };
 export const counted = (word: string, count: number): string => COUNTS[word]?.(count) ?? `${count} × ${word}`;
 
+/** The names of the blocks that add-ons bring, by what a page calls them. */
+export type Names = ReadonlyMap<string, string>;
+const nameOf = (node: Node, names?: Names): string => (node.kind === 'addon' && names?.get((node.props as { block?: string }).block ?? '')) || blockName(node.kind);
+/** Each location writes sections of its own here. */
+const isPlace = (node: Node) => (node.props as { local?: string }).local === 'place';
+
 /** The page from top to bottom, by its sections. A section is known by its first heading, or by what is in it. */
-export function partsOfPage(root: Node, parts?: Parts): Part[] {
+export function partsOfPage(root: Node, parts?: Parts, names?: Names): Part[] {
   return root.children.map((node) => {
     const list = entries(node);
     if (node.kind === 'part') return { node, title: nodeLabel(node, parts), about: blockName('part'), list };
+    if (isPlace(node) && !list.length) return { node, title: extraText(node) || t('locations.Parts.place'), about: t('locations.Design.place'), list };
     // The words in a list come from its items and do not name the section.
     const nodes = lines(list);
     const heading = nodes.find((each) => each.kind === 'heading' && extraText(each));
@@ -106,13 +115,15 @@ export function partsOfPage(root: Node, parts?: Parts): Part[] {
     const count = boxes.reduce((sum, each) => sum + (repeats(each) === repeats(box!) ? entriesIn(each) : 0), 0);
     const set = box && !['container', 'columns'].includes(box.kind) ? box : undefined;
     const named = set ?? (other ? undefined : nodes[0]);
-    const title = heading ? told(heading, '') : named ? blockName(named.kind) : other ? told(other, '') : blockName(node.kind);
-    const about = box ? counted(repeats(box), count) : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
+    const title = heading ? told(heading, '') : named ? nameOf(named, names) : other ? told(other, '') : blockName(node.kind);
+    const about = box ? counted(repeats(box), count) : heading && other ? told(other, '') : nodes[0] ? nameOf(nodes[0], names) : t('layers.QuickEdit.only_decoration');
     return { node, title, about: about === title ? blockName(node.kind) : about, list };
   });
 }
 
 const called = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+const hasAddon = (node: Node): boolean => node.kind === 'addon' || node.children.some(hasAddon);
 
 /** Written on the page itself. */
 const INLINE = new Set(['heading', 'text']);
@@ -127,7 +138,12 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const site = useDoc((s) => s.page?.siteId);
   const [Fields, setFields] = useState<Fields | null>(null);
   const active = useRef<HTMLElement>(null);
-  const page = useMemo(() => partsOfPage(root, parts), [root, parts]);
+  const [names, setNames] = useState<Names>();
+  const added = useMemo(() => hasAddon(root), [root]);
+  useEffect(() => {
+    if (added && site) loadAddonBlocks(site).then((all) => setNames(new Map(all.map(({ block, name }) => [block, name]))), () => {});
+  }, [added, site]);
+  const page = useMemo(() => partsOfPage(root, parts, names), [root, parts, names]);
   const inUse = page.find(({ node }) => node.id === selection || (!!selection && !!placeOf(node, selection)))?.node.id;
   /** What somebody unfolded here. A click on the page only marks where it was. */
   const [open, setOpen] = useState<string | null>(null);
@@ -209,7 +225,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
   /** Folding a line of a price leaves the price open. */
   const row = ({ node, inside, word }: Entry, around: string | null = null): VNode => {
     if (word && inside.length) return group({ node, inside, word });
-    const label = blockName(node.kind);
+    const label = nameOf(node, names);
     const words = told(node, label);
     const chosen = node.id === selection;
     return <div key={node.id} class="quick-item" ref={chosen ? (el) => void (active.current = el) : undefined}>
@@ -246,7 +262,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
         </button>
         {alone ? (shown || asks) && <div class="quick-item">{fields(node)}</div> : shown ? <div class="quick-list">
           {list.map((each) => row(each))}
-          {!list.length && <p>{t('layers.QuickEdit.nothing_to_write_in_this')}</p>}
+          {!list.length && (isPlace(node) && site ? <PlaceUse site={site} id={node.id} /> : <p>{t('layers.QuickEdit.nothing_to_write_in_this')}</p>)}
           {add(selection ?? node.id)}
           {node.id === selection && order(node)}
         </div> : asks && <div class="quick-list">{row({ node: asks, inside: [] })}</div>}

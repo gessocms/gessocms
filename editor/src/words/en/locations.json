@@ -15,22 +15,33 @@
     "other": "{count} locations have their own version."
   },
   "ChangeForm.add": "Add it to theirs",
+  "ChangeForm.as_it_is": "Publish it as it is written",
   "ChangeForm.clock": "On the clock of each location. Empty is now.",
   "ChangeForm.facts": "Facts of the locations",
   "ChangeForm.few": "First a few, all the others later",
   "ChangeForm.few_which": "Which ones first?",
   "ChangeForm.from": "Begins",
   "ChangeForm.keep": "They keep theirs",
+  "ChangeForm.lacks": {
+    "one": "1 location has no {name}: {names}. The text with it is left out there.",
+    "other": "{count} locations have no {name}: {names}. The text with it is left out there."
+  },
   "ChangeForm.look": "See what changes",
   "ChangeForm.more": "Name, time and a trial",
   "ChangeForm.name": "Name of this change",
   "ChangeForm.named": "{what} changed",
   "ChangeForm.new_price": "New price",
+  "ChangeForm.nobody": "This changes no location.",
+  "ChangeForm.nobody_keeps": "Each of them has a value of its own and keeps it. Choose “Replace theirs” if all of them should say the same.",
+  "ChangeForm.nobody_same": "They say this already, or none of the locations you chose has it.",
+  "ChangeForm.nowhere": "No page shows “{field}”, so visitors do not see this. Add it to the layout of the locations first, for example with the block “Opening hours of the location”.",
   "ChangeForm.own": {
     "one": "One of them has a value of its own.",
     "other": "{count} of them have a value of their own."
   },
   "ChangeForm.page": "On their pages",
+  "ChangeForm.page_not": "The page of the service itself, {path}, still says {price}, because this is not for all locations.",
+  "ChangeForm.page_too": "The page of the service itself, {path}, shows the new price too.",
   "ChangeForm.place": "Where on the page?",
   "ChangeForm.plan": "Plan it",
   "ChangeForm.price": "Price of a service",
@@ -48,18 +59,24 @@
   "ChangeForm.section": "A section for the page of each location",
   "ChangeForm.service": "Service",
   "ChangeForm.shown": "How it looks at",
+  "ChangeForm.unknown": "No location has a value called {name}. Visitors would read it like that.",
+  "ChangeForm.unknown_near": "No location has a value called {name}. Did you mean {near}?",
   "ChangeForm.until": "Ends",
   "ChangeForm.until_help": "Empty is until you take it back.",
   "ChangeForm.what": "What changes?",
   "ChangeForm.where": "At which locations?",
   "Changes.about": "What was changed once for many locations. Each change can be taken back everywhere at once, and what a location wrote itself comes back with that.",
+  "Changes.again": "Use it again",
   "Changes.back": "Taken back",
   "Changes.by": "{by}, {at}",
+  "Changes.edit": "Edit",
   "Changes.ended": "Over",
   "Changes.everywhere": "On all the others too",
   "Changes.everywhere_done": "It is online everywhere you chose.",
   "Changes.few": "At a few first",
   "Changes.from": "from {at}",
+  "Changes.hidden": "Not visible",
+  "Changes.hidden_help": "Its place in the layout is gone, so no visitor sees it. Make a place for locations again, or take this back.",
   "Changes.loading": "Loading the changes",
   "Changes.none": "Nothing was changed for many yet",
   "Changes.none_help": "Holiday hours for one state, a new price or a notice on every page: do it once here.",
@@ -73,6 +90,7 @@
   "Changes.progress": "Online at {live} of {of}",
   "Changes.replace": "Replace theirs",
   "Changes.replaced": "All of them say the same now.",
+  "Changes.says": "What it says",
   "Changes.take_back": "Take it back",
   "Changes.taken": "Taken back everywhere.",
   "Changes.trial": {
@@ -85,6 +103,7 @@
   "Changes.trial_help": "Publish the layout to use it everywhere, or end the trial.",
   "Changes.try": "Try the new layout at a few",
   "Changes.try_help": "The draft of the layout goes online at the locations you choose. All the others keep the layout they have until you publish it.",
+  "Changes.try_look": "Look at them",
   "Changes.until": "until {at}",
   "Changes.working": "One moment …",
   "Design.fixed": "Fixed",
@@ -103,6 +122,11 @@
   "HeadOffice.change_picked": {
     "one": "Change this one",
     "other": "Change these {count}"
+  },
+  "HeadOffice.column_is": "is “{name}”",
+  "HeadOffice.columns": {
+    "one": "1 column is understood",
+    "other": "{count} columns are understood"
   },
   "HeadOffice.count": {
     "one": "1 location",
@@ -131,6 +155,7 @@
   "HeadOffice.rule_prices": "They may set a price of their own and add a sentence",
   "HeadOffice.rule_services": "They may add services that only they offer",
   "HeadOffice.rules": "What locations may do",
+  "HeadOffice.rules_live": "It counts at once, for the pages that visitors see too.",
   "HeadOffice.rules_people": "Who works for which location is decided under Settings, Team.",
   "HeadOffice.sections": {
     "one": "1 section",
@@ -147,8 +172,8 @@
   "HeadOffice.table_line": "Line {row}, {field}: {message}",
   "HeadOffice.table_out": "Save as CSV",
   "HeadOffice.table_problems": {
-    "one": "One line has to be repaired first. Nothing is saved until then.",
-    "other": "{count} lines have to be repaired first. Nothing is saved until then."
+    "one": "One line has to be repaired first. Nothing of the table is saved until then.",
+    "other": "{count} lines have to be repaired first. Nothing of the table is saved until then."
   },
   "HeadOffice.table_reading": "Reading the table …",
   "HeadOffice.table_same": "This table says what the locations say already.",
@@ -195,6 +220,7 @@
   "Parts.new": "New: {one}",
   "Parts.new_page": "New page",
   "Parts.news": "News and offers of this location",
+  "Parts.news_help": "When a piece of news begins and ends is chosen where you publish it.",
   "Parts.offered": "What this location offers",
   "Parts.offered_ask": "Head office answers before something changes for visitors.",
   "Parts.offered_now": "What you switch here changes for visitors at once.",
@@ -217,12 +243,18 @@
   "Parts.remove": "Remove",
   "Parts.remove_page": "Remove this page",
   "Parts.save": "Save",
+  "Parts.save_live": "Save and publish",
   "Parts.saved": "Saved.",
   "Parts.shared": "Use the shared one again",
   "Parts.text": "Text",
   "Parts.up": "Move up",
   "Parts.waits": "Waits for head office",
   "Parts.write": "Write it",
+  "PlaceUse.empty": "No location has anything here yet, so visitors see nothing at this place.",
+  "PlaceUse.used": {
+    "one": "1 location has something here.",
+    "other": "{count} locations have something here."
+  },
   "SectionForm.alt": "What it shows",
   "SectionForm.alt_help": "For people who cannot see it.",
   "SectionForm.both": "Picture and text",
@@ -244,9 +276,15 @@
   "Services.approve": "Approve",
   "Services.approve_all": "Approve all",
   "Services.approved": "Approved. Visitors see it now.",
+  "Services.approved_each": "Approved. Visitors see each from the day that its location named.",
+  "Services.approved_later": "Approved. Visitors see it from {day}.",
   "Services.asked": {
     "one": "1 location asks you something",
     "other": "{count} questions of locations"
+  },
+  "Services.boxes": {
+    "one": "1 box changed. Visitors do not see it yet.",
+    "other": "{count} boxes changed. Visitors do not see them yet."
   },
   "Services.cell": "{service} at {location}",
   "Services.clear": {
@@ -267,6 +305,8 @@
   },
   "Services.saved": "Saved. Visitors see it now.",
   "Services.table": "Which location offers what",
+  "Services.undo": "Undo",
+  "Services.unpublished": "Changes that are not online",
   "Services.wants_off": "{location} would like to stop offering “{service}”",
   "Services.wants_on": "{location} would like to offer “{service}”",
   "Services.who": "Who offers it?",
@@ -286,6 +326,9 @@
   "model.nobody": "No location yet",
   "model.not_online": "It is saved, but the site could not be updated. Look at the site’s status.",
   "model.only": "Only {names}",
+  "say.empty": "{what}: nothing any more",
+  "say.is": "{what}: {value}",
+  "say.price": "New price: {value}",
   "state.draft": "Draft",
   "state.live": "Online",
   "state.waiting": "Changes not online"

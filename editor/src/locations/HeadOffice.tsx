@@ -20,6 +20,7 @@ import { LANGUAGE } from '../words/speak';
 import { Added } from './Added';
 import { ChangeForm } from './ChangeForm';
 import { Changes } from './Changes';
+import { byName } from './say';
 import { inWords, live, read, send, tableUrl, type Overview, type Row, type Rules, type Where } from './model';
 import { Services } from './Services';
 import type { Shown } from '../brand/Brand';
@@ -136,7 +137,7 @@ function List({ siteId, all, reload, change }: ViewProps & { change?: (where: Wh
   const [picked, pick] = useState<ReadonlySet<string>>(new Set());
   const [shown, more] = useState(LISTED);
   const words = query.trim().toLowerCase();
-  const rows = all.rows.filter((row) => (!words || `${row.name} ${row.address}`.toLowerCase().includes(words))
+  const rows = byName(all.rows).filter((row) => (!words || `${row.name} ${row.address}`.toLowerCase().includes(words))
     && (!group || row.groups.includes(group)) && (!state || (state === 'own' ? row.own > 0 : row.state === state)));
   const names = new Map(all.groups.map(({ id, name }) => [id, name]));
   const chosen = rows.filter(({ id }) => picked.has(id));
@@ -211,7 +212,19 @@ const ownOf = ({ own, added, pages }: Row) => [
   pages > 0 && t('locations.HeadOffice.pages', { count: pages }),
 ].filter(Boolean).join(', ');
 
-interface Read { rows: number; new: number; changed: number; problems: { row: number; field: string; message: string }[]; problem_count: number; unknown: string[]; written: string[] }
+/** What was understood of the columns, each with its first value. */
+export interface Column { column: string; key: string; name: string; example: string }
+
+export function Columns({ list }: { list: Column[] }) {
+  return (
+    <details class="loc-more">
+      <summary>{t('locations.HeadOffice.columns', { count: list.length })}</summary>
+      <ul class="loc-list">{list.map(({ column, name, example }) => <li key={column}><span class="loc-name"><strong>{column}</strong> {name !== column && <small>{t('locations.HeadOffice.column_is', { name })}</small>}</span>{example && <q>{example}</q>}</li>)}</ul>
+    </details>
+  );
+}
+
+interface Read { read?: Column[]; rows: number; new: number; changed: number; problems: { row: number; field: string; message: string }[]; problem_count: number; unknown: string[]; written: string[] }
 
 /** All facts in one table: out to a spreadsheet, and back after a look at what it would change. */
 function TableDialog({ siteId, close, done }: { siteId: string; close: () => void; done: () => void }) {
@@ -254,6 +267,7 @@ function TableDialog({ siteId, close, done }: { siteId: string; close: () => voi
         {found && !busy && (
           <div role="status" class="stack">
             <p>{nothing && !found.problem_count ? t('locations.HeadOffice.table_same') : t('locations.HeadOffice.table_found', { changed: found.changed, added: found.new })}</p>
+            {!!found.read?.length && <Columns list={found.read} />}
             {found.unknown.length > 0 && <p>{t('locations.HeadOffice.table_unknown', { names: found.unknown.join(', ') })}</p>}
             {found.problem_count > 0 && (
               <>
@@ -265,7 +279,7 @@ function TableDialog({ siteId, close, done }: { siteId: string; close: () => voi
               <Button onClick={close}>{t('locations.Parts.cancel')}</Button>
               <Button variant="primary" disabled={nothing || found.problem_count > 0} onClick={() => void ask(csv, true)}>{t('locations.HeadOffice.table_save')}</Button>
             </div>
-            <small>{t('locations.HeadOffice.table_drafts')}</small>
+            {!found.problem_count && !nothing && <small>{t('locations.HeadOffice.table_drafts')}</small>}
           </div>
         )}
       </div>
@@ -296,10 +310,11 @@ function RulesDialog({ siteId, rules, close, done }: { siteId: string; rules: Ru
           </label>
         ))}
         <p>{t('locations.HeadOffice.rules_people')}</p>
+        <small>{t('locations.HeadOffice.rules_live')}</small>
         {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy}>{t('locations.Parts.save')}</Button>
+          <Button variant="primary" type="submit" disabled={busy}>{t('locations.Parts.save_live')}</Button>
         </div>
       </form>
     </Dialog>

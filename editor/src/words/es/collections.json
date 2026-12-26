@@ -275,6 +275,10 @@
     "Clear the date",
     "Borrar la fecha"
   ],
+  "FieldControl.clear_the_time": [
+    "Clear the time",
+    "Borrar la hora"
+  ],
   "FieldControl.empty": [
     "Empty",
     "Vacío"

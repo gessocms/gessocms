@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Input } from '../ui/controls';
 import { t } from '../words';
+import { byName } from './say';
 import { has, type Group, type Row, type Where as At } from './model';
 
 const LISTED = 50;
@@ -10,7 +11,7 @@ export function Places({ rows, value, onChange, label }: { rows: Row[]; value: s
   const [query, search] = useState('');
   const [first] = useState(value);
   const words = query.trim().toLowerCase();
-  const found = rows.filter(({ name, address }) => !words || `${name} ${address}`.toLowerCase().includes(words));
+  const found = byName(rows).filter(({ name, address }) => !words || `${name} ${address}`.toLowerCase().includes(words));
   const sorted = words ? found : [...found].sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
   return (
     <fieldset class="loc-pick">

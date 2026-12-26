@@ -40,6 +40,18 @@ it('lists a page by its sections, by what each one says first', () => {
   ]);
 });
 
+it('says where locations add something, and what a block of an add-on is called', () => {
+  const at = (id: string, props: object) => ({ ...block(id, 'section'), props }) as unknown as Node;
+  const hours = { ...block('h', 'addon'), props: { block: 'gesso-locations/hours' } } as unknown as Node;
+  const page = block('page', 'page', [at('own', { local: 'place' }), at('news', { local: 'place', called: 'Local news' }), block('week', 'section', [hours])]);
+  const names = new Map([['gesso-locations/hours', 'Opening hours of the location']]);
+  expect(partsOfPage(page, undefined, names).map(({ title, about }) => [title, about])).toEqual([
+    ['Your sections', 'Locations may add here'],
+    ['Local news', 'Locations may add here'],
+    ['Opening hours of the location', 'Section'],
+  ]);
+});
+
 it('names a section without words by what is in it', () => {
   const title = block('t', 'heading', [], { collection: 'posts', props: { text: '$title' } });
   const list = block('list', 'collection-list', [title], { collection: 'posts' });

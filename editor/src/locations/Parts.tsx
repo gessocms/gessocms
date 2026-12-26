@@ -207,7 +207,7 @@ function Offered({ siteId, one, reload }: { siteId: string; one: One; reload: ()
     wait(true);
     try {
       const done = await live<{ asked: boolean }>(siteId, 'PUT', '/services', { locations: [one.id], entries: [entry], ...body });
-      if (done) announce(done.asked ? t('locations.Parts.asked') : t('locations.Parts.saved'));
+      if (done) announce(done.asked ? t('locations.Parts.asked') : t('locations.Services.saved'));
       reload();
       return !!done;
     } catch (cause) {
@@ -279,7 +279,7 @@ function Price({ entry, close, save, busy }: { entry: One['offered'][number]; cl
         <Field label={t('locations.Parts.own_note')}>{(props) => <Input {...props} maxLength={300} disabled={busy} value={note} onInput={(event) => say(event.currentTarget.value)} />}</Field>
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy}>{t('locations.Parts.save')}</Button>
+          <Button variant="primary" type="submit" disabled={busy}>{t('locations.Parts.save_live')}</Button>
         </div>
       </form>
     </Dialog>
@@ -299,6 +299,7 @@ function News({ siteId, one }: { siteId: string; one: One }) {
   return (
     <section>
       <h3>{t('locations.Parts.news')}</h3>
+      <p class="loc-help">{t('locations.Parts.news_help')}</p>
       <ul class="loc-list">
         {one.own.map((entry) => (
           <li key={entry.id}>

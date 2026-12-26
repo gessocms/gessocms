@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useUnsaved } from '../ui/unsaved';
 import { messageOf } from '../api/message';
 import { itemUrl } from '../collections/model';
 import { deskChanged } from '../pages/desk';
@@ -12,7 +13,8 @@ import { Screen } from '../ui/Screen';
 import { plainDay, readable } from '../ui/time';
 import { t } from '../words';
 import { PagesTitle, type ViewProps } from './HeadOffice';
-import { has, inWords, live, offers, read, today, type Offered, type Offers, type Question, type Where as At } from './model';
+import { has, inWords, live, offers, read, today, type Offered, type Offers, type Question, type Row, type Where as At } from './model';
+import { byName } from './say';
 import { isSaid, Where } from './Where';
 
 const LISTED = 100;
@@ -28,6 +30,9 @@ export function Services(props: ViewProps) {
   const [picked, pick] = useState<ReadonlySet<string>>(new Set());
   const [busy, wait] = useState(false);
   const [shown, more] = useState(LISTED);
+  /** Boxes that somebody changed and did not publish: whether an entry is offered, by location and entry. */
+  const [draft, put] = useState<ReadonlyMap<string, boolean>>(new Map());
+  useUnsaved(draft.size > 0);
   const may = can('publish');
   const run = async (method: string, rest: string, body: unknown, said?: string) => {
     wait(true);
@@ -48,15 +53,51 @@ export function Services(props: ViewProps) {
   };
   const day = today();
   const words = query.trim().toLowerCase();
-  const rows = all.rows.filter((row) => (!words || `${row.name} ${row.address}`.toLowerCase().includes(words)) && (!group || row.groups.includes(group)));
+  const rows = byName(all.rows).filter((row) => (!words || `${row.name} ${row.address}`.toLowerCase().includes(words)) && (!group || row.groups.includes(group)));
   const entries = got.value?.entries.filter(({ owner }) => !owner) ?? [];
   const open = asked.value?.requests.filter(({ status }) => status === 'open') ?? [];
   const chosen = rows.filter(({ id }) => picked.has(id));
-  const set = (locations: string[], entry: string, offered: boolean | null) => void run('PUT', '/services', { locations, entries: [entry], offered });
+  const isOn = (entry: Offered, row: Row) => draft.get(row.id + ' ' + entry.id) ?? offers(got.value!, entry, row, day);
+  const set = (some: Row[], entry: Offered, offered: boolean) => {
+    const next = new Map(draft);
+    for (const row of some) {
+      if (offers(got.value!, entry, row, day) === offered) next.delete(row.id + ' ' + entry.id);
+      else next.set(row.id + ' ' + entry.id, offered);
+    }
+    put(next);
+  };
+  /** One request for all locations and entries that get the same. */
+  const publish = async () => {
+    const groups = new Map<string, { locations: string[]; entries: string[]; offered: boolean | null }>();
+    for (const [key, offered] of draft) {
+      const [location, id] = key.split(' ') as [string, string];
+      const row = all.rows.find((one) => one.id === location);
+      const entry = entries.find((one) => one.id === id);
+      if (!row || !entry) continue;
+      // What the rule for all of them says anyway needs no decision of its own.
+      const own = offered === has(entry.where, row) ? null : offered;
+      const group = groups.get(`${id} ${own}`) ?? { locations: [], entries: [id], offered: own };
+      group.locations.push(location);
+      groups.set(`${id} ${own}`, group);
+    }
+    const bodies = new Map<string, { locations: string[]; entries: string[]; offered: boolean | null }>();
+    for (const group of groups.values()) {
+      const same = `${group.offered} ${group.locations.sort().join()}`;
+      const body = bodies.get(same);
+      if (body) body.entries.push(...group.entries);
+      else bodies.set(same, group);
+    }
+    for (const body of bodies.values()) {
+      if (!(await run('PUT', '/services', body))) return;
+      const done = new Set(body.locations.flatMap((location) => body.entries.map((id) => location + ' ' + id)));
+      put((old) => new Map([...old].filter(([key]) => !done.has(key))));
+    }
+    announce(t('locations.Services.saved'));
+  };
   return (
     <Screen about={t('locations.Services.about')}>
       <PagesTitle of={props} />
-      {open.length > 0 && <Questions list={open} busy={busy} may={may} answer={(ids, yes, answer) => run('POST', '/requests', { ids, yes, answer }, yes ? t('locations.Services.approved') : t('locations.Services.declined'))} />}
+      {open.length > 0 && <Questions list={open} busy={busy} may={may} answer={(ids, yes, answer) => run('POST', '/requests', { ids, yes, answer }, yes ? approved(open.filter(({ id }) => ids.includes(id)), day) : t('locations.Services.declined'))} />}
       {!got.value ? got.error ? <Problem retry={got.reload}>{got.error}</Problem> : <Skeleton rows label={t('locations.Services.loading')} />
         : !entries.length || !all.rows.length ? <Empty title={t('locations.Services.none')}>{t('locations.Services.none_help')}</Empty>
         : (
@@ -82,8 +123,8 @@ export function Services(props: ViewProps) {
                       <button type="button" onClick={() => look(entry)} title={inWords(entry.where, all.groups, all.rows)}>{entry.title}</button>
                       {chosen.length > 0 && may && (
                         <span class="loc-bulk">
-                          <Button disabled={busy} onClick={() => set(chosen.map(({ id }) => id), entry.id, true)}>{t('locations.Services.on')}</Button>
-                          <Button disabled={busy} onClick={() => set(chosen.map(({ id }) => id), entry.id, false)}>{t('locations.Services.off')}</Button>
+                          <Button disabled={busy} onClick={() => set(chosen, entry, true)}>{t('locations.Services.on')}</Button>
+                          <Button disabled={busy} onClick={() => set(chosen, entry, false)}>{t('locations.Services.off')}</Button>
                         </span>
                       )}
                     </th>
@@ -96,11 +137,12 @@ export function Services(props: ViewProps) {
                     <th scope="row"><label class="check"><input type="checkbox" checked={picked.has(row.id)} onChange={(event) => pick(new Set(event.currentTarget.checked ? [...picked, row.id] : [...picked].filter((id) => id !== row.id)))} /> <span>{row.name} <small>{row.town}</small></span></label></th>
                     {entries.map((entry) => {
                       const own = got.value!.offers[row.id]?.[entry.id];
-                      const on = offers(got.value!, entry, row, day);
+                      const on = isOn(entry, row);
+                      const changed = draft.has(row.id + ' ' + entry.id);
                       return (
-                        <td key={entry.id} class={own ? 'is-own' : ''}>
+                        <td key={entry.id} class={changed ? 'is-changed' : own ? 'is-own' : ''}>
                           <input type="checkbox" checked={on} disabled={busy || !may} aria-label={t('locations.Services.cell', { service: entry.title, location: row.name })}
-                            onChange={(event) => set([row.id], entry.id, event.currentTarget.checked === has(entry.where, row) ? null : event.currentTarget.checked)} />
+                            onChange={(event) => set([row], entry, event.currentTarget.checked)} />
                           {own?.price && <small>{own.price}</small>}
                           {own?.from_day && own.from_day > day && <small>{t('locations.Parts.from', { day: plainDay(own.from_day) })}</small>}
                         </td>
@@ -111,12 +153,34 @@ export function Services(props: ViewProps) {
               </tbody>
             </Table>
             {rows.length > shown && <Button onClick={() => more(shown + LISTED)}>{t('locations.HeadOffice.more', { count: rows.length - shown })}</Button>}
+            <Unpublished count={draft.size} busy={busy} undo={() => put(new Map())} publish={() => void publish()} />
           </>
         )}
       {about && got.value && <About entry={about} all={all} busy={busy} may={may} offers={got.value} close={() => look(undefined)}
         save={(where, clear) => void run('PUT', `/services/${about.id}`, { where, clear }, t('locations.Services.saved')).then((done) => done && look(undefined))} />}
       {websites}
     </Screen>
+  );
+}
+
+/** What was approved can wait for a day that a location named. */
+const approved = (list: Question[], day: string) => {
+  const later = list.map(({ from_day }) => from_day ?? '').filter((from) => from > day).sort();
+  if (!later.length) return t('locations.Services.approved');
+  return later.length === list.length && later[0] === later.at(-1)
+    ? t('locations.Services.approved_later', { day: plainDay(later[0]!) })
+    : t('locations.Services.approved_each');
+};
+
+/** What was ticked and is not online yet, with the way back and the way out. */
+export function Unpublished({ count, busy, undo, publish }: { count: number; busy: boolean; undo: () => void; publish: () => void }) {
+  if (!count) return null;
+  return (
+    <div class="loc-bar" role="region" aria-label={t('locations.Services.unpublished')}>
+      <span role="status">{t('locations.Services.boxes', { count })}</span>
+      <Button disabled={busy} onClick={undo}>{t('locations.Services.undo')}</Button>
+      <Button variant="primary" disabled={busy} onClick={publish}>{t('locations.Parts.save_live')}</Button>
+    </div>
   );
 }
 
@@ -133,7 +197,7 @@ function About({ entry, all, offers: got, busy, may, close, save }: { entry: Off
         <p><a href={itemUrl(entry.id)} onClick={follow}>{t('locations.Services.edit')}</a></p>
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy || !may || !isSaid(where, true)}>{t('locations.Parts.save')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !may || !isSaid(where, true)}>{t('locations.Parts.save_live')}</Button>
         </div>
       </form>
     </Dialog>

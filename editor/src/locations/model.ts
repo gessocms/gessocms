@@ -73,17 +73,37 @@ export interface NewChange {
   few?: string[] | null;
   from?: string | null;
   until?: string | null;
+  /** Texts with names in braces that no location knows, on purpose. */
+  as_it_is?: boolean;
 }
 export interface Change extends NewChange {
   id: string;
-  state: 'few' | 'planned' | 'online' | 'ended' | 'back';
+  /** `hidden`: the place of its section is gone, so nobody sees it. */
+  state: 'few' | 'planned' | 'online' | 'hidden' | 'ended' | 'back';
   live: number;
+  /** Those that get it, of the `reach` that it was made for. */
   of: number;
+  reach: number;
   own: number;
   by: string | null;
   at: number;
 }
-export interface Look { of: number; names: string[]; own: { id: string; name: string; value: Value }[]; own_count: number; keeps: boolean; show: { id: string; name: string }[] }
+export interface Look {
+  of: number;
+  names: string[];
+  own: { id: string; name: string; value: Value }[];
+  own_count: number;
+  keeps: boolean;
+  show: { id: string; name: string }[];
+  /** Values that a text names and some of them do not have. */
+  lacks?: { name: string; count: number; names: string[] }[];
+  /** Names in braces that no location has, and the one that was meant. */
+  unknown?: { name: string; near: string | null }[];
+  /** The page of the service itself, for a new price. */
+  page?: { path: string; price: string; changes: boolean } | null;
+  /** No page that visitors have shows this field. */
+  nowhere?: boolean;
+}
 
 export interface Offered {
   id: string;

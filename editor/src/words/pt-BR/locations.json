@@ -57,6 +57,10 @@
     "Add it to theirs",
     "Acrescentar ao delas"
   ],
+  "ChangeForm.as_it_is": [
+    "Publish it as it is written",
+    "Publicar como está escrito"
+  ],
   "ChangeForm.clock": [
     "On the clock of each location. Empty is now.",
     "No relógio de cada unidade. Vazio é agora."
@@ -81,6 +85,16 @@
     "They keep theirs",
     "Elas mantêm o seu"
   ],
+  "ChangeForm.lacks": [
+    {
+      "one": "1 location has no {name}: {names}. The text with it is left out there.",
+      "other": "{count} locations have no {name}: {names}. The text with it is left out there."
+    },
+    {
+      "one": "1 unidade não tem {name}: {names}. O texto que o usa não aparece lá.",
+      "other": "{count} unidades não têm {name}: {names}. O texto que o usa não aparece lá."
+    }
+  ],
   "ChangeForm.look": [
     "See what changes",
     "Ver o que muda"
@@ -101,6 +115,22 @@
     "New price",
     "Novo preço"
   ],
+  "ChangeForm.nobody": [
+    "This changes no location.",
+    "Isto não muda nenhuma unidade."
+  ],
+  "ChangeForm.nobody_keeps": [
+    "Each of them has a value of its own and keeps it. Choose “Replace theirs” if all of them should say the same.",
+    "Cada uma tem um valor próprio e o mantém. Escolha “Substituir o delas” se todas devem dizer o mesmo."
+  ],
+  "ChangeForm.nobody_same": [
+    "They say this already, or none of the locations you chose has it.",
+    "Elas já dizem isto, ou nenhuma das unidades escolhidas o tem."
+  ],
+  "ChangeForm.nowhere": [
+    "No page shows “{field}”, so visitors do not see this. Add it to the layout of the locations first, for example with the block “Opening hours of the location”.",
+    "Nenhuma página mostra “{field}”, então os visitantes não veem isto. Adicione-o primeiro ao layout das unidades, por exemplo com o bloco “Opening hours of the location”."
+  ],
   "ChangeForm.own": [
     {
       "one": "One of them has a value of its own.",
@@ -114,6 +144,14 @@
   "ChangeForm.page": [
     "On their pages",
     "Nas páginas delas"
+  ],
+  "ChangeForm.page_not": [
+    "The page of the service itself, {path}, still says {price}, because this is not for all locations.",
+    "A página do serviço, {path}, continua dizendo {price}, porque isto não é para todas as unidades."
+  ],
+  "ChangeForm.page_too": [
+    "The page of the service itself, {path}, shows the new price too.",
+    "A página do serviço, {path}, também mostra o novo preço."
   ],
   "ChangeForm.place": [
     "Where on the page?",
@@ -171,6 +209,14 @@
     "How it looks at",
     "Como fica em"
   ],
+  "ChangeForm.unknown": [
+    "No location has a value called {name}. Visitors would read it like that.",
+    "Nenhuma unidade tem um valor chamado {name}. Os visitantes leriam isso assim."
+  ],
+  "ChangeForm.unknown_near": [
+    "No location has a value called {name}. Did you mean {near}?",
+    "Nenhuma unidade tem um valor chamado {name}. Você quis dizer {near}?"
+  ],
   "ChangeForm.until": [
     "Ends",
     "Termina"
@@ -191,6 +237,10 @@
     "What was changed once for many locations. Each change can be taken back everywhere at once, and what a location wrote itself comes back with that.",
     "O que foi mudado uma vez para várias unidades. Cada alteração pode ser desfeita em toda parte de uma vez, e com isso volta o que cada unidade escreveu."
   ],
+  "Changes.again": [
+    "Use it again",
+    "Usar de novo"
+  ],
   "Changes.back": [
     "Taken back",
     "Desfeita"
@@ -198,6 +248,10 @@
   "Changes.by": [
     "{by}, {at}",
     "{by}, {at}"
+  ],
+  "Changes.edit": [
+    "Edit",
+    "Editar"
   ],
   "Changes.ended": [
     "Over",
@@ -218,6 +272,14 @@
   "Changes.from": [
     "from {at}",
     "a partir de {at}"
+  ],
+  "Changes.hidden": [
+    "Not visible",
+    "Não visível"
+  ],
+  "Changes.hidden_help": [
+    "Its place in the layout is gone, so no visitor sees it. Make a place for locations again, or take this back.",
+    "O lugar dela no layout não existe mais, então nenhum visitante a vê. Crie de novo um lugar para as unidades, ou desfaça isto."
   ],
   "Changes.loading": [
     "Loading the changes",
@@ -265,6 +327,10 @@
     "All of them say the same now.",
     "Todas dizem o mesmo agora."
   ],
+  "Changes.says": [
+    "What it says",
+    "O que diz"
+  ],
   "Changes.take_back": [
     "Take it back",
     "Desfazer"
@@ -306,6 +372,10 @@
   "Changes.try_help": [
     "The draft of the layout goes online at the locations you choose. All the others keep the layout they have until you publish it.",
     "O rascunho do layout vai ao ar nas unidades que você escolher. As outras mantêm o layout atual até você publicá-lo."
+  ],
+  "Changes.try_look": [
+    "Look at them",
+    "Ver"
   ],
   "Changes.until": [
     "until {at}",
@@ -375,6 +445,20 @@
     {
       "one": "Mudar esta",
       "other": "Mudar estas {count}"
+    }
+  ],
+  "HeadOffice.column_is": [
+    "is “{name}”",
+    "é “{name}”"
+  ],
+  "HeadOffice.columns": [
+    {
+      "one": "1 column is understood",
+      "other": "{count} columns are understood"
+    },
+    {
+      "one": "1 coluna foi entendida",
+      "other": "{count} colunas foram entendidas"
     }
   ],
   "HeadOffice.count": [
@@ -473,6 +557,10 @@
     "What locations may do",
     "O que as unidades podem fazer"
   ],
+  "HeadOffice.rules_live": [
+    "It counts at once, for the pages that visitors see too.",
+    "Vale na hora, também para as páginas que os visitantes veem."
+  ],
   "HeadOffice.rules_people": [
     "Who works for which location is decided under Settings, Team.",
     "Quem trabalha para qual unidade se decide em Configurações, Equipe."
@@ -529,12 +617,12 @@
   ],
   "HeadOffice.table_problems": [
     {
-      "one": "One line has to be repaired first. Nothing is saved until then.",
-      "other": "{count} lines have to be repaired first. Nothing is saved until then."
+      "one": "One line has to be repaired first. Nothing of the table is saved until then.",
+      "other": "{count} lines have to be repaired first. Nothing of the table is saved until then."
     },
     {
-      "one": "Uma linha precisa ser corrigida antes. Até lá nada é salvo.",
-      "other": "{count} linhas precisam ser corrigidas antes. Até lá nada é salvo."
+      "one": "Uma linha precisa ser corrigida primeiro. Até lá, nada da tabela é salvo.",
+      "other": "{count} linhas precisam ser corrigidas primeiro. Até lá, nada da tabela é salvo."
     }
   ],
   "HeadOffice.table_reading": [
@@ -699,6 +787,10 @@
     "News and offers of this location",
     "Novidades e ofertas desta unidade"
   ],
+  "Parts.news_help": [
+    "When a piece of news begins and ends is chosen where you publish it.",
+    "Quando uma novidade começa e termina se escolhe onde você a publica."
+  ],
   "Parts.offered": [
     "What this location offers",
     "O que esta unidade oferece"
@@ -787,6 +879,10 @@
     "Save",
     "Salvar"
   ],
+  "Parts.save_live": [
+    "Save and publish",
+    "Salvar e publicar"
+  ],
   "Parts.saved": [
     "Saved.",
     "Salvo."
@@ -810,6 +906,20 @@
   "Parts.write": [
     "Write it",
     "Escrever"
+  ],
+  "PlaceUse.empty": [
+    "No location has anything here yet, so visitors see nothing at this place.",
+    "Nenhuma unidade tem algo aqui ainda, então os visitantes não veem nada neste lugar."
+  ],
+  "PlaceUse.used": [
+    {
+      "one": "1 location has something here.",
+      "other": "{count} locations have something here."
+    },
+    {
+      "one": "1 unidade tem algo aqui.",
+      "other": "{count} unidades têm algo aqui."
+    }
   ],
   "SectionForm.alt": [
     "What it shows",
@@ -895,6 +1005,14 @@
     "Approved. Visitors see it now.",
     "Aprovado. Os visitantes já veem."
   ],
+  "Services.approved_each": [
+    "Approved. Visitors see each from the day that its location named.",
+    "Aprovado. Os visitantes veem cada um a partir do dia que a unidade indicou."
+  ],
+  "Services.approved_later": [
+    "Approved. Visitors see it from {day}.",
+    "Aprovado. Os visitantes veem a partir de {day}."
+  ],
   "Services.asked": [
     {
       "one": "1 location asks you something",
@@ -903,6 +1021,16 @@
     {
       "one": "1 unidade pergunta algo",
       "other": "{count} perguntas de unidades"
+    }
+  ],
+  "Services.boxes": [
+    {
+      "one": "1 box changed. Visitors do not see it yet.",
+      "other": "{count} boxes changed. Visitors do not see them yet."
+    },
+    {
+      "one": "1 caixa alterada. Os visitantes ainda não veem.",
+      "other": "{count} caixas alteradas. Os visitantes ainda não veem."
     }
   ],
   "Services.cell": [
@@ -968,6 +1096,14 @@
   "Services.table": [
     "Which location offers what",
     "Qual unidade oferece o quê"
+  ],
+  "Services.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "Services.unpublished": [
+    "Changes that are not online",
+    "Alterações que não estão no ar"
   ],
   "Services.wants_off": [
     "{location} would like to stop offering “{service}”",
@@ -1044,6 +1180,18 @@
   "model.only": [
     "Only {names}",
     "Só {names}"
+  ],
+  "say.empty": [
+    "{what}: nothing any more",
+    "{what}: mais nada"
+  ],
+  "say.is": [
+    "{what}: {value}",
+    "{what}: {value}"
+  ],
+  "say.price": [
+    "New price: {value}",
+    "Novo preço: {value}"
   ],
   "state.draft": [
     "Draft",

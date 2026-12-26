@@ -196,12 +196,17 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
       }
       return <JsonInput {...common} value={value} change={onChange} />;
     default:
+      // Those that ask for a time of day get the clock of the browser, and never have to guess how it is written.
+      if (options.pattern === CLOCK) return <Clock {...common} value={text} placeholder={options.placeholder} change={onChange} />;
       return (
         <Input {...common} {...(KINDS[field.type] ?? { type: 'text' })} value={text}
           placeholder={options.placeholder || (field.type === 'url' ? 'https://' : undefined)} onInput={typed} />
       );
   }
 }
+
+/** What a field accepts that holds a time of day. */
+const CLOCK = '([01][0-9]|2[0-3]):[0-5][0-9]';
 
 /** Phones show the keyboard that fits. */
 const KINDS: Partial<Record<SubField['type'], { type: 'url' } | { type: 'email' }>> = { url: { type: 'url' }, email: { type: 'email' } };
@@ -301,8 +306,17 @@ function JsonInput({ change, value, ...props }: Plain<Value | undefined>) {
   );
 }
 
+/** A time of day. One that was written in another way is shown as it is, until somebody corrects it. */
+function Clock({ placeholder, ...props }: Plain<string> & { placeholder?: string }) {
+  const [odd] = useState(() => !!props.value && !new RegExp(`^${CLOCK}$`).test(props.value));
+  const { change, ...input } = props;
+  return odd
+    ? <Input {...input} type="text" placeholder={placeholder} onInput={(event) => change(event.currentTarget.value || undefined)} />
+    : <DateInput {...props} type="time" change={(next) => change(next || undefined)} />;
+}
+
 /** A browser clears a date while one of its parts is being typed. That is not a wish to empty the field. */
-function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'date' | 'datetime-local'; 'aria-label'?: string }) {
+function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'date' | 'datetime-local' | 'time'; 'aria-label'?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <span class="date-field">
@@ -310,14 +324,14 @@ function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'd
         onInput={(e) => {
           const next = e.currentTarget.value;
           // A year is typed digit by digit: 0002, 0020, 0202, 2026.
-          if (next && Number(next.slice(0, 4)) >= 1000) change(next);
+          if (next && (type === 'time' || Number(next.slice(0, 4)) >= 1000)) change(next);
         }}
         onBlur={(e) => {
           if (e.currentTarget.validity.badInput) e.currentTarget.value = value;
           else if (!e.currentTarget.value && value) change('');
         }} />
       {value && !props.disabled && (
-        <Button variant="ghost" aria-label={t('collections.FieldControl.clear_the_date')} onClick={() => {
+        <Button variant="ghost" aria-label={type === 'time' ? t('collections.FieldControl.clear_the_time') : t('collections.FieldControl.clear_the_date')} onClick={() => {
           change('');
           input.current?.focus();
         }}><Icon path={CROSS} size={14} /></Button>

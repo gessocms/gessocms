@@ -107,7 +107,7 @@ it('asks where somebody works before they get a role for a part of the site', as
     : path === '/users' ? { users } : path === '/roles' ? all : path === '/two-factor/policy' ? { roles: [] }
     : path === '/roles/places' ? { names: ['Porto'] } : path === '/sites' ? { sites: [{ id: 's' }] }
     : path === '/sites/s/collections' ? { collections: [{ id: 'c1', name: 'News' }] }
-    : path.startsWith('/sites/s/find') ? { hits: [{ kind: 'page', id: 'p2', title: 'Braga', path: '/braga/' }] }
+    : path.startsWith('/sites/s/find') ? { hits: [{ kind: 'page', id: 'p2', title: 'Braga', path: '/braga/' }, { kind: 'item', id: 'i1', title: 'Braga shop', collectionId: 'c2' }] }
     : path === '/invites' && method === 'POST' ? { token: 'key', role: 'custom' } : { invites: [], more: false });
   await show(<Team />);
   await vi.waitFor(() => expect(host.textContent).toContain('Works on: Page Porto'));
@@ -120,8 +120,9 @@ it('asks where somebody works before they get a role for a part of the site', as
   await type(document.querySelector('.places input[type=search]')!, 'bra');
   await vi.waitFor(() => expect(button('Add with every page below: Braga')).toBeTruthy());
   await click('Add with every page below: Braga');
+  await click(/: Braga shop$/);
   await click('Save');
-  const places = [{ kind: 'collection', id: 'c1' }, { kind: 'folder', at: 'braga' }];
+  const places = [{ kind: 'collection', id: 'c1' }, { kind: 'folder', at: 'braga' }, { kind: 'item', id: 'i1', collection: 'c2' }];
   await vi.waitFor(() => expect(sent).toContainEqual(['POST /invites', { role: 'custom', roleId: 'r1', places, design: false }]));
   await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('.invite-box input')!.value).toContain('?invite=key'));
 

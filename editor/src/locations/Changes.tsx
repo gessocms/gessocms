@@ -1,5 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { checksOf, isMoved, sorted } from '../publish/checks';
+import { othersText } from '../publish/others';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { Badge, Empty, Skeleton, type Tone } from '../ui/kit';
@@ -10,27 +12,28 @@ import { readable } from '../ui/time';
 import { t } from '../words';
 import { ChangeForm } from './ChangeForm';
 import { PagesTitle, type ViewProps } from './HeadOffice';
-import { inWords, live, read, type Change } from './model';
+import { inWords, live, read, type Change, type NewChange } from './model';
+import { byName, clock, said } from './say';
 import { Places } from './Where';
 
 const STATES: Record<Change['state'], [string, Tone]> = {
   few: [t('locations.Changes.few'), 'plan'], planned: [t('locations.Changes.planned'), 'plan'], online: [t('locations.Changes.online'), 'good'],
+  hidden: [t('locations.Changes.hidden'), 'warn'],
   ended: [t('locations.Changes.ended'), 'plain'], back: [t('locations.Changes.back'), 'plain'],
 };
-const when = (local: string) => local.replace('T', ' ');
 
 /** Everything head office changed for many, with a way back for each. */
 export function Changes(props: ViewProps) {
   const { siteId, all, reload, websites } = props;
   const list = useLoaded((signal) => read<{ changes: Change[] }>(siteId, '/changes', signal), [siteId]);
-  const [making, make] = useState(false);
+  const [making, make] = useState<true | (NewChange & { id?: string })>();
   const [trying, tryFirst] = useState(false);
   const [busy, wait] = useState('');
   const may = can('publish');
-  const run = async (id: string, method: string, rest: string, body?: unknown, said?: string) => {
+  const run = async (id: string, method: string, rest: string, body?: unknown, done?: string) => {
     wait(id);
     try {
-      if ((await live(siteId, method, rest, body)) !== undefined && said) announce(said);
+      if ((await live(siteId, method, rest, body)) !== undefined && done) announce(done);
       list.reload();
       reload();
     } catch (cause) {
@@ -39,9 +42,9 @@ export function Changes(props: ViewProps) {
       wait('');
     }
   };
-  const save = (change: Change, next: Partial<Change>, said: string) => {
+  const save = (change: Change, next: Partial<Change>, done: string) => {
     const { title, act, where, few, from, until } = { ...change, ...next };
-    void run(change.id, 'PUT', '/changes/' + change.id, { title, act, where, few, from, until }, said);
+    void run(change.id, 'PUT', '/changes/' + change.id, { title, act, where, few, from, until, as_it_is: true }, done);
   };
   const template = all.collection?.template;
   return (
@@ -68,48 +71,79 @@ export function Changes(props: ViewProps) {
             {list.value.changes.map((change) => {
               const [name, tone] = STATES[change.state];
               const over = change.state === 'back' || change.state === 'ended';
+              const says = said(change.act, all.fields);
               return (
                 <li key={change.id} class="loc-card">
                   <div class="loc-head"><strong>{change.title}</strong> <Badge tone={tone}>{name}</Badge></div>
-                  <p>{inWords(change.where, all.groups, all.rows)}{!over && <> · {t('locations.Changes.progress', { live: change.live, of: change.of })}</>}</p>
-                  {!over && <progress max={change.of || 1} value={change.live} aria-label={t('locations.Changes.progress', { live: change.live, of: change.of })} />}
+                  {says.length > 0 && (says.join(' ').length > 200
+                    ? <details><summary>{t('locations.Changes.says')}</summary>{says.map((line, n) => <p key={n} class="loc-says">{line}</p>)}</details>
+                    : says.filter((line) => line !== change.title).map((line, n) => <p key={n} class="loc-says">{line}</p>))}
+                  <p>{inWords(change.where, all.groups, all.rows)}{!over && change.state !== 'hidden' && <> · {t('locations.Changes.progress', { live: change.live, of: change.of })}</>}</p>
+                  {change.state === 'hidden' && <p>{t('locations.Changes.hidden_help')}</p>}
+                  {!over && change.state !== 'hidden' && change.live < change.of && <progress max={change.of || 1} value={change.live} aria-label={t('locations.Changes.progress', { live: change.live, of: change.of })} />}
                   <small>
                     {change.by ? t('locations.Changes.by', { by: change.by, at: readable(change.at) }) : readable(change.at)}
-                    {change.from && ' · ' + t('locations.Changes.from', { at: when(change.from) })}
-                    {change.until && ' · ' + t('locations.Changes.until', { at: when(change.until) })}
+                    {change.from && ' · ' + t('locations.Changes.from', { at: clock(change.from) })}
+                    {change.until && ' · ' + t('locations.Changes.until', { at: clock(change.until) })}
                   </small>
                   {!over && change.own > 0 && 'mode' in change.act && change.act.mode === 'keep' && <p>{t('locations.Changes.own', { count: change.own })}</p>}
-                  {may && change.state !== 'back' && (
+                  {may && (over ? change.act.does !== 'same' && (
+                    <div class="loc-row"><Button onClick={() => { const { title, act, where } = change; make({ title, act, where }); }}>{t('locations.Changes.again')}</Button></div>
+                  ) : (
                     <div class="loc-row">
                       {change.few && <Button variant="primary" disabled={!!busy} onClick={() => save(change, { few: null }, t('locations.Changes.everywhere_done'))}>{t('locations.Changes.everywhere')}</Button>}
                       {!over && change.own > 0 && 'mode' in change.act && change.act.mode === 'keep' && (
                         <Button disabled={!!busy} onClick={() => save(change, { act: { ...change.act, mode: 'replace' } as Change['act'] }, t('locations.Changes.replaced'))}>{t('locations.Changes.replace')}</Button>
                       )}
+                      {change.state === 'planned' && <Button disabled={!!busy} onClick={() => make(change)}>{t('locations.Changes.edit')}</Button>}
                       <Button disabled={!!busy} onClick={() => void run(change.id, 'DELETE', '/changes/' + change.id, undefined, t('locations.Changes.taken'))}>{busy === change.id ? t('locations.Changes.working') : t('locations.Changes.take_back')}</Button>
                     </div>
-                  )}
+                  ))}
                 </li>
               );
             })}
           </ul>
         )}
-      {making && <ChangeForm siteId={siteId} all={all} close={() => make(false)} done={() => { make(false); list.reload(); reload(); }} />}
-      {trying && <Trial rows={all.rows} close={() => tryFirst(false)} start={(few) => { tryFirst(false); void run('trial', 'PUT', '/trial', { few }, t('locations.Changes.trial_begun')); }} />}
+      {making && <ChangeForm siteId={siteId} all={all} old={making === true ? undefined : making} close={() => make(undefined)} done={() => { make(undefined); list.reload(); reload(); }} />}
+      {trying && template && <Trial siteId={siteId} layout={template} rows={all.rows} close={() => tryFirst(false)} done={() => { tryFirst(false); announce(t('locations.Changes.trial_begun')); list.reload(); reload(); }} />}
       {websites}
     </Screen>
   );
 }
 
-function Trial({ rows, close, start }: { rows: ViewProps['all']['rows']; close: () => void; start: (few: string[]) => void }) {
+/** The draft of the layout may hold what others wrote, so it is shown before it goes online. */
+function Trial({ siteId, layout, rows, close, done }: { siteId: string; layout: string; rows: ViewProps['all']['rows']; close: () => void; done: () => void }) {
   const [few, pick] = useState<string[]>([]);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const checks = useLoaded((signal) => checksOf('page', layout, signal), [layout]);
+  const found = checks.value;
+  const problems = found && sorted(found);
+  useEffect(() => fail(''), [few]);
+  const start = async () => {
+    wait(true);
+    fail('');
+    try {
+      if ((await live(siteId, 'PUT', '/trial', { few, seen: found!.seen })) !== undefined) done();
+    } catch (cause) {
+      fail(messageOf(cause));
+      if (isMoved(cause)) checks.reload();
+    } finally {
+      wait(false);
+    }
+  };
   return (
     <Dialog title={t('locations.Changes.try')} onDismiss={close}>
-      <form class="stack" onSubmit={(event) => { event.preventDefault(); start(few); }}>
+      <form class="stack" onSubmit={(event) => { event.preventDefault(); void start(); }}>
         <p>{t('locations.Changes.try_help')}</p>
-        <Places rows={rows.filter(({ state }) => state !== 'draft')} value={few} onChange={pick} label={t('locations.ChangeForm.few_which')} />
+        {checks.error && <Problem retry={checks.reload}>{checks.error}</Problem>}
+        {!!found?.waiting.length && <p class="loc-note"><strong>{t('publish.others.title')}</strong> {othersText(found.waiting)}. <a href={'?page=' + encodeURIComponent(layout)}>{t('locations.Changes.try_look')}</a></p>}
+        {!!problems && [...problems.stop, ...problems.look].map(({ code, title, message }) => <p class="loc-warn" key={code + message}><strong>{title}</strong> {message}</p>)}
+        <Places rows={byName(rows.filter(({ state }) => state !== 'draft'))} value={few} onChange={pick} label={t('locations.ChangeForm.few_which')} />
+        {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
-          <Button onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!few.length}>{t('locations.ChangeForm.publish', { count: few.length })}</Button>
+          <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !few.length || !found || problems!.stop.length > 0}>{t('locations.ChangeForm.publish', { count: few.length })}</Button>
         </div>
       </form>
     </Dialog>

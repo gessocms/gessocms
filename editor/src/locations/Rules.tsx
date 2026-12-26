@@ -6,6 +6,7 @@ import { Button, Dialog } from '../ui/controls';
 import { Problem, useLoaded } from '../ui/loaded';
 import { t } from '../words';
 import { ALL, inWords, read, type Overview, type Where as At } from './model';
+import { PlaceUse } from './PlaceUse';
 import { isSaid, Where } from './Where';
 import './locations.css';
 
@@ -49,6 +50,7 @@ export function Rules({ node, canEdit }: { node: Node; canEdit: boolean }) {
             onChange={(event) => write('called', event.currentTarget.value.trim() || undefined)} />
         </label>
       )}
+      {props.local === 'place' && <PlaceUse site={site} id={node.id} />}
       <Shown site={site} where={props.where} canEdit={canEdit} open={choosing} choose={choose} change={(where) => write('where', where)} />
     </details>
   );

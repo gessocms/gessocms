@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Field } from '../collections/model';
 import { ChangeForm } from './ChangeForm';
-import { has, inWords, offers, type NewChange, type Offers, type Overview, type Row, type Where } from './model';
+import { has, inWords, offers, type Look, type NewChange, type Offers, type Overview, type Row, type Where } from './model';
 
 vi.mock('../state/role', async (real) => ({ ...(await real<object>()), can: () => true }));
 
@@ -39,7 +39,7 @@ const press = async (label: string | RegExp) => {
   await act(() => button(label)!.click());
 };
 
-async function change(count: number, more: Partial<Record<'own_count', number>> = {}): Promise<number> {
+async function change(count: number, more: Partial<Look> = {}): Promise<number> {
   const all = chain(count);
   const done = vi.fn();
   vi.stubGlobal('fetch', async (url: string, { method, body }: RequestInit = {}) => {
@@ -55,11 +55,11 @@ async function change(count: number, more: Partial<Record<'own_count', number>> 
   await act(() => { input.value = '0555 1'; input.dispatchEvent(new Event('input', { bubbles: true })); });
   await press('See what changes');
   await vi.waitFor(() => expect(document.querySelector('.loc-look')).not.toBeNull());
-  if (more.own_count) return steps;
+  if (Object.keys(more).length) return steps;
   await press(new RegExp(`^Publish at ${count} location`));
   await vi.waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent.map(([to]) => to)).toEqual(['/changes/check', '/changes']);
-  expect(sent[1]![1]).toMatchObject({ act: { does: 'field', field: 'phone', value: '0555 1', mode: 'keep' }, where: { how: 'all' } });
+  expect(sent[1]![1]).toMatchObject({ title: 'Phone: 0555 1', act: { does: 'field', field: 'phone', value: '0555 1', mode: 'keep' }, where: { how: 'all' } });
   return steps;
 }
 
@@ -76,15 +76,38 @@ it('shows three real pages before, and keeps what locations wrote unless somebod
   await change(8, { own_count: 7 });
   expect(document.querySelector('.loc-look')!.textContent).toContain('7 of them have a value of their own.');
   const frame = () => document.querySelector('iframe')!;
-  expect(frame().getAttribute('src')).toBe('/api/editor/sites/s/locations/changes/look/l0');
+  expect(frame().getAttribute('src')).toBe('/api/editor/sites/s/locations/changes/look/l0#gesso-changed');
   expect(frame().getAttribute('sandbox')).toBe('');
   await press('Shop 2');
-  expect(frame().getAttribute('src')).toBe('/api/editor/sites/s/locations/changes/look/l2');
+  expect(frame().getAttribute('src')).toBe('/api/editor/sites/s/locations/changes/look/l2#gesso-changed');
   const theirs = [...document.querySelectorAll<HTMLInputElement>('.loc-modes input')];
   expect(theirs.map(({ checked }) => checked)).toEqual([true, false]);
   await act(() => theirs[1]!.click());
   // The pages have to show what is chosen now.
   await vi.waitFor(() => expect(sent.at(-1)![1].act).toMatchObject({ mode: 'replace' }));
+});
+
+it('says when nobody gets it, because all of them keep theirs', async () => {
+  await change(3, { of: 0, names: [], own_count: 3, own: [{ id: 'l0', name: 'Shop 0', value: '+1 555 1' }] });
+  const look = document.querySelector('.loc-look')!.textContent;
+  expect(look).toContain('This changes no location.');
+  expect(look).toContain('Choose “Replace theirs”');
+  expect(look).toContain('Shop 0: +1 555 1');
+  expect(button(/^Publish at/)!.disabled).toBe(true);
+});
+
+it('names what is wrong with a text before hundreds of pages have it', async () => {
+  await change(3, {
+    unknown: [{ name: 'phon', near: 'phone' }], lacks: [{ name: 'phone', count: 2, names: ['Shop 1', 'Shop 2'] }],
+    page: { path: '/services/repair/', price: '$20', changes: false }, nowhere: true,
+  });
+  const look = document.querySelector('.loc-look')!.textContent;
+  for (const words of ['Did you mean {phone}?', '2 locations have no {phone}: Shop 1, Shop 2.', '/services/repair/, still says $20', 'No page shows “Phone”']) expect(look).toContain(words);
+  expect(button(/^Publish at/)!.disabled).toBe(true);
+  const meant = [...document.querySelectorAll<HTMLInputElement>('.loc-look input[type=checkbox]')][0]!;
+  await act(() => meant.click());
+  await press(/^Publish at/);
+  await vi.waitFor(() => expect(sent.at(-1)).toMatchObject(['/changes', { as_it_is: true }]));
 });
 
 it('says like the server which locations something is for', () => {
