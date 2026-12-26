@@ -251,7 +251,13 @@ export function readTogether(browser: Browser, bin: string): Promise<string[]> {
 
     const open: Record<string, [string, () => Promise<unknown>]> = {
       release: [`?release=${release.id}`, async () => {}],
-      calendar: ['?tab=Calendar', () => editor.locator('.publishing-day li button').first().click()],
+      // In the last hour of a day the end is tomorrow, and in that of a month on the next page.
+      calendar: ['?tab=Calendar', async () => {
+        const [cell, move] = [editor.locator('.publishing-cell:has(.ending)'), editor.locator('.publishing-day li button').first()];
+        if (soon.slice(0, 7) !== new Date().toISOString().slice(0, 7)) await editor.locator('.publishing-month-controls button').last().click();
+        await cell.click();
+        await move.click();
+      }],
       panel: [`?item=${online}&review=1`, async () => {
         await editor.locator('.publish-panel .panel-more, .publish-panel .panel-older').last().locator('summary').click();
         await editor.locator('.later form').first().waitFor();

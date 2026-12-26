@@ -834,6 +834,8 @@ async fn a_person_is_named_for_a_draft_from_before_anybody_noted_places() {
     let target = Target::page(&page.id);
     let price = page.tree.children[1].id.clone();
     desk.publish(&target, ANA).await;
+    // Times are kept in milliseconds, and only what is later counts.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     desk.save(&target, BO, vec![set(&price, "text", "Coffee €14")])
         .await;
     sqlx::query("DELETE FROM text_authors")

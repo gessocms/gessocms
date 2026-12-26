@@ -1237,18 +1237,33 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     let pieces = sqlx::query_scalar::<_, i64>(pieces);
     assert_eq!(pieces.fetch_one(&app.pool).await.unwrap(), 1);
 
+    // From here on something happens after the first piece, however fast the
+    // machine is: nobody can write until both stand in line, one behind the other.
+    let hold = async || gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let in_line = || tokio::time::sleep(std::time::Duration::from_millis(250));
+
     // Somebody is signed out in the middle: the log says what is gone, and so
     // does the answer.
     let bob = Arc::new(app.person("bob", "owner").await);
+    let line = hold().await;
     let request = tokio::spawn({
         let (bob, field) = (Arc::clone(&bob), fields[3].clone());
         async move { bob.delete(&field).await }
     });
-    begun("last").await;
-    sqlx::query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = 'bob')")
-        .execute(&app.pool)
-        .await
-        .unwrap();
+    in_line().await;
+    let out = tokio::spawn({
+        let pool = app.pool.clone();
+        async move {
+            let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+            let sql = "DELETE FROM sessions
+                       WHERE user_id = (SELECT id FROM users WHERE name = 'bob')";
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+    });
+    in_line().await;
+    line.commit().await.unwrap();
+    out.await.unwrap();
     let refused = request.await.unwrap().expect(409).json();
     let left = with("last").await;
     assert!(0 < left && left < MANY, "{left}");
@@ -1265,13 +1280,20 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     assert!(!gone(&fields[3]).await);
 
     // Approval is asked for from now on: the rest stays as it is.
+    let line = hold().await;
     let request = tokio::spawn({
         let (owner, field) = (Arc::clone(&owner), fields[1].clone());
         async move { owner.delete(&field).await }
     });
-    begun("note").await;
-    let on = json!({ "requireApproval": true });
-    owner.put("/sites/s/policy", on).await.expect(200);
+    in_line().await;
+    let on = tokio::spawn({
+        let owner = Arc::clone(&owner);
+        let on = json!({ "requireApproval": true });
+        async move { owner.put("/sites/s/policy", on).await }
+    });
+    in_line().await;
+    line.commit().await.unwrap();
+    on.await.unwrap().expect(200);
     let refused = request.await.unwrap().expect(409).json();
     assert_eq!(refused["error"], "half_done");
     let left = with("note").await;
@@ -1310,6 +1332,7 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     // The site is closed to changes on the way: the rest stays, and the answer
     // says why.
     let before = with("note").await;
+    let line = hold().await;
     let request = tokio::spawn({
         let (owner, field) = (Arc::clone(&owner), fields[1].clone());
         let reason = [("x-gesso-approval-bypass", "Moving")];
@@ -1318,11 +1341,15 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
             gone.await
         }
     });
-    while with("note").await == before {
-        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-    }
-    let on = json!({ "readOnly": true, "offline": false });
-    owner.put("/switch", on).await.expect(200);
+    in_line().await;
+    let on = tokio::spawn({
+        let owner = Arc::clone(&owner);
+        let on = json!({ "readOnly": true, "offline": false });
+        async move { owner.put("/switch", on).await }
+    });
+    in_line().await;
+    line.commit().await.unwrap();
+    on.await.unwrap().expect(200);
     let closed = with("note").await;
     let refused = request.await.unwrap().expect(409).json();
     assert_eq!(with("note").await, closed, "nothing after the switch");

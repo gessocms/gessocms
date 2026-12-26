@@ -476,12 +476,15 @@ async fn reseal_table(
     Ok(())
 }
 
+/// Whose key it is, `None` for the team, then the provider and what is stored.
+type AiKey = (Option<String>, String, Vec<u8>, Vec<u8>);
+
 async fn reseal_ai(
     conn: &mut sqlx::SqliteConnection,
     keys: &Keyring,
     tally: &mut Tally,
 ) -> Result<(), gesso_db::DbError> {
-    let rows: Vec<(Option<String>, String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
+    let rows: Vec<AiKey> = sqlx::query_as(
         "SELECT user_id, provider, nonce, ciphertext FROM ai_credentials
          WHERE nonce IS NOT NULL AND ciphertext IS NOT NULL
          UNION ALL SELECT NULL, provider, nonce, ciphertext FROM ai_team
