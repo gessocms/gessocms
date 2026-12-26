@@ -1,6 +1,6 @@
 base_url = "https://docs.gessocms.com"
 title = "GessoCMS"
-description = "Fast, open-source visual CMS. Design visually, publish static HTML."
+description = "How to write, run and build with GessoCMS."
 compile_sass = false
 minify_html = true
 build_search_index = true
@@ -18,6 +18,11 @@ insert_anchor_links = "heading"
 github_alerts = false
 external_links_target_blank = false
 
+# As classes: the security policy allows no styles in the page.
+[markdown.highlighting]
+theme = "github-dark"
+style = "class"
+
 [search]
 include_title = true
 include_description = true
@@ -32,53 +37,3 @@ external_level = "warn"
 [extra]
 site = "https://gessocms.com"
 repo = "https://github.com/gessocms/gessocms"
-
-[[extra.nav_groups]]
-title = "Get started"
-links = [
-  { title = "Introduction", path = "/" },
-  { title = "Quick start", path = "/quick-start/" },
-  { title = "Install", path = "/install/" },
-  { title = "Deploy", path = "/deploy/" },
-  { title = "First site", path = "/first-site/" },
-  { title = "Import", path = "/import/" },
-]
-
-[[extra.nav_groups]]
-title = "Workspace"
-links = [
-  { title = "Editor", path = "/editor/" },
-  { title = "Content types", path = "/collections/" },
-  { title = "Locations", path = "/locations/" },
-  { title = "Template files", path = "/template-files/" },
-  { title = "Many locations", path = "/brand-network/" },
-  { title = "SEO, media & forms", path = "/seo/" },
-  { title = "AI", path = "/ai/" },
-  { title = "AI apps", path = "/ai-apps/" },
-  { title = "Add-ons from others", path = "/addons/" },
-  { title = "Integrations", path = "/integrations/" },
-  { title = "Publish", path = "/publish/" },
-]
-
-[[extra.nav_groups]]
-title = "Security"
-links = [
-  { title = "Auth & team", path = "/auth/" },
-  { title = "Roles & review", path = "/governance/" },
-  { title = "Security", path = "/security/" },
-]
-
-[[extra.nav_groups]]
-title = "Reference"
-links = [
-  { title = "API", path = "/api/" },
-  { title = "API reference", path = "/api-reference/" },
-  { title = "Management API", path = "/management-api/" },
-  { title = "Management API reference", path = "/management-api-reference/" },
-  { title = "Command line", path = "/command-line/" },
-  { title = "A site with Astro", path = "/astro/" },
-  { title = "Operations", path = "/operations/" },
-  { title = "Architecture", path = "/architecture/" },
-  { title = "Contributing", path = "/contributing/" },
-  { title = "All topics", path = "/topics/" },
-]

@@ -1,0 +1,6 @@
+<div class="search" id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}" data-topics="{{ get_url(path='topics', trailing_slash=true) }}">
+  <label for="search-words">Search the docs</label>
+  <input id="search-words" type="search" placeholder="{{ hint | default(value='Search') }}" autocomplete="off" spellcheck="false" aria-controls="search-results">
+  <kbd data-key hidden>⌘K</kbd>
+  <div id="search-results" class="search-results" data-results hidden></div>
+</div>

@@ -2,5 +2,6 @@
 {% block title %}Not found · {{ config.title }}{% endblock %}
 {% block content %}
   <h1>Not found</h1>
-  <p>That page is not in these docs. Start from the <a href="{{ get_url(path='/') }}">introduction</a>.</p>
+  <p class="lead">There is no such page in these docs.</p>
+  <p>Search for a word above, or begin with <a href="{{ get_url(path='/') }}">what you want to do</a>.</p>
 {% endblock %}

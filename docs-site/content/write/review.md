@@ -1,0 +1,40 @@
++++
+title = "Have a change approved"
+description = "Send your draft to somebody who looks at it before visitors do."
+weight = 24
+[extra]
+picture = "A page with the bar for a reviewer below it: who asks, what changes, and Approve"
+caption = "What the reviewer sees. Every new address outside the site is named."
+group = "With others"
++++
+
+1. **Choose Send for review**
+   If you may publish yourself, open **Ask somebody to look at it first** in the publish panel.
+2. **Write a note, if you like**
+   **Choose who looks at it, and by when** is there, too.
+3. **Wait for the answer**
+   You find it on **Home** and in the bell.
+
+## Look at a draft of somebody else
+
+1. **Choose Review on Home**
+   The draft opens with a bar below the text.
+
+<!-- picture -->
+
+2. **Read what changes**
+   **See what changed** shows it before and after.
+3. **Choose Approve, or Ask for changes**
+   With the right to publish you also have **Approve and publish**.
+
+## If it went wrong
+
+- **You cannot approve it?** You sent it yourself, or edited it since it was last approved. The bar says why. Somebody else has to.
+- **It needs another review?** Somebody changed the draft after the approval.
+- **It is urgent, and nobody is there?** An owner can [publish without a review](@/run/approval.md#emergencies) and gives a reason.
+
+## The rules
+
+Open **Ask somebody to look at it first** in the publish panel, add a note and select **Send for review**. **Choose who looks at it, and by when** is there for reviewers and a day. Without a choice everybody who can approve it finds it on **Home**, and if none of those you chose can approve it any more, everybody does. From then on the page needs an approval, also to go online on a planned day. Someone else with the approve permission finds it on **Home**. **Review** opens the page or the item with a bar below the text: who asks and why, what changes, every new address outside your site, a field for a note, and the buttons **Ask for changes**, **Approve** and, with the right to publish, **Approve and publish**. That last one asks again only when something new needs a look. The text stays open, so a slip can be corrected there. After a correction somebody else has to approve the draft. **See what changed** compares the draft with what is online, and with what was approved last. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Once the approved draft is published, the review is over and the next change can be published directly again, unless the site asks for approval every time. Before that, only an owner can choose **Publish without a review**. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/run/approval.md#what-needs-an-approval).
+
+Should every change on the site need an approval? See [Ask for approval before publishing](@/run/approval.md).

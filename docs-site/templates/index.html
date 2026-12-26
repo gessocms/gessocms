@@ -1,7 +1,28 @@
 {% extends "base.html" %}
-{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
-{% block description %}{{ section.description | default(value=config.description) }}{% endblock %}
-{% block content %}
+{% block title %}GessoCMS docs{% endblock %}
+{% block description %}{{ section.description }}{% endblock %}
+{% block body %} class="home"{% endblock %}
+{% block search %}<span class="gap"></span>{% endblock %}
+{% block wrap %}
+<main id="content" class="start">
   <h1>{{ section.title }}</h1>
-  {{ section.content | replace(from="<table>", to="<div class=\"table-scroll\"><table>") | replace(from="</table>", to="</table></div>") | safe }}
+  {% set hint = "For example: change opening hours" %}
+  {% include "search.html" %}
+  <div class="groups">
+    {% for one in section.subsections %}
+      {% set part = get_section(path=one) %}
+      <section>
+        <h2>{{ part.title }}</h2>
+        <p>{{ part.description }}</p>
+        <ul>
+          {% for item in part.pages %}
+            {% if loop.index <= 6 %}<li><a href="{{ item.permalink }}">{{ item.title }}</a></li>{% endif %}
+          {% endfor %}
+          <li class="rest"><a href="{{ part.permalink }}">All {{ part.pages | length }} pages</a></li>
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+  <p class="note">There is no release of Gesso yet. These docs describe the version in the source.</p>
+</main>
 {% endblock %}

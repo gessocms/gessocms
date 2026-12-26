@@ -17,7 +17,7 @@ There is no release yet. This is what the first one will contain.
 - Only for sites made with the code of 21 December 2026 (commit `ed2ef9e`): the
   first start builds all published pages again, and some look different. What
   changes is listed in the
-  [notes for upgrading](docs-site/content/operations.md#from-the-first-public-version).
+  [notes for upgrading](docs-site/content/run/update.md#from-the-first-public-version).
 
 ### Added
 
@@ -131,6 +131,9 @@ There is no release yet. This is what the first one will contain.
 - Add-ons that other people made: blocks from a checked template, and small
   programs that do only what an owner allows. An owner installs them from a
   file. `gesso addon` makes such a file, and there is a guide with two examples.
+- Docs for three kinds of readers: who writes, who runs a site, and who builds
+  on it. Each page is about one thing to do, with a picture of the real editor.
+  A test runs the commands and requests in them. Old addresses lead on.
 
 **Going online**
 

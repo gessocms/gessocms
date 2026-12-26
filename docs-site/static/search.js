@@ -9,6 +9,10 @@ import { find, pagesOf } from './find.mjs';
   var indexUrl = root.getAttribute('data-index');
   if (!input || !list || !indexUrl) return;
 
+  var mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  var key = root.querySelector('[data-key]');
+  if (key) { key.textContent = mac ? '⌘K' : 'Ctrl K'; key.hidden = false; }
+
   var docs = null;
   var timer = 0;
 
@@ -112,6 +116,20 @@ import { find, pagesOf } from './find.mjs';
       list.hidden = true;
       if (document.activeElement === input) input.blur();
     }
+  });
+
+  /* The arrows go through what was found, like Tab. */
+  root.addEventListener('keydown', function (event) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    var stops = [input].concat(Array.from(list.querySelectorAll('a')));
+    var next = stops[stops.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (!next || list.hidden) return;
+    event.preventDefault();
+    next.focus();
+  });
+  input.addEventListener('keydown', function (event) {
+    var first = list.querySelector('a');
+    if (event.key === 'Enter' && first && !list.hidden) first.click();
   });
 
   document.addEventListener('click', function (event) {

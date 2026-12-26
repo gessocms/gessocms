@@ -1,0 +1,122 @@
++++
+title = "Install Gesso"
+description = "Get the program, start it, make your account and publish a first page on your own computer."
+weight = 26
+[extra]
+picture = "The first screen of a new Gesso, where you make your account"
+caption = "The first account is the owner of the site."
+group = "Every site"
++++
+
+There is no release yet. Until there is one, you build Gesso from its source, and the first build takes a while. You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
+
+1. **Get the source and build it**
+
+<!-- not run: clones from GitHub and builds the whole program; the CI job "docker" builds the same way -->
+```sh
+git clone https://github.com/gessocms/gessocms
+cd gessocms
+(cd editor && npm ci && npm run build)
+cargo build --release --locked -p gesso
+```
+
+2. **Start it**
+   It keeps everything in the folder `data` beside it.
+
+<!-- keeps running -->
+```sh
+./target/release/gesso
+```
+
+3. **Open `http://localhost:4848`**
+   Enter your name, your mail address and a password of at least 15 characters. Use `localhost`, not `127.0.0.1`.
+
+<!-- picture -->
+
+4. **Save the recovery key**
+   Gesso shows it once. It lets you in again if you forget your password.
+5. **Name the site and choose a starting point**
+   Then choose **Create site**. **Home** shows what is left to do.
+6. **Publish**
+   Replace the made-up details with yours on **Home**, then put the pages online. They are at `http://localhost:4848/`, so far only for you.
+
+Next: [Put your site on the internet](@/run/internet.md), or write [your first post](@/run/blog.md).
+
+## Stop and start again
+
+Press Ctrl+C in the terminal to stop. Start it with the same command in the same folder, and everything is there again.
+
+## If it went wrong
+
+- **`another Gesso … is already using …`** It runs already. Look for the other window, or give this one a folder of its own with `--data-dir`.
+- **The address is in use.** Another program listens on port 4848. Start with `--addr 127.0.0.1:4849` and open that port.
+- **The page asks for a setup token.** The terminal shows it. You need it when you come from another computer or from a container.
+- **You are signed out again at once.** Open `localhost` and not `127.0.0.1`, or serve the editor with https.
+- **`editor/dist` is missing while building.** Build the editor first: the program contains it.
+
+More messages and what they mean: [When something does not work](@/run/troubleshooting.md).
+
+## When there is a release
+
+`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`. The new binary must run on your computer before it replaces the old one.
+
+A newer Gesso that is there already stays: an older one does not open a site that a newer one has changed. To install the older one anyway, name it with `GESSO_VERSION`, and see [going back](@/run/backup.md).
+
+With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) on your computer, the installer also checks that the checksums were signed by the release workflow of this repository. `GESSO_REQUIRE_SIGNATURE=1` makes it stop when it cannot check that. To read the script before you run it, download it first.
+
+Windows: download `gesso-x86_64-pc-windows-msvc.exe` from the [releases](https://github.com/gessocms/gessocms/releases) page and check it against `SHA256SUMS`.
+
+The way to get it will then stand here. The installer, `install.sh`, is in the source for you to read.
+
+### Check a download
+
+<!-- not run: there is no release yet -->
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify gesso-x86_64-unknown-linux-musl --repo gessocms/gessocms
+gh attestation verify oci://ghcr.io/gessocms/gessocms:latest --repo gessocms/gessocms
+```
+
+The second and third command ask GitHub where the file and the image were built. [`docs/RELEASING.md`](https://github.com/gessocms/gessocms/blob/main/docs/RELEASING.md) has the same with cosign, what version numbers mean, and how to build a release again and compare.
+
+### Homebrew
+
+Each release contains a formula, `gesso.rb`, with the checksums of its files. It is listed in `SHA256SUMS` itself. There is no tap to install it from yet <span class="planned">planned</span>.
+
+## With Docker
+
+Build the image from the source. When there is a release, `ghcr.io/gessocms/gessocms` has it ready.
+
+<!-- not run: the CI job "image" builds it -->
+```sh
+docker build -t gesso .
+```
+
+Run it with a read-only root filesystem. Only `/data` is writable:
+
+<!-- not run: there is no image yet -->
+```sh
+docker run --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --mount type=volume,src=gesso-data,dst=/data \
+  -p 127.0.0.1:4848:4848 \
+  ghcr.io/gessocms/gessocms:latest
+```
+
+Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Saved passwords and API keys are encrypted with `GESSO_SECRET`, or with a key generated in the data directory when you do not set one. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
+
+Notes:
+
+- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. First-run setup in a container always needs a setup token: copy the one the process prints (`docker logs`), or set `GESSO_SETUP_TOKEN` (at least 16 characters).
+- `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `secret.key`, `uploads/`, and `media/` across restarts.
+- `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
+- Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.
+
+For a server, use Docker Compose as in [Put your site on the internet](@/run/internet.md).
+
+## Good to know
+
+The process binds `127.0.0.1`, which is the same machine as `localhost`, but browsers treat them as different sites. Use `http://localhost:4848`. If you later add a passkey, the default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`; a passkey created on `localhost` will not work on `127.0.0.1`.
+
+`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys (optional) are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/run/settings.md).

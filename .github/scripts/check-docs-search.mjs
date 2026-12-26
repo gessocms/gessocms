@@ -17,12 +17,13 @@ for (const url of headings) if (url.startsWith('http') && !known.has(url)) wrong
 if (headings.length < 100) wrong.push(`only ${headings.length} headings in the list of topics`);
 
 const expected = {
-  'another server': '/operations/#move-to-another-server',
-  'delete everything': '/operations/#delete-everything',
-  gesso_secret: '/security/#secrets-at-rest',
-  'read-only': '/publish/#close-the-site-for-a-while',
-  '<main>': '/publish/',
-  wordpress: '/import/',
+  'another server': '/run/move/',
+  'delete everything': '/run/close/#delete-everything',
+  gesso_secret: '/run/security/#secrets-at-rest',
+  'read-only': '/run/close/#what-the-switches-do',
+  '<main>': '/run/',
+  wordpress: '/run/wordpress/',
+  'swap a picture': '/write/swap-a-picture/',
 };
 for (const [words, end] of Object.entries(expected)) {
   const found = find(pages, words);

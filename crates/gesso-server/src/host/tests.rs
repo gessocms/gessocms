@@ -223,7 +223,7 @@ async fn the_example_in_the_docs_has_what_a_monitor_gets() {
             _ => {}
         }
     }
-    let page = guide("operations.md");
+    let page = guide("run/monitor.md");
     let example = page.split("```json\n").nth(1).unwrap();
     let example: Value = serde_json::from_str(example.split("```").next().unwrap()).unwrap();
     let (mut said, mut given) = (Vec::new(), Vec::new());
@@ -237,7 +237,7 @@ async fn the_example_in_the_docs_has_what_a_monitor_gets() {
 #[test]
 fn the_docs_name_every_command() {
     use clap::CommandFactory;
-    let page = guide("install.md");
+    let page = guide("run/settings.md");
     let mut said: Vec<&str> = (page.lines())
         .filter_map(|line| line.strip_prefix("| `gesso "))
         .filter_map(|line| line.split([' ', '`']).next())

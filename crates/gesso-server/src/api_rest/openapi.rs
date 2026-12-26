@@ -425,8 +425,8 @@ pub(crate) mod tests {
         out.push('\n');
     }
 
-    const HEAD: &str = "+++\ntitle = \"API reference\"\ndescription = \"Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document.\"\n+++\n\n";
-    const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/api.md#public-content-api).";
+    const HEAD: &str = "+++\ntitle = \"API reference\"\ndescription = \"Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document.\"\nweight = 80\n[extra]\ngroup = \"Programs\"\n+++\n\n";
+    const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/build/content-api.md).";
 
     /// A small answer without a name is told by what it holds.
     fn said(schema: &Value) -> String {
@@ -512,7 +512,7 @@ pub(crate) mod tests {
     fn the_reference_page_is_made_from_the_document() {
         let page = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../docs-site/content/api-reference.md"
+            "/../../docs-site/content/build/api-reference.md"
         );
         let made = reference(&document(), HEAD, ABOUT);
         if std::env::var("UPDATE_SNAPSHOTS").ok().as_deref() == Some("1") {
@@ -521,7 +521,7 @@ pub(crate) mod tests {
         let written = std::fs::read_to_string(page).unwrap_or_default();
         assert!(
             written.replace("\r\n", "\n") == made,
-            "docs-site/content/api-reference.md is out of date; UPDATE_SNAPSHOTS=1 cargo test -p gesso-server openapi"
+            "docs-site/content/build/api-reference.md is out of date; UPDATE_SNAPSHOTS=1 cargo test -p gesso-server openapi"
         );
     }
 }

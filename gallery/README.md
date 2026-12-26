@@ -45,4 +45,4 @@ What a template needs:
 
 `cargo test -p gesso-server gallery` checks all of it, the way a site checks a
 file from a stranger. The format is described in
-[Template files](https://docs.gessocms.com/template-files/).
+[Template files](https://docs.gessocms.com/build/template-files/).

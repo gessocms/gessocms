@@ -1,0 +1,113 @@
++++
+title = "Back up and restore"
+description = "Make a copy of the whole site, keep it somewhere else, and practice getting it back."
+weight = 30
+[extra]
+picture = "The screen Backups with the button Create and download"
+caption = "A backup on the same server does not help when the server is gone."
+group = "Every site"
++++
+
+1. **Open Settings, then Backups, and choose Create and download**
+   The file has the pages, posts, pictures, people and settings. You can go on working meanwhile.
+
+<!-- picture -->
+
+2. **Keep the file on another computer**
+3. **Keep the key as well**
+   It is `GESSO_SECRET`, or the file `secret.key` in the data folder. A backup leaves it out on purpose, because the file with the key is as good as your passwords. Without the key, saved passwords have to be entered again.
+
+## Every night, by itself
+
+On the server, let its scheduler run this and copy the file somewhere else:
+
+```sh
+gesso backup --data-dir ./data --out gesso-snapshot.tar.gz
+```
+
+With `GESSO_BACKUP_MAX_AGE_HOURS=26`, your [monitor](@/run/monitor.md) tells you when a backup is missing.
+
+## Get everything back
+
+1. **Stop Gesso**
+2. **Restore the file**
+   Gesso checks it first, shows what is in it and asks. What was there moves to a folder with the date.
+
+```sh
+gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
+```
+
+3. **Start Gesso**
+   Everybody signs in again.
+
+With Docker Compose:
+
+<!-- not run: needs the containers of deploy/docker-compose.yml -->
+```sh
+docker compose stop gesso
+docker compose run --rm gesso restore --yes /data/backups/<file>
+docker compose start gesso
+```
+
+## After a restore
+
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite, reset link, preview link and [connected AI app or key](@/write/claude.md) in the backup is [ended](@/run/what-ends.md), and everyone signs in again. What an app had suggested still waits for a person.
+
+Passkeys, webhooks, publishing targets and saved keys are back as well: look through **Settings** for those you removed since. What was scheduled between the backup and now does not go live by itself, because somebody may have called it off. Whoever scheduled it is told. Later dates stay, so check the **Calendar** too.
+
+Mails that were waiting in the backup are dropped, because most of them went out long ago. Webhook deliveries that were waiting are listed as failed with the reason "a backup was restored". If a receiver never got one, send it again from the list.
+
+## If it went wrong
+
+- **It says that Gesso is running.** Stop it first. Two programs never use one data folder.
+- **The file is damaged.** Nothing was changed. Take the one before, or a copy from `backups` in the data folder.
+- **You restored the wrong one.** What was there is in `pre-restore-<date>` in the data folder.
+- **Saved passwords do not work.** The key is missing or another one. See the table below.
+
+## With or without the key
+
+Mail passwords, webhook secrets and addresses, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+
+| Restoring | What to do |
+| --- | --- |
+| On the same data directory | Nothing. `gesso restore` keeps the `secret.key` that is there. |
+| On a new machine | Start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
+| Without the key | Content, people and settings work. Enter the saved passwords and API keys again. People with two-step sign-in use a recovery code, or a [reset](@/run/lost-access.md#good-to-know) that also turns it off. |
+
+For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. A backup made with **Create and download** never contains the key.
+
+## What a backup holds
+
+One site is one process and one data directory. Two sites are two processes with a data directory, a port and an address each; nothing is shared between them, so each can be moved, restored or deleted alone. Do not put a data directory on a network file system, and do not start a second process on it.
+
+Everything durable is under the data directory (`./data` or `/data`):
+
+| Path | Contents |
+| --- | --- |
+| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
+| `secret.key` | The key that encrypts saved passwords and API keys, when `GESSO_SECRET` is not set. Mode `0600`. **Not in backups.** |
+| `media/` | Content-addressed originals and variants. |
+| `uploads/` | In-flight spool files. Usually empty at rest. |
+| `imports/` | Uploaded exports until their import is done. **Not in backups.** |
+| `backups/` | Archives created from **Settings → Backups**, and database copies from before upgrades. |
+| `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache` and, on large sites, `.public.gesso-spare` (as large as the site without its hard-linked images). |
+| `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |
+| `gesso.lock` | Held while Gesso runs. |
+
+On Linux and macOS, Gesso gives the data directory mode `0700` and the database files `0600`. If another program reads the published files directly, such as Nginx with its own user, point `--public-dir` at a folder outside the data directory. Two servers cannot use one data directory: the second one stops and says so.
+
+`gesso backup` (and **Settings → Backups → Create and download**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
+
+Stop Gesso before `gesso restore`; it refuses while a server is using the data directory. What it does:
+
+1. Unpacks the archive next to your data and checks everything: checksums, paths, symlinks, and that the database opens. Nothing of yours has changed yet.
+2. Shows what the backup contains and asks. Pass `--yes` in scripts.
+3. Moves the current database and `media/` to `pre-restore-<date>/` and puts the backup in their place. It does not touch `backups/` or any other file.
+
+If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
+
+Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
+
+The database is not a substitute for the media folder. Rows without files are broken images.
+
+The editor keeps its newest 20 backups on the server. `GESSO_BACKUPS_KEEP` changes that number.

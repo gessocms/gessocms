@@ -67,7 +67,7 @@ test('what does not exist yet is not named', () => {
 test('in both positions the page says how to connect an app, what the AI never gets, and what else it needs', () => {
   for (const suggestions of [false, true]) {
     const html = draw({ suggestions });
-    assert.equal(html.split(`href="${site.docs}/ai-apps/"`).length, 2, `suggestions: ${suggestions}`);
+    assert.equal(html.split(`href="${site.docs}/write/claude/"`).length, 2, `suggestions: ${suggestions}`);
     assert.match(html, /never gets<\/dt><dd>Messages from your visitors, passwords/);
     assert.match(html, /access key from an AI provider/);
   }
@@ -87,7 +87,7 @@ test('the starters it names are there', () => {
 
 test('the steps to build from the source are those of the README', () => {
   const steps = /<pre[^>]*><code>([^]*?)<\/code>/.exec(draw({ install: null }))[1].replaceAll('&amp;', '&').split('\n');
-  const known = readFileSync(at('../README.md'), 'utf8') + readFileSync(at('../docs-site/content/install.md'), 'utf8');
+  const known = readFileSync(at('../README.md'), 'utf8') + readFileSync(at('../docs-site/content/run/install.md'), 'utf8');
   for (const step of steps) assert.ok(known.includes(step.replace('cargo run --release', 'cargo run')), step);
 });
 
