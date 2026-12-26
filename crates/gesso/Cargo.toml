@@ -1,0 +1,24 @@
+[package]
+name = "gesso"
+description = "The gesso command. All of it is in gesso-server; this is what the build joins into one program."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "gesso"
+path = "src/main.rs"
+
+[dependencies]
+gesso-server.workspace = true
+
+[dev-dependencies]
+gesso-db.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml.workspace = true

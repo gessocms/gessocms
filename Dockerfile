@@ -84,7 +84,7 @@ RUN for d in crates/*; do \
             done; \
       fi; \
     done \
-    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso \
     && rm -rf crates/*/src
 
 COPY crates ./crates
@@ -95,7 +95,7 @@ COPY --from=editor /src/editor/dist ./editor/dist
 # ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
 # pie-without-interpreter with "exec ...: no such file or directory".
 RUN find crates -name '*.rs' -exec touch {} + \
-    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso \
     && cp "target/$(cat /rust-target)/release/gesso" /gesso \
     && chmod 755 /gesso \
     && file /gesso \

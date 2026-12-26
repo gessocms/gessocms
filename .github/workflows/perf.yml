@@ -71,7 +71,7 @@ jobs:
       - name: Build
         run: |
           (cd editor && npm ci && npm run build)
-          cargo build --release --locked -p gesso-server
+          cargo build --release --locked -p gesso
       - name: Processor time, memory and size
         # Named, so that the result of the script counts and not that of tee.
         shell: bash

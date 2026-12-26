@@ -43,7 +43,7 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 Whenever the editor looks different:
 
 ```sh
-(cd editor && npm ci && npm run build) && cargo build -p gesso-server
+(cd editor && npm ci && npm run build) && cargo build -p gesso
 (cd e2e && npm ci)
 node website/scripts/pictures.mjs            # all of them
 node website/scripts/pictures.mjs edit       # only this one

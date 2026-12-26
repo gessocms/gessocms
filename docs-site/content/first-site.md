@@ -9,7 +9,7 @@ From a clone of the repo:
 
 ```sh
 (cd editor && npm ci && npm run build)
-cargo run -p gesso-server
+cargo run -p gesso
 ```
 
 Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. Until you publish a page, Gesso redirects `/` to `/editor/`.

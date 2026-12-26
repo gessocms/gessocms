@@ -20,7 +20,7 @@ The script downloads the Linux or macOS binary for your CPU, checks SHA-256 agai
 git clone https://github.com/gessocms/gessocms
 cd gessocms
 (cd editor && npm ci && npm run build)
-cargo run -p gesso-server
+cargo run -p gesso
 ```
 
 Open **http://localhost:4848**, not `127.0.0.1`.

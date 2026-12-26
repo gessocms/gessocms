@@ -1,7 +1,7 @@
 // Publish end to end: seed a database, run `gesso publish --out`, open the
 // static output in the browser, and check it shows published content only.
 //
-// Needs the gesso binary (CI builds it with `cargo build -p gesso-server`).
+// Needs the gesso binary (CI builds it with `cargo build -p gesso`).
 // Override the path with GESSO_BIN.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';

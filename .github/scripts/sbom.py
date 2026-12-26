@@ -35,7 +35,7 @@ def crates():
     parts, needs, root = {}, {}, None
     for target in TARGETS:
         out = subprocess.run(
-            ["cargo", "tree", "--locked", "-p", "gesso-server", "-e", "normal,no-proc-macro",
+            ["cargo", "tree", "--locked", "-p", "gesso", "-e", "normal,no-proc-macro",
              "--target", target, "--prefix", "depth", "-f", "|{p}|{l}|"],
             cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
         ).stdout

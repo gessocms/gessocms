@@ -201,7 +201,7 @@ function speed({ site, speed: { place, systems } }) {
 function install({ site }) {
   const [label, lines, note] = site.install
     ? ['Linux and macOS', [`curl -fsSL ${site.install} | sh`, '~/.local/bin/gesso'], `Then open localhost:4848, create your account and name your site. The docs have the way for ${link(`${site.docs}/install/`, 'Windows and Docker')}.`]
-    : ['Build from source', [`git clone ${site.repo}`, 'cd gessocms', '(cd editor &amp;&amp; npm ci &amp;&amp; npm run build)', 'cargo run --release -p gesso-server'],
+    : ['Build from source', [`git clone ${site.repo}`, 'cd gessocms', '(cd editor &amp;&amp; npm ci &amp;&amp; npm run build)', 'cargo run --release -p gesso'],
       `You need Rust and Node 24. Then open localhost:4848, create your account and name your site. ${link(`${site.docs}/install/`, 'More about installing')}`];
   return `<section class="wrap split" id="install">
     <div>

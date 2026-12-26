@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/gesso",
     "crates/gesso-addon",
     "crates/gesso-core",
     "crates/gesso-db",
@@ -27,6 +28,7 @@ gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
 gesso-pictures = { path = "crates/gesso-pictures" }
 gesso-render = { path = "crates/gesso-render" }
+gesso-server = { path = "crates/gesso-server" }
 
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "sync", "io-util"] }
@@ -105,16 +107,23 @@ blake3 = { version = "1.5", default-features = false }
 # its size depends on this, and nothing that somebody could notice: most of what
 # it does is to wait for the database. docs/BENCHMARKS.md has the numbers, and
 # says how to find out whether a crate belongs on the list.
-# There is no line for gesso-server or for "*": with one for the package of the
-# command, cargo leaves 7 MB of symbols in it, and a new crate is small until it
-# is named.
-opt-level = "s"
+# This level is for the last step, which joins all crates and follows the package
+# of the command. Built small, it would leave the loops over pixels slow.
+opt-level = 3
 # One tenth smaller than "thin" and as fast. Only the build takes longer.
 lto = "fat"
 codegen-units = 1
 strip = true
 
+[profile.release.package."*"]
+opt-level = "s"
+
 [profile.release.package]
+# "*" does not mean our own crates. There is no line for gesso, or cargo leaves
+# 7 MB of symbols in the program.
+gesso-addon.opt-level = "s"
+gesso-db.opt-level = "s"
+gesso-server.opt-level = "s"
 # Rules, search in texts, pages, and what goes over every pixel of a picture.
 gesso-core.opt-level = 3
 gesso-render.opt-level = 3

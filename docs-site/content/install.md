@@ -43,7 +43,7 @@ The second and third command ask GitHub where the file and the image were built.
 git clone https://github.com/gessocms/gessocms
 cd gessocms
 (cd editor && npm ci && npm run build)
-cargo build --release --locked -p gesso-server
+cargo build --release --locked -p gesso
 ./target/release/gesso
 ```
 

@@ -1,15 +1,11 @@
 [package]
 name = "gesso-server"
-description = "The gesso binary: HTTP server, editor, content API and publishing."
+description = "Everything the gesso command does: HTTP server, editor, content API and publishing."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-
-[[bin]]
-name = "gesso"
-path = "src/main.rs"
 
 [dependencies]
 argon2.workspace = true

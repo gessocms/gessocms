@@ -4,7 +4,7 @@ use crate::config::{Config, LogFormat};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
-/// What `main.rs` runs. It is here and not there, or the compiler would make
+/// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
 /// everything the server waits for once for the library and once for the command.
 pub fn main() -> ExitCode {
     let config = Config::from_command_line();

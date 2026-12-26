@@ -27,7 +27,7 @@ export default {
             'gesso-test',
             'run',
             '-p',
-            'gesso-server',
+            'gesso',
             '--locked',
             '--',
             '--addr', '127.0.0.1:4898',

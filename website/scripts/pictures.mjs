@@ -3,7 +3,7 @@
 // it starts a gesso of its own, makes the site of a flower shop, works in it like a person, and
 // photographs what is on the screen. Run it again whenever the editor looks different.
 //
-//   (cd editor && npm ci && npm run build) && cargo build -p gesso-server
+//   (cd editor && npm ci && npm run build) && cargo build -p gesso
 //   (cd e2e && npm ci)
 //   node website/scripts/pictures.mjs [name ...]     all pictures, or those that are named
 //

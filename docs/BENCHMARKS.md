@@ -199,7 +199,7 @@ people do and reports what the server process used. It needs Python and nothing
 else; with `--browser` and a Chromium it also measures the editor, through Node.
 
 ```bash
-cargo build --release -p gesso-server
+cargo build --release -p gesso
 scripts/footprint.py target/release/gesso                         # 3 and 1,000 posts
 scripts/footprint.py NEW --versus OLD --rounds 3                  # in turns, on the same data
 scripts/footprint.py NEW --sizes 5000 --steps seed,start,quiet    # some of the steps
@@ -237,9 +237,11 @@ that was busy with other work. "Before" is the commit before the first change.
 ### What keeps the program small
 
 The release may have 40 MiB, or 41,943,040 bytes (`binary` in
-`scripts/footprint-budgets.json`). It had 41,669,552 and has 31,841,248 now, on
+`scripts/footprint-budgets.json`). It had 41,669,552 and has 32,221,280 now, on
 macOS with Apple silicon; the build for Linux was not measured. A clean build took
-7 minutes and 30 seconds and takes 4:45. Each step, measured one after the other:
+7 minutes and 30 seconds, and 4:45 after all steps but the last, which adds a tenth
+of processor time. Each step, measured one after the other. The same source built in
+another folder can differ by 0.1 MB:
 
 | | bytes less |
 | --- | ---: |
@@ -250,9 +252,10 @@ macOS with Apple silicon; the build for Linux was not measured. A clean build to
 | the starters are packed | 380,000 |
 | `main` calls the library and holds nothing itself | 2,977,000 |
 | what is not hot is built to be small | 5,695,000 |
+| the last step of the build is for speed | -380,000 |
 
 With site languages, the write API, teams, roles of one's own and add-ons on top,
-the program has 35,982,032 bytes.
+the program has 36,378,656 bytes.
 
 The pointer also doubles what the content API answers at most, with 1,000 posts:
 from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
@@ -266,11 +269,17 @@ The rules that follow from it:
 - A new crate is built small. It gets a line in `[profile.release.package]` of
   `Cargo.toml` only if a measurement says so: build the program with and without
   the line and compare the two with `scripts/footprint.py NEW --versus OLD`. The
-  instructions (`minstr`) tell more than the clock.
-- No line for `gesso-server` there. Cargo then keeps the symbols in the program.
-- The last step of the build joins all crates, and it follows the setting of the
-  server. So a loop that is only fast when the compiler finds out how to do many
-  steps at once has to say so itself, like `closer_look` in `gesso-core`.
+  instructions (`minstr`) tell more than the clock. A crate of our own always gets
+  a line, because `"*"` does not mean those.
+- The last step of the build joins all crates and is what makes one wide step out of
+  many small ones in a loop. It follows the package of the command, whatever the
+  line of a library says. So the command is a package of its own, `crates/gesso`,
+  and `opt-level = 3` at the top of the profile is for it. While the command was in
+  `gesso-server`, which is built small, a PNG took 1.4 to 2.5 times the instructions.
+- No line for `gesso` there. Cargo then keeps the symbols in the program.
+  `crates/gesso/tests/profile.rs` checks these three.
+- The benches belong to `gesso-server`, so their last step is for size. Compare them
+  with each other, and programs with `footprint.py`.
 - What goes over every pixel belongs in `gesso-pictures`, calls to encoders of the
   `image` crate as well. A generic function is built like the crate that calls it.
 - An extractor or a helper that is generic over a type does as little as possible
@@ -283,27 +292,42 @@ The rules that follow from it:
 - `panic = "abort"` would save more and is not an option. One request that fails
   would stop the server for everybody.
 
-Processor time for one of each, 1,000 posts, medians of 4 runs in turns on 25 Dec
-2026, lowest and highest in brackets, on the same laptop while other work ran on it:
+One of each with 1,000 posts, medians of 5 runs in turns in the night to 26 Dec 2026,
+lowest and highest in brackets, on the same laptop. Other work kept it busy, so the
+processor time moves a lot. The instructions, in millions, hardly do:
 
-| | 41.7 MB | 31.8 MB |
-| --- | ---: | ---: |
-| start | 95 ms (93-97) | 90 ms (90-94) |
-| a visitor's page | 0.110 ms (0.105-0.123) | 0.102 ms (0.102-0.109) |
-| a list of the API | 0.044 ms (0.044-0.049) | 0.043 ms (0.043-0.049) |
-| an item of the API | 0.036 ms (0.035-0.039) | 0.035 ms (0.034-0.042) |
-| words in all texts | 6.1 ms (5.9-6.9) | 6.0 ms (6.0-7.7) |
-| save a page | 1.29 ms (1.24-1.37) | 1.34 ms (1.25-1.51) |
-| publish a page | 498 ms (439-509) | 483 ms (464-493) |
-| publish everything | 4.5 s (4.5-4.7) | 4.6 s (4.3-4.7) |
-| sign in | 12.1 ms (11.8-12.4) | 15.3 ms (14.6-16.3) |
-| the list of starters | 2.2 ms (2.1-2.3) | 2.8 ms (2.7-2.9) |
-| a picture of 12 megapixels | 1.05 s (1.00-1.05) | 1.15 s (1.12-1.15) |
-| memory at rest | 34 MB | 33 MB |
+| | before: time | instructions | now: time | instructions |
+| --- | ---: | ---: | ---: | ---: |
+| a visitor's page | 0.23 ms (0.13-0.26) | 1.33 | 0.16 ms (0.11-0.24) | 1.25 |
+| a list of the API | 0.09 ms (0.04-0.12) | 0.46 | 0.06 ms (0.05-0.09) | 0.41 |
+| an item of the API | 0.05 ms (0.04-0.08) | 0.36 | 0.05 ms (0.03-0.05) | 0.31 |
+| save a page | 2.3 ms (1.4-2.9) | 14.8 | 2.5 ms (2.3-2.8) | 14.9 |
+| publish a page | 429 ms (416-484) | 1,896 | 410 ms (360-451) | 1,917 |
+| publish everything | 4.0 s (3.5-4.4) | 26,143 | 4.2 s (3.9-4.4) | 26,519 |
+| sign in | 15.6 ms (12.9-29.2) | 188 | 16.5 ms (13.4-21.5) | 188 |
+| a JPEG of 12 megapixels | 1.26 s (1.11-1.43) | 17,089 | 1.26 s (1.09-1.35) | 17,342 |
+| a PNG of 6 megapixels | 567 ms (495-717) | 8,027 | 612 ms (500-635) | 8,133 |
+| a PNG of 3 megapixels that can be seen through | 450 ms (362-474) | 4,993 | 446 ms (359-489) | 5,005 |
+| a PNG of a screenshot, 1 megapixel | 31 ms (25-34) | 454 | 33 ms (25-38) | 454 |
+| a backup | 333 ms (296-344) | 3,982 | 323 ms (315-365) | 3,976 |
 
-The last step of the build costs the sign-in 3 ms and pictures a tenth. Building
-only this step for speed gives both back for 0.4 MB, but cargo can say that only
-of a package, so the command would have to be one of its own.
+At rest both have about 35 MB of memory.
+
+A few things do cost more. Whoever compares a later program with one from before
+should not take them for something new. Each was measured in the same way:
+
+| | instructions before | now | |
+| --- | ---: | ---: | --- |
+| the list of starters | 39.7 | 46.5 | 1.17 times: they are unpacked for each request |
+| the preview of a starter | 46.7 | 53.4 | 1.14 times, for the same reason |
+| words in all texts | 87.4 | 94.1 | 1.08 times |
+| read an import before the review: 1,000 Markdown files | 1,091 | 1,171 | 1.07 times |
+| the same: 60 web pages | 1,239 | 1,323 | 1.07 times |
+| the same: 5,000 rows of CSV | 521 | 539 | 1.03 times |
+| the same: a WordPress export with 1,000 posts | 808 | 827 | 1.02 times |
+
+That is less than a millisecond for each of the first three, and 1 to 12 ms for an
+import that is read. The import itself, which takes seconds, costs the same (1.01 times).
 
 ### What grows with a site
 
