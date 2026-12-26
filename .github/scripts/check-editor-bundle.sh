@@ -168,7 +168,8 @@ declare -A ON_DEMAND=(
   # The tools of the text that have no room go behind the three dots (0.1 KB).
   # With the entry for the languages of an item in its menu.
   # Hears at once who else is here and what they save, says when it goes offline or with a release, and chooses reviewers with a day for them (2 KB, shared with publish.js and saves.js).
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-68800}"
+  # Shows at an entry of head office what cannot be changed there (0.2 KB).
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69120}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -369,7 +370,8 @@ declare -A ON_DEMAND=(
   # Previews ask for shared parts in the language of their page.
   # Hears at once what waits, and tells about releases (0.8 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-35968}"
+  # The menu has an entry for one brand with many websites, and what waits there (0.1 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-36224}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
   # Names the part of the site that a role is for (0.4 KB).
@@ -406,7 +408,8 @@ declare -A ON_DEMAND=(
   # Asks for the language of a new site when the editor is not in English (0.4 KB).
   # Opens a release, and names the reviews that are due (0.2 KB).
   # Leads to the end date of a page that is online, and tells news apart from what waits (0.3 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-29952}"
+  # Shares the menu that knows one brand with many websites (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-30080}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -593,7 +596,8 @@ declare -A ON_DEMAND=(
   # With the entry for the languages of a page in its menu.
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the end date and the release of a page that is online (0.3 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19968}"
+  # Shares the parts that know what head office keeps the same (0.1 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-20096}"
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-10112}"
