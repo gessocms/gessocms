@@ -62,7 +62,8 @@ Don't add an "ai-generated" label.
 - `crates/gesso-db`: SQLite, migrations
 - `crates/gesso-render`: page tree → static HTML/CSS, sitemap, output-folder writer
 - `crates/gesso-pictures`: what goes over every pixel of a picture
-- `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
+- `crates/gesso-server`: HTTP, API, publishing
+- `crates/gesso`: the `gesso` command, which calls `gesso-server`, and the tests that run it
 - `editor/`: the editor UI
 - `docs/ARCHITECTURE.md`: module boundaries and the data model
 - `docs/RELEASING.md`: version numbers, and how a release is made and checked

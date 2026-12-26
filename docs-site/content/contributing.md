@@ -63,7 +63,8 @@ For a new language, add a line to `editor/src/words/languages.ts` and a folder w
 
 - `crates/gesso-core`: domain model, no I/O
 - `crates/gesso-db`: SQLite, migrations
-- `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
+- `crates/gesso-server`: HTTP, API, publishing
+- `crates/gesso`: the `gesso` command, which calls `gesso-server`, and the tests that run it
 - `editor/`: the editor UI
 - `docs/ARCHITECTURE.md`: module boundaries and the data model
 - `docs-site/`: this documentation site

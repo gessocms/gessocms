@@ -77,7 +77,7 @@ Use Node 24 and the Rust toolchain pinned in this repository. Build the editor f
 
 ```sh
 (cd editor && npm ci && npm run build)
-cargo run -p gesso-server
+cargo run -p gesso
 # open http://localhost:4848
 ```
 

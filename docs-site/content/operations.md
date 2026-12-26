@@ -25,7 +25,7 @@ Rebuild the editor before the Rust binary if you compile from source: the server
 
 ```sh
 (cd editor && npm ci && npm run build)
-cargo build --release --locked -p gesso-server
+cargo build --release --locked -p gesso
 ```
 
 Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f deploy/docker-compose.yml up -d` with the same `/data` volume.

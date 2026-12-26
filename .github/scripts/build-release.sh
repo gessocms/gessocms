@@ -44,4 +44,4 @@ CARGO_ENCODED_RUSTFLAGS="$(IFS="$separator"; echo "${flags[*]}")"
 export SOURCE_DATE_EPOCH CARGO_ENCODED_RUSTFLAGS CARGO_INCREMENTAL=0 SQLX_OFFLINE=true
 if [[ -n "$map" ]]; then export CFLAGS="${CFLAGS:-} ${map}"; fi
 unset RUSTFLAGS
-cargo build --release --locked --target "$target" -p gesso-server
+cargo build --release --locked --target "$target" -p gesso

@@ -1175,6 +1175,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gesso"
+version = "0.0.1"
+dependencies = [
+ "gesso-db",
+ "gesso-server",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "gesso-core"
 version = "0.0.1"
 dependencies = [

@@ -18,11 +18,12 @@ This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` 
 ```
 gessocms/
   crates/
+    gesso/          the 'gesso' command: one line that calls gesso-server.
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
     gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
     gesso-pictures/ what goes over every pixel of a picture. No I/O.
-    gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
+    gesso-server/   everything the command does. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
   templates/        starter page trees (JSON), their pictures and their made-up facts
@@ -35,11 +36,11 @@ gessocms/
 Dependencies point one way:
 
 ```
-gesso-server ──▶ gesso-db ──▶ gesso-core
-      │                           ▲
-      ├──────────▶ gesso-render ──┘
-      ├───────────────────────────┘
-      └──────────▶ gesso-pictures
+gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
+                │                           ▲
+                ├──────────▶ gesso-render ──┘
+                ├───────────────────────────┘
+                └──────────▶ gesso-pictures
 ```
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
@@ -79,6 +80,10 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-pictures`
 
 Makes pictures smaller and writes JPEG, PNG and WebP. `media` in the server decides what is made of an upload and how much of it at once. It is a crate of its own because the server is built to be small and these loops to be fast.
+
+### `gesso`
+
+The package of the command, and nothing but `main`. The last step of a release build joins all crates and is built like this package: for speed, while `gesso-server` is built to be small. The tests that start the program as an operator does are here.
 
 ### `gesso-server`
 
