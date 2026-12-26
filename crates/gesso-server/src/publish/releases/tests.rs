@@ -450,6 +450,9 @@ async fn one_page_of_a_release_does_not_go_online_alone_unnoticed() {
         .await
         .expect(200);
     assert!(online(&app, &one).await && !online(&app, &two).await);
+    // The rest waits for its day, and goes online then.
+    fire(&app, &id).await;
+    assert!(online(&app, &two).await);
 }
 
 /// What can go along says what it is, and in which language.

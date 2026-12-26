@@ -492,7 +492,7 @@ The filters follow from it: `live` is everything public, `changed` what is publi
 Publishing puts online what you have seen, and nothing else. `checks` names what it says in `seen`, for the draft itself and for each one that can go along. Send it back with `publish` or `schedule`:
 
 - When a draft has moved since, nothing goes online: **409** `moved` with its `id`, `title`, `what` (`text`, `published`, `plan` or `review`), `by` and a `message`. Read `checks` again.
-- Without `seen`, a draft goes online only when there is nothing to tell. When it holds changes by somebody else, or an agent, or when it is planned for a date, the answer is **409** `look_first` with `id`, `title`, `by`, `plan` and a `message`.
+- Without `seen`, a draft goes online only when there is nothing to tell. When it holds changes by somebody else, or an agent, when it is planned for a date, or when it belongs to a release, the answer is **409** `look_first` with `id`, `title`, `by`, `plan` and a `message`.
 
 The names stay with a text for as long as it is not public, also when undo, a restored version or a copy brings it back.
 
@@ -660,8 +660,8 @@ Drafts and changes with one review, one plan, one publish and one way back. An e
 | --- | --- | --- |
 | `GET`/`POST` | `/sites/{site}/releases` | GET `{ "releases": [{ "id", "name", "state", "review", "publishAt", "entries" }], "canEdit" }`. `state` is `open`, `planned`, `published` or `put_back`. POST `{ "name", "from"? }`: `from` is a release that was put back, whose entries come along. **201** |
 | `GET`/`PATCH`/`DELETE` | `/releases/{id}` | A release with its entries and what you may do. PATCH `{ "name"?, "note"? }`. DELETE leaves the drafts as they are. |
-| `GET` | `/releases/{id}/drafts` | Query `q`. Drafts that can go into it: `{ "drafts": [{ "kind", "id", "title" }], "more" }` |
-| `POST` | `/releases/{id}/entries` | `{ "drafts": [id] }`, or `{ "change" }` with `kind` `appearance.update` and `document`, `redirect.create` with `from` and `to`, or `unpublish` with `id`. **409** `in_release` when it is in another one. |
+| `GET` | `/releases/{id}/drafts` | Query `q`. Drafts that can go into it: `{ "drafts": [{ "kind", "id", "title", "page_kind"?, "collection"?, "language"? }], "more" }`. `language` is there on a site with several. |
+| `POST` | `/releases/{id}/entries` | `{ "drafts": [id] }`, or `{ "change" }` with `kind` `appearance.update` and `document`, `redirect.create` with `from` and `to`, or `unpublish` with `id`. **409** `in_release` when it is in another one, and **409** while this one is planned. |
 | `DELETE` | `/releases/{id}/entries/{entry}` | The release without it. |
 | `POST` | `/releases/{id}/review` | `{ "action": "submit" \| "approve" \| "request_changes", "note", "seen", "reviewers"?, "due_on"? }` |
 | `POST` | `/releases/{id}/check` | `{ "problems" }`, without publishing anything. Needs `publish`. |
@@ -824,7 +824,7 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 
 ### Languages of a site
 
-`GET /sites/{site}` and `PATCH /sites/{site}` have `languages` once a site has more than one: `[{ "lang", "name", "folder", "rtl" }]`, the main one first. An owner sets the others with `PATCH /sites/{site}` `{ "languages": ["pt-BR", "ar"] }`. A folder that is in use, and a language that still has pages or items, answer **422**. Pages, items and `GET /pages/{id}` then say their `lang`.
+`GET /sites/{site}` and `PATCH /sites/{site}` have `languages` once a site has more than one: `[{ "lang", "name", "folder", "rtl" }]`, the main one first. An owner sets the others with `PATCH /sites/{site}` `{ "languages": ["pt-BR", "ar"] }`. A language that still has items or translated pages answers **422**. Pages in the folder of a language that comes or goes change theirs with it, so the answer is **409** `pages_change_language` with `language`, `count` and `pages`: `[{ "title", "path" }]`, the first five. Send `"pagesChangeLanguage": true` along when that is right. Pages, items and `GET /pages/{id}` then say their `lang`.
 
 `{lang}` is a language such as `pt-BR`. Reading needs a session, writing `edit`, the menu and forms `publish`.
 

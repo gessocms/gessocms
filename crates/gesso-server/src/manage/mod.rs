@@ -759,12 +759,14 @@ impl Ctx {
     }
 
     /// Do it once more when somebody was faster than what it read itself. A
-    /// caller who sent `If-Match` decides about that, and gets 412.
+    /// caller who sent `If-Match` decides about that, and gets 412, unless the
+    /// revision is still theirs.
     async fn settle(&self, step: Step) -> Res<Answer> {
         const TRIES: usize = 5;
         for _ in 1..TRIES {
             match step(self).await {
-                Err(Fail::Body(StatusCode::PRECONDITION_FAILED, _)) if self.seen.is_none() => {}
+                Err(Fail::Body(StatusCode::PRECONDITION_FAILED, body))
+                    if self.seen.is_none_or(|seen| body["revision"] == seen) => {}
                 done => return done,
             }
         }

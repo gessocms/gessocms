@@ -3875,9 +3875,9 @@
     "Tells browsers and screen readers how to read your pages aloud and translate them.",
     "Diz aos navegadores e leitores de tela como ler suas páginas em voz alta e traduzi-las."
   ],
-  "Site.they_are_in": [
-    "Yes, they are in {language}",
-    "Sim, estão em {language}"
+  "Site.that_is_right": [
+    "Yes, that is right",
+    "Sim, está certo"
   ],
   "Site.try_again": [
     "Try again",
