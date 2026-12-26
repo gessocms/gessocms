@@ -48,8 +48,11 @@ async fn write(
         done => return done,
     };
     let now = targets::info_in(&mut *conn(ctx).await?, &found.target).await?;
+    // Search settings that are saved again as they were do not move the revision,
+    // and are newer than the ones that were read.
+    let resaved = path.ends_with("/seo");
     match now {
-        Some(now) if now.revision != ctx.seen.unwrap_or(found.revision) => {
+        Some(now) if resaved || now.revision != ctx.seen.unwrap_or(found.revision) => {
             Err(changed(Some(now.revision)))
         }
         _ => Err(Fail::Body(StatusCode::CONFLICT, refused)),
