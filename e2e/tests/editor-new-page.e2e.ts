@@ -26,7 +26,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();
-  await browser.locator('.editorial-review summary').click();
+  // The first line of the review, not the one below it for who looks and by when.
+  await browser.locator('.editorial-review > summary').click();
   await browser.locator('.editorial-review textarea').fill('Check the introduction.');
   await screen.getByRole('button', 'Send for review').tap();
   await browser.locator('.editorial-review summary:text-is("Waiting for review")').waitFor();
