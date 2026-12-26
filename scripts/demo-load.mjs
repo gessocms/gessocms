@@ -2,21 +2,23 @@
 /**
  * Many visitors of the public demo at the same moment.
  *
- *     node scripts/demo-load.mjs http://127.0.0.1:5014 [visitors=200] [/path/to/docker-container-name]
+ *     node scripts/demo-load.mjs http://127.0.0.1:5014 [visitors=200] [name of a docker container] [photo.jpg]
  *
  * Each one does what a person does: opens /demo, presses the button, loads the editor with all files of its first
  * screen, reads the page with the prices, changes a price, publishes, looks at the published page, and stays. Then
- * everybody changes something again while all copies are there.
+ * everybody changes something again while all copies are there. With a photo, every tenth visitor uploads it at the
+ * same moment.
  *
  * It says who they are with X-Forwarded-For, so the demo has to be started with `--trusted-proxy` for the address
  * this comes from. Only for a server of your own.
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { brotliDecompressSync } from 'node:zlib';
 
-const [, , base = 'http://127.0.0.1:5014', many = '200', container] = process.argv;
+const [, , base = 'http://127.0.0.1:5014', many = '200', container, photo] = process.argv;
 const VISITORS = Number(many);
 const CSRF = '0'.repeat(64);
 const { hostname, port, host } = new URL(base);
@@ -32,11 +34,11 @@ function visitor(n) {
   // Two people share an address now and then.
   const address = `198.51.${Math.floor(n / 2 / 250)}.${(Math.floor(n / 2) % 250) + 1}`;
   let cookie = `gesso_csrf=${CSRF}`;
-  const ask = (step, method, path, body) => new Promise((done) => {
+  const ask = (step, method, path, body, kind = 'application/json') => new Promise((done) => {
     const began = performance.now();
     const headers = { host, cookie, 'x-forwarded-for': address, 'accept-encoding': 'br', accept: '*/*' };
     if (method !== 'GET') headers['x-csrf-token'] = CSRF;
-    if (body) Object.assign(headers, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) });
+    if (body) Object.assign(headers, { 'content-type': kind, 'content-length': Buffer.byteLength(body) });
     const request = http.request({ hostname, port, method, path, agent, headers }, (answer) => {
       const parts = [];
       answer.on('data', (part) => parts.push(part));
@@ -87,6 +89,12 @@ async function changePrice(who, price) {
   if (!shown.text.includes(`€${price}`)) (failed['the page has another price'] ??= []).push(who.page);
 }
 
+const FORM = photo && Buffer.concat([
+  Buffer.from('--x\r\nContent-Disposition: form-data; name="file"; filename="photo.jpg"\r\n\r\n'),
+  readFileSync(photo),
+  Buffer.from('\r\n--x--\r\n'),
+]);
+
 const memory = () => {
   if (!container) return '';
   const out = execFileSync('docker', ['stats', '--no-stream', '--format', '{{.MemUsage}} {{.CPUPerc}}', container], { encoding: 'utf8' });
@@ -113,6 +121,20 @@ await Promise.all(inside.map(async (who, n) => {
 }));
 console.log(`the same again, spread over 20 s, after ${((performance.now() - began) / 1000).toFixed(1)} s`);
 console.log('memory at the end', memory());
+if (FORM) {
+  began = performance.now();
+  const some = inside.filter((_, n) => n % 10 === 0);
+  // A server that is busy says so, and the editor tries again.
+  await Promise.all(some.map(async (who) => {
+    for (let tries = 0; tries < 60; tries++) {
+      const { status } = await who.ask('photo', 'POST', '/api/editor/media', FORM, 'multipart/form-data; boundary=x');
+      if (status !== 503) return;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+  }));
+  console.log(`${some.length} photos of ${(FORM.length / 1048576).toFixed(1)} MiB at once, after ${((performance.now() - began) / 1000).toFixed(1)} s`);
+  console.log('memory after the photos', memory());
+}
 const at = (sorted, part) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))].toFixed(0);
 console.log('step | requests | median ms | 95 % ms | slowest ms');
 for (const [step, list] of Object.entries(times)) {

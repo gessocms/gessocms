@@ -123,6 +123,9 @@ impl Demo {
             tracing::error!("could not make a copy of the demo: {e}");
             Shut::Failed
         };
+        // Also before the question whether there is room: a hundred people who
+        // come at once would all hear yes before the first copy takes any.
+        let _turn = self.making.acquire().await;
         let (cookie, pass) = auth::demo_ticket(LASTS_MS).map_err(|e| failed(&e))?;
         let now = gesso_db::now_ms();
         self.end_what_is_over(now).await;
@@ -135,19 +138,9 @@ impl Demo {
             gone.throw_away().await;
         }
         self.tend();
-        let copy = {
-            let _turn = self.making.acquire().await;
-            let limits = self.limits;
-            Stage::open(
-                &self.mold,
-                &self.config,
-                &self.media,
-                limits,
-                (&pass, until),
-            )
-            .await
-        };
-        match copy {
+        let (mold, limits) = (&self.mold, self.limits);
+        let copy = Stage::open(mold, &self.config, &self.media, limits, (&pass, until));
+        match copy.await {
             Ok(copy) => {
                 let copy = Arc::new(copy);
                 if self.guests.settle_in(&pass, copy.clone()) {
