@@ -59,6 +59,5 @@ form form-1 "Order bread" on 1
 
 notes
   Block/acme/ticker ×1
-  Block/contact-form-7/contact-form-selector ×1
   Block/latest-posts ×1
   Element/script ×1

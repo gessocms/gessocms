@@ -8,7 +8,7 @@ page
         image src=hall.jpg
         container [background-color: rgba(0, 0, 0, 0.4)]
         heading1 "Breathe out"
-        text "Classes from six"
+        text "Classes from six" [color: #ffffff]
         text "<p>For beginners too.</p>"
         button-group
           button "Book a class" href=/classes/

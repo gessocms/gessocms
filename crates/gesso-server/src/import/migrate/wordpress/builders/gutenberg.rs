@@ -208,6 +208,11 @@ pub fn is_drawn(content: &str) -> bool {
     false
 }
 
+fn id_of(raw: &Value) -> u64 {
+    let text = raw.as_str().and_then(|s| s.parse().ok());
+    raw.as_u64().or(text).unwrap_or(0)
+}
+
 fn space(raw: &Value) -> Option<String> {
     let text = length(raw)?;
     let step = text.strip_prefix("var:preset|spacing|").or_else(|| {
@@ -605,6 +610,22 @@ impl Page<'_> {
             "gesso/form" => {
                 let fields = serde_json::from_value(attrs["fields"].clone()).unwrap_or_default();
                 one(self.form("", fields))
+            }
+            // The plugins draw these only when the page is shown.
+            "contact-form-7/contact-form-selector"
+            | "wpforms/form-selector"
+            | "gravityforms/form" => {
+                let code = match block.name.split_once('/') {
+                    _ if self.has_form(block.source) => block.source.to_owned(),
+                    Some(("wpforms", _)) => {
+                        format!("[wpforms id=\"{}\"]", id_of(&attrs["formId"]))
+                    }
+                    Some(("gravityforms", _)) => {
+                        format!("[gravityform id=\"{}\"]", id_of(&attrs["formId"]))
+                    }
+                    _ => format!("[contact-form-7 id=\"{}\"]", id_of(&attrs["id"])),
+                };
+                self.raw(&code, false, &Style::new())
             }
             "search" => vec![self.blocks.node("search", Style::new(), Vec::new())],
             "more" | "nextpage" => Vec::new(),

@@ -155,3 +155,20 @@ fn a_network_becomes_one_site_with_locations() {
     let b = bundle("network.zip", &folder("network"));
     expect("network", &b);
 }
+
+#[test]
+fn a_block_that_only_names_its_form_shows_it() {
+    let file = String::from_utf8(fixture("builders/gutenberg.xml")).unwrap();
+    let start = file
+        .find("<!-- wp:contact-form-7/contact-form-selector")
+        .unwrap();
+    let end = "<!-- /wp:contact-form-7/contact-form-selector -->";
+    let after = file[start..].find(end).unwrap() + start + end.len();
+    let block = "<!-- wp:contact-form-7/contact-form-selector {\"id\":\"40\"} /-->";
+    let file = format!("{}{block}{}", &file[..start], &file[after..]);
+    let bundle = read("rye.xml", file.as_bytes()).unwrap();
+    let order = bundle.pages.iter().find(|p| p.path == "order").unwrap();
+    assert!(outline(order).contains("form form="), "{}", outline(order));
+    let about_forms = |n: &&super::super::Note| n.name.contains("form");
+    assert_eq!(bundle.notes.iter().find(about_forms), None);
+}

@@ -764,7 +764,13 @@ fn readable(node: &mut Node, ground: Option<&str>, ink: Option<&str>, extras: &N
     }
     // Quiet letters are made for the ground of the site.
     if let Some(ink) = ink.filter(|ink| *ink != "var(--site-ink)") {
-        if own(node, "color").as_deref() == Some("var(--site-muted)") {
+        let look = extras.get(&node.id).and_then(|said| said.get("look"));
+        let look = look.and_then(Value::as_str).filter(|_| node.kind == "text");
+        let is_quiet = match own(node, "color") {
+            Some(color) => color == "var(--site-muted)",
+            None => matches!(look, Some("lead" | "small")),
+        };
+        if is_quiet {
             node.style.insert("color".into(), json!(ink));
         }
     }
