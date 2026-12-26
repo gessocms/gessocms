@@ -146,17 +146,21 @@ fn damaged(bytes: &[u8], r: &mut Random) -> Vec<u8> {
 
 /// Parse, check and plan. Refusing is fine, breaking is not.
 fn survives(name: &str, bytes: &[u8], seed: u64) -> bool {
+    survives_as(name, bytes, bytes.len(), seed)
+}
+
+/// `size` is how much `bytes` hold when they are unpacked.
+fn survives_as(name: &str, bytes: &[u8], size: usize, seed: u64) -> bool {
     let start = std::time::Instant::now();
     let (result, peak) = thread_peak_of(|| read(name, bytes));
     // An item costs a kilobyte even when its row has two letters.
     let items = result.as_ref().map_or(0, |b| {
         b.pages.len() + b.collections.iter().map(|c| c.items.len()).sum::<usize>()
     });
-    let allowed = 8 * 1024 * 1024 + 60 * bytes.len() + 1024 * items;
+    let allowed = 8 * 1024 * 1024 + 60 * size + 1024 * items;
     assert!(
         peak < allowed,
-        "{name}, seed {seed}: {peak} bytes for {}",
-        bytes.len()
+        "{name}, seed {seed}: {peak} bytes for {size}"
     );
     let Ok(bundle) = result else {
         return false;
@@ -234,6 +238,11 @@ fn damaged_settings_of_page_builders() {
 fn damaged_networks() {
     let names = ["main", "austin", "denver", "seattle"];
     let sites = names.map(|name| fixture(&format!("network/{name}.xml")));
+    // What is worked out once for the whole server does not count.
+    let named = names.map(|name| format!("{name}.xml"));
+    let good = named.iter().map(String::as_str);
+    let good: Vec<(&str, &[u8])> = good.zip(sites.iter().map(|s| &s[..])).collect();
+    read("network.zip", &zip(&good)).unwrap();
     for seed in 1..=rounds() / 2 {
         let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut files: Vec<(&str, Vec<u8>)> = names.into_iter().zip(sites.clone()).collect();
@@ -244,7 +253,8 @@ fn damaged_networks() {
             .map(|(name, bytes)| (format!("{name}.xml"), bytes))
             .collect();
         let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
-        survives("network.zip", &zip(&files), seed);
+        let size = files.iter().map(|(_, bytes)| bytes.len()).sum();
+        survives_as("network.zip", &zip(&files), size, seed);
     }
 }
 

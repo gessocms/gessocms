@@ -120,7 +120,8 @@ fn parse(source: &str) -> Vec<Part<'_>> {
     let mut flat = 0;
     let (mut at, mut shown) = (0, 0);
     while let Some(start) = source[at..].find("<!--").map(|i| at + i) {
-        let Some(end) = source[start..].find("-->").map(|i| start + i) else {
+        // `<!-->` ends before it has begun.
+        let Some(end) = source[start + 4..].find("-->").map(|i| start + 4 + i) else {
             break;
         };
         let after = end + 3;
@@ -883,5 +884,24 @@ fn pictures<'n>(nodes: &'n [Markup], out: &mut Vec<&'n Element>) {
                 false => pictures(&e.children, out),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comment_that_ends_before_it_begins_is_none() {
+        for source in [
+            "<!-->",
+            "<!--->",
+            "a<!--><!-- wp:more -->b",
+            "<!--",
+            "<!-- wp:",
+        ] {
+            parse(source);
+        }
+        assert_eq!(parse("<!-- wp:more /-->").len(), 1);
     }
 }
