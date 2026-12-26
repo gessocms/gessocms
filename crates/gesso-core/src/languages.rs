@@ -448,6 +448,10 @@ fn collect(node: &Node, out: &mut Vec<Unit>) {
             }
         }
     }
+    if let Some(text) = when_empty(node) {
+        let key = format!("{}.{EMPTY}", node.id);
+        out.extend(unit(key, text, false, "empty"));
+    }
     if let Some(own) = own(node) {
         for (id, said) in own {
             for name in ["text", "alt"] {
@@ -469,6 +473,20 @@ fn collect(node: &Node, out: &mut Vec<Unit>) {
 
 /// In a key, before the place in the block of an add-on.
 const FIELDS: &str = "fields.";
+/// In a key, for what a list says while nothing is in it.
+const EMPTY: &str = "list.empty";
+
+/// What visitors read in place of the items of a list that has none.
+fn when_empty(node: &Node) -> Option<&str> {
+    let binding = node.binding.as_ref()?;
+    binding.list.as_ref()?.empty.as_deref()
+}
+
+/// Its place, when the block shows a list.
+fn when_empty_mut(node: &mut Node) -> Option<&mut Option<String>> {
+    let binding = node.binding.as_mut()?;
+    Some(&mut binding.list.as_mut()?.empty)
+}
 
 /// What somebody wrote into the block of an add-on.
 fn brought(node: &Node) -> Option<&Value> {
@@ -558,6 +576,9 @@ pub fn text_in<'a>(tree: &'a Node, key: &str) -> Option<&'a str> {
         let text = brought(node).and_then(|fields| addons::text_at(fields, place));
         return Some(text.unwrap_or_default());
     }
+    if name == EMPTY {
+        return Some(when_empty(node).unwrap_or_default());
+    }
     let own = name
         .strip_prefix("own.")
         .and_then(|own| own.rsplit_once('.'));
@@ -612,6 +633,10 @@ pub fn set_text(tree: &mut Node, key: &str, text: &str) -> bool {
             .entry(addons::FIELDS.into())
             .or_insert_with(empty);
         return addons::put_text(fields, place, text);
+    }
+    if name == EMPTY {
+        let there = when_empty_mut(node);
+        return there.map(|empty| *empty = Some(text.to_owned())).is_some();
     }
     match name
         .strip_prefix("own.")
@@ -757,6 +782,13 @@ fn follow_in(
                 None => out.props.remove(name),
             };
         }
+    }
+    // One that says nothing takes the words of the original along.
+    if let Some((text, place)) = own
+        .and_then(|own| when_empty(own))
+        .zip(when_empty_mut(&mut out).filter(|empty| empty.is_some()))
+    {
+        *place = Some(text.to_owned());
     }
     for child in &node.children {
         out.children.push(follow_in(child, said, there, known));
@@ -944,6 +976,33 @@ mod tests {
         ] {
             assert!(!set_text(&mut said, wrong, "x"), "{wrong}");
         }
+    }
+
+    #[test]
+    fn what_a_list_says_while_it_is_empty_is_translated() {
+        let list = |empty: Value| -> Node {
+            serde_json::from_value(json!({
+                "id": "aaaa", "kind": "container", "props": {}, "children": [],
+                "binding": { "collection": "posts", "list": { "limit": 3, "empty": empty } },
+            }))
+            .unwrap()
+        };
+        let (original, mut own) = (list(json!("Nothing yet")), list(json!("Nothing yet")));
+        let found = units(&original);
+        assert_eq!(
+            (&*found[0].key, &*found[0].text, found.len()),
+            ("aaaa.list.empty", "Nothing yet", 1)
+        );
+        assert!(set_text(&mut own, "aaaa.list.empty", "Nada ainda"));
+        assert_eq!(text_in(&own, "aaaa.list.empty"), Some("Nada ainda"));
+        // Only words are different, so the two are arranged the same.
+        assert!(!differs(&original, &own, &Seen::default()));
+        // A list that says nothing in the original does not say it here either.
+        let quiet = list(Value::Null);
+        assert!(units(&quiet).is_empty());
+        assert_eq!(follow(&quiet, &own, &Seen::default()), quiet);
+        let mut plain = node("bbbb", "text", json!({ "text": "Hi" }), vec![]);
+        assert!(!set_text(&mut plain, "bbbb.list.empty", "x"));
     }
 
     #[test]

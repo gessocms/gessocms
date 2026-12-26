@@ -68,6 +68,11 @@ impl<'a> Program<'a> {
         self.ask(Method::POST, path, body, &[]).await
     }
 
+    async fn publish_now(&self, path: &str) {
+        let reply = self.post(&format!("{path}/publish"), json!({})).await;
+        reply.expect(200);
+    }
+
     async fn patch(&self, path: &str, body: Value) -> Reply {
         self.ask(Method::PATCH, path, body, &[]).await
     }
@@ -397,6 +402,147 @@ async fn nobody_gives_away_more_than_they_have() {
     let shown = writer.get("/api-keys").await.expect(200);
     assert_eq!(shown.json()["keys"][0]["mine"], true);
     assert!(!shown.text.contains("gso_"), "a key is shown once");
+}
+
+#[tokio::test]
+async fn of_several_at_once_with_one_revision_one_wins_and_the_others_hear_412() {
+    let app = App::with(|config| config.rate_limit_burst = 10_000).await;
+    let owner = app.person("olga", "owner").await;
+    let program = Program::of(&app, &owner, &ALL).await;
+    posts(&program).await;
+    let first = json!({ "data": { "title": "First" } });
+    let item = "/collections/posts/items/first";
+    program
+        .post("/collections/posts/items", first)
+        .await
+        .expect(201);
+    let page = json!({ "title": "About", "slug": "about" });
+    program.post("/pages", page).await.expect(201);
+    program.publish_now("/pages/about").await;
+    type Body = fn(usize) -> Value;
+    let writes: [(Method, &str, &str, Body); 8] = [
+        (
+            Method::PATCH,
+            item,
+            item,
+            |n| json!({ "data": { "title": format!("T{n}") } }),
+        ),
+        (
+            Method::PATCH,
+            "/pages/about",
+            "/pages/about",
+            |n| json!({ "title": format!("T{n}") }),
+        ),
+        (
+            Method::PATCH,
+            "/pages/about",
+            "/pages/about",
+            |n| json!({ "seo": { "title": format!("S{n}") } }),
+        ),
+        (Method::PATCH, "/pages/about", "/pages/about", |n| {
+            json!({ "content": { "kind": "page", "children": [
+                { "kind": "text", "props": { "text": format!("W{n}") } }] } })
+        }),
+        (
+            Method::PUT,
+            "/menu",
+            "/menu",
+            |n| json!({ "links": [{ "label": format!("L{n}"), "href": "/about" }] }),
+        ),
+        // Somebody writes while others take it down, plan it or delete it.
+        (
+            Method::POST,
+            "/pages/about/unpublish",
+            "/pages/about",
+            |_| Value::Null,
+        ),
+        (
+            Method::PUT,
+            "/pages/about/schedule",
+            "/pages/about",
+            |_| json!({ "at": "2099-01-01T00:00:00Z" }),
+        ),
+        (Method::DELETE, item, item, |_| Value::Null),
+    ];
+    for (method, path, of, body) in writes {
+        let seen = tag(&program.get(of).await.expect(200));
+        let head = [("if-match", seen.as_str())];
+        let moves = !matches!(path, p if p.ends_with("publish") || p.ends_with("schedule"));
+        let one = |n: usize| {
+            // Two of these do not move the revision, so an edit goes in between.
+            let edit = !moves && n.is_multiple_of(2);
+            let (method, path, body) = match edit {
+                true => (Method::PATCH, of, json!({ "title": format!("E{n}") })),
+                false => (method.clone(), path, body(n)),
+            };
+            program.ask(method, path, body, &head)
+        };
+        let replies = tokio::join!(one(0), one(1), one(2), one(3), one(4), one(5));
+        let replies: [Reply; 6] = replies.into();
+        let mut done = 0;
+        for reply in replies {
+            if reply.status.is_success() {
+                done += 1;
+                continue;
+            }
+            // Deleted already.
+            if reply.status == 404 && method == Method::DELETE {
+                continue;
+            }
+            let late = refused(reply, 412, "changed");
+            assert!(late["revision"].is_i64(), "{path}: {late}");
+        }
+        assert!(
+            done >= 1 && (done == 1 || !moves),
+            "{path}: {done} of {}",
+            body(0)
+        );
+    }
+
+    // Without `If-Match` nobody is late: each goes on top of what is there.
+    for body in [
+        (|n| json!({ "seo": { "title": format!("S{n}") } })) as Body,
+        |n| {
+            json!({ "content": { "kind": "page", "children": [
+            { "kind": "text", "props": { "text": format!("W{n}") } }] } })
+        },
+    ] {
+        let one = |n| program.patch("/pages/about", body(n));
+        let (a, b, c) = tokio::join!(one(0), one(1), one(2));
+        for reply in [a, b, c] {
+            reply.expect(200);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_wrong_key_deep_in_the_body_is_named_with_those_that_are_known() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let program = Program::of(&app, &owner, &ALL).await;
+    posts(&program).await;
+    let field = json!({ "name": "Kind", "type": "select", "options": { "choices": ["a"] } });
+    let fields = "/collections/posts/fields";
+    let wrong = refused(program.post(fields, field).await, 422, "validation");
+    assert_eq!(wrong["field"], "options");
+    let detail = wrong["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("`choices`") && detail.contains("`options`"),
+        "{detail}"
+    );
+    let page = json!({ "title": "About", "slug": "about" });
+    program.post("/pages", page).await.expect(201);
+    let seo = json!({ "seo": { "noindex": "yes" } });
+    let wrong = refused(program.patch("/pages/about", seo).await, 422, "validation");
+    assert_eq!(wrong["field"], "seo.noindex");
+    let hidden = json!({ "op": "set", "id": "x", "prop": "hidden", "value": true });
+    let changes = json!({ "changes": [hidden, { "op": "remove", "it": "x" }] });
+    let wrong = refused(
+        program.patch("/pages/about", changes).await,
+        422,
+        "validation",
+    );
+    assert_eq!(wrong["field"], "changes[1]", "{wrong}");
 }
 
 #[tokio::test]

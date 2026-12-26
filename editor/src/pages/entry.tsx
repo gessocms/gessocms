@@ -28,6 +28,7 @@ import { TEMPLATE } from './api';
 import { signOut } from './signOut';
 import type { Saved } from './savedApi';
 import { showPage } from '../nav';
+import { hasLater, laterTitle, showLater } from '../publish/moreLater';
 import { SHARE, sharePreview } from '../share/open';
 import { LANGUAGES, showLanguages } from '../languages/open';
 import { Button, Close, Input } from '../ui/controls';
@@ -444,6 +445,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             }, undoable)} />
             <hr />
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
+            {page && standing.public && !page.collectionId && page.kind !== 'part' && hasLater() && <button type="button" onClick={() => {
+              const { flush, refresh } = pageSubject(page);
+              showLater({ kind: 'page', id: page.id, siteId: page.siteId, title: page.name, flush, changed: () => void refresh() }).catch(e => setNote(messageOf(e)));
+            }}>{laterTitle()}</button>}
             {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{t('publish.others.own')}</button>}
             {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{t('publish.bar.back')}</button>}
             {older && publisher && <button type="button" disabled={busy} onClick={() => void putOld(older)}>{t('publish.said.back')}</button>}

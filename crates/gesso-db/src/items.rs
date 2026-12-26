@@ -364,6 +364,15 @@ pub(crate) async fn check_slug(
     Err(DbError::Address(Box::new(found)))
 }
 
+/// The slug in the draft of an item, in the trash or not.
+pub async fn slug_of_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<String>, DbError> {
+    let sql = "SELECT slug FROM items WHERE id = ?";
+    Ok(sqlx::query_scalar(sql)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?)
+}
+
 /// `base`, or `base-2` and so on: a slug an item of this collection can have.
 pub async fn free_slug_in(
     conn: &mut SqliteConnection,

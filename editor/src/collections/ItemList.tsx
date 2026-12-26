@@ -560,11 +560,11 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
     </span>
   );
   const title = row.state === 'trashed'
-    ? <span role="gridcell" class="title">{row.title}</span>
+    ? <span role="gridcell" class="title">{row.title}{row.language && <small class="row-language">{row.language}</small>}</span>
     : <span role="gridcell" class="title"><a href={itemUrl(row.id)} tabIndex={-1} onClick={(e) => {
       leave();
       follow(e);
-    }}>{row.title}</a></span>;
+    }}>{row.title}</a>{row.language && <small class="row-language">{row.language}</small>}</span>;
   if (narrow) {
     const first = columns.find((c) => c.field && c.field.type !== 'image' && cellText(c, row, names));
     return (

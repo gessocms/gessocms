@@ -401,6 +401,57 @@ async fn a_language_goes_when_nothing_is_left_in_it() {
 }
 
 #[tokio::test]
+async fn a_page_at_the_address_of_a_new_language_keeps_its_own_until_somebody_agrees() {
+    let paper = Paper::new().await;
+    let tree = json!({ "id": "01J000000000000000000000R0", "kind": "page",
+        "children": [text("01J0000000000000000000000T", "We mend computers")] });
+    let services = page(&paper.app, "it", "IT services", tree).await;
+    let services = format!("/pages/{services}");
+    paper.owner.publish(&services).await.expect(200);
+    let before = paper.read("it/index.html");
+    assert!(before.contains("lang=\"en\""), "{before}");
+
+    let add = json!({ "languages": ["it"] });
+    let asked = paper.owner.patch("/sites/s", add).await.expect(409).json();
+    assert_eq!(asked["error"], "pages_change_language");
+    assert_eq!(asked["language"], "Italiano");
+    let named = json!([{ "title": "IT services", "path": "/it/" }]);
+    assert_eq!((&asked["count"], &asked["pages"]), (&json!(1), &named));
+    assert_eq!(paper.read("it/index.html"), before);
+    let site = paper.owner.get("/sites").await.expect(200).json();
+    assert_eq!(site["sites"][0]["languages"], Value::Null);
+
+    // Visitors see an address that the draft has left already.
+    let moved = json!({ "slug": "it-services" });
+    paper.owner.patch(&services, moved).await.expect(200);
+    let add = json!({ "languages": ["it"] });
+    paper.owner.patch("/sites/s", add).await.expect(409);
+
+    // Somebody agrees, and can change their mind.
+    for (languages, lang) in [(json!(["it"]), "it"), (json!([]), "en")] {
+        let body = json!({ "languages": languages });
+        paper.owner.patch("/sites/s", body).await.expect(409);
+        let asked = paper.app.state.rebuild.asked();
+        let body = json!({ "languages": languages, "pagesChangeLanguage": true });
+        paper.owner.patch("/sites/s", body).await.expect(200);
+        paper.app.rebuilt(asked).await;
+        let now = paper.read("it/index.html");
+        assert!(now.contains(&format!("lang=\"{lang}\"")), "{now}");
+    }
+    assert_eq!(paper.read("it/index.html"), before);
+
+    // One with a translation is what that one was translated from.
+    paper.owner.publish(&services).await.expect(200);
+    let back = json!({ "slug": "it" });
+    paper.owner.patch(&services, back).await.expect(200);
+    paper.speak(json!(["pt"])).await;
+    paper.say(&services, "pt", json!({ "$title": "TI" })).await;
+    let add = json!({ "languages": ["pt", "it"], "pagesChangeLanguage": true });
+    let refused = paper.owner.patch("/sites/s", add).await.expect(422);
+    assert_eq!(refused.json()["field"], "languages");
+}
+
+#[tokio::test]
 async fn a_shared_part_and_a_design_have_languages_too() {
     let paper = Paper::translated().await;
     let part = json!({ "name": "Call", "node": { "id": "01J0000000000000000000000C", "kind": "section",
@@ -676,4 +727,140 @@ async fn one_release_brings_both_languages_with_their_shared_part() {
     assert!(!paper.there("pt-br/sobre/index.html"));
     assert!(!paper.read("about/index.html").contains("Call us"));
     paper.app.same_as_a_full_build().await;
+}
+
+/// What goes online with a translation, and what it would show, is in the same
+/// language. The menu is not: it follows the one of the main language.
+#[tokio::test]
+async fn a_translation_goes_online_among_its_own_language() {
+    let paper = Paper::new().await;
+    paper.speak(json!(["pt-BR"])).await;
+    let owner = &paper.owner;
+    let items = format!("/collections/{}/items", paper.posts);
+    let more = json!({ "data": { "title": "Second" }, "slug": "second" });
+    owner.post(&items, more).await.expect(201);
+    let translate = |of: String, body: Value| async move {
+        let made = owner.post(&format!("{of}/languages/pt-BR"), body).await;
+        let made = made.expect(201).json();
+        made["own"]["id"].as_str().unwrap().to_owned()
+    };
+    let post = json!({ "texts": { "title": { "text": "Olá" } } });
+    let post = translate(format!("/items/{}", paper.post), post).await;
+    let home = json!({ "texts": { "$title": { "text": "Início" } } });
+    let home = translate(format!("/pages/{}", paper.home), home).await;
+    let about = json!({ "texts": { "$title": { "text": "Sobre" } }, "slug": "sobre" });
+    let about = translate(format!("/pages/{}", paper.about), about).await;
+    let titles = |checks: &Value| -> Vec<String> {
+        let drafts = checks["drafts"].as_array().unwrap().iter();
+        drafts
+            .map(|d| d["title"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // English has a post online, and this list is empty all the same.
+    let checks = owner.get(&format!("/pages/{home}/checks")).await;
+    let checks = checks.expect(200).json();
+    assert_eq!(titles(&checks), ["Olá"], "{checks}");
+    let empty = checks["findings"].as_array().unwrap().iter();
+    let empty: Vec<_> = empty.filter(|f| f["code"] == "list_drafts").collect();
+    assert_eq!(empty.len(), 1, "{checks}");
+    assert_eq!(empty[0]["drafts"], json!([post]));
+
+    // Its front page is the Portuguese one.
+    for of in [format!("/pages/{about}"), format!("/items/{post}")] {
+        let checks = owner.get(&format!("{of}/checks")).await.expect(200).json();
+        assert_eq!(titles(&checks), ["Início"], "{checks}");
+        assert_eq!(checks["drafts"][0]["in_menu"], true, "{checks}");
+        assert_eq!(checks["menu"], Value::Null, "{checks}");
+        let body = json!({ "menu": true, "seen": checks["seen"] });
+        let refused = owner.post(&format!("{of}/publish"), body).await;
+        assert_eq!(refused.expect(422).json()["field"], "menu");
+    }
+    let look = owner.get("/sites/s/appearance").await.expect(200).json();
+    assert_eq!(look["links"].as_array().unwrap().len(), 2, "{look}");
+}
+
+/// The menu of a language leads to what visitors can open in that language,
+/// whether the original is online yet or not.
+#[tokio::test]
+async fn a_menu_leads_to_a_translation_that_is_online_before_its_original() {
+    let paper = Paper::translated().await;
+    let menu = |page: &str| {
+        let html = paper.read(page);
+        let nav = html.split("<nav").nth(1).unwrap_or_default().to_owned();
+        nav.split("</nav>").next().unwrap().to_owned()
+    };
+    assert!(menu("pt-br/index.html").contains(">Sobre nós</a>"));
+    let about = &paper.about;
+    let before = paper.app.state.rebuild.asked();
+    paper
+        .owner
+        .post(&format!("/pages/{about}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    paper.app.rebuilt(before).await;
+    let (main, own) = (menu("index.html"), menu("pt-br/index.html"));
+    assert!(!main.contains(">About</a>"), "{main}");
+    assert!(own.contains(">Sobre nós</a>"), "{own}");
+}
+
+/// The words in a block of an add-on are translated like any others, are
+/// called what the block calls them, and stand in its order.
+#[tokio::test]
+async fn the_words_of_an_add_on_and_of_an_empty_list_are_translated() {
+    use crate::addons::tests::{example, install, page_with};
+    let paper = Paper::new().await;
+    paper.speak(json!(["pt-BR"])).await;
+    let owner = &paper.owner;
+    install(owner, &example("opening-hours", |_| {})).await;
+    let page = page_with(&paper.app, owner, "hours").await;
+    let mut list = list();
+    list["binding"]["list"] = json!({ "empty": "Nothing is planned." });
+    let add = json!({ "patch": [{ "op": "insert", "parent": page, "index": 1, "node": list }],
+        "keep": true });
+    let to = format!("/sites/s/pages/{page}/changes");
+    owner.post(&to, add).await.expect(201);
+
+    let path = format!("/pages/{page}/languages/pt-BR");
+    let made = owner.post(&path, json!({ "texts": {} })).await;
+    let made = made.expect(201).json();
+    let texts = made["texts"].as_array().unwrap();
+    let names: Vec<_> = texts
+        .iter()
+        .filter_map(|text| text["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Opening hours: Heading",
+            "Opening hours: Days 1, Day",
+            "Opening hours: Days 1, Hours"
+        ]
+    );
+    let of = |text: &str| {
+        let found = texts.iter().find(|one| one["text"] == text);
+        found.unwrap()["key"].as_str().unwrap().to_owned()
+    };
+    let said = [
+        ("Come in", "Entre"),
+        ("Friday", "Sexta"),
+        ("Nothing is planned.", "Nada marcado."),
+    ];
+    let mut body = json!({ "revision": made["own"]["revision"], "texts": {} });
+    for (text, own) in said {
+        body["texts"][of(text)] = json!({ "text": own });
+    }
+    // Whoever may only write translates all of it.
+    let writer = json!(["edit", "comment", "publish"]);
+    let writer = paper.app.with_role("wil", writer, None).await;
+    let saved = writer.put(&path, body).await.expect(200).json();
+    let again = owner.get(&path).await.expect(200).json();
+    assert_eq!(saved["texts"], again["texts"]);
+    for (text, own) in said {
+        let texts = again["texts"].as_array().unwrap().iter();
+        let now = texts
+            .filter(|one| one["text"] == text)
+            .map(|one| &one["now"]);
+        assert_eq!(now.collect::<Vec<_>>(), [own], "{again}");
+    }
 }

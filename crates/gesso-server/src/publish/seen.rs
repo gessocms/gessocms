@@ -17,7 +17,7 @@ use crate::subject::Facts;
 use axum::http::StatusCode;
 use gesso_core::content::{Target, TargetKind};
 use gesso_db::published::Approval;
-use gesso_db::{approvals, pending, revisions, schedules, standing, users, DbError};
+use gesso_db::{approvals, pending, releases, revisions, schedules, standing, users, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -215,7 +215,12 @@ impl Shown<'_> {
         }
         let plan = schedules::plan_in(conn, target).await?;
         let plan = plan.filter(|plan| !own_plan || plan.actor.as_deref() != Some(me));
+        let release = releases::belongs_in(conn, target).await?;
         let message = match (names.is_empty(), &plan) {
+            (true, _) if release.is_some() => format!(
+                "“{title}” belongs to the release “{}”. Look at it before it goes online without the rest.",
+                release.as_ref().map_or("", |release| &release.name)
+            ),
             (true, None) => return Ok(Cleared(())),
             (false, _) => format!(
                 "“{title}” also holds changes by {} that nobody has published. Look at them before it goes online.",

@@ -60,7 +60,7 @@ A page is made of blocks. Send its whole `content` as you read it, or only `chan
 
 ## Do not overwrite others
 
-Every page and item has a `revision`, which goes up with each change. A read also has it as `ETag`. Send it with your write as `If-Match: "7"`. If somebody was faster, nothing is written, and the answer is **412** with the code `changed` and the revision that is there now. Read again, and decide.
+Every page and item has a `revision`, which goes up with each change. A read also has it as `ETag`. Send it with your write as `If-Match: "7"`. If somebody was faster, nothing is written, and the answer is **412** with the code `changed` and the revision that is there now. Read again, and decide. That is also the answer when several writes with the same revision arrive at once: one of them is written.
 
 Without `If-Match` the change goes on top of what is there. For an item, fields that you leave out stay as they are.
 
@@ -75,7 +75,7 @@ When a connection breaks, you cannot know whether a write arrived. Give it a nam
 | `outcome_unknown` (409) | The server stopped in the middle. Look whether it was done. |
 | `done_before` (409) | It was done, and its answer was too long to keep. Read what is there. |
 
-An upload needs none: the same file again gives the one that is there. A refused request is not kept, so you can correct it and use the name again.
+An upload needs none: the same file again gives the one that is there. A refused request is not kept, so you can correct it and use the name again. Gesso keeps up to 4 MB of answers for each key and forgets the oldest ones first; after that, a repeated request still does nothing twice, and says so with the code `done_before` instead of the first answer.
 
 ## Lists
 

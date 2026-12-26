@@ -95,3 +95,7 @@ it('leaves out what a newer version has no field for', () => {
   const values = { old: { text: 'x' }, title: { text: 'y' }, days: { list: [{ day: { text: 'z' }, gone: { number: 1 } }] } };
   expect(fitting(week.fields, values)).toEqual({ title: { text: 'y' }, days: { list: [{ day: { text: 'z' } }] } });
 });
+
+it('is as wide as its column once it is on a page', () => {
+  expect(addonChoice(week).start!.style).toEqual({ width: '100%' });
+});

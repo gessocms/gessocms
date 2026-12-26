@@ -1,4 +1,5 @@
 /** Roles that a site makes for itself, for every screen that gives one. */
+import { useEffect, useState } from 'preact/hooks';
 import { INVITE_ROLES } from '../auth/roles';
 import { messageFrom, send } from '../auth/send';
 import { t } from '../words';
@@ -8,6 +9,39 @@ export type Place =
   | { kind: 'page'; id: string }
   | { kind: 'collection'; id: string }
   | { kind: 'item'; collection: string; id: string };
+
+export const keyOf = (place: Place) => JSON.stringify([place.kind, 'at' in place ? place.at : place.id]);
+
+export function called(place: Place, name: string | null | undefined): string {
+  if (place.kind === 'folder') return place.at ? t('pages.OwnRoles.below', { at: '/' + place.at }) : t('pages.OwnRoles.every_page');
+  if (name === undefined) return '…';
+  const it = name ?? t('pages.OwnRoles.gone');
+  if (place.kind === 'collection') return t('pages.OwnRoles.every_item', { name: it });
+  return place.kind === 'page' ? t('pages.OwnRoles.one_page', { name: it }) : t('pages.OwnRoles.one_item', { name: it });
+}
+
+type Names = Record<string, string | null>;
+/** What the pages, items and collections among them are called. Asked for once each. */
+export function usePlaceNames(places: Place[]): [Names, (add: (now: Names) => Names) => void] {
+  const [names, setNames] = useState<Names>({});
+  const unknown = [...new Map(places.filter((place) => place.kind !== 'folder' && !(keyOf(place) in names)).map((place) => [keyOf(place), place])).values()];
+  const wanted = JSON.stringify(unknown);
+  useEffect(() => {
+    if (!unknown.length) return;
+    void send('/roles/places', 'POST', '', { places: unknown }).then(({ names: found }) => {
+      if (Array.isArray(found)) setNames((now) => ({ ...now, ...Object.fromEntries(unknown.map((place, n) => [keyOf(place), found[n] ?? null])) }));
+    }, () => {});
+  }, [wanted]);
+  return [names, setNames];
+}
+
+/** The parts of the site in one line. Empty until all that it says is known. */
+export function whereOf(places: Place[], names: Names): string {
+  const first = places.slice(0, 3);
+  if (first.some((place) => place.kind !== 'folder' && !(keyOf(place) in names))) return '';
+  const all = first.map((place) => called(place, names[keyOf(place)])).join(', ');
+  return places.length > 3 ? t('pages.roleChoice.and_more', { all, count: places.length - 3 }) : all;
+}
 
 export interface OwnRole {
   id: string;

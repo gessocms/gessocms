@@ -1,7 +1,7 @@
 {
   "AddressField.address": [
-    "Address",
-    "Dirección"
+    "Web address",
+    "Dirección web"
   ],
   "AddressField.could_not_check_this_address": [
     "Could not check this address. {error}",
@@ -2573,6 +2573,10 @@
     "One picture from the media library",
     "Una imagen de la biblioteca de medios"
   ],
+  "model.outside": [
+    "Not in your part of the site",
+    "Fuera de tu parte del sitio"
+  ],
   "model.reference": [
     "Reference",
     "Referencia"
@@ -2810,8 +2814,8 @@
     "Este texto es demasiado largo para guardarlo: {ceil} KB de un máximo de {value} KB. Pasa una parte a otro elemento."
   ],
   "words.address": [
-    "Address",
-    "Dirección"
+    "Web address",
+    "Dirección web"
   ],
   "words.as_it_was": [
     "As it was",

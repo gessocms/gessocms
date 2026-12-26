@@ -162,7 +162,8 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
         </article>)}
       </div>}
     {data && !failed && !data.pages.length && (query || status ? <p>{t('pages.Library.no_pages_match_these_filters')}</p> :
-      <Empty title={t('pages.Library.no_pages_yet')} action={newOne}>{t('pages.Library.what_a_page_is')}</Empty>)}
+      everywhere() ? <Empty title={t('pages.Library.no_pages_yet')} action={newOne}>{t('pages.Library.what_a_page_is')}</Empty>
+        : <Empty title={t('pages.Library.none_in_your_part')} action={newOne || undefined} />)}
     {(offset > 0 || data?.more) && <div class="pagination">
       <Button disabled={!offset} onClick={() => paginate(offset-12)}>{t('pages.Library.previous')}</Button>
       <span>{t('pages.Library.page', { value: 1 + offset/12 })}</span>

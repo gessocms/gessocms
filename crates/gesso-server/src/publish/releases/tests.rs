@@ -16,7 +16,9 @@ async fn new(who: &Person, drafts: &[&str]) -> String {
         .await;
     let id = made.expect(201).json()["id"].as_str().unwrap().to_owned();
     let of = format!("/releases/{id}/entries");
-    who.post(&of, json!({ "drafts": drafts })).await.expect(200);
+    if !drafts.is_empty() {
+        who.post(&of, json!({ "drafts": drafts })).await.expect(200);
+    }
     id
 }
 
@@ -406,4 +408,98 @@ async fn a_plan_ends_with_the_right_of_whoever_made_it() {
     let left = "SELECT count(*) FROM schedules WHERE status = 'pending'";
     let left: i64 = sqlx::query_scalar(left).fetch_one(&app.pool).await.unwrap();
     assert_eq!(left, 0, "the draft has no plan of its own left");
+}
+
+/// A draft of a release says so, and nobody puts it online alone by accident.
+#[tokio::test]
+async fn one_page_of_a_release_does_not_go_online_alone_unnoticed() {
+    let app = App::new().await;
+    let ana = app.person("Ana", "owner").await;
+    let (one, two) = (app.page("one").await, app.page("two").await);
+    ana.publish(&format!("/pages/{one}")).await.expect(200);
+    slug(&app, &one, "one-2").await;
+    let checks = || async {
+        let checks = ana.get(&format!("/pages/{one}/checks")).await;
+        checks.expect(200).json()
+    };
+    let before = checks().await;
+    assert_eq!(
+        (&before["release"], &before["atOnce"]),
+        (&Value::Null, &json!(true))
+    );
+    let id = new(&ana, &[&one, &two]).await;
+    let now = checks().await;
+    assert_eq!(now["release"]["name"], "Spring");
+    assert_eq!(now["release"]["publishAt"], Value::Null);
+    assert_eq!(now["atOnce"], false, "{now}");
+    let refused = ana.post(&format!("/pages/{one}/publish"), json!({})).await;
+    let refused = refused.expect(409).json();
+    assert_eq!(refused["error"], "look_first");
+    assert!(refused["message"].as_str().unwrap().contains("“Spring”"));
+
+    let when = at(DAY);
+    let later = json!({ "publishAt": when, "seen": seen(&ana, &id).await });
+    ana.post(&format!("/releases/{id}/schedule"), later)
+        .await
+        .expect(200);
+    let now = checks().await;
+    assert_eq!(now["release"]["publishAt"], when.as_str(), "{now}");
+    // Whoever was told may do it.
+    let body = json!({ "seen": now["seen"] });
+    ana.post(&format!("/pages/{one}/publish"), body)
+        .await
+        .expect(200);
+    assert!(online(&app, &one).await && !online(&app, &two).await);
+    // The rest waits for its day, and goes online then.
+    fire(&app, &id).await;
+    assert!(online(&app, &two).await);
+}
+
+/// What can go along says what it is, and in which language.
+#[tokio::test]
+async fn drafts_to_add_have_a_kind_and_a_language() {
+    let app = App::new().await;
+    let ana = app.person("Ana", "owner").await;
+    let page = app.page("one").await;
+    let id = new(&ana, &[]).await;
+    let of = format!("/releases/{id}/drafts");
+    let found = ana.get(&of).await.expect(200).json();
+    assert_eq!(found["drafts"][0]["language"], Value::Null, "{found}");
+    let languages = json!({ "languages": ["pt-BR"] });
+    ana.patch("/sites/s", languages).await.expect(200);
+    let posts = json!({ "name": "Posts", "slug": "posts", "kit": "posts", "route": "posts" });
+    let posts = ana.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let item = json!({ "data": { "title": "Hello" }, "slug": "hello" });
+    let item = ana.post(&format!("/collections/{posts}/items"), item).await;
+    let item = item.expect(201).json()["id"].as_str().unwrap().to_owned();
+    for (of, key, title) in [
+        (format!("/items/{item}"), "title", "Olá"),
+        (format!("/pages/{page}"), "$title", "Um"),
+    ] {
+        let texts = json!({ "texts": { key: { "text": title } } });
+        let of = format!("{of}/languages/pt-BR");
+        ana.post(&of, texts).await.expect(201);
+    }
+    let found = ana.get(&of).await.expect(200).json();
+    let find = |title: &str| {
+        let all = found["drafts"].as_array().unwrap();
+        let one = all.iter().find(|one| one["title"] == title);
+        let one = one.unwrap_or_else(|| panic!("no {title}: {found}"));
+        (
+            one["kind"].clone(),
+            one["collection"].clone(),
+            one["language"].clone(),
+        )
+    };
+    assert_eq!(
+        find("Hello"),
+        (json!("item"), json!("Posts"), json!("English"))
+    );
+    let portuguese = json!("Português");
+    assert_eq!(
+        find("Olá"),
+        (json!("item"), json!("Posts"), portuguese.clone())
+    );
+    assert_eq!(find("Um"), (json!("page"), Value::Null, portuguese));
 }

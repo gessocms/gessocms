@@ -33,6 +33,8 @@ const MAX_FORMATS: usize = 8;
 pub struct Problem {
     pub at: String,
     pub message: String,
+    /// What a program says about it, for the author of the file.
+    pub detail: Option<String>,
 }
 
 impl Problem {
@@ -40,6 +42,21 @@ impl Problem {
         Self {
             at: at.into(),
             message: message.into(),
+            detail: None,
+        }
+    }
+
+    fn with(mut self, detail: impl std::fmt::Display) -> Self {
+        self.detail = Some(detail.to_string());
+        self
+    }
+
+    /// For somebody who only wants to install it.
+    #[must_use]
+    pub fn plain(&self) -> String {
+        match self.at.is_empty() {
+            true => self.message.clone(),
+            false => format!("{}: {}", self.at, self.message),
         }
     }
 
@@ -54,9 +71,10 @@ impl Problem {
 
 impl std::fmt::Display for Problem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.at.is_empty() {
-            true => f.write_str(&self.message),
-            false => write!(f, "{}: {}", self.at, self.message),
+        f.write_str(&self.plain())?;
+        match &self.detail {
+            Some(detail) => write!(f, " ({detail})"),
+            None => Ok(()),
         }
     }
 }
@@ -215,6 +233,8 @@ impl Every {
     }
 }
 
+const NO_ADDON: &str = "This is not the file of an add-on.";
+
 impl Addon {
     /// Read the file of an add-on.
     pub fn read(bytes: &[u8]) -> Result<Self, Problem> {
@@ -223,7 +243,7 @@ impl Addon {
         }
         // The version first: a later format may have more in it.
         let probe: Value = serde_json::from_slice(bytes)
-            .map_err(|error| Problem::new("", format!("This is not valid JSON: {error}.")))?;
+            .map_err(|error| Problem::new("", NO_ADDON).with(error))?;
         match probe.get("gesso").and_then(Value::as_u64) {
             Some(format) if format == u64::from(FORMAT) => {}
             Some(_) => {
@@ -232,10 +252,12 @@ impl Addon {
                     "This add-on is for a newer version of Gesso.",
                 ))
             }
-            None => return Err(Problem::new("", "This is not the file of an add-on.")),
+            None => return Err(Problem::new("", NO_ADDON)),
         }
-        let addon: Self =
-            serde_json::from_value(probe).map_err(|error| Problem::new("", format!("{error}.")))?;
+        let addon: Self = serde_json::from_value(probe).map_err(|error| {
+            let message = "Something in this file does not belong into an add-on.";
+            Problem::new("", message).with(error)
+        })?;
         addon.check()?;
         Ok(addon)
     }

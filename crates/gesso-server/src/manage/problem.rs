@@ -1,6 +1,6 @@
 //! What went wrong, as RFC 9457 says it: `application/problem+json`.
 
-use super::camel;
+use super::{camel, camel_word};
 use axum::body::to_bytes;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -37,6 +37,35 @@ fn told(status: StatusCode, code: &str) -> Option<&'static str> {
     })
 }
 
+/// Where a body differs from what an address takes, and why, with the names of
+/// the API. `None` when nobody knows.
+fn differs(shape: &Value) -> Option<(String, String)> {
+    let (at, why) = (shape["at"].as_str()?, shape["why"].as_str()?);
+    // Names that the editor has for a part of the body.
+    let at = match at.split_at(at.find(['.', '[']).unwrap_or(at.len())) {
+        ("patch", rest) => format!("changes{rest}"),
+        ("metadata", rest) => format!("seo{rest}"),
+        ("set", rest) => format!("data{rest}"),
+        ("publish_at", "") => "at".to_owned(),
+        _ => camel_word(at),
+    };
+    // Between backticks is a name, or a value that has no underscore.
+    let named: Vec<String> = why.split('`').map(str::to_owned).collect();
+    let named = named.iter().enumerate();
+    let why: String = named
+        .map(|(n, part)| match n % 2 {
+            0 => part.clone(),
+            _ => format!("`{}`", camel_word(part)),
+        })
+        .collect();
+    let place = match at.is_empty() {
+        true => String::new(),
+        false => format!(" in {at}"),
+    };
+    let detail = format!("The body does not have the form that this address takes{place}: {why}.");
+    Some((at, detail))
+}
+
 /// `body` in the form of the editor, `{ error, message, … }`, as a problem.
 fn say(status: StatusCode, body: Value) -> Response {
     let Value::Object(mut body) = body else {
@@ -47,12 +76,14 @@ fn say(status: StatusCode, body: Value) -> Response {
         _ => code_of(status).to_owned(),
     };
     let detail = body.remove("message");
+    let differs = body.remove("shape").as_ref().and_then(differs);
     if code == "validation" && detail.as_ref().is_some_and(|d| d == "invalid request") {
         code = "validation_shape".to_owned();
     }
-    let detail = match told(status, &code) {
-        Some(words) => json!(words),
-        None => detail.unwrap_or_else(|| json!(status.canonical_reason())),
+    let detail = match (&differs, told(status, &code)) {
+        (Some((_, words)), _) => json!(words),
+        (None, Some(words)) => json!(words),
+        (None, None) => detail.unwrap_or_else(|| json!(status.canonical_reason())),
     };
     if code == "validation_shape" {
         code = "validation".to_owned();
@@ -63,6 +94,9 @@ fn say(status: StatusCode, body: Value) -> Response {
     out.insert("status".to_owned(), json!(status.as_u16()));
     out.insert("code".to_owned(), json!(code));
     out.insert("detail".to_owned(), detail);
+    if let Some((at, _)) = differs.filter(|(at, _)| !at.is_empty()) {
+        out.insert("field".to_owned(), json!(at));
+    }
     // What helps to put it right: the field, other problems, who points here.
     out.extend(match camel(Value::Object(body)) {
         Value::Object(more) => more,

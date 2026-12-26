@@ -236,6 +236,9 @@ struct RecordChange {
     keep: bool,
     /// The rest only applies with `keep`. See [`Seen`].
     base: Option<i64>,
+    /// Refuse it when anybody has written since `base`, also when it would fit.
+    #[serde(default)]
+    exact: bool,
     client: Option<String>,
     batch: Option<String>,
     accept: Option<i64>,
@@ -278,6 +281,7 @@ impl Seen {
             client: self.client.as_deref(),
             batch: self.batch.as_deref(),
             accept: self.accept,
+            exact: false,
         }
     }
 }
@@ -420,6 +424,7 @@ async fn record_change(
         client: body.client.as_deref(),
         batch: body.batch.as_deref(),
         accept: body.accept,
+        exact: body.exact,
     };
     let saved = match changes::save(&state.pool, Asked::By(&user), new, base).await {
         Ok(saved) => saved,
@@ -602,6 +607,7 @@ async fn restore_version(
         client: body.client.as_deref(),
         batch: body.batch.as_deref(),
         accept: body.accept,
+        exact: false,
     };
     let (by, ip) = (Some(user.user_id.as_str()), Some(ip.as_str()));
     let restored = match &body.only {

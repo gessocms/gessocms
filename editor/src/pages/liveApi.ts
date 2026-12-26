@@ -103,7 +103,7 @@ export async function readSite(siteId?: string): Promise<Site> {
 }
 
 /** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
-export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; languages?: string[]; search?: boolean; timeZone?: string; midnightDates?: 'days' | 'moments' }) =>
+export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; languages?: string[]; pagesChangeLanguage?: true; search?: boolean; timeZone?: string; midnightDates?: 'days' | 'moments' }) =>
   (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
 
 /** A question about an address nobody on the internet can open; empty when it looks right. */

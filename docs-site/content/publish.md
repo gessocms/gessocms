@@ -94,7 +94,7 @@ Set the **Web address of the site** under **Settings** before you publish for th
 
 ## More than one language
 
-An owner adds them under **Settings → Site → Other languages**. Each gets a folder in front of its addresses, such as `/pt-br/`, and the addresses of the main language stay as they are. While a site has one language, nothing of this is on any screen or in any file.
+An owner adds them under **Settings → Site → Other languages**. Each gets a folder in front of its addresses, such as `/pt-br/`, and the addresses of the main language stay as they are. While a site has one language, nothing of this is on any screen or in any file. If a page is at such an address already, for example a page about IT services at `/it/`, Gesso names it and asks first: it would count as a page in that language, and visitors and search engines are told so.
 
 Then **Pages → Languages** lists what the site says, with where each translation stands:
 
@@ -105,7 +105,7 @@ Then **Pages → Languages** lists what the site says, with where each translati
 | 2 texts changed | The original was changed after somebody translated it. The old words are still there. |
 | Translated | Every text has its own words. |
 
-**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
+**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. The words that stand for an empty list are in it too, and those of blocks from add-ons. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
 
 With your own [AI key](@/ai.md), **Suggest texts with AI** fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
 
@@ -120,7 +120,7 @@ To let visitors change the language, turn on **Links to the other languages** un
 
 For search engines, every version of a page names the others with `hreflang`, and `sitemap.xml` becomes a list with one file for each language. Each language has its own feeds and search file (`/pt-br/search.json`). Pages in a language written from right to left get `dir="rtl"`, and left and right change places in their design: spaces, borders, alignment and corners.
 
-A language can be removed again once nothing is left in it: move its pages and items to the trash first.
+A language can be removed again once nothing is left in it that was translated: move those pages and items to the trash first. Pages that only have its folder in their address can stay. Gesso asks, because they count as pages in the main language then.
 
 ## Time zone
 

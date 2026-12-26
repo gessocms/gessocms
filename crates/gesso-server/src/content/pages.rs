@@ -68,7 +68,7 @@ impl WireBody for PatchPage {
 }
 
 /// 409 when the draft is not what the writer has seen.
-pub(super) async fn unmoved(
+pub(crate) async fn unmoved(
     conn: &mut sqlx::SqliteConnection,
     target: &Target,
     base: Option<i64>,

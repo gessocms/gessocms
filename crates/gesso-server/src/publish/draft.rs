@@ -17,11 +17,13 @@ use axum::response::Html;
 use axum::{Extension, Json};
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
+use gesso_core::languages::Languages;
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
 use gesso_db::locations::Change;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
+use gesso_db::releases::{self, Belongs};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, drafts, items, translations, DbError};
@@ -44,7 +46,7 @@ mod waiting;
 pub(crate) use guests::shown;
 pub(crate) use local::published as tree_online;
 pub(super) use waiting::others_in;
-pub(crate) use waiting::{but_me_in, held, list_page, Others};
+pub(crate) use waiting::{but_me_in, held, is_translated, list_page, Others};
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,10 +83,48 @@ impl Around {
     }
 }
 
+/// The language that a draft is in, on a site with several. Lists, the pages that
+/// lead to it and what goes online with it are those of the same language.
+#[derive(Clone, PartialEq, Eq)]
+struct Speech {
+    all: Languages,
+    lang: String,
+}
+
+impl Speech {
+    async fn of(conn: &mut SqliteConnection, facts: &Facts) -> Result<Option<Self>, DbError> {
+        let (site, slug) = (&facts.site, &facts.slug);
+        let lang = match facts.target.kind {
+            TargetKind::Item => translations::language_of_item(conn, site, slug).await?,
+            TargetKind::Page => {
+                translations::language_of(conn, site, &facts.target.id, slug).await?
+            }
+        };
+        let Some(lang) = lang else {
+            return Ok(None);
+        };
+        let all = translations::languages_in(conn, site).await?;
+        Ok(Some(Self { all, lang }))
+    }
+
+    /// Where the page is that the main language has at `path`, as long as it
+    /// has the same address in both.
+    fn place(speech: Option<&Self>, path: &str) -> String {
+        speech.map_or_else(|| path.to_owned(), |own| own.all.put(&own.lang, path))
+    }
+
+    /// How the slugs of its items begin: `pt-br/`, or nothing in the main one.
+    fn before(&self) -> String {
+        let folder = self.all.folder(&self.lang);
+        folder.map_or_else(String::new, |folder| folder + "/")
+    }
+}
+
 /// The site as it would be if one draft went live now.
 struct Draft {
     doc: Doc,
     facts: Facts,
+    speech: Option<Speech>,
     site: Site,
     /// The draft, when it is a page of the site.
     row: Option<Arc<Row>>,
@@ -248,6 +288,7 @@ impl Draft {
             }
             (None, None) => None,
         };
+        let speech = Speech::of(&mut conn, &facts).await?;
         let mut item = item.map(|(item, _)| item);
         let own_item = matches!(doc, Doc::Item { .. });
         if let Some(item) = item.as_mut().filter(|_| own_item) {
@@ -306,6 +347,7 @@ impl Draft {
             Some(at) => (item.as_ref()).and_then(|item| schema[at].collection.path_of(&item.slug)),
             None => Some(facts.slug.clone()),
         };
+        let stand_ins = around == Around::Editor && matches!(doc, Doc::Page(_));
         let ask = Ask {
             base_url: None,
             default_url: state.config.site_url.as_deref(),
@@ -318,7 +360,7 @@ impl Draft {
                 .into_iter()
                 .collect(),
             // An item is shown with what visitors get around it.
-            stand_ins: around == Around::Editor && matches!(doc, Doc::Page(_)),
+            stand_ins,
             all_drafts,
             out: Some(&state.public_dir),
             near: Some(Nearby::new(&facts.site, all_drafts, row.as_deref()).from(path.as_deref())),
@@ -338,11 +380,16 @@ impl Draft {
             let links = references(&schema[at].fields, &item.data);
             named.extend(links.into_iter().map(|link| link.id.to_owned()));
         }
-        let (site, mut filled) =
+        let (mut site, mut filled) =
             (site.fill(shown.into_iter().collect(), named).await).map_err(broken)?;
+        if let (true, Some(row), Some(speech)) = (stand_ins, &row, &speech) {
+            let mut conn = pool.acquire().await.map_err(DbError::from)?;
+            also_empty(&mut conn, &mut site, row, speech).await?;
+        }
         Ok(Self {
             doc,
             facts,
+            speech,
             site,
             row,
             item,
@@ -355,6 +402,34 @@ impl Draft {
     fn shape(&self) -> Option<&Shape> {
         self.shape.map(|at| &self.site.schema[at])
     }
+}
+
+/// The lists of a page that are empty in its own language, while another one has
+/// something to show there.
+async fn also_empty(
+    conn: &mut SqliteConnection,
+    site: &mut Site,
+    row: &Row,
+    speech: &Speech,
+) -> Result<(), DbError> {
+    let listed = site.schema.iter().map(|shape| &shape.collection);
+    let listed = listed.filter(|c| row.uses.collections.contains(&c.slug));
+    let mut empty = Vec::new();
+    for collection in listed.filter(|c| !site.drafts_of.contains(&c.slug)) {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT count(*) > 0 AND count(published_at) = 0 FROM items
+             WHERE collection_id = ? AND deleted_at IS NULL AND substr(slug, 1, instr(slug, '/')) = ?",
+        )
+        .bind(&collection.id)
+        .bind(speech.before())
+        .fetch_one(&mut *conn)
+        .await?;
+        if waits {
+            empty.push(collection.slug.clone());
+        }
+    }
+    site.drafts_of.extend(empty);
+    Ok(())
 }
 
 /// Whether an app made this draft and no person has read it.
@@ -638,6 +713,7 @@ async fn looked_at(
         "standing": waiting.standing,
         "waiting": waiting.others,
         "plan": waiting.plan,
+        "release": waiting.release,
         "review": waiting.review,
         "menu": waiting.menu,
         "list": waiting.list,
@@ -906,6 +982,9 @@ struct Offer {
     /// When it goes live by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     scheduled_for: Option<String>,
+    /// The release that it waits in. It goes online with the rest of that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release: Option<Belongs>,
     /// What to look at in it, the worst first.
     findings: Vec<Finding>,
 }
@@ -1020,6 +1099,7 @@ impl Offers {
             sample: false,
             in_menu: false,
             scheduled_for,
+            release: None,
             findings: Vec::new(),
         });
         Ok(())
@@ -1060,6 +1140,7 @@ impl Offers {
             sample,
             in_menu: false,
             scheduled_for,
+            release: None,
             findings: Vec::new(),
         });
         Ok(())
@@ -1070,7 +1151,10 @@ impl Offers {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
         if matches!(draft.doc, Doc::Item { .. }) {
             if let Some(shape) = draft.shape() {
-                return self.around(&mut conn, &shape.collection, named).await;
+                let speech = draft.speech.as_ref();
+                return self
+                    .around(&mut conn, &shape.collection, speech, named)
+                    .await;
             }
         }
         if let Doc::Page(page) = &draft.doc {
@@ -1086,7 +1170,8 @@ impl Offers {
             self.listed(&mut conn, draft, slug).await?;
         }
         let (site, own) = (&draft.facts.site, &draft.facts.target.id);
-        self.at(&mut conn, site, "", own).await
+        let front = Speech::place(draft.speech.as_ref(), "");
+        self.at(&mut conn, site, &front, own).await
     }
 
     /// The shared parts of a page or a design with something that visitors do
@@ -1120,6 +1205,7 @@ impl Offers {
         &mut self,
         conn: &mut SqliteConnection,
         collection: &Collection,
+        speech: Option<&Speech>,
         named: &[Choice],
     ) -> Res<()> {
         for choice in named {
@@ -1127,6 +1213,14 @@ impl Offers {
         }
         if let Some(route) = &collection.route {
             if let Some(id) = &collection.template_page_id {
+                let group = match speech {
+                    Some(_) => translations::group_in(conn, id).await?,
+                    None => Vec::new(),
+                };
+                let own = group
+                    .iter()
+                    .find(|one| Some(&one.lang) == speech.map(|s| &s.lang));
+                let id = own.map_or(id, |own| &own.target.id);
                 self.page(conn, id, true).await?;
                 // Its items look like the design that is public, once there is one.
                 if let Some(design) = Doc::get_in(conn, &Target::page(id)).await? {
@@ -1136,9 +1230,11 @@ impl Offers {
                     }
                 }
             }
-            self.at(conn, &collection.site_id, route, "").await?;
+            let list = Speech::place(speech, route);
+            self.at(conn, &collection.site_id, &list, "").await?;
         }
-        self.at(conn, &collection.site_id, "", "").await
+        let front = Speech::place(speech, "");
+        self.at(conn, &collection.site_id, &front, "").await
     }
 
     /// The page at this address, unless it is `but`.
@@ -1172,11 +1268,13 @@ impl Offers {
             return Ok(());
         };
         let mut ids: Vec<(String, bool)> = sqlx::query_as(
-            "SELECT id, sample FROM items WHERE collection_id = ? AND deleted_at IS NULL
-             ORDER BY updated_at DESC, slug LIMIT ?",
+            "SELECT id, sample FROM items WHERE collection_id = ?1 AND deleted_at IS NULL
+               AND (?3 IS NULL OR substr(slug, 1, instr(slug, '/')) = ?3)
+             ORDER BY updated_at DESC, slug LIMIT ?2",
         )
         .bind(&shape.collection.id)
         .bind(MAX_LISTED + 1)
+        .bind(draft.speech.as_ref().map(Speech::before))
         .fetch_all(&mut *conn)
         .await
         .map_err(DbError::from)?;
@@ -1329,10 +1427,13 @@ pub(crate) async fn offers(
     let chosen = chosen(&mut conn, user, collection, ids).await?;
     let fields = gesso_db::collections::list_fields_on(&mut conn, &collection.id).await?;
     let mut named: Vec<String> = Vec::new();
+    let all = translations::languages_in(&mut conn, &collection.site_id).await?;
+    let mut spoken: BTreeSet<String> = BTreeSet::new();
     for id in ids {
         let Some(item) = items::get_in(&mut conn, id).await? else {
             continue;
         };
+        spoken.insert(all.of_item(&item.slug).to_owned());
         for link in references(&fields, &item.data) {
             let is_known = |id: &String| id == link.id;
             if named.len() < super::MAX_WITH && !ids.iter().chain(&named).any(is_known) {
@@ -1343,7 +1444,13 @@ pub(crate) async fn offers(
     let named =
         listing::choices_in(&mut conn, &collection.site_id, &named, &Reach::Everywhere).await?;
     let mut offers = Offers::default();
-    offers.around(&mut conn, collection, &named).await?;
+    for lang in spoken {
+        let all = all.clone();
+        let speech = all.several().then_some(Speech { all, lang });
+        offers
+            .around(&mut conn, collection, speech.as_ref(), &named)
+            .await?;
+    }
     offers.onward(&mut conn, &collection.site_id, None).await?;
     drop(conn);
     offers.0.retain(|offer| !known.contains(&offer.id));
@@ -1409,9 +1516,19 @@ fn empty_lists(draft: &Draft, out: &mut Vec<Finding>) {
     let empty = draft.site.drafts_of.iter();
     let empty = empty.filter(|slug| uses.collections.contains(slug));
     for collection in empty.filter_map(of).map(|s| &s.collection) {
-        let name = std::iter::once(collection.name.as_str());
+        let found = match &draft.speech {
+            None => nothing_live(std::iter::once(collection.name.as_str())),
+            Some(own) => {
+                let message = format!(
+                    "Nothing of “{}” is on the site in {} yet. Visitors do not see its list until you publish some of it.",
+                    collection.name,
+                    own.all.name(&own.lang)
+                );
+                Finding::new(Level::Warn, "list_drafts", "Lists", message)
+            }
+        };
         // Which drafts fill it is known to the caller.
-        out.push(nothing_live(name).fields(vec![collection.id.clone()]));
+        out.push(found.fields(vec![collection.id.clone()]));
     }
 }
 

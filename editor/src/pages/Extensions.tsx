@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
-import { LoadError, Problem, startAgain, useScreen } from '../ui/loaded';
+import { LoadError, Problem, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { Screen } from '../ui/Screen';
 import { useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
 import { differs, mayLeave, useUnsaved } from '../ui/unsaved';
+import { list } from './addonFilesApi';
 import { withApproval, type Send } from './approvals';
 import {
   createHttpExtensions,
@@ -55,6 +56,21 @@ function Others({ siteId, writer }: { siteId: string; writer: boolean }) {
   const { screen, failed } = useScreen(loadFiles);
   if (screen) return <screen.AddonFiles siteId={siteId} writer={writer} />;
   return failed ? <LoadError retry={startAgain}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError> : <Skeleton label={t('pages.Extensions.loading')} />;
+}
+
+/** The add-ons that other people made are installed too. They have a tab of their own. */
+export function AlsoInstalled({ siteId, alone, open }: { siteId: string; alone: boolean; open: () => void }) {
+  const { value, error, reload } = useLoaded((signal) => list(siteId, signal), [siteId]);
+  if (error) return <LoadError retry={reload}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError>;
+  if (!value) return <Skeleton label={t('pages.Extensions.loading')} />;
+  if (!value.addons.length) return alone ? <p>{t('pages.Extensions.nothing_installed_yet')}</p> : null;
+  return (
+    <article class="ext-also">
+      <h2>{t('pages.marketplace.others')}</h2>
+      <p>{value.addons.map(({ name }) => name).join(', ')}</p>
+      <Button onClick={open}>{t('pages.Extensions.show_from_others')}</Button>
+    </article>
+  );
 }
 
 function Badge({ item }: { item: ExtensionItem }) {
@@ -329,8 +345,11 @@ export function Extensions({
       {state.tab !== 'others' && loadErr && <LoadError retry={() => load((n) => n + 1)}>{t('pages.Extensions.couldnt_load_extensions')}</LoadError>}
       {actionErr && <Problem>{actionErr}</Problem>}
       {state.tab !== 'others' && !loadErr && !catalog && <Skeleton label={t('pages.Extensions.loading')} />}
-      {catalog && state.tab !== 'integrations' && state.tab !== 'others' && shown.length === 0 && (
-        <p>{state.tab === 'installed' ? t('pages.Extensions.nothing_installed_yet') : t('pages.Extensions.no_extensions_match')}</p>
+      {catalog && state.tab !== 'integrations' && state.tab !== 'others' && shown.length === 0 && (state.query || state.tab === 'discover') && (
+        <p>{t('pages.Extensions.no_extensions_match')}</p>
+      )}
+      {catalog && state.tab === 'installed' && !state.query && (
+        <AlsoInstalled key={siteId} siteId={siteId} alone={!shown.length} open={() => dispatch({ type: 'tab', tab: 'others' })} />
       )}
       {catalog && state.tab === 'discover' && (
         <div class="ext-grid">

@@ -227,7 +227,7 @@ async fn look(
 }
 
 async fn looked(state: &AppState, user: &AuthUser, site: &str, file: &[u8]) -> Res<Json<Value>> {
-    let addon = Addon::read(file).map_err(|why| Fail::field("file", why.to_string()))?;
+    let addon = Addon::read(file).map_err(|why| Fail::field("file", why.plain()))?;
     // A program that cannot run would only be found out later.
     let (addon, read) = tokio::task::spawn_blocking(move || {
         let read = super::program_of(&addon);
@@ -454,7 +454,7 @@ async fn install(
 ) -> Res<(StatusCode, Json<Value>)> {
     user.require(Permission::ManageSettings)?;
     let file = source::waited(&state, &user, &body.file).await?;
-    let addon = Addon::read(&file).map_err(|why| Fail::field("file", why.to_string()))?;
+    let addon = Addon::read(&file).map_err(|why| Fail::field("file", why.plain()))?;
     if crate::extensions::is_built_in(&addon.id) {
         return Err(ApiError::not_found().into());
     }
@@ -653,7 +653,7 @@ async fn preview_waiting(
 ) -> Res<Response> {
     user.require(Permission::ManageSettings)?;
     let file = source::waited(&state, &user, &file).await?;
-    let addon = Addon::read(&file).map_err(|why| Fail::field("file", why.to_string()))?;
+    let addon = Addon::read(&file).map_err(|why| Fail::field("file", why.plain()))?;
     shown(&state, &site, &Blocks::of(&addon), &block).await
 }
 

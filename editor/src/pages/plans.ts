@@ -31,6 +31,9 @@ export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan, se
   return { ...kept, reason: null };
 }
 
+/** The day after something else happens, at the same time of day. */
+export const dayAfter = (at: string, zone: string): string => toLocal(new Date(Date.parse(at) + 86_400_000).toISOString(), zone);
+
 /** Tomorrow at nine on the clocks of a zone, a time to begin with. */
 export function tomorrowIn(zone: string, now = Date.now()): string {
   const [year, month, day] = toLocal(new Date(now).toISOString(), zone).slice(0, 10).split('-').map(Number);

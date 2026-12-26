@@ -71,7 +71,7 @@ function Form({ siteId, tongue, main, value, set }: { siteId: string; tongue: To
           {errors.note('button.href')}
         </div>
       </fieldset>}
-      {original.footer !== null && <label>{t('languages.MenuWords.footer')}
+      {original.footer !== null && <label>{t('pages.SiteHeader.footer_text')}
         <Input maxLength={300} {...side} dir={own.footer ? side.dir : undefined} disabled={busy} value={own.footer ?? ''} placeholder={original.footer} onInput={(e) => edit({ footer: e.currentTarget.value || undefined })} {...errors.at('footer')} />
         {errors.note('footer')}
       </label>}

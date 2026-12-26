@@ -562,3 +562,51 @@ async fn a_guest_points_at_a_place_and_the_team_finds_the_block() {
     assert_eq!(of("Bread and rolls"), "two");
     assert_eq!(of("Nowhere at all"), json!(null));
 }
+
+/// Somebody outside looks at a page, its translation and a post with one link:
+/// it opens where it was made, and names the drafts to go to.
+#[tokio::test]
+async fn one_link_leads_to_every_draft_of_a_campaign() {
+    let desk = Desk::new().await;
+    let live = desk.page("live", json!([text("Live")])).await;
+    desk.publish("pages", &live).await;
+    let offer = desk.page("offer", json!([text("Offer")])).await;
+    desk.draft(json!({ "title": "Come & see" })).await;
+    let wish = json!({ "days": 7, "password": "open sesame", "from": offer });
+    let (link, _) = desk.link(&desk.owner, "/sites/s", wish).await;
+    assert!(link.ends_with("/offer"), "{link}");
+    let root = link.trim_end_matches("/offer").to_owned();
+
+    // The password does not lose the way.
+    let asked = desk.guest(&format!("{link}/")).await.expect(401).text;
+    assert!(asked.contains(r#"name="to" value="offer/""#), "{asked}");
+    assert!(!asked.contains("Come"), "{asked}");
+    let own = "http://localhost:4848";
+    let open = format!("{root}/_open");
+    let enter = |to: &str| {
+        let body = format!("password=open+sesame&to={to}");
+        let (desk, open) = (&desk, &open);
+        async move { desk.app.visit(Method::POST, open, &body, own).await }
+    };
+    let opened = enter("offer%2F").await.expect(303);
+    assert_eq!(opened.headers[header::LOCATION], format!("{link}/"));
+    let away = enter("..%2F..%2Fx").await.expect(303);
+    assert_eq!(away.headers[header::LOCATION], format!("{root}/x/"));
+    let cookie = opened.headers[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap();
+
+    let around = desk.guest_with(&format!("{link}/"), cookie).await;
+    let around = around.expect(200).text;
+    assert!(around.contains("/_page/offer/"), "{around}");
+    for (path, title) in [("offer", "offer"), ("blog/come-see", "Come &amp; see")] {
+        let way = format!(r#"<a href="{root}/{path}/">{title}<small>"#);
+        assert!(around.contains(&way), "{way} in {around}");
+    }
+    assert!(!around.contains(&format!("{root}/live/")), "{around}");
+
+    // A link to one draft names no other.
+    let one = format!("/pages/{offer}");
+    let (link, _) = desk.link(&desk.owner, &one, week()).await;
+    let around = desk.guest(&format!("{link}/")).await.expect(200).text;
+    assert!(!around.contains("Come") && !around.contains("<details"));
+}

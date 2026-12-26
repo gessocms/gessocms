@@ -23,12 +23,13 @@ import { t } from '../words';
 function nameOf({ key, kind, name }: Said): string {
   const own: Record<string, string> = {
     $title: t('languages.Translate.title'),
-    '$seo.title': t('languages.Translate.search_title'),
-    '$seo.description': t('languages.Translate.search_text'),
-    '$seo.social_title': t('languages.Translate.shared_title'),
-    '$seo.social_description': t('languages.Translate.shared_text'),
+    '$seo.title': t('collections.words.search_title'),
+    '$seo.description': t('collections.words.search_description'),
+    '$seo.social_title': t('collections.words.social_title'),
+    '$seo.social_description': t('collections.words.social_description'),
   };
   if (own[key]) return own[key]!;
+  if (kind === 'empty') return t('languages.Translate.empty_list');
   if (name) return name;
   return key.endsWith('.alt') ? t('languages.Translate.picture') : blockName(kind);
 }
@@ -72,7 +73,7 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   };
 
   async function save(layout?: boolean) {
-    if (busy) return;
+    if (busy || ai.stop || (own && !changed && !layout)) return;
     wait(true);
     errors.clear();
     const said: Texts = Object.fromEntries(texts.flatMap(({ key, seen }) => (key in draft ? [[key, { text: draft[key]!, seen }]] : [])));
@@ -113,7 +114,8 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   return (
     <Screen class="lang-screen" title={own?.title || original.title} back={back} actions={<>
       {own && <a class="g-button" href={editorOf(original.kind, own.id)}>{t('languages.Translate.open')}</a>}
-      {writer && <Button variant="primary" disabled={busy || !!ai.stop || (!!own && !changed)} onClick={() => void save()}>
+      {/* Not disabled while there is nothing to save, or the focus would be lost with every save. */}
+      {writer && <Button variant="primary" aria-disabled={busy || !!ai.stop || (!!own && !changed) || undefined} onClick={() => void save()}>
         {busy ? t('pages.Site.saving') : own ? t('languages.Translate.save') : t('languages.Translate.start')}
       </Button>}
     </>}>

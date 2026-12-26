@@ -24,6 +24,7 @@ pub(crate) use keys::router as key_routes;
 pub(crate) use problem::{busy, shape};
 
 use crate::auth::AuthUser;
+use crate::host::switch;
 use crate::http::rate_limit::{bucket_key, client_ip};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
@@ -35,7 +36,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodFilter, MethodRouter};
 use axum::{Json, Router};
 use gesso_core::scopes::Scope;
-use gesso_db::api_keys::{ApiKey, Before, Call};
+use gesso_db::api_keys::{self, ApiKey, Before, Call};
+use gesso_db::DbError;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -65,6 +67,7 @@ pub(crate) fn is_path(path: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+type Step = for<'a> fn(&'a Ctx) -> Pin<Box<dyn Future<Output = Res<Answer>> + Send + 'a>>;
 type Run = fn(Ctx) -> Pin<Box<dyn Future<Output = Res<Answer>> + Send>>;
 
 /// What the body of a request has to be.
@@ -559,6 +562,21 @@ async fn once(mut ctx: Ctx, route: &'static Route, name: String, hash: [u8; 32])
     Ok(done.into_response())
 }
 
+/// Forget named calls after a day, also of a key that nobody uses any more.
+/// False when none is left.
+pub(crate) async fn forget_calls(state: &AppState, now: i64) -> Result<bool, DbError> {
+    let (any, mut old) = api_keys::known_calls(&state.pool, now).await?;
+    if !old {
+        return Ok(any);
+    }
+    while old {
+        let mut tx = switch::turn(state).await?;
+        old = api_keys::forget_old_in(&mut tx, now).await?;
+        tx.commit().await?;
+    }
+    Ok(api_keys::known_calls(&state.pool, now).await?.0)
+}
+
 /// 403 unless the key has the scope, and the site or the collections it knows
 /// are what this is about.
 fn may(key: &ApiKey, route: &Route) -> Res<()> {
@@ -740,6 +758,21 @@ impl Ctx {
         }
     }
 
+    /// Do it once more when somebody was faster than what it read itself. A
+    /// caller who sent `If-Match` decides about that, and gets 412, unless the
+    /// revision is still theirs.
+    async fn settle(&self, step: Step) -> Res<Answer> {
+        const TRIES: usize = 5;
+        for _ in 1..TRIES {
+            match step(self).await {
+                Err(Fail::Body(StatusCode::PRECONDITION_FAILED, body))
+                    if self.seen.is_none_or(|seen| body["revision"] == seen) => {}
+                done => return done,
+            }
+        }
+        step(self).await
+    }
+
     /// One place at a time per person for what reads a lot, as in the editor.
     async fn turn(&self) -> Turn {
         self.state.heavy.turn(&self.key.user.user_id).await
@@ -792,21 +825,23 @@ impl Ctx {
 
 /// `feed_full` as `feedFull`. What people wrote stays as it is.
 fn camel(value: Value) -> Value {
-    keys_of(value, &|key| {
-        let mut out = String::with_capacity(key.len());
-        let mut up = false;
-        for c in key.chars() {
-            match c {
-                '_' => up = true,
-                c if up => {
-                    out.push(c.to_ascii_uppercase());
-                    up = false;
-                }
-                c => out.push(c),
+    keys_of(value, &camel_word)
+}
+
+fn camel_word(key: &str) -> String {
+    let mut out = String::with_capacity(key.len());
+    let mut up = false;
+    for c in key.chars() {
+        match c {
+            '_' => up = true,
+            c if up => {
+                out.push(c.to_ascii_uppercase());
+                up = false;
             }
+            c => out.push(c),
         }
-        out
-    })
+    }
+    out
 }
 
 fn snake(value: Value) -> Value {

@@ -257,6 +257,44 @@ async fn a_title_becomes_an_address_that_is_free() {
     assert_eq!(ask("!!!", "").await["slug"], "post");
 }
 
+/// The address of a translation stays in the folder of its language, whether
+/// somebody types that or not.
+#[tokio::test]
+async fn a_title_becomes_an_address_in_its_own_language() {
+    let desk = Desk::new().await;
+    let more = json!({ "languages": ["pt-BR"] });
+    desk.owner.patch("/sites/s", more).await.expect(200);
+    let made = json!({ "name": "Posts", "singular_name": "Post", "route": "blog" });
+    let made = desk.owner.post("/sites/s/collections", made).await;
+    let posts = id(&made.expect(201).json());
+    let first = id(&desk.draft(&posts, json!({ "title": "Hello" })).await);
+    let texts = json!({ "texts": { "title": { "text": "Olá" } } });
+    let words = format!("/items/{first}/languages/pt-BR");
+    let own = desk.owner.post(&words, texts).await.expect(201);
+    let own = own.json()["own"]["id"].as_str().unwrap().to_owned();
+    for text in ["Boa tarde", "boa-tarde", "pt-br/boa-tarde"] {
+        let path = format!("/collections/{posts}/address?text={}&item={own}", enc(text));
+        let found = desk.owner.get(&path).await.expect(200).json();
+        assert_eq!(found["slug"], "pt-br/boa-tarde", "{found}");
+        assert_eq!(found["path"], "/pt-br/blog/boa-tarde/", "{found}");
+        assert_eq!(found["problem"], Value::Null, "{found}");
+    }
+    let set = json!({ "slug": "pt-br/boa-tarde" });
+    let saved = desk.owner.patch(&format!("/items/{own}"), set).await;
+    assert_eq!(saved.expect(200).json()["slug"], "pt-br/boa-tarde");
+    // The list of all of them says which is in which.
+    let rows = desk.owner.get(&format!("/collections/{posts}/rows")).await;
+    let rows = rows.expect(200).json();
+    let of = |wanted: &str| {
+        let mut rows = rows["rows"].as_array().unwrap().iter();
+        rows.find(|row| row["id"] == wanted).unwrap()["language"].clone()
+    };
+    assert_eq!(
+        (of(&first), of(&own)),
+        (json!("English"), json!("Português"))
+    );
+}
+
 #[tokio::test]
 async fn an_open_item_has_the_neighbours_of_the_list_it_came_from() {
     let desk = Desk::new().await;

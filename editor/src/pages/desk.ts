@@ -65,8 +65,9 @@ export const waitsIn = (desk?: Desk) => (desk ? desk.waiting.length + desk.more 
 
 /** Things that are over: they are told once, and nobody has to do anything. */
 const TOLD = ['schedule_published', 'resolved', 'review_approved', 'review_withdrawn', 'request_approved', 'request_declined', 'schedule_cancelled', 'app_connected', 'key_made', 'api_key_made', 'end_done', 'end_cancelled', 'release_approved', 'release_published', 'release_cancelled'];
+export const isTold = ({ kind }: Pick<Waiting, 'kind'>): boolean => TOLD.includes(kind);
 /** How much of it somebody has to do something about. */
-export const asksIn = (desk?: Desk) => waitsIn(desk) - (desk?.waiting.filter(({ kind }) => TOLD.includes(kind)).length ?? 0);
+export const asksIn = (desk?: Desk) => waitsIn(desk) - (desk?.waiting.filter(isTold).length ?? 0);
 
 export interface DeskState {
   desk?: Desk;

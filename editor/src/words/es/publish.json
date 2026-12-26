@@ -59,6 +59,10 @@
     "It did not go offline {endAt}. {reason}",
     "No se retiró del sitio el {endAt}. {reason}"
   ],
+  "Later.it_goes_online_after_that": [
+    "It goes online after that. Choose a later time.",
+    "Se publica después. Elige una hora posterior."
+  ],
   "Later.it_goes_online_with_a": [
     "It goes online with a release.",
     "Se publica con un lanzamiento."
@@ -119,9 +123,29 @@
     "Loading",
     "Cargando"
   ],
+  "Panel.belongs": [
+    "This belongs to the release {name}, which has no day yet.",
+    "Esto forma parte del lanzamiento {name}, que todavía no tiene día."
+  ],
+  "Panel.belongs_planned": [
+    "This belongs to the release {name}, planned for {when}.",
+    "Esto forma parte del lanzamiento {name}, programado para {when}."
+  ],
   "Panel.end_date_and_release": [
     "End date and release",
     "Fecha final y lanzamiento"
+  ],
+  "Panel.publish_alone": [
+    "Publish only this",
+    "Publicar solo esto"
+  ],
+  "Panel.publish_it_alone": [
+    "Publish it without the rest?",
+    "¿Publicarlo sin el resto?"
+  ],
+  "Panel.the_rest_of_release_stays": [
+    "Visitors will see this at once. The rest of the release {name} waits.",
+    "Los visitantes verán esto enseguida. El resto del lanzamiento {name} espera."
   ],
   "Release.add": [
     "Add",
@@ -319,10 +343,6 @@
     "Prepare it again",
     "Prepararlo de nuevo"
   ],
-  "Release.publish_all_of_it_now": [
-    "Publish all of it now",
-    "Publicar todo ahora"
-  ],
   "Release.publish_now": [
     "Publish now",
     "Publicar ahora"
@@ -398,10 +418,6 @@
   "Release.take_out_2": [
     "Take out",
     "Quitar"
-  ],
-  "Release.take_the_day_back": [
-    "Take the day back",
-    "Quitar el día"
   ],
   "Release.the_day_is_taken_back": [
     "The day is taken back.",
@@ -1090,6 +1106,10 @@
   "too.part": [
     "Shared part",
     "Parte compartida"
+  ],
+  "too.release": [
+    "part of the release {name}",
+    "parte del lanzamiento {name}"
   ],
   "too.review": [
     "waits for a review",

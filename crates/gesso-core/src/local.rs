@@ -183,8 +183,8 @@ impl Parts {
             return Err("This place on the page does not exist.");
         }
         let all = self.added.iter();
-        let all = all.chain(self.pages.iter().flat_map(|page| &page.sections));
-        all.map(Section::check).collect()
+        let mut all = all.chain(self.pages.iter().flat_map(|page| &page.sections));
+        all.try_for_each(Section::check)
     }
 }
 

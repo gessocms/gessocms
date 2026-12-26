@@ -262,3 +262,50 @@ async fn a_review_goes_back_to_everybody_when_its_reviewer_moves_on() {
     olga.patch(&of, away).await.expect(200);
     assert_eq!((waits(&cem).await, waits(&olga).await), (0, 1));
 }
+
+/// A post names an author who is in another part of the site. Whoever writes
+/// posts reads that it is there, keeps it, and learns nothing about a draft.
+#[tokio::test]
+async fn a_reference_out_of_a_part_is_not_a_missing_one() {
+    let app = App::new().await;
+    let olga = app.person("olga", "owner").await;
+    let make = |path: String, body: Value| {
+        let olga = &olga;
+        async move {
+            let made = olga.post(&path, body).await.expect(201).json();
+            made["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let collections = || "/sites/s/collections".to_owned();
+    let authors = json!({ "name": "Authors", "slug": "authors" });
+    let authors = make(collections(), authors).await;
+    let posts = make(collections(), json!({ "name": "Posts", "slug": "posts" })).await;
+    let by = json!({ "name": "Authors", "key": "by", "type": "multiref",
+        "options": { "collection": "authors" } });
+    make(format!("/collections/{posts}/fields"), by).await;
+    let items = |of: &str| format!("/collections/{of}/items");
+    let ada = make(items(&authors), json!({ "data": { "title": "Ada" } })).await;
+    let bea = make(items(&authors), json!({ "data": { "title": "Bea" } })).await;
+    let published = olga.publish(&format!("/items/{bea}")).await;
+    published.expect(200);
+    let by = json!([ada, bea]);
+    let post = json!({ "data": { "title": "Hello", "by": by } });
+    let post = make(items(&posts), post).await;
+
+    let part = json!([{ "kind": "collection", "id": posts }]);
+    let paul = app.with_role("paul", json!(TRANSLATES), Some(part)).await;
+    let path = format!("/items/{post}");
+    let seen = paul.get(&path).await.expect(200).json();
+    let find = |id: &str| {
+        let refs = seen["refs"].as_array().unwrap().iter();
+        let found = refs.clone().find(|one| one["id"] == id);
+        found.map(|one| (one["title"].clone(), one["state"].clone()))
+    };
+    assert_eq!(find(&ada), Some((json!(""), json!("outside"))), "{seen}");
+    assert_eq!(find(&bea), Some((json!("Bea"), json!("published"))));
+    // It stays when something else is saved.
+    let next = json!({ "set": { "title": "Hello again" } });
+    paul.patch(&path, next).await.expect(200);
+    let after = olga.get(&path).await.expect(200).json();
+    assert_eq!(after["data"]["by"], by, "{after}");
+}

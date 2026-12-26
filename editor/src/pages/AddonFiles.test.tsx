@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Installed } from './addonFilesApi';
 import { AddonFiles } from './AddonFiles';
+import { AlsoInstalled } from './Extensions';
 
 vi.mock('../state/role', async (original) => ({ ...(await original<object>()), can: () => true }));
 
@@ -91,4 +92,17 @@ it('has no way to change anything for whoever may only look', async () => {
   expect(button('Remove')).toBeUndefined();
   expect(button('Add from a file')).toBeUndefined();
   expect(box.querySelector<HTMLFieldSetElement>('.addon-program fieldset')!.disabled).toBe(true);
+});
+
+it('is named under what is installed as well', async () => {
+  const open = vi.fn();
+  await act(() => render(<AlsoInstalled siteId="s" alone open={open} />, box));
+  await vi.waitFor(() => expect(box.textContent).toContain('Opening hours'));
+  expect(box.textContent).not.toContain('Nothing installed yet.');
+  await act(() => box.querySelector('button')!.click());
+  expect(open).toHaveBeenCalled();
+  render(null, box);
+  answers['GET /addons'] = { addons: [], canChange: true, canLoad: true, canRun: true };
+  await act(() => render(<AlsoInstalled siteId="s" alone open={open} />, box));
+  await vi.waitFor(() => expect(box.textContent).toBe('Nothing installed yet.'));
 });

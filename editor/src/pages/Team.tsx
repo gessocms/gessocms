@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { roleLabel } from '../auth/roles';
-import { asksWhere, choices, givesOf, loadOwnRoles, loadRoles, type Gives, type Place, type Roles } from './roleChoice';
+import { asksWhere, choices, givesOf, loadOwnRoles, loadRoles, usePlaceNames, whereOf, type Gives, type Place, type Roles } from './roleChoice';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { MEMBER, removal, type OpenReset, type Tie } from './memberSessionsWords';
 import { MoreRules, ResetLink, SiteRoles, TwoStepPolicy } from './TeamAccess';
@@ -56,6 +56,7 @@ export function Team() {
   }>();
   const [reset, setReset] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
+  const [names] = usePlaceNames(members.flatMap(({ places }) => places ?? []));
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
   const [me, setMe] = useState('');
@@ -98,6 +99,8 @@ export function Team() {
   }
   useEffect(() => { void run(refresh, '', false); }, []);
   const named = (value: string) => roles?.roles.find(({ id }) => id === value)?.name ?? roleLabel(value);
+  /** The site gave it its name, so it is written as it is. */
+  const own = (value: string) => !!roles?.roles.some(({ id }) => id === value);
   const roleOf = (m: { role: string; roleId?: string }) => m.roleId ?? m.role;
   const change = (m: Member, gives: Gives, message: string) => request('users/' + encodeURIComponent(m.id), 'PATCH', gives).then(refresh).then(() => setNotice(message));
   const invite = async (gives: Gives) => setLink(await createInvite(gives, design));
@@ -127,7 +130,7 @@ export function Team() {
     <aside class="invite-box">
       <h2>{t('pages.Team.invite_a_teammate')}</h2>
       {link ? <>
-        <p>{t('pages.Team.share_this_link_privately_it', { role: named(role).toLowerCase() })}</p>
+        <p>{own(role) ? t('pages.Team.share_link_of_own', { role: named(role) }) : t('pages.Team.share_this_link_privately_it', { role: named(role).toLowerCase() })}</p>
         <Input readOnly aria-label={t('pages.Team.invitation_link')} value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(link)} />
         <Button variant="primary" onClick={async () => {
           try { await navigator.clipboard.writeText(link); setCopied(link); setNotice(t('pages.Team.link_copied')); }
@@ -160,7 +163,7 @@ export function Team() {
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: shortDay(m.createdAt) })}
           {m.twoFactor ? t('pages.Team.two_step_sign_in_on') : m.passkeys ? t('pages.Team.uses_a_passkey') : ''}</small>
-          {m.role === 'custom' && m.places && <small>{m.places.length ? t('pages.Team.works_on', { count: m.places.length }) : t('pages.Team.works_nowhere')}
+          {m.role === 'custom' && m.places && <small>{!m.places.length ? t('pages.Team.works_nowhere') : whereOf(m.places, names) ? t('pages.Team.works_at', { where: whereOf(m.places, names) }) : t('pages.Team.works_on', { count: m.places.length })}
             {m.id !== me && !m.byGroup && asksWhere(roleOf(m), roles) && <> <Button disabled={busy} aria-label={t('pages.Team.where_for', { name: m.name })} onClick={() => void run(() =>
               askWhere(t('pages.Team.where_for', { name: m.name }), m.places ?? [], (places) => change(m, { ...givesOf(roleOf(m), roles), places }, t('pages.Team.role_updated'))), '', false)}>{t('pages.Team.where')}</Button></>}</small>}
           {m.reset && <small class="open-reset">{MEMBER.link(m.reset, readable(m.reset.expiresAt))}
@@ -179,7 +182,7 @@ export function Team() {
               change(m, { ...to, places }, t('pages.Team.role_updated'))), '', false);
             else if (next) setPending({
               title: t('pages.Team.change_role'),
-              message: t('pages.Team.change', { name: m.name, role: named(next).toLowerCase() }) + ' ' + (next === 'owner'
+              message: (own(next) ? t('pages.Team.change_to_own', { name: m.name, role: named(next) }) : t('pages.Team.change', { name: m.name, role: named(next).toLowerCase() })) + ' ' + (next === 'owner'
                 ? t('pages.Team.owners_have_full_administrative_access')
                 : choices(roles).find(r => r.value === next)?.detail + '.') + (m.byGroup ? ' ' + MEMBER.byGroup : ''),
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', to), t('pages.Team.role_updated')),

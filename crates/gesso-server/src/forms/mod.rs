@@ -654,9 +654,10 @@ async fn erase(
 }
 
 /// Apply retention periods at start and then every hour, for as long as a form
-/// has one. Suggestions that nobody decided about go the same way.
+/// has one. Suggestions that nobody decided about go the same way, and so do
+/// the calls of programs that are known for a day.
 pub(crate) async fn run_retention(state: AppState) {
-    let alarm = Alarm::new(&state.pool, &["forms", "change_sets"]);
+    let alarm = Alarm::new(&state.pool, &["forms", "change_sets", "api_calls"]);
     keep_to_retention(&state, &alarm).await;
 }
 
@@ -673,7 +674,12 @@ async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
             tracing::error!(%error, "closing changes that nobody decided about failed");
             true
         });
-        if !answers && !changes {
+        let calls = crate::manage::forget_calls(state, gesso_db::now_ms()).await;
+        let calls = calls.unwrap_or_else(|error| {
+            tracing::error!(%error, "forgetting old calls of programs failed");
+            true
+        });
+        if !answers && !changes && !calls {
             alarm.wait(None).await;
             continue;
         }

@@ -135,6 +135,39 @@ pub async fn front(conn: &mut SqliteConnection, site_id: &str) -> Result<Option<
     .await?)
 }
 
+/// A draft with a page of its own.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Waiting {
+    pub title: String,
+    /// Without the outer slashes.
+    pub path: String,
+}
+
+/// The drafts that visitors do not see yet, or see an older version of, the
+/// last edited first.
+pub async fn waiting_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    most: i64,
+) -> Result<Vec<Waiting>, DbError> {
+    let sql = format!(
+        "WITH targets AS ({})
+         SELECT t.title, coalesce(p.slug, {}) AS path FROM targets t
+         LEFT JOIN pages p ON t.kind = 'page' AND p.id = t.id AND p.page_kind = 'page'
+         LEFT JOIN items i ON t.kind = 'item' AND i.id = t.id
+         LEFT JOIN collections c ON c.id = i.collection_id AND c.route IS NOT NULL
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND (p.id IS NOT NULL OR c.id IS NOT NULL)
+         ORDER BY t.updated_at DESC, t.id LIMIT ?2",
+        crate::targets::targets(crate::standing::WAITING),
+        crate::item_path!("c.route", "i.slug"),
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(site_id)
+        .bind(most)
+        .fetch_all(conn)
+        .await?)
+}
+
 /// Where the draft would be on the site, without the outer slashes. `None` for
 /// what has no page of its own and what is in the trash.
 pub async fn path_of(

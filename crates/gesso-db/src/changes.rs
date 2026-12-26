@@ -325,6 +325,9 @@ pub async fn save_in(
         .await?
         .map_err(SaveError::Clash)?;
     let behind = revisions::behind_in(conn, target, &base).await?;
+    if behind && base.exact {
+        return Err(SaveError::Clash(Clash::default()));
+    }
     let change = if new.patch.is_empty() {
         None
     } else {

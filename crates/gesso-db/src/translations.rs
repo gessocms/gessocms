@@ -317,6 +317,18 @@ pub async fn language_of_item(
     Ok(several.map(|all| all.of_item(slug).to_owned()))
 }
 
+/// What the language of each of these is called, by id and slug. `None` on a
+/// site with one.
+pub async fn names_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    all: Vec<(&str, &str)>,
+) -> Result<Option<Vec<String>>, DbError> {
+    let spoken = Spoken::load_in(conn, site_id).await?;
+    let name = |spoken: &Spoken, (id, slug)| spoken.site.name(spoken.of(id, slug));
+    Ok(spoken.map(|spoken| all.into_iter().map(|one| name(&spoken, one)).collect()))
+}
+
 /// Where a page, a design or a shared part would be, for its language: designs
 /// and parts have no address, and get the folder of theirs in front.
 pub async fn place_of(
@@ -335,18 +347,16 @@ pub async fn place_of(
     ))
 }
 
-/// How many pages, items, shared parts and designs a site has in a language
-/// with this folder, without those in the trash.
+/// How many items, shared parts and designs a site has in a language, and how
+/// many pages that belong to one in another, without those in the trash.
 pub async fn count_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     folder: &str,
 ) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM pages WHERE site_id = ?1 AND deleted_at IS NULL
-                   AND (page_kind = 'page' AND (slug = ?2 OR substr(slug, 1, length(?2) + 1) = ?2 || '/')
-                        OR page_kind <> 'page' AND id IN (SELECT target_id FROM translations
-                            WHERE site_id = ?1 AND lower(lang) = ?2)))
+        "SELECT (SELECT count(*) FROM pages p JOIN translations t ON t.target_id = p.id
+                 WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND lower(t.lang) = ?2)
               + (SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id
                  WHERE c.site_id = ?1 AND i.deleted_at IS NULL
                    AND substr(i.slug, 1, length(?2) + 1) = ?2 || '/')",
@@ -355,6 +365,54 @@ pub async fn count_in(
     .bind(folder)
     .fetch_one(conn)
     .await?)
+}
+
+/// A page in the folder of a language.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Housed {
+    pub title: String,
+    /// Where visitors find it, or where it will be.
+    pub slug: String,
+    /// There is the same in another language.
+    pub tied: bool,
+}
+
+/// The pages at or below this folder. They change their language when the site
+/// gets the one of the folder, or gives it up. The first few, those with
+/// translations before the others, and how many there are.
+pub async fn housed_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    folder: &str,
+    most: i64,
+) -> Result<(Vec<Housed>, i64), DbError> {
+    let within =
+        |what: &str| format!("({what} = ?2 OR substr({what}, 1, length(?2) + 1) = ?2 || '/')");
+    let (draft, live) = (within("slug"), within("published_slug"));
+    let of = format!(
+        "FROM pages WHERE site_id = ?1 AND deleted_at IS NULL AND page_kind = 'page'
+           AND ({draft} OR published_at IS NOT NULL AND {live})"
+    );
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {of}")))
+        .bind(site_id)
+        .bind(folder)
+        .fetch_one(&mut *conn)
+        .await?;
+    if count == 0 {
+        return Ok((Vec::new(), 0));
+    }
+    let sql = format!(
+        "SELECT title, iif(published_at IS NOT NULL AND {live}, published_slug, slug) AS slug,
+                EXISTS (SELECT 1 FROM translations WHERE target_id = pages.id) AS tied
+         {of} ORDER BY tied DESC, 2, id LIMIT ?3"
+    );
+    let first = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(site_id)
+        .bind(folder)
+        .bind(most)
+        .fetch_all(conn)
+        .await?;
+    Ok((first, count))
 }
 
 /// The collections with something online in the languages with these folders:
@@ -443,6 +501,33 @@ pub async fn places_in(
         .bind(ids)
         .fetch_all(conn)
         .await?)
+}
+
+/// Where the originals in `main` are that visitors cannot open yet, by group.
+/// What they say in another language may be online before them.
+pub async fn waiting_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    main: &str,
+) -> Result<HashMap<String, String>, DbError> {
+    let sql = concat!(
+        "SELECT t.group_id, p.slug FROM translations t CROSS JOIN pages p ON p.id = t.target_id
+         WHERE t.site_id = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND p.published_at IS NULL
+         UNION ALL
+         SELECT t.group_id, ",
+        item_path!("c.route", "i.slug"),
+        " FROM translations t CROSS JOIN items i ON i.id = t.target_id
+         JOIN collections c ON c.id = i.collection_id
+         WHERE t.site_id = ?1 AND t.lang = ?2 AND c.route IS NOT NULL AND i.deleted_at IS NULL
+           AND i.published_at IS NULL"
+    );
+    let found: Vec<(String, String)> = sqlx::query_as(sql)
+        .bind(site_id)
+        .bind(main)
+        .fetch_all(conn)
+        .await?;
+    Ok(found.into_iter().collect())
 }
 
 /// Something that visitors can open in one language, and says the same as `of`.

@@ -34,14 +34,18 @@ const approval = { status: 'unenrolled', revision: 'r', note: '', submitted_by: 
 let asked: [string, unknown][] = [];
 let answer: Checks;
 let plan: unknown = null;
+let end: (init?: RequestInit) => Response = () => Response.json(null);
 let host = document.createElement('div');
 
 beforeEach(() => {
   globalThis.__gesso!.permissions = ['edit', 'publish'];
   asked = [];
   plan = null;
+  end = () => Response.json(null);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push([`${init?.method ?? 'GET'} ${url}`, init?.body ? JSON.parse(init.body as string) : undefined]);
+    if (url.includes('/end')) return end(init);
+    if (url.endsWith('/releases')) return Response.json({ releases: [], canEdit: true });
     const body = url.endsWith('/approval') ? approval : url.endsWith('/checks') ? answer
       : url.endsWith('/schedule') ? (init?.method === 'POST' ? { publish_at: '2099-05-07T07:00:00Z', status: 'pending', reason: null } : plan)
       : { sites: [{ timeZone: 'Europe/Lisbon' }] };
@@ -446,4 +450,100 @@ it('says nothing about a live page that visitors have read already', () => {
   const live = { ...home, public: true, findings: [finding('sample_fact', 'warn', { known: true }), finding('alt', 'warn')] };
   expect(openIn(live, new Set(['h'])).map(({ code }) => code)).toEqual(['alt']);
   expect(openIn({ ...live, ready: false }, new Set())).toEqual([]);
+});
+
+const typeEnd = async (value: string) => {
+  const more = [...host.querySelectorAll('details')].find((one) => one.textContent!.startsWith('End date'))!;
+  await act(async () => { more.open = true; more.dispatchEvent(new Event('toggle')); });
+  await vi.waitFor(() => expect(more.querySelector('input[type=datetime-local]')).not.toBeNull());
+  const field = more.querySelector<HTMLInputElement>('input[type=datetime-local]')!;
+  await act(async () => {
+    field.value = value;
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  return field;
+};
+const taken = () => asked.filter(([what]) => what.startsWith('POST')).map(([what]) => what);
+const ended = () => Response.json({ endAt: '2099-05-04T17:00:00Z', status: 'pending', reason: null, by: 'Ana', you: true });
+
+it('takes an end date along that is typed and not saved', async () => {
+  // Something that is online gets it first, so that nothing happens when it is refused.
+  end = (init) => (init?.method === 'POST' ? ended() : Response.json(null));
+  publish.mockImplementationOnce(async () => { asked.push(['POST publish', undefined]); return done; });
+  await show(checks([], [], { standing: LIVE }));
+  await typeEnd('2099-05-04T18:00');
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(close).toHaveBeenCalled());
+  expect(taken()).toEqual(['POST /api/editor/items/i/end', 'POST publish']);
+  expect(asked.find(([what]) => what === 'POST /api/editor/items/i/end')![1]).toEqual({ endAt: '2099-05-04T17:00:00Z', known: null });
+});
+
+it('stops at an end date that is refused', async () => {
+  end = (init) => (init?.method === 'POST' ? Response.json({ error: 'field', field: 'endAt', message: 'Not this day.' }, { status: 422 }) : Response.json(null));
+  await show(checks([], [], { standing: LIVE }));
+  await typeEnd('2099-05-04T18:00');
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Not this day.'));
+  expect(publish).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('gives a draft its end once visitors can see it, and stays open while that is missing', async () => {
+  let works = false;
+  end = (init) => (init?.method !== 'POST' ? Response.json(null) : works ? ended() : Response.json({ error: 'field', field: 'endAt', message: 'Not this day.' }, { status: 422 }));
+  publish.mockImplementation(async () => { asked.push(['POST publish', undefined]); return done; });
+  await show(checks());
+  // A day that is over is refused before anything goes online.
+  const field = await typeEnd('2020-05-04T18:00');
+  await click(button('Publish'));
+  expect(host.textContent).toContain('Choose a time that is still to come.');
+  expect(taken()).toEqual([]);
+  expect(document.activeElement).toBe(field);
+
+  await typeEnd('2099-05-04T18:00');
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Not this day.'));
+  expect(taken()).toEqual(['POST publish', 'POST /api/editor/items/i/end']);
+  expect(close).not.toHaveBeenCalled();
+  publish.mockReset();
+  publish.mockImplementation(async () => done);
+  works = true;
+});
+
+it('names the release that a draft belongs to, and asks before it goes online without the rest', async () => {
+  const release = { id: 'r', name: 'Easter campaign', publishAt: '2099-05-07T07:00:00Z' };
+  plan = { publish_at: '2099-05-07T07:00:00Z', status: 'pending', reason: null, with: [{ id: 'x', title: 'Shop' }], current: true };
+  await show(checks([], [], { release, standing: { ...NEW, pending: 'planned', goesLiveAt: release.publishAt } }), { start: 'day' });
+  expect(host.textContent).toContain('This belongs to the release Easter campaign, planned for');
+  expect(host.querySelector('a[href="?release=r"]')).not.toBeNull();
+  // Nothing that the server refuses.
+  for (const name of ['Schedule', 'Take it off the schedule', 'Take all 2 off the schedule']) expect(button(name), name).toBeUndefined();
+  await click(button('Publish'));
+  expect(publish).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('Publish it without the rest?');
+  await click(button('Publish only this'));
+  expect(publish).toHaveBeenCalledTimes(1);
+});
+
+it('proposes an end after the day on which it goes online', async () => {
+  const release = { id: 'r', name: 'Easter', publishAt: '2099-05-07T07:00:00Z' };
+  await show(checks([], [], { release }));
+  await act(async () => { const more = [...host.querySelectorAll('details')].find((one) => one.textContent!.startsWith('End date'))!; more.open = true; more.dispatchEvent(new Event('toggle')); });
+  await vi.waitFor(() => expect(host.querySelector('details input[type=datetime-local]')).not.toBeNull());
+  expect(host.querySelector<HTMLInputElement>('details input[type=datetime-local]')!.value).toBe('2099-05-08T08:00');
+});
+
+it('promises no release to somebody who is not offered one', async () => {
+  const title = () => [...host.querySelectorAll('.panel-older > summary')].map((el) => el.textContent);
+  await show(checks());
+  expect(title()).toContain('End date and release');
+  render(null, host);
+  globalThis.__gesso!.places = [{ kind: 'folder' }];
+  try {
+    await show(checks());
+    expect(title()).toContain('End date');
+    expect(title()).not.toContain('End date and release');
+  } finally {
+    delete globalThis.__gesso!.places;
+  }
 });
