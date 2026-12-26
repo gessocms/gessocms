@@ -113,7 +113,7 @@ The other parts of the site are in the same list:
 
 - **Content types.** A list of posts shows those of the language of the page it is on. Items keep their fields, dates and references, and a reference leads to the item in the same language when there is one.
 - **Shared parts and layouts.** A translated page takes the shared part and the layout in its language, or the original while there is no other.
-- **Menu and footer.** The menu follows the main one, with the title of each translated page. Pages without a translation are left out. A language can have a menu of its own instead. The texts of the footer and of the button in the header are here too.
+- **Menu and footer.** The menu follows the main one, with the title of each translated page. Pages without a translation are left out. A translation can go online before its original, and its menu leads to it then. A language can have a menu of its own instead. The texts of the footer and of the button in the header are here too.
 - **Forms.** Title, labels and choices in the words of the visitor. The button and what the form answers are in their language by themselves, as far as Gesso has it. Messages still reach you with the labels of the original form.
 
 To let visitors change the language, turn on **Links to the other languages** under **Design → Menu and footer**, or put the block **Languages** on a page. Each link leads to the same page in that language, or to its home page while the page has no translation. Nobody is sent anywhere by their browser or their address.
