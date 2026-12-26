@@ -933,3 +933,60 @@ async fn an_empty_folder_becomes_a_location() {
     let said = again.unwrap_err().to_string();
     assert!(said.contains("belongs to a head office already"), "{said}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_may_do_what_on_both_sides() {
+    let net = Net::new().await;
+    let page = net.head.new_page("visit", vec![text("Hello")]).await;
+    let web = net.join("Austin", json!({})).await;
+    let (id, of) = (&web.id, &page);
+    let office = [
+        ("PUT", "/office".to_owned(), json!({ "name": "Mine" })),
+        ("PUT", "/locations".into(), json!({ "locations": [] })),
+        ("DELETE", format!("/locations/{id}"), json!({})),
+        ("POST", format!("/locations/{id}/invite"), json!({})),
+        (
+            "PUT",
+            format!("/shared/{of}"),
+            json!({ "kind": "page", "sharing": "free", "rules": {} }),
+        ),
+        ("POST", "/changes".into(), json!({ "things": [of] })),
+        ("PUT", "/services".into(), json!({ "entries": [] })),
+        (
+            "POST",
+            "/requests".into(),
+            json!({ "ids": [], "agree": true }),
+        ),
+    ];
+    let home = [
+        ("POST", "/home/check".to_owned(), json!({ "take": true })),
+        ("POST", "/home/back".into(), json!({})),
+        (
+            "PUT",
+            "/home/values".into(),
+            json!({ "values": { "city": "Reno" } }),
+        ),
+        (
+            "POST",
+            format!("/home/things/{of}"),
+            json!({ "to": "theirs" }),
+        ),
+        ("DELETE", "/home".into(), json!({})),
+    ];
+    let ways = [
+        (&net.head, &office[..], ["viewer", "editor"]),
+        // Whoever puts pages online may take those of head office over.
+        (&web, &home[..], ["viewer", "contributor"]),
+    ];
+    for (site, ways, roles) in ways {
+        for role in roles {
+            let person = site.app.person(role, role).await;
+            for (method, path, body) in ways {
+                let path = format!("/sites/s/brand{path}");
+                let method = Method::from_bytes(method.as_bytes()).unwrap();
+                let reply = person.call(method, &path, body.clone()).await;
+                assert_eq!(reply.status, 403, "{role} {path}: {}", reply.text);
+            }
+        }
+    }
+}

@@ -62,7 +62,7 @@ A new location gets what applies to it as soon as it connects. You do not send a
 
 Share a content type, such as Services or Offers. Each of its entries is then at all locations, at all except some, or only at some. **Services** shows entries and locations as one table: tick or clear boxes, a whole column if you like, and **Save and publish**. Below the name of an entry is its rule. "All except Austin" stays true for locations that join next year.
 
-Where an entry is off, it is gone from lists, search, the sentryap and structured data. Its own page leads to the page above it, and links to it in texts of head office become plain text.
+Where an entry is off, it is gone from lists, search, the sitemap and structured data. Its own page leads to the page above it, and links to it in texts of head office become plain text.
 
 ### Requests
 

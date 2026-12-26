@@ -228,7 +228,8 @@ mod tests {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
             assert!(m.verified);
             assert_eq!(m.author, "Gesso");
-            assert!(!m.permissions.is_empty());
+            // Pages know nothing of the brand network, so it asks for nothing.
+            assert!(!m.permissions.is_empty() || m.id == "brand");
             merge_config(&m.config_schema, &m.default_config, &m.default_config).unwrap();
         }
         assert!(manifest("reading-time").is_some());

@@ -30,7 +30,7 @@ class Site(Server):
         with open(self.data + '.log', 'ab') as log:
             self.process = subprocess.Popen(
                 [self.binary, '--addr', f'127.0.0.1:{self.port}', '--origin', f'http://localhost:{self.port}',
-                 '--data-dir', self.data, '--brand-local', *footprint.FREE], stdout=log, stderr=log, env=env)
+                 '--site-url', f'https://site-{self.port}.example', '--data-dir', self.data, '--brand-local', *footprint.FREE], stdout=log, stderr=log, env=env)
         until(lambda: self.answers(), f'{self.name} starts', every=0.02)
 
     def answers(self):
@@ -184,7 +184,7 @@ class Brand:
         def begin(site):
             env = {k: v for k, v in os.environ.items() if not k.startswith('GESSO_')}
             with open(site.data + '.log', 'ab') as log:
-                subprocess.run([site.binary, '--data-dir', site.data, 'join', site.invitation, '--name', site.name],
+                subprocess.run([site.binary, '--data-dir', site.data, '--brand-local', 'join', site.invitation, '--name', site.name],
                                check=True, stdout=log, stderr=log, env=env)
             site.start()
         list(self.pool.map(begin, new))
