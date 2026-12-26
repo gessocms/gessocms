@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#fafafa">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141513">
   {% if page is defined %}
     {% set og_title = page.title ~ " · " ~ config.title %}
     {% set og_desc = page.description | default(value=config.description) %}
@@ -35,42 +36,49 @@
   <meta name="twitter:image" content="{{ get_url(path='og.png') }}">
   <link rel="preload" href="{{ get_url(path='geist.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ get_url(path='style.css') }}">
+  <link rel="stylesheet" href="{{ get_url(path='giallo.css') }}">
   <script type="module" src="{{ get_url(path='search.js') }}"></script>
+  <script type="module" src="{{ get_url(path='page.js') }}"></script>
 </head>
-<body>
+<body{% block body %}{% endblock body %}>
   {% set path = current_path | default(value="") %}
+  {% set home = get_section(path="_index.md") %}
   <a class="skip" href="#content">Skip to content</a>
   <header class="top">
-    <a class="wordmark" href="{{ get_url(path='/') }}"><img src="{{ get_url(path='wordmark.svg') }}" alt="gesso." width="81" height="22"></a>
-    <a class="site" href="{{ config.extra.site }}">gessocms.com</a>
-    <div id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}" data-topics="{{ get_url(path='topics', trailing_slash=true) }}">
-      <label>
-        <span>Search the docs</span>
-        <input type="search" placeholder="Search docs" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="search-results">
-      </label>
-      <div id="search-results" class="search-results" data-results hidden></div>
-    </div>
-    <a class="repo" href="{{ config.extra.repo }}">GitHub</a>
+    <a class="wordmark" href="{{ get_url(path='/') }}"><picture><source srcset="{{ get_url(path='wordmark-dark.svg') }}" media="(prefers-color-scheme: dark)"><img src="{{ get_url(path='wordmark.svg') }}" alt="gesso." width="92" height="25"></picture></a>
+    <a class="docs" href="{{ get_url(path='/') }}">Docs</a>
+    {% block search %}{% include "search.html" %}{% endblock search %}
+    <a class="out" href="{{ config.extra.site }}">Website</a>
+    <a class="out" href="{{ config.extra.repo }}">GitHub</a>
   </header>
+  {% block wrap %}
   <div class="wrap">
-    <nav class="docs-nav" aria-label="Docs">
-      <input type="checkbox" id="docs-nav-open" class="docs-nav-open">
-      <label class="docs-nav-toggle" for="docs-nav-open">Menu</label>
-      <div class="docs-nav-panel">
-        {% for group in config.extra.nav_groups %}
-          <p class="nav-group">{{ group.title }}</p>
-          {% for item in group.links %}
-            <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
-          {% endfor %}
+    <details class="all" id="all-pages">
+      <summary>All pages</summary>
+      <nav class="docs-nav" aria-label="All pages">
+        {% for one in home.subsections %}
+          {% set part = get_section(path=one) %}
+          <details{% if path is starting_with(pat=part.path) %} open{% endif %}>
+            <summary>{{ part.title }}</summary>
+            {% set_global last = "" %}
+            {% for item in part.pages %}
+              {% if item.extra.group != last and last != "" %}<p>{{ item.extra.group }}</p>{% endif %}
+              {% set_global last = item.extra.group %}
+              <a href="{{ item.permalink }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
+            {% endfor %}
+          </details>
         {% endfor %}
-      </div>
-    </nav>
+        <a class="topics" href="{{ get_url(path='topics', trailing_slash=true) }}"{% if path == "/topics/" %} aria-current="page"{% endif %}>All topics</a>
+      </nav>
+    </details>
     <main id="content">
       {% block content %}{% endblock content %}
     </main>
+    {% block side %}{% endblock side %}
   </div>
-  <footer class="wrap">
-    <p class="footer-note">GessoCMS. Licensed under <a href="{{ config.extra.repo }}/blob/main/LICENSE">AGPL-3.0</a>. <a href="{{ config.extra.site }}">gessocms.com</a></p>
+  {% endblock wrap %}
+  <footer>
+    <p>GessoCMS, under the <a href="{{ get_url(path='run/license', trailing_slash=true) }}">AGPL-3.0</a>. <a href="{{ get_url(path='topics', trailing_slash=true) }}">All topics</a> <a href="{{ config.extra.repo }}/tree/main/docs-site">Correct a page</a></p>
   </footer>
 </body>
 </html>

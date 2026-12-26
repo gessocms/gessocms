@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
+{% block description %}{{ section.description }}{% endblock %}
+{% block content %}
+  <h1>{{ section.title }}</h1>
+  <p class="lead">{{ section.description }}</p>
+  {% set_global last = "" %}
+  {% for item in section.pages %}
+    {% if item.extra.group != last %}{% if last != "" %}</ul>{% endif %}<h2>{{ item.extra.group }}</h2><ul class="list">{% endif %}
+    {% set_global last = item.extra.group %}
+    <li><a href="{{ item.permalink }}">{{ item.title }}</a><span>{{ item.description }}</span></li>
+  {% endfor %}
+  </ul>
+{% endblock %}
