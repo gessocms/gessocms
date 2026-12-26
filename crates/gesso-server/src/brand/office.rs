@@ -269,7 +269,7 @@ async fn list_locations(
         let trouble = match (&one.trouble, report.troubles.first()) {
             (Some(why), _) => Some(why.clone()),
             (None, Some((id, why))) => {
-                let title: String = titles_in(&mut conn, &site, &[id.clone()])
+                let title: String = titles_in(&mut conn, &site, std::slice::from_ref(id))
                     .await?
                     .remove(id)
                     .unwrap_or_default();

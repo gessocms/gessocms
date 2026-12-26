@@ -23,7 +23,7 @@ class Site(Server):
 
     def __init__(self, binary, folder, name, port):
         super().__init__(binary, os.path.join(folder, name), port)
-        self.name, self.client = name, None
+        self.name, self.client, self.site = name, None, None
 
     def start(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith('GESSO_')}
@@ -45,11 +45,13 @@ class Site(Server):
         """Signed in, with an account if there is none."""
         if not self.client:
             self.client = Client(self.port).sign_in(first=True)
+            if not self.get('/sites')['sites']:
+                self.ask('POST', '/pages', {'title': 'Home', 'slug': ''})
             self.site = self.get('/sites')['sites'][0]['id']
         return self.client
 
     def ask(self, method, path, body=None):
-        path = path.replace('/sites/default', f'/sites/{self.site}') if self.client else path
+        path = path.replace('/sites/default', f'/sites/{self.site}') if self.site else path
         return self.client.call(method, API + path, body)
 
     def get(self, path):

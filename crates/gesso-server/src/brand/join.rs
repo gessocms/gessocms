@@ -4,6 +4,7 @@
 use super::home::{turn_on_in, use_invitation};
 use crate::config::Config;
 use crate::http::AppState;
+use crate::import::DEFAULT_SITE_DOMAIN;
 use crate::{secretbox, startup};
 use gesso_core::content::{new_id, Site};
 use gesso_db::{audit, sites, DbError};
@@ -42,7 +43,7 @@ pub(crate) async fn run_cli(config: &mut Config, args: JoinArgs) -> Result<(), B
             let site = Site {
                 id: new_id(),
                 name: args.name.clone(),
-                domain: String::new(),
+                domain: DEFAULT_SITE_DOMAIN.into(),
                 settings: serde_json::Map::new(),
                 created_at: 0,
             };

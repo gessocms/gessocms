@@ -620,8 +620,13 @@ pub async fn changes_in(
     rows.into_iter().map(read_change).collect()
 }
 
+/// Thing, content, whom it is for, gone, replaces.
+type LayerRow = (String, Option<String>, Option<String>, bool, bool);
+/// The same after the change it is part of.
+type ChangeLayerRow = (String, String, Option<String>, Option<String>, bool, bool);
+
 pub async fn layers_in(conn: &mut SqliteConnection, change: &str) -> Result<Vec<Layer>, DbError> {
-    let rows: Vec<(String, Option<String>, Option<String>, bool, bool)> = sqlx::query_as(
+    let rows: Vec<LayerRow> = sqlx::query_as(
         "SELECT thing_id, hash, audience_json, gone, replaces FROM brand_change_things
          WHERE change_id = ?",
     )
@@ -631,9 +636,7 @@ pub async fn layers_in(conn: &mut SqliteConnection, change: &str) -> Result<Vec<
     rows.into_iter().map(read_layer).collect()
 }
 
-fn read_layer(
-    (thing, hash, audience, gone, replaces): (String, Option<String>, Option<String>, bool, bool),
-) -> Result<Layer, DbError> {
+fn read_layer((thing, hash, audience, gone, replaces): LayerRow) -> Result<Layer, DbError> {
     Ok(Layer {
         thing,
         hash,
@@ -876,15 +879,14 @@ impl Network {
             .enumerate()
             .map(|(at, change)| (change.id.as_str(), at))
             .collect();
-        let rows: Vec<(String, String, Option<String>, Option<String>, bool, bool)> =
-            sqlx::query_as(
-                "SELECT t.change_id, t.thing_id, t.hash, t.audience_json, t.gone, t.replaces
+        let rows: Vec<ChangeLayerRow> = sqlx::query_as(
+            "SELECT t.change_id, t.thing_id, t.hash, t.audience_json, t.gone, t.replaces
              FROM brand_changes c JOIN brand_change_things t ON t.change_id = c.id
              WHERE c.site_id = ? AND c.taken_back_at IS NULL ORDER BY c.n",
-            )
-            .bind(site)
-            .fetch_all(conn)
-            .await?;
+        )
+        .bind(site)
+        .fetch_all(conn)
+        .await?;
         let mut layers: HashMap<String, Vec<(usize, Layer)>> = HashMap::new();
         for (change, thing, hash, audience, gone, replaces) in rows {
             let layer = read_layer((thing.clone(), hash, audience, gone, replaces))?;

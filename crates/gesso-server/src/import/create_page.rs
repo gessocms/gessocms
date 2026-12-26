@@ -28,7 +28,7 @@ use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 
 const DEFAULT_SITE_NAME: &str = "Site";
-const DEFAULT_SITE_DOMAIN: &str = "localhost";
+pub(crate) const DEFAULT_SITE_DOMAIN: &str = "localhost";
 
 /// Control characters (NUL, newlines, C1) and bidi overrides must not become
 /// a page name or the starter heading.

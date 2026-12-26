@@ -603,12 +603,11 @@ async fn one_location_cannot_speak_for_another_and_an_invitation_counts_once() {
         .expect(422);
     assert_eq!(again.json()["field"], "invitation");
 
-    let http = reqwest_like(&net.head);
     for path in [
         "ask", "objects", "file", "tell", "request", "values", "leave",
     ] {
         for token in ["", "Bearer ", "Bearer nonsense"] {
-            let reply = http(path, token).await;
+            let reply = knock(&net.head, path, token).await;
             assert!([403, 422, 400].contains(&reply), "{path}: {reply}");
         }
     }
@@ -639,32 +638,25 @@ async fn one_location_cannot_speak_for_another_and_an_invitation_counts_once() {
 }
 
 /// Posts to the public addresses of head office, with a header of one's own.
-fn reqwest_like<'a>(
-    web: &'a Web,
-) -> impl Fn(&'static str, &'static str) -> std::pin::Pin<Box<dyn std::future::Future<Output = u16> + 'a>>
-{
-    move |path, token| {
-        Box::pin(async move {
-            let body = match path {
-                "ask" => {
-                    json!({ "ask": "x", "address": "http://127.0.0.1:1", "version": "1", "zone": "UTC",
+async fn knock(web: &Web, path: &str, token: &str) -> u16 {
+    let body = match path {
+        "ask" => {
+            json!({ "ask": "x", "address": "http://127.0.0.1:1", "version": "1", "zone": "UTC",
                                  "seen": 0, "hasNews": 0, "report": {} })
-                }
-                "objects" => json!({ "hashes": [] }),
-                "file" => json!({ "id": "x", "of": "y" }),
-                "tell" => json!({ "hasNews": 0, "report": {} }),
-                "request" => json!({ "kind": "on", "thing": new_id() }),
-                "values" => json!({ "values": {} }),
-                _ => json!({}),
-            };
-            let request = axum::http::Request::post(format!("/api/brand/{path}"))
-                .header("authorization", token)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(body.to_string()))
-                .unwrap();
-            web.app.send(request).await.status.as_u16()
-        })
-    }
+        }
+        "objects" => json!({ "hashes": [] }),
+        "file" => json!({ "id": "x", "of": "y" }),
+        "tell" => json!({ "hasNews": 0, "report": {} }),
+        "request" => json!({ "kind": "on", "thing": new_id() }),
+        "values" => json!({ "values": {} }),
+        _ => json!({}),
+    };
+    let request = axum::http::Request::post(format!("/api/brand/{path}"))
+        .header("authorization", token)
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
+    web.app.send(request).await.status.as_u16()
 }
 
 /// A list that is not from this head office, not for this location, or old.
@@ -703,7 +695,8 @@ async fn a_replaced_head_office_and_old_lists_change_nothing() {
     };
     assert_eq!(with(&key, &|_| {}), Ok(()));
     let (_, other) = sign::new_keys().unwrap();
-    let refused: [(&str, &str, &dyn Fn(&mut Value)); 6] = [
+    type Change<'a> = &'a dyn Fn(&mut Value);
+    let refused: [(&str, &str, Change); 6] = [
         ("another key", &other, &|_| {}),
         ("an old list", &key, &|list| list["seq"] = json!(home.seq)),
         ("another question", &key, &|list| {
@@ -769,7 +762,7 @@ async fn a_replaced_head_office_and_old_lists_change_nothing() {
                 .unwrap();
             super::thing::put_online(
                 &mut conn,
-                &gesso_core::content::Target::page(&home_page(&bad)),
+                &gesso_core::content::Target::page(home_page(&bad)),
             )
             .await
             .unwrap();
@@ -906,4 +899,37 @@ async fn everything_together_leaves_no_dead_link_and_loses_nothing() {
         "{html}"
     );
     assert!(austin.page("services/laser").unwrap().contains("laser"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_folder_becomes_a_location() {
+    let net = Net::new().await;
+    let page = net.head.new_page("visit", vec![text("In {city}")]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    net.send(&[&page]).await;
+    let (_, invitation) = net.invite("Austin", json!({})).await;
+    let dir = net.dir.path().join("austin");
+    std::fs::create_dir_all(&dir).unwrap();
+    let url = format!("sqlite://{}?mode=rwc", dir.join("gesso.db").display());
+    let mut config = crate::config::test_config();
+    config.brand_local = true;
+    config.database_url = Some(url.clone());
+    config.data_dir = dir;
+    let args = || super::join::JoinArgs {
+        invitation: invitation.clone(),
+        name: "Glow Austin".into(),
+    };
+    super::join::run_cli(&mut config, args()).await.unwrap();
+    let pool = gesso_db::connect(&url).await.unwrap();
+    let sites = gesso_db::sites::list(&pool).await.unwrap();
+    assert_eq!((sites.len(), &*sites[0].name), (1, "Glow Austin"));
+    let mut conn = pool.acquire().await.unwrap();
+    let home = gesso_db::brand::home::get_in(&mut conn, &sites[0].id).await;
+    assert_eq!(home.unwrap().unwrap().name, "Glow");
+    drop(conn);
+    pool.close().await;
+    // A second time says what is wrong, and changes nothing.
+    let again = super::join::run_cli(&mut config, args()).await;
+    let said = again.unwrap_err().to_string();
+    assert!(said.contains("belongs to a head office already"), "{said}");
 }
