@@ -37,7 +37,7 @@ test('a day to go offline is chosen and taken back where something is published'
 test('a release takes the day it proposes, and its drafts say that they belong to it', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await planTogether(live(), BIN)).toEqual({
-    asProposed: true, refused: 0, middle: true, before: false, alone: true, left: [true, false], end: '2099-05-04',
+    reads: 'screen', asProposed: true, refused: 0, middle: true, before: false, alone: true, left: [true, true], end: '2099-05-04',
   });
 });
 

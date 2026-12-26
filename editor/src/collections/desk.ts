@@ -9,7 +9,7 @@ import { useEffect, useReducer } from 'preact/hooks';
 import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
 import { hearDraft, hears, type Heard } from '../api/stream';
-import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
+import { abandoned, askAgain, hold, storage } from '../api/tabs';
 import { isRecord } from '../state/guards';
 import { edited, NEW } from '../state/standing';
 import type { Standing } from '../state/types';
@@ -20,7 +20,6 @@ import { propName, propText } from './words';
 import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemTarget } from './wire';
 import { t } from '../words';
 
-const POLL_MS = 5000;
 /** Longest an item waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
@@ -459,13 +458,24 @@ export function useItem(item: OpenItem | undefined): void {
   const [, draw] = useReducer((n: number, _: void) => n + 1, 0);
   useEffect(() => {
     if (!item) return;
-    const stop = item.watch(() => draw());
     let timer: ReturnType<typeof setTimeout>;
     let gone = false;
+    let pause = 0;
+    const wait = () => askAgain(hears(item.id), !!item.signedOut || item.queue.problem?.reason === 'signin');
+    const later = () => {
+      clearTimeout(timer);
+      pause = wait();
+      timer = setTimeout(poll, pause);
+    };
+    const stop = item.watch(() => {
+      // It has just stopped, and the next question is still far away.
+      if (wait() < pause) later();
+      draw();
+    });
     const poll = async () => {
       clearTimeout(timer);
       await item.poll();
-      if (!gone) timer = setTimeout(poll, document.hidden || hears(item.id) ? HIDDEN_POLL_MS : POLL_MS);
+      if (!gone) later();
     };
     void poll();
     const heard = (event: Event) => {

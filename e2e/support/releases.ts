@@ -143,6 +143,8 @@ export function planTogether(browser: Browser, bin: string, look: (page: Page, n
     await editor.keyboard.type('Easter');
     await editor.keyboard.press('Enter');
     await editor.getByRole('heading', { name: 'Easter', exact: true }).waitFor();
+    // The keyboard goes on in what has opened.
+    const reads = await editor.evaluate(() => document.activeElement?.id);
     const { releases } = await call<{ releases: { id: string }[] }>(editor, 'GET', `/api/editor/sites/${at}/releases`);
     await call(editor, 'POST', `/api/editor/releases/${releases[0]!.id}/entries`, { drafts: [id, other.id] });
     await editor.reload();
@@ -166,7 +168,7 @@ export function planTogether(browser: Browser, bin: string, look: (page: Page, n
     await button(ask, 'Publish only this').click();
     await panel.waitFor({ state: 'detached' });
     const alone = await call<{ standing: { public: boolean } }>(editor, 'GET', `/api/editor/items/${id}`);
-    const left = await call<{ entries: { settled: boolean }[] }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
+    const left = await call<{ entries: { targetId: string; settled: boolean }[] }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
 
     await editor.goto(`${base}/editor/?item=${online.id}`);
     await editor.getByRole('button', { name: /^More/ }).or(editor.locator('header summary')).first().click();
@@ -178,8 +180,8 @@ export function planTogether(browser: Browser, bin: string, look: (page: Page, n
     await button(later, 'Leave it online').waitFor();
     const end = await call<{ endAt: string } | null>(editor, 'GET', `/api/editor/items/${online.id}/end`);
     return {
-      asProposed: Date.parse(publishAt) > Date.now() && publishAt.slice(0, 16) === day, refused, middle, before: standing.public, alone: alone.standing.public,
-      left: left.entries.map(({ settled }) => settled), end: end?.endAt.slice(0, 10),
+      reads, asProposed: Date.parse(publishAt) > Date.now() && publishAt.slice(0, 16) === day, refused, middle, before: standing.public, alone: alone.standing.public,
+      left: left.entries.map(({ targetId, settled }) => settled === (targetId === id)), end: end?.endAt.slice(0, 10),
     };
   });
 }
