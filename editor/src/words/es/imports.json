@@ -300,8 +300,8 @@
     "Todo lo que es diferente"
   ],
   "Moved.become_locations": [
-    "{locations} with one page design. Under Locations, one change reaches all of them, or only some.",
-    "{locations} con una sola maquetación de página. En Sedes, un cambio llega a todas, o solo a algunas."
+    "{locations} with one layout. Under Locations, one change reaches all of them, or only some.",
+    "{locations} con una sola maquetación. En Sedes, un cambio llega a todas, o solo a algunas."
   ],
   "Moved.colors_of_the_old_site": [
     "Colors of the old site",

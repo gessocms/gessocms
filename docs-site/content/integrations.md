@@ -1,6 +1,6 @@
 +++
 title = "Integrations"
-description = "Nine first-party extensions, signed webhooks, messages to Slack and Discord, zip import, the public content API tester, and AI."
+description = "Eleven first-party extensions, signed webhooks, messages to Slack and Discord, zip import, the public content API tester, and AI."
 +++
 
 Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. Blocks and small programs that other people made come in as [add-ons](@/addons.md). Native `.so` plugins will not be added.

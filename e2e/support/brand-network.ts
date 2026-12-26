@@ -35,7 +35,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
       wrong.push(...(await page.evaluate(checkScreen, { headings: true })).map((problem) => `${name}: ${problem}`));
       await shot(page, name);
     };
-    const screen = (site: Site, part = '') => site.editor.goto(`${site.base}/editor/?tab=Locations${part && `&part=${part}`}`);
+    const screen = (site: Site, view = '') => site.editor.goto(`${site.base}/editor/?tab=Locations${view && `&view=${view}`}`);
     const shown = async (path: string, holds: (html: string) => boolean) => {
       for (let i = 0; i < 100; i++) {
         const html = await fetch(`${home.base}${path}`).then((r) => (r.ok ? r.text() : ''));
@@ -89,7 +89,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await button(office, 'I have it').click();
 
     // What it shares.
-    await office.getByRole('tab', { name: 'Shared' }).click();
+    await office.getByRole('link', { name: 'Shared', exact: true }).click();
     await button(office, 'Share something').click();
     const choose = office.getByRole('dialog', { name: 'Share something' });
     await choose.getByLabel('Visit us').check();
@@ -115,8 +115,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await button(office, 'Send a change').first().click();
     await office.getByText('is empty there').waitFor();
     await look(office, 'missing');
-    await button(office, 'Locations').click();
-    await office.getByRole('tab', { name: 'Locations' }).click();
+    await screen(head);
     await button(office, 'Edit Austin').click();
     await office.getByRole('dialog', { name: 'Edit Austin' }).getByLabel('{phone}').fill('555 0100');
     await button(office.getByRole('dialog', { name: 'Edit Austin' }), 'Save').click();
@@ -125,7 +124,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await office.getByText('See “Visit us” as it is in').waitFor();
     const missing = await office.getByText('is empty there').count();
     await button(office, 'Publish at 1 location').click();
-    await office.getByText('1 of 1 location live').waitFor();
+    await office.getByText('Online at 1 of 1').waitFor();
     await look(office, 'changes');
     const first = await shown('/visit/', (html) => html.includes('Visit us in Austin, call 555 0100.'));
 
@@ -176,17 +175,17 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await look(local, 'ask');
     await button(local, 'Ask head office').click();
     await local.getByText('Waits for an answer').first().waitFor();
-    await screen(head, 'requests');
+    await screen(head, 'services');
     await office.getByLabel(/Austin: Switch on Laser/).check();
     await look(office, 'requests');
-    await button(office, 'Agree (1)').click();
-    await office.getByText('Agreed.').waitFor();
+    await button(office, 'Approve (1)').click();
+    await office.getByText('Approved.').waitFor();
     await look(office, 'answered');
     const on = await shown('/services/laser/', (html) => html.includes('Laser') && !html.includes('http-equiv="refresh"'));
 
     // Back everywhere, and away.
     await screen(head, 'changes');
-    const again = button(office, 'Take back: Visit us');
+    const again = button(office, 'Take it back: Visit us');
     await again.focus();
     await office.keyboard.press('Enter');
     await look(office, 'take back');
@@ -195,7 +194,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     // The keyboard is back where it was, and comes to the end of the window by itself.
     const keys = await again.evaluate((one) => one === document.activeElement);
     await office.keyboard.press('Enter');
-    const last = button(office, 'Take back everywhere');
+    const last = button(office.getByRole('dialog'), 'Take it back');
     for (let i = 0; i < 5 && !(await last.evaluate((one) => one === document.activeElement)); i++) await office.keyboard.press('Tab');
     await office.keyboard.press('Enter');
     const back = await shown('/visit/', (html) => html.includes('Visit us in Austin') && html.includes('Our team in Austin'));

@@ -5,7 +5,7 @@ description = "Install add-ons that other people made, decide what their program
 
 An add-on brings blocks for your pages, a small program, or both. It is one file, and it ends in `.gesso-addon.json`. There is no store: you get the file from its author.
 
-The ten tools that come with Gesso are something else, see [Integrations](@/integrations.md#first-party-extensions).
+The eleven tools that come with Gesso are something else, see [Integrations](@/integrations.md#first-party-extensions).
 
 ## Use one
 

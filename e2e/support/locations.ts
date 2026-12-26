@@ -2,6 +2,7 @@
 import type { Browser, Page } from 'playwright-core';
 import { cutOff } from './languages.ts';
 import { call, withSite, type Site } from './parity.ts';
+import { checkScreen } from './screen-check.ts';
 
 interface Overview {
   collection: { id: string; template: string };
@@ -152,7 +153,7 @@ export function chainInLanguages(browser: Browser, bin: string): Promise<string[
     const places = ['?tab=Locations', '?tab=Locations&view=changes', '?tab=Locations&view=services', '?tab=Locations&view=added', `?item=${all.rows[0]!.id}`];
     for (const language of ['en', 'pt-BR', 'es']) {
       await editor.context().addCookies([{ name: 'gesso_language', value: language, domain: 'localhost', path: '/editor' }]);
-      for (const place of places)
+      for (const place of places) {
         for (const width of [390, 1440]) {
           await editor.setViewportSize({ width, height: 900 });
           await editor.goto(`${base}/editor/${place}`);
@@ -160,6 +161,14 @@ export function chainInLanguages(browser: Browser, bin: string): Promise<string[
           await editor.waitForLoadState('networkidle');
           for (const problem of await editor.evaluate(cutOff)) found.add(`${language}, ${place}, ${width} px: ${problem}`);
         }
+        if (language !== 'en') continue;
+        for (const colorScheme of ['dark', 'light'] as const) {
+          await editor.emulateMedia({ colorScheme });
+          // Buttons take a moment to change their color.
+          await editor.waitForTimeout(300);
+          for (const problem of await editor.evaluate(checkScreen, { headings: true })) found.add(`${place}, ${colorScheme}: ${problem}`);
+        }
+      }
     }
     return [...found];
   });

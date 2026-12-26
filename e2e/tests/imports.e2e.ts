@@ -48,6 +48,6 @@ test('twelve websites of one brand become one site with locations', { timeout: 1
   const { questions, compared, ...seen } = await moveNetwork(browser, BIN);
   expect(questions).toContain('Braces is not offered (2)');
   expect(questions).toContain('Price of Cleaning');
-  expect(seen).toEqual({ old: '/locations/denver/', braces: [true, false], price: true });
+  expect(seen).toEqual({ old: '/locations/denver/', offered: [false, 11], braces: [true, false], price: true });
   expect(compared > 0).toBe(true);
 });

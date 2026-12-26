@@ -173,7 +173,7 @@ declare -A ON_DEMAND=(
   # Asks sooner who is signed in while an edit waits for that person (0.1 KB, saves.js too).
   # Asks for what belongs to one location, which is in locationParts.js (0.3 KB).
   # Shows at an entry of head office what cannot be changed there (0.2 KB).
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69632}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69760}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -196,8 +196,8 @@ declare -A ON_DEMAND=(
   # Knows the types that belong to locations (0.6 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-51328}"
   # Head office of a chain: the list of its locations, one change for many, who offers what, what they added,
-  # and the table as a file. It has the fields of the content workspace and its dialog for many entries.
-  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-60736}"
+  # and the table as a file, beside the websites of a network. It has the fields of the content workspace and its dialog for many entries.
+  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-63488}"
   # What belongs to one location, below the fields of its entry,
   ["${DIST}/assets/locationParts.js"]="${LOCATION_PARTS_BUDGET_BYTES:-38272}"
   # and what locations may do with a block, in the design panel.
@@ -359,17 +359,19 @@ declare -A ON_DEMAND=(
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
   # Tells files that the export spoiled from those that the old site can still give (0.1 KB).
-  # The report lists each old page with the new one, what differs, and the minutes of work (1.4 KB).
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-32640}"
+  # The report lists each old page with the new one, what differs, and the minutes of work (1.4 KB),
+  # leads to the locations that it made, and tells the menu (0.4 KB).
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-33024}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
-  # Asks about the old look, forms, and what is different at one location (1.1 KB).
-  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-14720}"
+  # Asks about the old look, forms, and what is different at one location (1.3 KB).
+  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-14912}"
   # An old page beside the new one, once somebody asks for it.
-  ["${DIST}/assets/importCompare.js"]="${IMPORT_COMPARE_BUDGET_BYTES:-10112}"
+  ["${DIST}/assets/importCompare.js"]="${IMPORT_COMPARE_BUDGET_BYTES:-10176}"
   # One brand with many websites: locations with groups, values and a table from a file, what is shared,
-  # services with exceptions, changes with progress, requests, and the side of a location.
-  ["${DIST}/assets/brand.js"]="${BRAND_BUDGET_BYTES:-30720}"
+  # services with exceptions, changes with progress, requests, and the side of a location. The rule for
+  # where something is, and the words for a change, are those of locations.js (11 KB, loaded once for both).
+  ["${DIST}/assets/brand.js"]="${BRAND_BUDGET_BYTES:-42368}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9344}"
@@ -396,8 +398,8 @@ declare -A ON_DEMAND=(
   # Hears at once what waits, and tells about releases (0.8 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the screen of the locations (0.2 KB).
-  # The menu has an entry for one brand with many websites, and what waits there (0.1 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-36288}"
+  # The menu has the parts of the screen for all locations, and what waits there (0.9 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-37184}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
   # Names the part of the site that a role is for (0.4 KB).

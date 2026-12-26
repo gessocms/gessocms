@@ -16,7 +16,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Visual editor.** Click a text on the page and type. Under **Build** you see the layers of the page and change how each block looks. Undo, and a history with the changes marked. The workspace holds pages, posts, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Two-step sign-in that owners can require per role, optional WebAuthn passkeys, account recovery, and multi-device session management. Owners invite teammates.
 - **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the workspace and by email, and owners get an audit log.
-- **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary.
+- **Eleven first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, publish stats, and two for brands with many locations: a page for each, or a website for each. They ship in the binary.
 - **Add-ons from others.** Blocks and small programs in one file. A program does only what an owner allows, without files or network. There is no store.
 - **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and content types only.
@@ -35,7 +35,7 @@ Later: multi-site.
 | Server | Rust, axum, tokio |
 | Database | SQLite via sqlx |
 | Editor | Preact + TypeScript + Vite, embedded in the binary |
-| Extensions | Nine first-party exporters in the binary. Blocks from a template, and WebAssembly programs in [wasmi](https://github.com/wasmi-labs/wasmi), from [others](@/addons.md). |
+| Extensions | Eleven first-party extensions in the binary. Blocks from a template, and WebAssembly programs in [wasmi](https://github.com/wasmi-labs/wasmi), from [others](@/addons.md). |
 | Browser tests | e2e |
 
 ## These docs

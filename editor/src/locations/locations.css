@@ -48,7 +48,7 @@ button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; f
 .loc-more > summary { cursor: pointer; font-size: var(--text-ui); }
 .loc-more[open] { display: grid; gap: var(--space-3); }
 .loc-matrix { overflow: auto; }
-.loc-matrix th:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; max-width: 240px; background: var(--page); text-align: left; font-weight: inherit; }
+.loc-matrix th:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; max-width: 240px; background: var(--surface); text-align: left; font-weight: inherit; }
 .loc-matrix th[scope=col] { vertical-align: bottom; }
 .loc-matrix th > button { padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .loc-matrix td { text-align: left; }

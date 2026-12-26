@@ -74,7 +74,7 @@
   "JobView.you_stopped_this_import_what": "You stopped this import. What was made until then is still there.",
   "Moved.all_like_the_others": "All like the others",
   "Moved.all_of_them": "Everything that is different",
-  "Moved.become_locations": "{locations} with one page design. Under Locations, one change reaches all of them, or only some.",
+  "Moved.become_locations": "{locations} with one layout. Under Locations, one change reaches all of them, or only some.",
   "Moved.colors_of_the_old_site": "Colors of the old site",
   "Moved.everything_else_is_shared": "What all locations say is shared, and each has its own address, hours and people. {total} different at one location. Decide whether it stays so.",
   "Moved.fonts": "Fonts: {fonts}. A font that isn’t here becomes the one closest to it.",

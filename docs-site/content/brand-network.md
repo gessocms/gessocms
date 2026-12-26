@@ -5,7 +5,7 @@ description = "Head office and a website for each location: what is shared, how 
 
 A brand with many shops can have a website for each of them. Head office writes what is the same everywhere. Each location has a Gesso of its own, on the same server or on one of its own, and keeps what it writes itself. No other service is between them.
 
-This page is about a website for each location. When all locations are in one website, you do not need it.
+This page is about a website for each location. When each location is a page in one website, [Locations](@/locations.md) is what you want. Both can be on: the screen **Locations** is the same one, and shows first the locations with a page and below them those with a website of their own.
 
 It is off until an owner turns it on: **Settings → Add-ons → Tools → Brand network**, on both sides. While it is off, nothing of it shows and nothing runs.
 
@@ -13,10 +13,10 @@ It is off until an owner turns it on: **Settings → Add-ons → Tools → Brand
 
 ### Start
 
-1. Turn on **Brand network**, then open **Settings → Locations**.
+1. Turn on **Brand network**, then open **Locations** in the menu.
 2. Choose **Head office**, write the name of the brand, and **Make this head office**.
 3. Under **Shared**, choose **Share something**: pages, shared parts, content types with their entries, forms and the look with the menu. What they need goes along by itself, such as pictures or a form on a page.
-4. Under **Locations**, add your locations, one by one or with **Table from a file**. Each gets an invitation, shown once.
+4. On the first screen, add your locations, one by one with **New location** or from a spreadsheet with **Bring a CSV file**. Each gets an invitation, shown once.
 5. Choose **Send a change** and publish it.
 
 The website of head office is a website like any other. Visitors see it if you publish it, or it is only the place where you write. What you share goes out as its drafts are, so you do not have to publish anything here first.
@@ -37,6 +37,8 @@ Head tags and statistics are never shared, because they can hold scripts. Each w
 
 Write `{city}` or `{phone}` in a text, and each location shows its own: "Visit us in {city}, call {phone}". **Settings** on the same screen names the values, the table of locations fills them in, and a location can correct its own. They work in texts, links, titles and descriptions.
 
+When this website also has locations with a page of their own, `{town}` and the other names of their fields stand for those in the layout of these pages. A name can mean only one of the two.
+
 A text with a value belongs to locations. Head office cannot publish it on its own website, where nobody knows which city is meant.
 
 If a value is missing, **Send a change** names it with its locations before anything goes out. What needs it does not change there until somebody fills it in. Visitors never see `{phone}`.
@@ -56,23 +58,23 @@ Edit what you like, on as many pages as you like. Then **Send a change** is one 
 
 When a location has its own version, you choose: **Keep theirs**, which is the default, or **Replace them**. A version that is replaced stays in the history of that page.
 
-To be careful, send it to one or two locations first and look at them. Then choose **Send to all locations** at the same change.
+To be careful, send it to one or two locations first and look at them. Then open **Changed for many** and choose **On all the others too**.
 
-**Changes** shows how far each one has come, who is missing and why. A location that is switched off gets it when it is back. **Take back** returns everybody to what was there before.
+**Changed for many** shows how far each one has come, who is missing and why. A location that is switched off gets it when it is back. **Take it back** returns everybody to what was there before.
 
 A new location gets what applies to it as soon as it connects. You do not send anything again.
 
 ### Services with exceptions
 
-Share a content type, such as Services or Offers. Each of its entries is then at all locations, at all except some, or only at some. **Services** shows entries and locations as one table: tick or clear boxes, a whole column if you like, and **Save and publish**. Below the name of an entry is its rule. "All except Austin" stays true for locations that join next year.
+Share a content type, such as Services or Offers. Each of its entries is then at all locations, at all except some, or only at some. **Who offers what** shows entries and locations as one table: tick or clear boxes, a whole column if you like, and **Save and publish**. Choose the rule below the name of an entry to say it for all: **All locations**, **All except …** or **Only …**. "All locations except Austin" stays true for locations that join next year.
 
 Where an entry is off, it is gone from lists, search, the sitemap and structured data. Its own page leads to the page above it, and links to it in texts of head office become plain text.
 
 ### Requests
 
-A location asks, you decide, singly or many at once: switch a service on or off, or put online what it wrote in a place that you read first. Nothing changes until you agree. For a location that you trust, tick **It switches services on and off without asking**.
+A location asks, you approve or decline, singly or many at once. Requests to switch a service on or off are above the table of **Who offers what**. What a location wrote in a place that you read first is under **Added by locations**. The menu shows how many wait. Nothing changes until you approve. For a location that you trust, tick **It switches services on and off without asking**.
 
-**What locations added** lists the sections that locations wrote. **Use for all locations** makes a shared part of one, as a draft. Its pictures do not come along; the screen says so.
+**Added by locations** lists the sections that locations wrote. **Use for all locations** makes a shared part of one, as a draft. Its pictures do not come along; the screen says so.
 
 ## A location
 
@@ -80,14 +82,14 @@ A location asks, you decide, singly or many at once: switch a service on or off,
 
 You need the invitation from head office. It counts once and for seven days.
 
-- **You have a Gesso already:** turn on **Brand network**, open **Settings → Locations**, choose **A location** and paste it. Your pages stay as they are.
+- **You have a Gesso already:** turn on **Brand network**, open **Locations** in the menu, choose **A location** and paste it. Your pages stay as they are.
 - **You have a new, empty server:** run this once, then start Gesso as usual and make an account on its first screen.
 
 ```bash
 gesso join gesso-location-eyJhIjoi…
 ```
 
-The screen is called **Head office** now, and stands in the menu under **Settings** and on its own.
+The screen is called **Head office** now, in the menu too.
 
 ### What is new
 

@@ -169,7 +169,7 @@ export function moveSheet(browser: Browser, bin: string) {
 const NETWORK = resolve(import.meta.dirname, '../../crates/gesso-server/tests/fixtures/import/network');
 
 /** A dentist with twelve locations, each with a website: one site afterwards, and a decision about each difference. */
-export function moveNetwork(browser: Browser, bin: string) {
+export function moveNetwork(browser: Browser, bin: string, shot: (page: Page, name: string) => Promise<unknown> = async () => {}) {
   return withSite(browser, bin, 'blank', async ({ base, editor, visitor }) => {
     const names = readdirSync(NETWORK).filter((name) => name.endsWith('.xml'));
     await choose(editor, base, 'brightside.zip', 'application/zip', zipStore(names.map((name) => ({ name, data: readFileSync(join(NETWORK, name)) }))));
@@ -177,6 +177,7 @@ export function moveNetwork(browser: Browser, bin: string) {
     const questions = await different.locator('summary').allInnerTexts();
     const denver = different.locator('details', { hasText: 'Braces is not offered' }).locator('label', { hasText: 'Denver' }).getByRole('combobox');
     await denver.selectOption({ label: 'Like the others' });
+    await shot(editor, 'review');
     // The test asks no other server for pictures.
     for (const host of await editor.getByRole('group', { name: 'Fetch files from' }).getByRole('checkbox').all()) await host.uncheck();
     await editor.getByText('You can take it back afterwards.').waitFor();
@@ -189,8 +190,24 @@ export function moveNetwork(browser: Browser, bin: string) {
     const old = one.path;
     const pages = editor.locator('section', { has: editor.getByRole('heading', { name: 'Old and new beside each other' }) });
     const compared = await pages.getByRole('listitem').count();
+    await shot(editor, 'done');
+    // What head office works with afterwards: the same screen as for a chain that began here.
+    await editor.getByRole('link', { name: 'Open Locations' }).click();
+    const office = editor.locator('main');
+    await office.getByText('12 locations', { exact: true }).waitFor();
+    // The menu knows about them by itself.
+    await editor.getByRole('navigation').getByRole('link', { name: 'Locations', exact: true }).first().waitFor();
+    await shot(editor, 'locations');
+    await editor.goto(`${base}/editor/?tab=Locations&view=services`);
+    const tucson = office.getByRole('row', { name: /Tucson/ }).getByRole('checkbox', { name: /^Braces/ });
+    await tucson.waitFor();
+    const offered = [await tucson.isChecked(), await office.getByRole('checkbox', { name: /^Braces/, checked: true }).count()];
+    await shot(editor, 'services');
+    await editor.goto(`${base}/editor/?tab=Locations&view=added`);
+    await office.getByRole('heading', { name: 'Sections' }).waitFor();
+    await shot(editor, 'added');
     return {
-      questions, old, compared,
+      questions, old, compared, offered,
       braces: [one, two].map(({ text }) => text.includes('Braces')),
       price: three.text.includes('$140'),
     };

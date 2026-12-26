@@ -7,6 +7,8 @@ A chain, a franchise or a practice with branches has one website with a page for
 
 Locations are an add-on that comes with Gesso. Switched off, it shows nothing and does nothing.
 
+When each location has a website of its own, use [Brand network](@/brand-network.md) for that. To bring a chain that is online elsewhere, [import it](@/import.md#many-locations).
+
 ## Start with an example
 
 On the first screen of a new site, choose **More starting points** and then **Several shops**. You get Freewheel, a made-up chain of twelve bicycle shops with a search by town, services with prices, news of single shops and opening hours. Its shops are drafts marked as examples. Write over them, or delete them and bring your own.
@@ -124,6 +126,10 @@ A change of the layout keeps all of it. If the layout no longer has the place th
 ## In other languages
 
 Each location, service and layout has its translation like [every other page](@/editor.md). Groups, services and changes count in all languages. A fact that somebody translated keeps its translation when head office changes it. A section from **Change for many** shows the same words in every language.
+
+## When your website belongs to a brand
+
+Head office of a [brand network](@/brand-network.md) can share the content type of the locations, its layout and the services. The add-on is turned on with them. What head office keeps **Fixed** stays so here too: a fixed service cannot be switched off for one location or get another price, and a fixed fact cannot be changed for many.
 
 ## Search engines
 

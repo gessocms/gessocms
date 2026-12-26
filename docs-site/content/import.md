@@ -116,6 +116,15 @@ For a network of websites, or separate websites of one brand, Gesso compares the
 
 Choose for each whether it stays so, or whether the location follows the others. You can answer a whole group at once.
 
+The import turns on the add-on **Locations** and sets it up with what it found. Afterwards you do not work through a hundred pages, but in one screen:
+
+- **Who offers what** has the services, with the exceptions and prices that you kept.
+- A sentence in other words is the **own version** of that location, in a part of the layout that is **Free to change**. **Use the shared one again** ends it.
+- A section that only one location has is under **Added by locations**, when it is made of headings, texts, pictures and buttons. Anything else stays in the field **Only at this location**.
+- **Change for many** changes a price, an opening time or a section for all of them, as [Locations](@/locations.md) says.
+
+A picture or a link that differs is a field of each location. If your site has locations already, the new ones join them and take your layout. If those are in another content type, the import says which one to choose. Taking the import back takes this back too.
+
 Old addresses such as `/denver/contact/` lead to the page of that location. If the websites had web addresses of their own, those can only lead here once they point at this site.
 
 ## Pages from an AI builder

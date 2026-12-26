@@ -42,6 +42,19 @@ There is no release yet. This is what the first one will contain.
 
 **Many locations**
 
+- **Locations**, off by default: one website for a chain, with a page for each
+  shop from one layout, a search by town or postcode, opening hours with
+  exceptions, and texts that take in the values of each shop.
+- One change for all shops, for a group or for a few, with a look at three real
+  pages before, a begin and an end on the clock of each shop, a trial at a few
+  first, and one click to take it back everywhere.
+- Services that all shops offer, all except some, or only some. A shop asks head
+  office before it switches one on or off.
+- Parts of the layout that a shop may change, and places where it may add
+  sections. Changes of the layout keep what shops wrote.
+- All facts of all shops as a table, out to a spreadsheet and back.
+- An import of a chain, from one export or from a website for each location,
+  becomes locations with one layout, and asks about each difference before.
 - **Brand network**, off by default: one head office, and a website for each
   location on any server. Head office shares pages, parts, content types and the
   look, and one change reaches all locations, all except some, or only some, at
@@ -49,7 +62,7 @@ There is no release yet. This is what the first one will contain.
   back everywhere.
 - Texts with values of each location, such as `{city}`. A missing one is named
   before anything goes out and is never shown to visitors.
-- Services that all locations have, except some. Locations ask to switch them on
+- Services that all websites have, except some. Locations ask to switch them on
   or off, and add sections of their own in places that head office keeps.
 - `gesso join` connects a new, empty website to its head office.
 
@@ -111,20 +124,6 @@ There is no release yet. This is what the first one will contain.
 - Add-ons that other people made: blocks from a checked template, and small
   programs that do only what an owner allows. An owner installs them from a
   file. `gesso addon` makes such a file, and there is a guide with two examples.
-
-**Many locations**
-
-- Locations, an add-on that is off until an owner turns it on: one website for a
-  chain, with a page for each shop from one layout, a search by town or postcode,
-  opening hours with exceptions, and texts that take in the values of each shop.
-- One change for all shops, for a group or for a few, with a look at three real
-  pages before, a begin and an end on the clock of each shop, a trial at a few
-  first, and one click to take it back everywhere.
-- Services that all shops offer, all except some, or only some. A shop asks head
-  office before it switches one on or off.
-- Parts of the layout that a shop may change, and places where it may add
-  sections. Changes of the layout keep what shops wrote.
-- All facts of all shops as a table, out to a spreadsheet and back.
 
 **Going online**
 
