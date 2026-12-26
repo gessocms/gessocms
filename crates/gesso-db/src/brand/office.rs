@@ -421,23 +421,28 @@ pub struct Thing {
     pub rules: Rules,
     /// It was sent, and is not shared any more.
     pub dropped: bool,
+    /// What it is a translation of. It goes wherever that goes, by its rules.
+    pub original: Option<String>,
 }
 
 pub async fn things_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Thing>, DbError> {
-    let rows: Vec<(String, String, String, String, bool)> = sqlx::query_as(
-        "SELECT id, kind, sharing, rules_json, dropped FROM brand_things WHERE site_id = ? ORDER BY id",
+    type Row = (String, String, String, String, bool, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, kind, sharing, rules_json, dropped, original_id FROM brand_things
+         WHERE site_id = ? ORDER BY id",
     )
     .bind(site)
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, kind, sharing, rules, dropped)| {
+        .map(|(id, kind, sharing, rules, dropped, original)| {
             Ok(Thing {
                 id,
                 kind,
                 sharing: Sharing::read(&sharing),
                 rules: serde_json::from_str(&rules)?,
                 dropped,
+                original,
             })
         })
         .collect()
@@ -449,15 +454,17 @@ pub async fn share_in(
     thing: &Thing,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO brand_things (id, site_id, kind, sharing, rules_json) VALUES (?, ?, ?, ?, ?)
+        "INSERT INTO brand_things (id, site_id, kind, sharing, rules_json, original_id)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET sharing = excluded.sharing, rules_json = excluded.rules_json,
-             dropped = 0",
+             original_id = excluded.original_id, dropped = 0",
     )
     .bind(&thing.id)
     .bind(site)
     .bind(&thing.kind)
     .bind(thing.sharing.as_str())
     .bind(serde_json::to_string(&thing.rules)?)
+    .bind(&thing.original)
     .execute(conn)
     .await?;
     Ok(())
@@ -486,12 +493,14 @@ pub async fn share_entry_in(
     id: &str,
 ) -> Result<(), DbError> {
     let done = sqlx::query(
-        "INSERT INTO brand_things (id, site_id, kind, sharing)
-         SELECT i.id, ?1, 'entry', 'fixed' FROM items i
-         JOIN collections c ON c.id = i.collection_id WHERE i.id = ?2 AND c.site_id = ?1
-         UNION ALL SELECT id, site_id, kind, sharing FROM brand_things WHERE id = ?2 AND site_id = ?1
+        "INSERT INTO brand_things (id, site_id, kind, sharing, original_id)
+         SELECT i.id, ?1, 'entry', 'fixed', t.original_id FROM items i
+         JOIN collections c ON c.id = i.collection_id
+         LEFT JOIN translations t ON t.target_id = i.id WHERE i.id = ?2 AND c.site_id = ?1
+         UNION ALL SELECT id, site_id, kind, sharing, original_id FROM brand_things
+         WHERE id = ?2 AND site_id = ?1
          LIMIT 1
-         ON CONFLICT (id) DO UPDATE SET dropped = 0",
+         ON CONFLICT (id) DO UPDATE SET dropped = 0, original_id = excluded.original_id",
     )
     .bind(site)
     .bind(id)
@@ -869,6 +878,16 @@ impl Network {
             let fields = of.get(&thing.id).and_then(|of| rules.get(of));
             thing.rules.fields = fields.cloned().unwrap_or_default();
         }
+        let shared: HashMap<String, (Sharing, Rules)> = things
+            .iter()
+            .map(|thing| (thing.id.clone(), (thing.sharing, thing.rules.clone())))
+            .collect();
+        for thing in &mut things {
+            let of = thing.original.as_ref().and_then(|of| shared.get(of));
+            if let Some((sharing, rules)) = of {
+                (thing.sharing, thing.rules) = (*sharing, rules.clone());
+            }
+        }
         let locations = locations_in(conn, site).await?;
         let members = members_in(conn, site).await?;
         let mut changes = changes_in(conn, site, i64::MAX).await?;
@@ -922,8 +941,17 @@ impl Network {
             && change.ends.as_ref().is_none_or(|to| clock() < *to)
     }
 
+    /// The one whose rule counts for a thing: a translation goes with its original.
+    pub fn original<'a>(&'a self, thing: &'a str) -> &'a str {
+        let known = self.things.get(thing);
+        known
+            .and_then(|known| known.original.as_deref())
+            .unwrap_or(thing)
+    }
+
     /// Where a thing is, for one location: the newest rule that reaches it.
     pub fn audience(&self, thing: &str, location: &Location, now: i64) -> Audience {
+        let thing = self.original(thing);
         let layers = self.layers.get(thing).into_iter().flatten().rev();
         layers
             .filter(|(_, layer)| layer.audience.is_some())
@@ -934,6 +962,7 @@ impl Network {
 
     /// The rule that a new one starts from: what was last said about a thing.
     pub fn rule(&self, thing: &str) -> Audience {
+        let thing = self.original(thing);
         let layers = self.layers.get(thing).into_iter().flatten().rev();
         layers
             .filter_map(|(_, layer)| layer.audience.clone())

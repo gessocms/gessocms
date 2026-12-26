@@ -1029,3 +1029,109 @@ async fn who_may_do_what_on_both_sides() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_with_a_day_waits_for_it_after_the_answer() {
+    let net = Net::new().await;
+    let (of, entries) = net.services(&["laser", "facial"]).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    let there = |web: &Web| {
+        let page = web.page("services/laser");
+        page.is_some_and(|html| !html.contains("refresh"))
+    };
+    let ask = json!({ "kind": "off", "thing": entries[0], "reason": "", "day": "2099-01-01" });
+    web.post("/home/requests", ask).await;
+    let inbox = net.head.get("/requests").await;
+    let yes = json!({ "ids": [inbox["requests"][0]["id"]], "yes": true });
+    net.head.post("/requests", yes).await;
+    net.settled().await;
+    assert!(there(&web), "its day has not come");
+    sqlx::query("UPDATE brand_requests SET due_at = 1")
+        .execute(&net.head.app.pool)
+        .await
+        .unwrap();
+    // Whatever wakes the server up. By itself it wakes up on that day.
+    net.send(&[&of]).await;
+    let until = tokio::time::Instant::now() + Duration::from_secs(30);
+    while there(&web) {
+        assert!(tokio::time::Instant::now() < until);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_travels_with_its_translation_and_goes_back_with_it() {
+    let net = Net::new().await;
+    let speak = json!({ "languages": ["es"] });
+    net.head.owner.patch("/sites/s", speak).await.expect(200);
+    let words = text("Visit us in {city}");
+    let block = words["id"].as_str().unwrap().to_owned();
+    let page = net.head.new_page("visit", vec![words]).await;
+    let say = |words: &'static str| {
+        let mut texts = json!({ "$title": { "text": "Visita" } });
+        texts[format!("{block}.text")] = json!({ "text": words });
+        let path = format!("/pages/{page}/languages/es");
+        let owner = &net.head.owner;
+        async move { owner.post(&path, json!({ "texts": texts })).await }
+    };
+    let made = say("Ven a {city}").await.expect(201).json();
+    let own = made["own"]["id"].as_str().unwrap().to_owned();
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+    let spanish = |web: &Web| web.page("es/visita").unwrap_or_default();
+    assert!(web.page("visit").unwrap().contains("Visit us in Austin"));
+    assert!(spanish(&web).contains("Ven a Austin"), "{}", spanish(&web));
+
+    let patch = json!([{ "op": "set", "id": block, "prop": "text", "value": "Ven hoy a {city}" }]);
+    net.head.edit(&own, patch).await;
+    let news = net.head.get("/shared").await;
+    assert!(news.to_string().contains("changed"), "{news:#}");
+    let sent = net.send(&[&own]).await;
+    net.settled().await;
+    assert!(spanish(&web).contains("Ven hoy a Austin"));
+    let path = format!("/changes/{sent}/back");
+    net.head.post(&path, json!({})).await;
+    net.settled().await;
+    assert!(spanish(&web).contains("Ven a Austin"));
+    assert!(web.page("visit").unwrap().contains("Visit us in Austin"));
+
+    // It is where its original is, and goes with it.
+    let stop = json!({ "kind": "page", "sharing": null });
+    net.head.put(&format!("/shared/{page}"), stop).await;
+    net.settled().await;
+    let there = |slug: &str| web.page(slug).is_some_and(|html| !html.contains("refresh"));
+    assert!(!there("visit") && !there("es/visita"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_is_switched_off_in_every_language() {
+    let net = Net::new().await;
+    let speak = json!({ "languages": ["es"] });
+    net.head.owner.patch("/sites/s", speak).await.expect(200);
+    let (of, entries) = net.services(&["laser"]).await;
+    let texts = json!({ "title": { "text": "Depilacion" } });
+    let path = format!("/items/{}/languages/es", entries[0]);
+    let made = net.head.owner.post(&path, json!({ "texts": texts })).await;
+    let made = made.expect(201).json();
+    let own = made["own"]["path"]
+        .as_str()
+        .unwrap()
+        .trim_matches('/')
+        .to_owned();
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    let there = |slug: &str| web.page(slug).is_some_and(|html| !html.contains("refresh"));
+    assert!(there("services/laser") && there(&own), "{own}");
+    let site = net.head.get("/locations").await["locations"][0]["id"].clone();
+    for on in [false, true] {
+        let body = json!({ "entries": [entries[0]], "locations": [site], "on": on });
+        net.head.put("/services", body).await;
+        net.settled().await;
+        assert_eq!((there("services/laser"), there(&own)), (on, on));
+    }
+}

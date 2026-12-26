@@ -63,6 +63,7 @@ CREATE TABLE brand_things (
     sharing     TEXT NOT NULL CHECK (sharing IN ('fixed', 'free', 'own')),
     dropped     INTEGER NOT NULL DEFAULT 0  -- not shared any more, but it was sent
                 CHECK (dropped IN (0, 1)),
+    original_id TEXT,                       -- a translation goes wherever this one goes
     rules_json  TEXT NOT NULL DEFAULT '{}'  -- fields that are free, blocks that may be added
                 CHECK (json_valid(rules_json))
 ) STRICT;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button, Input } from '../ui/controls';
+import { languageName } from '../pages/siteLanguages';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Badge, Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -86,7 +87,7 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
       {!changed.length && <p>{t('locations.Send.nothing_changed_since_the_last')}</p>}
       {shown.map((one) => <label class="check" key={one.id}>
         <input type="checkbox" checked={things.includes(one.id)} disabled={busy} onChange={(e) => setThings(e.currentTarget.checked ? [...things, one.id] : things.filter((id) => id !== one.id))} />
-        <span>{titleOf(one)} <small>{kindOf(one.kind)} · {STATES[one.state]}</small></span>
+        <span>{titleOf(one)} <small>{kindOf(one.kind)}{one.lang && ` · ${languageName(one.lang)}`} · {STATES[one.state]}</small></span>
       </label>)}
       {!more && shared.length > changed.length && <Button variant="ghost" onClick={() => setMore(true)}>{t('locations.Send.show_what_did_not_change')}</Button>}
       {errors.note('things')}

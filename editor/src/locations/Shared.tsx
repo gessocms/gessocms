@@ -34,8 +34,8 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
       setProblem(messageOf(cause));
     }
   };
-  const all = value.shared.filter((one) => one.kind !== 'entry');
-  const entries = (of: string) => value.shared.filter((one) => one.kind === 'entry' && one.of === of);
+  const all = value.shared.filter((one) => one.kind !== 'entry' && !one.original);
+  const entries = (of: string) => value.shared.filter((one) => one.kind === 'entry' && one.of === of && !one.original);
   const waits = value.shared.filter((one) => one.state !== 'same').length;
   const add = <Button onClick={() => setAdding(true)}>{t('locations.Shared.share_something')}</Button>;
   return <div class="brand-part">
@@ -59,12 +59,13 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
       </div>
       <ul class="settings-list brand-shared">{all.map((one) => {
         const of = one.kind === 'type' ? entries(one.id) : [];
-        const news = [one, ...of].filter(({ state }) => state !== 'same').length;
+        const group = [one, ...of];
+        const news = value.shared.some((it) => it.state !== 'same' && group.some(({ id }) => id === it.id || id === it.original));
         return <li class="settings-card" key={one.id}>
           <div class="settings-row">
             <div>
               <h2>{titleOf(one)}</h2>
-              <p>{kindOf(one.kind)}{!!of.length && ' · ' + t('locations.Shared.entries', { count: of.length })} {!!news && <Badge tone="plan">{one.state === 'new' ? t('locations.Shared.not_sent_yet') : t('locations.Shared.changed_since_it_was_sent')}</Badge>}</p>
+              <p>{kindOf(one.kind)}{!!of.length && ' · ' + t('locations.Shared.entries', { count: of.length })} {news && <Badge tone="plan">{one.state === 'new' ? t('locations.Shared.not_sent_yet') : t('locations.Shared.changed_since_it_was_sent')}</Badge>}</p>
             </div>
             <div class="settings-actions">
               <Select aria-label={t('locations.Shared.what_locations_may_do_with', { one: titleOf(one) })} value={one.sharing} onChange={(e) => void save(one.id, one.kind, e.currentTarget.value as Sharing, one.rules)}>

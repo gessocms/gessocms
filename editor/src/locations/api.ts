@@ -45,6 +45,9 @@ export interface Shared {
   kind: string;
   title: string;
   of: string | null;
+  /** What it is a translation of, and into which language. */
+  original: string | null;
+  lang: string | null;
   sharing: Sharing;
   rules: Rules;
   state: 'new' | 'changed' | 'same' | 'gone';

@@ -15,7 +15,7 @@ use gesso_core::roles::Permission;
 use gesso_core::values::{is_key, Filler, Values, MAX_KEY};
 use gesso_db::brand::office::{self, Change, Layer, Location, Network, Office, Request, Thing};
 use gesso_db::brand::{Audience, Rules, Sharing};
-use gesso_db::{audit, collections, DbError};
+use gesso_db::{audit, collections, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -500,7 +500,15 @@ struct Found {
     state: &'static str,
 }
 
-/// Everything that is shared, with the entries of shared content types.
+/// The translations of something, which go wherever it goes.
+async fn translated_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<String>, DbError> {
+    let all = translations::group_in(conn, id).await?.into_iter();
+    let of = all.filter(|one| one.original.as_deref() == Some(id));
+    Ok(of.map(|one| one.target.id).collect())
+}
+
+/// Everything that is shared, with the entries of shared content types and
+/// with translations.
 async fn found_in(
     conn: &mut SqliteConnection,
     site: &str,
@@ -533,7 +541,22 @@ async fn found_in(
                     ..Rules::default()
                 },
                 dropped: false,
+                original: None,
             });
+        }
+    }
+    for of in all.clone() {
+        for id in translated_in(conn, &of.id).await? {
+            let there = all.iter().position(|one| one.id == id);
+            let one = Thing {
+                original: Some(of.id.clone()),
+                id,
+                ..of.clone()
+            };
+            match there {
+                Some(at) => all[at] = one,
+                None => all.push(one),
+            }
         }
     }
     let mut out = Vec::new();
@@ -576,6 +599,8 @@ async fn others_in(
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT id, iif(page_kind = 'item_template', 'layout', page_kind) AS kind, title FROM pages
           WHERE site_id = ?1 AND deleted_at IS NULL AND page_kind IN ('page', 'part', 'item_template')
+            AND id NOT IN (SELECT target_id FROM translations
+                           WHERE site_id = ?1 AND original_id IS NOT NULL)
          UNION ALL SELECT id, 'type', name FROM collections WHERE site_id = ?1
          UNION ALL SELECT id, 'form', title FROM forms WHERE site_id = ?1
          UNION ALL SELECT ?1, 'look', '' ORDER BY 2, 3",
@@ -587,6 +612,11 @@ async fn others_in(
         .into_iter()
         .filter(|(id, ..)| network.things.get(id).is_none_or(|thing| thing.dropped))
         .collect())
+}
+
+fn lang_of(one: &Found) -> Option<&str> {
+    let says = one.written.as_ref()?.says.as_ref()?;
+    Some(&says.lang)
 }
 
 async fn shared(
@@ -617,6 +647,7 @@ async fn shared(
                 What::Entry { of, .. } | What::Layout { of, .. } => Some(of.clone()),
                 _ => None,
             });
+        let lang = lang_of(&one);
         let fields = match &one.written.as_ref().map(|written| &written.what) {
             Some(What::Type { fields, .. }) => fields
                 .iter()
@@ -626,6 +657,7 @@ async fn shared(
         };
         out.push(json!({
             "id": one.thing.id, "kind": one.thing.kind, "title": title, "of": of,
+            "original": one.thing.original, "lang": lang,
             "sharing": one.thing.sharing, "rules": one.thing.rules, "state": one.state,
             "fields": fields, "audience": network.rule(&one.thing.id),
         }));
@@ -686,6 +718,7 @@ async fn share(
                 sharing,
                 rules: body.rules,
                 dropped: false,
+                original: None,
             };
             office::share_in(&mut tx, &site, &thing).await?;
             // What is free there changes at once; what it says does not.
@@ -704,6 +737,16 @@ async fn share(
                         .map(|(id, _)| id),
                 );
             }
+            for id in all.clone() {
+                all.extend(translated_in(&mut tx, &id).await?);
+            }
+            // Also those that are in the trash by now.
+            let known = network.things.values();
+            let with = known.filter(|one| one.original.as_ref().is_some_and(|of| all.contains(of)));
+            let with: Vec<String> = with.map(|one| one.id.clone()).collect();
+            all.extend(with);
+            all.sort_unstable();
+            all.dedup();
             let was_sent = |id: &String| network.newest(id).is_some_and(|last| !last.gone);
             let gone = all.iter().filter(|id| was_sent(id)).map(|id| Layer {
                 thing: id.clone(),
@@ -806,11 +849,22 @@ async fn ready_in(
         .values()
         .filter(|one| one.state != "same")
         .filter(|one| match &one.written {
+            _ if one
+                .thing
+                .original
+                .as_ref()
+                .is_some_and(|of| chosen.contains(of)) =>
+            {
+                true
+            }
             Some(Written {
                 what: What::Entry { of, .. },
                 ..
             }) => chosen.contains(of),
-            _ => one.state == "gone" && one.thing.kind == "entry",
+            _ => {
+                let part = one.thing.kind == "entry" || one.thing.original.is_some();
+                one.state == "gone" && part
+            }
         })
         .map(|one| one.thing.id.clone())
         .collect();
@@ -822,6 +876,7 @@ async fn ready_in(
             continue;
         };
         let (mut ids, slugs) = thing::needs(written);
+        ids.extend(translated_in(conn, &id).await?);
         for slug in slugs {
             if let Some(of) = collections::by_slug_in(conn, site, &slug).await? {
                 ids.insert(of.id);
@@ -842,6 +897,7 @@ async fn ready_in(
                     sharing: Sharing::Fixed,
                     rules: Rules::default(),
                     dropped: false,
+                    original: written.says.as_ref().map(|says| says.of.clone()),
                 };
                 new.push(thing.clone());
                 let body = serde_json::to_string(&written).map_err(DbError::from)?;
@@ -906,6 +962,10 @@ async fn ready_in(
                 super::door::title_in(conn, &last.unwrap_or_default()).await?
             }
         };
+        // Those that nobody chose to share have no row yet.
+        if one.shared && one.thing.original.is_some() && one.state == "new" {
+            new.push(one.thing.clone());
+        }
         about.push(json!({
             "id": id, "kind": one.thing.kind, "title": title, "state": one.state, "along": !body.things.contains(id),
         }));
@@ -1034,6 +1094,7 @@ async fn entries_of_in(
             sharing: Sharing::Fixed,
             rules: Rules::default(),
             dropped: false,
+            original: written.says.as_ref().map(|says| says.of.clone()),
         };
         let body = serde_json::to_string(&written)?;
         all.push((
@@ -1413,6 +1474,7 @@ async fn switch(
     let network = Network::load_in(&mut tx, &site).await?;
     let mut layers = Vec::new();
     for id in &body.entries {
+        let id = network.original(id);
         office::share_entry_in(&mut tx, &site, id).await?;
         let audience = match (&body.audience, body.on) {
             (Some(audience), _) => audience.clone(),
@@ -1425,7 +1487,7 @@ async fn switch(
             }
         };
         layers.push(Layer {
-            thing: id.clone(),
+            thing: id.to_owned(),
             audience: Some(audience),
             ..Layer::default()
         });
@@ -1602,7 +1664,7 @@ pub(super) async fn answer_in(
             .and_then(|layer| layer.hash.clone());
         let title = super::door::title_in(conn, &last.unwrap_or_default()).await?;
         let layer = Layer {
-            thing: one.thing_id.clone(),
+            thing: network.original(&one.thing_id).to_owned(),
             audience: Some(rule),
             ..Layer::default()
         };
