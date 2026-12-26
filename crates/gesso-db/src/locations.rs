@@ -312,6 +312,23 @@ pub async fn setup_in(conn: &mut SqliteConnection, site: &str) -> Result<Option<
     Ok(Some(setup))
 }
 
+/// The names in braces that stand for what a location of this website says, in
+/// the layouts of the content type `of` when it is given.
+pub async fn names_of_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    of: Option<&str>,
+) -> Result<BTreeSet<String>, DbError> {
+    let places = site_in(conn, site).await?;
+    let places = places.filter(|(id, _)| of.is_none_or(|of| of == id));
+    let Some((places, _)) = places else {
+        return Ok(BTreeSet::new());
+    };
+    let fields = crate::collections::list_fields_on(conn, &places).await?;
+    let names = fields.into_iter().map(|field| field.key);
+    Ok(names.chain(["name".to_owned()]).collect())
+}
+
 async fn places_of(conn: &mut SqliteConnection, of: &str) -> Result<Vec<String>, DbError> {
     Ok(
         sqlx::query_scalar("SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL")
@@ -365,9 +382,16 @@ pub async fn set_site_in(
     .bind(collection)
     .bind(serde_json::to_string(rules)?)
     .bind(now_ms())
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(())
+    keep_names_in(conn, site).await
+}
+
+/// A name in braces can mean only one thing on a website: what a location here
+/// says, unless the websites of a network have a value of that name.
+pub async fn keep_names_in(conn: &mut SqliteConnection, site: &str) -> Result<(), DbError> {
+    let names = names_of_in(conn, site, None).await?;
+    brand::office::drop_keys_in(conn, site, &names).await
 }
 
 /// How many locations a site has, in the trash too.

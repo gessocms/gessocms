@@ -37,6 +37,8 @@ pub enum Lock {
     Off,
     /// A value of a location stands in it, and this is head office.
     Values,
+    /// A value of the websites has the name of a field of the locations.
+    Names,
 }
 
 impl Lock {
@@ -60,6 +62,7 @@ impl Lock {
             Self::Asks => "Head office reads this before it goes online. Ask on the screen Head office.",
             Self::Off => "Head office switched this off for this location. Ask for it on the screen Head office.",
             Self::Values => "This has a value of a location in it, such as {city}. Only websites of locations can show it, so send it to them instead of publishing it here.",
+            Self::Names => "The websites of your network have a value with the same name as a field of the locations here, such as {phone}. Give one of the two another name.",
             Self::Entries => "Only head office adds entries of this type.",
         }
     }
@@ -161,23 +164,53 @@ impl Audience {
     }
 }
 
+/// Which rule for names in braces stops a page of head office, if one does.
+pub(crate) async fn names_in_page(
+    conn: &mut SqliteConnection,
+    page: &gesso_core::content::Page,
+) -> Result<Option<Lock>, DbError> {
+    let text = serde_json::to_string(&(&page.title, &page.tree, &page.seo))?;
+    let Some(keys) = keys_in(conn, &page.site_id, &text).await? else {
+        return Ok(None);
+    };
+    // A layout of the locations in this website fills in their values.
+    let of = crate::pages::kind_in(conn, &page.id).await?.1;
+    let own = match &of {
+        Some(of) => crate::locations::names_of_in(conn, &page.site_id, Some(of)).await?,
+        None => std::collections::BTreeSet::new(),
+    };
+    Ok(Some(match keys.iter().all(|key| own.contains(key)) {
+        true => Lock::Names,
+        false => Lock::Values,
+    }))
+}
+
+/// The values of a network that stand in a text of head office.
+async fn keys_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    text: &str,
+) -> Result<Option<Vec<String>>, DbError> {
+    let Some(office) = office::get_in(conn, site).await? else {
+        return Ok(None);
+    };
+    let mut keys = office.keys();
+    keys.retain(|key| text.contains(&format!("{{{key}}}")));
+    Ok((!keys.is_empty()).then_some(keys))
+}
+
 /// What the triggers would say about publishing this draft, before it happens.
 pub(crate) async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
-    let (site, text) = match doc {
-        Doc::Page(page) => {
-            let text = serde_json::to_string(&(&page.title, &page.tree, &page.seo))?;
-            (&page.site_id, text)
+    let lock = match doc {
+        Doc::Page(page) => names_in_page(conn, page).await?,
+        Doc::Item { site_id, item } => {
+            let text = serde_json::to_string(&(&item.data, &item.seo))?;
+            let keys = keys_in(conn, site_id, &text).await?;
+            keys.map(|_| Lock::Values)
         }
-        Doc::Item { site_id, item } => (site_id, serde_json::to_string(&(&item.data, &item.seo))?),
     };
-    if let Some(office) = office::get_in(conn, site).await? {
-        if office
-            .keys()
-            .iter()
-            .any(|key| text.contains(&format!("{{{key}}}")))
-        {
-            return Err(DbError::Brand(Lock::Values));
-        }
+    if let Some(lock) = lock {
+        return Err(DbError::Brand(lock));
     }
     let asks: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM brand_kept WHERE id = ? AND off = 0 AND asks = 1)",

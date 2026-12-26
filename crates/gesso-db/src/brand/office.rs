@@ -67,6 +67,32 @@ pub async fn open_in(conn: &mut SqliteConnection, office: &Office) -> Result<(),
     Ok(())
 }
 
+/// Values of these names stand for something else on this website now. Those
+/// that no location has a value for are dropped; the others stay.
+pub(crate) async fn drop_keys_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    names: &std::collections::BTreeSet<String>,
+) -> Result<(), DbError> {
+    let Some(office) = get_in(conn, site).await? else {
+        return Ok(());
+    };
+    let used: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT v.key FROM brand_locations l, json_each(l.values_json) v
+         WHERE l.site_id = ? AND v.value <> ''",
+    )
+    .bind(site)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut keys = office.keys();
+    let count = keys.len();
+    keys.retain(|key| !names.contains(key) || used.contains(key));
+    if keys.len() < count {
+        set_in(conn, site, &office.name, office.own_updates, &keys).await?;
+    }
+    Ok(())
+}
+
 /// A new office, before it is stored.
 #[must_use]
 pub fn new(site: &str, brand: String, name: String, keys: (String, String)) -> Office {

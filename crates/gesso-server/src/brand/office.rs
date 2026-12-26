@@ -174,7 +174,7 @@ async fn set_office(
             let mut keys = body.keys.unwrap_or_else(|| office.keys());
             let mut seen = BTreeSet::new();
             keys.retain(|key| seen.insert(key.clone()));
-            let names = thing::location_names_in(&mut tx, &site, None).await?;
+            let names = gesso_db::locations::names_of_in(&mut tx, &site, None).await?;
             let known = office.keys();
             let twice = |key: &&String| names.contains(*key) && !known.contains(key);
             if let Some(key) = keys.iter().find(twice) {
@@ -202,12 +202,7 @@ async fn set_office(
             let office = office::new(&site, brand, name.to_owned(), (public, sealed));
             office::open_in(&mut tx, &office).await?;
             // A name in braces can mean only one thing on a website.
-            let names = thing::location_names_in(&mut tx, &site, None).await?;
-            if !names.is_empty() {
-                let mut keys = office_in(&mut tx, &site).await?.keys();
-                keys.retain(|key| !names.contains(key));
-                office::set_in(&mut tx, &site, name, office.own_updates, &keys).await?;
-            }
+            gesso_db::locations::keep_names_in(&mut tx, &site).await?;
             "brand.opened"
         }
     };

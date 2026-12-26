@@ -20,9 +20,9 @@ use crate::targets::{self, Doc};
 use crate::translations::Spoken;
 use crate::versions::{self, Went};
 use crate::{
-    approvals, begin_immediate, collections, drafts, field_indexes, items, map_db_err, now_ms,
-    pages, parse_object, parse_some, parts, pending, redirects, schedules, standing, DbError,
-    MAX_PAGE_BYTES,
+    approvals, begin_immediate, brand, collections, drafts, field_indexes, items, map_db_err,
+    now_ms, pages, parse_object, parse_some, parts, pending, redirects, schedules, standing,
+    DbError, MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
@@ -193,7 +193,16 @@ async fn publish_by_in(
         .ok_or(DbError::NotFound)?;
     let before = versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
     match target.kind {
-        TargetKind::Page => drop(publish_page_in(conn, &target.id, approval).await?),
+        TargetKind::Page => match publish_page_in(conn, &target.id, approval).await {
+            Err(DbError::Brand(brand::Lock::Values)) => {
+                // The database knows that there is a name, but not whose.
+                let page = pages::get_in(conn, &target.id).await?;
+                let page = page.ok_or(DbError::NotFound)?;
+                let lock = brand::names_in_page(conn, &page).await?;
+                return Err(DbError::Brand(lock.unwrap_or(brand::Lock::Values)));
+            }
+            done => drop(done?),
+        },
         TargetKind::Item => drop(publish_item_in(conn, &target.id, approval).await?),
     }
     went_live(conn, &info.site_id, target, before, authors, by).await

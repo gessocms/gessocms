@@ -1309,5 +1309,6 @@
   "“{title}” names a later day itself. Change that first.": "“{title}” indica um dia posterior. Mude esse dia primeiro.",
   "“{title}” needs approval before it goes live.": "“{title}” precisa de aprovação antes de entrar no ar.",
   "“{title}” shows “{1}” already, so it cannot stand in it.": "“{title}” já mostra “{1}”, por isso não pode ficar dentro dela.",
-  "“{title}” was changed in the meantime.": "“{title}” mudou enquanto isso."
+  "“{title}” was changed in the meantime.": "“{title}” mudou enquanto isso.",
+  "The websites of your network have a value with the same name as a field of the locations here, such as {phone}. Give one of the two another name.": "Os sites da sua rede têm um dado com o mesmo nome de um campo das unidades daqui, como {phone}. Mude o nome de um dos dois."
 }

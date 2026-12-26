@@ -1171,12 +1171,16 @@ async fn locations_on_one_website_travel_through_the_network() {
     // {phone} is a value of a website as well. Here it is that of the shop.
     let says = text("We are in {town}, call {phone}.");
     net.head.fill(&layout, vec![says]).await;
+    head.publish(&format!("/pages/{layout}")).await.expect(200);
+    let here = net.head.page("locations/corner").unwrap();
+    assert!(here.contains("We are in Waco, call 555 0177."), "{here}");
     let free = json!({ "fields": ["phone", "parts"] });
     net.share(&of, "type", "fixed", free).await;
     net.share(&services, "type", "fixed", json!({})).await;
     net.share(&layout, "layout", "fixed", json!({})).await;
 
-    let web = net.join("Austin", json!({ "values": {} })).await;
+    let own = json!({ "values": { "city": "Austin" } });
+    let web = net.join("Austin", own).await;
     let body = json!({ "things": [of, services, layout] });
     let seen = net.head.post("/changes/check", body).await;
     assert_eq!(seen["unknown"], json!([]), "{seen:#}");
@@ -1269,4 +1273,32 @@ async fn locations_on_one_website_travel_through_the_network() {
         let reply = ann.post(&format!("/sites/s/brand{path}"), body).await;
         assert_eq!(reply.status, 403, "{path}: {}", reply.text);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_in_braces_means_one_thing_on_a_website() {
+    let net = Net::new().await;
+    let _austin = net.join("Austin", json!({})).await;
+    let head = &net.head.owner;
+    let on = "/sites/s/extensions/locations/install";
+    head.post(on, json!({})).await.expect(201);
+    let setup = "/sites/s/locations/setup";
+    head.post(setup, json!({})).await.expect(200);
+    let seen = head.get("/sites/s/locations").await.expect(200).json();
+    let of = seen["collection"]["id"].as_str().unwrap().to_owned();
+    let path = format!("/collections/{of}/templates");
+    let made = head.post(&path, json!({})).await.expect(201).json();
+    let layout = made["id"].as_str().unwrap().to_owned();
+    net.head.fill(&layout, vec![text("Call {phone}.")]).await;
+
+    // Austin has a telephone number already, so the name is taken.
+    let reply = head.publish(&format!("/pages/{layout}")).await;
+    assert_eq!(reply.status, 409, "{}", reply.text);
+    assert!(reply.text.contains("the same name"), "{}", reply.text);
+    let office = |keys: Value| json!({ "name": "Glow", "ownUpdates": true, "keys": keys });
+    net.head.put("/office", office(json!(["city"]))).await;
+    head.publish(&format!("/pages/{layout}")).await.expect(200);
+    let again = office(json!(["city", "phone"]));
+    let reply = head.put("/sites/s/brand/office", again).await;
+    assert_eq!(reply.status, 422, "{}", reply.text);
 }

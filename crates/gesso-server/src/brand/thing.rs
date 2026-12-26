@@ -314,26 +314,9 @@ pub(super) async fn own_names_in(
     written: &Written,
 ) -> Result<BTreeSet<String>, DbError> {
     match &written.what {
-        What::Layout { of, .. } => location_names_in(conn, site, Some(of)).await,
+        What::Layout { of, .. } => locations::names_of_in(conn, site, Some(of)).await,
         _ => Ok(BTreeSet::new()),
     }
-}
-
-/// The names of what the locations of a website say in its texts, when these
-/// are the entries of `of`.
-pub(super) async fn location_names_in(
-    conn: &mut SqliteConnection,
-    site: &str,
-    of: Option<&str>,
-) -> Result<BTreeSet<String>, DbError> {
-    let places = locations::site_in(conn, site).await?;
-    let places = places.filter(|(id, _)| of.is_none_or(|of| of == id));
-    let Some((places, _)) = places else {
-        return Ok(BTreeSet::new());
-    };
-    let fields = collections::list_fields_on(conn, &places).await?;
-    let names = fields.into_iter().map(|field| field.key);
-    Ok(names.chain(["name".to_owned()]).collect())
 }
 
 pub(crate) async fn entry_in(
