@@ -130,6 +130,8 @@ fn files(text: &str) -> Vec<(&'static str, Vec<u8>)> {
         ("a.xml", post("page", text, "1")),
         ("a.xml", built("_elementor_data", text)),
         ("a.xml", built("_bricks_page_content_2", text)),
+        ("a.json", format!("{{\"gesso_site\":1,\"part\":\"site\"}}\n{}", serde_json::json!({"part": "posts", "list": [{"id": 1, "slug": "a", "type": "page", "status": "publish", "title": {"rendered": "a"}, "content": {"rendered": text}}]})).into_bytes()),
+        ("a.json", format!("{{\"gesso_site\":1,\"part\":\"posts\",\"list\":{text}}}").into_bytes()),
         ("a.json", ghost(row("html"))),
         ("a.json", ghost(row("lexical"))),
         ("a.json", ghost(row("mobiledoc"))),

@@ -17,7 +17,8 @@ use url::Url;
 
 const MAX_ASKED: usize = 1_500;
 const MAX_ANSWER: u64 = 32 * 1024 * 1024;
-const MAX_ALL: usize = 512 * 1024 * 1024;
+/// Kept in memory while it is read, so less than a file may have.
+const MAX_ALL: usize = 128 * 1024 * 1024;
 const PER_PAGE: usize = 50;
 const PAUSE: Duration = Duration::from_millis(150);
 /// Where a page declares its colours.
@@ -74,6 +75,7 @@ struct Visit<'a> {
     file: tokio::fs::File,
     asked: usize,
     bytes: usize,
+    is_cut: bool,
 }
 
 /// Write everything the site says into the file that the import reads.
@@ -91,6 +93,7 @@ pub(super) async fn fetch(state: &AppState, job: &Job, door: Url, page: &str) ->
         door,
         asked: 0,
         bytes: 0,
+        is_cut: false,
     };
     visit.all(page).await?;
     visit.file.flush().await.map_err(|e| disk(&e))?;
@@ -110,6 +113,7 @@ impl Visit<'_> {
     /// The answer to a question, or `None` when the site does not give one.
     async fn ask(&mut self, path: &str, query: &[(&str, String)]) -> Result<Option<Value>, Stop> {
         if self.asked >= MAX_ASKED || self.bytes > MAX_ALL {
+            self.is_cut = true;
             return Ok(None);
         }
         if self.asked > 0 {
@@ -233,6 +237,8 @@ impl Visit<'_> {
                 bases.push(base.to_owned());
             }
         }
+        // A blog with many posts must not push out the pages.
+        bases.sort_by_key(|base| base != "pages");
         if bases.is_empty() {
             bases = vec!["pages".into(), "posts".into()];
         }
@@ -283,6 +289,9 @@ impl Visit<'_> {
                 self.write(&json!({ "part": "media", "list": list }))
                     .await?;
             }
+        }
+        if self.is_cut {
+            self.write(&json!({ "part": "cut" })).await?;
         }
         Ok(())
     }

@@ -21,6 +21,8 @@ use std::sync::LazyLock;
 /// The first bytes of the file.
 pub const START: &str = "{\"gesso_site\":";
 const MAX_LINE: u64 = 64 * 1024 * 1024;
+/// A little more than the server fetches of one site.
+const MAX_ALL: u64 = 192 * 1024 * 1024;
 /// Elements in each other that are looked at for blocks.
 const MAX_DEPTH: usize = 60;
 
@@ -35,7 +37,7 @@ impl Export {
         limits: &Limits,
         budget: &mut Budget,
     ) -> Result<(), ParseError> {
-        let mut input = std::io::BufReader::new(input.take(limits.max_unpacked));
+        let mut input = std::io::BufReader::new(input.take(limits.max_unpacked.min(MAX_ALL)));
         let mut posts: Vec<Value> = Vec::new();
         let mut terms: BTreeMap<(String, u64), (String, String)> = BTreeMap::new();
         let mut taxonomies: Vec<(String, String)> = Vec::new();
@@ -130,6 +132,7 @@ impl Export {
                     }
                 }
                 // Terms and writers can come after them.
+                "cut" => self.is_cut = true,
                 "posts" => posts.extend(list.iter().cloned()),
                 _ => {}
             }

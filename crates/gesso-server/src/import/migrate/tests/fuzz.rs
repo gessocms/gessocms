@@ -234,6 +234,72 @@ fn damaged_settings_of_page_builders() {
     }
 }
 
+/// A site as it is read at its address: one JSON value in each line.
+const PUBLIC: &str = r##"{"gesso_site":1,"part":"site","name":"Harbour","description":"Boats","home":"https://harbour.example","language":"en","css":":root{--wp--preset--color--primary:#0a5c36;--wp--preset--font-size--big:3rem;}"}
+{"part":"taxonomies","list":[{"rest_base":"categories","slug":"category"}]}
+{"part":"terms","taxonomy":"category","list":[{"id":3,"slug":"news","name":"News","parent":0}]}
+{"part":"users","list":[{"id":1,"slug":"mara","name":"Mara"}]}
+{"part":"media","list":[{"id":9,"source_url":"https://harbour.example/wp-content/uploads/a.jpg","alt_text":"A boat","title":{"rendered":"a"}}]}
+{"part":"posts","list":[{"id":7,"slug":"boats","link":"https://harbour.example/boats/","status":"publish","type":"page","title":{"rendered":"Boats"},"content":{"rendered":"<div class=\"wp-block-columns\"><div class=\"wp-block-column\"><h2 class=\"wp-block-heading has-primary-color\">Rowing</h2><p>From $10.</p></div></div><form class=\"wpcf7-form\"><label>Name <input type=\"text\"></label><input type=\"submit\" value=\"Send\"></form>"},"excerpt":{"rendered":""},"date_gmt":"2024-05-01T10:00:00","parent":0,"featured_media":9,"author":1},{"id":8,"slug":"spring","link":"https://harbour.example/spring/","status":"publish","type":"post","title":{"rendered":"Spring"},"content":{"rendered":"<p>Soon.</p>"},"categories":[3],"date_gmt":"2024-05-02T10:00:00","author":1}]}
+"##;
+
+#[test]
+fn damaged_answers_of_a_public_site() {
+    let good = read("site.json", PUBLIC.as_bytes()).unwrap();
+    assert_eq!(good.pages[0].title, "Boats");
+    assert!(good.pages[0].layout.is_some(), "{:?}", good.pages[0]);
+    let is_cut = |b: &ImportBundle| b.notes.iter().any(|n| n.name == "large site");
+    let cut = format!("{PUBLIC}{{\"part\":\"cut\"}}\n");
+    assert!(!is_cut(&good) && is_cut(&read("site.json", cut.as_bytes()).unwrap()));
+    for seed in 1..=rounds() {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let lines: Vec<String> = PUBLIC
+            .lines()
+            .map(|line| {
+                let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+                // The first line says what the file is.
+                if value.get("gesso_site").is_none() {
+                    break_value(&mut value, &mut r);
+                }
+                value.to_string()
+            })
+            .collect();
+        let first = PUBLIC.lines().next().unwrap();
+        let file = format!("{first}\n{}", lines[1..].join("\n"));
+        survives("site.json", file.as_bytes(), seed);
+        survives("site.json", &damaged(PUBLIC.as_bytes(), &mut r), seed);
+    }
+}
+
+#[test]
+fn damaged_files_beside_an_export() {
+    let export = fixture("builders/gutenberg.xml");
+    let theme = br##"{"version":2,"settings":{"color":{"palette":[{"slug":"rye","color":"#e8d9c3","name":"Rye"}]},"typography":{"fontSizes":[{"slug":"big","size":"3rem","name":"Big"}]}},"styles":{"color":{"background":"#fff","text":"var(--wp--preset--color--rye)"}}}"##;
+    let gravity = br#"{"0":{"title":"Order","fields":[{"type":"text","label":"Name","isRequired":true},{"type":"select","label":"Which","choices":[{"text":"Rye","value":"r"}]}]},"version":"2.8"}"#;
+    let leads = b"source,target,regex,code\n/old,/new/,0,301\n^/a(.*)$,/b$1,1,301\n";
+    for seed in 1..=rounds() {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut files = [theme.to_vec(), gravity.to_vec(), leads.to_vec()];
+        for file in &mut files[..2] {
+            if let Ok(mut value) = serde_json::from_slice(file) {
+                break_value(&mut value, &mut r);
+                *file = value.to_string().into_bytes();
+            }
+        }
+        files[2] = damaged(&files[2], &mut r);
+        let size = export.len() + files.iter().map(Vec::len).sum::<usize>();
+        let [theme, gravity, leads] = &files;
+        let bytes = zip(&[
+            ("site.xml", &export),
+            ("theme.json", theme),
+            ("forms.json", gravity),
+            ("redirects.csv", leads),
+        ]);
+        // Whatever is wrong beside it, the export itself is read.
+        assert!(survives_as("site.zip", &bytes, size, seed), "seed {seed}");
+    }
+}
+
 #[test]
 fn damaged_networks() {
     let names = ["main", "austin", "denver", "seattle"];

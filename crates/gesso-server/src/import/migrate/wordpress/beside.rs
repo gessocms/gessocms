@@ -12,6 +12,8 @@ use std::io::{Read, Seek};
 /// No file of settings is larger, and nobody has more of them.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_FILES: usize = 2_000;
+/// What is kept of all of them together.
+const MAX_ALL: usize = 16 * 1024 * 1024;
 const MAX_LINES: usize = 20_000;
 
 /// An old address and where somebody sent it at the old site.
@@ -41,6 +43,7 @@ impl Beside {
         names: &[String],
     ) -> Result<Self, ParseError> {
         let mut out = Vec::new();
+        let mut left = MAX_ALL;
         for (i, name) in names.iter().enumerate() {
             if out.len() >= MAX_FILES {
                 break;
@@ -61,7 +64,12 @@ impl Beside {
                 true => json(&lower, &bytes),
                 false => leads(&bytes),
             };
-            out.extend(found.map(|f| (folder(name).to_owned(), f)));
+            let Some(found) = found else { continue };
+            match left.checked_sub(bytes.len()) {
+                Some(rest) => left = rest,
+                None => continue,
+            }
+            out.push((folder(name).to_owned(), found));
         }
         Ok(Self(out))
     }

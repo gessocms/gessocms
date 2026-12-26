@@ -231,6 +231,14 @@ fn report_skipped(export: &Export, assets: &mut Assets) {
             .notes
             .add_many(NoteKind::ContentType, kind, detail, None, *count);
     }
+    if export.is_cut {
+        assets.notes.add(
+            NoteKind::ContentType,
+            "large site",
+            "The site has more than Gesso reads from an address. Use its export for the rest.",
+            None,
+        );
+    }
     if export.trashed > 0 {
         assets.notes.add_many(
             NoteKind::ContentType,

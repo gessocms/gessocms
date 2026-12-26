@@ -48,6 +48,8 @@ pub struct Export {
     theme_json: Vec<serde_json::Value>,
     leads: Vec<Lead>,
     unread_leads: usize,
+    /// A public site with more than is read of one.
+    is_cut: bool,
 }
 
 #[derive(Default, Clone)]
