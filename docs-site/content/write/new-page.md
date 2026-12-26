@@ -9,7 +9,7 @@ group = "Every day"
 +++
 
 1. **Choose Pages, then New page**
-   Type a title. The address is made from it. Choose a layout to begin with, then **Create page**.
+   Type a title. The address is made from it. Choose a layout to begin with, then **Create**.
 2. **Write the page**
    The cursor is in the first text. **Add a section** has ready-made parts.
 3. **Choose Publish**

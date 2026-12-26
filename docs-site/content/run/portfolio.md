@@ -11,11 +11,11 @@ group = "Begin with a whole site"
 You need a [running Gesso](@/run/install.md) that has no site yet, and some pictures of your work.
 
 1. **Name the site and choose Portfolio**
-   It is under **More starting points**. Then choose **Create site**.
+   Then choose **Create site**.
 2. **Put your pictures into the library**
    Choose **Media** and drop them all at once.
 3. **Open the home page and swap the pictures**
-   Click one, choose **Replace** and pick yours. [Swap a picture](@/write/swap-a-picture.md).
+   Click one, choose **Change** and pick yours. [Swap a picture](@/write/swap-a-picture.md).
 
 <!-- picture -->
 

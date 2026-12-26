@@ -8,7 +8,8 @@ caption = "What you change here counts on phones only."
 group = "The look"
 +++
 
-1. **Open the page in Build and choose the phone above it**
+1. **Open the page in Build, and choose the phone at the top of the Menu**
+   Or type 390 at **Width** below the page.
 
 <!-- picture -->
 
@@ -36,6 +37,6 @@ For columns that should stack on a phone, set **Direction** to column in **Phone
 
 ## If it went wrong
 
-- **A change on the phone also changed the computer.** The computer was still chosen above the page. Choose **Undo**.
+- **A change on the phone also changed the computer.** The computer was still chosen. Choose **Undo**.
 - **You want the phone to follow the computer again.** Clear the value in **Design**: the wider one counts again.
 - **The page can be moved sideways on a phone.** Something has a fixed width. Look for a width in pixels.

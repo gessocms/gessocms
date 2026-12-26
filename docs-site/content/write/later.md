@@ -9,7 +9,7 @@ group = "Publishing"
 +++
 
 1. **Open the page and choose Publish**
-   For a post, open the arrow beside **Publish** and choose **On a day you choose…**.
+   For a post, open the arrow beside **Publish** and choose **Publish on a day you choose…**.
 2. **Choose the day and the time**
    Under **When**, choose **On a day you choose**.
 

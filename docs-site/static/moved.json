@@ -53,7 +53,7 @@
   "dashboard-and-workspace": "/build/editor-api/#dashboard-and-workspace",
   "deploy": "/build/editor-api/#deploy",
   "editing-an-item": "/build/editor-api/#editing-an-item",
-  "editor-api": "/build/editor-api/#editor-api",
+  "editor-api": "/build/editor-api/",
   "extensions": "/build/editor-api/#extensions",
   "field-types": "/build/editor-api/#field-types",
   "forms": "/build/editor-api/#forms",

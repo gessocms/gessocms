@@ -12,7 +12,7 @@ group = "Set it up"
 
 <!-- picture -->
 
-2. **Choose Add from a file**
+2. **Choose Tools, From others, and Add from a file**
    Gesso shows what the file brings and what its program may do. Choose only add-ons of people you trust.
 3. **Use its blocks**
    They are under **Add** in **Build** and in **Add something here**.

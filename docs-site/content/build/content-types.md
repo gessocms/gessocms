@@ -12,7 +12,7 @@ group = "The structure"
 2. **Start from a template, or from nothing**
    **Also make the pages visitors see** gives you a layout and a page with the list.
 3. **Add the fields**
-   Choose **Fields** in the **⋯** menu.
+   Choose **Edit fields** in the **⋯** menu.
 
 <!-- picture -->
 

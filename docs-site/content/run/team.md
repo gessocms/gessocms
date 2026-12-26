@@ -23,7 +23,7 @@ For an editor, tick **May change the design** only if they should also see the s
 
 ## Change a role, or remove somebody
 
-The menu beside a person has both. A new role counts from their next click. Removing somebody ends their sessions, apps and links: [what ends when](@/run/what-ends.md).
+Both stand beside the person. A new role counts from their next click. Removing somebody ends their sessions, apps and links: [what ends when](@/run/what-ends.md).
 
 ## If it went wrong
 

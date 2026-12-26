@@ -22,7 +22,7 @@ You need the right to change the design.
 4. **Select a block and choose Design**
    Change space, size and color. Take a color of the site by its name: then the block changes with it.
 5. **Look at it on a phone**
-   The buttons above the page switch the width. See [Tablet and phone](@/build/phone.md).
+   The three signs at the top of the **Menu** switch the width. See [Tablet and phone](@/build/phone.md).
 6. **Publish the page**
 
 ## Design settings

@@ -3,14 +3,14 @@ title = "A dark look for visitors"
 description = "Follow the setting of each visitor, or give them a switch."
 weight = 72
 [extra]
-picture = "The colors of a site in light and dark beside each other"
+picture = "The colors of a site, each with a second one for dark mode, and the page beside them"
 caption = "Gesso suggests the dark colors. You can change each one."
 group = "The look"
 +++
 
 1. **Open Design, then Colors and fonts**
-2. **Choose when the site is dark**
-   As the device of the visitor asks, always, or never.
+2. **Choose when visitors see dark colors**
+   Under **Dark mode**: never, when their device is dark, or also when they choose it. The last one needs the switch **Light and dark**, which you turn on under **Menu and footer**.
 
 <!-- picture -->
 

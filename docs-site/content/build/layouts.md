@@ -9,9 +9,9 @@ group = "The look"
 +++
 
 1. **Open Design, then Layouts**
-   Choose the layout of your posts, or **Set up the post layout**.
+   Choose the layout of your posts, or **Set up the post layout** if there is none.
 2. **Design it like a page**
-   A block shows a field of the post when you connect it: select it and choose the field.
+   Select a block and choose **Show a field** beside its text, picture or link. It then shows that field of each post.
 
 <!-- picture -->
 
@@ -42,7 +42,7 @@ In a template, a filter can use **The post on this page**: "is not" lists the ot
 
 ## If it went wrong
 
-- **A place in the layout stays empty.** The post has nothing in that field. **Hide when empty** takes the block away then.
+- **A place in the layout stays empty.** The post has nothing in that field. Visitors do not see the block then, only the editor keeps its place.
 - **The list is empty for visitors.** The posts are drafts.
 - **You see another post than you expected.** The list has a filter. Look at its settings.
 

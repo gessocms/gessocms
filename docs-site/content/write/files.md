@@ -3,7 +3,7 @@ title = "Add a file, sound or film"
 description = "Upload it to the library, then link to it or show it on a page."
 weight = 10
 [extra]
-picture = "The media library with a document selected, and the places that use it"
+picture = "The media library with a picture selected, and the places that use it"
 caption = "Used in lists every place that shows the file."
 group = "Pages and posts"
 +++

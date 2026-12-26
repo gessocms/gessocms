@@ -3,8 +3,8 @@ title = "Webhooks"
 description = "Gesso tells your program, Slack or Discord when something is published, sent or changed."
 weight = 67
 [extra]
-picture = "The deliveries of a webhook with the answer of the other side"
-caption = "Send again repeats a delivery."
+picture = "A new webhook, with the address that is called and what it tells"
+caption = "Tick only what the other side needs."
 group = "Most asked for"
 +++
 

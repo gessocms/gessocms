@@ -3,7 +3,7 @@ title = "Publish several things at once"
 description = "Put pages, posts and a new look into one release. Visitors see all of it or nothing."
 weight = 18
 [extra]
-picture = "A release with three drafts, and the button that publishes all of it"
+picture = "A release with two posts in it"
 caption = "Each entry says whether it could go online."
 group = "Publishing"
 +++
@@ -15,7 +15,7 @@ group = "Publishing"
 
 <!-- picture -->
 
-3. **Choose Publish all of it now**
+3. **Choose Publish now**
    Or choose a day, then **Schedule**. If something is in the way, nothing goes online and the reason stands beside each entry.
 
 ## What can be in a release

@@ -2,7 +2,7 @@
 //! password. One list for everything that lets somebody in or shows a draft,
 //! so that nothing new is forgotten in one of these places.
 //!
-//! The same list for people is in `docs-site/content/auth.md`, "What ends".
+//! The same list for people is in `docs-site/content/run/what-ends.md`.
 
 use super::browser::{member, Browser};
 use super::sso::{person, scene, Scene, IN};

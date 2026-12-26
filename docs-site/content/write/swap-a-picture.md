@@ -9,7 +9,7 @@ group = "Every day"
 +++
 
 1. **Click the picture on the page**
-   Choose **Replace** in the tools that appear beside it. In a picture that is still empty, one click is enough.
+   Choose **Change** in the tools that appear beside it. In a picture that is still empty, one click is enough.
 2. **Choose a picture**
    Pick one from the library, or choose a file from your computer. You can also drop a file on the picture or paste one.
 

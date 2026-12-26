@@ -14,7 +14,7 @@ import { canHave, kept, suggested, toggled, type ApiKey, type ApiKeyList, type S
 import { keys as times } from './words';
 import './connect.css';
 
-const DOCS = 'https://docs.gessocms.com/management-api/';
+const DOCS = 'https://docs.gessocms.com/build/write-api/';
 
 function NewKey({ data, made, close }: { data: ApiKeyList; made: (key: string) => void; close: () => void }) {
   const initial = { name: '', scopes: suggested(data.scopes), collections: null as string[] | null, days: 90 as number | null };

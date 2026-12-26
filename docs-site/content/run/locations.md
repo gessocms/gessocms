@@ -13,7 +13,7 @@ group = "Many locations"
 2. **Bring your shops**
    One by one, or as a table. See [below](#bring-your-locations).
 3. **Change something for all of them**
-   Open **Locations** and choose **Change for many**. Say what changes and where, then publish.
+   Open **Locations**, or **Shops** in the example, and choose **Change for many**. Say what changes and where, then publish.
 
 <!-- picture -->
 
@@ -98,7 +98,7 @@ If the page of the locations shows no such value anywhere, or a location has no 
 
 These are the same steps for one location and for a thousand. A group stays a group: a shop that opens in Texas next year gets what you changed for Texas.
 
-**When a location wrote something else itself**, you read how many did. They keep theirs, unless you choose **Replace theirs**.
+When a location wrote something else itself, you read how many did. They keep theirs, unless you choose **Replace theirs**.
 
 **Name, time and a trial** has more:
 

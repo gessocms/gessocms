@@ -9,7 +9,7 @@ group = "Pages and posts"
 +++
 
 1. **Press Ctrl+K, or Command+K on a Mac**
-   Or click **Search** at the top.
+   Or click **Find a text, a page, a setting** at the top.
 2. **Type a part of the text**
 
 <!-- picture -->

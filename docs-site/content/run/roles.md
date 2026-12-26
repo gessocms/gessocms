@@ -3,7 +3,7 @@ title = "Who may do what"
 description = "Five roles, a tick for the design, and roles of your own for a part of the site."
 weight = 45
 [extra]
-picture = "A role of your own that may write and publish in one part of the site"
+picture = "A role of your own that may write"
 caption = "The place is chosen for each person who gets the role."
 group = "People and access"
 +++

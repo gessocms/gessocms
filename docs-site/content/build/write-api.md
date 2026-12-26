@@ -3,8 +3,8 @@ title = "Write through the API"
 description = "Make a key that can do only what you allow, then read drafts, write and publish from a program."
 weight = 77
 [extra]
-picture = "A new API key with the rights that were chosen for it"
-caption = "The key is shown once."
+picture = "A new API key, with what it may do"
+caption = "Give a key only the rights that it needs."
 group = "Programs"
 +++
 

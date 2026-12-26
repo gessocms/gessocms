@@ -3,8 +3,8 @@ title = "Publish, and see what is online"
 description = "Your changes stay a draft until you publish. The label at the top says what visitors see."
 weight = 16
 [extra]
-picture = "The publish panel with what will happen, a problem to solve, and the button Publish"
-caption = "Each problem has the button that solves it."
+picture = "The publish panel with the address of the page, when it goes online, and the button Publish"
+caption = "What is in the way, or good to know, stands above the button."
 group = "Publishing"
 +++
 

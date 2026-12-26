@@ -7,7 +7,7 @@
   {% set figure = "" %}
   {% if page.extra.picture %}
     {% set name = "pictures/" ~ page.relative_path | replace(from=".md", to="") | replace(from="/", to="-") %}
-    {% set size = get_image_metadata(path="static/" ~ name ~ "-light.webp", allow_missing=true) %}
+    {% set size = get_image_metadata(path="static/" ~ name ~ "-light.webp") %}
     {% set light = get_url(path=name ~ "-light.webp") %}
     {% set dark = get_url(path=name ~ "-dark.webp") %}
     {% set_global figure = '<figure><a href="' ~ light ~ '"><picture><source srcset="' ~ dark ~ '" media="(prefers-color-scheme: dark)"><img src="' ~ light ~ '" width="' ~ size.width ~ '" height="' ~ size.height ~ '" alt="' ~ page.extra.picture ~ '" loading="lazy" decoding="async"></picture></a><figcaption>' ~ page.extra.caption ~ '</figcaption></figure>' %}

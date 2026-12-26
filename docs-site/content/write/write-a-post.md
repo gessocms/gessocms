@@ -3,7 +3,7 @@ title = "Write and publish a post"
 description = "Start a new post, write it, and put it online now or on a day you choose."
 weight = 2
 [extra]
-picture = "A new post with a title, a text and a picture"
+picture = "A new post with a title and a text"
 caption = "Title and text are in the middle, everything else is at the side."
 group = "Every day"
 +++

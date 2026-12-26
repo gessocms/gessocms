@@ -18,7 +18,7 @@ group = "People and access"
 4. **Save the ten recovery codes**
    Each one lets you in once if your phone is gone.
 
-Your other devices are signed out. A **passkey** does both in one step: add it under **Security**. It uses your fingerprint, your face or a PIN.
+Your other devices are signed out. A **passkey** does both in one step: add it under **Passkeys**, at the same place. It uses your fingerprint, your face or a PIN.
 
 ## Ask everybody for it
 
@@ -41,7 +41,7 @@ When your account is used in a browser it was not used in before, your other ses
 
 ## Passkeys
 
-Passkeys are optional. Add them under **Account → Security** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256 or RS256). You can register up to ten. Removing a lost key signs out other sessions.
+Passkeys are optional. Add them under **Account → Passkeys** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256 or RS256). You can register up to ten. Removing a lost key signs out other sessions.
 
 A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled.
 

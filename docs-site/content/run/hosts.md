@@ -29,7 +29,7 @@ Tested against stand-ins of these services on the same computer, not with an acc
 | **Cloudflare Pages** | API token with the permission *Cloudflare Pages: Edit*, account ID, project name | 25 MiB per file. 20,000 files, or what your plan allows. 2,000 redirects. |
 | **Cloudflare Workers** | API token with the permission *Workers Scripts: Edit*, account ID, name of the Worker. For large files an R2 bucket with an access key and a secret key | 25 MiB per file, larger ones go to the bucket. 20,000 files on the free plan, 100,000 on paid ones. 2,000 redirects. |
 | **Netlify** | Personal access token, project ID | 54,000 files in one folder. |
-| **S3 / Cloudflare R2** | Endpoint, bucket, region, access key, secret key, optional folder | None that a site reaches. |
+| **S3 or R2** | Endpoint, bucket, region, access key, secret key, optional folder | None that a site reaches. |
 | **Webhook** | HTTPS address, optional bearer token | Your build decides (Vercel, GitHub Actions, custom CI). |
 
 Gesso adds no limit of its own. If a site is over one of these, the message names the limit and the file.

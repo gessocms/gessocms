@@ -3,17 +3,18 @@ title = "Let AI help you write"
 description = "With your own key, an AI drafts pages and posts, changes texts and describes pictures. You decide what stays."
 weight = 25
 [extra]
-picture = "The AI tab beside a page, with a question and what it would change"
-caption = "Old words are crossed out and new ones marked until you decide."
+picture = "The AI settings, with the provider, the model and the place for a key"
+caption = "This key is only for you. One for the whole team is below it."
 group = "With others"
 +++
 
 1. **Enter a key**
    Owners open **Settings**, then **AI** and **AI settings**. Everybody else finds **AI settings** under their own name. Choose the provider and paste the key you got there. The provider charges you for each question.
-2. **Ask for something**
-   Open **AI** beside a page and say what should change.
 
 <!-- picture -->
+
+2. **Ask for something**
+   Open **AI** beside a page and say what should change.
 
 3. **Choose Keep or Discard**
    What you keep is in the draft. Read it before you publish: the AI can be wrong about facts.

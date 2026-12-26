@@ -3,8 +3,8 @@ title = "Let the site send mail"
 description = "For answers to comments, forgotten passwords and new messages. Mail is off until you set it up."
 weight = 41
 [extra]
-picture = "The mail settings with a server, and the button that sends a test"
-caption = "The test goes to your own address."
+picture = "The mail settings with a server filled in"
+caption = "After saving you can send yourself a test."
 group = "Set it up"
 +++
 

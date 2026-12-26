@@ -3,19 +3,19 @@ title = "Comment on a page"
 description = "Talk about a page where it is, and suggest another text without changing the draft."
 weight = 23
 [extra]
-picture = "A comment on a heading, with a mention and the button that suggests another text"
+picture = "A comment on a price, with the button that suggests another text"
 caption = "The comment stays with its block."
 group = "With others"
 +++
 
 1. **Click the text you mean**
-   Choose **Comment** in its tools, or **Menu**, then **Comments** for the page as a whole.
+   Then open **Menu**, **Comments**, and choose **Comment on block**. **Comment on page** is for the page as a whole.
 2. **Write the comment**
    Type `@` and a name to call somebody.
 
 <!-- picture -->
 
-3. **Send it**
+3. **Choose Post comment**
    People who can comment find it on **Home** and in the bell.
 
 Visitors never see comments.
@@ -40,7 +40,7 @@ Choose what you want to hear about under your own name, then **Email notificatio
 
 ## If it went wrong
 
-- **The block is gone?** Its conversation is under **All on page**.
+- **The block is gone?** Its conversation is under **All on this page**.
 - **You cannot write a comment?** Viewers can only read them.
 
 ## Good to know

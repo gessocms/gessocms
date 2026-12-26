@@ -11,7 +11,7 @@ group = "Begin with a whole site"
 You need a [running Gesso](@/run/install.md) that has no site yet.
 
 1. **Name the site and choose Blog**
-   It is under **More starting points**. Then choose **Create site**.
+   Then choose **Create site**.
 2. **Write your first post**
    Choose **Posts**, then **New post**. Type a title and some lines.
 3. **Choose Publish**

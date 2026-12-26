@@ -130,14 +130,14 @@ fn the_lists_of_words_are_those_of_the_code() {
     assert_eq!(*described, json!(scopes));
 }
 
-const HEAD: &str = "+++\ntitle = \"Management API reference\"\ndescription = \"Every path, parameter, body and answer of the API that writes, made from its OpenAPI 3.1 document.\"\n+++\n\n";
-const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/manage/openapi.json`. Keys, revisions and errors are explained with examples in [Management API](@/management-api.md).";
+const HEAD: &str = "+++\ntitle = \"Management API reference\"\ndescription = \"Every path, parameter, body and answer of the API that writes, made from its OpenAPI 3.1 document.\"\nweight = 81\n[extra]\ngroup = \"Programs\"\n+++\n\n";
+const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/manage/openapi.json`. Keys, revisions and errors are explained with examples in [Management API](@/build/write-api.md).";
 
 #[test]
 fn the_reference_page_is_made_from_the_document() {
     let page = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../docs-site/content/management-api-reference.md"
+        "/../../docs-site/content/build/write-api-reference.md"
     );
     let made = reference(&DOCUMENT, HEAD, ABOUT);
     if std::env::var("UPDATE_SNAPSHOTS").ok().as_deref() == Some("1") {
@@ -146,6 +146,6 @@ fn the_reference_page_is_made_from_the_document() {
     let written = std::fs::read_to_string(page).unwrap_or_default();
     assert!(
         written.replace("\r\n", "\n") == made,
-        "docs-site/content/management-api-reference.md is out of date; UPDATE_SNAPSHOTS=1 cargo test -p gesso-server openapi"
+        "docs-site/content/build/write-api-reference.md is out of date; UPDATE_SNAPSHOTS=1 cargo test -p gesso-server openapi"
     );
 }

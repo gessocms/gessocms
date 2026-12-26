@@ -3,7 +3,7 @@ title = "Header, footer and shared parts"
 description = "What stands on many pages is stored once. Change it there, and every page follows."
 weight = 73
 [extra]
-picture = "The screen for the menu, the header and the footer with the page beside it"
+picture = "The screen for the menu and the header of all pages"
 caption = "The header and the footer have no draft."
 group = "The look"
 +++

@@ -3,13 +3,14 @@ title = "See who did what"
 description = "The activity of the site, with names and times, and for how long it is kept."
 weight = 52
 [extra]
-picture = "The activity of a site, with who published and who signed in"
+picture = "The audit log of a site: when, what and who"
 caption = "Only owners can read it."
 group = "People and access"
 +++
 
 1. **Open Settings, then Activity**
-2. **Filter it**
+   It shows what was changed last. **Audit log** beside it has every sign-in, setting and deletion, too.
+2. **Choose Audit log to filter**
    By person, by day or by what happened.
 
 <!-- picture -->

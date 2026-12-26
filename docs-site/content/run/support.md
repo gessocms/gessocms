@@ -8,13 +8,14 @@ caption = "It ends by itself."
 group = "People and access"
 +++
 
-1. **Open Settings, then People, and Access for support**
+1. **Open Settings, then People, and choose Let somebody in**
+   It is at the bottom, under **Access for support**.
 2. **Say who comes, what for, and for how long**
    Choose whether they may only look, or also change pages.
 
 <!-- picture -->
 
-3. **Send them the link**
+3. **Choose Make a link, and send it to them**
    It works once. All owners get a mail when somebody is let in.
 4. **Choose End now when they are done**
    **What they did** shows it.

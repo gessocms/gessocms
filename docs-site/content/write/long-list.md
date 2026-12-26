@@ -3,8 +3,8 @@ title = "Look after many entries"
 description = "Search, filter and sort a long list, and change many entries in one step."
 weight = 13
 [extra]
-picture = "A list of posts with a filter, and three of them ticked"
-caption = "What you can do with the ticked entries stands above the list."
+picture = "A list of posts with three of them ticked"
+caption = "What you can do with the ticked entries stands below the list."
 group = "Pages and posts"
 +++
 

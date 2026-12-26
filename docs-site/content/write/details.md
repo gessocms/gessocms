@@ -3,8 +3,8 @@ title = "Change opening hours or a phone number"
 description = "Change it once, and Gesso puts it everywhere it stands on your site."
 weight = 8
 [extra]
-picture = "The fields for the phone number, the opening hours and the address of a business"
-caption = "Each field says where the detail stands on the site."
+picture = "The fields for the opening hours and the address of a business"
+caption = "Change a detail here, and every place that shows it follows."
 group = "Pages and posts"
 +++
 

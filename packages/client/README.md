@@ -15,4 +15,4 @@ await gesso.manage.items('posts').publish(draft.id);
 
 A key belongs on a server, never into code that a browser loads.
 
-[How keys, revisions and errors work](https://docs.gessocms.com/management-api/) · [A site with Astro](https://docs.gessocms.com/astro/)
+[How keys, revisions and errors work](https://docs.gessocms.com/build/write-api/) · [A site with Astro](https://docs.gessocms.com/build/astro/)

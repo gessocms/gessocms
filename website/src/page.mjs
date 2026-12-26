@@ -93,7 +93,7 @@ function hero({ site, brush, picture }) {
 }
 
 function apps({ site, picture }) {
-  const connect = link(`${site.docs}/ai-apps/`, 'How to connect an app', ' class="more"');
+  const connect = link(`${site.docs}/write/claude/`, 'How to connect an app', ' class="more"');
   const never = 'Messages from your visitors, passwords, or the accounts of your team.';
   const key = 'an access key from an AI provider such as OpenAI or Anthropic';
   if (site.suggestions) {
@@ -115,12 +115,12 @@ function apps({ site, picture }) {
     <div>
       <h2>${keep('Let AI draft it.')} ${keep('You have the last word.')}</h2>
       <p>Describe a change in the editor. The AI drafts it on the page, and you keep it or undo it.</p>
-      ${link(`${site.docs}/ai/`, 'How it works', ' class="more"')}
+      ${link(`${site.docs}/write/ai-help/`, 'How it works', ' class="more"')}
     </div>
       ${rows([
         ['What you need', `${key[0].toUpperCase()}${key.slice(1)}. The provider charges you for what you use.`],
         ['What it never gets', never],
-        ['Claude and ChatGPT', `Connect the app you already use. Today it can read your menu and the list of your pages. Suggesting changes comes next. ${link(`${site.docs}/ai-apps/`, 'How to connect an app')}`],
+        ['Claude and ChatGPT', `Connect the app you already use. Today it can read your menu and the list of your pages. Suggesting changes comes next. ${link(`${site.docs}/write/claude/`, 'How to connect an app')}`],
       ])}
   </section>`;
 }
@@ -141,7 +141,7 @@ const moving = ({ site }) => `<section class="wrap split" id="moving">
       <h2>Bring your old site ${keep('with you')}</h2>
       <p>From WordPress, Ghost, Webflow, Hugo, a spreadsheet or a feed. See what will be moved before anything happens. If you don’t like the result, undo the whole import.</p>
       <p>No site yet? Start from a finished one for a local shop, a restaurant, a blog or a portfolio.</p>
-      ${link(`${site.docs}/import/`, 'How moving works', ' class="more"')}
+      ${link(`${site.docs}/run/import/`, 'How moving works', ' class="more"')}
     </div>
       ${rows([
         ['Posts and pages', 'With their dates, categories and tags, and with the writers that the export names.'],
@@ -200,9 +200,9 @@ function speed({ site, speed: { place, systems } }) {
 
 function install({ site }) {
   const [label, lines, note] = site.install
-    ? ['Linux and macOS', [`curl -fsSL ${site.install} | sh`, '~/.local/bin/gesso'], `Then open localhost:4848, create your account and name your site. The docs have the way for ${link(`${site.docs}/install/`, 'Windows and Docker')}.`]
+    ? ['Linux and macOS', [`curl -fsSL ${site.install} | sh`, '~/.local/bin/gesso'], `Then open localhost:4848, create your account and name your site. The docs have the way for ${link(`${site.docs}/run/install/`, 'Windows and Docker')}.`]
     : ['Build from source', [`git clone ${site.repo}`, 'cd gessocms', '(cd editor &amp;&amp; npm ci &amp;&amp; npm run build)', 'cargo run --release -p gesso'],
-      `You need Rust and Node 24. Then open localhost:4848, create your account and name your site. ${link(`${site.docs}/install/`, 'More about installing')}`];
+      `You need Rust and Node 24. Then open localhost:4848, create your account and name your site. ${link(`${site.docs}/run/install/`, 'More about installing')}`];
   return `<section class="wrap split" id="install">
     <div>
       <h2>One program. One folder. Yours.</h2>
@@ -216,7 +216,7 @@ function install({ site }) {
       <p class="unseen" role="status"></p>
       ${rows([
         ['For a team', 'Five roles, from owner to viewer. If you like, a second person has to approve what goes live. Each installation holds one site.'],
-        ['For developers', `Your published content over REST and GraphQL. ${link(`${site.docs}/api/`, 'The API')}`],
+        ['For developers', `Your published content over REST and GraphQL. ${link(`${site.docs}/build/content-api/`, 'The API')}`],
       ])}
     </div>
   </section>`;
@@ -255,9 +255,9 @@ export const plain = ({ site }) => `# Gesso
 > Gesso (GessoCMS) is a free, open-source CMS. People edit the page itself, and it publishes plain HTML files. It is one program with one folder of data, written in Rust, under AGPL-3.0.
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
-- [Install](${site.docs}/install/)
-- [Moving from WordPress, Ghost, Webflow, files or a feed](${site.docs}/import/)
-- [Connecting AI apps](${site.docs}/ai-apps/)
-- [API](${site.docs}/api/)
+- [Install](${site.docs}/run/install/)
+- [Moving from WordPress, Ghost, Webflow, files or a feed](${site.docs}/run/import/)
+- [Connecting AI apps](${site.docs}/write/claude/)
+- [API](${site.docs}/build/content-api/)
 - [Source](${site.repo})
 `;

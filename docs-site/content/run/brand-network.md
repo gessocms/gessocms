@@ -80,7 +80,7 @@ Edit what you like, on as many pages as you like. Then **Send a change** is one 
 - **Name and time**: when it starts and ends, by the clock of each location. After the end, what was there before is back.
 - **Before it goes out** says what it means: missing values, locations with their own version, sections of a location that would lose their place, and who cannot be reached. It names colleagues whose unpublished changes would go along, what still needs an approval, texts that are still those of the example, phone links that call one number everywhere, and when a planned change begins on each clock. **See it as it is in** shows a page with the values of three real locations.
 
-When a location has its own version, you choose: **Keep theirs**, which is the default, or **Replace them**. A version that is replaced stays in the history of that page.
+When a location has its own version, you choose: **They keep theirs**, which is the default, or **Replace theirs**. A version that is replaced stays in the history of that page.
 
 To be careful, send it to one or two locations first and look at them. Then open **Changed for many** and choose **On all the others too**.
 

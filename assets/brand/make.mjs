@@ -34,6 +34,7 @@ const TEXT = {
   'editor/public/icon.svg': icon(),
   'docs-site/static/favicon.svg': icon(),
   'docs-site/static/wordmark.svg': wordmark(),
+  'docs-site/static/wordmark-dark.svg': wordmark('#fff'),
 };
 /** Draw the dot in their own styles, and have to use its color. */
 const OWN = ['crates/gesso-server/build.rs', 'docs-site/static/style.css', 'editor/src/auth/brushShape.ts', 'editor/src/tokens.css', 'website/src/style.css'];
