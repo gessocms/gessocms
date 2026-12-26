@@ -7,7 +7,7 @@ use crate::import::migrate::{
     FieldValue, ImportBundle, ImportPlan, ItemPlan, ListPlace, Status,
 };
 use gesso_core::content::new_id;
-use gesso_db::imports::{Entry, Live, Outcome, Step, PUBLIC};
+use gesso_db::imports::{Entry, Live, Outcome, Step, PUBLIC, THEME};
 use std::collections::{BTreeSet, HashMap};
 
 struct List {
@@ -51,6 +51,10 @@ pub(super) struct Allowed {
     pub schedule: bool,
     /// The menu, header and footer are set up.
     pub look: bool,
+    /// The colours, fonts and sizes of the old site are taken over.
+    pub theme: bool,
+    /// Why the forms do not come, or `None` when they do.
+    pub forms: Result<bool, &'static str>,
 }
 
 pub(super) fn entries(
@@ -91,6 +95,17 @@ pub(super) fn entries(
             entry.outcome = Outcome::Skipped;
             entry.detail = Some(format!("You chose to leave out the files from {host}."));
         }
+    }
+    for form in bundle.forms.iter().filter(|_| allowed.forms != Ok(false)) {
+        let entry = out.make(Step::Form, "", &form.key, &form.title);
+        if let Err(why) = allowed.forms {
+            entry.outcome = Outcome::Skipped;
+            entry.target_id = None;
+            entry.detail = Some(why.to_owned());
+        }
+    }
+    if allowed.theme {
+        out.add(Step::Look, "", THEME, "Colours and fonts");
     }
     for path in &plan.aside {
         out.add(Step::Aside, "", path, "");

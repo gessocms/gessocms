@@ -60,6 +60,9 @@ impl State {
     }
 }
 
+/// The source of the step that takes over the colours of the old site.
+pub const THEME: &str = "theme";
+
 /// What an entry makes, in the order the steps are taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +70,7 @@ pub enum Step {
     Collection,
     Field,
     File,
+    Form,
     /// A draft of the site leaves its address to something the old site showed
     /// there.
     Aside,
@@ -78,7 +82,8 @@ pub enum Step {
     List,
     Home,
     Redirect,
-    /// Menu, header and footer around the pages.
+    /// Menu, header and footer around the pages. With [`THEME`] as its source,
+    /// the colours, fonts and sizes.
     Look,
     /// The start page of the import takes the place of the one of the site,
     /// which is the target.
@@ -86,10 +91,11 @@ pub enum Step {
 }
 
 impl Step {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Collection,
         Self::Field,
         Self::File,
+        Self::Form,
         Self::Aside,
         Self::Item,
         Self::Link,
@@ -107,6 +113,7 @@ impl Step {
             Self::Collection => "collection",
             Self::Field => "field",
             Self::File => "file",
+            Self::Form => "form",
             Self::Aside => "aside",
             Self::Item => "item",
             Self::Link => "link",

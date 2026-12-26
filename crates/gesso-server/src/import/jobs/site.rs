@@ -42,7 +42,7 @@ pub(super) async fn load(
         fields.entry(f.collection_id).or_default().push(SiteField {
             key: f.key,
             name: f.name,
-            kind: kind_of(f.field_type),
+            kind: Some(kind_of(f.field_type)),
             target: f.options.collection,
             required: f.required,
         });
@@ -139,8 +139,8 @@ fn same_site(known: Vec<imports::Known>, bundle: &ImportBundle) -> Vec<imports::
     known.into_iter().filter(is_same).collect()
 }
 
-pub(super) fn kind_of(ty: FieldType) -> Option<FieldKind> {
-    Some(match ty {
+pub(super) fn kind_of(ty: FieldType) -> FieldKind {
+    match ty {
         FieldType::Text => FieldKind::Text,
         FieldType::LongText => FieldKind::LongText,
         FieldType::RichText => FieldKind::RichText,
@@ -158,8 +158,8 @@ pub(super) fn kind_of(ty: FieldType) -> Option<FieldKind> {
         FieldType::Reference => FieldKind::Ref,
         FieldType::MultiRef => FieldKind::MultiRef,
         FieldType::Json => FieldKind::Json,
-        FieldType::Repeater => return None,
-    })
+        FieldType::Repeater => FieldKind::Repeater,
+    }
 }
 
 pub(super) fn type_of(kind: FieldKind) -> FieldType {
@@ -180,6 +180,7 @@ pub(super) fn type_of(kind: FieldKind) -> FieldType {
         FieldKind::Color => FieldType::Color,
         FieldKind::Ref => FieldType::Reference,
         FieldKind::MultiRef => FieldType::MultiRef,
+        FieldKind::Repeater => FieldType::Repeater,
         FieldKind::Json => FieldType::Json,
     }
 }

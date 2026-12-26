@@ -1,5 +1,6 @@
 //! Whole exports, through the public functions.
 
+mod builders;
 mod columns;
 mod fetch;
 mod fuzz;
@@ -13,6 +14,8 @@ mod webpages;
 mod wordpress;
 
 use super::*;
+use gesso_core::changes::NodeExtras;
+use serde_json::Value;
 use std::io::Cursor;
 
 /// An export from `tests/fixtures/import`.
@@ -76,11 +79,102 @@ fn bundle(name: &str, bytes: &[u8]) -> ImportBundle {
     let bundle = read(name, bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
     check(&bundle).unwrap_or_else(|e| panic!("{name}: {e}"));
     assert_eq!(
-        read(name, bytes).unwrap(),
-        bundle,
+        numbered(read(name, bytes).unwrap()),
+        numbered(bundle.clone()),
         "same input, same bundle"
     );
     bundle
+}
+
+/// Blocks get an id by chance. Here they count.
+fn numbered(mut bundle: ImportBundle) -> ImportBundle {
+    fn walk(node: &mut gesso_core::content::Node, extras: &mut NodeExtras, next: &mut usize) {
+        *next += 1;
+        let id = next.to_string();
+        if let Some(own) = extras.remove(&node.id) {
+            extras.insert(id.clone(), own);
+        }
+        node.id = id;
+        for child in &mut node.children {
+            walk(child, extras, next);
+        }
+    }
+    for layout in bundle.pages.iter_mut().filter_map(|p| p.layout.as_mut()) {
+        walk(&mut layout.tree, &mut layout.extras, &mut 0);
+    }
+    bundle
+}
+
+/// What a page of blocks has to keep.
+fn check_layout(
+    layout: &Layout,
+    rich: &dyn Fn(&str) -> Result<(), String>,
+    media: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    use gesso_core::content::Node;
+    fn all<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+        out.push(node);
+        node.children.iter().for_each(|c| all(c, out));
+    }
+    let mut seo = serde_json::Map::new();
+    gesso_core::changes::extras_into_seo(&mut seo, &layout.extras);
+    let whole = gesso_core::changes::editor_page_tree("page-1", &layout.tree, &seo);
+    gesso_core::changes::check_page(&whole).map_err(|e| format!("{e:?}"))?;
+    let mut nodes = Vec::new();
+    all(&layout.tree, &mut nodes);
+    let ids: std::collections::BTreeSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    if layout.extras.keys().any(|id| !ids.contains(id.as_str())) {
+        return Err("something is said about a block that is not there".into());
+    }
+    for node in nodes {
+        for (key, value) in &node.style {
+            let value = value.as_str().unwrap_or("");
+            if gesso_core::css::sanitize_style(key, value).is_none() {
+                return Err(format!("bad style {key}: {value}"));
+            }
+        }
+        let empty = serde_json::Map::new();
+        let said = layout.extras.get(&node.id).unwrap_or(&empty);
+        for (key, value) in said {
+            let known = gesso_core::blocks::prop(&node.kind, key);
+            if !known.is_some_and(|p| p.accepts(value)) && !(node.kind == "link" && key == "label")
+            {
+                return Err(format!("{} does not take {key} = {value}", node.kind));
+            }
+        }
+        if let Some(src) = said.get("src").and_then(Value::as_str) {
+            if !media(src) {
+                return Err(format!("unknown file {src}"));
+            }
+        }
+        let href = said.get("href").and_then(Value::as_str).unwrap_or("/");
+        let is_fine = [
+            "/", "#", "https://", "http://", "mailto:", "tel:", "archive:",
+        ];
+        if !is_fine.iter().any(|p| href.starts_with(p)) {
+            return Err(format!("bad address {href}"));
+        }
+        if said.contains_key("rich") {
+            let html = node.text.as_deref().unwrap_or("");
+            let is_line = ![
+                "<p>",
+                "<ul",
+                "<ol",
+                "<h",
+                "<blockquote",
+                "<pre",
+                "<table",
+                "<figure",
+            ]
+            .iter()
+            .any(|t| html.starts_with(t));
+            match is_line {
+                true => rich(&format!("<p>{html}</p>"))?,
+                false => rich(html)?,
+            }
+        }
+    }
+    Ok(())
 }
 
 fn check(bundle: &ImportBundle) -> Result<(), String> {
@@ -128,6 +222,14 @@ fn check(bundle: &ImportBundle) -> Result<(), String> {
             return Err(format!("bad path {:?}", page.path));
         }
         rich(&page.body)?;
+        if let Some(layout) = page
+            .layout
+            .as_ref()
+            .filter(|_| bundle.format == Format::WordPress)
+        {
+            check_layout(layout, &rich, &|key| media.contains(key))
+                .map_err(|e| format!("{}: {e}", page.path))?;
+        }
     }
     for c in &bundle.collections {
         if !slug(&c.key) {
@@ -186,6 +288,10 @@ fn check(bundle: &ImportBundle) -> Result<(), String> {
                         let target = f.target.as_deref().ok_or("ref without a target")?;
                         (f.kind == FieldKind::MultiRef || list.len() == 1)
                             && list.iter().all(|s| slugs.contains(&(target, s)))
+                    }
+                    (FieldValue::Rows(rows), FieldKind::Repeater) => {
+                        let known = |key: &String| f.fields.iter().any(|sub| sub.key == *key);
+                        rows.iter().all(|row| row.keys().all(known))
                     }
                     _ => false,
                 };

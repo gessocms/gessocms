@@ -34,6 +34,8 @@ pub enum NoteKind {
     Comments,
     /// A link or relation to something the export does not have.
     Reference,
+    /// A line of the old page that the new one does not say.
+    Words,
     /// The file itself: encoding, cut-off rows, limits.
     File,
 }

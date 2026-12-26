@@ -4,6 +4,7 @@ use super::assets::Assets;
 use super::bundle::*;
 use super::notes::NoteKind;
 use super::slug::{slugify, Taken};
+use super::theme::Theme;
 use super::{Limits, ParseError};
 use std::collections::BTreeMap;
 
@@ -162,6 +163,7 @@ pub fn authors_collection(
         })
         .collect();
     let mut collection = BundleCollection {
+        template: None,
         is_silent: false,
         key: AUTHORS.into(),
         kind: CollectionKind::Authors,
@@ -214,6 +216,8 @@ pub struct Parts {
     pub pages: Vec<BundlePage>,
     pub menus: Vec<Menu>,
     pub redirects: Vec<Redirect>,
+    pub forms: Vec<BundleForm>,
+    pub theme: Theme,
     pub comments: Comments,
 }
 
@@ -227,6 +231,8 @@ impl Parts {
             pages: Vec::new(),
             menus: Vec::new(),
             redirects: Vec::new(),
+            forms: Vec::new(),
+            theme: Theme::default(),
             comments: Comments::default(),
         }
     }
@@ -273,6 +279,9 @@ impl Parts {
             media,
             menus: self.menus,
             redirects: self.redirects,
+            forms: self.forms,
+            theme: self.theme,
+            decisions: Vec::new(),
             comments: self.comments,
             notes: notes.finish(),
         })
@@ -360,6 +369,7 @@ mod tests {
         };
         let picture = "<figure><img src=\"a.jpg\" alt=\"\"></figure>";
         let mut posts = BundleCollection {
+            template: None,
             is_silent: false,
             key: "posts".into(),
             kind: CollectionKind::Posts,

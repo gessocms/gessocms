@@ -5,9 +5,9 @@ use super::clip;
 use super::layout::{self, Block};
 use super::site::Ids;
 use crate::import::migrate::{
-    dates, BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind,
-    FieldMapping, FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, SeoFields,
-    AUTHOR,
+    dates, split, BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind,
+    FieldMapping, FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, Reading,
+    SeoFields, AUTHOR, MAX_BLOCK,
 };
 use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::value::Problem;
@@ -15,11 +15,7 @@ use gesso_core::content::{value, Field, Node, MAX_NAME_LEN};
 use gesso_core::zone::Zone;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
-
-/// Bytes of one text block. The editor sends a block as one change, and takes
-/// up to 32 KB.
-const MAX_BLOCK: usize = 24 * 1024;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A file of the import in the library.
 #[derive(Debug, Clone)]
@@ -43,6 +39,10 @@ pub(super) struct Writer<'a> {
     /// Imported items, and the ones of the site that stand in for them, by
     /// collection and slug in the export.
     pub items: &'a Ids,
+    /// Forms of the site by their key in the export.
+    pub forms: &'a BTreeMap<String, String>,
+    /// Values for names of the old theme that the site does not have.
+    pub plain: &'a BTreeMap<String, String>,
     /// Address of the published site, for pictures in links others share.
     pub public_url: &'a str,
     /// Where the days of the site begin.
@@ -242,28 +242,82 @@ impl Writer<'_> {
         lost: &mut Lost,
         days: &mut Vec<(String, i64)>,
     ) -> Option<Value> {
-        let kind = super::site::kind_of(field.field_type)?;
-        Some(match of.reading.read(value, kind)? {
-            FieldValue::Text(text) if field.options.multiple => json!([text]),
+        let kind = super::site::kind_of(field.field_type);
+        let value = of.reading.read(value, kind)?;
+        if let FieldValue::Rows(rows) = value {
+            return Some(self.rows(rows, field, lost));
+        }
+        if let FieldValue::DateTime(ms) = value {
+            if dates::is_day(ms) {
+                days.push((field.id.clone(), dates::in_zone(ms, &self.zone)));
+            }
+        }
+        self.plain(value, kind, field.options.multiple, lost)
+    }
+
+    /// Rows of a repeater, with what its fields take.
+    fn rows(
+        &self,
+        rows: Vec<BTreeMap<String, FieldValue>>,
+        field: &Field,
+        lost: &mut Lost,
+    ) -> Value {
+        let mut unknown = BTreeSet::new();
+        let mut out = Vec::new();
+        for row in rows
+            .into_iter()
+            .take(gesso_core::content::value::MAX_ENTRIES)
+        {
+            let mut made = Map::new();
+            for (key, value) in row {
+                let Some(sub) = field.options.fields.iter().find(|s| s.key == key) else {
+                    unknown.insert(key);
+                    continue;
+                };
+                let kind = super::site::kind_of(sub.field_type);
+                let value = Reading::default().read(value, kind);
+                let value = value.and_then(|v| self.plain(v, kind, sub.options.multiple, lost));
+                if let Some(value) = value {
+                    made.insert(key, value);
+                }
+            }
+            if !made.is_empty() {
+                out.push(Value::Object(made));
+            }
+        }
+        if !unknown.is_empty() {
+            let names: Vec<String> = unknown.into_iter().collect();
+            lost.part(format!(
+                "\"{}\" has no place for: {}.",
+                field.name,
+                names.join(", ")
+            ));
+        }
+        Value::Array(out)
+    }
+
+    fn plain(
+        &self,
+        value: FieldValue,
+        kind: FieldKind,
+        is_multiple: bool,
+        lost: &mut Lost,
+    ) -> Option<Value> {
+        Some(match value {
+            FieldValue::Text(text) if is_multiple => json!([text]),
             FieldValue::Text(text) | FieldValue::Date(text) => json!(text),
             FieldValue::RichText(html) => json!(self.text(&html, lost)),
             FieldValue::Number(n) => Value::Number(n),
             FieldValue::Bool(on) => json!(on),
-            FieldValue::DateTime(ms) => {
-                let at = dates::in_zone(ms, &self.zone);
-                if dates::is_day(ms) {
-                    days.push((field.id.clone(), at));
-                }
-                json!(value::utc_from_ms(at))
-            }
+            FieldValue::DateTime(ms) => json!(value::utc_from_ms(dates::in_zone(ms, &self.zone))),
             FieldValue::Media(one) => self.media(&one, kind == FieldKind::Image, lost)?,
             FieldValue::Gallery(list) => list
                 .iter()
                 .filter_map(|one| self.media(one, true, lost))
                 .collect(),
-            FieldValue::Choices(list) if field.options.multiple => json!(list),
+            FieldValue::Choices(list) if is_multiple => json!(list),
             FieldValue::Choices(list) => json!(list.first()?),
-            FieldValue::Refs(_) => return None,
+            FieldValue::Refs(_) | FieldValue::Rows(_) => return None,
             FieldValue::Json(value) => value,
         })
     }
@@ -366,7 +420,7 @@ impl Writer<'_> {
     }
 
     /// Blocks made from a web page, with files and links in place.
-    fn blocks(&self, layout: &Layout, lost: &mut Lost) -> (Node, NodeExtras) {
+    pub fn blocks(&self, layout: &Layout, lost: &mut Lost) -> (Node, NodeExtras) {
         fn texts(node: &mut Node, change: &mut dyn FnMut(&str) -> String) {
             if let Some(text) = node.text.as_mut().filter(|t| t.contains('<')) {
                 *text = change(text);
@@ -377,8 +431,20 @@ impl Writer<'_> {
         }
         let mut tree = layout.tree.clone();
         texts(&mut tree, &mut |html| self.text(html, lost));
+        if !self.plain.is_empty() {
+            restyle(&mut tree, self.plain);
+        }
         let mut extras = layout.extras.clone();
         for props in extras.values_mut() {
+            if let Some(form) = props.remove("form") {
+                let id = form.as_str().and_then(|key| self.forms.get(key));
+                match id {
+                    Some(id) => {
+                        props.insert("form".into(), json!(id));
+                    }
+                    None => lost.part("A form is missing. Choose one there."),
+                }
+            }
             for key in ["src", "href"] {
                 let Some(old) = props.get(key).and_then(Value::as_str) else {
                     continue;
@@ -408,6 +474,23 @@ impl Writer<'_> {
     }
 }
 
+/// Values instead of names in the styles of `node`.
+fn restyle(node: &mut Node, plain: &BTreeMap<String, String>) {
+    for value in node.style.values_mut() {
+        let Some(old) = value.as_str().filter(|v| v.contains("var(")) else {
+            continue;
+        };
+        let mut new = old.to_owned();
+        for (name, value) in plain {
+            new = new.replace(name, value);
+        }
+        if new != old {
+            *value = json!(new);
+        }
+    }
+    node.children.iter_mut().for_each(|c| restyle(c, plain));
+}
+
 fn is_media(kind: FieldKind) -> bool {
     matches!(
         kind,
@@ -417,7 +500,7 @@ fn is_media(kind: FieldKind) -> bool {
 
 fn refs(field: &Field, ids: &[&String]) -> Option<Value> {
     let first = ids.first()?;
-    Some(match super::site::kind_of(field.field_type)? {
+    Some(match super::site::kind_of(field.field_type) {
         FieldKind::Ref => json!(first),
         FieldKind::MultiRef => json!(ids),
         _ => return None,
@@ -440,136 +523,9 @@ pub(super) fn title(raw: &str) -> String {
     }
 }
 
-/// Cut cleaned HTML into pieces of at most `max` bytes, between blocks where
-/// that is possible and inside of one only when it is larger than that itself.
-pub(super) fn split(html: &str, max: usize) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for piece in pieces(html) {
-        let mut parts = vec![piece.to_owned()];
-        if piece.len() > max {
-            parts = cut(piece, max);
-        }
-        for part in parts {
-            match out.last_mut() {
-                Some(last) if last.len() + part.len() <= max => last.push_str(&part),
-                _ if part.trim().is_empty() => {}
-                _ => out.push(part),
-            }
-        }
-    }
-    out
-}
-
-/// Split one element into several of its kind, or a text at a space.
-fn cut(piece: &str, max: usize) -> Vec<String> {
-    let inside = piece
-        .strip_prefix('<')
-        .and_then(|rest| rest.split_once('>'))
-        .and_then(|(open, rest)| {
-            let name = open.split_whitespace().next()?;
-            let close = format!("</{name}>");
-            Some((
-                format!("<{open}>"),
-                rest.strip_suffix(&close)?,
-                close.clone(),
-            ))
-        });
-    if let Some((open, inner, close)) = inside {
-        let room = max.saturating_sub(open.len() + close.len()).max(64);
-        return split(inner, room)
-            .into_iter()
-            .map(|part| format!("{open}{part}{close}"))
-            .collect();
-    }
-    let mut out = Vec::new();
-    let mut rest = piece;
-    while rest.len() > max {
-        let head = clip(rest, max);
-        let at = head
-            .rfind(char::is_whitespace)
-            .map_or(head.len(), |i| i + 1);
-        let (first, after) = rest.split_at(at.max(1).min(rest.len()));
-        out.push(first.to_owned());
-        rest = after;
-    }
-    out.push(rest.to_owned());
-    out
-}
-
-/// The elements and texts at the top of a piece of cleaned HTML, which closes
-/// everything it opens.
-fn pieces(html: &str) -> Vec<&str> {
-    const EMPTY: &[&str] = &["br", "hr", "img", "wbr", "col", "source"];
-    let mut out = Vec::new();
-    let (mut depth, mut from, mut at) = (0usize, 0, 0);
-    while let Some(open) = html[at..].find('<').map(|i| at + i) {
-        let Some(end) = html[open..].find('>').map(|i| open + i + 1) else {
-            break;
-        };
-        let tag = &html[open + 1..end - 1];
-        let name = tag
-            .trim_start_matches('/')
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or("");
-        let is_empty = EMPTY.contains(&name);
-        if depth == 0 && !tag.starts_with('/') && open > from {
-            out.push(&html[from..open]);
-            from = open;
-        }
-        match (tag.starts_with('/'), is_empty) {
-            (true, _) => depth = depth.saturating_sub(1),
-            (false, true) => {}
-            (false, false) => depth += 1,
-        }
-        at = end;
-        if depth == 0 {
-            out.push(&html[from..end]);
-            from = end;
-        }
-    }
-    if from < html.len() {
-        out.push(&html[from..]);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_long_text_is_cut_between_its_blocks() {
-        let p = |c: &str, n: usize| format!("<p>{}</p>", c.repeat(n));
-        let html = format!("{}{}<hr>{}", p("a", 40), p("b", 40), p("c", 40));
-        assert_eq!(split(&html, 1000), std::slice::from_ref(&html));
-        assert_eq!(
-            split(&html, 100),
-            [format!("{}{}<hr>", p("a", 40), p("b", 40)), p("c", 40)]
-        );
-        assert_eq!(split("", 100), Vec::<String>::new());
-        assert_eq!(split(" plain ", 100), [" plain "]);
-    }
-
-    #[test]
-    fn a_block_that_is_too_long_becomes_several() {
-        let item = |n: usize| format!("<li>number <strong>{n:03}</strong></li>");
-        let list: String = (0..20).map(item).collect();
-        let parts = split(&format!("<p>Before</p><ol start=\"3\">{list}</ol>"), 200);
-        assert!(parts.len() > 3, "{parts:?}");
-        assert!(parts.iter().all(|p| p.len() <= 200), "{parts:?}");
-        assert!(parts[1].starts_with("<ol start=\"3\"><li>") && parts[1].ends_with("</li></ol>"));
-        let joined = parts.concat();
-        for n in 0..20 {
-            assert_eq!(joined.matches(&item(n)).count(), 1, "{n}");
-        }
-        let words = "word &amp; ".repeat(100);
-        let parts = split(&format!("<p>{words}</p>"), 120);
-        assert!(parts.iter().all(|p| p.len() <= 120 && p.starts_with("<p>")));
-        let text = parts.concat().replace("</p><p>", "");
-        assert_eq!(text, format!("<p>{words}</p>"));
-        assert!(!parts.iter().any(|p| p.ends_with("&am</p>")));
-    }
 
     #[test]
     fn names_fit_everywhere() {

@@ -7,6 +7,7 @@
 use super::build::field_key;
 use super::bundle::*;
 use super::notes::{Note, NoteKind, Origin};
+use super::places::Answer;
 use super::reading::{self, Reading};
 use super::slug::{is_path, percent_decode, slugify, Taken, MAX_PATH_LEN};
 use super::{dates, rewrite, Change};
@@ -135,11 +136,18 @@ pub struct Choices {
     /// Show the menu of the old site, or one that leads to what was imported,
     /// in a header with the name of the site, and a footer.
     pub menu: bool,
+    /// Take over the colours, fonts and sizes of the old site.
+    pub look: bool,
+    /// Bring in the forms of the old site.
+    pub forms: bool,
     pub publish: Publish,
     /// Give what was waiting for its day at the old site the same day here.
     pub schedule: bool,
     /// Hosts nothing is downloaded from.
     pub skip_hosts: BTreeSet<String>,
+    /// What is like everywhere else after all, by [`Decision::id`]. The name of
+    /// a kind, or `all`, answers for those without an answer of their own.
+    pub decisions: BTreeMap<String, Answer>,
     /// The team member behind a writer, by [`Author::slug`].
     pub people: BTreeMap<String, String>,
 }
@@ -159,9 +167,12 @@ impl Default for Choices {
             layouts: true,
             start_page: false,
             menu: false,
+            look: false,
+            forms: true,
             publish: Publish::default(),
             schedule: true,
             skip_hosts: BTreeSet::new(),
+            decisions: BTreeMap::new(),
             people: BTreeMap::new(),
         }
     }
@@ -1400,7 +1411,7 @@ fn fields(
                 _ => known
                     .iter()
                     .filter(fits)
-                    .find(|s| s.key == f.key)
+                    .find(|s| s.key == *f.rename.as_ref().unwrap_or(&f.key))
                     .or_else(|| known.iter().filter(fits).find(same_name))
                     .or_else(|| {
                         let find = |a: &str| known.iter().filter(fits).find(|s| s.key == a);
@@ -1418,7 +1429,7 @@ fn fields(
                     }
                 }
                 None => FieldTarget::New {
-                    key: field_key(&f.key, &mut keys),
+                    key: field_key(f.rename.as_ref().unwrap_or(&f.key), &mut keys),
                     kind,
                 },
             };
@@ -1556,6 +1567,7 @@ impl FieldValue {
                     Self::Gallery(_) => kind == K::Gallery,
                     Self::Refs(_) => matches!(kind, K::Ref | K::MultiRef),
                     Self::Choices(_) => kind == K::Select,
+                    Self::Rows(_) => kind == K::Repeater,
                     Self::Json(_) => kind == K::Json,
                 };
                 return fits.then_some(value);
@@ -1747,14 +1759,8 @@ fn texts(
                 survey.file(&one.key, &origin);
             }
             for (key, value) in &item.values {
-                match value {
-                    _ if !kept.contains(key.as_str()) => {}
-                    FieldValue::RichText(html) => survey.text(html, &origin),
-                    FieldValue::Media(one) => survey.file(&one.key, &origin),
-                    FieldValue::Gallery(list) => {
-                        list.iter().for_each(|one| survey.file(&one.key, &origin));
-                    }
-                    _ => {}
+                if kept.contains(key.as_str()) {
+                    survey.value(value, &origin);
                 }
             }
         }
@@ -1771,6 +1777,19 @@ struct Survey<'a> {
 }
 
 impl Survey<'_> {
+    fn value(&mut self, value: &FieldValue, origin: &dyn Fn() -> Origin) {
+        match value {
+            FieldValue::RichText(html) => self.text(html, origin),
+            FieldValue::Media(one) => self.file(&one.key, origin),
+            FieldValue::Gallery(list) => list.iter().for_each(|one| self.file(&one.key, origin)),
+            FieldValue::Rows(rows) => {
+                let all = rows.iter().flat_map(BTreeMap::values);
+                all.for_each(|value| self.value(value, origin));
+            }
+            _ => {}
+        }
+    }
+
     fn layout(&mut self, layout: &Layout, origin: &dyn Fn() -> Origin) {
         fn texts<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
             out.extend(node.text.as_deref().filter(|t| t.contains('<')));

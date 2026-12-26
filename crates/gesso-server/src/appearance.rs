@@ -25,6 +25,7 @@ use gesso_render::{
     MenuLink, RemovedTag, RenderNode, RenderNodeKind, SiteFooter, SiteHeader, SiteShell, SiteTheme,
     MAX_ANALYTICS_TAGS, MAX_HEAD_HTML,
 };
+pub(crate) use moved::Worn;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -36,6 +37,7 @@ mod design;
 mod history;
 mod languages;
 mod menu;
+mod moved;
 mod named;
 mod overrides;
 

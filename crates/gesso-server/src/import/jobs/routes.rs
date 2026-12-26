@@ -3,8 +3,8 @@
 
 use super::site::{self, Current};
 use super::{
-    bundle, folder, has_source, plan, plan_view, remove_folder, run, to_json, undo, Rights, Stop,
-    NO_SOURCE, SOURCE,
+    bundle, folder, has_source, plan, plan_view, remove_folder, run, settled, to_json, undo,
+    Rights, Stop, NO_SOURCE, SOURCE,
 };
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -506,8 +506,8 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
     if !has_source(state, &job.id).await {
         return Err(Stop::problem(NO_SOURCE).into());
     }
-    let bundle = bundle(state, job).await?;
     let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
+    let bundle = settled(bundle(state, job).await?, &choices).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let current = site::load(&mut conn, &job.site_id, &bundle).await?;
     let approval = approvals::required(&mut conn, &job.site_id).await?;

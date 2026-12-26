@@ -3,18 +3,26 @@
 //! Posts can refer to uploads, terms and parents that come later in the file,
 //! so reading and converting are two steps.
 
+mod beside;
+mod builders;
 mod convert;
 mod fields;
+mod forms;
+mod look;
 mod menus;
 mod php;
+mod public;
 mod shortcodes;
 
+pub use beside::{folder, Beside};
 pub use convert::convert;
+pub use public::START as PUBLIC_START;
 
 use super::build::Budget;
 use super::dates;
 use super::xml::{Token, Xml};
 use super::{Limits, ParseError};
+use beside::Lead;
 use std::collections::BTreeMap;
 use std::io::Read;
 
@@ -26,6 +34,8 @@ pub struct Export {
     language: String,
     link: String,
     blog_url: String,
+    /// The address of the network. The same as the one above for a site alone.
+    network: String,
     authors: Vec<RawAuthor>,
     terms: Vec<RawTerm>,
     posts: Vec<RawPost>,
@@ -33,6 +43,11 @@ pub struct Export {
     skipped: BTreeMap<String, usize>,
     trashed: usize,
     repaired: bool,
+    /// Other files of the archive: exports of Gravity Forms, and `theme.json`.
+    gravity: Vec<serde_json::Value>,
+    theme_json: Vec<serde_json::Value>,
+    leads: Vec<Lead>,
+    unread_leads: usize,
 }
 
 #[derive(Default, Clone)]
@@ -93,6 +108,45 @@ impl RawPost {
 }
 
 impl Export {
+    /// Whether both are parts of one site, which WordPress splits when it is
+    /// large. Exports without an address are taken for one.
+    pub fn is_same_site(&self, other: &Self) -> bool {
+        let address = |e: &Self| match e.blog_url.is_empty() {
+            true => e.link.trim_end_matches('/').to_lowercase(),
+            false => e.blog_url.trim_end_matches('/').to_lowercase(),
+        };
+        address(self) == address(other)
+    }
+
+    pub fn network(&self) -> Option<String> {
+        (!self.network.is_empty()).then(|| self.network.clone())
+    }
+
+    /// Another part of the same site.
+    pub fn append(&mut self, other: Self) {
+        let texts = [
+            (&mut self.title, other.title),
+            (&mut self.description, other.description),
+            (&mut self.language, other.language),
+            (&mut self.link, other.link),
+            (&mut self.blog_url, other.blog_url),
+            (&mut self.network, other.network),
+        ];
+        for (slot, value) in texts {
+            keep_first(slot, value);
+        }
+        let known = |a: &RawAuthor| self.authors.iter().any(|b| b.login == a.login);
+        let new: Vec<RawAuthor> = other.authors.into_iter().filter(|a| !known(a)).collect();
+        self.authors.extend(new);
+        self.terms.extend(other.terms);
+        self.posts.extend(other.posts);
+        for (kind, count) in other.skipped {
+            *self.skipped.entry(kind).or_default() += count;
+        }
+        self.trashed += other.trashed;
+        self.repaired |= other.repaired;
+    }
+
     /// Read one file. WordPress and WordPress.com split large sites into
     /// several, which are read into the same `Export`.
     pub fn read<R: Read>(
@@ -114,6 +168,7 @@ impl Export {
                 "description" => keep_first(&mut self.description, xml.text()?),
                 "language" => keep_first(&mut self.language, xml.text()?),
                 "link" => keep_first(&mut self.link, xml.text()?),
+                "wp:base_site_url" => keep_first(&mut self.network, xml.text()?),
                 "wp:base_blog_url" => keep_first(&mut self.blog_url, xml.text()?),
                 "wp:author" => {
                     let author = read_author(&mut xml)?;
@@ -179,7 +234,6 @@ fn settings_kind(kind: &str) -> Option<bool> {
         | "oembed_cache"
         | "user_request"
         | "scheduled-action"
-        | "wp_global_styles"
         | "amp_validated_url"
         | "elementor_snippet"
         | "jp_img_sitemap"
@@ -195,7 +249,6 @@ fn settings_kind(kind: &str) -> Option<bool> {
         | "acf-post-type"
         | "acf-taxonomy"
         | "acf-ui-options-page"
-        | "elementor_library"
         | "elementor_font"
         | "elementor_icons"
         | "e-landing-page"
@@ -204,8 +257,6 @@ fn settings_kind(kind: &str) -> Option<bool> {
         | "shop_coupon"
         | "shop_subscription"
         | "product_variation"
-        | "wpcf7_contact_form"
-        | "wpforms"
         | "mc4wp-form"
         | "feedback"
         | "vc_grid_item"

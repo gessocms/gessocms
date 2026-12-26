@@ -246,6 +246,7 @@ impl Names {
                 })
                 .collect();
             parts.collections.push(BundleCollection {
+                template: None,
                 is_silent: false,
                 key: key.into(),
                 kind: CollectionKind::Terms,
@@ -626,6 +627,7 @@ impl Prepared {
             }
         }
         BundleCollection {
+            template: None,
             is_silent,
             route: super::build::common_route(&items),
             kind: table.kind,

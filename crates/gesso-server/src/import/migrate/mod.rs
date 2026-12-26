@@ -7,6 +7,7 @@
 //! downloads the media of a plan, and only from hosts somebody approved.
 
 mod assets;
+mod blocks;
 mod build;
 mod bundle;
 mod csv;
@@ -20,16 +21,21 @@ mod json;
 mod markdown;
 mod markup;
 mod notes;
+mod pieces;
+mod places;
 mod plan;
 mod reading;
 mod richtext;
 mod slug;
 mod table;
 mod tables;
+mod theme;
 mod webpages;
 mod wordpress;
+pub(super) mod words;
 mod xml;
 
+pub use blocks::MAX_BLOCK;
 pub use bundle::*;
 pub use fetch::{
     downloads, fetch, fetch_document, unpack, Download, FetchError, FetchOptions, FileResult,
@@ -37,9 +43,13 @@ pub use fetch::{
 };
 pub(crate) use fetch::{fetch_now, fetch_now_from, DOWNLOADS};
 pub use notes::{Note, NoteKind, Origin};
+pub use pieces::split;
+pub use places::{Answer, Decision, DecisionKind, LOCATIONS, SERVICES};
 pub use plan::*;
+pub use reading::Reading;
 pub use richtext::{rewrite, Change};
 pub use slug::is_path;
+pub use theme::{Theme, ThemeName};
 
 use super::zip::{self, Index, ZipError};
 use assets::Assets;
@@ -187,11 +197,16 @@ impl ParseOptions {
     }
 }
 
+/// Websites of one archive.
+const MAX_SITES: usize = 1_000;
+
 /// Formats told apart by the start of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
     Zip,
     WordPress,
+    /// The same, read from its address.
+    PublicWordPress,
     Feed,
     Ghost,
     Json,
@@ -220,6 +235,9 @@ fn detect(name: &str, head: &[u8]) -> Option<Kind> {
     }
     let text = head_text(head);
     let start = text.trim_start();
+    if start.starts_with(wordpress::PUBLIC_START) {
+        return Some(Kind::PublicWordPress);
+    }
     let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
     if markdown::is_markdown(name) {
         return Some(Kind::Markdown);
@@ -262,10 +280,15 @@ pub fn parse<R: Read + Seek>(
             let index = Index::open(input, limits.archive()).map_err(ParseError::Zip)?;
             parse_archive(index, limits, &mut budget, assets)
         }
-        Kind::WordPress => {
+        kind @ (Kind::WordPress | Kind::PublicWordPress) => {
             let mut export = wordpress::Export::default();
-            export.read(input, limits, &mut budget)?;
-            wordpress::convert(export, limits)
+            match kind {
+                Kind::WordPress => export.read(input, limits, &mut budget)?,
+                _ => export.read_public(input, limits, &mut budget)?,
+            }
+            let mut bundle = wordpress::convert(export, limits)?;
+            places::recognise(&mut bundle);
+            Ok(bundle)
         }
         Kind::Feed => feed::read(input, limits, &mut budget, assets),
         Kind::Ghost => ghost::read(input, limits, &mut budget, assets),
@@ -328,14 +351,34 @@ fn parse_archive<R: Read + Seek>(
     }
     let mut take = |kind: Kind| found.remove(&kind);
     if let Some(files) = take(Kind::WordPress) {
-        let mut export = wordpress::Export::default();
+        let beside = wordpress::Beside::read(&mut index, &names)?;
+        let mut sites: Vec<(&str, wordpress::Export)> = Vec::new();
         for i in files {
             let input = index.reader(i).map_err(ParseError::Zip)?;
+            let mut export = wordpress::Export::default();
             export
                 .read(input, limits, budget)
                 .map_err(|e| e.in_file(&names[i]))?;
+            // WordPress splits a large site. A network has one for each site.
+            let is_full = sites.len() >= MAX_SITES;
+            match sites.iter_mut().find(|(_, s)| s.is_same_site(&export)) {
+                Some((_, known)) => known.append(export),
+                None if is_full => return Err(ParseError::TooLarge("websites")),
+                None => sites.push((wordpress::folder(&names[i]), export)),
+            }
         }
-        return wordpress::convert(export, limits);
+        let mut read = Vec::new();
+        for (folder, mut export) in sites {
+            beside.give(&mut export, folder);
+            let network = export.network();
+            match wordpress::convert(export, limits) {
+                Ok(bundle) => read.push(places::Site { network, bundle }),
+                // One empty website does not stop the others.
+                Err(ParseError::Empty) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        return places::join(read).ok_or(ParseError::Empty);
     }
     if let Some(i) = take(Kind::Ghost).and_then(|f| f.first().copied()) {
         // Pictures are next to the file, under the paths the site used.
