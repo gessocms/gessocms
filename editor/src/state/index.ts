@@ -48,6 +48,10 @@ export interface GessoHost {
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
   permissions: Permission[];
+  /** Those for pages that nobody else keeps the same. */
+  all?: Permission[];
+  /** Head office keeps the page that is open the same at all locations. */
+  fixed?: boolean;
   /** Where somebody works whose role is for a part of the site. Not there: everywhere. */
   places?: { kind: string }[];
   /** This person has entered a key for the AI of the editor. */

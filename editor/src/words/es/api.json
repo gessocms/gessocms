@@ -39,6 +39,10 @@
     "Edits on another {noun} aren’t saved",
     "Cambios aún sin guardar en otro lugar ({noun})"
   ],
+  "SaveStatus.fixed_by_head_office": [
+    "Fixed by head office",
+    "Fijado por la central"
+  ],
   "SaveStatus.keep_mine": [
     "Keep mine",
     "Conservar la mía"

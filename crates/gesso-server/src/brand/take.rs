@@ -625,7 +625,7 @@ impl Work<'_> {
         if let Some(target) = &target {
             thing::put_online(conn, target).await?;
         }
-        if one.sharing == Sharing::Free {
+        if one.sharing != Sharing::Fixed {
             kept.print = print_in(conn, site, &one.kind, &one.id).await?;
         }
         Ok(Some(kept))
@@ -706,9 +706,8 @@ impl Work<'_> {
                 None => false,
             },
             "part" | "layout" => {
-                let page = pages::get_in(conn, &id).await?;
                 let written_here = kept.sharing == Sharing::Own
-                    && page.is_some_and(|page| !page.tree.children.is_empty());
+                    && print_in(conn, self.site, &kept.kind, &id).await? != kept.print;
                 if !written_here {
                     // One that something of the location still shows stays, and
                     // belongs to the location from now on.
@@ -911,13 +910,16 @@ async fn print_in(
     kind: &str,
     id: &str,
 ) -> Result<String, DbError> {
-    let Some(mut written) = thing::any_in(conn, site, kind, id).await? else {
-        return Ok(String::new());
-    };
+    match thing::any_in(conn, site, kind, id).await? {
+        Some(written) => print_of(written),
+        None => Ok(String::new()),
+    }
+}
+
+fn print_of(mut written: Written) -> Result<String, DbError> {
     written.files.clear();
-    Ok(gesso_db::brand::office::hash(&serde_json::to_string(
-        &written,
-    )?))
+    let text = serde_json::to_string(&written)?;
+    Ok(gesso_db::brand::office::hash(&text))
 }
 
 /// Find the free things that somebody here changed. They are kept from now on.
@@ -975,10 +977,11 @@ pub(super) async fn additions_in(
         let Some(written) = thing::live_in(conn, site, &kept.id).await? else {
             continue;
         };
-        let empty = matches!(&written.what, What::Part { tree } if tree.children.is_empty());
-        if !empty {
-            let body = serde_json::to_string(&written)?;
-            all.insert(kept.id, (written.title, body));
+        let body = serde_json::to_string(&written)?;
+        let title = written.title.clone();
+        // What head office put there to begin with is nothing of this location.
+        if print_of(written)? != kept.print {
+            all.insert(kept.id, (title, body));
         }
     }
     Ok(all)
@@ -1022,17 +1025,6 @@ async fn tell(
         tracing::info!(why = %why.text(), "head office did not hear what is in place");
     }
     Ok(())
-}
-
-/// Say it now, because somebody put something online that head office reads.
-pub(super) async fn tell_now(state: &AppState, site: &str) -> Result<(), Trouble> {
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let home = home::get_in(&mut conn, site)
-        .await?
-        .ok_or(DbError::NotFound)?;
-    drop(conn);
-    let token = zeroize::Zeroizing::new(unseal(state.secret.as_ref(), site, &home.sealed_token)?);
-    tell(state, &home, &token, None).await
 }
 
 // ---- Back, and out -------------------------------------------------------

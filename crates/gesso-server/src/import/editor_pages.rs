@@ -75,6 +75,9 @@ pub struct EditorPage {
     /// Draft revision this tree belongs to. Absent on previews of old versions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revision: Option<i64>,
+    /// Head office keeps it the same at all locations.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
 }
 
 #[derive(Serialize)]
@@ -168,6 +171,7 @@ pub async fn load_editor_by_id(pool: &sqlx::SqlitePool, id: &str) -> Result<Edit
         (standing.as_ref()).is_some_and(|now| now.public && now.pending != Pending::None);
     editor.standing = standing;
     editor.revision = Some(draft.revision);
+    editor.fixed = gesso_db::brand::home::is_fixed_in(&mut conn, id).await?;
     editor.collection_id = draft.collection_id;
     let (site, slug) = (&draft.page.site_id, &draft.page.slug);
     editor.lang = gesso_db::translations::language_of(&mut conn, site, id, slug).await?;
@@ -210,6 +214,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
         standing: None,
         has_unpublished_edits: false,
         revision: None,
+        fixed: false,
     }
 }
 

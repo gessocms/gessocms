@@ -479,8 +479,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const wide = others.filter((f) => isWide(f.type));
   const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
   const middle = wide.length ? wide : others;
+  const held: FormContext = { ...form, readOnly: true };
   const control = (f: (typeof fields)[number]) => (
-    <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={form} />
+    <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={doc.fixed?.includes(f.key) ? held : form} />
   );
   const path = `/${[collection.route, content.slug].filter(Boolean).join('/')}/`;
   const shownProblems = strict ? problems : [];
@@ -626,7 +627,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <h1 class="sr-only">{called}</h1>
           {bigTitle && (
             <TitleField
-              id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly}
+              id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly || !!doc.fixed?.includes(bigTitle.key)}
               problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
               set={(value) => set(bigTitle.key, value)}
             />
@@ -637,6 +638,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <section class="item-facts">
             <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
             {besideIt(standing).map((label) => <span class="state beside" key={label}>{label}</span>)}
+            {doc.fixed && <small><a href="?tab=Locations">{t('collections.ItemEditor.fixed_by_head_office')}</a></small>}
             <small>
               {doc.live ? t('collections.ItemEditor.published_2', { published_at: sinceText(doc.live.published_at) }) : item.fresh ? t('collections.ItemEditor.not_saved_yet') : t('collections.ItemEditor.created', { created_at: sinceText(doc.created_at) })}
               {doc.live && doc.updated_at > doc.live.published_at && t('collections.ItemEditor.edited', { updated_at: sinceText(doc.updated_at) })}
@@ -650,7 +652,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           />
           {/* Without a page of its own nobody visits it, and no search engine shows it. */}
           {(collection.route !== null || problem(SLUG)) && <AddressField
-            collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly}
+            collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly || !!doc.fixed}
             problem={problem(SLUG)} follow={follow && isNew} before={!doc.live && !isNew}
             set={(slug) => {
               setFollow(false);
@@ -664,7 +666,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {collection.route !== null && <details class="item-search-settings" open={panelOpen('search')} onToggle={(e) => keepOpen('search', e.currentTarget.open)}>
             <summary>{t('collections.ItemEditor.search_and_social')}</summary>
             <SearchPanel
-              content={content} collection={collection} names={form.names} site={site} path={path} disabled={readOnly} problem={problem}
+              content={content} collection={collection} names={form.names} site={site} path={path} disabled={readOnly || !!doc.fixed} problem={problem}
               set={(key, value) => set(SEO + key, value)}
             />
           </details>}

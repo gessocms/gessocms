@@ -95,6 +95,9 @@ pub(crate) struct ItemOut {
     /// The language it is in. Absent on a site with one.
     #[serde(skip_serializing_if = "Option::is_none")]
     lang: Option<String>,
+    /// The fields that head office keeps the same at all locations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fixed: Option<Vec<String>>,
 }
 
 /// Ids named in some fields, each once.
@@ -151,6 +154,7 @@ pub(crate) async fn body_of(
         },
         media: handlers::named_in(conn, &files).await?,
         lang: translations::language_of_item(conn, &collection.site_id, &item.slug).await?,
+        fixed: gesso_db::brand::home::fixed_fields_in(conn, id).await?,
         site_id: collection.site_id,
         item,
     })

@@ -271,7 +271,8 @@ pub async fn joined_in(
 ) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE brand_locations SET state = 'joined', token_hash = ?, code_hash = NULL,
-             code_until = NULL, address = ?, has_news = 0, tries = 0, due_at = NULL, trouble = NULL,
+             code_until = NULL, address = ?, news = max(news, 1),
+             has_news = 0, tries = 0, due_at = NULL, trouble = NULL,
              contact_at = ?, report_json = '{}'
          WHERE id = ?",
     )
@@ -1407,4 +1408,113 @@ pub fn values_ok(values: &Value) -> bool {
                     })
             })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn location(id: &str, zone: &str) -> Location {
+        Location {
+            id: id.into(),
+            site_id: "s".into(),
+            name: id.into(),
+            state: "joined".into(),
+            address: None,
+            trusted: false,
+            zone: zone.into(),
+            values_json: "{}".into(),
+            version: None,
+            contact_at: Some(0),
+            seq: 0,
+            news: 1,
+            has_news: 1,
+            tries: 0,
+            due_at: None,
+            trouble: None,
+            report_json: "{}".into(),
+            code_until: None,
+        }
+    }
+
+    fn change(n: i64, reach: Audience, time: [Option<&str>; 2]) -> Change {
+        let [starts, ends] = time.map(|one| one.map(str::to_owned));
+        Change {
+            id: n.to_string(),
+            n,
+            title: String::new(),
+            created_at: 0,
+            by: None,
+            reach,
+            starts,
+            ends,
+            taken_back_at: None,
+            taken_back_n: None,
+        }
+    }
+
+    fn at(utc: &str) -> i64 {
+        Zone::of(Some("UTC")).moment(utc).unwrap()
+    }
+
+    #[test]
+    fn a_change_begins_and_ends_on_the_clock_of_each_location() {
+        let texas = Audience {
+            only: true,
+            groups: BTreeSet::from(["texas".to_owned()]),
+            ..Audience::default()
+        };
+        let day = [Some("2027-03-01T08:00"), Some("2027-03-02T08:00")];
+        let layer = |hash: &str| Layer {
+            thing: "page".into(),
+            hash: Some(hash.into()),
+            ..Layer::default()
+        };
+        let network = Network {
+            office: Office {
+                site_id: "s".into(),
+                brand_id: "b".into(),
+                name: String::new(),
+                public_key: String::new(),
+                sealed_key: String::new(),
+                own_updates: true,
+                keys_json: "[]".into(),
+            },
+            things: BTreeMap::new(),
+            locations: vec![
+                location("tokyo", "Asia/Tokyo"),
+                location("austin", "America/Chicago"),
+            ],
+            members: HashMap::from([("austin".to_owned(), BTreeSet::from(["texas".to_owned()]))]),
+            changes: vec![
+                change(1, Audience::default(), [None, None]),
+                change(2, Audience::default(), day),
+                change(3, texas, [None, None]),
+            ],
+            layers: HashMap::from([(
+                "page".to_owned(),
+                vec![(0, layer("always")), (1, layer("one day"))],
+            )]),
+        };
+        let [tokyo, austin] = &network.locations[..] else {
+            panic!("two");
+        };
+        let says = |who, when| network.content("page", who, at(when)).unwrap();
+        // 08:00 in Tokyo is 23:00 of the day before at Greenwich.
+        assert_eq!(says(tokyo, "2027-02-28T22:59"), "always");
+        assert_eq!(says(tokyo, "2027-02-28T23:00"), "one day");
+        assert_eq!(says(austin, "2027-02-28T23:00"), "always");
+        assert_eq!(says(austin, "2027-03-01T14:00"), "one day");
+        assert_eq!(says(tokyo, "2027-03-01T23:00"), "always");
+
+        let (passed, next) = network.moments(at("2027-02-28T23:00"));
+        assert_eq!(passed, BTreeSet::from(["tokyo".to_owned()]));
+        assert_eq!(next, Some(at("2027-03-01T14:00")));
+        let (_, next) = network.moments(at("2027-03-03T00:00"));
+        assert_eq!(next, None, "nothing is planned for ever");
+        assert_eq!(
+            network.reached(&network.changes[2].reach),
+            BTreeSet::from(["austin".to_owned()])
+        );
+    }
 }

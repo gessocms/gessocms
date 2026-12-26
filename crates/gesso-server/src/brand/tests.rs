@@ -80,7 +80,8 @@ impl Web {
     }
 
     async fn new_page(&self, slug: &str, blocks: Vec<Value>) -> String {
-        let body = json!({ "title": slug, "slug": slug });
+        let title = if slug.is_empty() { "Home" } else { slug };
+        let body = json!({ "title": title, "slug": slug });
         let made = self.owner.post("/pages", body).await.expect(201).json();
         let id = made["id"].as_str().unwrap().to_owned();
         self.fill(&id, blocks).await;
@@ -266,9 +267,6 @@ async fn one_change_with_local_values_and_the_way_back() {
         refused.text
     );
 
-    net.head
-        .edit(&page, json!([{ "op": "set_title", "value": "Visit" }]))
-        .await;
     let tree = gesso_db::pages::get(&net.head.app.pool, &page).await;
     let block = tree.unwrap().unwrap().tree.children[0].id.clone();
     let words = json!([{ "op": "set", "id": block, "prop": "text", "value": "Closed in {city}." }]);
@@ -455,7 +453,8 @@ async fn what_a_location_adds_survives_changes_of_head_office() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(page.tree.children.len(), 1, "nothing is lost");
+    let kept = serde_json::to_string(&page.tree).unwrap();
+    assert!(kept.contains("Austin's own 1"), "nothing is lost");
 
     let added = net.head.get("/additions").await;
     assert_eq!(added["additions"].as_array().unwrap().len(), 3);
@@ -798,4 +797,113 @@ impl Web {
     fn dir_out(&self) -> std::path::PathBuf {
         self.app.state.config.data_dir.join("checked")
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_goes_to_a_few_first_and_a_time_is_kept() {
+    let net = Net::new().await;
+    let page = net.head.new_page("sale", vec![text("Old")]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let austin = net.join("Austin", json!({ "groups": ["Texas"] })).await;
+    let reno = net.join("Reno", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+    let tree = gesso_db::pages::get(&net.head.app.pool, &page).await;
+    let block = tree.unwrap().unwrap().tree.children[0].id.clone();
+    let say = |words: &'static str| {
+        let set = json!([{ "op": "set", "id": block, "prop": "text", "value": words }]);
+        net.head.edit(&page, set)
+    };
+    say("New").await;
+    let groups = net.head.get("/locations").await["groups"].clone();
+    let texas = json!({ "only": true, "groups": [groups[0]["id"]] });
+    let few = json!({ "things": [page], "reach": texas });
+    let seen = net.head.post("/changes/check", few.clone()).await;
+    assert_eq!(seen["count"], 1);
+    let sent = net.head.post("/changes", few).await;
+    net.settled().await;
+    assert!(austin.page("sale").unwrap().contains("New"));
+    assert!(reno.page("sale").unwrap().contains("Old"));
+    let path = format!("/changes/{}/reach", sent["id"].as_str().unwrap());
+    let all = json!({ "reach": { "only": false } });
+    net.head.put(&path, all).await;
+    net.settled().await;
+    assert!(reno.page("sale").unwrap().contains("New"));
+
+    // One that has not begun yet, and one that is over, change nothing.
+    for (words, starts, ends) in [
+        ("Later", json!("2099-01-01T08:00"), json!(null)),
+        ("Over", json!("2020-01-01T08:00"), json!("2020-01-02T08:00")),
+    ] {
+        say(words).await;
+        let timed = json!({ "things": [page], "starts": starts, "ends": ends });
+        net.head.post("/changes", timed).await;
+        net.settled().await;
+        for web in [&austin, &reno] {
+            assert!(web.page("sale").unwrap().contains("New"), "{words}");
+        }
+    }
+    say("Now").await;
+    let timed =
+        json!({ "things": [page], "starts": "2020-01-01T08:00", "ends": "2099-01-02T08:00" });
+    net.head.post("/changes", timed).await;
+    net.settled().await;
+    assert!(reno.page("sale").unwrap().contains("Now"));
+    let changes = net.head.get("/changes").await;
+    let waits = &changes["changes"][2]["open"];
+    assert_eq!(waits[0]["why"], "starts", "{changes:#}");
+}
+
+/// Groups, services, places and the way back, all at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn everything_together_leaves_no_dead_link_and_loses_nothing() {
+    let net = Net::new().await;
+    let (of, entries) = net.services(&["laser", "facial", "massage"]).await;
+    let place = net.head.new_part("From here").await;
+    net.share(&place, "part", "own", json!({})).await;
+    let link = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": "Ask for [our laser](/services/laser/) in {city}." } });
+    let page = net
+        .head
+        .new_page("offers", vec![list_of("services"), link, part(&place)])
+        .await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let austin = net.join("Austin", json!({ "groups": ["Texas"] })).await;
+    let reno = net.join("Reno", json!({})).await;
+    net.send(&[&of, &page]).await;
+    net.settled().await;
+    for (web, name) in [(&austin, "Austin"), (&reno, "Reno")] {
+        web.fill(&place, vec![text(&format!("Only at {name}"))])
+            .await;
+        let path = format!("/pages/{place}");
+        web.owner.publish(&path).await.expect(200);
+    }
+    let groups = net.head.get("/locations").await["groups"].clone();
+    let except = json!({ "only": false, "groups": [groups[0]["id"]] });
+    let off = json!({ "entries": [entries[0]], "audience": except });
+    net.head.put("/services", off).await;
+    net.settled().await;
+    let html = austin.page("offers").unwrap();
+    assert!(
+        !html.contains(">laser<") && html.contains("Only at Austin"),
+        "{html}"
+    );
+    // The address of the service leads to what is there, so its link is no dead end.
+    let there = austin.page("services/laser");
+    let leads = there.is_some_and(|html| html.contains("refresh"));
+    assert!(leads || !html.contains("/services/laser"), "{html}");
+    assert!(reno.page("offers").unwrap().contains("/services/laser"));
+
+    let changes = net.head.get("/changes").await;
+    let last = changes["changes"][0]["id"].as_str().unwrap().to_owned();
+    net.head
+        .post(&format!("/changes/{last}/back"), json!({}))
+        .await;
+    net.settled().await;
+    let html = austin.page("offers").unwrap();
+    assert!(
+        html.contains(">laser<") && html.contains("Only at Austin"),
+        "{html}"
+    );
+    assert!(austin.page("services/laser").unwrap().contains("laser"));
 }

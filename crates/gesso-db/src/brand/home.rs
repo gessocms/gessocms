@@ -307,6 +307,30 @@ pub async fn kept_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Kept
         .collect()
 }
 
+/// Whether nobody here can change this.
+pub async fn is_fixed_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM brand_kept WHERE id = ? AND off = 0 AND sharing = 'fixed')",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// The fields of an entry that nobody here can change. `None` for one that did
+/// not come from head office.
+pub async fn fixed_fields_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Vec<String>>, DbError> {
+    let fixed: Option<String> =
+        sqlx::query_scalar("SELECT fixed FROM brand_kept WHERE id = ? AND off = 0")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(fixed.map(|keys| serde_json::from_str(&keys)).transpose()?)
+}
+
 pub async fn keep_in(conn: &mut SqliteConnection, site: &str, kept: &Kept) -> Result<(), DbError> {
     let blocks = kept.blocks.as_ref().map(serde_json::to_string);
     sqlx::query(

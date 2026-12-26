@@ -9,6 +9,7 @@
   "SaveStatus.discard_this_edit": "Discard this edit",
   "SaveStatus.edits_not_saved": "Edits not saved",
   "SaveStatus.edits_on_another_arent_saved": "Edits on another {noun} aren’t saved",
+  "SaveStatus.fixed_by_head_office": "Fixed by head office",
   "SaveStatus.keep_mine": "Keep mine",
   "SaveStatus.loading_the_saved": "Loading the saved {noun}…",
   "SaveStatus.needs_attention": "Needs attention",
