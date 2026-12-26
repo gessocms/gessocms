@@ -46,6 +46,20 @@ back when copies are idle: after 25 seconds without a request, 200 copies took
 The limit of 250 copies is reached with a little more than 1 GB. Below that, memory
 decides.
 
+The ten seconds of the slowest visitor are not computing time. The program holds 1,024
+connections at once, and 200 browsers with six each want 1,200. The rest wait until
+idle ones are closed after 10 seconds. After all parts of this version were put
+together, the release build for macOS was started directly on the same Mac, once per
+line:
+
+| All in the same second | All have the editor after | All have published after | Failed |
+| --- | --- | --- | --- |
+| 165 visitors, 990 connections | 2.5 s | 2.1 s | nothing |
+| 200 visitors, 1,200 connections | 10.7 s | 2.6 s | 48 connections: macOS lets only 128 wait |
+
+A proxy in front of the program needs fewer connections, because it shares them. That
+was not tried.
+
 To repeat it: build the program for Linux, start it with
 `--demo --trusted-proxy <address of the Docker network>` in a container with `--cpus=1
 --memory=1g --memory-swap=1g`, and run
