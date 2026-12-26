@@ -1135,3 +1135,138 @@ async fn a_service_is_switched_off_in_every_language() {
         assert_eq!((there("services/laser"), there(&own)), (on, on));
     }
 }
+
+/// Both add-ons at once: head office has its locations on its own website, and
+/// sends that content type with its layout to the websites of the network.
+#[tokio::test(flavor = "multi_thread")]
+async fn locations_on_one_website_travel_through_the_network() {
+    let net = Net::new().await;
+    let head = &net.head.owner;
+    let on = "/sites/s/extensions/locations/install";
+    head.post(on, json!({})).await.expect(201);
+    head.post("/sites/s/locations/setup", json!({}))
+        .await
+        .expect(200);
+    let seen = head.get("/sites/s/locations").await.expect(200).json();
+    let of = seen["collection"]["id"].as_str().unwrap().to_owned();
+    let lists = seen["lists"].as_array().unwrap();
+    let services = lists.iter().find(|list| list["slug"] == "services");
+    let services = services.unwrap()["collection"].as_str().unwrap().to_owned();
+    let entry = |of: String, slug: &str, data: Value| {
+        let body = json!({ "slug": slug, "data": data });
+        async move {
+            let made = head.post(&format!("/collections/{of}/items"), body).await;
+            let id = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+            head.publish(&format!("/items/{id}")).await.expect(200);
+            id
+        }
+    };
+    let shop = json!({ "name": "Corner shop", "town": "Waco", "phone": "555 0177" });
+    let shop = entry(of.clone(), "corner", shop).await;
+    let laser = json!({ "name": "Laser", "price": "$90" });
+    let laser = entry(services.clone(), "laser", laser).await;
+    let path = format!("/collections/{of}/templates");
+    let made = head.post(&path, json!({})).await.expect(201).json();
+    let layout = made["id"].as_str().unwrap().to_owned();
+    // {phone} is a value of a website as well. Here it is that of the shop.
+    let says = text("We are in {town}, call {phone}.");
+    net.head.fill(&layout, vec![says]).await;
+    let free = json!({ "fields": ["phone", "parts"] });
+    net.share(&of, "type", "fixed", free).await;
+    net.share(&services, "type", "fixed", json!({})).await;
+    net.share(&layout, "layout", "fixed", json!({})).await;
+
+    let web = net.join("Austin", json!({ "values": {} })).await;
+    let body = json!({ "things": [of, services, layout] });
+    let seen = net.head.post("/changes/check", body).await;
+    assert_eq!(seen["unknown"], json!([]), "{seen:#}");
+    assert_eq!(seen["locations"][0]["missing"], json!([]), "{seen:#}");
+    net.send(&[&of, &services, &layout]).await;
+    net.settled().await;
+    let html = web.page("locations/corner").unwrap();
+    assert!(html.contains("We are in Waco, call 555 0177."), "{html}");
+    let there = web.owner.get("/sites/s/locations").await.expect(200).json();
+    assert_eq!(there["on"], json!(true));
+    assert_eq!(there["collection"]["id"], json!(of));
+    assert!(there["lists"].to_string().contains(&services));
+
+    // What head office keeps as it is stays so in the add-on too.
+    let at = |rest: &str| format!("/sites/s/locations{rest}");
+    let cells = |more: Value| {
+        let mut body = json!({ "locations": [shop], "entries": [laser] });
+        body.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        body
+    };
+    let owner = &web.owner;
+    for more in [
+        json!({ "offered": false }),
+        json!({ "price": "$1" }),
+        json!({ "offered": true, "from_day": "2099-01-01" }),
+    ] {
+        let reply = owner.put(&at("/services"), cells(more)).await;
+        assert_eq!(reply.status, 409, "{}", reply.text);
+        assert!(reply.text.contains("head_office"), "{}", reply.text);
+    }
+    let nobody = json!({ "where": { "how": "only" } });
+    let path = at(&format!("/services/{laser}"));
+    owner.put(&path, nobody).await.expect(409);
+    let change = |act: Value| json!({ "title": "Mine", "act": act, "where": { "how": "all" } });
+    let refused = [
+        json!({ "does": "field", "field": "town", "value": "Reno", "mode": "replace" }),
+        json!({ "does": "price", "entry": laser, "price": "$1", "mode": "replace" }),
+    ];
+    for act in refused {
+        let reply = owner.post(&at("/changes"), change(act)).await;
+        assert_eq!(reply.status, 409, "{}", reply.text);
+    }
+    let phone =
+        json!({ "does": "field", "field": "phone", "value": "555 0100", "mode": "replace" });
+    let made = owner.post(&at("/changes"), change(phone)).await;
+    made.expect(201);
+    net.settled().await;
+    let until = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !web
+        .page("locations/corner")
+        .unwrap()
+        .contains("call 555 0100.")
+    {
+        assert!(tokio::time::Instant::now() < until);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Whoever writes for one shop writes what is free there, and neither for
+    // head office nor for the website.
+    let place = json!([{ "kind": "item", "collection": of, "id": shop }]);
+    let holds = json!(["edit", "publish"]);
+    let ann = web.app.with_role("ann", holds, Some(place)).await;
+    let path = format!("/items/{shop}");
+    let set = |set: Value| {
+        let (path, ann) = (&path, &ann);
+        async move {
+            let now = ann.get(path).await.expect(200).json();
+            let body = json!({ "set": set, "base": now["revision"] });
+            ann.patch(path, body).await
+        }
+    };
+    set(json!({ "town": "Reno" })).await.expect(409);
+    let says = json!({ "added": [{ "id": new_id(), "at": new_id(), "text": "Our own news" }] });
+    set(json!({ "parts": says })).await.expect(200);
+    let cells = cells(json!({ "price": "$1" }));
+    ann.put(&at("/services"), cells).await.expect(409);
+    let all = json!({ "does": "field", "field": "phone", "value": "1" });
+    let reply = ann.post(&at("/changes"), change(all)).await;
+    assert_eq!(reply.status, 403, "{}", reply.text);
+    for (path, body) in [
+        ("/home/check", json!({ "take": true })),
+        ("/home/back", json!({})),
+        (
+            "/home/requests",
+            json!({ "kind": "off", "thing": laser, "reason": "" }),
+        ),
+    ] {
+        let reply = ann.post(&format!("/sites/s/brand{path}"), body).await;
+        assert_eq!(reply.status, 403, "{path}: {}", reply.text);
+    }
+}

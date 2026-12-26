@@ -3,6 +3,7 @@
 use super::Sharing;
 use crate::{now_ms, DbError};
 use sqlx::SqliteConnection;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Home {
@@ -315,6 +316,25 @@ pub async fn is_fixed_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
     .bind(id)
     .fetch_one(conn)
     .await?)
+}
+
+/// The entries that head office keeps as they are, with the fields of them that
+/// nobody here can change. Nothing on a website without a head office.
+pub async fn fixed_entries_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<HashMap<String, Vec<String>>, DbError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT k.id, k.fixed FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
+         WHERE k.site_id = ? AND k.kind = 'entry' AND k.off = 0 AND k.sharing = 'fixed'
+           AND h.applying = 0",
+    )
+    .bind(site)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(id, fixed)| Ok((id, serde_json::from_str(&fixed)?)))
+        .collect()
 }
 
 /// The fields of an entry that nobody here can change. `None` for one that did

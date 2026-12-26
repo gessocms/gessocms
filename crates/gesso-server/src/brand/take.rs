@@ -570,7 +570,10 @@ impl Work<'_> {
             What::Entry { of, .. } => collections::list_fields_on(conn, of).await?,
             _ => Vec::new(),
         };
-        let filled = thing::fill(&mut written, &self.list.values, &fields);
+        let names = thing::own_names_in(conn, site, &written).await?;
+        let mut values = self.list.values.clone();
+        values.retain(|key, _| !names.contains(key));
+        let filled = thing::fill(&mut written, &values, &fields);
         if !filled.missing.is_empty() {
             let keys: Vec<String> = filled
                 .missing

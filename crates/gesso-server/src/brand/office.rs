@@ -174,6 +174,13 @@ async fn set_office(
             let mut keys = body.keys.unwrap_or_else(|| office.keys());
             let mut seen = BTreeSet::new();
             keys.retain(|key| seen.insert(key.clone()));
+            let names = thing::location_names_in(&mut tx, &site, None).await?;
+            let known = office.keys();
+            let twice = |key: &&String| names.contains(*key) && !known.contains(key);
+            if let Some(key) = keys.iter().find(twice) {
+                let why = format!("The locations in this website have a field \"{key}\". Give the value another name.");
+                return Err(Fail::field("keys", why));
+            }
             office::set_in(&mut tx, &site, name, body.own_updates, &keys).await?;
             let everybody = joined_in(&mut tx, &site).await?;
             office::tell_in(&mut tx, &site, &everybody).await?;
@@ -194,6 +201,13 @@ async fn set_office(
             let sealed = seal(state.secret.as_ref(), &brand, &secret)?;
             let office = office::new(&site, brand, name.to_owned(), (public, sealed));
             office::open_in(&mut tx, &office).await?;
+            // A name in braces can mean only one thing on a website.
+            let names = thing::location_names_in(&mut tx, &site, None).await?;
+            if !names.is_empty() {
+                let mut keys = office_in(&mut tx, &site).await?.keys();
+                keys.retain(|key| !names.contains(key));
+                office::set_in(&mut tx, &site, name, office.own_updates, &keys).await?;
+            }
             "brand.opened"
         }
     };
@@ -950,9 +964,10 @@ async fn ready_in(
             continue;
         }
         if let Some(written) = &one.written {
+            let names = thing::own_names_in(conn, site, written).await?;
             let (mine, strange) = keys_of(written, &nobody);
-            used.extend(mine);
-            unknown.extend(strange);
+            used.extend(mine.difference(&names).cloned());
+            unknown.extend(strange.difference(&names).cloned());
         }
         let title = match &one.written {
             Some(written) => written.title.clone(),

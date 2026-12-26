@@ -14,6 +14,7 @@ use gesso_core::content::{
     PUBLISHED_AT, SEO_KEYS,
 };
 use gesso_core::values::{Filler, Reads, Values};
+use gesso_db::locations::{self, ListKind, Rules};
 use gesso_db::published::{self, Approval};
 use gesso_db::revisions::Author;
 use gesso_db::rights::{Because, Right};
@@ -69,6 +70,9 @@ pub(crate) enum What {
         description: String,
         settings: Settings,
         fields: Vec<Field>,
+        /// What the add-on for locations does with it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chain: Option<Chain>,
     },
     Entry {
         of: String,
@@ -83,6 +87,20 @@ pub(crate) enum What {
     },
     Look {
         document: Map<String, Value>,
+    },
+}
+
+/// A content type of the add-on for many locations in one website.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Chain {
+    /// Its entries are the locations.
+    Locations { rules: Rules },
+    /// Locations offer from it.
+    List {
+        kind: ListKind,
+        #[serde(rename = "ownPages")]
+        own_pages: bool,
     },
 }
 
@@ -221,7 +239,9 @@ pub(crate) async fn type_in(
             field.options.default = None;
         }
     }
+    let chain = chain_in(conn, site, id).await?;
     let what = What::Type {
+        chain,
         slug: of.slug,
         route: of.route,
         title_field: of.title_field,
@@ -231,6 +251,89 @@ pub(crate) async fn type_in(
         fields,
     };
     written(conn, id, of.name, what).await.map(Some)
+}
+
+async fn chain_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<Option<Chain>, DbError> {
+    if let Some((_, rules)) = (locations::site_in(conn, site).await?).filter(|(of, _)| of == id) {
+        return Ok(Some(Chain::Locations { rules }));
+    }
+    let lists = locations::lists_in(conn, site).await?;
+    let list = lists.into_iter().find(|list| list.collection == id);
+    Ok(list.map(|list| Chain::List {
+        kind: list.kind,
+        own_pages: list.own_pages,
+    }))
+}
+
+/// Say here what head office says about a content type of the add-on for many
+/// locations. That is turned on when nobody ever decided about it here, or the
+/// blocks of the layout would show nothing.
+async fn store_chain(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+    chain: Option<Chain>,
+) -> Result<(), DbError> {
+    let now = chain_in(conn, site, id).await?;
+    if now == chain {
+        return Ok(());
+    }
+    match chain {
+        None => return locations::set_list_in(conn, site, id, None).await,
+        Some(Chain::Locations { rules }) => {
+            let there = locations::site_in(conn, site).await?;
+            // Those of this website stay the locations of it.
+            if there.is_some_and(|(of, _)| of != id) {
+                return Ok(());
+            }
+            locations::set_site_in(conn, site, id, &rules).await?;
+        }
+        Some(Chain::List { kind, own_pages }) => {
+            locations::set_list_in(conn, site, id, Some((kind, own_pages))).await?;
+        }
+    }
+    let addon = locations::EXTENSION;
+    if gesso_db::extensions::get(conn, site, addon)
+        .await?
+        .is_none()
+    {
+        gesso_db::extensions::install(conn, site, addon, &Map::new()).await?;
+    }
+    Ok(())
+}
+
+/// The names in braces that a layout of the locations fills in for each of its
+/// pages. They are no values of the website, even when that has one of them.
+pub(super) async fn own_names_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    written: &Written,
+) -> Result<BTreeSet<String>, DbError> {
+    match &written.what {
+        What::Layout { of, .. } => location_names_in(conn, site, Some(of)).await,
+        _ => Ok(BTreeSet::new()),
+    }
+}
+
+/// The names of what the locations of a website say in its texts, when these
+/// are the entries of `of`.
+pub(super) async fn location_names_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    of: Option<&str>,
+) -> Result<BTreeSet<String>, DbError> {
+    let places = locations::site_in(conn, site).await?;
+    let places = places.filter(|(id, _)| of.is_none_or(|of| of == id));
+    let Some((places, _)) = places else {
+        return Ok(BTreeSet::new());
+    };
+    let fields = collections::list_fields_on(conn, &places).await?;
+    let names = fields.into_iter().map(|field| field.key);
+    Ok(names.chain(["name".to_owned()]).collect())
 }
 
 pub(crate) async fn entry_in(
@@ -514,7 +617,9 @@ pub(super) async fn store_in(
             description,
             settings,
             fields,
+            chain,
         } => {
+            let of = id.clone();
             let next = Collection {
                 id,
                 site_id: site.to_owned(),
@@ -528,6 +633,7 @@ pub(super) async fn store_in(
                 settings,
             };
             store_type(conn, next, fields, known).await?;
+            store_chain(conn, site, &of, chain).await?;
             None
         }
         What::Entry {

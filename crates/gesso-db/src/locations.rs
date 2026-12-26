@@ -5,7 +5,7 @@
 //! Which locations something is for is decided by [`gesso_core::places`]. The
 //! entries themselves are written like any others.
 
-use crate::{now_ms, DbError};
+use crate::{brand, now_ms, DbError};
 use gesso_core::content::{new_id, Item};
 use gesso_core::local::{Act, Parts, PARTS};
 use gesso_core::places::{Spot, Where};
@@ -155,6 +155,26 @@ pub struct Setup {
 }
 
 impl Setup {
+    /// What was said about entries before head office of a brand kept them as
+    /// they are counts for nothing.
+    fn stay_with(&mut self, fixed: &HashMap<String, Vec<String>>) {
+        self.fors.retain(|entry, _| !fixed.contains_key(entry));
+        for offers in self.offers.values_mut() {
+            for (entry, offer) in offers {
+                if fixed.contains_key(entry) {
+                    offer.offered = None;
+                    offer.from_day = None;
+                }
+                if holds(fixed, entry, "price") {
+                    offer.price = None;
+                }
+                if holds(fixed, entry, "summary") {
+                    offer.note = None;
+                }
+            }
+        }
+    }
+
     #[must_use]
     pub fn list(&self, collection: &str) -> Option<&List> {
         self.lists.iter().find(|list| list.collection == collection)
@@ -269,7 +289,7 @@ pub async fn setup_in(conn: &mut SqliteConnection, site: &str) -> Result<Option<
     .bind(site)
     .fetch_all(&mut *conn)
     .await?;
-    Ok(Some(Setup {
+    let mut setup = Setup {
         lists: lists_in(conn, site).await?,
         fors: fors_in(conn, site).await?,
         offers: offers_in(conn, &collection).await?,
@@ -278,7 +298,55 @@ pub async fn setup_in(conn: &mut SqliteConnection, site: &str) -> Result<Option<
         gone,
         collection,
         rules,
-    }))
+    };
+    let fixed = brand::home::fixed_entries_in(conn, site).await?;
+    if !fixed.is_empty() {
+        setup.stay_with(&fixed);
+        let places = places_of(conn, &setup.collection).await?;
+        setup.changes.retain(|change| match &change.act {
+            Act::Field { field, .. } => !places.iter().any(|id| holds(&fixed, id, field)),
+            Act::Price { entry, .. } => !holds(&fixed, entry, "price"),
+            _ => true,
+        });
+    }
+    Ok(Some(setup))
+}
+
+async fn places_of(conn: &mut SqliteConnection, of: &str) -> Result<Vec<String>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL")
+            .bind(of)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// Whether head office of a brand keeps this field of an entry as it is.
+fn holds(fixed: &HashMap<String, Vec<String>>, entry: &str, field: &str) -> bool {
+    fixed
+        .get(entry)
+        .is_some_and(|fields| fields.iter().any(|key| key == field))
+}
+
+/// Refuse to say something else about an entry that head office of the brand
+/// keeps as it is. What the entry itself holds is kept by the database.
+async fn check_offer_in(
+    conn: &mut SqliteConnection,
+    item: &str,
+    offer: &Offer,
+) -> Result<(), DbError> {
+    if !brand::home::is_fixed_in(conn, item).await? {
+        return Ok(());
+    }
+    let fixed = brand::home::fixed_fields_in(conn, item).await?;
+    let holds = |field: &str| fixed.iter().flatten().any(|key| key == field);
+    let switches = offer.offered.is_some() || offer.from_day.is_some();
+    let says =
+        (offer.price.is_some() && holds("price")) || (offer.note.is_some() && holds("summary"));
+    match switches || says {
+        true => Err(DbError::Brand(brand::Lock::Fixed)),
+        false => Ok(()),
+    }
 }
 
 /// Say that the entries of this content type are the locations.
@@ -511,6 +579,9 @@ pub async fn for_in(conn: &mut SqliteConnection, item: &str) -> Result<For, DbEr
 
 /// Which locations offer an entry. An entry of all locations needs no row.
 pub async fn set_for_in(conn: &mut SqliteConnection, item: &str, all: &For) -> Result<(), DbError> {
+    if *all != For::default() && brand::home::is_fixed_in(conn, item).await? {
+        return Err(DbError::Brand(brand::Lock::Fixed));
+    }
     if *all == For::default() {
         sqlx::query("DELETE FROM location_where WHERE item_id = ?")
             .bind(item)
@@ -588,6 +659,7 @@ pub async fn set_offer_in(
     offer: &Offer,
     by: Option<&str>,
 ) -> Result<(), DbError> {
+    check_offer_in(conn, item, offer).await?;
     if offer.is_empty() {
         sqlx::query("DELETE FROM location_offers WHERE location_id = ? AND item_id = ?")
             .bind(location)
@@ -717,6 +789,24 @@ pub async fn save_change_in(
             field: "act",
             message: "There are 500 changes already. Take one back that is over.".to_owned(),
         });
+    }
+    let fixed = match change.back_at {
+        // Whatever was said can be taken back.
+        Some(_) => HashMap::new(),
+        None => brand::home::fixed_entries_in(conn, site).await?,
+    };
+    let stays = match &change.act {
+        _ if fixed.is_empty() => false,
+        Act::Field { field, .. } => {
+            let (of, _) = site_in(conn, site).await?.ok_or(DbError::NotFound)?;
+            let places = places_of(conn, &of).await?;
+            places.iter().any(|id| holds(&fixed, id, field))
+        }
+        Act::Price { entry, .. } => holds(&fixed, entry, "price"),
+        _ => false,
+    };
+    if stays {
+        return Err(DbError::Brand(brand::Lock::Fixed));
     }
     let few = change.few.as_ref().map(serde_json::to_string).transpose()?;
     sqlx::query(
