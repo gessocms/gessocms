@@ -1217,6 +1217,14 @@ async fn locations_on_one_website_travel_through_the_network() {
     assert_eq!(there["collection"]["id"], json!(of));
     assert!(there["lists"].to_string().contains(&services));
 
+    // Nobody is offered to write an entry that would be refused.
+    let types = web.owner.get("/sites/s/collections").await.expect(200);
+    let types = types.json()["collections"].clone();
+    let one = (types.as_array().unwrap().iter()).find(|one| one["id"] == services.as_str());
+    assert_eq!(one.unwrap()["adds"], json!(false));
+    let one = web.owner.get(&format!("/collections/{services}")).await;
+    assert_eq!(one.expect(200).json()["adds"], json!(false));
+
     // What head office keeps as it is stays so in the add-on too.
     let at = |rest: &str| format!("/sites/s/locations{rest}");
     let cells = |more: Value| {

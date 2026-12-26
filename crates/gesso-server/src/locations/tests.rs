@@ -942,15 +942,47 @@ async fn the_starter_of_a_chain_is_online_with_what_each_shop_offers() {
     let head = app.person("olive", "owner").await;
     let body = json!({ "title": "Freewheel", "starter": "chain" });
     head.post("/pages", body).await.expect(201);
+    let site: String = sqlx::query_scalar("SELECT id FROM sites")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    // Home says that visitors find nothing in the lists, until something of it
+    // is online, and whoever publishes hears what is made up.
+    let reminders = format!("/sites/{site}/reminders");
+    let empty = || async { head.get(&reminders).await.expect(200).json()["empty"].clone() };
+    let names = |all: &Value| -> Vec<(Value, Value)> {
+        let all = all.as_array().unwrap().iter();
+        all.map(|one| (one["name"].clone(), one["count"].clone()))
+            .collect()
+    };
+    assert!(names(&empty().await).is_empty(), "no page is online");
+    for slug in ["", "locations"] {
+        let home: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ?")
+            .bind(slug)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        head.publish(&format!("/pages/{home}")).await.expect(200);
+    }
+    let found = empty().await;
+    assert!(
+        names(&found).contains(&(json!("Shops"), json!(12))),
+        "{found:#}"
+    );
     let shops: Vec<(String, String)> = sqlx::query_as("SELECT collection_id, id FROM items")
         .fetch_all(&app.pool)
         .await
         .unwrap();
+    let (first, one) = &shops[0];
+    let ask = format!("/collections/{first}/items/drafts");
+    let said = head.post(&ask, json!({ "ids": [one] })).await.expect(200);
+    assert_eq!(said.json()["chosen"][0]["sample"], true);
     for (collection, id) in shops {
         let bulk = format!("/collections/{collection}/items/bulk");
         let body = json!({ "action": "publish", "ids": [id] });
         head.post(&bulk, body).await.expect(200);
     }
+    assert_eq!(empty().await, json!([]));
     let layouts: Vec<String> =
         sqlx::query_scalar("SELECT id FROM pages WHERE slug LIKE 'template:%'")
             .fetch_all(&app.pool)

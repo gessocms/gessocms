@@ -61,6 +61,8 @@ struct Work {
 struct Home {
     drafts: Vec<Work>,
     next: Vec<Work>,
+    /// What head office planned for many locations, the next ones first.
+    many: Vec<serde_json::Value>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -133,6 +135,7 @@ async fn home(
     let mut out = Home {
         drafts: Vec::new(),
         next: Vec::new(),
+        many: Vec::new(),
     };
     let most = if asked.all { MOST } else { FEW };
     for row in edited {
@@ -151,6 +154,15 @@ async fn home(
         if let Some(standing) = standing::of(&mut conn, &target_of(&row.about)).await? {
             out.next.push(work(row.about, row.at, standing));
         }
+    }
+    if !reach.is_limited() {
+        let ahead = (gesso_db::now_ms(), i64::MAX);
+        out.many = crate::locations::planned_in(&mut conn, &site, ahead).await?;
+        out.many
+            .extend(crate::brand::planned_in(&mut conn, &site, ahead).await?);
+        out.many.retain(|one| one["what"] == "start");
+        out.many.sort_by_key(|one| one["at"].as_i64());
+        out.many.truncate(FEW);
     }
     Ok(Json(out))
 }

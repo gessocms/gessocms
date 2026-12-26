@@ -97,7 +97,8 @@ struct CollectionOut {
     items: i64,
     live: i64,
     /// Whether somebody who works on a part of the site can add entries here.
-    /// Absent for everybody else.
+    /// Absent for everybody else. `false` for all where only head office adds
+    /// entries.
     #[serde(skip_serializing_if = "Option::is_none")]
     adds: Option<bool>,
     /// Something of it is in the part of the site that whoever asks works on.
@@ -139,7 +140,35 @@ async fn body_of(conn: &mut sqlx::SqliteConnection, id: &str) -> Res<CollectionO
     let fields = collections::list_fields_on(conn, id).await?;
     let counts = collections::item_counts_in(conn, &collection.site_id).await?;
     let counts = counts.get(id).copied().unwrap_or_default();
-    Ok(out(collection, fields, counts))
+    let mut one = [out(collection, fields, counts)];
+    know(conn, &one[0].site_id.clone(), &mut one).await?;
+    let [one] = one;
+    Ok(one)
+}
+
+/// What add-ons say about collections of a site: what they are for its
+/// locations, and which of them get their entries from head office only.
+async fn know(
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+    all: &mut [CollectionOut],
+) -> Result<(), DbError> {
+    let mut chain: HashMap<String, &str> = HashMap::new();
+    if locations::on_in(conn, site).await? {
+        if let Some((of, _)) = locations::site_in(conn, site).await? {
+            let lists = locations::lists_in(conn, site).await?;
+            chain.extend(lists.into_iter().map(|l| (l.collection, l.kind.as_str())));
+            chain.insert(of, "locations");
+        }
+    }
+    let closed = gesso_db::brand::home::closed_in(conn, site).await?;
+    for one in all {
+        one.chain = chain.get(&one.id).copied();
+        if closed.contains(&one.id) {
+            one.adds = Some(false);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -161,15 +190,7 @@ async fn list_collections(
         fields.entry(of).or_default().push(field);
     }
     let counts = collections::counts_within(&mut tx, &site_id, &reach).await?;
-    let mut chain: HashMap<String, &str> = HashMap::new();
-    if locations::on_in(&mut tx, &site_id).await? {
-        if let Some((of, _)) = locations::site_in(&mut tx, &site_id).await? {
-            let lists = locations::lists_in(&mut tx, &site_id).await?;
-            chain.extend(lists.into_iter().map(|l| (l.collection, l.kind.as_str())));
-            chain.insert(of, "locations");
-        }
-    }
-    let collections = listed
+    let mut collections: Vec<CollectionOut> = listed
         .into_iter()
         .map(|c| {
             let fields = fields.remove(&c.id).unwrap_or_default();
@@ -178,10 +199,10 @@ async fn list_collections(
             let mut out = out(c, fields, counts);
             out.adds = reach.is_limited().then_some(has);
             out.mine = !reach.is_limited() || touches;
-            out.chain = chain.get(&out.id).copied();
             out
         })
         .collect();
+    know(&mut tx, &site_id, &mut collections).await?;
     Ok(Json(CollectionsBody { collections }))
 }
 
@@ -196,7 +217,8 @@ async fn get_collection(
     if reach.is_limited() {
         let counts = collections::counts_within(&mut tx, &body.site_id, &reach).await?;
         (body.items, body.live) = counts.get(&id).copied().unwrap_or_default();
-        body.adds = Some(reach.has_collection(&id));
+        let is_closed = body.adds == Some(false);
+        body.adds = Some(!is_closed && reach.has_collection(&id));
         body.mine = reach.touches_collection(&id);
     }
     Ok(Json(body))

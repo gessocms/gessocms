@@ -335,6 +335,21 @@ pub async fn check_free_in(conn: &mut SqliteConnection, id: &str) -> Result<(), 
     }
 }
 
+/// Content types that get their entries from head office only.
+pub async fn closed_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<std::collections::HashSet<String>, DbError> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT k.id FROM brand_kept k JOIN collections c ON c.id = k.id
+         WHERE k.site_id = ? AND k.off = 0 AND k.adds = 0",
+    )
+    .bind(site)
+    .fetch_all(conn)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
 /// The entries that head office keeps as they are, with the fields of them that
 /// nobody here can change. Nothing on a website without a head office.
 pub async fn fixed_entries_in(

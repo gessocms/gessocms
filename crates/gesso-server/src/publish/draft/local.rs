@@ -90,6 +90,7 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
                 return Ok(Vec::new());
             };
             let mut out = taken_pages(conn, &collection, item).await?;
+            out.extend(bare(&item.data));
             let mut lacks = Look::at(&live).named;
             lacks.retain(|name, _| known(name) && is_blank(item.data.get(name)));
             let one = |name: &String| {
@@ -275,6 +276,29 @@ fn keeps_price(setup: &Setup, change: &Change, entry: &Entry, item: &str, clock:
         && few.is_none_or(|few| few.contains(&entry.id))
         && is_on(clock, None, change.ends.as_deref())
         && setup.offers(&spot, item, clock.get(..10).unwrap_or_default())
+}
+
+/// Pictures that a location put on its pages without saying what they show.
+fn bare(data: &Map<String, Value>) -> Option<Finding> {
+    let parts = Parts::of(data);
+    let own = parts.pages.iter().flat_map(|page| &page.sections);
+    let mut sections = parts.added.iter().chain(own);
+    let lacks = |src: &str, alt: &str| !src.is_empty() && alt.trim().is_empty();
+    let is_bare = sections.any(|section| lacks(&section.src, &section.alt))
+        || (parts.own.values()).any(|own| {
+            let says = |key| own.get(key).map_or("", String::as_str);
+            lacks(says("src"), says("alt"))
+        });
+    let message = "Pictures in the sections of this location have no description. People who cannot see them miss what they show. Pictures that only decorate need none.";
+    is_bare.then(|| {
+        Finding::new(
+            Level::Warn,
+            "alt",
+            "Describe the picture",
+            message.to_owned(),
+        )
+        .fields(vec![PARTS.to_owned()])
+    })
 }
 
 /// Pages of this location at whose address something of head office is.

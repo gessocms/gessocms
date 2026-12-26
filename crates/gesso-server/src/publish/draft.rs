@@ -1553,9 +1553,16 @@ async fn chosen(
         else {
             continue;
         };
+        let sample: bool = sqlx::query_scalar("SELECT sample FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(DbError::from)?;
         out.push(json!({
             "id": id,
             "title": info.title,
+            // Came with the starter, and nobody has changed it.
+            "sample": sample,
             "seen": seen::token(conn, &target).await?,
             "waiting": others_in(conn, me, &target).await?,
             "plan": seen::planned(conn, me, &target).await?,

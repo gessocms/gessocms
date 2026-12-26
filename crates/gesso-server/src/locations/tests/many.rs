@@ -237,8 +237,13 @@ async fn what_begins_and_ends_for_many_is_in_the_calendar() {
     let is: Vec<_> = many.iter().map(|one| one["what"].as_str()).collect();
     assert_eq!(is, [Some("start"), Some("end")]);
     assert_eq!(many[0]["id"], change["id"]);
+    let home = format!("/sites/{SITE}/home");
+    let next = chain.head.get(&home).await.expect(200).json();
+    assert_eq!(next["many"], json!([many[0]]));
     // Somebody of one shop does not plan for all of them.
     let ann = chain.manager("ann", "shop-1", &["edit"]).await;
     let found = ann.get(&path).await.expect(200).json();
     assert_eq!(found["many"], json!([]));
+    let next = ann.get(&home).await.expect(200).json();
+    assert_eq!(next["many"], json!([]));
 }

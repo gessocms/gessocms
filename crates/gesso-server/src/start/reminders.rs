@@ -74,9 +74,49 @@ pub(super) struct Reminders {
     around: Vec<Left>,
     /// Lists that visitors do not find, because the menu does not lead there.
     lists: Vec<Named>,
+    /// What visitors find an empty list of, although there is something.
+    empty: Vec<Empty>,
     /// Nobody has said in which language the site is, so it says English.
     #[serde(rename = "noLanguage")]
     no_language: bool,
+}
+
+/// Entries that a page lists, all of them still drafts.
+#[derive(Serialize, sqlx::FromRow)]
+struct Empty {
+    /// Of the content type.
+    id: String,
+    name: String,
+    count: i64,
+}
+
+/// Content types of which a page online has a list, and nothing is online.
+async fn empty(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Empty>> {
+    let home = gesso_db::locations::site_in(conn, site).await?;
+    let home = home.map(|(id, _)| id).unwrap_or_default();
+    let rows = sqlx::query_as(
+        r#"SELECT c.id, c.name, count(i.id) AS count
+         FROM collections c JOIN items i ON i.collection_id = c.id AND i.deleted_at IS NULL
+         WHERE c.site_id = ?1
+         GROUP BY c.id
+         HAVING count(i.published_at) = 0 AND EXISTS (
+             SELECT 1 FROM pages p
+             WHERE p.site_id = ?1 AND p.published_at IS NOT NULL AND p.deleted_at IS NULL
+               AND p.page_kind IN ('page', 'part')
+               AND ((c.id = ?2 AND instr(p.published_seo_json, '"gesso-locations/finder"') > 0)
+                    OR EXISTS (
+                        SELECT 1 FROM json_tree(p.published_tree_json) t
+                        WHERE t.key = 'kind' AND t.atom = 'collection-list'
+                          AND json_extract(p.published_tree_json, t.path || '.binding.collection')
+                              = c.slug)))
+         ORDER BY c.position, c.id LIMIT 5"#,
+    )
+    .bind(site)
+    .bind(home)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    Ok(rows)
 }
 
 const fn is_fact(what: Fact) -> bool {
@@ -262,6 +302,7 @@ pub(super) async fn look(
         around.retain(|left| left.page_id.is_none() && (words || is_fact(left.sample.what)));
     }
     let lists = lists(&mut tx, &site).await?;
+    let empty = empty(&mut tx, &site).await?;
     let row = gesso_db::sites::get_in(&mut tx, &site).await?;
     let no_language = row.is_some_and(|row| !row.settings.contains_key(publish::LANG_KEY));
     tx.commit().await.map_err(DbError::from)?;
@@ -271,6 +312,7 @@ pub(super) async fn look(
         ours,
         around,
         lists,
+        empty,
         no_language,
     }))
 }

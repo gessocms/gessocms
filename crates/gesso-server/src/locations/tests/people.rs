@@ -1,7 +1,7 @@
 //! What the people of one shop are told, and what they are asked before.
 
 use super::{at, Chain};
-use crate::testkit::{App, Person};
+use crate::testkit::{App, Person, SITE};
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -43,6 +43,42 @@ async fn a_field_that_is_not_theirs_is_named_as_it_is() {
     // Nothing is changed by an empty list where there was none.
     let set = json!({ "groups": [], "phone": "+1 555 9999" });
     chain.write(&ann, &shop, set).await.expect(200);
+}
+
+#[tokio::test]
+async fn whoever_works_in_one_shop_hears_what_the_shops_are_and_what_a_picture_lacks() {
+    let chain = Chain::new(2, 1).await;
+    let ann = chain.manager("ann", "shop-1", &["edit", "publish"]).await;
+    // The editor shows the groups as they are only where it knows this.
+    for path in ["", "/collections"] {
+        let path = match path {
+            "" => format!("/collections/{}", chain.locations),
+            _ => format!("/sites/{SITE}/collections"),
+        };
+        let found = ann.get(&path).await.expect(200).json();
+        let one = match found["collections"].as_array() {
+            Some(all) => all.iter().find(|one| one["id"] == chain.locations.as_str()),
+            None => Some(&found),
+        };
+        assert_eq!(one.unwrap()["chain"], "locations", "{path}");
+    }
+    let shop = chain.item("shop-1").await;
+    let checks = || async {
+        let found = ann.get(&format!("/items/{shop}/checks")).await.expect(200);
+        let found = found.json()["findings"].clone();
+        let mut all = found.as_array().unwrap().clone();
+        all.retain(|one| one["code"] == "alt");
+        all
+    };
+    let mut section =
+        json!({ "id": new_id(), "at": chain.place, "kind": "picture", "src": "/media/a.jpg" });
+    let parts = |section: &Value| json!({ "parts": { "added": [section] } });
+    chain.write(&ann, &shop, parts(&section)).await.expect(200);
+    let found = checks().await;
+    assert_eq!(found[0]["fields"], json!(["parts"]), "{found:?}");
+    section["alt"] = json!("The shop from the street");
+    chain.write(&ann, &shop, parts(&section)).await.expect(200);
+    assert!(checks().await.is_empty());
 }
 
 #[tokio::test]
