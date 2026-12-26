@@ -638,7 +638,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <section class="item-facts">
             <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
             {besideIt(standing).map((label) => <span class="state beside" key={label}>{label}</span>)}
-            {doc.fixed && <small><a href="?tab=Locations">{t('collections.ItemEditor.fixed_by_head_office')}</a></small>}
+            {doc.fixed && <small><a class="item-fixed" href="?tab=Locations">{t('collections.ItemEditor.fixed_by_head_office')}</a></small>}
             <small>
               {doc.live ? t('collections.ItemEditor.published_2', { published_at: sinceText(doc.live.published_at) }) : item.fresh ? t('collections.ItemEditor.not_saved_yet') : t('collections.ItemEditor.created', { created_at: sinceText(doc.created_at) })}
               {doc.live && doc.updated_at > doc.live.published_at && t('collections.ItemEditor.edited', { updated_at: sinceText(doc.updated_at) })}
@@ -648,7 +648,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <PublishedOn
             value={content.seo.published_at} first={doc.first_published_at} live={!!doc.live} form={form}
             plan={plan?.status === 'pending' ? { at: plan.publish_at, change: schedules ? () => void publish('day') : undefined } : undefined}
-            change={publisher && !readOnly ? (date) => set(PUBLISHED_AT, date) : undefined}
+            change={publisher && !readOnly && !doc.fixed ? (date) => set(PUBLISHED_AT, date) : undefined}
           />
           {/* Without a page of its own nobody visits it, and no search engine shows it. */}
           {(collection.route !== null || problem(SLUG)) && <AddressField

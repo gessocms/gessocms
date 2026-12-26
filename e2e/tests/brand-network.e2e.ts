@@ -15,7 +15,7 @@ test('a change of head office reaches its location, which keeps what is its own'
   if (!browser) throw new Error('no live browser');
   const { fixed, ...found } = await oneBrand(browser, BIN);
   expect(found).toEqual({
-    wrong: [], before: 0, missing: 0, first: true, counted: 2, second: true, ours: true, off: true, on: true, back: true, alone: true,
+    wrong: [], before: 0, missing: 0, first: true, counted: 2, second: true, ours: true, typed: false, off: true, on: true, back: true, alone: true,
   });
   expect(fixed).toContain('Head office keeps this the same at all locations.');
 });

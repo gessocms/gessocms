@@ -56,7 +56,9 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
 
     // What head office has: a page with a value of each location and a place, and two services.
     const { id: kind } = await call<{ id: string }>(office, 'POST', `${site}/collections`, { name: 'Services', slug: 'services', route: 'services' });
-    for (const title of ['Laser', 'Massage']) await call(office, 'POST', `/api/editor/collections/${kind}/items`, { slug: title.toLowerCase(), data: { title } });
+    const service = (title: string) => call<{ id: string }>(office, 'POST', `/api/editor/collections/${kind}/items`, { slug: title.toLowerCase(), data: { title } });
+    const laser = await service('Laser');
+    await service('Massage');
     const place = await call<{ id: string }>(office, 'POST', `${site}/parts`, { name: 'From this location' });
     const page = await call<{ id: string }>(office, 'POST', '/api/editor/pages', { title: 'Visit us', slug: 'visit' });
     const { root } = await call<{ root: Node }>(office, 'GET', `/api/editor/pages/${page.id}`);
@@ -152,6 +154,16 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     const fixed = await call(local, 'POST', `/api/editor/sites/${homeSite}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'set', id: VISIT, prop: 'text', value: 'Mine' }] })
       .then(() => 'changed', (cause: Error) => cause.message);
 
+    // The screens of a page and an entry say it as well, and nothing there can be typed.
+    await local.goto(`${home.base}/editor/?page=${page.id}`);
+    await local.getByRole('link', { name: 'Fixed by head office' }).waitFor();
+    await look(local, 'fixed page');
+    await local.goto(`${home.base}/editor/?item=${laser.id}`);
+    await local.getByText('From head office.').waitFor();
+    const typed = await local.getByRole('textbox', { name: 'Title' }).isEnabled();
+    await look(local, 'fixed entry');
+    await screen(home);
+
     // A service that Austin does not have, and asks for.
     await screen(head, 'services');
     await office.getByRole('checkbox', { name: 'Laser, Austin' }).uncheck();
@@ -189,6 +201,6 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await screen(head);
     await office.getByText('Left', { exact: true }).waitFor();
     await look(office, 'left');
-    return { wrong, before, missing, first, counted, second, ours, fixed, off, on, back, alone };
+    return { wrong, before, missing, first, counted, second, ours, fixed, typed, off, on, back, alone };
   }, LOCAL), LOCAL);
 }
