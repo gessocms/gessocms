@@ -7,7 +7,7 @@
 
 use super::build::Staging;
 use super::out_dir::{self, Stamp};
-use super::{parallel, parallel_by, PublishError};
+use super::{parallel, parallel_each, PublishError};
 use crate::http::encoding::{compress, Coding};
 use crate::site::{beside, compressible};
 use std::collections::BTreeMap;
@@ -59,7 +59,7 @@ pub(super) fn place(
     // One large new file is worth a thread of its own.
     let one = |file: &&Plain| one(file, live, before, staging);
     let placed = parallel(&same, one).into_iter();
-    for done in placed.chain(parallel_by(1, &new, one)) {
+    for done in placed.chain(parallel_each(&new, one)) {
         for (rel, stamp, new) in done? {
             packed.insert(rel, stamp);
             written.extend(new);

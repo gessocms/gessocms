@@ -263,7 +263,7 @@ function Policy({ siteId }: { siteId: string }) {
   </section>;
 }
 
-function LiveSite({ site }: { site: SiteRow }) {
+export function LiveSite({ site }: { site: SiteRow }) {
   const [status, setStatus] = useState<Status>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -271,7 +271,7 @@ function LiveSite({ site }: { site: SiteRow }) {
     let timer: ReturnType<typeof setTimeout>;
     let gone = false;
     const poll = async () => {
-      const next = await readStatus().catch(() => undefined);
+      const next = document.hidden ? undefined : await readStatus().catch(() => undefined);
       if (gone) return;
       if (next) setStatus(next);
       timer = setTimeout(poll, next?.state === 'building' ? 1500 : 10_000);

@@ -403,3 +403,116 @@ async fn an_old_feed_follows_its_collection_after_the_upgrade() {
     assert_eq!(to("feed").await.as_deref(), Some("news/feed.xml"));
     assert_eq!(to("map").await.as_deref(), Some("x.xml"));
 }
+
+/// The first program held the height of a row away from its pictures and let them
+/// get smaller. They still do, and nothing else about the page changes.
+#[tokio::test]
+async fn pictures_in_a_row_keep_their_shape() {
+    let picture = |id: &str, style: serde_json::Value| match style.as_object().unwrap().is_empty() {
+        true => json!({"id": id, "kind": "image"}),
+        false => json!({"id": id, "kind": "image", "style": style}),
+    };
+    let row = |id: &str, style, pictures| json!({"id": id, "kind": "container", "style": style, "children": pictures});
+    let page = |upgraded: bool| {
+        let own = |own: serde_json::Value, more: serde_json::Value| {
+            let mut own = own;
+            if upgraded {
+                own.as_object_mut()
+                    .unwrap()
+                    .extend(more.as_object().unwrap().clone());
+            }
+            own
+        };
+        let small = || json!({"min-width": "0"});
+        let both = || json!({"align-self": "flex-start", "min-width": "0"});
+        let top = || json!({"align-self": "flex-start"});
+        json!({"id": "r", "kind": "page", "children": [
+            row("a", json!({"display": "flex", "gap": "24px"}), vec![
+                picture("a1", own(json!({"width": "50%"}), both())),
+                picture("a2", own(json!({}), both())),
+                picture("a3", own(json!({"object-fit": "cover"}), small())),
+                picture("a4", own(json!({"height": "80px"}), small())),
+                picture("a5", own(json!({"min-width": "90px"}), top())),
+            ]),
+            row("b", json!({"display": "flex", "flex-direction": "column"}), vec![picture("b1", json!({}))]),
+            row("c", json!({"display": "flex", "align-items": "center"}), vec![picture("c1", own(json!({}), small()))]),
+            row("d", json!({"display": "flex", "mobile:align-items": "center"}), vec![picture("d1", own(json!({}), small()))]),
+            row("e", json!({"display": "grid"}), vec![picture("e1", json!({}))]),
+        ]})
+    };
+    let (before, after) = (page(false), page(true));
+
+    let db = old().await;
+    let mut conn = SqliteConnection::connect(&db.url).await.unwrap();
+    // A plan is for what somebody saw, so the draft of that page stays.
+    sqlx::query("UPDATE pages SET tree_json = ?1, published_tree_json = iif(published_at IS NULL, NULL, ?1) WHERE id IN (?2, ?3, ?4)")
+        .bind(before.to_string())
+        .bind(HOME)
+        .bind(TEAM)
+        .bind(PLAN)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    // The edit above ended it.
+    sqlx::query("UPDATE page_schedules SET status = 'pending'")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    for id in [HOME, TEAM] {
+        let page = pages::get(&pool, id).await.unwrap().unwrap();
+        assert_eq!(serde_json::to_value(&page.tree).unwrap(), after, "{id}");
+        let (live, revision): (Option<String>, i64) =
+            sqlx::query_as("SELECT published_tree_json, revision FROM pages WHERE id = ?1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        if let Some(live) = live {
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&live).unwrap(),
+                after
+            );
+        }
+        assert_eq!(revision, 1);
+    }
+    let planned = pages::get(&pool, PLAN).await.unwrap().unwrap();
+    assert_eq!(serde_json::to_value(&planned.tree).unwrap(), before);
+}
+
+/// Pages of a program that already drew them in the new way look as they did.
+#[tokio::test]
+async fn pictures_of_later_programs_stay_as_they_are() {
+    let db = old().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let tree = json!({"id": "r", "kind": "section", "style": {"display": "flex"},
+        "children": [{"id": "i", "kind": "image"}]});
+    sqlx::query("UPDATE pages SET tree_json = ?1, published_tree_json = ?1 WHERE id = ?2")
+        .bind(tree.to_string())
+        .bind(HOME)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // As if this step came to a database that has had the others for long.
+    for sql in [
+        "UPDATE _sqlx_migrations SET installed_on = datetime('now', '-1 day')",
+        "DELETE FROM _sqlx_migrations WHERE version = 95",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let steps: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations WHERE version = 95")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(steps, 1);
+    let live: String = sqlx::query_scalar("SELECT published_tree_json FROM pages WHERE id = ?1")
+        .bind(HOME)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(live, tree.to_string());
+}

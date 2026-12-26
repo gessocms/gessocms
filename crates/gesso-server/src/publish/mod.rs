@@ -243,12 +243,26 @@ pub(crate) fn check_page_path(path: &str) -> Res<()> {
     }
 }
 
-/// Run `work` for every item on several threads, keeping the order.
+/// Most threads of [`parallel`]. More wait for each other, in the system or for
+/// memory, and use the processor for that: with eight a publish took as long as
+/// with three. The allocator of musl, which the programs for Linux come with, has
+/// one lock for all, and there one thread is quicker than two.
+const WITH_FILES: usize = if cfg!(target_env = "musl") { 1 } else { 3 };
+/// Most threads of [`parallel_each`].
+const COMPUTING: usize = 3;
+
+/// Run `work` for every item, on several threads where that helps, keeping the
+/// order. It is for work with files and pages.
 pub(crate) fn parallel<'a, T: Sync, R: Send>(
     items: &'a [T],
     work: impl Fn(&'a T) -> R + Sync,
 ) -> Vec<R> {
-    parallel_by(32, items, work)
+    spread(items.len() / 32, WITH_FILES, items, work)
+}
+
+/// [`parallel`] for work that only computes, where one item is worth a thread.
+fn parallel_each<'a, T: Sync, R: Send>(items: &'a [T], work: impl Fn(&'a T) -> R + Sync) -> Vec<R> {
+    spread(items.len(), COMPUTING, items, work)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -259,14 +273,14 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| std::io::Error::other(format!("publish task failed: {e}")))?
 }
 
-/// [`parallel`] for work where `min` items are worth starting a thread for.
-fn parallel_by<'a, T: Sync, R: Send>(
-    min: usize,
+fn spread<'a, T: Sync, R: Send>(
+    worth: usize,
+    most: usize,
     items: &'a [T],
     work: impl Fn(&'a T) -> R + Sync,
 ) -> Vec<R> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let threads = cores.min(8).min(items.len() / min);
+    let threads = cores.min(most).min(worth);
     if threads < 2 {
         return items.iter().map(work).collect();
     }

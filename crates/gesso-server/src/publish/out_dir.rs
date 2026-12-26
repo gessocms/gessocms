@@ -254,10 +254,12 @@ fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
 
 /// Stage in the spare site next to `root`: everything in it is removed except
 /// the files listed in `reuse` that are links to that very file of the live
-/// site. Returns the folder and the files that are still in place.
+/// site, and `folders`, which the new site has too. Returns the folder and the
+/// files that are still in place.
 pub(crate) fn stage_spare(
     root: &Path,
     reuse: &HashMap<String, Stamp>,
+    folders: &HashSet<&str>,
 ) -> Result<(PathBuf, HashSet<String>), PublishError> {
     let spare = spare(root)?;
     match fs::symlink_metadata(&spare) {
@@ -269,55 +271,65 @@ pub(crate) fn stage_spare(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&spare)?,
         Err(e) => return Err(e.into()),
     }
-    let kept = sweep_in(&spare, &spare, root, reuse)?;
+    let (kept, _) = sweep_in(
+        &spare,
+        &Sweep {
+            spare: &spare,
+            root,
+            reuse,
+            folders,
+        },
+    )?;
     Ok((spare, kept.into_iter().collect()))
 }
 
-/// Remove `path` unless it is, or contains, a reusable file. Returns the files
-/// that stay. Links are removed, never followed.
-fn sweep(
-    path: &Path,
-    spare: &Path,
-    root: &Path,
-    reuse: &HashMap<String, Stamp>,
-) -> std::io::Result<Vec<String>> {
+struct Sweep<'a> {
+    spare: &'a Path,
+    root: &'a Path,
+    reuse: &'a HashMap<String, Stamp>,
+    folders: &'a HashSet<&'a str>,
+}
+
+/// Remove `path` unless it is, or contains, something to keep. Returns the
+/// files that stay, and whether `path` does. Links are removed, never followed.
+fn sweep(path: &Path, all: &Sweep<'_>) -> std::io::Result<(Vec<String>, bool)> {
     let found = fs::symlink_metadata(path)?;
+    let rel = path.strip_prefix(all.spare).ok().and_then(Path::to_str);
     if !found.is_dir() {
-        let rel = path.strip_prefix(spare).ok().and_then(Path::to_str);
         let same = |rel: &&str| {
-            let stamp = reuse.get(*rel);
+            let stamp = all.reuse.get(*rel);
             stamp.is_some_and(|stamp| Stamp::in_meta(&found) == Some(*stamp))
-                && same_file(&found, &root.join(rel))
+                && same_file(&found, &all.root.join(rel))
         };
         if let Some(rel) = rel.filter(same) {
-            return Ok(vec![rel.to_owned()]);
+            return Ok((vec![rel.to_owned()], true));
         }
         fs::remove_file(path)?;
-        return Ok(Vec::new());
+        return Ok((Vec::new(), false));
     }
-    let kept = sweep_in(path, spare, root, reuse)?;
-    if kept.is_empty() {
-        fs::remove_dir(path)?;
+    let (kept, mut stays) = sweep_in(path, all)?;
+    if !stays {
+        stays = rel.is_some_and(|rel| all.folders.contains(rel));
+        if !stays {
+            fs::remove_dir(path)?;
+        }
     }
-    Ok(kept)
+    Ok((kept, stays))
 }
 
 /// [`sweep`] everything in a folder. The items of a collection share one, so
 /// its entries are what is worth several threads.
-fn sweep_in(
-    dir: &Path,
-    spare: &Path,
-    root: &Path,
-    reuse: &HashMap<String, Stamp>,
-) -> std::io::Result<Vec<String>> {
+fn sweep_in(dir: &Path, all: &Sweep<'_>) -> std::io::Result<(Vec<String>, bool)> {
     let entries: Vec<PathBuf> = fs::read_dir(dir)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
-    let mut kept = Vec::new();
-    for swept in super::parallel(&entries, |path| sweep(path, spare, root, reuse)) {
-        kept.extend(swept?);
+    let (mut kept, mut stays) = (Vec::new(), false);
+    for swept in super::parallel(&entries, |path| sweep(path, all)) {
+        let (files, one) = swept?;
+        kept.extend(files);
+        stays |= one;
     }
-    Ok(kept)
+    Ok((kept, stays))
 }
 
 #[cfg(unix)]
@@ -346,8 +358,13 @@ pub(crate) fn make_dir(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// [`make_dir`] for each folder of `rel` below `root`.
+/// [`make_dir`] for each folder of `rel` below `root`. Mostly all but the last
+/// are there, as the pages of a collection share them.
 pub(crate) fn make_dirs(root: &Path, rel: &str) -> std::io::Result<()> {
+    match make_dir(&root.join(rel)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        made => return made,
+    }
     let mut dir = root.to_path_buf();
     for name in rel.split('/') {
         dir.push(name);

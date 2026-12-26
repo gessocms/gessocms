@@ -146,6 +146,27 @@ async function run() {
   for (let i = 0; i < 30; i++) await turn();
   found['browser, 60 pages later'] = { heap_grown_mb: Math.max(0, (await heap()) - first) };
 
+  // An hour of work: a change every six seconds, and saved like any other.
+  const change = async (from, many) => {
+    await read(`window.working = (async () => {
+      const { store, flushPersist } = __gesso;
+      for (let i = ${from}; i < ${from + many}; i++) {
+        const { root } = store.getState().page;
+        store.apply([{ op: 'set_style', id: root.children[0].id, prop: 'padding-top', value: i % 200 + 'px' }]);
+        await new Promise((done) => requestAnimationFrame(done));
+        if (i % 10 === 9) await flushPersist();
+      }
+      return true;
+    })()`);
+  };
+  await change(0, 200);
+  const started = await heap();
+  await change(200, 600);
+  if (!(await read(`JSON.stringify(__gesso.store.getState().page.root).includes('"padding-top":"199px"')`))) {
+    throw new Error('the changes did not arrive');
+  }
+  found['browser, 600 changes later'] = { heap_grown_mb: Math.max(0, (await heap()) - started) };
+
   const text = '.ProseMirror[contenteditable=true]';
   await show(`item=${item}`, `document.querySelector('${text}')`);
   await read(`document.querySelector('${text}').focus(); void (seen.long = [])`);

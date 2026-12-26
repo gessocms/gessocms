@@ -212,10 +212,14 @@ hardly moves at all: use it to tell a small change from noise. `±` is the
 distance between the lowest and the highest run, so with one round there is none.
 
 CI runs it on every pull request (job `footprint`). The ceilings in
-`scripts/footprint-budgets.json` are about twice the memory and four times the
-processor time of the laptop below. A budget that was not measured fails too.
+`scripts/footprint-budgets.json` are mostly about twice the memory and four to six
+times the processor time of a build for Linux on the laptop below. A budget that was not measured fails too.
 `wakeups_per_s` is the one that finds a worker that polls: at rest the server
 wakes up about four times a minute, and one look a second goes past the ceiling.
+Linux counts each time a thread waits, macOS each time a core wakes up, so the
+numbers of the two are not alike: a question of an open editor is 24 waits on Linux.
+With one every five seconds that is about 6 a second, over the ceiling of 2, which
+was set on macOS. 86f0e28e has 5.7 there.
 
 Medians of 3 runs in turns on 24 Dec 2026, on a laptop (Apple silicon, 10 cores)
 that was busy with other work. "Before" is the commit before the first change.
@@ -233,6 +237,105 @@ that was busy with other work. "Before" is the commit before the first change.
 | save a draft, 1,000 posts | 3.2 ms ±15% | 1.7 ms ±34% |
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
+
+### The program for Linux
+
+The image has a program that is linked with musl, whose allocator lets one thread in
+at a time. Many threads then spend their time waiting for it. So two threads answer
+requests, however many cores there are (`TOKIO_WORKER_THREADS` sets another number),
+three compute a publish, and one of them writes its files.
+
+One run of each program in turns on 26 Dec 2026, with other work on the machine:
+Apple M5, Docker with 10 cores, 7.6 GB and Linux 6.12.68, arm64. "Before" is
+86f0e28e, "now" is 53ec89a8. Memory is what the process has for itself (`RssAnon`).
+One run says nothing about differences of a fifth.
+
+| processor time | before | now |
+| --- | ---: | ---: |
+| a visitor's page, 1,000 posts | 0.76 ms | 0.04 ms |
+| save a draft, 1,000 posts | 2.7 ms | 2.7 ms |
+| sign in, 1,000 posts | 18 ms | 12 ms |
+| a JPEG of 12 megapixels, 1,000 posts | 1,060 ms | 1,023 ms |
+| publish a post that all lists show, 1,000 posts | 8,718 ms | 992 ms |
+| the same, 5,000 posts | 41,568 ms | 4,912 ms |
+| publish everything, 1,000 posts | 11,210 ms | 1,350 ms |
+| the same, 5,000 posts | 61,110 ms | 6,700 ms |
+| import 1,000 posts | 13,370 ms | 2,024 ms |
+| import 5,000 posts | 72,800 ms | 17,910 ms |
+
+| memory | before | now |
+| --- | ---: | ---: |
+| after the first sign-in | 8 MB | 8 MB |
+| at rest, 3 / 1,000 / 5,000 posts | 10 / 14 / 17 MB | 10 / 15 / 17 MB |
+| peak of a sign-in, 1,000 posts | 36 MB | 36 MB |
+| peak of one picture of 12 megapixels, 1,000 posts | 130 MB | 133 MB |
+| peak of four at once, 1,000 posts | 231 MB | 230 MB |
+| peak of publishing everything, 1,000 / 5,000 posts | 40 / 93 MB | 31 / 85 MB |
+| peak of importing 1,000 / 5,000 posts | 58 / 115 MB | 25 / 135 MB |
+| two minutes after all of this, 1,000 / 5,000 posts | 22 / 41 MB | 21 / 29 MB |
+
+Ten minutes of rest took 13 to 15 ms of processor time a minute, with 3, 1,000 and
+5,000 posts. That is the look of all workers once a minute (`alarm.rs`); shorter
+runs miss it and show 0. With an open editor it was 42 to 45 ms.
+
+On macOS the numbers for memory are higher, 32 MB after the first sign-in and 38 MB
+at rest with 1,000 posts: its allocator keeps what was given back.
+
+With one core and 512 MB, the script included, everything in the table with 1,000
+posts went through. The peak was 123 MB, with one picture and with four, because one
+core works on one at a time.
+
+One run with 20,000 posts, all by one author, 26,002 published pages (`lto = "thin"`,
+7df6c952):
+
+| | processor time | peak of memory |
+| --- | ---: | ---: |
+| import | 93.2 s | 306 MB |
+| publish a post | 22.7 s | 343 MB |
+| publish everything | 33.2 s | 247 MB |
+| sign in | 14 ms | 45 MB |
+| a visitor's page | 0.06 ms | 25 MB |
+
+It has 19 MB at rest after a start, and 54 MB two minutes after all of this.
+
+That start took 3.9 to 4.0 seconds: each of the 2,000 pages of the author looked at
+all posts. Now the pages of such a list share its order (`own` in `resolve.rs`). It is
+1.03 to 1.05 seconds in 3 starts each, and 268 instead of 368 ms with 5,000 posts
+(2 rounds). Both programs wrote the same files.
+Requests from `ab` with 32 connections in the same machine, one run each:
+
+| | before | 10 threads | 4 | 2, as now |
+| --- | ---: | ---: | ---: | ---: |
+| the home page, in a second | 765 | 21,050 | 30,450 | 42,960 |
+| processor time of each | 480 µs | 359 µs | 106 µs | 42 µs |
+
+"Before" waited about 40 ms for the second part of each page. The other three send
+the page from memory (`site/held.rs`). A new list of the API came 753 times a second
+with two threads and 818 times before. On macOS, where the allocator does not hold
+threads up, two of them send 66,240 pages a second instead of 96,200, with 30 µs of
+processor time for each instead of 77.
+
+The program for Linux has 38,639,896 bytes, built with `lto = "thin"` because the
+machine had too little memory for the last step of the release. `"fat"` makes it
+smaller.
+
+### The editor in a tab
+
+`--browser` with Chromium headless shell 1255 on macOS, 1,000 posts, one run on
+26 Dec 2026:
+
+| | |
+| --- | ---: |
+| a page is open and nobody does anything: processor time in a minute | 18 to 28 ms |
+| the same: pictures drawn / requests in a minute | 0 / 6 |
+| in the background: pictures drawn / requests in a minute | 0 / 0 |
+| more memory after 60 pages were opened | 0.1 MB |
+| more memory after 600 changes (3 posts) | 0.5 MB |
+| processor time for a key | 3.4 ms |
+| tasks over 50 ms while typing | 0 |
+
+600 changes are one every six seconds for an hour, but made in a row. An hour of
+real work was not measured.
 
 ### What keeps the program small
 
@@ -283,6 +386,35 @@ millions of instructions:
 
 Most peaks of memory are the same. Those from the sign-in to a saved page were
 about 5 MB higher in the middle run, which is what the runs of the other differ by.
+
+The three settings again, with real requests over the network, on 26 Dec 2026
+(`target/release/gesso` of 86f0e28e, Apple M5, 10 cores, 1,000 posts, medians of 2
+rounds in changing order, one other job on the machine). `3` is for speed:
+
+| | `"z"` | `"s"` | `3` |
+| --- | ---: | ---: | ---: |
+| bytes, macOS | 34,462,640 | 40,463,888 | 49,876,816 |
+| bytes, Linux (musl, arm64) | 38,705,432 | not built | not built |
+| start | 56 ms | 54 ms | 58 ms |
+| memory at rest | 38 MB | 39 MB | 38 MB |
+| the home page, 32 connections: in a second | 23,250 | 28,040 | 24,990 |
+| the same: 99 of 100 within | 4.5 ms | 3 ms | 4 ms |
+| the same: thousand instructions each | 1,270 | 1,442 | 1,444 |
+| a kept list of the API: in a second | 56,870 | 64,930 | 58,630 |
+| the same: thousand instructions each | 256 | 224 | 221 |
+| a new list of the API, 300 in a second: half within | 2.5 ms | 2.7 ms | 2.5 ms |
+| sign in: half within | 12.7 ms | 12.3 ms | 11.5 ms |
+| search in titles: half within | 3.7 ms | 3.5 ms | 3.2 ms |
+| save a draft: half within | 1.34 ms | 1.20 ms | 1.19 ms |
+| publish a page | 92 ms | 87 ms | 88 ms |
+| publish a post that 1,000 pages show | 504 ms | 503 ms | 466 ms |
+
+So `gesso-server` stays at `"z"`. The other settings gain 0 to 13% where they gain
+at all, less than two runs of the same program differ by, and the program for Linux,
+which is 4 MB larger than the one for macOS, would come close to the limit or pass it.
+What a request costs depends on what it does and not on this line: a page that is
+sent from memory (`site/held.rs`) takes 330 thousand instructions instead of 1,274,
+and 65 µs of processor time instead of 287.
 
 The pointer also doubles what the content API answers at most, with 1,000 posts:
 from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no

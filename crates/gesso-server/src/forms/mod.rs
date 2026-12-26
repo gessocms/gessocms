@@ -984,7 +984,7 @@ async fn open(
     .await
     .map_err(|e| refuse(DbError::from(e).into()))?;
     let Some((title, fields, settings, site_id, active, words)) = row else {
-        return Err(crate::site::missing(state, "", Method::GET, headers.clone()).await);
+        return Err(crate::site::missing(state, "", &Method::GET, headers).await);
     };
     let site = gesso_db::sites::get(&state.pool, &site_id).await;
     let site = site

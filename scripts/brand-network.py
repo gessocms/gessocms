@@ -129,8 +129,8 @@ class Cost:
         self.seconds = time.monotonic() - self.began
         self.memory = sum(one.memory for one in last.values())
         self.peak = max(self.peak, self.memory)
-        self.cpu = sum(last[pid].cpu - self.first[pid].cpu for pid in self.pids)
-        self.wakeups = sum(last[pid].wakeups - self.first[pid].wakeups for pid in self.pids)
+        spent = [last[pid].since(self.first[pid]) for pid in self.pids]
+        self.cpu, self.wakeups = (sum(each) for each in zip(*spent))
 
     def __str__(self):
         n = len(self.pids)

@@ -199,3 +199,16 @@ fdeflate.opt-level = 3
 miniz_oxide.opt-level = 3
 zlib-rs.opt-level = 3
 brotli.opt-level = 3
+# JSON, addresses, searching and hashing: a third of the time of the tests of
+# the server, most of it in checks of the standard library for each byte.
+memchr.opt-level = 3
+serde_json.opt-level = 3
+serde_core.opt-level = 3
+mime.opt-level = 3
+matchit.opt-level = 3
+aho-corasick.opt-level = 3
+regex-automata.opt-level = 3
+regex-syntax.opt-level = 3
+unicode-normalization.opt-level = 3
+blake3.opt-level = 3
+sha2.opt-level = 3

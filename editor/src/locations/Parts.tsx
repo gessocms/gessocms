@@ -36,7 +36,7 @@ export function Parts({ siteId, item, value, onChange, disabled }: {
   const isNew = one.value === null;
   useEffect(() => {
     if (!isNew) return;
-    const again = setInterval(one.reload, 3000);
+    const again = setInterval(() => document.hidden || one.reload(), 3000);
     return () => clearInterval(again);
   }, [isNew]);
   const parts: Own = value && typeof value === 'object' && !Array.isArray(value) ? (value as unknown as Own) : {};

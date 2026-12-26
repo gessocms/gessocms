@@ -21,6 +21,27 @@ A copy like this replaces only the database. An older Gesso refuses to open a da
 
 The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete, behind the database, or built by another version. The log says why. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
+### From the first public version
+
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte.
+
+What a visitor can see:
+
+- Text blocks with formatting have a line height of 1.65, underlined links, a bar beside quotes, a box around code, and headings of their own sizes. Look at pages that have long texts first.
+- With the extension for a table of contents, the table stands inside the page after its first heading and can be folded. The reading time stands there too.
+- A film or map keeps the size that you gave it.
+- A picture beside other blocks in a row keeps its shape. If you gave it a width in percent, it now takes that share of the row, and if you set how it grows or shrinks, that counts now. Such a picture can be smaller or larger than before.
+- The page for addresses that do not exist has a new look.
+
+What only programs see:
+
+- The content of a page is inside `<main id="site-content">`, styles have a fixed order, and long words break instead of making a phone scroll sideways.
+- A picture can also be offered as WebP in its full size, and pages have packed copies (`.br`, `.gz`) next to them.
+- As long as a site has only the placeholder as its address, it has no canonical links and no sitemap. Set the address under **Settings → Site**.
+- Feeds and structured data name the language, films of YouTube and Vimeo are told the address of your site, which their players ask for, and a `_headers` file is written. The word counts in `analytics.json` can differ slightly.
+
+Before the upgrade, keep a copy of `public/`. Afterwards, compare your most important pages with it.
+
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
 ```sh
@@ -192,6 +213,7 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-cache-mib` | 8 | Answers of REST and GraphQL that are still right. Each one is worked out once and given again until something is stored in the database, whoever stores it, so nobody gets an older one. The limit counts what the system gives out for an answer, so a little less than that is text. The memory is freed when nobody asks for 5 minutes. 0 works out every answer anew. |
 | `--public-concurrency` | half of the processor cores, 2 to 4 | Answers of REST and GraphQL that are worked out at the same time. Each of them can keep one core busy, and one costs a little more while others are worked out beside it. Many addresses that ask for one filter after another take all but one of these: up to three cores with four, and one core with 2. More than 16 count as 16, so the editor always keeps three connections to the database. A free place goes to the address that has the fewest, and one place is kept for questions that an index answers, so a slow filter of one visitor does not hold up the others. |
+| `TOKIO_WORKER_THREADS` | 2, or 1 on one core | Threads that take requests and send answers. The database, publishing and pictures have threads of their own. Two send tens of thousands of pages in a second. More take more processor time for each page, because they wait for each other. A variable of the environment, not an option. |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
 | `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 14 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 184 MiB, a 24 MP one of 10 MB 378 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 118 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
@@ -203,7 +225,7 @@ One core and 512 MB of memory are enough for a site with thousands of posts, and
 
 - Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database. Form responses past their retention period are deleted once an hour, and suggestions that nobody decided about in 30 days are cleared away with them.
 - Open screens hear what others do on one connection for each tab. At most 100 of them are open at once and 4 for each person. Further tabs ask now and then instead. A tab that nobody looks at has none, and without any the server does nothing for them. A reverse proxy has to pass `/api/editor/stream` on without collecting it first. Gesso asks nginx for that with `X-Accel-Buffering`.
-- Publishing, imports and pictures use as many threads as there are cores.
+- Publishing uses at most three threads and pictures at most four, and never more than there are cores.
 - Pictures are decoded one after the other when the memory for them is short, and one that needs more than the budget is decoded alone. The largest, 24 megapixels in a file of 25 MB, reserves 471 MiB. To keep more memory for other programs, lower `--media-max-pixels` and `--media-max-bytes`: with 12000000 and 10485760 no picture reserves more than 221 MiB.
 - If you set `--media-memory-mib` yourself, a picture that does not fit in it is refused. Gesso logs a warning at start when the two limits above allow such pictures.
 - `--media-max-uploads 1` takes one upload at a time.

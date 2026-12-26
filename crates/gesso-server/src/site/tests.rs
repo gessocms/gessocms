@@ -226,6 +226,74 @@ async fn copies_that_do_not_match_the_page_are_never_sent() {
     assert_eq!(edited.header(header::CONTENT_ENCODING), "");
 }
 
+/// A page is held in memory once somebody asked for it.
+#[tokio::test]
+async fn a_held_page_follows_its_file_and_leaves_with_it() {
+    let env = env().await;
+    let public = env.state.public_dir.clone();
+    let about = public.join("about");
+    fs::create_dir(&about).unwrap();
+    fs::write(about.join("index.html"), "<p>one</p>").unwrap();
+    let first = env.get("/about/").await;
+    assert_eq!(first.text(), "<p>one</p>");
+    assert!(env.state.site_cache.held.bytes() > 0);
+    let again = env.get("/about/").await;
+    assert_eq!(again.headers, first.headers);
+    assert_eq!(again.text(), first.text());
+    let tag = first.header(header::ETAG);
+    let same = [("if-none-match", tag)];
+    let known = env.ask(Method::GET, "/about/", &same).await;
+    assert_eq!(known.status, StatusCode::NOT_MODIFIED);
+    assert!(known.body.is_empty());
+    assert_eq!(known.header(header::ETAG), tag);
+    assert!(known.headers.get(header::CONTENT_TYPE).is_none());
+    let head = env.ask(Method::HEAD, "/about/", &[]).await;
+    assert_eq!(head.header(header::CONTENT_LENGTH), "10");
+    assert!(head.body.is_empty());
+
+    fs::write(about.join("index.html"), "<p>edited</p>").unwrap();
+    assert_eq!(env.get("/about/").await.text(), "<p>edited</p>");
+    fs::remove_file(about.join("index.html")).unwrap();
+    for _ in 0..2 {
+        let gone = env.get("/about/").await;
+        assert_eq!(gone.status, StatusCode::NOT_FOUND);
+        assert_eq!(gone.header(header::CACHE_CONTROL), "no-cache");
+        assert!(gone.headers.get(header::ETAG).is_none());
+        assert_eq!(
+            gone.header(header::CONTENT_TYPE),
+            "text/html; charset=utf-8"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_in_the_way_does_not_lead_out_of_the_site() {
+    let env = env().await;
+    let public = env.state.public_dir.clone();
+    let outside = tempfile::tempdir().unwrap();
+    for dir in [public.join("shop"), outside.path().join("shop")] {
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("index.html"), dir.display().to_string()).unwrap();
+        fs::write(dir.join("other.html"), "other").unwrap();
+    }
+    assert_eq!(env.get("/shop/").await.status, StatusCode::OK);
+    fs::remove_dir_all(public.join("shop")).unwrap();
+    let link = |to: PathBuf| std::os::unix::fs::symlink(to, public.join("shop")).unwrap();
+    link(outside.path().join("shop"));
+    for path in [
+        "/shop/",
+        "/shop/index.html",
+        "/shop/other",
+        "/shop/other.html",
+    ] {
+        for _ in 0..2 {
+            let reply = env.get(path).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn server_files_are_not_pages() {
     let env = env().await;
