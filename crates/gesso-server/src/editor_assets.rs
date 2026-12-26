@@ -259,12 +259,22 @@ pub(crate) fn counts_at(script: &str, origin: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-/// What makes a search box find something.
-pub(crate) fn search_script() -> Option<Vec<u8>> {
+/// What makes a search box find something, in the list of the language with this
+/// folder. The script itself knows only the main one. So a site that gets a
+/// second language, or a newer Gesso, keeps every page it has.
+pub(crate) fn search_script(folder: &str) -> Option<Vec<u8>> {
     let script = script("assets/search.js");
     #[cfg(test)]
-    let script = script.or_else(|| Some(b"/* search */".to_vec()));
-    script
+    let script = script.or_else(|| Some(b"fetch(`/search.json`)".to_vec()));
+    let script = script?;
+    if folder.is_empty() {
+        return Some(script);
+    }
+    let script = String::from_utf8(script).ok()?;
+    let main = "`/search.json`";
+    debug_assert_eq!(script.matches(main).count(), 1);
+    let own = script.replace(main, &format!("`/{folder}/search.json`"));
+    Some(own.into_bytes())
 }
 
 /// Each coding is its own representation, so it has its own tag.

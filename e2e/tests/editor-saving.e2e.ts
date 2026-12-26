@@ -17,6 +17,9 @@ const status = (page: Live, text: string) => page.locator('.save-state').getByTe
 const heading = (page: Live, text: string) =>
   canvas(page).getByRole('heading', { name: text, exact: true }).waitFor();
 
+/** Neither the open connection nor the regular check tells this tab what others do. From before it loads: a connection that is open cannot be blocked. */
+const deaf = (page: Live) => page.route(/\/presence|\/api\/editor\/stream/, (route) => route.abort());
+
 async function newPage(page: Live, title: string, slug: string) {
   await page.getByRole('button', { name: 'New page', exact: true }).click();
   await page.getByLabel('Page title').fill(title);
@@ -136,10 +139,10 @@ test('a click on Use theirs shows their text at once, and what follows is typed 
   await newPage(one, 'Theirs', 'theirs-qa');
   const two = await one.context().newPage();
   try {
+    // Only the answer itself can bring the other text.
+    await deaf(two);
     await two.goto(one.url());
     await heading(two, 'Theirs');
-    // Without the regular check, only the answer itself can bring the other text.
-    await two.route(/\/presence/, (route) => route.abort());
     await type(one, 'Theirs', 'Their words');
     await one.keyboard.press('Escape');
     await status(one, 'Saved');
@@ -172,9 +175,9 @@ test('Keep mine overwrites only what the question was about', async ({ app, scre
     await page.keyboard.type(to, { delay: 20 });
   };
   try {
+    await deaf(two);
     await two.goto(one.url());
     await heading(two, 'Mine');
-    await two.route(/\/presence/, (route) => route.abort());
     await say(one, 'Mine', 'Their heading');
     await say(one, 'Paragraph', 'Their paragraph');
     await one.keyboard.press('Escape');

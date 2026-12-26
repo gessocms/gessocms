@@ -189,6 +189,8 @@ impl Voices {
             render.folder.clone_from(&voice.folder);
             render.mirrored = is_rtl(&voice.lang) != turned;
             render.feeds = feeds(&voice.folder);
+            let search = &mut render.head.search;
+            *search = search.take().and(crate::site::search_src(&voice.folder));
             voice.render = render;
         }
     }

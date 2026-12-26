@@ -367,7 +367,12 @@ pub(super) fn refusal<T>(result: Result<T, Problem>) -> Result<T, Refusal> {
 /// The short name of the first block whose line has `text` in it.
 #[track_caller]
 pub(crate) fn find(outline: &str, text: &str) -> String {
-    let line = outline.lines().find(|line| line.contains(text));
+    // Not in the name of a block, which is made of random letters.
+    let words = |line: &str| match line.split_once(']') {
+        Some((_, words)) if !text.contains(['[', ']']) => words.contains(text),
+        _ => line.contains(text),
+    };
+    let line = outline.lines().find(|line| words(line));
     let line = line.unwrap_or_else(|| panic!("no {text} in\n{outline}"));
     let from = line.find('[').unwrap() + 1;
     line[from..].split(']').next().unwrap().to_owned()
