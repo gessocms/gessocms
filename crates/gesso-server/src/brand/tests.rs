@@ -981,6 +981,16 @@ async fn an_empty_folder_becomes_a_location() {
         name: None,
         brand_local: true,
     };
+    // Somebody who forgot that head office is in a private network reads a
+    // command that this program takes.
+    let mut far = args();
+    far.brand_local = false;
+    let said = super::join::run_cli(&mut config, far).await.unwrap_err();
+    let said = said.to_string();
+    let (_, words) = said.split_once("Here: ").expect(&said);
+    let command = words.split_once(',').expect(&said).0;
+    use clap::Parser as _;
+    crate::config::Config::try_parse_from(command.split(' ')).expect(command);
     super::join::run_cli(&mut config, args()).await.unwrap();
     let pool = gesso_db::connect(&url).await.unwrap();
     let sites = gesso_db::sites::list(&pool).await.unwrap();
