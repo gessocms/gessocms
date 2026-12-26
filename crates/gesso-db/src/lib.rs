@@ -16,6 +16,7 @@ pub mod approvals;
 mod asked_tests;
 pub mod audit;
 pub mod bindings;
+pub mod brand;
 pub mod browsers;
 pub mod change_files;
 pub mod change_sets;
@@ -152,6 +153,9 @@ pub enum DbError {
     /// The person may write, and this changes the design.
     #[error("{}", .0.message())]
     NeedsDesign(Box<gesso_core::guard::NeedsDesign>),
+    /// Head office keeps this the same everywhere. See [`brand`].
+    #[error("{}", .0.message())]
+    Brand(brand::Lock),
     /// See [`sessions::Asked`]. The session ended in the meantime.
     #[error("the session has ended")]
     SessionEnded,
@@ -194,6 +198,9 @@ pub(crate) fn map_db_err(err: sqlx::Error) -> DbError {
     if let sqlx::Error::Database(e) = &err {
         if open::is_busy(e.code().as_deref()) {
             return DbError::Busy;
+        }
+        if let Some(lock) = brand::Lock::of(e.message()) {
+            return DbError::Brand(lock);
         }
         if e.is_unique_violation() {
             return DbError::Conflict;

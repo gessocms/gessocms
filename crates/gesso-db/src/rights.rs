@@ -45,6 +45,9 @@ pub enum Because {
     /// It belongs to the header, the footer and the theme, which ask for
     /// [`Permission::ManageAppearance`].
     Appearance,
+    /// It comes from the head office that the site belongs to. See
+    /// [`crate::brand`].
+    Brand,
     /// Tests, and data that a new installation starts with.
     Setup,
 }
