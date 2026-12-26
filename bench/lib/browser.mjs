@@ -55,7 +55,7 @@ export async function browse(executablePath, { system, url, post }) {
       const open = async () => {
         const from = performance.now();
         await page.goto(url + system.admin.open(post), { waitUntil: "commit" });
-        await Promise.all(system.admin.ready(page, post).map((part) => part.first().waitFor({ timeout: 60_000 })));
+        await Promise.all(system.admin.ready(page, post).map((part) => part.filter({ visible: true }).first().waitFor({ timeout: 60_000 })));
         return Math.round(performance.now() - from);
       };
       const firstMs = await open();

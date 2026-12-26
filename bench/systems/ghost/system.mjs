@@ -56,7 +56,7 @@ const system = {
       if (!answer.ok()) throw new Error(`Ghost lets nobody in: ${answer.status()}`);
     },
     open: (post) => `/ghost/#/editor/post/${post.id}`,
-    ready: (page, post) => [page.getByPlaceholder("Post title"), page.getByText(`End of post ${post.number}.`)],
+    ready: (page, post) => [page.getByLabel("Post title"), page.getByText(`End of post ${post.number}.`)],
   },
 
   async retitle({ post, title }) {

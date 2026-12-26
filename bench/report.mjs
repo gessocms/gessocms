@@ -33,9 +33,9 @@ const spread = (list, unit = "") => {
   const [low, high] = [short(sorted[0]), short(sorted.at(-1))];
   return `${short(middle)}${unit}${low === high ? "" : ` (${low}–${high})`}`;
 };
-const table = (head, rows) => {
+const table = (head, rows, align = "---:") => {
   if (!rows.length) return;
-  console.log(`| ${head.join(" | ")} |\n| ${head.map((_, i) => (i ? "---:" : "---")).join(" | ")} |`);
+  console.log(`| ${head.join(" | ")} |\n| ${head.map((_, i) => (i ? align : "---")).join(" | ")} |`);
   for (const row of rows) console.log(`| ${row.join(" | ")} |`);
   console.log();
 };
@@ -44,7 +44,7 @@ const { machine, place, plan } = all[0];
 const days = [...new Set(all.flatMap((r) => r.rounds.map((round) => round.date.slice(0, 10))))].sort();
 console.log(`${machine.cpu}, ${machine.cores} cores, ${machine.memoryGiB} GiB, ${machine.system}. Docker ${place.docker}: ${place.engine}. ${all[0].posts} posts. ${days.join(" and ")}.`);
 console.log(`Rounds: ${all.map((r) => `${r.system} ${r.rounds.length}`).join(", ")}.\n`);
-table(["System", "Version", "Setup"], all.map((r) => [r.system, r.version === "this checkout" ? r.commit : r.version, r.setup]));
+table(["System", "Version", "Setup"], all.map((r) => [r.system, r.version === "this checkout" ? r.commit : r.version, r.setup]), "---");
 
 console.log("### At rest, starting, and a change\n");
 table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start", "A change is on the website after", "in the API after"], all.map((r) => {
