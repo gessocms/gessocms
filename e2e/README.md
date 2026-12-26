@@ -24,6 +24,8 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 `tests/sign-in-brush.e2e.ts` also starts a server of its own, for setup, a wrong password, sign-in, two-step enrolment, reduced motion and a slow script with a new browser each. It replaces `brush.js` by one that writes down everything it is told, and checks that nothing typed is in there.
 
+`tests/locations.e2e.ts` starts a server of its own for each test, with the starter for a chain: head office changes a price at all shops, looks at real pages before, takes it back, brings a phone number from a table and tries a layout at one shop; somebody of one shop writes a notice and asks for a service on a phone; a visitor finds a shop; and the screens have room for their texts in every language.
+
 `tests/host.e2e.ts` starts servers of its own too: two empty ones for a site that moves there and back, and one with a mail server on this computer for a forgotten password, a helper from support and a closed site.
 
 `tests/screens.e2e.ts` opens every dashboard and settings screen at 390, 768 and 1440 px and checks contrast, headings, names of controls, overflow and console errors (`support/screen-check.ts`), and runs axe on it (`support/axe.ts`). It takes the screens from `editor/src/pages/tabs.ts`, so a new one is checked without a change here. The other tests in the file cover what happens to typed input, refused values, page names and addresses, reviews and alt text.

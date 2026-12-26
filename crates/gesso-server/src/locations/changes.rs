@@ -22,7 +22,7 @@ use gesso_db::{audit, sites, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
 /// The last change that each person looked at, for the pages that show it. It
@@ -205,6 +205,8 @@ struct Stand {
     own: Vec<Value>,
     own_count: usize,
     names: Vec<String>,
+    /// All of them, by id.
+    has: HashSet<String>,
 }
 
 struct Clocks {
@@ -240,12 +242,22 @@ fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mu
         own: Vec::new(),
         own_count: 0,
         names: Vec::new(),
+        has: HashSet::new(),
     };
     for entry in all {
-        if !change.at.has(&Spot::of(&entry.id, &entry.data)) {
+        let spot = Spot::of(&entry.id, &entry.data);
+        if !change.at.has(&spot) {
             continue;
         }
+        let clock = clocks.at(entry);
+        // A price is only for those who offer it.
+        if let Act::Price { entry: item, .. } = &change.act {
+            if !setup.offers(&spot, item, clock.get(..10).unwrap_or_default()) {
+                continue;
+            }
+        }
         out.of += 1;
+        out.has.insert(entry.id.clone());
         if out.names.len() < NAMED {
             out.names.push(desk.title(entry));
         }
@@ -253,7 +265,6 @@ fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mu
             .few
             .as_ref()
             .is_none_or(|few| few.contains(&entry.id));
-        let clock = clocks.at(entry);
         if tries && entry.live && is_on(clock, change.starts.as_deref(), change.ends.as_deref()) {
             out.live += 1;
         }
@@ -363,8 +374,7 @@ pub(super) async fn check(
     // One that has something of its own there, and others that do not.
     let few = change.few.as_ref();
     let tries = |entry: &&Entry| {
-        let spot = Spot::of(&entry.id, &entry.data);
-        entry.live && change.at.has(&spot) && few.is_none_or(|few| few.contains(&entry.id))
+        entry.live && stand.has.contains(&entry.id) && few.is_none_or(|few| few.contains(&entry.id))
     };
     let own = |entry: &&Entry| stand.own.iter().any(|own| own["id"] == entry.id);
     let (with, without): (Vec<_>, Vec<_>) = all.iter().filter(tries).partition(own);

@@ -1,9 +1,9 @@
 //! What the blocks about a location show while somebody designs a page: the
 //! location that the layout is shown with, or a few of them.
 
-use super::one::offers;
 use super::{text, title_of};
 use crate::http::ApiError;
+use gesso_core::content::address::url_path;
 use gesso_core::places::Spot;
 use gesso_db::locations::{self, Entry, ListKind};
 use gesso_db::{collections, DbError};
@@ -49,6 +49,8 @@ pub(crate) async fn fill_in(
             .filter_map(|(key, value)| Some((key.clone(), value.as_str()?)))
             .map(|(key, value)| (key, FieldValue::Text(value.to_owned())))
             .collect(),
+        // Names lead somewhere, as on the page that visitors get.
+        url: desk.path_of(&entry.slug).map(|path| url_path(&path)),
         ..CollectionItem::default()
     };
     let zone = gesso_db::sites::zone_in(conn, site).await?;
@@ -67,10 +69,11 @@ pub(crate) async fn fill_in(
                 continue;
             };
             let mut entries = locations::first_in(conn, &list.collection, LOOKED_AT).await?;
-            entries.retain(|entry| offers(&setup, &spot, &entry.id, today));
+            entries.retain(|entry| setup.offers(&spot, &entry.id, today));
+            entries.sort_by_cached_key(|entry| title_of(&of, entry));
             priced.extend(entries.iter().take(12).map(|entry| Priced {
                 name: title_of(&of, entry),
-                page: None,
+                page: of.path_of(&entry.slug).map(|path| url_path(&path)),
                 about: text(&entry.data, "summary").to_owned(),
                 price: text(&entry.data, "price").to_owned(),
             }));

@@ -241,7 +241,15 @@ fn the_finder_lists_by_region_and_can_ask_for_the_position() {
         node
     };
     assert_eq!(finds(&node(found.clone())), Some(true));
+    let drawn = |given: &Given| with_box("<p><b class=\"x-finder\">list</b></p>".into(), given);
+    let html = drawn(&found);
+    assert!(
+        html.starts_with("<p><b class=\"x-finder\"><form class=\"x-find\" role=\"search\"><input")
+    );
+    assert!(html.contains("placeholder=\"Town, postcode or name\""));
+    assert!(html.ends_with("</button></form>list</b></p>"), "{html}");
     found.options.insert("position".into(), json!(false));
+    assert!(!drawn(&found).contains("<button"));
     assert_eq!(finds(&node(found)), Some(false));
     assert_eq!(finds(&text("t", "x")), None);
 }

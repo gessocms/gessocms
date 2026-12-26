@@ -17,7 +17,7 @@ use gesso_core::content::{new_id, Item, ItemStatus, Target};
 use gesso_core::local::{Parts, PARTS};
 use gesso_core::places::Spot;
 use gesso_core::roles::Permission;
-use gesso_db::locations::{self, Setup};
+use gesso_db::locations;
 use gesso_db::{collections, items, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -90,18 +90,6 @@ pub(super) async fn open_in(conn: &mut SqliteConnection, site: &str, desk: &Desk
     Ok(out)
 }
 
-/// Whether a location offers an entry on `today`.
-pub(super) fn offers(setup: &Setup, spot: &Spot, entry: &str, today: &str) -> bool {
-    let rule = setup.fors.get(entry);
-    if let Some(owner) = rule.and_then(|rule| rule.owner.as_ref()) {
-        return *owner == spot.id;
-    }
-    let own = setup.offer(&spot.id, entry);
-    let own = own.filter(|own| own.from_day.as_deref().is_none_or(|day| day <= today));
-    let own = own.and_then(|own| own.offered);
-    own.unwrap_or_else(|| rule.is_none_or(|rule| rule.at.has(spot)))
-}
-
 pub(super) async fn read(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -151,7 +139,7 @@ pub(super) async fn read(
                 offered.push(json!({
                     "id": entry.id, "title": title, "kind": list.kind,
                     "summary": text(&entry.data, "summary"), "price": text(&entry.data, "price"),
-                    "on": offers(&setup, &spot, &entry.id, today),
+                    "on": setup.offers(&spot, &entry.id, today),
                     "own": said.filter(|said| !is_empty(said)), "asked": asked,
                 }));
             }

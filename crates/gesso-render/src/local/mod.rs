@@ -804,6 +804,42 @@ pub fn finder(places: &[&CollectionItem], service: Option<&str>, lang: &str) -> 
     }
 }
 
+/// `html` of the finder with the box above its list. Blocks have no forms of
+/// their own, and this one does nothing without the script of the finder, so
+/// its styles leave it out where there are none.
+#[must_use]
+pub fn with_box(html: String, given: &Given) -> String {
+    let Some(at) = html.find("x-finder\"") else {
+        return html;
+    };
+    let Some(end) = html[at..].find('>') else {
+        return html;
+    };
+    let (before, after) = html.split_at(at + end + 1);
+    let mut out = String::with_capacity(html.len() + 200);
+    out.push_str(before);
+    let words = |key: &str| given.fields.get(key).and_then(|f| f["text"].as_str());
+    let words = |key: &str| words(key).unwrap_or_default();
+    out.push_str(
+        "<form class=\"x-find\" role=\"search\"><input class=\"x-box\" type=\"search\" name=\"place\" autocomplete=\"postal-code\"",
+    );
+    for name in [" placeholder", " aria-label"] {
+        out.push_str(name);
+        out.push_str("=\"");
+        crate::escape::escape_attr_into(words("asks"), &mut out);
+        out.push('"');
+    }
+    out.push('>');
+    if given.options.get("position") != Some(&Value::Bool(false)) {
+        out.push_str("<button class=\"x-go\" type=\"button\">");
+        crate::escape::escape_text_into(words("here"), &mut out);
+        out.push_str("</button>");
+    }
+    out.push_str("</form>");
+    out.push_str(after);
+    out
+}
+
 /// Whether visitors can look for a location in `tree`, and with their position.
 #[must_use]
 pub fn finds(tree: &RenderNode) -> Option<bool> {

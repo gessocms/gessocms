@@ -597,6 +597,15 @@ async fn a_service_everywhere_except_at_three_and_then_nobody_forgets() {
     assert!(!has(9));
     assert!(chain.rendered().await <= 8, "{}", chain.rendered().await);
     assert_eq!(with(121), 117);
+    // A new price counts, and shows before, only shops that offer it.
+    let some = json!([chain.item("shop-5").await, chain.item("shop-8").await]);
+    let price = json!({ "title": "Price", "where": { "how": "only", "places": some },
+        "act": { "does": "price", "entry": service, "price": "$7", "mode": "keep" } });
+    let found = chain.head.post(&at("/changes/check"), price).await;
+    let found = found.expect(200).json();
+    assert_eq!(found["of"], 1);
+    assert_eq!(found["show"][0]["name"], "Shop 8");
+    assert_eq!(found["show"].as_array().unwrap().len(), 1);
     assert_eq!(chain.dead_links(), BTreeSet::new());
     chain.app.same_as_a_full_build().await;
 

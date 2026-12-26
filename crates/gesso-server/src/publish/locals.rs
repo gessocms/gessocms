@@ -343,20 +343,7 @@ impl Locals {
 
     /// Whether a location offers an entry, by its id in the main language.
     fn offers(&self, place: &Place, entry: &str) -> bool {
-        let rule = self.setup.fors.get(entry);
-        if let Some(owner) = rule.and_then(|rule| rule.owner.as_ref()) {
-            return *owner == place.id;
-        }
-        if let Some(offer) = self.setup.offer(&place.id, entry) {
-            let begun = offer
-                .from_day
-                .as_deref()
-                .is_none_or(|day| day <= place.today());
-            if let Some(offered) = offer.offered.filter(|_| begun) {
-                return offered;
-            }
-        }
-        rule.is_none_or(|rule| rule.at.has(&place.spot))
+        self.setup.offers(&place.spot, entry, place.today())
     }
 
     /// What a form at this location does not have among its choices.

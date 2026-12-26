@@ -288,9 +288,13 @@ pub(crate) fn write(
     if let Some(Special::Addon(given)) = &node.special {
         if let Some(block) = ext.blocks.get(&given.block) {
             let anchor = node.anchor.as_deref();
-            out.push_str(&block.draw(given, anchor, classes, site, ext, first_image));
-            let script = site.head.finder.as_ref();
-            if let Some(src) = script.filter(|_| given.block == crate::local::FINDER) {
+            let html = block.draw(given, anchor, classes, site, ext, first_image);
+            let finds = given.block == crate::local::FINDER;
+            out.push_str(&match finds {
+                true => crate::local::with_box(html, given),
+                false => html,
+            });
+            if let Some(src) = site.head.finder.as_ref().filter(|_| finds) {
                 out.push_str("<script type=\"module\"");
                 attr(out, "src", src);
                 let slug = around.slug.unwrap_or_default();

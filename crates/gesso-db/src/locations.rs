@@ -164,6 +164,19 @@ impl Setup {
     pub fn offer(&self, location: &str, item: &str) -> Option<&Offer> {
         self.offers.get(location)?.get(item)
     }
+
+    /// Whether a location offers an entry on `today`, its own date.
+    #[must_use]
+    pub fn offers(&self, spot: &Spot, item: &str, today: &str) -> bool {
+        let rule = self.fors.get(item);
+        if let Some(owner) = rule.and_then(|rule| rule.owner.as_ref()) {
+            return *owner == spot.id;
+        }
+        let own = self.offer(&spot.id, item);
+        let own = own.filter(|own| own.from_day.as_deref().is_none_or(|day| day <= today));
+        let own = own.and_then(|own| own.offered);
+        own.unwrap_or_else(|| rule.is_none_or(|rule| rule.at.has(spot)))
+    }
 }
 
 fn json<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, DbError> {

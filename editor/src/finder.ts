@@ -1,7 +1,7 @@
 /**
  * What the block "Find a location" does on a published page. The list of all locations stands in the
- * page. With this script it gets a box that narrows it down, and reads `locations.json` once somebody
- * goes to it. Where a visitor is stays in the browser.
+ * page. This script makes the box above it narrow it down, and reads `locations.json` once somebody
+ * goes to the box. Where a visitor is stays in the browser.
  */
 /** Without capitals and accents. */
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -66,21 +66,16 @@ const load = () =>
     .catch(() => ((all = undefined), [])));
 
 function start(box: HTMLElement): void {
-  const says = (what: string) => box.querySelector(`.x-${what}`)?.textContent ?? '';
   const list = box.querySelector('ul')!;
   const nothing = box.querySelector<HTMLElement>('.x-nothing')!;
   const folder = box.closest('.gesso-addon')?.nextElementSibling?.getAttribute('data-folder') ?? '';
-  const service = says('service');
+  const service = box.querySelector('.x-service')?.textContent ?? '';
   const before = [...list.children];
 
-  const form = document.createElement('form');
-  form.setAttribute('role', 'search');
-  form.style.cssText = 'display:flex;flex-wrap:wrap;gap:.75rem;align-items:center';
-  const input = document.createElement('input');
-  Object.assign(input, { type: 'search', name: 'place', autocomplete: 'postal-code', placeholder: says('asks') });
-  input.setAttribute('aria-label', says('asks'));
-  input.style.cssText = 'font:inherit;flex:1 1 16rem;min-width:0;padding:.75em 1em;border:1px solid;border-radius:.4em;background:transparent;color:inherit';
-  form.append(input);
+  const form = box.querySelector('form')!;
+  const input = form.querySelector('input')!;
+  // Its styles show it with scripts, which not every browser tells them.
+  form.style.display = 'flex';
 
   const places = async () => (await load()).filter((one: Place) => one[10] === folder && (!service || one[9].includes(service)));
   const show = (found: Place[] | undefined) => {
@@ -117,26 +112,20 @@ function start(box: HTMLElement): void {
     event.preventDefault();
     void look().then(() => list.querySelector('a')?.focus());
   });
-  if (says('here') && 'geolocation' in navigator) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = says('here');
-    button.style.cssText = 'font:inherit;padding:.75em 1em;border:1px solid;border-radius:.4em;background:transparent;color:inherit;cursor:pointer';
-    button.addEventListener('click', () => {
-      button.disabled = true;
-      const done = () => (button.disabled = false);
-      navigator.geolocation.getCurrentPosition(
-        async ({ coords }) => {
-          show(near(await places(), { lat: coords.latitude, lng: coords.longitude }));
-          done();
-        },
-        done,
-        { timeout: 10_000, maximumAge: 600_000 },
-      );
-    });
-    form.append(button);
-  }
-  box.prepend(form);
+  const button = form.querySelector('button');
+  if (!('geolocation' in navigator)) button?.remove();
+  button?.addEventListener('click', () => {
+    button.disabled = true;
+    const done = () => (button.disabled = false);
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        show(near(await places(), { lat: coords.latitude, lng: coords.longitude }));
+        done();
+      },
+      done,
+      { timeout: 10_000, maximumAge: 600_000 },
+    );
+  });
 }
 
 if (typeof document !== 'undefined') document.querySelectorAll<HTMLElement>('.x-finder').forEach(start);
