@@ -285,7 +285,23 @@ With one core and 512 MB, the script included, everything in the table with 1,00
 posts went through. The peak was 123 MB, with one picture and with four, because one
 core works on one at a time.
 
-BIGSITE
+One run with 20,000 posts, all by one author, 26,002 published pages (`lto = "thin"`,
+7df6c952):
+
+| | processor time | peak of memory |
+| --- | ---: | ---: |
+| import | 93.2 s | 306 MB |
+| publish a post | 22.7 s | 343 MB |
+| publish everything | 33.2 s | 247 MB |
+| sign in | 14 ms | 45 MB |
+| a visitor's page | 0.06 ms | 25 MB |
+
+It has 19 MB at rest after a start, and 54 MB two minutes after all of this.
+
+That start took 3.9 to 4.0 seconds: each of the 2,000 pages of the author looked at
+all posts. Now the pages of such a list share its order (`own` in `resolve.rs`). It is
+1.03 to 1.05 seconds in 3 starts each, and 268 instead of 368 ms with 5,000 posts
+(2 rounds). Both programs wrote the same files.
 Requests from `ab` with 32 connections in the same machine, one run each:
 
 | | before | 10 threads | 4 | 2, as now |
