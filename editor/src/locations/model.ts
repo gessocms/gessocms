@@ -83,7 +83,7 @@ export interface Change extends NewChange {
   by: string | null;
   at: number;
 }
-export interface Look { of: number; names: string[]; own: { id: string; name: string; value: Value }[]; own_count: number; keeps: boolean }
+export interface Look { of: number; names: string[]; own: { id: string; name: string; value: Value }[]; own_count: number; keeps: boolean; show: { id: string; name: string }[] }
 
 export interface Offered {
   id: string;

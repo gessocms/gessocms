@@ -5,11 +5,12 @@ use super::{head_only, Desk};
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::policy::Bypass;
 use crate::publish::owe;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use gesso_core::content::value::{check_draft, tidy};
 use gesso_core::content::{new_id, validate_id};
@@ -22,6 +23,36 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::{Mutex, PoisonError};
+
+/// The last change that each person looked at, for the pages that show it. It
+/// is gone when the server stops; then somebody looks again.
+#[derive(Default)]
+pub(crate) struct Looks(Mutex<HashMap<String, (String, Change)>>);
+
+impl Looks {
+    /// More people than work in one head office at once.
+    const MOST: usize = 32;
+
+    fn keep(&self, user: &str, site: &str, change: Change) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.len() >= Self::MOST {
+            all.clear();
+        }
+        all.insert(user.to_owned(), (site.to_owned(), change));
+    }
+
+    fn of(&self, user: &str, site: &str) -> Option<Change> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (at, change) = all.get(user)?;
+        (at == site).then(|| change.clone())
+    }
+
+    fn forget(&self, user: &str) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(user);
+    }
+}
 
 /// Names of locations in an answer about a change.
 const NAMED: usize = 100;
@@ -313,6 +344,7 @@ pub(super) async fn list(
 /// What a change would do, before anybody makes it.
 pub(super) async fn check(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     Part(reach): Part,
     Path(site): Path<String>,
     Wire(mut body): Wire<New>,
@@ -328,6 +360,25 @@ pub(super) async fn check(
     let mut clocks = Clocks::of(&mut conn, &site).await?;
     let change = body.into_change(String::new(), None, 0);
     let stand = stand(&change, &desk, &all, &setup, &mut clocks);
+    // One that has something of its own there, and others that do not.
+    let few = change.few.as_ref();
+    let tries = |entry: &&Entry| {
+        let spot = Spot::of(&entry.id, &entry.data);
+        entry.live && change.at.has(&spot) && few.is_none_or(|few| few.contains(&entry.id))
+    };
+    let own = |entry: &&Entry| stand.own.iter().any(|own| own["id"] == entry.id);
+    let (with, without): (Vec<_>, Vec<_>) = all.iter().filter(tries).partition(own);
+    let first = with.len().min(3 - without.len().min(2));
+    let show = with.iter().take(first).chain(&without).take(3);
+    let show = show.map(|entry| json!({ "id": entry.id, "name": desk.title(entry) }));
+    let show: Vec<Value> = show.collect();
+    let shown = Change {
+        few: None,
+        starts: None,
+        ends: None,
+        ..change.clone()
+    };
+    state.looks.keep(&user.0.user_id, &site, shown);
     let keeps = !matches!(
         change.act,
         Act::Field {
@@ -340,8 +391,28 @@ pub(super) async fn check(
     );
     Ok(Json(json!({
         "of": stand.of, "names": stand.names, "own": stand.own, "own_count": stand.own_count,
-        "keeps": keeps,
+        "keeps": keeps, "show": show,
     })))
+}
+
+/// The page of a location with the change that this person looks at.
+pub(super) async fn look(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Part(reach): Part,
+    _turn: Turn,
+    Path((site, item)): Path<(String, String)>,
+) -> Res<impl IntoResponse> {
+    head_only(&reach)?;
+    let change = state.looks.of(&user.0.user_id, &site);
+    let change = change.ok_or_else(ApiError::not_found)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let desk = Desk::open(&mut conn, &site).await?;
+    let item = gesso_db::items::get_in(&mut conn, &item).await?;
+    let item = item.filter(|item| item.collection_id == desk.collection.id);
+    let item = item.ok_or_else(ApiError::not_found)?;
+    drop(conn);
+    crate::publish::with_change(&state, &item.id, change).await
 }
 
 pub(super) async fn create(
@@ -417,6 +488,7 @@ async fn write(
     let mut clocks = Clocks::of(&mut tx, site).await?;
     let owed = owe(state);
     tx.commit().await.map_err(DbError::from)?;
+    state.looks.forget(&user.0.user_id);
     let online = owed.pay().await;
     let stand = stand(&change, &desk, &all, &setup, &mut clocks);
     Ok(json!({ "change": wire(&change, &stand, None), "staticExport": online }))

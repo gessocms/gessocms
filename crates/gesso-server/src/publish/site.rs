@@ -15,6 +15,7 @@ use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::glance::{self, Stretch, Version};
+use gesso_db::locations::Change;
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
 use gesso_render::addon::Blocks;
@@ -147,6 +148,8 @@ pub(super) struct Ask<'a> {
     /// For a single page: the addresses around it. The items are read when
     /// [`Site::fill`] asks for them. Without it, everything is read at once.
     pub near: Option<Nearby>,
+    /// A change for many locations that nobody made yet.
+    pub change: Option<Change>,
 }
 
 /// An item as it is read, and its rich text.
@@ -289,7 +292,7 @@ impl Site {
             .as_ref()
             .map(|near| near.here().unwrap_or_default());
         let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
-        let mut locals = Locals::load(&mut conn, &site_id).await?;
+        let mut locals = Locals::load(&mut conn, &site_id, ask.change.take()).await?;
         drop(conn);
         let mut shared_uses = Uses::default();
         let spoken = voices.all.iter();
@@ -793,7 +796,7 @@ impl Site {
             let all: Vec<_> = all
                 .map(|(loaded, items)| (&self.schema[loaded.shape], items.items.as_slice()))
                 .collect();
-            locals.settle(&all, &self.voices);
+            locals.settle(&all, &self.voices, !self.media.forms.is_empty());
             self.locals = Some(locals);
         }
     }

@@ -15,6 +15,7 @@ mod table;
 mod tests;
 
 pub(crate) use canvas::fill_in;
+pub(crate) use changes::Looks;
 pub(crate) use offers::questions_in;
 
 use crate::auth::doors::Part;
@@ -52,6 +53,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/sites/{site_id}/locations/changes/check",
             post(changes::check),
+        )
+        .route(
+            "/sites/{site_id}/locations/changes/look/{item}",
+            get(changes::look),
         )
         .route(
             "/sites/{site_id}/locations/changes/{id}",

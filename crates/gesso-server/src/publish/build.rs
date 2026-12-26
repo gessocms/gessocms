@@ -145,6 +145,7 @@ pub async fn publish_site(
         all_drafts: false,
         out: Some(&root),
         near: None,
+        change: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     let changers = site.changers.clone();

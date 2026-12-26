@@ -1048,5 +1048,9 @@
   "Parts.groups_fixed": [
     "Head office decides which groups a location is in.",
     "La central decide en qué grupos está una sede."
+  ],
+  "ChangeForm.shown": [
+    "How it looks at",
+    "Cómo queda en"
   ]
 }

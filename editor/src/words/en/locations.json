@@ -47,6 +47,7 @@
   "ChangeForm.same_help": "All locations you choose show the shared text again. Their own versions are kept, and come back when you take this back.",
   "ChangeForm.section": "A section for the page of each location",
   "ChangeForm.service": "Service",
+  "ChangeForm.shown": "How it looks at",
   "ChangeForm.until": "Ends",
   "ChangeForm.until_help": "Empty is until you take it back.",
   "ChangeForm.what": "What changes?",

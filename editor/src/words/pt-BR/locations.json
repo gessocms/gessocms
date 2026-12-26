@@ -1048,5 +1048,9 @@
   "Parts.groups_fixed": [
     "Head office decides which groups a location is in.",
     "A matriz decide em quais grupos uma unidade está."
+  ],
+  "ChangeForm.shown": [
+    "How it looks at",
+    "Como fica em"
   ]
 }

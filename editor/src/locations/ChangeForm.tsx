@@ -32,6 +32,8 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
   const [few, pick] = useState<string[]>([]);
   const [names, learn] = useState<Names>(NO_NAMES);
   const [seen, look] = useState<Look>();
+  const [shown, show] = useState('');
+  const [turn, again] = useState(0);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors();
   const more = useLoaded(async (signal) => {
@@ -53,7 +55,7 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
   const said = title.trim() || t('locations.ChangeForm.named', {
     what: act.does === 'field' ? field?.name ?? '' : act.does === 'price' ? more.value?.entries.find(({ id }) => id === act.entry)?.title ?? '' : act.does === 'section' ? act.section.title || t('locations.ChangeForm.section') : t('locations.ChangeForm.same'),
   });
-  const body: NewChange = { title: said, act, where, few: trying ? few : null, from: from || null, until: until || null };
+  const bodyOf = (act: Act): NewChange => ({ title: said, act, where, few: trying ? few : null, from: from || null, until: until || null });
   const ready = isSaid(where) && (!trying || few.length > 0) && (act.does !== 'section' || !!act.section.at) && (act.does !== 'price' || !!act.entry);
   const run = async (action: () => Promise<void>) => {
     wait(true);
@@ -65,6 +67,12 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
     } finally {
       wait(false);
     }
+  };
+  const check = async (act: Act) => {
+    const found = await send<Look>(siteId, 'POST', '/changes/check', bodyOf(act));
+    look(found);
+    show((old) => (found.show.some(({ id }) => id === old) ? old : found.show[0]?.id ?? ''));
+    again((n) => n + 1);
   };
   useEffect(() => look(undefined), [where, trying, few]);
   const mode = 'mode' in act ? act.mode : 'keep';
@@ -78,8 +86,8 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
       <form class="stack collections" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          if (!seen) return look(await send<Look>(siteId, 'POST', '/changes/check', body));
-          if (await live<{ change: Change }>(siteId, 'POST', '/changes', body)) {
+          if (!seen) return check(act);
+          if (await live<{ change: Change }>(siteId, 'POST', '/changes', bodyOf(act))) {
             saved();
             done();
           }
@@ -148,9 +156,17 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
               <fieldset class="loc-modes">
                 <legend>{t('locations.ChangeForm.own', { count: seen.own_count })}</legend>
                 {modes.map(([id, label]) => (
-                  <label class="check" key={id}><input type="radio" name="mode" checked={mode === id} onChange={() => { errors.clear(); set({ ...act, mode: id } as Act); }} /> {label}</label>
+                  <label class="check" key={id}><input type="radio" name="mode" checked={mode === id} onChange={() => { const next = { ...act, mode: id } as Act; set(next); void run(() => check(next)); }} /> {label}</label>
                 ))}
               </fieldset>
+            )}
+            {seen.show.length > 0 && (
+              <>
+                <div class="view-toggle" role="group" aria-label={t('locations.ChangeForm.shown')}>
+                  {seen.show.map(({ id, name: label }) => <button type="button" key={id} aria-pressed={shown === id} onClick={() => show(id)}>{label}</button>)}
+                </div>
+                <iframe key={shown + turn} sandbox="" class="loc-shown" title={seen.show.find(({ id }) => id === shown)?.name} src={`/api/editor/sites/${encodeURIComponent(siteId)}/locations/changes/look/${encodeURIComponent(shown)}`} />
+              </>
             )}
           </div>
         )}

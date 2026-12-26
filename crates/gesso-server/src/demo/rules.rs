@@ -226,6 +226,10 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site_id}/locations/added"),
     ("GET POST", "/api/editor/sites/{site_id}/locations/changes"),
     (
+        "GET",
+        "/api/editor/sites/{site_id}/locations/changes/look/{item}",
+    ),
+    (
         "POST",
         "/api/editor/sites/{site_id}/locations/changes/check",
     ),

@@ -400,8 +400,18 @@ async fn one_change_reaches_a_group_and_is_taken_back_with_one_call() {
         (look["of"].as_u64(), look["own_count"].as_u64()),
         (Some(40), Some(40))
     );
+    // Three real pages show it before anybody makes it.
     let before = chain.live("locations/shop-1");
+    assert_eq!(look["show"].as_array().unwrap().len(), 3);
+    for shop in look["show"].as_array().unwrap() {
+        let page = at(&format!("/changes/look/{}", shop["id"].as_str().unwrap()));
+        let page = chain.head.get(&page).await.expect(200).text.clone();
+        assert!(page.contains("+1 555 7777") && page.contains(shop["name"].as_str().unwrap()));
+    }
+    assert!(!chain.live("locations/shop-0").contains("+1 555 7777"));
     let change = chain.change(act, texas, json!({})).await;
+    let page = at(&format!("/changes/look/{own}"));
+    chain.head.get(&page).await.expect(404);
     assert_eq!(
         (change["live"].as_u64(), change["of"].as_u64()),
         (Some(40), Some(40))
@@ -597,6 +607,39 @@ async fn a_service_everywhere_except_at_three_and_then_nobody_forgets() {
     chain.settled().await;
     assert!(chain.live("locations/shop-9").contains("$99"));
     assert!(chain.live("locations/shop-8").contains("$20"));
+    chain.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
+async fn the_forms_of_a_shop_have_only_what_it_offers_among_their_choices() {
+    let chain = Chain::new(4, 3).await;
+    let choice = json!({ "label": "What is it about?", "kind": "select", "required": true,
+        "options": ["Service 0", "Service 1", "Something else"] });
+    let form = json!({ "title": "Ask us", "fields": [choice] });
+    let made = chain
+        .head
+        .post(&format!("/sites/{SITE}/forms"), form)
+        .await
+        .expect(201);
+    let form = made.json()["id"].clone();
+    chain
+        .draw(
+            &json!([{ "id": new_id(), "kind": "form", "props": { "form": form }, "children": [] }]),
+        )
+        .await;
+    chain.publish_layout().await;
+    chain.settled().await;
+    let asks = |n: usize, what: &str| {
+        let page = chain.live(&format!("locations/shop-{n}"));
+        page.contains(&format!("<option value=\"{what}\""))
+    };
+    assert!(asks(1, "Service 1") && asks(2, "Service 1"));
+    let where_of = at(&format!("/services/{}", chain.item("service-1").await));
+    let but_one = json!({ "where": { "how": "except", "places": [chain.item("shop-1").await] } });
+    chain.head.put(&where_of, but_one).await.expect(200);
+    chain.settled().await;
+    assert!(!asks(1, "Service 1") && asks(1, "Service 0") && asks(1, "Something else"));
+    assert!(asks(2, "Service 1"));
     chain.app.same_as_a_full_build().await;
 }
 

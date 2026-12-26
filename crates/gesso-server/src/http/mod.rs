@@ -108,6 +108,8 @@ pub struct AppState {
     pub(crate) connect: Arc<crate::connect::Connect>,
     /// Open screens that hear what the others do.
     pub(crate) stream: Arc<crate::stream::Hub>,
+    /// Changes for many locations that somebody looks at before making them.
+    pub(crate) looks: Arc<crate::locations::Looks>,
 }
 
 impl AppState {
@@ -168,6 +170,7 @@ impl AppState {
             deploys: Arc::default(),
             connect: Arc::new(crate::connect::Connect::new()),
             stream: Arc::default(),
+            looks: Arc::default(),
         };
         // The demo has no webhooks, and what it does beside its answers starts
         // with its first visitor.

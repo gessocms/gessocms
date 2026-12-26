@@ -63,7 +63,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use draft::{
-    but_me_in, checks_if, held, offers, page_path, samples as whole, shown, Others,
+    but_me_in, checks_if, held, offers, page_path, samples as whole, shown, with_change, Others,
 };
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;

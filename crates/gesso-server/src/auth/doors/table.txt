@@ -318,6 +318,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes/check
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes/look/{item}
 --         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/locations/changes/{id}
 --         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/locations/changes/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations/one/{id}  asks

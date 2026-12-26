@@ -155,6 +155,55 @@ fn fit_in(mut node: RenderNode, visit: &Visit<'_>, free: bool) -> Option<RenderN
     Some(node)
 }
 
+/// Take the choices called one of `names` out of the lists in the forms. A list
+/// that would have none left stays as it is, or nobody could send the form.
+pub fn without_choices(node: &mut RenderNode, names: &[&str]) {
+    if names.is_empty() || !crate::shell::has(node, RenderNodeKind::Form) {
+        return;
+    }
+    let names: Vec<String> = (names.iter())
+        .map(|name| {
+            let mut out = String::new();
+            crate::escape::escape_attr_into(name.trim(), &mut out);
+            out
+        })
+        .collect();
+    drop_choices(node, &names);
+}
+
+fn drop_choices(node: &mut RenderNode, names: &[String]) {
+    if let Some(Special::Form(html)) = &mut node.special {
+        let mut kept = String::with_capacity(html.len());
+        let mut rest = html.as_str();
+        while let Some((before, list)) = rest.split_once("<select") {
+            let end = list.find("</select>").unwrap_or(list.len());
+            let (list, after) = list.split_at(end);
+            let mut lines = list.split_inclusive("</option>");
+            let first = lines.next().unwrap_or_default();
+            let mut left: Vec<&str> = lines.collect();
+            let all = left.len();
+            left.retain(|line| {
+                let value = line.strip_prefix("<option value=\"");
+                let value = value.and_then(|line| line.split_once('"'));
+                value.is_none_or(|(value, _)| !names.iter().any(|name| name == value))
+            });
+            kept.push_str(before);
+            kept.push_str("<select");
+            kept.push_str(first);
+            match left.is_empty() && all > 0 {
+                true => kept.push_str(&list[first.len()..]),
+                false => kept.extend(left),
+            }
+            rest = after;
+        }
+        kept.push_str(rest);
+        *html = kept;
+    }
+    for child in &mut node.children {
+        drop_choices(child, names);
+    }
+}
+
 /// The words of a location in the place of those of the layout.
 fn say(
     node: &mut RenderNode,

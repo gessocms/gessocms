@@ -17,7 +17,7 @@ use gesso_core::languages::{item_path, split};
 use gesso_core::local::{is_on, put, Act, Mode, Parts, Section};
 use gesso_core::places::Spot;
 use gesso_core::zone::Zone;
-use gesso_db::locations::{self, List, ListKind, Setup};
+use gesso_db::locations::{self, Change, List, ListKind, Setup};
 use gesso_db::published::{PublishedItem, PublishedRow};
 use gesso_render::local::{self, Priced, Sees};
 use gesso_render::{CollectionItem, Current, FieldValue, Resolver};
@@ -43,6 +43,9 @@ pub(crate) struct Locals {
     /// rendered.
     at: Option<usize>,
     lists: Vec<Offered>,
+    /// Id and title of what locations offer, in the main language, when there are
+    /// forms: their choices can be such titles.
+    choices: Vec<(String, String)>,
     /// The next moment something begins or ends.
     due: Option<i64>,
 }
@@ -79,6 +82,7 @@ impl Locals {
     pub(super) async fn load(
         conn: &mut SqliteConnection,
         site: &str,
+        more: Option<Change>,
     ) -> Result<Option<Self>, PublishError> {
         let Some((collection, _)) = locations::site_in(conn, site).await? else {
             return Ok(None);
@@ -89,6 +93,7 @@ impl Locals {
             false => Setup::default(),
         };
         setup.collection = collection;
+        setup.changes.extend(more.filter(|_| on));
         let trial = match setup.trial.take() {
             Some(trial) => {
                 let few = trial.few();
@@ -118,6 +123,7 @@ impl Locals {
             template: None,
             at: None,
             lists: Vec::new(),
+            choices: Vec::new(),
             due: None,
         }))
     }
@@ -254,7 +260,13 @@ impl Locals {
     }
 
     /// Learn where everything is, once all items are there.
-    pub(super) fn settle(&mut self, collections: &[(&Shape, &[CollectionItem])], voices: &Voices) {
+    pub(super) fn settle(
+        &mut self,
+        collections: &[(&Shape, &[CollectionItem])],
+        voices: &Voices,
+        asks: bool,
+    ) {
+        self.choices.clear();
         self.lists.clear();
         for (at, (shape, items)) in collections.iter().enumerate() {
             let id = &shape.collection.id;
@@ -262,6 +274,11 @@ impl Locals {
                 self.at = Some(at);
             }
             if let Some(list) = self.setup.list(id) {
+                if asks {
+                    let main = items.iter().filter(|item| split(&item.slug).0.is_none());
+                    let main = main.map(|item| (item.id.clone(), item.title.clone()));
+                    self.choices.extend(main);
+                }
                 let items = items.iter();
                 let items = items.map(|item| (voices.main_id(&item.id).to_owned(), face(item)));
                 self.lists.push(Offered {
@@ -308,6 +325,15 @@ impl Locals {
             }
         }
         rule.is_none_or(|rule| rule.at.has(&place.spot))
+    }
+
+    /// What a form at this location does not have among its choices.
+    fn withheld(&self, place: &Place) -> Vec<&str> {
+        let (has, not): (Vec<_>, Vec<_>) =
+            (self.choices.iter()).partition(|(id, _)| self.offers(place, id));
+        let not = not.iter().map(|(_, title)| title.as_str());
+        not.filter(|title| !has.iter().any(|(_, other)| other == title))
+            .collect()
     }
 
     fn is_owned(&self, entry: &str) -> bool {
@@ -378,6 +404,10 @@ impl Locals {
                     }
                 }
             }
+        }
+        for title in self.withheld(place) {
+            h.update(&(title.len() as u64).to_le_bytes());
+            h.update(title.as_bytes());
         }
         h.update(folder.unwrap_or_default().as_bytes());
         h.finalize().into()
@@ -651,8 +681,16 @@ impl Site {
         belongs: Belongs<'_>,
         path: &str,
     ) {
-        let on = self.locals.as_ref().is_some_and(Locals::is_on);
-        if !on || !local::is_local(&page.tree) {
+        let Some(locals) = self.locals.as_ref().filter(|locals| locals.is_on()) else {
+            return;
+        };
+        if let Some((place, _)) = belongs.place {
+            let names = locals.withheld(place);
+            if !names.is_empty() {
+                local::without_choices(&mut page.tree, &names);
+            }
+        }
+        if !local::is_local(&page.tree) {
             return;
         }
         let voice = self.voices.at(path);

@@ -20,6 +20,7 @@ use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
+use gesso_db::locations::Change;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
@@ -160,7 +161,16 @@ impl Draft {
     /// What the draft would be if it said `after`.
     async fn if_it_said(state: &AppState, reach: &Reach, target: &Target, after: Doc) -> Res<Self> {
         let (of, around) = (Of::Draft, Around::of(reach));
-        Self::made(state, reach, target, None, (of, Some(after)), around, 1).await
+        Self::made(
+            state,
+            reach,
+            target,
+            None,
+            (of, Some(after), None),
+            around,
+            1,
+        )
+        .await
     }
 
     /// With page `number` of its list. It reads what this page shows and what it
@@ -174,7 +184,16 @@ impl Draft {
         around: Around,
         number: u32,
     ) -> Res<Self> {
-        Self::made(state, reach, target, sample, (of, None), around, number).await
+        Self::made(
+            state,
+            reach,
+            target,
+            sample,
+            (of, None, None),
+            around,
+            number,
+        )
+        .await
     }
 
     async fn made(
@@ -182,7 +201,7 @@ impl Draft {
         reach: &Reach,
         target: &Target,
         sample: Option<&str>,
-        (of, instead): (Of, Option<Doc>),
+        (of, instead, change): (Of, Option<Doc>, Option<Change>),
         around: Around,
         number: u32,
     ) -> Res<Self> {
@@ -303,6 +322,7 @@ impl Draft {
             all_drafts,
             out: Some(&state.public_dir),
             near: Some(Nearby::new(&facts.site, all_drafts, row.as_deref()).from(path.as_deref())),
+            change,
         };
         let site = Site::load(pool, site, &[], &templates, ask)
             .await
@@ -345,6 +365,16 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
         .is_some())
 }
 
+type Page = ([(HeaderName, HeaderValue); 3], Html<String>);
+
+/// The page of a location as it would be with `change`, which nobody made yet.
+pub(crate) async fn with_change(state: &AppState, item: &str, change: Change) -> Res<Page> {
+    let of = (Of::Live, None, Some(change));
+    let (reach, target) = (&Reach::Everywhere, Target::item(item));
+    let draft = Draft::made(state, reach, &target, None, of, Around::Live, 1).await?;
+    respond(draft, 1, false).await
+}
+
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
@@ -352,9 +382,9 @@ pub(super) async fn preview(
     _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
-) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
+) -> Res<Page> {
     let number = look.page.unwrap_or(1).max(1);
-    let mut draft = Draft::load(&state, &reach, &target, look.item.as_deref(), number).await?;
+    let draft = Draft::load(&state, &reach, &target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => {
@@ -364,10 +394,14 @@ pub(super) async fn preview(
         };
         return Err(ApiError::conflict(why).into());
     }
+    let closed = !look.outside && is_unread(&state, &target).await?;
+    respond(draft, number, closed).await
+}
+
+async fn respond(mut draft: Draft, number: u32, closed: bool) -> Res<Page> {
     let filled = draft.filled.take();
     let filled = filled.filter(|filled| number <= filled.pages.max(1));
     let filled = filled.ok_or_else(ApiError::not_found)?;
-    let closed = !look.outside && is_unread(&state, &target).await?;
     let shown = blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
