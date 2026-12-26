@@ -329,6 +329,11 @@ should not take them for something new. Each was measured in the same way:
 That is less than a millisecond for each of the first three, and 1 to 12 ms for an
 import that is read. The import itself, which takes seconds, costs the same (1.01 times).
 
+Programs of add-ons got quicker. Their interpreter used to be built as small as it
+goes, and is small like the rest now. A program with a loop of a million turns took
+223 million instructions then and 79 now, and one that reads a page and puts a line
+in front of it 1.3 and 1.2 (4 runs in turns, without the 16 for the page itself).
+
 ### What grows with a site
 
 Processor time of the server for one request, in milliseconds: medians of 3 runs
