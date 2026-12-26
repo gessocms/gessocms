@@ -62,6 +62,7 @@ There is no release yet. This is what the first one will contain.
   changed since. Each language has its own addresses, feeds, search file and
   sitemap, and languages written from right to left turn the design around. The
   AI and AI apps can suggest the texts.
+  A translation can go online before its original, and its menu leads to it then.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
   before publishing names pages that still have the old number.
