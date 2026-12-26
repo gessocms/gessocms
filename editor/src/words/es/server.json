@@ -1310,5 +1310,6 @@
   "“{title}” needs approval before it goes live.": "“{title}” necesita aprobación antes de publicarse.",
   "“{title}” shows “{1}” already, so it cannot stand in it.": "“{title}” ya muestra “{1}”, así que no puede estar dentro de ella.",
   "“{title}” was changed in the meantime.": "“{title}” cambió mientras tanto.",
-  "The websites of your network have a value with the same name as a field of the locations here, such as {phone}. Give one of the two another name.": "Los sitios de tu red tienen un dato con el mismo nombre que un campo de las sedes de aquí, como {phone}. Cambia el nombre de uno de los dos."
+  "The websites of your network have a value with the same name as a field of the locations here, such as {phone}. Give one of the two another name.": "Los sitios de tu red tienen un dato con el mismo nombre que un campo de las sedes de aquí, como {phone}. Cambia el nombre de uno de los dos.",
+  "The locations in this website have a field \"{key}\". Give the value another name.": "Las sedes de este sitio tienen un campo “{key}”. Dale otro nombre al dato."
 }
