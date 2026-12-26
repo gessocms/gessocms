@@ -51,7 +51,7 @@ class Connection {
   send(path, due) {
     this.busy = { due, path };
     const more = this.options.ask?.[path];
-    this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n${more ? `${more}\r\n` : ""}\r\n`);
+    this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept: text/html,application/json;q=0.9,*/*;q=0.8\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n${more ? `${more}\r\n` : ""}\r\n`);
   }
 
   read(chunk) {

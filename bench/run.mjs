@@ -12,7 +12,7 @@ import { gunzipSync } from "node:zlib";
 import { browse } from "./lib/browser.mjs";
 import { LIST, POSTS, write } from "./lib/content.mjs";
 import { inContainers } from "./lib/docker.mjs";
-import { each, sleep, until } from "./lib/http.mjs";
+import { PAGE, each, sleep, until } from "./lib/http.mjs";
 import { asProgram } from "./lib/program.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -80,10 +80,10 @@ function computer() {
 /** What one address sends: that it is the right thing, and how large it is. */
 async function look(url, path, wanted) {
   // Twice, as some systems fill a cache first.
-  for (let i = 0; i < 2; i++) await fetch(url + path).then((a) => a.arrayBuffer());
+  for (let i = 0; i < 2; i++) await fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer());
   const { request } = await import("node:http");
   const { res, body } = await new Promise((resolve, reject) => {
-    request(url + path, { headers: { "accept-encoding": "gzip" } }, (res) => {
+    request(url + path, { headers: { ...PAGE, "accept-encoding": "gzip" } }, (res) => {
       const parts = [];
       res.on("data", (part) => parts.push(part)).on("end", () => resolve({ res, body: Buffer.concat(parts) }));
     }).on("error", reject).end();
@@ -117,10 +117,11 @@ async function fill(id) {
   };
   const it = { id, system, posts: own, place, kinds, result, newest: own.at(-1) };
   say(`${system.name}: start and fill with ${POSTS} posts`);
+  open.push(it);
   try {
     await system.prepare?.({ posts: own });
     await place.start();
-    await until(url + (system.ready ?? "/healthz"), undefined, { limit: 600_000 });
+    await until(url + (system.ready ?? "/healthz"), undefined, { limit: 600_000, alive: place.alive });
     await system.setup({ url, posts: own, exec: place.exec, run: place.run, logs: place.logs });
     await until(url + system[kinds[0]].post(it.newest), (text) => text.includes(it.newest.title));
     result.place = place.describe();
@@ -182,7 +183,7 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
     for (const [name, paths] of [["post", posts.map(post)], ["list", [list]]]) {
       say(`${system.name}: load, ${kind} ${name}`);
       // Each address once, so that every cache is full, and then all together.
-      await each(paths, 4, (path) => fetch(url + path).then((a) => a.arrayBuffer()));
+      await each(paths, 4, (path) => fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer()));
       const load = (more) => place.load({ paths, seconds: plan.seconds, ...more });
       await load({ seconds: plan.warmup, connections: 8 });
       const runs = [await load({ connections: 32, threads: 2 })];
@@ -226,12 +227,12 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
       round.editMs[kind].push(Math.round(performance.now() - from));
     }
   }
+  result.rounds.push(round);
   if (flags.browser) {
     say(`${system.name}: open pages in a browser`);
     // One that was not changed, so that its title is known.
     round.browser = await browse(flags.browser, { system, url, post: posts[POSTS / 2 + 1] });
   }
-  result.rounds.push(round);
 }
 
 function save({ id, result }) {
@@ -247,6 +248,14 @@ async function finish({ place, system }) {
 }
 
 const all = [];
+const open = [];
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    say("stopped, removing what was started");
+    for (const it of open) finish(it);
+    process.exit(130);
+  });
+}
 try {
   for (const id of names) {
     const free = await beside();
@@ -272,6 +281,7 @@ try {
       } catch (error) {
         failed = true;
         say(`${it.system.name}, round ${round + 1}: ${error.stack}`);
+        if (it.result.rounds.length) save(it);
       } finally {
         await it.place.stop();
         free();

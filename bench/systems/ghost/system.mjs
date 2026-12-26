@@ -1,4 +1,5 @@
 import { ask, each } from "../../lib/http.mjs";
+import { square } from "../../lib/picture.mjs";
 
 let admin;
 
@@ -30,6 +31,16 @@ const system = {
       });
       p.id = made.posts[0].id;
     });
+    // Each page says how large the logo and the cover of the site are. Those of a new
+    // site are on the server of Ghost, which cannot be reached from here, and each
+    // page waited five seconds for it. A real site has pictures of its own.
+    const form = new FormData();
+    form.set("file", new Blob([square(256)], { type: "image/png" }), "logo.png");
+    form.set("purpose", "image");
+    const uploaded = await fetch(`${base}/images/upload/`, { method: "POST", headers: { ...origin, cookie }, body: form });
+    if (!uploaded.ok) throw new Error(`the logo: ${uploaded.status} ${await uploaded.text()}`);
+    const logo = (await uploaded.json()).images[0].url;
+    await admin("/settings/", { settings: [{ key: "logo", value: logo }, { key: "icon", value: logo }, { key: "cover_image", value: logo }] }, "PUT");
     const { integrations: [{ api_keys: keys }] } = await admin("/integrations/?include=api_keys", { integrations: [{ name: "Bench" }] });
     const key = keys.find((k) => k.type === "content").secret;
     system.api.post = (p) => `/ghost/api/content/posts/slug/${p.slug}/?key=${key}`;
@@ -45,7 +56,7 @@ const system = {
       if (!answer.ok()) throw new Error(`Ghost lets nobody in: ${answer.status()}`);
     },
     open: (post) => `/ghost/#/editor/post/${post.id}`,
-    ready: (page, post) => [page.locator("[data-test-editor-title-input]"), page.getByText(`End of post ${post.number}.`)],
+    ready: (page, post) => [page.getByPlaceholder("Post title"), page.getByText(`End of post ${post.number}.`)],
   },
 
   async retitle({ post, title }) {

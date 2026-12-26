@@ -17,7 +17,6 @@ services:
       API_TOKEN_SALT: only-for-this-benchmark
       ADMIN_JWT_SECRET: only-for-this-benchmark
       TRANSFER_TOKEN_SALT: only-for-this-benchmark
-      JWT_SECRET: only-for-this-benchmark
       ENCRYPTION_KEY: only-for-this-benchmark-32-bytes
     volumes: ["../../out:/content:ro"]
     ports: ["127.0.0.1:4904:1337"]

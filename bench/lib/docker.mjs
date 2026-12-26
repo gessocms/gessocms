@@ -22,6 +22,10 @@ export function inContainers(id, system) {
     stop: () => docker([...compose, "stop"], false),
     resume: () => docker([...compose, "start"], false),
     remove: () => docker([...compose, "down", "--volumes", "--timeout", "5"], false),
+    alive() {
+      const gone = docker([...compose, "ps", "--all", "--status", "exited", "--format", "{{.Service}}"]).trim();
+      if (gone) throw new Error(`${gone} has ended:\n${docker([...compose, "logs", "--no-log-prefix", "--tail", "20", ...gone.split("\n")])}`);
+    },
     exec: (service, ...command) => docker([...compose, "exec", "--no-TTY", service, ...command]),
     /** A command in a new container, for tools that only the setup needs. */
     run: (service, ...command) => docker([...compose, "run", "--rm", "--no-TTY", service, ...command]),

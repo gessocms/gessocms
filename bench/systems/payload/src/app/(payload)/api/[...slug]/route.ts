@@ -1,4 +1,4 @@
-// The content API. The admin pages are left out, as nobody opens them here.
+// The content API.
 import config from "@payload-config";
 import { REST_DELETE, REST_GET, REST_OPTIONS, REST_PATCH, REST_POST, REST_PUT } from "@payloadcms/next/routes";
 

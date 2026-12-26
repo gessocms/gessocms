@@ -11,7 +11,7 @@ export default {
 
   async setup(context) {
     const wp = (...words) => context.run("cli", "wp", ...words);
-    await wordpress.setup(context);
+    await wordpress.setup.call(this, context);
     wp("plugin", "install", "cache-enabler", "--version=1.8.17", "--activate");
     // Write the compressed page too.
     wp("option", "patch", "update", "cache_enabler", "compress_cache", "1");

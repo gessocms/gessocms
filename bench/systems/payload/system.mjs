@@ -10,7 +10,7 @@ export default {
   service: { host: "web", port: 3000 },
   ready: "/api/posts?limit=1",
   api: {
-    post: (p) => `/api/posts?where[slug][equals]=${p.slug}&limit=1`,
+    post: (p) => `/api/posts?where[slug][equals]=${p.slug}&limit=1&pagination=false`,
     list: "/api/posts?sort=-date&limit=10",
   },
 
@@ -29,6 +29,15 @@ export default {
     headers = { authorization: `JWT ${token}` };
     const { docs } = (await ask(`${url}/api/posts?limit=${posts.length}&select[slug]=true`)).json;
     for (const item of docs) posts.find((p) => p.slug === item.slug).id = item.id;
+  },
+
+  admin: {
+    async enter(page, { url }) {
+      const answer = await page.request.post(`${url}/api/users/login`, { data: { email: "bench@example.com", password: "only-for-this-benchmark" } });
+      if (!answer.ok()) throw new Error(`Payload lets nobody in: ${answer.status()}`);
+    },
+    open: (post) => `/admin/collections/posts/${post.id}`,
+    ready: (page) => [page.locator('input[name="title"]'), page.locator('textarea[name="body"]')],
   },
 
   async retitle({ url, post, title }) {

@@ -1,3 +1,6 @@
+// What a browser says. Some caches only keep what somebody asked for as a page.
+export const PAGE = { accept: "text/html,application/json;q=0.9,*/*;q=0.8" };
+
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Ask, and fail loudly with what the server said. JSON in, JSON or text out. */
@@ -15,18 +18,23 @@ export async function ask(url, { method, body, headers = {}, raw } = {}) {
   return { status: answer.status, headers: answer.headers, text, json: type.includes("json") && text ? JSON.parse(text) : null };
 }
 
-/** Milliseconds until `good` says yes to an answer of `url`. */
-export async function until(url, good = () => true, { every = 20, limit = 180_000 } = {}) {
+/** Milliseconds until `good` says yes to an answer of `url`. `alive` throws when waiting is no use. */
+export async function until(url, good = () => true, { every = 20, limit = 180_000, alive = () => {} } = {}) {
   const start = performance.now();
   let last = "no answer";
+  let looked = start;
   while (performance.now() - start < limit) {
     try {
-      const answer = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+      const answer = await fetch(url, { headers: PAGE, redirect: "manual", signal: AbortSignal.timeout(10_000) });
       const text = await answer.text();
-      if (answer.status === 200 && good(text)) return performance.now() - start;
+      if ((answer.status === 200 || answer.status === 204) && good(text)) return performance.now() - start;
       last = `${answer.status} ${text.slice(0, 200)}`;
     } catch (error) {
       last = String(error.cause ?? error);
+    }
+    if (performance.now() - looked > 5000) {
+      alive();
+      looked = performance.now();
     }
     await sleep(every);
   }

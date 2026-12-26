@@ -9,6 +9,6 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 ARG PAYLOAD_SECRET=only-for-the-build
 ARG DATABASE_URL=postgres://nobody@127.0.0.1/nothing
 ENV PAYLOAD_SECRET=$PAYLOAD_SECRET DATABASE_URL=$DATABASE_URL PAYLOAD_CONFIG_PATH=src/payload.config.ts
-RUN npx --no-install payload migrate:create first && npm run build && chown -R node:node .next
+RUN npx --no-install payload generate:importmap && npx --no-install payload migrate:create first && npm run build && chown -R node:node .next
 USER node
 CMD ["sh", "-c", "npx --no-install payload migrate && exec node node_modules/next/dist/bin/next start --port 3000"]

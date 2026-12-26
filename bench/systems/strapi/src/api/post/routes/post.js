@@ -1,3 +1,5 @@
 const { factories } = require("@strapi/strapi");
 
-module.exports = factories.createCoreRouter("api::post.post");
+// Everybody may read posts.
+const open = { auth: false };
+module.exports = factories.createCoreRouter("api::post.post", { config: { find: open, findOne: open } });

@@ -9,9 +9,9 @@ export default {
   port: 4904,
   service: { host: "web", port: 1337 },
   // Answers once the posts are in, as the start puts them there.
-  ready: "/favicon.ico",
+  ready: "/_health",
   api: {
-    post: (p) => `/api/posts?filters[slug][$eq]=${p.slug}`,
+    post: (p) => `/api/posts?filters[slug][$eq]=${p.slug}&pagination[withCount]=false`,
     list: "/api/posts?sort=date:desc&pagination[pageSize]=10",
   },
 
