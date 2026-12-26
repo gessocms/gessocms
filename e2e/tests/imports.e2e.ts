@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { moveIn, moveSheet } from '../support/imports.ts';
+import { moveIn, moveNetwork, moveSheet } from '../support/imports.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -39,4 +39,15 @@ test('a spreadsheet comes in as a person explains it', { timeout: 120_000 }, asy
   const { shown, ...seen } = await moveSheet(browser, BIN);
   expect(seen).toEqual({ date: 'published', own: 200, nameless: [1, 1, 404], before: 404, together: ['Home\nHome page', 'About\nPage at /about/'], after: 200 });
   expect(shown > 0).toBe(true);
+});
+
+test('twelve websites of one brand become one site with locations', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { questions, compared, ...seen } = await moveNetwork(browser, BIN);
+  expect(questions).toContain('Braces is not offered (2)');
+  expect(questions).toContain('Price of Cleaning');
+  expect(seen).toEqual({ old: '/locations/denver/', braces: [true, false], price: true });
+  expect(compared > 0).toBe(true);
 });

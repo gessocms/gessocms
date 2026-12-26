@@ -171,6 +171,12 @@ pub fn without(html: &str) -> String {
             continue;
         };
         out.push_str("<br>");
+        // Code of its own, packed so that nobody can read it.
+        if code.name.starts_with("vc_raw_") {
+            let end = rest.find(&format!("[/{}]", code.name));
+            rest = &rest[end.unwrap_or(rest.len())..];
+            continue;
+        }
         for words in SAID.iter().filter_map(|n| code.attr(&[*n])) {
             out.push_str(&markup::escape_text(&markup::plain(words)));
             out.push_str("<br>");

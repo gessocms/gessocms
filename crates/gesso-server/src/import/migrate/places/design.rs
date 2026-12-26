@@ -134,7 +134,8 @@ fn reach(draw: &mut Draw, title: Option<&str>, hours: Option<&str>, words: &[Str
         ("gap", "6px"),
     ];
     let first = draw.node("container", &gap, first);
-    let row = ["day", "opens", "closes"].map(|field| draw.shown("text", field, &[("margin", "0")]));
+    let row = ["hours.day", "hours.opens", "hours.closes"]
+        .map(|field| draw.shown("text", field, &[("margin", "0")]));
     let row = draw.node(
         "container",
         &[
@@ -251,11 +252,14 @@ fn people(draw: &mut Draw) -> Node {
         ],
         Vec::new(),
     );
-    photo.binding = Some(bound(None, &[("src", "photo"), ("alt", "name")]));
+    photo.binding = Some(bound(
+        None,
+        &[("src", "people.photo"), ("alt", "people.name")],
+    ));
     let mut name = draw.heading(3, "");
     name.text = None;
-    name.binding = Some(bound(Some("name"), &[]));
-    let job = draw.shown("text", "job", &[("margin", "0")]);
+    name.binding = Some(bound(Some("people.name"), &[]));
+    let job = draw.shown("text", "people.job", &[("margin", "0")]);
     let gap = [
         ("display", "flex"),
         ("flex-direction", "column"),
@@ -275,7 +279,13 @@ fn people(draw: &mut Draw) -> Node {
     let mut binding = bound(Some("people"), &[]);
     binding.list = Some(ListConfig::default());
     list.binding = Some(binding);
-    draw.band("var(--site-width-wide)", vec![list])
+    only_with(draw.band("var(--site-width-wide)", vec![list]), "people")
+}
+
+/// A place that has nothing in `field` does not get an empty stripe.
+fn only_with(mut band: Node, field: &str) -> Node {
+    band.binding = Some(bound(None, &[("shown", field)]));
+    band
 }
 
 /// What the pages of all places said about a section that they share.
@@ -576,7 +586,7 @@ pub fn merge(mut places: Vec<Place>, around: &Around) -> Made {
             FieldKind::RichText,
         ));
         let node = draw.shown("text", ONLY_HERE, &[]);
-        bands.push(draw.band("42em", vec![node]));
+        bands.push(only_with(draw.band("42em", vec![node]), ONLY_HERE));
     }
     if has(OFFERED, work.places) {
         bands.push(offered(
@@ -974,19 +984,18 @@ fn offered(draw: &mut Draw, title: Option<&str>, has_prices: bool) -> Node {
     list.binding = Some(binding);
     nodes.push(list);
     if has_prices {
-        // Other prices than those above.
-        let name = draw.shown("text", "name", &[("margin", "0")]);
-        let price = draw.shown("text", "price", &[("margin", "0")]);
-        let row = draw.node(
-            "container",
-            &[("display", "flex"), ("gap", "16px")],
-            vec![name, price],
-        );
-        let mut own = draw.node("collection-list", &gap, vec![row]);
+        // Services that cost something else here.
+        let mut name = draw.heading(3, "");
+        name.text = None;
+        name.binding = Some(bound(Some("own_prices.name"), &[]));
+        let price = draw.shown("text", "own_prices.price", &[("margin", "0")]);
+        let card = draw.node("container", &gap, vec![name, price]);
+        let mut own = draw.node("collection-list", &grid, vec![card]);
         let mut binding = bound(Some(PRICES), &[]);
         binding.list = Some(ListConfig::default());
         own.binding = Some(binding);
-        nodes.push(own);
+        let around = draw.node("container", &[("width", "100%")], vec![own]);
+        nodes.push(only_with(around, PRICES));
     }
     draw.band("var(--site-width-wide)", nodes)
 }

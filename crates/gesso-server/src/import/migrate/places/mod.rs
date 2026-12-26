@@ -98,8 +98,8 @@ enum Effect {
         key: String,
         slug: String,
     },
-    Drop {
-        key: String,
+    Price {
+        slug: String,
         name: String,
     },
     /// Some text of a longer one.
@@ -168,19 +168,15 @@ impl ImportBundle {
                     item.values.remove(key);
                 }
             },
-            Effect::Add { key, slug } => {
-                let value = item.values.entry(key.clone());
-                let value = value.or_insert_with(|| FieldValue::Refs(Vec::new()));
-                if let FieldValue::Refs(list) = value {
-                    if !list.contains(slug) {
-                        list.push(slug.clone());
+            Effect::Add { key, slug } => add(item, key, slug),
+            Effect::Price { slug, name } => {
+                if let Some(FieldValue::Rows(rows)) = item.values.get_mut(PRICES) {
+                    rows.retain(|r| r.get("name") != Some(&FieldValue::Text(name.clone())));
+                    if rows.is_empty() {
+                        item.values.remove(PRICES);
                     }
                 }
-            }
-            Effect::Drop { key, name } => {
-                if let Some(FieldValue::Rows(rows)) = item.values.get_mut(key) {
-                    rows.retain(|r| r.get("name") != Some(&FieldValue::Text(name.clone())));
-                }
+                add(item, OFFERED, slug);
             }
             Effect::Cut { key, html } => {
                 if let Some(FieldValue::RichText(all)) = item.values.get_mut(key) {
@@ -190,6 +186,15 @@ impl ImportBundle {
                     }
                 }
             }
+        }
+    }
+}
+
+fn add(item: &mut BundleItem, key: &str, slug: &str) {
+    let value = item.values.entry(key.to_owned());
+    if let FieldValue::Refs(list) = value.or_insert_with(|| FieldValue::Refs(Vec::new())) {
+        if !list.iter().any(|s| s == slug) {
+            list.push(slug.to_owned());
         }
     }
 }
@@ -397,6 +402,35 @@ fn known_as(key: &str) -> Option<&'static str> {
         "intro" | "tagline" | "introduction" | "short_description" => "intro",
         _ => return None,
     })
+}
+
+/// A place on a map is stored with numbers and settings of the map. Outside of
+/// the locations only its address says something to people.
+pub fn plain_addresses(bundle: &mut ImportBundle) {
+    fn address(value: &FieldValue) -> Option<&str> {
+        match value {
+            FieldValue::Json(map) if map.get("lat").is_some() => map["address"].as_str(),
+            _ => None,
+        }
+    }
+    for c in bundle.collections.iter_mut().filter(|c| c.key != LOCATIONS) {
+        for field in c.fields.iter_mut().filter(|f| f.kind == FieldKind::Json) {
+            let mut values = c.items.iter().filter_map(|i| i.values.get(&field.key));
+            if !values.all(|v| address(v).is_some()) {
+                continue;
+            }
+            field.kind = FieldKind::Text;
+            for value in c
+                .items
+                .iter_mut()
+                .filter_map(|i| i.values.get_mut(&field.key))
+            {
+                if let Some(text) = address(value).map(str::to_owned) {
+                    *value = FieldValue::Text(text);
+                }
+            }
+        }
+    }
 }
 
 /// Turn a content type of the old site that holds places into `locations`.

@@ -194,7 +194,7 @@ def elementor():
             widget("testimonial", testimonial_content="I run again.", testimonial_name="Ines", testimonial_job="Teacher"),
             widget("google_maps", address="12 Harbour Street, Portland"),
             widget("acme-countdown", title="Our open day", due_date="2025-06-01")]}]}
-    home = s.page("Home", "<h1>Move without pain</h1><p>Rendered text of the page.</p>", name="home", path="", id=20,
+    home = s.page("Home", "<h1>Move without pain</h1><p>Three rooms, five people, no waiting list.</p><p>Half price until the end of May</p>", name="home", path="", id=20,
         meta={"_elementor_edit_mode": "builder", "_elementor_template_type": "wp-page", "_elementor_data": json.dumps([hero, boxes, flex])})
     form = widget("form", form_name="Book a visit", form_fields=[{"custom_id": "name", "field_type": "text", "field_label": "Name", "required": "true"}, {"custom_id": "email", "field_type": "email", "field_label": "Email", "required": "true"},
         {"custom_id": "when", "field_type": "select", "field_label": "When?", "field_options": "Morning|am\nAfternoon|pm"}, {"custom_id": "msg", "field_type": "textarea", "field_label": "What hurts?"}], button_text="Ask for a time")

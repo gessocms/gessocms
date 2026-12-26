@@ -6,6 +6,7 @@ use super::*;
 use crate::import::migrate::markup;
 use crate::import::migrate::notes::{Note, NoteKind};
 use crate::import::migrate::slug::slugify;
+use crate::import::migrate::theme::without_names;
 use regex::Regex;
 use std::sync::LazyLock;
 use url::Url;
@@ -405,8 +406,22 @@ impl Brand {
                 out.authors.push(author);
             }
         }
+        let theme = std::mem::take(&mut site.theme);
         if out.theme.is_empty() {
-            out.theme = std::mem::take(&mut site.theme);
+            out.theme = theme;
+        } else if out.theme != theme {
+            // The site has one look. What only this website calls so gets the
+            // value itself.
+            let ours: BTreeMap<String, &str> = out.theme.values().collect();
+            let other = |(name, value): &(String, &str)| ours.get(name) != Some(value);
+            let plain: BTreeMap<String, String> = theme
+                .values()
+                .filter(other)
+                .map(|(name, value)| (name, value.to_owned()))
+                .collect();
+            for layout in site.pages.iter_mut().filter_map(|p| p.layout.as_mut()) {
+                without_names(&mut layout.tree, &plain);
+            }
         }
         out.comments.total += site.comments.total;
         out.comments.approved += site.comments.approved;
@@ -522,6 +537,7 @@ impl Brand {
                 .1;
             let name = page.title.clone();
             let offers: BTreeSet<usize> = read.iter().map(|r| r.0).collect();
+            let mut own_price = BTreeSet::new();
             for (i, masked, own, _) in &read {
                 if masked != &best.1 {
                     self.say(NoteKind::Element, &name, "Some locations describe this service in other words. The words of most of them are used.", 1);
@@ -530,6 +546,7 @@ impl Brand {
                     continue;
                 };
                 if own != price {
+                    own_price.insert(*i);
                     let row = BTreeMap::from([
                         ("name".to_owned(), FieldValue::Text(name.clone())),
                         ("price".to_owned(), FieldValue::Text(own.clone())),
@@ -540,8 +557,8 @@ impl Brand {
                     {
                         rows.push(row);
                     }
-                    let effect = Effect::Drop {
-                        key: PRICES.into(),
+                    let effect = Effect::Price {
+                        slug: slug.clone(),
                         name: name.clone(),
                     };
                     decide(
@@ -556,6 +573,11 @@ impl Brand {
                 }
             }
             for (i, place) in places.iter_mut().enumerate() {
+                // Two prices of one service would leave visitors guessing, so
+                // it stands among those with an own price only.
+                if own_price.contains(&i) {
+                    continue;
+                }
                 if offers.contains(&i) {
                     let list = place.values.entry(OFFERED.to_owned());
                     if let FieldValue::Refs(list) =

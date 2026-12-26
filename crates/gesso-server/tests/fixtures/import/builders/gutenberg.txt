@@ -1,0 +1,64 @@
+theme Theme { ink: Some("#2b1a12"), paper: Some("#fff8f0"), accent: Some("#b5482a"), colors: [ThemeName { id: "rye", name: "Rye", value: "#e8d9c3" }], sizes: [ThemeName { id: "old-huge", name: "Huge", value: "4rem" }], font: Some("Lora"), headings: None, known: {"base": "var(--site-paper)", "contrast": "var(--site-ink)", "primary": "var(--site-accent)", "rye": "var(--site-c-rye)"}, known_sizes: {"huge": "var(--site-text-old-huge)"} }
+
+/ "Home" []
+page
+  section [color: #ffffff] [text-align: center] [min-height: 520px]
+    image src=oven.jpg
+    container [background-color: color-mix(in srgb, var(--site-ink) 60%, transparent)]
+    container
+      heading1 "Bread from a wood oven" [text-align: center]
+      text "<p>Baked at four, <strong>warm at seven</strong>.</p>"
+      button-group
+        button "Order bread" href=/order/
+        button "Our breads" href=#breads
+  section [background-color: var(--site-c-rye)]
+    container
+      heading2 "Our breads"
+      container [grid-template-columns: repeat(3, minmax(0, 1fr))]
+        container
+          heading3 "Rye"
+          text "<p>Dark, sour, keeps for a week.</p>"
+        container
+          heading3 "Spelt"
+          text "<p>Mild and nutty.</p>"
+        container
+          heading3 "Sourdough"
+          text "<p>Three days in the making.</p>"
+  section
+    container
+      container [grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr)]
+        container
+          heading2 "Who we are"
+          text "<p>Four bakers and one very old oven.</p>"
+        image src=team.jpg
+  section
+    container
+      quote
+        text "The smell alone is worth the walk."
+        text "Jo, neighbour"
+      accordion "Do you deliver?"
+        text "<p>On Fridays, within five miles.</p>"
+      text "<p>Closed on Mondays.</p>"
+
+/about-us "About us" []
+<p>We began in 1998 with one oven.</p><h2>The oven</h2><p>It takes <a href="/order/">two days</a> to heat.</p>
+
+/order "Order" ["Order bread - Rust & Rye Bakery", "Order until noon."]
+page
+  section
+    container
+      heading1 "Order"
+      text "<p>Tell us until noon, and it is ready the next morning.</p>"
+      form form=form-1
+
+form form-1 "Order bread" on 1
+  Text "Your name" * []
+  Email "Your email" * []
+  Select "Which bread?" ["Rye", "Spelt", "Sourdough"]
+  Textarea "Anything else?" []
+
+notes
+  Block/acme/ticker ×1
+  Block/contact-form-7/contact-form-selector ×1
+  Block/latest-posts ×1
+  Element/script ×1

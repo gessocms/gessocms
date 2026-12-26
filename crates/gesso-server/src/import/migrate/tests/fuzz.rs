@@ -171,18 +171,81 @@ fn survives(name: &str, bytes: &[u8], seed: u64) -> bool {
 }
 
 fn fuzz(name: &str, bytes: &[u8]) {
+    let good = read_of_all(name, bytes);
+    // Were everything refused, the test would look at nothing.
+    assert!(good * 20 > rounds(), "{name}: only {good} files were read");
+}
+
+fn read_of_all(name: &str, bytes: &[u8]) -> u64 {
     let mut good = 0;
     for seed in 1..=rounds() {
         let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         good += u64::from(survives(name, &damaged(bytes, &mut r), seed));
     }
-    // Were everything refused, the test would look at nothing.
-    assert!(good * 20 > rounds(), "{name}: only {good} files were read");
+    good
 }
 
 #[test]
 fn damaged_wordpress_exports() {
     fuzz("wordpress.xml", &fixture("wordpress.xml"));
+}
+
+#[test]
+fn damaged_pages_of_page_builders() {
+    for name in [
+        "gutenberg",
+        "elementor",
+        "divi",
+        "wpbakery",
+        "bricks",
+        "acf",
+    ] {
+        let bytes = fixture(&format!("builders/{name}.xml"));
+        assert!(read_of_all(&format!("{name}.xml"), &bytes) > 0);
+    }
+}
+
+/// What a builder keeps is a text in a text. Damage it after it was read from
+/// the file, so that what gets as far as the builder is really broken.
+#[test]
+fn damaged_settings_of_page_builders() {
+    for (name, open, close) in [
+        ("elementor", "<![CDATA[[{\"id\"", "]]>"),
+        ("bricks", "<![CDATA[a:", "]]>"),
+        ("wpbakery", "<![CDATA[[vc_row", "]]>"),
+        ("divi", "<![CDATA[[et_pb_section", "]]>"),
+        ("gutenberg", "<![CDATA[<!-- wp:", "]]>"),
+    ] {
+        let whole = String::from_utf8(fixture(&format!("builders/{name}.xml"))).unwrap();
+        let at = whole.find(open).unwrap_or_else(|| panic!("{name}")) + "<![CDATA[".len();
+        let end = at + whole[at..].find(close).unwrap();
+        for seed in 1..=rounds() {
+            let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let broken = damaged(whole[at..end].as_bytes(), &mut r);
+            let broken = String::from_utf8_lossy(&broken).replace("]]>", "");
+            let broken: String = broken.chars().filter(|c| !c.is_control()).collect();
+            let file = format!("{}{broken}{}", &whole[..at], &whole[end..]);
+            assert!(survives(name, file.as_bytes(), seed), "{name}, seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn damaged_networks() {
+    let names = ["main", "austin", "denver", "seattle"];
+    let sites = names.map(|name| fixture(&format!("network/{name}.xml")));
+    for seed in 1..=rounds() / 2 {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut files: Vec<(&str, Vec<u8>)> = names.into_iter().zip(sites.clone()).collect();
+        let hit = r.below(files.len());
+        files[hit].1 = damaged(&files[hit].1, &mut r);
+        let files: Vec<(String, Vec<u8>)> = files
+            .into_iter()
+            .map(|(name, bytes)| (format!("{name}.xml"), bytes))
+            .collect();
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+        survives("network.zip", &zip(&files), seed);
+    }
 }
 
 #[test]

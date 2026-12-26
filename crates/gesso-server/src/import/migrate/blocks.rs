@@ -311,7 +311,6 @@ impl<'a> Blocks<'a> {
     pub fn linked(&mut self, node: Node, href: String) -> Node {
         let link = self.node("link", Style::new(), vec![node]);
         self.say(&link, "href", json!(href));
-        self.say(&link, "label", json!(""));
         link
     }
 

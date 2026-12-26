@@ -329,10 +329,14 @@ declare -A ON_DEMAND=(
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
   # Tells files that the export spoiled from those that the old site can still give (0.1 KB).
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-31104}"
+  # The report lists each old page with the new one, what differs, and the minutes of work (1.4 KB).
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-32640}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
-  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-13568}"
+  # Asks about the old look, forms, and what is different at one location (1.1 KB).
+  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-14720}"
+  # An old page beside the new one, once somebody asks for it.
+  ["${DIST}/assets/importCompare.js"]="${IMPORT_COMPARE_BUDGET_BYTES:-10112}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9216}"

@@ -1,0 +1,65 @@
+theme Theme { ink: Some("#27323a"), paper: None, accent: Some("#e07a3f"), colors: [ThemeName { id: "primary", name: "Primary", value: "#123b4a" }, ThemeName { id: "c0ffee1", name: "Mist", value: "#eaf1f4" }], sizes: [], font: Some("Inter"), headings: Some("Sora"), known: {"elementor-accent": "var(--site-accent)", "elementor-c0ffee1": "var(--site-c-c0ffee1)", "elementor-primary": "var(--site-c-primary)", "elementor-text": "var(--site-ink)"}, known_sizes: {} }
+
+/ "Home" []
+page
+  section
+    image src=room.jpg
+    container [background-color: color-mix(in srgb, var(--site-c-primary) 60%, transparent)]
+    container
+      container
+        heading1 "Move without pain" [color: #ffffff] [text-align: center]
+        text "<p>Three rooms, five people, <strong>no waiting list</strong>.</p>" [color: #ffffff] [text-align: center]
+        button "Book a first visit" href=/book/ [background-color: var(--site-accent)]
+  section anchor=what-we-do [background-color: var(--site-c-c0ffee1)]
+    container
+      container [grid-template-columns: repeat(3, minmax(0, 1fr))]
+        container [text-align: center]
+          icon icon=heart
+          heading3 "Backs"
+          text "<p>Most people feel better after three visits.</p>"
+        container [text-align: center]
+          icon icon=dumbbell
+          heading3 "Knees"
+          text "<p>After an operation, or before one.</p>"
+        container [text-align: center]
+          image src=maya.jpg
+          heading3 "Maya leads the team"
+          text "<p>She still sees people every day.</p>"
+  section
+    container
+      container [grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr)]
+        container
+          heading2 "Good to know"
+          accordion "Do I need a referral?"
+            text "<p>No.</p>"
+          accordion "What do I bring?"
+            text "<p>Loose clothes.</p>"
+        container
+          list marks=ticks
+            text "Free parking"
+            text "Step-free entrance"
+          quote
+            text "I run again."
+            text "Ines, Teacher"
+          text "<p>Our open day</p>"
+
+/book "Book" ["Book a visit - Northlight Physio", "Morning or afternoon."]
+page
+  section
+    container
+      heading1 "Book"
+      container [grid-template-columns: repeat(2, minmax(0, 1fr))]
+        container
+          text "<p>We answer within a day.</p>"
+        container
+          form form=form-1
+
+form form-1 "Book a visit" on 1
+  Text "Name" * []
+  Email "Email" * []
+  Select "When?" ["Morning", "Afternoon"]
+  Textarea "What hurts?" []
+
+notes
+  Block/acme-countdown ×1
+  Words/Half price until the end of May ×1

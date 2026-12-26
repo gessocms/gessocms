@@ -855,6 +855,9 @@ impl Convert<'_> {
         };
         said.html(body);
         said.add(&markup::plain(&post.title));
+        for words in self.forms.words() {
+            said.add(words);
+        }
         let old = shortcodes::without(&self.with_patterns(post));
         let missing = said.missing(&words::lines(&old));
         for line in missing.iter().take(LISTED) {

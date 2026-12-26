@@ -138,6 +138,15 @@ impl Forms {
         self.find(tool, &ids)
     }
 
+    /// What the forms ask, for comparing a page with the old one.
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        self.list.iter().flat_map(|form| {
+            let asked = form.fields.iter();
+            let asked = asked.flat_map(|f| f.options.iter().chain([&f.label]));
+            asked.chain([&form.title]).map(String::as_str)
+        })
+    }
+
     pub fn finish(self) -> Vec<BundleForm> {
         self.list
     }

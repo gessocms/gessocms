@@ -1,0 +1,31 @@
+theme Theme { ink: None, paper: None, accent: None, colors: [], sizes: [], font: None, headings: None, known: {}, known_sizes: {} }
+
+/ "Home" []
+page
+  section [background-color: #1d3557]
+    container
+      container
+        heading1 "Bicycles for every day" [color: #ffffff] [text-align: center]
+        button "See our bicycles" href=/bicycles/
+  section
+    container
+      container [grid-template-columns: minmax(0, 2fr) minmax(0, 1fr)]
+        container
+          heading2 "Repairs"
+          text "<p>We mend <strong>any</strong> bicycle.</p><p>Most are ready the same day.</p>"
+        container
+          image src=shop.jpg
+  section
+    container
+      container
+        tabs
+          accordion "City"
+            text "<p>Upright and quiet.</p>"
+          accordion "Touring"
+            text "<p>Strong wheels.</p>"
+        gallery [grid-template-columns: repeat(4, minmax(0, 1fr))]
+          image src=shop.jpg
+          image src=bike.jpg
+
+notes
+  Block/vc_raw_js ×1

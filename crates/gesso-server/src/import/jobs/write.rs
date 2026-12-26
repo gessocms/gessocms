@@ -5,9 +5,9 @@ use super::clip;
 use super::layout::{self, Block};
 use super::site::Ids;
 use crate::import::migrate::{
-    dates, split, BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind,
-    FieldMapping, FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, Reading,
-    SeoFields, AUTHOR, MAX_BLOCK,
+    dates, split, without_names, BundleCollection, BundleItem, BundlePage, Change, CollectionPlan,
+    FieldKind, FieldMapping, FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef,
+    Reading, SeoFields, AUTHOR, MAX_BLOCK,
 };
 use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::value::Problem;
@@ -432,7 +432,7 @@ impl Writer<'_> {
         let mut tree = layout.tree.clone();
         texts(&mut tree, &mut |html| self.text(html, lost));
         if !self.plain.is_empty() {
-            restyle(&mut tree, self.plain);
+            without_names(&mut tree, self.plain);
         }
         let mut extras = layout.extras.clone();
         for props in extras.values_mut() {
@@ -472,23 +472,6 @@ impl Writer<'_> {
         }
         (tree, extras)
     }
-}
-
-/// Values instead of names in the styles of `node`.
-fn restyle(node: &mut Node, plain: &BTreeMap<String, String>) {
-    for value in node.style.values_mut() {
-        let Some(old) = value.as_str().filter(|v| v.contains("var(")) else {
-            continue;
-        };
-        let mut new = old.to_owned();
-        for (name, value) in plain {
-            new = new.replace(name, value);
-        }
-        if new != old {
-            *value = json!(new);
-        }
-    }
-    node.children.iter_mut().for_each(|c| restyle(c, plain));
 }
 
 fn is_media(kind: FieldKind) -> bool {

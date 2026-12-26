@@ -1,12 +1,14 @@
 //! Whole imports, from the upload to the page a visitor gets.
 
 mod closed;
+mod moved;
 mod rights;
 
 use super::*;
 use crate::testkit::{App, Person};
 use gesso_db::imports::{Outcome, Step};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -26,6 +28,11 @@ impl Old {
 
     /// `page` is what it says at addresses that are no pictures.
     async fn with(page: &str) -> Self {
+        Self::answering(page, &[]).await
+    }
+
+    /// The same, with an answer of its own for some paths.
+    async fn answering(page: &str, own: &[(&str, &str)]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let old = Self {
             port: listener.local_addr().unwrap().port(),
@@ -33,14 +40,20 @@ impl Old {
             asked: Arc::default(),
         };
         let (is_down, asked) = (Arc::clone(&old.is_down), Arc::clone(&old.asked));
-        let page = page.replace("PORT", &old.port.to_string());
+        let here = |text: &str| text.replace("PORT", &old.port.to_string());
+        let page = here(page);
+        let own: HashMap<String, String> = own
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), here(text)))
+            .collect();
+        let own = Arc::new(own);
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 if is_down.load(Ordering::SeqCst) {
                     asked.fetch_add(1, Ordering::SeqCst);
                     continue;
                 }
-                let (asked, page) = (Arc::clone(&asked), page.clone());
+                let (asked, page, own) = (Arc::clone(&asked), page.clone(), Arc::clone(&own));
                 tokio::spawn(async move {
                     let mut buf = vec![0; 8192];
                     let n = stream.read(&mut buf).await.unwrap_or(0);
@@ -48,9 +61,14 @@ impl Old {
                     let head = String::from_utf8_lossy(&buf[..n]).into_owned();
                     let path = head.split(' ').nth(1).unwrap_or("").to_owned();
                     let is_picture = [".jpg", ".png"].iter().any(|ext| path.ends_with(ext));
-                    let (kind, body) = match is_picture {
-                        true => ("image/png", picture(&path)),
-                        false => ("text/html", page.into_bytes()),
+                    let known = own.get(path.split('?').next().unwrap_or(""));
+                    let (kind, body) = match (known, is_picture) {
+                        (Some(own), _) if own.starts_with(['{', '[']) => {
+                            ("application/json", own.clone().into_bytes())
+                        }
+                        (Some(own), _) => ("text/html", own.clone().into_bytes()),
+                        (None, true) => ("image/png", picture(&path)),
+                        (None, false) => ("text/html", page.into_bytes()),
                     };
                     let head = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

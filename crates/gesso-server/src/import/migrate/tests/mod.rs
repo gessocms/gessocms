@@ -18,11 +18,15 @@ use gesso_core::changes::NodeExtras;
 use serde_json::Value;
 use std::io::Cursor;
 
+fn fixture_path(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/import")
+        .join(name)
+}
+
 /// An export from `tests/fixtures/import`.
 fn fixture(name: &str) -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/import")
-        .join(name);
+    let path = fixture_path(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -129,7 +133,6 @@ fn check_layout(
     let mut seo = serde_json::Map::new();
     gesso_core::changes::extras_into_seo(&mut seo, &ready);
     let whole = gesso_core::changes::editor_page_tree("page-1", &layout.tree, &seo);
-    gesso_core::changes::check_page(&whole).map_err(|e| format!("{e:?}"))?;
     let mut nodes = Vec::new();
     all(&layout.tree, &mut nodes);
     let ids: std::collections::BTreeSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
@@ -142,6 +145,11 @@ fn check_layout(
             if gesso_core::css::sanitize_style(key, value).is_none() {
                 return Err(format!("bad style {key}: {value}"));
             }
+            let state = gesso_core::css::Key::split(key).when();
+            let block = gesso_core::blocks::block(&node.kind);
+            if !block.is_some_and(|b| b.styled && state.is_none_or(|s| b.has_state(s))) {
+                return Err(format!("{} takes no {key}", node.kind));
+            }
         }
         let empty = serde_json::Map::new();
         let said = layout.extras.get(&node.id).unwrap_or(&empty);
@@ -150,8 +158,7 @@ fn check_layout(
                 continue;
             }
             let known = gesso_core::blocks::prop(&node.kind, key);
-            if !known.is_some_and(|p| p.accepts(value)) && !(node.kind == "link" && key == "label")
-            {
+            if !known.is_some_and(|p| p.accepts(value)) {
                 return Err(format!("{} does not take {key} = {value}", node.kind));
             }
         }
@@ -187,7 +194,7 @@ fn check_layout(
             }
         }
     }
-    Ok(())
+    gesso_core::changes::check_page(&whole).map_err(|e| format!("{e:?}"))
 }
 
 fn check(bundle: &ImportBundle) -> Result<(), String> {
@@ -243,6 +250,14 @@ fn check(bundle: &ImportBundle) -> Result<(), String> {
             check_layout(layout, &rich, &|key| media.contains(key))
                 .map_err(|e| format!("{}: {e}", page.path))?;
         }
+    }
+    for (c, template) in bundle
+        .collections
+        .iter()
+        .filter_map(|c| Some((c, c.template.as_ref()?)))
+    {
+        check_layout(template, &rich, &|key| media.contains(key))
+            .map_err(|e| format!("the page of each of {}: {e}", c.key))?;
     }
     for c in &bundle.collections {
         if !slug(&c.key) {

@@ -1,9 +1,11 @@
 //! Colours, fonts and sizes of an old theme, as names of ours.
 
 use crate::import::color::Color;
+use gesso_core::content::Node;
 use gesso_core::css::sanitize_css;
 use gesso_core::design::Group;
 use serde::Serialize;
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// More names nobody finds his way in.
@@ -200,6 +202,25 @@ impl Theme {
             .chain(sizes)
             .map(|(group, n)| (format!("var({})", group.variable(&n.id)), n.value.as_str()))
     }
+}
+
+/// Values instead of names in the styles of `node`.
+pub fn without_names(node: &mut Node, plain: &BTreeMap<String, String>) {
+    for value in node.style.values_mut() {
+        let Some(old) = value.as_str().filter(|v| v.contains("var(")) else {
+            continue;
+        };
+        let mut new = old.to_owned();
+        for (name, value) in plain {
+            new = new.replace(name, value);
+        }
+        if new != old {
+            *value = Value::String(new);
+        }
+    }
+    node.children
+        .iter_mut()
+        .for_each(|c| without_names(c, plain));
 }
 
 /// `primary` in `var(--wp--preset--color--primary)` and in

@@ -1,4 +1,6 @@
 // Moving a site in: an export is chosen, looked at, imported, seen by visitors and taken back.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { call, withSite } from './parity.ts';
 import { zipStore } from './zip.ts';
@@ -161,5 +163,36 @@ export function moveSheet(browser: Browser, bin: string) {
     const after = await status('/blog/');
     const shown = await visitor.getByText('Oak stool').count();
     return { date, own, nameless, before, together, after, shown };
+  });
+}
+
+const NETWORK = resolve(import.meta.dirname, '../../crates/gesso-server/tests/fixtures/import/network');
+
+/** A dentist with twelve locations, each with a website: one site afterwards, and a decision about each difference. */
+export function moveNetwork(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blank', async ({ base, editor, visitor }) => {
+    const names = readdirSync(NETWORK).filter((name) => name.endsWith('.xml'));
+    await choose(editor, base, 'brightside.zip', 'application/zip', zipStore(names.map((name) => ({ name, data: readFileSync(join(NETWORK, name)) }))));
+    const different = editor.locator('section', { has: editor.getByRole('heading', { name: 'What is different at one location' }) });
+    const questions = await different.locator('summary').allInnerTexts();
+    const denver = different.locator('details', { hasText: 'Braces is not offered' }).locator('label', { hasText: 'Denver' }).getByRole('combobox');
+    await denver.selectOption({ label: 'Like the others' });
+    // The test asks no other server for pictures.
+    for (const host of await editor.getByRole('group', { name: 'Fetch files from' }).getByRole('checkbox').all()) await host.uncheck();
+    await editor.getByText('You can take it back afterwards.').waitFor();
+    await run(editor);
+    const read = async (path: string) => {
+      const response = await visitor.goto(base + path);
+      return { status: response?.status(), path: new URL(visitor.url()).pathname, text: await visitor.locator('body').innerText() };
+    };
+    const [one, two, three] = [await read('/denver/'), await read('/locations/tucson/'), await read('/locations/seattle/')];
+    const old = one.path;
+    const pages = editor.locator('section', { has: editor.getByRole('heading', { name: 'Old and new beside each other' }) });
+    const compared = await pages.getByRole('listitem').count();
+    return {
+      questions, old, compared,
+      braces: [one, two].map(({ text }) => text.includes('Braces')),
+      price: three.text.includes('$140'),
+    };
   });
 }

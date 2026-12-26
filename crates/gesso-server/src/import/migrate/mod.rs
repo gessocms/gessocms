@@ -49,7 +49,7 @@ pub use plan::*;
 pub use reading::Reading;
 pub use richtext::{rewrite, Change};
 pub use slug::is_path;
-pub use theme::{Theme, ThemeName};
+pub use theme::{without_names, Theme, ThemeName};
 
 use super::zip::{self, Index, ZipError};
 use assets::Assets;
@@ -288,6 +288,7 @@ pub fn parse<R: Read + Seek>(
             }
             let mut bundle = wordpress::convert(export, limits)?;
             places::recognise(&mut bundle);
+            places::plain_addresses(&mut bundle);
             Ok(bundle)
         }
         Kind::Feed => feed::read(input, limits, &mut budget, assets),
@@ -378,7 +379,9 @@ fn parse_archive<R: Read + Seek>(
                 Err(e) => return Err(e),
             }
         }
-        return places::join(read).ok_or(ParseError::Empty);
+        let mut bundle = places::join(read).ok_or(ParseError::Empty)?;
+        places::plain_addresses(&mut bundle);
+        return Ok(bundle);
     }
     if let Some(i) = take(Kind::Ghost).and_then(|f| f.first().copied()) {
         // Pictures are next to the file, under the paths the site used.
