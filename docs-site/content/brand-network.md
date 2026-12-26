@@ -130,10 +130,10 @@ Measured with one head office and 120 locations as 121 programs on one laptop (A
 
 | | |
 | --- | --- |
-| Memory of all together, at rest | 3.0 GB, 25 MB for each |
+| Memory of all together, at rest | 3.2 GB, 26 MB for each |
 | Processor of all together, at rest | half a percent of one core |
 | One change of one page, until visitors of all locations see it | 2 seconds, with 12 seconds of processor time in all |
 | Taking that change back everywhere | 1 second |
-| 120 new websites from their invitations, until they show the pages | 12 seconds |
+| 120 new websites from their invitations, until they show the pages | 7 to 12 seconds |
 
 On a server with fewer cores a change takes longer: count a tenth of a second of one core for each location and page. `scripts/brand-network.py` in the source of Gesso repeats this on your computer.
