@@ -980,7 +980,7 @@
   "Site.site_name": "Site name",
   "Site.take_the_published_site_with": "Take the published site with you, to keep a copy or to host it yourself.",
   "Site.tells_browsers_and_screen_readers": "Tells browsers and screen readers how to read your pages aloud and translate them.",
-  "Site.they_are_in": "Yes, they are in {language}",
+  "Site.that_is_right": "Yes, that is right",
   "Site.try_again": "Try again",
   "Site.up_to_date": "Up to date, {pages} {value}.",
   "Site.update_now": "Update now",

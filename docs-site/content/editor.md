@@ -251,7 +251,7 @@ A release holds drafts and changes that belong together: pages, items, the look 
 
 **Put back what was there before** takes all of it back at once. The drafts stay as they are, and **Prepare it again** makes a new release from them. When something of it was published again since, nothing goes back, and you read what it is.
 
-A draft can be in one release at a time. Its publish panel names the release and has no day of its own. If you publish it there without the rest, Gesso asks first, and the release goes on without it. A release holds up to 100 entries, and a site up to 50 releases that are not online yet.
+A draft can be in one release at a time. Its publish panel names the release and has no day of its own. If you publish it there without the rest, Gesso asks first, and the rest of the release goes online as planned. A release holds up to 100 entries, and a site up to 50 releases that are not online yet.
 
 ### After publishing
 

@@ -34,10 +34,10 @@ function turningIn(cause: unknown): Turning | undefined {
 }
 
 function TurningQuestion({ about: { language, count, title, path }, busy, yes, no }: { about: Turning; busy: boolean; yes: () => void; no: () => void }) {
-  return <div class="zone-days" role="alert">
+  return <div class="zone-days" role="status">
     <p>{t('pages.Site.pages_change_language', { count, title, path: <code>{path}</code>, language })}</p>
     <div>
-      <Button variant="primary" disabled={busy} onClick={yes}>{t('pages.Site.they_are_in', { language })}</Button>
+      <Button variant="primary" disabled={busy} onClick={yes}>{t('pages.Site.that_is_right')}</Button>
       <Button disabled={busy} onClick={no}>{t('pages.Site.leave_the_languages')}</Button>
     </div>
   </div>;
@@ -226,7 +226,7 @@ export function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: S
     {errors.note('languages')}
     {turning && <TurningQuestion about={turning} busy={busy} yes={() => void save(turning.languages, true)} no={() => ask(undefined)} />}
     <div class="settings-actions">
-      <Button type="submit" disabled={busy || !next.trim()}>{busy ? t('pages.Site.saving') : t('pages.Site.add')}</Button>
+      <Button type="submit" disabled={busy || !next.trim() || !!turning}>{busy ? t('pages.Site.saving') : t('pages.Site.add')}</Button>
       {errors.rest()}
     </div>
   </form>;

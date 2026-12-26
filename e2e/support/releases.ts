@@ -166,7 +166,7 @@ export function planTogether(browser: Browser, bin: string, look: (page: Page, n
     await button(ask, 'Publish only this').click();
     await panel.waitFor({ state: 'detached' });
     const alone = await call<{ standing: { public: boolean } }>(editor, 'GET', `/api/editor/items/${id}`);
-    const left = await call<{ entries: { targetId: string }[] }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
+    const left = await call<{ entries: { settled: boolean }[] }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
 
     await editor.goto(`${base}/editor/?item=${online.id}`);
     await editor.getByRole('button', { name: /^More/ }).or(editor.locator('header summary')).first().click();
@@ -179,7 +179,7 @@ export function planTogether(browser: Browser, bin: string, look: (page: Page, n
     const end = await call<{ endAt: string } | null>(editor, 'GET', `/api/editor/items/${online.id}/end`);
     return {
       asProposed: Date.parse(publishAt) > Date.now() && publishAt.slice(0, 16) === day, refused, middle, before: standing.public, alone: alone.standing.public,
-      left: left.entries.map(({ targetId }) => targetId === other.id), end: end?.endAt.slice(0, 10),
+      left: left.entries.map(({ settled }) => settled), end: end?.endAt.slice(0, 10),
     };
   });
 }

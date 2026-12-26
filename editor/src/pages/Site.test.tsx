@@ -39,8 +39,8 @@ it('asks before pages of the site become pages of a new language', async () => {
   expect(host.textContent).not.toContain('IT services');
   expect(sent).toEqual([{ languages: ['it'] }]);
   await act(async () => button('Add').click());
-  await vi.waitFor(() => expect(button('Yes, they are in Italiano')).toBeTruthy());
-  await act(async () => button('Yes, they are in Italiano').click());
+  await vi.waitFor(() => expect(button('Yes, that is right')).toBeTruthy());
+  await act(async () => button('Yes, that is right').click());
   await vi.waitFor(() => expect(sent.at(-1)).toEqual({ languages: ['it'], pagesChangeLanguage: true }));
 });
 
