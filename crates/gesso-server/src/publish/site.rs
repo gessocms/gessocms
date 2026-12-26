@@ -958,7 +958,12 @@ impl Site {
             return None;
         }
         let what = What::Item(self.subject(shape, item, &NO_SEO));
-        let about = self.belongs(&what).about();
+        let belongs = self.belongs(&what);
+        // It shows itself there, which is in its key.
+        if belongs.place.is_some() {
+            return None;
+        }
+        let about = belongs.about();
         Some(self.finder_key(gesso_core::languages::split(&item.slug).0, about))
     }
 

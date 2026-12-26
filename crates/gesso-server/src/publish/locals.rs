@@ -441,8 +441,8 @@ impl Sees for Eyes<'_> {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Belongs<'a> {
     pub place: Option<(&'a Place, &'a CollectionItem)>,
-    /// Id in the main language of the entry that a page of all locations is
-    /// about.
+    /// Id in the main language of the entry that the page is about, unless it
+    /// is one of the location itself.
     about: Option<&'a str>,
 }
 
@@ -463,19 +463,26 @@ impl Site {
             What::There(_, item) => item,
             What::Item(subject) | What::Own(subject, _) => subject.item,
         };
+        let entry = |id: &str| {
+            let id = self.voices.main_id(id);
+            let mut entries = locals.lists.iter().flat_map(|list| &list.items);
+            entries
+                .find(|(entry, _)| entry == id)
+                .map(|(id, _)| id.as_str())
+        };
         if let Some(place) = locals.place(&item.id) {
+            let about = match what {
+                What::There(subject, _) => entry(&subject.item.id),
+                _ => None,
+            };
             return Belongs {
                 place: Some((place, item)),
-                about: None,
+                about,
             };
         }
-        let mut entries = locals.lists.iter().flat_map(|list| &list.items);
-        let id = self.voices.main_id(&item.id);
         Belongs {
             place: None,
-            about: entries
-                .find(|(entry, _)| entry == id)
-                .map(|(id, _)| id.as_str()),
+            about: entry(&item.id),
         }
     }
 
@@ -657,7 +664,12 @@ impl Site {
             found.unwrap_or_else(|| gesso_render::ImageAsset::new(src, ""))
         };
         let given = |name: &str| match belongs.place {
-            _ if name == local::FINDER => {
+            // Only itself until somebody searches, so that a new address does
+            // not change the pages of all the others.
+            Some((_, item)) if name == local::FINDER => {
+                Some(local::finder(&[item], about.map(short), lang))
+            }
+            None if name == local::FINDER => {
                 let places = self.findable(folder, about);
                 Some(local::finder(&places, about.map(short), lang))
             }

@@ -788,3 +788,51 @@ async fn turned_off_it_shows_nothing_and_the_pages_stay_as_they_are_without_it()
     let kits = head.get("/dashboard/summary").await.expect(200);
     assert!(!kits.text.contains("location"), "{}", kits.text);
 }
+
+#[tokio::test]
+async fn the_starter_of_a_chain_is_online_with_what_each_shop_offers() {
+    let app = App::new().await;
+    sqlx::query("DELETE FROM sites")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let head = app.person("olive", "owner").await;
+    let body = json!({ "title": "Freewheel", "starter": "chain" });
+    head.post("/pages", body).await.expect(201);
+    let shops: Vec<(String, String)> = sqlx::query_as("SELECT collection_id, id FROM items")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+    for (collection, id) in shops {
+        let bulk = format!("/collections/{collection}/items/bulk");
+        let body = json!({ "action": "publish", "ids": [id] });
+        head.post(&bulk, body).await.expect(200);
+    }
+    let layouts: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM pages WHERE slug LIKE 'template:%'")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    for id in layouts {
+        head.publish(&format!("/pages/{id}")).await.expect(200);
+    }
+    head.post("/publish/rebuild", json!({})).await.expect(200);
+    while app.state.rebuild.is_running() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let live = |path: &str| {
+        let file = app.state.public_dir.join(path).join("index.html");
+        std::fs::read_to_string(file).unwrap_or_default()
+    };
+    let shop = live("locations/harbour-street");
+    assert!(shop.contains("New in Saltby"), "{shop}");
+    assert!(shop.contains("href=\"tel:05550100\""));
+    assert!(shop.contains("Sunday ride along the coast"));
+    assert!(!shop.contains("Bikes for a day") && !shop.contains("Swap day"));
+    // About a service: every shop that has it. There, only the shop itself.
+    let all = live("services/cargo-bikes");
+    assert!(all.contains("Harbour Street") && all.contains("Bridge End"));
+    assert!(!all.contains("Pier Lane"));
+    let there = live("locations/harbour-street/services/cargo-bikes");
+    assert!(there.contains("Harbour Street") && !there.contains("Bridge End"));
+}

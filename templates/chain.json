@@ -594,7 +594,8 @@
            "kind": "text",
            "style": {
             "margin": "0",
-            "max-width": "28em"
+            "max-width": "28em",
+            "color": "inherit"
            },
            "text": "A price before we start, the old parts back, and your bike by the evening.",
            "props": {
@@ -612,7 +613,7 @@
            },
            "props": {
             "label": "Call {phone}",
-            "href": "/locations",
+            "href": "tel:{phone}",
             "look": "main"
            }
           }
@@ -1577,7 +1578,7 @@
       "name": "Repair while you wait",
       "photo": "picture:bikes-repair",
       "summary": "Punctures, brake pads and a chain that jumps. Have a coffee, we are nearly done.",
-      "price": "from 12",
+      "price": "from €12",
       "body": "<p>Most small repairs take less than half an hour. You can watch, ask or read the paper.</p><ul><li>Puncture, with a new tube</li><li>Brake pads, front or back</li><li>Gears that skip</li></ul>"
      }
     },
@@ -1588,7 +1589,7 @@
       "name": "Yearly check",
       "photo": "picture:bikes",
       "summary": "Two hours on the stand: everything tightened, cleaned, greased and written down.",
-      "price": "65",
+      "price": "€65",
       "body": "<p>Your bike comes back with a list of what we did and what can wait until next year.</p>"
      }
     },
@@ -1599,7 +1600,7 @@
       "name": "Bikes that grow",
       "photo": "picture:bikes-small",
       "summary": "Hand back the small one and take the next size. You pay the difference, not a new bike.",
-      "price": "from 8 a month",
+      "price": "from €8 a month",
       "body": "<p>From the first bike without pedals to the last one before a grown-up frame. We check each bike before it goes to the next child.</p>"
      }
     },
@@ -1610,7 +1611,7 @@
       "name": "Cargo bikes to try",
       "photo": "picture:bikes-cargo",
       "summary": "Take one home for a weekend, with rain cover and belts for two children.",
-      "price": "40 a weekend",
+      "price": "€40 a weekend",
       "body": "<p>Nobody should buy a cargo bike after one lap around the car park. Take it home, load it, and tell us on Monday.</p>"
      },
      "where": {
@@ -1628,7 +1629,7 @@
       "name": "Bikes for a day",
       "photo": "picture:bikes",
       "summary": "City bikes and helmets for visitors. Bring them back sandy, we do not mind.",
-      "price": "18 a day",
+      "price": "€18 a day",
       "body": "<p>Lock, helmet and a map of the coast path are included.</p>"
      },
      "where": {
@@ -1645,7 +1646,7 @@
       "name": "Wheels built by hand",
       "photo": "picture:bikes-repair",
       "summary": "Thirty-two spokes, one person and an afternoon. They stay true for years.",
-      "price": "from 140",
+      "price": "from €140",
       "body": "<p>Choose rim, hub and spokes with us. We ride every wheel before you do.</p>"
      },
      "where": {
@@ -1778,7 +1779,7 @@
       "title": "Lights fitted for nothing",
       "photo": "picture:bikes-repair",
       "summary": "Buy a lamp in any of our shops and we put it on while you wait.",
-      "body": "<p>Buy a lamp in any of our shops and we put it on while you wait.</p><p>Ask in the shop, or call before you come.</p>"
+      "body": "<p>Front and back, with batteries or with a cable to the hub. Bring the bike along, it takes ten minutes.</p>"
      }
     },
     {
@@ -1788,7 +1789,7 @@
       "title": "Sunday ride along the coast",
       "photo": "picture:bikes",
       "summary": "Thirty flat kilometres with a stop for chips. We bring the pump.",
-      "body": "<p>Thirty flat kilometres with a stop for chips. We bring the pump.</p><p>Ask in the shop, or call before you come.</p>"
+      "body": "<p>We meet at ten in front of the shop and are back by two. Any bike with working brakes will do, and nobody is left behind.</p>"
      },
      "where": {
       "how": "only",
@@ -1804,7 +1805,7 @@
       "title": "Swap day for small bikes",
       "photo": "picture:bikes-small",
       "summary": "Bring the bike that got too small and look for the next one.",
-      "body": "<p>Bring the bike that got too small and look for the next one.</p><p>Ask in the shop, or call before you come.</p>"
+      "body": "<p>We check every bike that comes in and put a fair number on it. What nobody takes home goes to the school workshop.</p>"
      },
      "where": {
       "how": "only",
@@ -2244,7 +2245,8 @@
             "id": "text-24",
             "kind": "text",
             "style": {
-             "margin": "0"
+             "margin": "0",
+             "color": "inherit"
             },
             "text": "You get a price before anybody picks up a spanner. If we find something else on the way, the phone rings first.",
             "props": {
@@ -2255,7 +2257,8 @@
             "id": "text-25",
             "kind": "text",
             "style": {
-             "margin": "0"
+             "margin": "0",
+             "color": "inherit"
             },
             "text": "The old parts come back to you in a paper bag, so you can see what we changed.",
             "props": {
@@ -2970,27 +2973,27 @@
    "what": "mail"
   },
   {
-   "text": "from 12",
+   "text": "from €12",
    "what": "price"
   },
   {
-   "text": "65",
+   "text": "€65",
    "what": "price"
   },
   {
-   "text": "from 8 a month",
+   "text": "from €8 a month",
    "what": "price"
   },
   {
-   "text": "40 a weekend",
+   "text": "€40 a weekend",
    "what": "price"
   },
   {
-   "text": "18 a day",
+   "text": "€18 a day",
    "what": "price"
   },
   {
-   "text": "from 140",
+   "text": "from €140",
    "what": "price"
   },
   {

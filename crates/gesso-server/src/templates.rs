@@ -1319,7 +1319,7 @@ mod tests {
                 }
                 // Mail to the reserved example domain reaches nobody.
                 let ours = crate::appearance::page_slug(href).is_some_and(|s| slugs.contains(s))
-                    || ["mailto:hello@example.com", "tel:05550100"].contains(&href);
+                    || ["mailto:hello@example.com", "tel:05550100", "tel:{phone}"].contains(&href);
                 assert!(ours, "{}: {href} leads away from the site", t.id);
             }
         }
