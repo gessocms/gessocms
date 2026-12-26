@@ -3,11 +3,7 @@
 Written so that somebody who does not trust us can repeat it. Everything is
 here: the content, the setups, the load generator, the measurements.
 
-> **State, 26 December 2026:** WordPress, WordPress with a page cache, Ghost,
-> EmDash, Strapi, Payload and Directus have run in containers. Gesso has run only
-> as a program, and Zola not at all: their containers need downloads that were not
-> allowed on that computer. Until both have run there is no comparison with Gesso,
-> so do not quote one.
+The results are in [docs/benchmarks](../docs/benchmarks/README.md).
 
 These are not the numbers in [docs/BENCHMARKS.md](../docs/BENCHMARKS.md). Those watch
 for changes that make Gesso slower. These compare whole systems.
@@ -20,12 +16,12 @@ something, four processor cores, 8 GB of memory, and Node 22 or newer.
 ```sh
 cd bench
 node run.mjs gesso --quick     # does the setup work? two minutes, after the build
-node run.mjs gesso wordpress wordpress-cache ghost emdash static strapi payload directus
+node run.mjs gesso wordpress wordpress-cache ghost emdash astro strapi payload directus
 node report.mjs                # tables from results/
 ```
 
 The second command is the real run: three rounds, in which each system starts, is
-left alone, is asked, and stops again before the next one. It takes about three
+left alone, is asked, and stops again before the next one. It takes about four
 hours. Every second round goes backwards and another system is first each time, so
 that a computer that gets warm or busy is no advantage for one of them.
 
@@ -38,6 +34,9 @@ containers and volumes are removed at the end.
 browser. It needs `npm ci` in `e2e/`. `--rounds 5` measures more often.
 `--beside "<command>"` runs a command during each measurement: one that keeps other
 work on the computer away, says a line when it is ready, and ends with its input.
+
+`--linux <gesso>` puts a program for Linux that was built before into the container
+of Gesso, on Debian, and builds no image. The results then have the SHA-256 of it.
 
 Without Docker: `node run.mjs gesso --quick --binary ../target/release/gesso`. That
 tries the scripts. The report leaves such runs out.
@@ -54,7 +53,8 @@ visitors counted meanwhile.
 | `wordpress-cache` | The same with Cache Enabler, served by nginx | yes | |
 | `ghost` | Ghost | yes | yes |
 | `emdash` | EmDash on Node | yes | |
-| `static` | Zola and nginx | yes | |
+| `astro` | Pages that Astro writes, and nginx | yes | |
+| `static` | The same with Zola. Not tested yet | yes | |
 | `strapi` | Strapi | | yes |
 | `payload` | Payload | | yes |
 | `directus` | Directus | | yes |
@@ -83,7 +83,7 @@ website keeps them in a table of their own for that reason.
 
 | | How |
 | --- | --- |
-| Start | From starting the stopped containers to a post with its content. 3 in each round. Docker itself is in it: see `static`, where only nginx starts. |
+| Start | From starting the stopped containers to a post with its content. 3 in each round. Docker itself is in it: see `astro`, where only nginx starts. |
 | Nobody there | After half a minute of rest: memory, and processor time over one minute. All containers of the system together. |
 | Most per second | 32 connections that ask again at once, for 15 seconds. Only good answers count. If the generator was busy for more than 80 % of the time, the report says "at least". |
 | 50, 500 and 2,000 requests per second | Time to the complete answer, counted from when the request was due. A system that stalls cannot hide it. All 500 posts in turn. "Too many" is more than the system answered at most in the same round. |
@@ -104,7 +104,7 @@ data also has what `docker stats` shows (`withFilesMiB`).
 ## What it does not say
 
 - Pages look different in each system. The themes of WordPress and Ghost do more
-  than the two small templates we wrote for Zola and EmDash. A smaller page is
+  than the small templates we wrote for Astro, Zola and EmDash. A smaller page is
   partly a simpler page.
 - Everything is on one computer, without https and without a real network.
   A CDN in front makes most of these websites equally fast for visitors.
@@ -119,8 +119,8 @@ data also has what `docker stats` shows (`withFilesMiB`).
 - EmDash and Directus send plain text. A server or CDN in front would pack it.
 - Docker on a Mac runs in a virtual machine. Its cores are not cores of the Mac:
   macOS decides which of its fast or slow ones they get.
-- `static` measures a rebuild of the whole site on the same computer. Nobody can
-  edit it in a browser, so it is a lower limit and not a rival.
+- `astro` and `static` measure a rebuild of the whole site on the same computer. Nobody can
+  edit it in a browser, so they show what is possible and are no rivals.
 - Speed is one reason to choose a system. Plugins, themes, people who know it
   and years of use are others, and WordPress has far more of all of them.
 
@@ -154,6 +154,9 @@ Each of these made another system look worse than it is, or Gesso better:
 - nginx started ten processes for two cores.
 - A new Ghost asks its maker's server for a picture at each page, and here waited
   five seconds for it. It has pictures of its own now.
+- Gesso, the other way round: with 50 requests a second it took 41 ms for a page that
+  it has ready in one. The system held the end of the answer back. That was a mistake
+  in Gesso and is corrected, and the results are from after that.
 - EmDash ran without the cache of pages it is made for.
 - Cache Enabler only keeps what somebody asked for as a page, so it was measured
   with an empty cache.

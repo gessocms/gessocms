@@ -1,0 +1,1270 @@
+{
+ "system": "Gesso",
+ "version": "this checkout",
+ "setup": "A program built before, in a container with Debian. Starter \"Blog\", served by Gesso itself.",
+ "quick": false,
+ "containers": true,
+ "commit": "e8ea6949411a72db339fdaaabcf12a773ddb0be9",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 5,
+  "seconds": 15,
+  "rates": [
+   50,
+   500,
+   2000
+  ],
+  "edits": 5
+ },
+ "pages": {
+  "website post": {
+   "bytes": 15560,
+   "sent": 5351,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 12412,
+   "sent": 3520,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 3467,
+   "sent": 1737,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 36603,
+   "sent": 14630,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-26T16:19:40.991Z",
+   "order": 1,
+   "startMs": [
+    164,
+    147,
+    190
+   ],
+   "load": {
+    "website post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 395313,
+      "perSecond": 26352,
+      "p50": 1.213,
+      "p95": 1.9,
+      "p99": 2.302,
+      "max": 14.861,
+      "bytesPerAnswer": 6264,
+      "failed": 0,
+      "statuses": {
+       "200": 395313
+      },
+      "generatorBusy": 0.2
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.95,
+      "p95": 2.828,
+      "p99": 3.848,
+      "max": 38.141,
+      "bytesPerAnswer": 6266,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.615,
+      "p95": 3.177,
+      "p99": 3.463,
+      "max": 35.891,
+      "bytesPerAnswer": 6264,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.05
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.149,
+      "p95": 4.039,
+      "p99": 5.11,
+      "max": 41.529,
+      "bytesPerAnswer": 6264,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.16
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 408604,
+      "perSecond": 27238,
+      "p50": 1.148,
+      "p95": 1.87,
+      "p99": 2.871,
+      "max": 9.328,
+      "bytesPerAnswer": 6264,
+      "failed": 0,
+      "statuses": {
+       "200": 408604
+      },
+      "generatorBusy": 0.2,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "website list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 529432,
+      "perSecond": 35293,
+      "p50": 0.898,
+      "p95": 1.441,
+      "p99": 1.704,
+      "max": 7.395,
+      "bytesPerAnswer": 4335,
+      "failed": 0,
+      "statuses": {
+       "200": 529432
+      },
+      "generatorBusy": 0.21
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.704,
+      "p95": 2.653,
+      "p99": 3.483,
+      "max": 18.573,
+      "bytesPerAnswer": 4335,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 2.355,
+      "p95": 3.668,
+      "p99": 3.849,
+      "max": 39.56,
+      "bytesPerAnswer": 4335,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.956,
+      "p95": 3.56,
+      "p99": 4.481,
+      "max": 27.681,
+      "bytesPerAnswer": 4335,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.14
+     }
+    ],
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 740796,
+      "perSecond": 49384,
+      "p50": 0.637,
+      "p95": 0.773,
+      "p99": 0.966,
+      "max": 14.511,
+      "bytesPerAnswer": 2631,
+      "failed": 0,
+      "statuses": {
+       "200": 740796
+      },
+      "generatorBusy": 0.26
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.686,
+      "p95": 2.775,
+      "p99": 3.298,
+      "max": 52.86,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.866,
+      "p95": 3.144,
+      "p99": 3.486,
+      "max": 34.734,
+      "bytesPerAnswer": 2631,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.971,
+      "p95": 3.588,
+      "p99": 4.6,
+      "max": 35.538,
+      "bytesPerAnswer": 2631,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.13
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 691967,
+      "perSecond": 46129,
+      "p50": 0.591,
+      "p95": 0.898,
+      "p99": 3.584,
+      "max": 17.807,
+      "bytesPerAnswer": 2631,
+      "failed": 0,
+      "statuses": {
+       "200": 691967
+      },
+      "generatorBusy": 0.24,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 772278,
+      "perSecond": 51483,
+      "p50": 0.607,
+      "p95": 0.757,
+      "p99": 0.996,
+      "max": 5.356,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 772278
+      },
+      "generatorBusy": 0.26
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.601,
+      "p95": 2.972,
+      "p99": 3.458,
+      "max": 33.835,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.631,
+      "p95": 2.998,
+      "p99": 3.987,
+      "max": 28.997,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.05
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.205,
+      "p95": 3.64,
+      "p99": 4.633,
+      "max": 41.872,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.13
+     }
+    ]
+   },
+   "editMs": {
+    "website": [
+     48,
+     51,
+     39,
+     37,
+     41
+    ],
+    "api": [
+     38,
+     38,
+     39,
+     36,
+     35
+    ]
+   },
+   "idle": {
+    "memoryMiB": 13.3,
+    "withFilesMiB": 13.4,
+    "cpuPercentOfOneCore": 0.049,
+    "computerBusyPercent": 7.1
+   },
+   "afterLoadMiB": 24.9,
+   "browser": {
+    "website post": {
+     "requests": 1,
+     "bytes": 5923,
+     "kinds": {
+      "Document": 5923
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 1,
+     "bytes": 4124,
+     "kinds": {
+      "Document": 4124
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 218,
+     "againMs": 210,
+     "requests": 121,
+     "bytes": 374309,
+     "kinds": {
+      "Document": 1044,
+      "Script": 279629,
+      "Stylesheet": 37393,
+      "Font": 30134,
+      "Fetch": 26109
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-26T17:26:19.967Z",
+   "order": 2,
+   "startMs": [
+    230,
+    141,
+    155
+   ],
+   "load": {
+    "website post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 391407,
+      "perSecond": 26092,
+      "p50": 1.23,
+      "p95": 1.918,
+      "p99": 2.242,
+      "max": 14.15,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 391407
+      },
+      "generatorBusy": 0.2
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.892,
+      "p95": 2.741,
+      "p99": 4.002,
+      "max": 34.616,
+      "bytesPerAnswer": 6280,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.526,
+      "p95": 2.939,
+      "p99": 3.877,
+      "max": 37.274,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.07
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.923,
+      "p95": 3.59,
+      "p99": 4.52,
+      "max": 39.451,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.16
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 408408,
+      "perSecond": 27225,
+      "p50": 1.146,
+      "p95": 1.882,
+      "p99": 2.923,
+      "max": 10.689,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 408408
+      },
+      "generatorBusy": 0.2,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "website list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 527602,
+      "perSecond": 35171,
+      "p50": 0.902,
+      "p95": 1.444,
+      "p99": 1.698,
+      "max": 8.099,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 527602
+      },
+      "generatorBusy": 0.21
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.598,
+      "p95": 2.906,
+      "p99": 5.055,
+      "max": 127.562,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 2.144,
+      "p95": 3.592,
+      "p99": 3.768,
+      "max": 39.494,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.221,
+      "p95": 3.913,
+      "p99": 4.785,
+      "max": 38.119,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.14
+     }
+    ],
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 746598,
+      "perSecond": 49771,
+      "p50": 0.633,
+      "p95": 0.76,
+      "p99": 0.933,
+      "max": 8.09,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 746598
+      },
+      "generatorBusy": 0.26
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.554,
+      "p95": 2.521,
+      "p99": 3.279,
+      "max": 37.664,
+      "bytesPerAnswer": 2633,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 2.175,
+      "p95": 3.463,
+      "p99": 3.583,
+      "max": 33.551,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.04,
+      "p95": 3.677,
+      "p99": 4.807,
+      "max": 49.136,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.14
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 698195,
+      "perSecond": 46544,
+      "p50": 0.588,
+      "p95": 0.876,
+      "p99": 3.312,
+      "max": 16.095,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 698195
+      },
+      "generatorBusy": 0.25,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 778780,
+      "perSecond": 51917,
+      "p50": 0.601,
+      "p95": 0.75,
+      "p99": 1.002,
+      "max": 5.604,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 778780
+      },
+      "generatorBusy": 0.27
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.552,
+      "p95": 2.574,
+      "p99": 3.211,
+      "max": 37.127,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.756,
+      "p95": 3.048,
+      "p99": 4.106,
+      "max": 33.347,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.17,
+      "p95": 3.741,
+      "p99": 4.657,
+      "max": 42.105,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.13
+     }
+    ]
+   },
+   "editMs": {
+    "website": [
+     43,
+     42,
+     40,
+     37,
+     39
+    ],
+    "api": [
+     34,
+     36,
+     35,
+     35,
+     34
+    ]
+   },
+   "idle": {
+    "memoryMiB": 13.2,
+    "withFilesMiB": 13.2,
+    "cpuPercentOfOneCore": 0.045,
+    "computerBusyPercent": 5.4
+   },
+   "afterLoadMiB": 28,
+   "browser": {
+    "website post": {
+     "requests": 1,
+     "bytes": 5925,
+     "kinds": {
+      "Document": 5925
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 1,
+     "bytes": 4124,
+     "kinds": {
+      "Document": 4124
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 218,
+     "againMs": 212,
+     "requests": 121,
+     "bytes": 374480,
+     "kinds": {
+      "Document": 1044,
+      "Stylesheet": 37393,
+      "Script": 279629,
+      "Font": 30134,
+      "Fetch": 26280
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-26T18:27:18.994Z",
+   "order": 3,
+   "startMs": [
+    239,
+    150,
+    158
+   ],
+   "load": {
+    "website post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 385755,
+      "perSecond": 25715,
+      "p50": 1.239,
+      "p95": 1.962,
+      "p99": 2.477,
+      "max": 32.978,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 385755
+      },
+      "generatorBusy": 0.19
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.864,
+      "p95": 2.755,
+      "p99": 3.83,
+      "max": 49.499,
+      "bytesPerAnswer": 6280,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.998,
+      "p95": 3.513,
+      "p99": 8.542,
+      "max": 91.314,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.07
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.957,
+      "p95": 3.698,
+      "p99": 4.926,
+      "max": 43.328,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.16
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 405006,
+      "perSecond": 26998,
+      "p50": 1.15,
+      "p95": 1.907,
+      "p99": 3.037,
+      "max": 10.966,
+      "bytesPerAnswer": 6278,
+      "failed": 0,
+      "statuses": {
+       "200": 405006
+      },
+      "generatorBusy": 0.2,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "website list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 521597,
+      "perSecond": 34771,
+      "p50": 0.912,
+      "p95": 1.466,
+      "p99": 1.729,
+      "max": 8.809,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 521597
+      },
+      "generatorBusy": 0.21
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.753,
+      "p95": 2.582,
+      "p99": 3.423,
+      "max": 31.116,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.644,
+      "p95": 2.933,
+      "p99": 3.883,
+      "max": 35.538,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 2.084,
+      "p95": 3.754,
+      "p99": 4.602,
+      "max": 32.245,
+      "bytesPerAnswer": 4350,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.14
+     }
+    ],
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 742263,
+      "perSecond": 49482,
+      "p50": 0.636,
+      "p95": 0.767,
+      "p99": 0.975,
+      "max": 6.742,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 742263
+      },
+      "generatorBusy": 0.26
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.849,
+      "p95": 2.89,
+      "p99": 3.348,
+      "max": 29.097,
+      "bytesPerAnswer": 2633,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.713,
+      "p95": 2.989,
+      "p99": 3.163,
+      "max": 30.972,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.793,
+      "p95": 3.306,
+      "p99": 4.328,
+      "max": 49.304,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.14
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 702651,
+      "perSecond": 46841,
+      "p50": 0.583,
+      "p95": 0.847,
+      "p99": 3.434,
+      "max": 22.828,
+      "bytesPerAnswer": 2632,
+      "failed": 0,
+      "statuses": {
+       "200": 702651
+      },
+      "generatorBusy": 0.24,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 771818,
+      "perSecond": 51452,
+      "p50": 0.608,
+      "p95": 0.752,
+      "p99": 0.958,
+      "max": 7.777,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 771818
+      },
+      "generatorBusy": 0.26
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 1.599,
+      "p95": 2.858,
+      "p99": 3.053,
+      "max": 34.462,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 1.776,
+      "p95": 3.063,
+      "p99": 4,
+      "max": 40.107,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.06
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 1.815,
+      "p95": 3.381,
+      "p99": 4.521,
+      "max": 31.201,
+      "bytesPerAnswer": 15677,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.15
+     }
+    ]
+   },
+   "editMs": {
+    "website": [
+     55,
+     45,
+     40,
+     39,
+     40
+    ],
+    "api": [
+     48,
+     39,
+     39,
+     40,
+     38
+    ]
+   },
+   "idle": {
+    "memoryMiB": 16.4,
+    "withFilesMiB": 16.5,
+    "cpuPercentOfOneCore": 0.044,
+    "computerBusyPercent": 6.1
+   },
+   "afterLoadMiB": 28.8,
+   "browser": {
+    "website post": {
+     "requests": 1,
+     "bytes": 5925,
+     "kinds": {
+      "Document": 5925
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 1,
+     "bytes": 4126,
+     "kinds": {
+      "Document": 4126
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 210,
+     "againMs": 208,
+     "requests": 121,
+     "bytes": 374651,
+     "kinds": {
+      "Document": 1044,
+      "Stylesheet": 37393,
+      "Script": 279629,
+      "Font": 30134,
+      "Fetch": 26451
+     },
+     "elsewhere": []
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/gesso:local sha256:417b1911a75339f9a2facf24cd4fda5b9e2e56f9c06ff51aa109086c3b7711a8"
+  ]
+ },
+ "program": {
+  "sha256": "98e245a8d8c70803fe296eb0a334df6ee87d8ef2ca4050be13295225ac5c63f9",
+  "bytes": 59284200
+ }
+}

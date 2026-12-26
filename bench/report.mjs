@@ -68,7 +68,7 @@ for (const [title, key] of [["A post on the website", "website post"], ["The lis
   const most = (list) => (list.length ? `${list.some((l) => l.generatorBusy > 0.8) ? "at least " : ""}${spread(list.map((l) => l.perSecond))}${failed(list)}` : "");
   const changing = some.some((r) => runs(r, (l) => l.whileChanging).length);
   console.log(`### ${title}\n`);
-  table(["", "Size, sent", "Answers per second at most", ...(changing ? ["while a title changes every second"] : []), ...plan.rates.map((rate) => `${rate} per second: median, 99 % (ms)`)], some.map((r) => [
+  table(["", "Size, sent", "Answers per second at most", ...(changing ? ["while a title changes every second"] : []), ...plan.rates.map((rate) => `${rate.toLocaleString("en-US")} per second: median, 95 %, 99 % (ms)`)], some.map((r) => [
     r.system,
     `${short(r.pages[key].bytes / 1024)} KiB, ${short(r.pages[key].sent / 1024)} KiB`,
     most(runs(r, (l) => !l.rate && !l.whileChanging)),
@@ -77,7 +77,7 @@ for (const [title, key] of [["A post on the website", "website post"], ["The lis
       const list = runs(r, (l) => l.rate === rate);
       const done = list.filter((l) => !l.tooMany);
       if (!done.length) return list.length ? "too many" : "";
-      return `${spread(done.map((l) => l.p50))}, ${spread(done.map((l) => l.p99))}${failed(done)}${done.length < list.length ? `, too many in ${list.length - done.length} of ${list.length} rounds` : ""}`;
+      return `${["p50", "p95", "p99"].map((p) => spread(done.map((l) => l[p]))).join(", ")}${failed(done)}${done.length < list.length ? `, too many in ${list.length - done.length} of ${list.length} rounds` : ""}`;
     }),
   ]));
 }
