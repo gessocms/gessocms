@@ -384,8 +384,8 @@ declare -A ON_DEMAND=(
   # the suggestions and templates among them).
   # Names what happened to releases and end dates (0.1 KB).
   # Names keys, releases, roles, languages and add-ons (0.2 KB).
-  # Names what happens with the locations of a chain (0.2 KB).
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-14528}"
+  # Names what happens with the locations of a chain and with a brand network (0.4 KB).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-14784}"
   # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-7488}"
@@ -620,8 +620,8 @@ declare -A ON_DEMAND=(
   # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings. The log says
   # more about suggestions and names their places (0.7 KB).
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
-  # Shares the names of all events, those of locations too (0.2 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-23040}"
+  # Shares the names of all events, those of locations and a brand network too (0.4 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-23296}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
