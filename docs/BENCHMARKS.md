@@ -251,6 +251,13 @@ macOS with Apple silicon; the build for Linux was not measured. A clean build to
 | `main` calls the library and holds nothing itself | 2,977,000 |
 | what is not hot is built to be small | 5,695,000 |
 
+With site languages, the write API, teams, roles of one's own and add-ons on top,
+the program has 35,982,032 bytes.
+
+The pointer also doubles what the content API answers at most, with 1,000 posts:
+from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
+longer count the same thirty pointers up and down for every request.
+
 The rules that follow from it:
 
 - `main.rs` stays one line. What a program waits for is generic code, and the
