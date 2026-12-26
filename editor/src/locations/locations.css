@@ -4,10 +4,11 @@
 .loc-filter > span { color: var(--muted); font-size: var(--text-ui); }
 .loc-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
 .loc-row > :is(label, .field, select, input) { flex: 1 1 200px; min-width: 0; }
+.loc-table td > a { color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
 .loc-table td small { display: block; color: var(--muted); }
 .loc-check { width: 32px; }
 .loc-parts :is(small, .loc-help), .loc-card :is(small, p), .loc-list small { color: var(--muted); font-size: var(--text-ui); }
-.loc-parts { display: grid; gap: var(--space-7); min-width: 0; }
+.loc-parts { display: grid; gap: var(--space-8); min-width: 0; }
 .loc-parts > section { display: grid; gap: var(--space-3); min-width: 0; }
 .loc-parts h3, .loc-card h2, .loc-title { margin: 0; font-size: var(--text-lead); font-weight: var(--medium); }
 .loc-title { margin: var(--space-6) 0 var(--space-3); }
@@ -34,9 +35,10 @@
 .loc-where, .loc-modes { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 :is(.loc-where, .loc-modes) > legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-ui); font-weight: var(--medium); }
 .loc-pick { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); }
-.loc-pick > :is(ul, .loc-list) { max-height: 240px; overflow-y: auto; }
+.loc-pick > ul { display: grid; gap: var(--space-2); max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.loc-pick small { color: var(--muted); }
 .loc-pick .loc-list > li { padding: 6px 0; }
-.loc-groups { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.loc-pick > .loc-groups { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .loc-named, .loc-count { color: var(--muted); font-size: var(--text-ui); }
 .loc-look { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-control); background: var(--surface); }
 .loc-look p { margin: 0; color: var(--muted); font-size: var(--text-ui); }

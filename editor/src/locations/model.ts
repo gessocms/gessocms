@@ -26,7 +26,7 @@ export interface Row {
 }
 export interface Group { id: string; name: string; count: number }
 export interface List { collection: string; name: string; one: string; kind: 'services' | 'offers' | 'pages'; own_pages: boolean }
-export interface Rules { ask: boolean; sections: boolean; own_services: boolean; own_pages: boolean; own_prices: boolean }
+export interface Rules { ask: boolean; own_services: boolean; own_pages: boolean; own_prices: boolean }
 export interface Overview {
   on: boolean;
   head: boolean;
@@ -112,7 +112,7 @@ export interface Question {
   answer: string;
 }
 
-export interface Free { id: string; kind: string; says: Record<string, string> }
+export interface Free { id: string; kind: string; says: Record<string, string>; under: string | null }
 export interface Place { id: string; name: string | null }
 export interface One {
   id: string;

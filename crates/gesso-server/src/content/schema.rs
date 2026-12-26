@@ -52,7 +52,7 @@ pub(super) fn router() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct FieldOut {
+pub(crate) struct FieldOut {
     id: String,
     name: String,
     key: String,

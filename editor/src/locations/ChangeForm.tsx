@@ -23,7 +23,7 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, close,
   done: () => void;
 }) {
   const fields = all.fields.filter(({ key }) => key !== 'name');
-  const [act, set] = useState<Act>(given ?? { does: 'field', field: fields[0]?.key ?? '', value: null, mode: 'keep' });
+  const [act, set] = useState<Act>(given ?? { does: 'field', field: (fields.find(({ key }) => key === 'special_hours') ?? fields[0])?.key ?? '', value: null, mode: 'keep' });
   const [where, at] = useState(first);
   const [title, name] = useState('');
   const [from, begin] = useState('');

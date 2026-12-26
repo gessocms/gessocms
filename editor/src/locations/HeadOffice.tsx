@@ -230,7 +230,6 @@ function RulesDialog({ siteId, rules, close, done }: { siteId: string; rules: Ru
     ['ask', t('locations.HeadOffice.rule_ask')],
     ['own_prices', t('locations.HeadOffice.rule_prices')],
     ['own_services', t('locations.HeadOffice.rule_services')],
-    ['sections', t('locations.HeadOffice.rule_sections')],
     ['own_pages', t('locations.HeadOffice.rule_pages')],
   ];
   return (

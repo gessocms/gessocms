@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { RequestError } from '../api/request';
 import { isAddressHeld } from './slug';
 import { TextArea } from '../collections/FieldControl';
 import { newItemId } from '../collections/ids';
@@ -27,7 +28,17 @@ export function Parts({ siteId, item, value, onChange, disabled }: {
   onChange: (value: Value | undefined) => void;
   disabled: boolean;
 }) {
-  const one = useLoaded((signal) => read<One>(siteId, '/one/' + encodeURIComponent(item), signal), [siteId, item]);
+  const one = useLoaded((signal) => read<One>(siteId, '/one/' + encodeURIComponent(item), signal).catch((cause) => {
+    // Nobody has saved it yet.
+    if (cause instanceof RequestError && cause.status === 404) return null;
+    throw cause;
+  }), [siteId, item]);
+  const isNew = one.value === null;
+  useEffect(() => {
+    if (!isNew) return;
+    const again = setInterval(one.reload, 3000);
+    return () => clearInterval(again);
+  }, [isNew]);
   const parts: Own = value && typeof value === 'object' && !Array.isArray(value) ? (value as unknown as Own) : {};
   const put = (next: Own) => {
     const own = Object.fromEntries(Object.entries(next.own ?? {}).filter(([, says]) => Object.keys(says).length));
@@ -38,6 +49,7 @@ export function Parts({ siteId, item, value, onChange, disabled }: {
     };
     onChange(Object.keys(kept).length ? (kept as unknown as Value) : undefined);
   };
+  if (isNew) return <small class="loc-help">{t('locations.Parts.first')}</small>;
   if (!one.value) {
     return one.error ? <Problem retry={one.reload}>{one.error}</Problem> : <Skeleton label={t('locations.Parts.loading')} lines={4} />;
   }
@@ -58,7 +70,7 @@ export function Parts({ siteId, item, value, onChange, disabled }: {
             change={(says) => put({ ...parts, own: { ...parts.own, [part.id]: says } })} />)}
         </section>
       )}
-      {rules.sections && places.map((place) => (
+      {places.map((place) => (
         <Sections key={place.id} title={place.name || t('locations.Parts.place')} disabled={disabled}
           sections={(parts.added ?? []).filter(({ at }) => at === place.id)}
           change={(next) => put({
@@ -95,7 +107,7 @@ const nameOf = (section: Section) => section.title || section.label || section.t
 function Text({ part, says, disabled, change }: { part: Free; says?: Record<string, string>; disabled: boolean; change: (says: Record<string, string>) => void }) {
   const own = says && Object.keys(says).length > 0;
   const now = { ...part.says, ...says };
-  const label = part.kind === 'image' ? t('locations.Parts.picture') : part.kind === 'heading' ? t('locations.Parts.heading') : 'label' in part.says ? t('locations.Parts.button') : t('locations.Parts.text');
+  const label = part.kind === 'image' ? t('locations.Parts.picture') : part.kind === 'heading' ? t('locations.Parts.heading') : 'label' in part.says ? t('locations.Parts.button') : part.under || t('locations.Parts.text');
   const key = 'label' in part.says ? 'label' : 'text';
   return (
     <div class="loc-free">

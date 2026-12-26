@@ -635,6 +635,12 @@ async fn what_a_shop_added_stays_while_head_office_changes_the_page_five_times()
         assert!(!chain.live("locations/shop-5").contains("Flea market"));
     };
     kept("publishing");
+    // Its groups decide what it offers, so they are not theirs to change.
+    let group = json!({ "groups": [{ "name": "Night shops" }] });
+    chain.write(&ann, &shop, group.clone()).await.expect(422);
+    let state = json!({ "region": "Alaska" });
+    chain.write(&ann, &shop, state).await.expect(422);
+    chain.write(&chain.head, &shop, group).await.expect(200);
     // What is not theirs stays shut.
     let other = chain.item("shop-5").await;
     ann.get(&at(&format!("/one/{other}"))).await.expect(403);

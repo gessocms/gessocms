@@ -16,7 +16,7 @@ import { STATE } from '../pages/reviewStates';
 import { describeMedia } from '../media/api';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import { Button } from '../ui/controls';
 import { SHARE, sharePreview } from '../share/open';
 import { LANGUAGES, showLanguages } from '../languages/open';
@@ -480,9 +480,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const wide = others.filter((f) => isWide(f.type) || (f.type === 'json' && f.key === 'parts'));
   const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
   const middle = wide.length ? wide : others;
-  const control = (f: (typeof fields)[number]) => (
-    <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={form} />
-  );
+  const control = (f: (typeof fields)[number]) => {
+    // Its groups decide what a location offers, so whoever works there cannot change them.
+    const fixed = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
+    return (
+      <FieldControl key={f.id} field={fixed ? { ...f, help: t('locations.Parts.groups_fixed') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={fixed ? { ...form, readOnly: true } : form} />
+    );
+  };
   const path = `/${[collection.route, content.slug].filter(Boolean).join('/')}/`;
   const shownProblems = strict ? problems : [];
   const sectionOf = (event: Event) => (event.target as Element).closest?.<HTMLElement>('[data-field]')?.dataset.field?.split('[')[0] ?? '';

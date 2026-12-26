@@ -461,10 +461,6 @@
     "They may set a price of their own and add a sentence",
     "Pueden poner un precio propio y añadir una frase"
   ],
-  "HeadOffice.rule_sections": [
-    "They may add sections where the layout has a place for them",
-    "Pueden añadir secciones donde la maquetación tiene un lugar para ello"
-  ],
   "HeadOffice.rule_services": [
     "They may add services that only they offer",
     "Pueden añadir servicios que solo ellas ofrecen"
@@ -642,6 +638,10 @@
   "Parts.down": [
     "Move down",
     "Bajar"
+  ],
+  "Parts.first": [
+    "Write a name first. What belongs only to this location can be added once it is saved.",
+    "Escribe primero un nombre. Lo que pertenece solo a esta sede se puede añadir cuando esté guardado."
   ],
   "Parts.free": [
     "Texts and pictures you can change",
@@ -1044,5 +1044,9 @@
   "state.waiting": [
     "Changes not online",
     "Cambios sin publicar"
+  ],
+  "Parts.groups_fixed": [
+    "Head office decides which groups a location is in.",
+    "La central decide en qué grupos está una sede."
   ]
 }

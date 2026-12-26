@@ -6,9 +6,10 @@
 //! entries themselves are written like any others.
 
 use crate::{now_ms, DbError};
-use gesso_core::content::new_id;
+use gesso_core::content::{new_id, Item};
 use gesso_core::local::{Act, Parts, PARTS};
-use gesso_core::places::Where;
+use gesso_core::places::{Spot, Where};
+use gesso_core::reach::Reach;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
@@ -193,6 +194,48 @@ pub async fn site_in(
             .await?;
     row.map(|(collection, rules)| Ok((collection, json(&rules)?)))
         .transpose()
+}
+
+/// Refuse what somebody who works for single locations cannot write into one:
+/// the groups it is in, because they decide what it offers, and pages of its
+/// own on a site that has none.
+pub(crate) async fn check_own_in(
+    conn: &mut SqliteConnection,
+    stored: &Item,
+    next: &Item,
+    user: &str,
+) -> Result<(), DbError> {
+    let groups = |item: &Item| Spot::of(&item.id, &item.data).groups;
+    let pages = |item: &Item| Parts::of(&item.data).pages.len();
+    let (moves, grows) = (groups(stored) != groups(next), pages(next) > pages(stored));
+    if !moves && !grows {
+        return Ok(());
+    }
+    let rules: Option<String> =
+        sqlx::query_scalar("SELECT rules FROM location_sites WHERE collection_id = ?")
+            .bind(&stored.collection_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(rules) = rules else {
+        return Ok(());
+    };
+    let rights = crate::own_roles::rights_in(conn, user).await?;
+    if rights.is_none_or(|rights| rights.reach() == Reach::Everywhere) {
+        return Ok(());
+    }
+    if moves {
+        return Err(DbError::Refused {
+            field: "groups",
+            message: "Head office decides which groups a location is in.".into(),
+        });
+    }
+    match json::<Rules>(&rules)?.own_pages {
+        true => Ok(()),
+        false => Err(DbError::Refused {
+            field: "parts",
+            message: "Locations of this site have no pages of their own.".into(),
+        }),
+    }
 }
 
 /// Everything, or `None` for a site without locations.

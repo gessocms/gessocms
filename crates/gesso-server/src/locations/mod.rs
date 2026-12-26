@@ -249,7 +249,7 @@ async fn overview(
             "route": desk.collection.route, "template": desk.collection.template_page_id,
         },
         "fields": desk.fields.iter().filter(|f| f.key != gesso_core::local::PARTS)
-            .collect::<Vec<_>>(),
+            .cloned().map(crate::content::schema::FieldOut::from).collect::<Vec<_>>(),
         "rules": desk.rules,
         "lists": lists,
         "groups": groups,

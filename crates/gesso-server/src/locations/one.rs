@@ -28,6 +28,8 @@ use sqlx::SqliteConnection;
 pub(super) struct Open {
     pub free: Vec<Value>,
     pub places: Vec<Value>,
+    /// The heading above what comes next, which says what a text is about.
+    under: Option<String>,
 }
 
 impl Open {
@@ -60,8 +62,13 @@ impl Open {
                     }
                 }
                 self.free
-                    .push(json!({ "id": id, "kind": kind, "says": has }));
+                    .push(json!({ "id": id, "kind": kind, "says": has, "under": self.under }));
             }
+        }
+        if kind == "heading" {
+            let words = node.get("text").and_then(Value::as_str);
+            let words = words.map(gesso_core::content::value::plain_text);
+            self.under = words.filter(|words| !words.trim().is_empty());
         }
         let children = node.get("children").and_then(Value::as_array);
         for child in children.into_iter().flatten() {

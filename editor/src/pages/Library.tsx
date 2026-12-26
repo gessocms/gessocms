@@ -205,7 +205,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
         {writer && site.id && <LeftEdits />}
         <Around.Provider value={{ title, tabs: !inItem && <>
           {!collections && (list || tab === 'Calendar') && <div class="parts" aria-hidden="true"><a>&nbsp;</a></div>}
-          {(one || chain || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : chain && view ? 'Locations:' + view : kind!.id} />}
+          {(one || chain || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : chain && view ? t('pages.Library.locations') + view : kind!.id} />}
           {state.desk?.languages && (tab === 'Pages' || tab === 'Languages') && <Parts label={SITE_TABS.Pages} tabs={PAGES} open={tab} />}
           {design && designer && <Parts label={t('pages.menu.design')} tabs={DESIGN} open={tab} />}
           {settings && owner && <Parts label={t('pages.menu.settings')} tabs={SETTINGS.map(({ label, screens: [first] }) => ({ ...first, label }))} open={settings.screens[0].id} />}
