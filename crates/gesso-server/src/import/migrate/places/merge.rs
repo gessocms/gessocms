@@ -100,6 +100,8 @@ struct Brand {
     /// The part of an address each website has to itself, by its place in the
     /// list.
     slugs: Vec<String>,
+    /// Which locations offer what.
+    offers: Places,
 }
 
 fn host_and_path(url: &str) -> (String, String) {
@@ -194,6 +196,7 @@ impl Brand {
             notes,
             paths,
             slugs,
+            offers: Places::default(),
         }
     }
 
@@ -303,12 +306,13 @@ impl Brand {
 
         self.services(
             &mut by_path,
-            &mut places,
+            &places,
             &masks,
             &mut moved,
             &mut around,
             &mut decisions,
         );
+        around.offers = !self.offers.offers.is_empty();
         self.pages(by_path, &places, &masks, &mut moved, &mut decisions);
         self.entries(&mut sites, &slugs, &moved);
         let is_place = places.iter().filter(|p| p.facts.is_somewhere()).count();
@@ -321,24 +325,16 @@ impl Brand {
             );
         }
         let Made {
-            places,
-            mut fields,
+            mut places,
+            fields,
             template,
             decisions: own,
         } = merge(places, &around);
         decisions.extend(own);
         decisions.truncate(MAX_DECISIONS);
-        if places.iter().any(|p| p.values.contains_key(OFFERED)) {
-            fields.push(FieldSpec::new(OFFERED, "Services", FieldKind::MultiRef).target(SERVICES));
-        }
-        if places.iter().any(|p| p.values.contains_key(PRICES)) {
-            fields.push(
-                FieldSpec::new(PRICES, "Own prices", FieldKind::Repeater).rows(vec![
-                    sub("name", "Service", FieldKind::Text),
-                    sub("price", "Price", FieldKind::Text),
-                ]),
-            );
-        }
+        let mut beside = std::mem::take(&mut self.offers);
+        beside.parts = parts_of(&mut places);
+        self.out.places = Some(beside);
         self.out
             .collections
             .push(collection(places, fields, Some(template)));
@@ -474,7 +470,7 @@ impl Brand {
     fn services(
         &mut self,
         by_path: &mut BTreeMap<String, Vec<(usize, BundlePage)>>,
-        places: &mut [Place],
+        places: &[Place],
         masks: &[Mask],
         moved: &mut BTreeMap<(usize, String), Target>,
         around: &mut Around,
@@ -539,7 +535,6 @@ impl Brand {
                 .1;
             let name = page.title.clone();
             let offers: BTreeSet<usize> = read.iter().map(|r| r.0).collect();
-            let mut own_price = BTreeSet::new();
             for (i, masked, own, _) in &read {
                 if masked != &best.1 {
                     self.say(NoteKind::Element, &name, "Some locations describe this service in other words. The words of most of them are used.", 1);
@@ -548,20 +543,10 @@ impl Brand {
                     continue;
                 };
                 if own != price {
-                    own_price.insert(*i);
-                    let row = BTreeMap::from([
-                        ("name".to_owned(), FieldValue::Text(name.clone())),
-                        ("price".to_owned(), FieldValue::Text(own.clone())),
-                    ]);
-                    let list = places[*i].values.entry(PRICES.to_owned());
-                    if let FieldValue::Rows(rows) =
-                        list.or_insert_with(|| FieldValue::Rows(Vec::new()))
-                    {
-                        rows.push(row);
-                    }
+                    let prices = self.offers.prices.entry(slug.clone()).or_default();
+                    prices.insert(places[*i].slug.clone(), own.clone());
                     let effect = Effect::Price {
-                        slug: slug.clone(),
-                        name: name.clone(),
+                        service: slug.clone(),
                     };
                     decide(
                         decisions,
@@ -574,23 +559,13 @@ impl Brand {
                     );
                 }
             }
-            for (i, place) in places.iter_mut().enumerate() {
-                // Two prices of one service would leave visitors guessing, so
-                // it stands among those with an own price only.
-                if own_price.contains(&i) {
-                    continue;
-                }
+            let mut offered = BTreeSet::new();
+            for (i, place) in places.iter().enumerate() {
                 if offers.contains(&i) {
-                    let list = place.values.entry(OFFERED.to_owned());
-                    if let FieldValue::Refs(list) =
-                        list.or_insert_with(|| FieldValue::Refs(Vec::new()))
-                    {
-                        list.push(slug.clone());
-                    }
+                    offered.insert(place.slug.clone());
                 } else if offers.len() * 2 >= total {
-                    let effect = Effect::Add {
-                        key: OFFERED.into(),
-                        slug: slug.clone(),
+                    let effect = Effect::Offer {
+                        service: slug.clone(),
                     };
                     decide(
                         decisions,
@@ -603,6 +578,7 @@ impl Brand {
                     );
                 }
             }
+            self.offers.offers.insert(slug.clone(), offered);
             for (i, page) in &pages {
                 moved.insert((*i, path.clone()), target.clone());
                 self.redirect(page, target.clone());

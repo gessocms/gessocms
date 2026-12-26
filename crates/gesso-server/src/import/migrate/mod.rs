@@ -44,7 +44,7 @@ pub use fetch::{
 pub(crate) use fetch::{fetch_now, fetch_now_from, DOWNLOADS};
 pub use notes::{Note, NoteKind, Origin};
 pub use pieces::split;
-pub use places::{Answer, Decision, DecisionKind, LOCATIONS, SERVICES};
+pub use places::{Answer, Decision, DecisionKind, Places, LOCATIONS, SERVICES};
 pub use plan::*;
 pub use reading::Reading;
 pub use richtext::{rewrite, Change};

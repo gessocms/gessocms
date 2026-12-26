@@ -48,6 +48,9 @@ pub struct SiteSnapshot {
     /// `None` in an import that began before this was kept.
     #[serde(default)]
     pub replaces: Option<Replaces>,
+    /// Slug of the content type that has the locations of the site.
+    #[serde(default)]
+    pub locations: Option<String>,
 }
 
 /// What an import may take the place of. What people chose after it began
@@ -244,6 +247,9 @@ pub enum OnKnown {
 pub struct ImportPlan {
     pub format: Format,
     pub site: SiteInfo,
+    /// Whether its locations need the add-on for them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_network: bool,
     pub counts: Counts,
     pub collections: Vec<CollectionPlan>,
     pub pages: Vec<PagePlan>,
@@ -740,6 +746,7 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     let (links, used) = texts(bundle, &pages, &collections, &moved);
     let media = media(bundle, &used);
     ImportPlan {
+        is_network: bundle.places.is_some(),
         format: bundle.format,
         site: bundle.site.clone(),
         counts: counts(bundle, &pages, &collections, &media),

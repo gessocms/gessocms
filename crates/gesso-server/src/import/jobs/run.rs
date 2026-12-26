@@ -19,7 +19,7 @@ use crate::import::migrate::{
     self, Action, BundleItem, BundlePage, Choices, CollectionKind, CollectionTarget, Dates,
     Download, FetchError, FetchOptions, FieldKind, FieldSpec, FieldTarget, ImportBundle,
     ImportPlan, Limits, ListPlace, MaxFile, MediaSource, Publish, Replaces, SiteSnapshot, Stored,
-    EXCERPT, IMAGE, TITLE,
+    EXCERPT, IMAGE, LOCATIONS, SERVICES, TITLE,
 };
 use crate::media::{self, MediaError};
 use crate::publish::{self, Owed};
@@ -90,6 +90,18 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
             out.push(format!(
                 "\"{}\" would have {total} fields, and {MAX_PER_COLLECTION} are possible. Leave some out.",
                 c.name
+            ));
+        }
+    }
+    let places = plan.collections.iter().find(|c| c.source == LOCATIONS);
+    let into = places.and_then(|c| c.target.key());
+    if let (Some(into), Some(known)) = (into, &snapshot.locations) {
+        // The texts of the design name fields of the locations of the site.
+        if plan.is_network && into != known {
+            let same = snapshot.collections.iter().find(|c| c.key == *known);
+            out.push(format!(
+                "This site has its locations in \"{}\" already. Put these there too.",
+                same.map_or(known, |c| &c.name)
             ));
         }
     }
@@ -193,6 +205,7 @@ struct Run<'a> {
 type Tx = gesso_db::Tx;
 
 mod fill;
+mod places;
 
 pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     let mut run = Run::load(state, job).await?;
@@ -206,6 +219,7 @@ pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     run.link_items().await?;
     run.make_pages().await?;
     run.make_layouts().await?;
+    run.say_offers().await?;
     run.lead_old_addresses().await?;
     run.publish().await?;
     run.make_look().await?;
@@ -436,8 +450,9 @@ impl<'a> Run<'a> {
             let fields = collections::list_fields_on(&mut tx, id).await?;
             found.insert(e.collection.clone(), (collection, fields));
         }
-        tx.commit().await?;
         self.collections = found;
+        self.open_places(&mut tx).await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -903,6 +918,7 @@ impl<'a> Run<'a> {
             .flat_map(|c| c.items.iter().map(|i| (&c.source, i)))
             .map(|(c, i)| ((c.clone(), i.source.clone()), i.slug.clone()))
             .collect();
+        let room = self.room_for_parts().await?;
         for chunk in self.pending(Step::Item).chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
@@ -918,7 +934,8 @@ impl<'a> Run<'a> {
                             .as_ref()
                             .and_then(|a| self.choices.people.get(a));
                         let person = person.filter(|id| members.contains(*id));
-                        self.make_item(&mut tx, &e, item, slug, person).await?
+                        self.make_item(&mut tx, &e, item, (slug, person), &room)
+                            .await?
                     }
                     None => Err("It is not in the file any more.".into()),
                 };
@@ -971,8 +988,8 @@ impl<'a> Run<'a> {
         tx: &mut Tx,
         e: &Entry,
         source: &BundleItem,
-        slug: &str,
-        person: Option<&String>,
+        (slug, person): (&str, Option<&String>),
+        room: &places::Room,
     ) -> Result<Result<(i64, Option<String>), String>, Stop> {
         let (Some(mut draft), Some((collection, fields))) = (
             self.draft(e, source, &self.files),
@@ -980,6 +997,7 @@ impl<'a> Run<'a> {
         ) else {
             return Ok(Err("Its content type is missing.".into()));
         };
+        self.put_parts(e, source, room, &mut draft)?;
         let (dates, whole) = self.dates_of(e, source);
         let (dates, mut slug) = (&dates, slug.to_owned());
         let zone = self.site.time_zone();

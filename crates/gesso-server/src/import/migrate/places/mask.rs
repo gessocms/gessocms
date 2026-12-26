@@ -5,6 +5,7 @@ use super::facts::{digits, Facts};
 use crate::import::migrate::bundle::Layout;
 use crate::import::migrate::markup;
 use gesso_core::content::Node;
+use gesso_core::values::{self, Reads, Values};
 use serde_json::Value;
 
 /// What stands for a value of a place, as a text shared by all of them says it.
@@ -113,6 +114,34 @@ pub fn has_value(text: &str) -> bool {
     VALUES
         .iter()
         .any(|key| text.contains(&format!("{{{key}}}")))
+}
+
+/// `masked` as one text for all of these places, or `None` when one of them
+/// would say something else than it did. Numbers that are dialled keep the code
+/// of their country, which few write out.
+pub fn pattern(masked: &str, all: &[(&Facts, &str)], reads: Reads) -> Option<String> {
+    let mut out = masked.to_owned();
+    let (facts, first) = all.first()?;
+    if !has_value(masked) {
+        // As somebody wrote it, with its spaces and lines.
+        (*first).clone_into(&mut out);
+    } else if out.contains("tel:{phone}") {
+        let own = digits(&facts.phone)?;
+        let at = first.find("tel:").map(|at| &first[at + 4..])?;
+        let number = &at[..at.find(['"', '<']).unwrap_or(at.len())];
+        let code = number.strip_suffix(own.as_str())?;
+        out = out.replace("tel:{phone}", &format!("tel:{code}{{phone}}"));
+    }
+    let as_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let is_same = |(facts, text): &(&Facts, &str)| {
+        let mut values = Values::new();
+        for key in VALUES {
+            values.insert(key.to_owned(), value_of(facts, key).to_owned());
+        }
+        let now = values::fill(&out, reads, &values);
+        as_line(now.as_deref().unwrap_or(&out)) == as_line(text)
+    };
+    all.iter().all(is_same).then_some(out)
 }
 
 /// The text as it is at one place. `None` when the place lacks a value.

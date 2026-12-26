@@ -12,6 +12,8 @@ use crate::import::migrate::markup;
 use crate::import::migrate::pieces::pieces;
 use gesso_core::changes::NodeExtras;
 use gesso_core::content::{new_id, Binding, ListConfig, Node};
+use gesso_core::local::Section;
+use gesso_core::values::Reads;
 use serde_json::json;
 
 /// Fields that sentences may take. A design with more is not the same design.
@@ -229,6 +231,7 @@ pub fn plain(of: &BundleCollection) -> Layout {
         }
     }
     let mut bands = vec![draw.band("var(--site-width)", top)];
+    bands.push(more(&mut draw, new_id()));
     if has("people") {
         bands.push(people(&mut draw));
     }
@@ -238,6 +241,14 @@ pub fn plain(of: &BundleCollection) -> Layout {
         tree,
         extras: draw.extras,
     }
+}
+
+/// Where a location adds sections of its own. Without one it is not there.
+fn more(draw: &mut Draw, id: String) -> Node {
+    let mut node = draw.node("section", &[], Vec::new());
+    node.id = id;
+    draw.say(&node, "local", json!("place"));
+    node
 }
 
 fn people(draw: &mut Draw) -> Node {
@@ -298,6 +309,8 @@ pub struct Around {
     pub hours: Option<String>,
     pub words: Vec<String>,
     pub services: Option<String>,
+    /// Whether they offer services that have pages.
+    pub offers: bool,
 }
 
 /// A page that is a text, as blocks.
@@ -470,9 +483,19 @@ struct Work<'a> {
     taken: Taken,
     fields: Vec<FieldSpec>,
     decisions: Vec<Decision>,
+    /// What the ids of its blocks begin with, and how many there are.
+    seed: String,
+    blocks: usize,
+    /// Id of the block where they add sections.
+    more: String,
 }
 
 impl Work<'_> {
+    fn block(&mut self) -> String {
+        self.blocks += 1;
+        steady_id(&format!("{} {}", self.seed, self.blocks))
+    }
+
     fn field(&mut self, name: &str, kind: FieldKind) -> String {
         let key = field_key(name, &mut self.taken);
         self.fields.push(FieldSpec::new(&key, name, kind));
@@ -550,10 +573,14 @@ pub fn merge(mut places: Vec<Place>, around: &Around) -> Made {
         taken.reserve(&f.key.replace('_', "-"));
         taken.reserve(&f.rename.unwrap_or_default().replace('_', "-"));
     }
-    for key in [OFFERED, PRICES, ONLY_HERE, BODY, AUTHOR] {
+    for key in [ONLY_HERE, gesso_core::local::PARTS, BODY, AUTHOR] {
         taken.reserve(&key.replace('_', "-"));
     }
+    let ids: Vec<&str> = places.iter().map(|p| p.id.as_str()).collect();
     let mut work = Work {
+        more: steady_id(&format!("{} more", ids.join(" "))),
+        seed: ids.join(" "),
+        blocks: 0,
         places: &mut places,
         taken,
         fields: Vec::new(),
@@ -579,6 +606,7 @@ pub fn merge(mut places: Vec<Place>, around: &Around) -> Made {
         }
     }
     let has = |key: &str, places: &[Place]| places.iter().any(|p| p.values.contains_key(key));
+    bands.push(more(&mut draw, work.more.clone()));
     if has(ONLY_HERE, work.places) {
         work.fields.push(FieldSpec::new(
             ONLY_HERE,
@@ -588,12 +616,8 @@ pub fn merge(mut places: Vec<Place>, around: &Around) -> Made {
         let node = draw.shown("text", ONLY_HERE, &[]);
         bands.push(only_with(draw.band("42em", vec![node]), ONLY_HERE));
     }
-    if has(OFFERED, work.places) {
-        bands.push(offered(
-            &mut draw,
-            around.services.as_deref(),
-            has(PRICES, work.places),
-        ));
+    if around.offers {
+        bands.push(offered(&mut draw, around.services.as_deref()));
     }
     if has("people", work.places) {
         bands.push(people(&mut draw));
@@ -629,6 +653,11 @@ fn only_here(work: &mut Work<'_>, place: usize, html: &str, what: &str, common: 
     if html.is_empty() {
         return;
     }
+    if let Some(ids) = own_sections(work, place, html) {
+        let effect = Effect::Sections { ids };
+        work.ask(DecisionKind::Section, place, what, html, common, effect);
+        return;
+    }
     let value = work.places[place].values.entry(ONLY_HERE.to_owned());
     let value = value.or_insert_with(|| FieldValue::RichText(String::new()));
     if let FieldValue::RichText(all) = value {
@@ -642,6 +671,79 @@ fn only_here(work: &mut Work<'_>, place: usize, html: &str, what: &str, common: 
         html: html.to_owned(),
     };
     work.ask(DecisionKind::Section, place, what, html, common, effect);
+}
+
+/// Give a place these words as sections, which it can go on with itself. `None`
+/// when they have more than words in them, or there is no room.
+fn own_sections(work: &mut Work<'_>, place: usize, html: &str) -> Option<Vec<String>> {
+    let mut new: Vec<Section> = Vec::new();
+    for piece in pieces(html) {
+        let is_title = piece.starts_with("<h2>");
+        let words = words_only(piece)?;
+        match new.last_mut().filter(|_| !is_title) {
+            Some(last) => {
+                if !last.text.is_empty() {
+                    last.text.push_str("\n\n");
+                }
+                last.text.push_str(&words);
+            }
+            None => new.push(Section {
+                id: work.block(),
+                at: work.more.clone(),
+                title: if is_title {
+                    words.clone()
+                } else {
+                    String::new()
+                },
+                text: if is_title { String::new() } else { words },
+                ..Section::default()
+            }),
+        }
+    }
+    let mut parts = work.places[place].parts.clone();
+    let ids: Vec<String> = new.iter().map(|section| section.id.clone()).collect();
+    parts.added.extend(new);
+    if ids.is_empty() || parts.check().is_err() {
+        return None;
+    }
+    work.places[place].parts = parts;
+    Some(ids)
+}
+
+/// What one paragraph or title says, when it is nothing but words.
+fn words_only(html: &str) -> Option<String> {
+    use markup::Node as Html;
+    fn walk(nodes: &[Html], out: &mut String) -> Option<()> {
+        for node in nodes {
+            match node {
+                Html::Text(text) => {
+                    let words: Vec<&str> = text.split_whitespace().collect();
+                    if text.starts_with(char::is_whitespace) && !out.ends_with(['\n', ' ']) {
+                        out.push(' ');
+                    }
+                    out.push_str(&words.join(" "));
+                    if text.ends_with(char::is_whitespace) && !words.is_empty() {
+                        out.push(' ');
+                    }
+                }
+                Html::Comment(_) => {}
+                Html::Element(e) if e.tag == "br" => out.push('\n'),
+                Html::Element(_) => return None,
+            }
+        }
+        Some(())
+    }
+    let all = markup::parse(html);
+    let [Html::Element(one)] = all.as_slice() else {
+        return None;
+    };
+    if !matches!(one.tag.as_str(), "p" | "h2") || !one.attrs.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    walk(&one.children, &mut out)?;
+    let out = out.trim();
+    (!out.is_empty()).then(|| out.to_owned())
 }
 
 /// Sections that at least half of the places have, in the order of the page
@@ -762,17 +864,26 @@ fn slots(
         .get(&node.id)
         .cloned()
         .unwrap_or_default();
-    node.id = new_id();
+    node.id = work.block();
     let is_rich = extras.get("rich") == Some(&json!(true));
     let mut binding = Binding {
         collection: LOCATIONS.into(),
         ..Binding::default()
     };
     if node.text.is_some() {
-        if let Some(field) = text_slot(work, shared, own, is_rich) {
-            node.text = None;
-            extras.remove("rich");
-            binding.field = Some(field);
+        match text_slot(work, shared, own, is_rich, &node.id) {
+            None => {}
+            Some(Slot::Field(field)) => {
+                node.text = None;
+                extras.remove("rich");
+                binding.field = Some(field);
+            }
+            Some(Slot::Words { text, is_free }) => {
+                node.text = Some(text);
+                if is_free {
+                    extras.insert("local".into(), json!("free"));
+                }
+            }
         }
     }
     if extras.contains_key("href") {
@@ -780,13 +891,16 @@ fn slots(
             |side: &Side, n: &Node| said(&side.layout, n, "href").map(|h| side.mask.text(h));
         let all: Vec<Option<String>> = shared.each(own).map(|(_, s, n)| masked(s, n)).collect();
         let first = all.iter().flatten().next().cloned().unwrap_or_default();
-        let is_same = all.iter().all(|h| h.as_deref() == Some(&first)) && !has_value(&first);
+        let is_same_link = all.iter().all(|h| h.as_deref() == Some(&first));
+        let is_same = is_same_link && !has_value(&first);
         if let Some(new) = around
             .links
             .get(&first)
             .filter(|_| is_same || !has_value(&first))
         {
             extras.insert("href".into(), json!(new));
+        } else if let Some(text) = shared_link(work, shared, own, &first).filter(|_| is_same_link) {
+            extras.insert("href".into(), json!(text));
         } else if !is_same && work.fields.len() < MAX_SLOTS {
             let name = format!("{} (link)", shared.title.unwrap_or("Button"));
             let key = work.field(&name, FieldKind::Text);
@@ -866,8 +980,64 @@ fn is_logo(names: &[Option<String>]) -> bool {
         .all(|n| n.to_lowercase().contains("logo"))
 }
 
-/// The field for a text that is not the same at every place.
-fn text_slot(work: &mut Work<'_>, shared: &Shared<'_>, at: usize, is_rich: bool) -> Option<String> {
+/// A link that is the same everywhere but for what each place says of itself.
+fn shared_link(work: &Work<'_>, shared: &Shared<'_>, at: usize, first: &str) -> Option<String> {
+    let all: Vec<(&Facts, &str)> = shared
+        .each(at)
+        .filter_map(|(i, s, n)| Some((&work.places[i].facts, said(&s.layout, n, "href")?)))
+        .collect();
+    mask::pattern(first, &all, Reads::Link).filter(|_| has_value(first))
+}
+
+/// What becomes of a text that is not the same at every place.
+enum Slot {
+    /// Each has its own, in this field.
+    Field(String),
+    /// One text for all, which names what is different. When it is free, some
+    /// places say it in other words.
+    Words { text: String, is_free: bool },
+}
+
+/// One text for all of them, with the words of those that say something else.
+/// `None` when that would lose something.
+fn shared_words(
+    work: &mut Work<'_>,
+    texts: &[(usize, String, String)],
+    common: &str,
+    is_rich: bool,
+) -> Option<(String, Vec<(usize, String)>)> {
+    let reads = if is_rich { Reads::Html } else { Reads::Plain };
+    let same: Vec<(&Facts, &str)> = texts
+        .iter()
+        .filter(|(_, masked, _)| masked == common)
+        .map(|(i, _, text)| (&work.places[*i].facts, text.as_str()))
+        .collect();
+    let text = mask::pattern(common, &same, reads)?;
+    let mut own = Vec::new();
+    for (i, _, text) in texts.iter().filter(|(_, masked, _)| masked != common) {
+        let words = match is_rich {
+            true => {
+                let words: Option<Vec<String>> = pieces(text).into_iter().map(words_only).collect();
+                words?.join("\n\n")
+            }
+            false => text.clone(),
+        };
+        if words.trim().is_empty() {
+            return None;
+        }
+        own.push((*i, words));
+    }
+    Some((text, own))
+}
+
+/// `None` when the text is the same everywhere.
+fn text_slot(
+    work: &mut Work<'_>,
+    shared: &Shared<'_>,
+    at: usize,
+    is_rich: bool,
+    block: &str,
+) -> Option<Slot> {
     let texts: Vec<(usize, String, String)> = shared
         .each(at)
         .filter_map(|(i, side, n)| {
@@ -885,17 +1055,35 @@ fn text_slot(work: &mut Work<'_>, shared: &Shared<'_>, at: usize, is_rich: bool)
         // A line that is nothing but the phone number.
         let only = VALUES.iter().find(|key| plain == format!("{{{key}}}"));
         if let Some(key) = only {
-            return Some((*key).to_owned());
+            return Some(Slot::Field((*key).to_owned()));
         }
-    }
-    if work.fields.len() >= MAX_SLOTS {
-        return None;
     }
     let all: Vec<Option<String>> = texts
         .iter()
         .map(|(_, masked, _)| Some(masked.clone()))
         .collect();
     let common = most(&all);
+    if let Some(common) = &common {
+        if let Some((text, own)) = shared_words(work, &texts, common, is_rich) {
+            let is_free = !own.is_empty();
+            for (i, words) in own {
+                let shown = fill(common, &work.places[i].facts).unwrap_or_default();
+                let said = BTreeMap::from([("text".to_owned(), words.clone())]);
+                work.places[i].parts.own.insert(block.to_owned(), said);
+                let effect = Effect::Words {
+                    block: block.to_owned(),
+                };
+                let what = shared
+                    .title
+                    .map_or_else(|| field_name(common), str::to_owned);
+                work.ask(DecisionKind::Text, i, &what, &words, &shown, effect);
+            }
+            return Some(Slot::Words { text, is_free });
+        }
+    }
+    if work.fields.len() >= MAX_SLOTS {
+        return None;
+    }
     let name = match &common {
         Some(pattern) => field_name(pattern),
         None => shared
@@ -949,11 +1137,12 @@ fn text_slot(work: &mut Work<'_>, shared: &Shared<'_>, at: usize, is_rich: bool)
             );
         }
     }
-    Some(key)
+    Some(Slot::Field(key))
 }
 
 /// What a place offers, each with a link to the page about it.
-fn offered(draw: &mut Draw, title: Option<&str>, has_prices: bool) -> Node {
+/// The add-on leaves out what a place does not offer, and puts in its price.
+fn offered(draw: &mut Draw, title: Option<&str>) -> Node {
     let mut nodes: Vec<Node> = Vec::new();
     nodes.extend(title.map(|t| draw.heading(2, &markup::escape_text(t))));
     let of_service = |field: Option<&str>, props: &[(&str, &str)]| Binding {
@@ -979,24 +1168,10 @@ fn offered(draw: &mut Draw, title: Option<&str>, has_prices: bool) -> Node {
         ("mobile:grid-template-columns", "1fr"),
     ];
     let mut list = draw.node("collection-list", &grid, vec![card]);
-    let mut binding = bound(Some(OFFERED), &[]);
+    let mut binding = of_service(None, &[]);
     binding.list = Some(ListConfig::default());
     list.binding = Some(binding);
     nodes.push(list);
-    if has_prices {
-        // Services that cost something else here.
-        let mut name = draw.heading(3, "");
-        name.text = None;
-        name.binding = Some(bound(Some("own_prices.name"), &[]));
-        let price = draw.shown("text", "own_prices.price", &[("margin", "0")]);
-        let card = draw.node("container", &gap, vec![name, price]);
-        let mut own = draw.node("collection-list", &grid, vec![card]);
-        let mut binding = bound(Some(PRICES), &[]);
-        binding.list = Some(ListConfig::default());
-        own.binding = Some(binding);
-        let around = draw.node("container", &[("width", "100%")], vec![own]);
-        nodes.push(only_with(around, PRICES));
-    }
     draw.band("var(--site-width-wide)", nodes)
 }
 

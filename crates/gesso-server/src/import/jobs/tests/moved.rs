@@ -176,6 +176,7 @@ async fn a_network_becomes_locations_and_each_difference_is_a_choice() {
     let list = plan["decisions"]["list"].as_array().unwrap();
     let of = |kind: &str| list.iter().filter(|d| d["kind"] == kind).count();
     assert_eq!((of("service"), of("price")), (2, 1), "{list:#?}");
+    assert_eq!(plan["locations"], json!({ "count": 12, "on": false }));
     let price = list.iter().find(|d| d["kind"] == "price").unwrap();
     assert_eq!(price["place_name"], "Brightside Dental Seattle");
     let braces = list
@@ -219,12 +220,69 @@ async fn a_network_becomes_locations_and_each_difference_is_a_choice() {
     assert!(!tucson.contains("Braces"), "{tucson}");
     // The page of each is one design, and nobody sees the words of another.
     assert!(!denver.contains("Tucson"), "{denver}");
+    // One text for all of them, with the number of each.
+    assert!(
+        denver.contains(r#"<a href="tel:+13035550113">(303) 555-0113</a>"#),
+        "{denver}"
+    );
+    // What only one of them has goes on as a section of its own.
+    let austin = served(&app, "locations/austin");
+    assert!(austin.contains("Live music on Fridays"), "{austin}");
+    assert!(!denver.contains("Live music"), "{denver}");
+    // Each has a page about a service, with its own price.
+    let there = served(&app, "locations/seattle/services/cleaning");
+    assert!(there.contains("$140") && !there.contains("$120"), "{there}");
+
+    // Head office has them on its screen, with the add-on that they need.
+    let table = owner.get("/sites/s/locations").await.expect(200).json();
+    assert_eq!(table["rows"].as_array().unwrap().len(), 12, "{table:#}");
+    let whose = "SELECT group_concat(json_extract(at, '$.how')) FROM location_where";
+    assert_eq!(text(&app, whose).await, "except", "a later one offers all");
     let rules = app.state.public_dir.join("_redirects");
     let rules = std::fs::read_to_string(rules).unwrap();
     assert!(rules.contains("/denver /locations/denver/ 301"), "{rules}");
 
     undo(&app, &owner, &id).await;
     assert_eq!(inventory(&app).await, before);
+    let left =
+        "SELECT (SELECT count(*) FROM site_extensions) + (SELECT count(*) FROM location_sites)
+                + (SELECT count(*) FROM location_lists) + (SELECT count(*) FROM location_where)";
+    assert_eq!(count(&app, left).await, 0);
+}
+
+/// A site that has locations keeps its design for them, and what it had on.
+#[tokio::test]
+async fn a_network_joins_the_locations_of_a_site() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let on = "/sites/s/extensions/locations/install";
+    owner.post(on, json!({ "config": {} })).await.expect(201);
+    let setup = "/sites/s/locations/setup";
+    owner.post(setup, json!({})).await.expect(200);
+    let before = inventory(&app).await;
+    let id = upload(&app, &owner, "network.zip", &network(&old)).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["locations"], json!({ "count": 12, "on": true }));
+    assert_eq!(plan["problems"], json!([]), "{:#}", plan["collections"]);
+    let elsewhere = choose(&owner, &id, |c| {
+        c["collections"]["locations"] = json!({ "new": { "route": "shops" } });
+    })
+    .await;
+    let problems = elsewhere["problems"].to_string();
+    assert!(problems.contains("has its locations in"), "{elsewhere:#}");
+    choose(&owner, &id, |c| c["collections"] = json!({})).await;
+
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let table = owner.get("/sites/s/locations").await.expect(200).json();
+    assert_eq!(table["rows"].as_array().unwrap().len(), 12, "{table:#}");
+    assert_eq!(count(&app, "SELECT count(*) FROM location_offers").await, 1);
+
+    undo(&app, &owner, &id).await;
+    assert_eq!(inventory(&app).await, before);
+    let left =
+        "SELECT (SELECT count(*) FROM site_extensions) + (SELECT count(*) FROM location_sites)";
+    assert_eq!(count(&app, left).await, 2, "it was there before");
 }
 
 const FRONT: &str = r#"<html lang="en"><head><link rel="https://api.w.org/" href="http://127.0.0.1:PORT/wp-json/"><style>:root{--wp--preset--color--primary:#0a5c36}</style></head><body><main><h1>Harbour</h1><p>Boats for hire since 1990.</p><img src="/a.png"></main></body></html>"#;

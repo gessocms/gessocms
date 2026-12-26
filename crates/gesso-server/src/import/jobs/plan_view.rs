@@ -6,7 +6,7 @@ use super::site::Current;
 use super::{clip, look, run, Rights};
 use crate::import::migrate::{
     Action, BundleCollection, Choices, CollectionPlan, Dates, FieldMapping, FieldValue,
-    ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
+    ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status, LOCATIONS,
 };
 use gesso_core::content::value::{plain_text, utc_from_ms};
 use gesso_db::imports::Member;
@@ -82,6 +82,11 @@ pub(super) fn view(
             "total": bundle.decisions.len(),
             "list": &bundle.decisions[..bundle.decisions.len().min(DECIDED)],
         },
+        // Pages that become locations, which need an add-on.
+        "locations": bundle.places.as_ref().map(|_| {
+            let of = bundle.collections.iter().find(|c| c.key == LOCATIONS);
+            json!({ "count": of.map_or(0, |c| c.items.len()), "on": current.has_locations })
+        }),
         // Here already from an earlier import.
         "known": plan.known,
         // Drafts of the site that move.

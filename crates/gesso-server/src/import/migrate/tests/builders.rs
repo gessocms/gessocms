@@ -104,6 +104,22 @@ pub fn whole(b: &ImportBundle) -> String {
             walk(&template.tree, template, 2, &mut out);
         }
     }
+    if let Some(all) = &b.places {
+        out.push_str("\nlocations\n");
+        for (service, at) in &all.offers {
+            let price = all.prices.get(service);
+            out.push_str(&format!("  {service} at {at:?}, own prices {price:?}\n"));
+        }
+        for (place, parts) in &all.parts {
+            out.push_str(&format!("  {place}\n"));
+            for said in parts.own.values() {
+                out.push_str(&format!("    says {said:?}\n"));
+            }
+            for one in &parts.added {
+                out.push_str(&format!("    added {:?} {:?}\n", one.title, one.text));
+            }
+        }
+    }
     for one in &b.decisions {
         out.push_str(&format!(
             "\ndecide {:?} {:?} {:?}\n  own {:?}\n  others {:?}\n",

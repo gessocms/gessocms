@@ -9,6 +9,7 @@ use super::{reason, rights, Stop};
 use crate::appearance::{self, Appearance, Worn};
 use crate::content::live::Actor;
 use crate::http::AppState;
+use crate::locations;
 use crate::media;
 use crate::publish::{self, Owed};
 use gesso_db::imports::{self, Blocker, Entry, Job, Live, Outcome, State, Step};
@@ -88,6 +89,8 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let entries = imports::entries(&state.pool, &job.id).await?;
     let owed = publish::owe_if(state, false);
     let undo = Undo { state, job, owed };
+    let is_schema = |e: &&Entry| e.step == Step::Collection;
+    let memo = (entries.iter().filter(is_schema)).find_map(|e| e.memo.clone());
     let done = entries.into_iter().filter(|e| e.outcome == Outcome::Done);
     let mut done: Vec<Entry> = done.collect();
     done.reverse();
@@ -101,7 +104,7 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     undo.content(content).await?;
     undo.frame(frame).await?;
     undo.files(files).await?;
-    undo.schema(schema).await?;
+    undo.schema(schema, memo.as_deref()).await?;
     undo.finish().await?;
     undo.owed.pay().await;
     Ok(())
@@ -345,7 +348,7 @@ impl Undo<'_> {
 
     /// Fields that were added to collections of the site, then whole
     /// collections, the ones others point at last.
-    async fn schema(&self, entries: Vec<Entry>) -> Result<(), Stop> {
+    async fn schema(&self, entries: Vec<Entry>, memo: Option<&str>) -> Result<(), Stop> {
         let mut tx = self.begin().await?;
         let new: HashSet<String> = entries
             .iter()
@@ -371,6 +374,9 @@ impl Undo<'_> {
                 }
             }
             self.settle(&mut tx, e, kept).await?;
+        }
+        if let Some(made) = memo.and_then(|memo| serde_json::from_str(memo).ok()) {
+            locations::move_out(&mut tx, &self.job.site_id, &made).await?;
         }
         tx.commit().await?;
         Ok(())

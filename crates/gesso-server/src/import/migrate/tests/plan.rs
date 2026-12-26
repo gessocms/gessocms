@@ -18,6 +18,7 @@ fn field(key: &str, kind: FieldKind) -> SiteField {
 /// A site with a start page, an about page and a small blog.
 pub(super) fn site() -> SiteSnapshot {
     SiteSnapshot {
+        locations: None,
         pages: set(&["", "about", "blog"]),
         collections: vec![SiteCollection {
             key: "posts".into(),

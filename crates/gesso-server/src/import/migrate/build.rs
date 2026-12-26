@@ -282,6 +282,7 @@ impl Parts {
             forms: self.forms,
             theme: self.theme,
             decisions: Vec::new(),
+            places: None,
             comments: self.comments,
             notes: notes.finish(),
         })

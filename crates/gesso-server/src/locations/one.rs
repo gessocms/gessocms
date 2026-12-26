@@ -13,7 +13,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::address::slug_or;
-use gesso_core::content::{new_id, Item, ItemStatus, Target};
+use gesso_core::content::{new_id, Collection, Item, ItemStatus, Target};
 use gesso_core::local::{Parts, PARTS};
 use gesso_core::places::Spot;
 use gesso_core::roles::Permission;
@@ -75,6 +75,20 @@ impl Open {
             self.look(child, free);
         }
     }
+}
+
+/// The first place in the layout of a content type where locations may add
+/// something.
+pub(crate) async fn place_in(conn: &mut SqliteConnection, of: &Collection) -> Res<Option<String>> {
+    let Some(page) = &of.template_page_id else {
+        return Ok(None);
+    };
+    let mut out = Open::default();
+    if let Some(tree) = crate::publish::draft::tree_online(conn, &of.site_id, page).await? {
+        out.look(&tree, false);
+    }
+    let first = out.places.first().and_then(|place| place["id"].as_str());
+    Ok(first.map(str::to_owned))
 }
 
 /// The layout of the locations as visitors have it.

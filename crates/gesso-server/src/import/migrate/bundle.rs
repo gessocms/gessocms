@@ -2,7 +2,7 @@
 //! depends on how Gesso stores content.
 
 use super::notes::Note;
-use super::places::Decision;
+use super::places::{Decision, Places};
 use super::theme::Theme;
 use crate::forms::fields::Field;
 use gesso_core::changes::NodeExtras;
@@ -59,6 +59,9 @@ pub struct ImportBundle {
     /// What is different at one of many places, for a person to look at.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decisions: Vec<Decision>,
+    /// What the add-on for locations keeps beside their entries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub places: Option<Places>,
     pub comments: Comments,
     pub notes: Vec<Note>,
 }
@@ -77,6 +80,7 @@ impl ImportBundle {
             forms: Vec::new(),
             theme: Theme::default(),
             decisions: Vec::new(),
+            places: None,
             comments: Comments::default(),
             notes: Vec::new(),
         }

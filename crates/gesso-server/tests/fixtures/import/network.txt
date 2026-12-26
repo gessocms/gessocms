@@ -33,12 +33,7 @@ collection locations Some("locations")
   zone Text "Time zone"
   groups Repeater "Groups" name:Text
   people Repeater "People" name:Text job:Text photo:Image
-  your_dentist_in Text "Your dentist in …"
-  call_us_on_or_visit_us_at RichText "Call us on … or visit us at …, …."
   who_looks_after_you RichText "Who looks after you"
-  only_here RichText "Only at this location"
-  services MultiRef "Services"
-  own_prices Repeater "Own prices" name:Text price:Text
   - austin "Brightside Dental Austin"
       excerpt: Text("Your dentist in Austin")
       street: Text("210 Congress Avenue")
@@ -48,11 +43,7 @@ collection locations Some("locations")
       phone: Text("(512) 555-0110")
       email: Text("austin@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Austin")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15125550110\">(512) 555-0110</a> or visit us at 210 Congress Avenue, Austin.</p>")
       who_looks_after_you: RichText("<p>Dr. Lena Ortiz leads the team in Austin.</p>")
-      only_here: RichText("<h2>Live music on Fridays</h2><p>Every first Friday a band from the street plays in our waiting room.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - boise "Brightside Dental Boise"
       excerpt: Text("Your dentist in Boise")
       street: Text("9 Grove Street")
@@ -62,10 +53,7 @@ collection locations Some("locations")
       phone: Text("(208) 555-0119")
       email: Text("boise@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Boise")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12085550119\">(208) 555-0119</a> or visit us at 9 Grove Street, Boise.</p>")
       who_looks_after_you: RichText("<p>Dr. Eva Lund leads the team in Boise.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - boulder "Brightside Dental Boulder"
       excerpt: Text("Your dentist in Boulder")
       street: Text("31 Pearl Street")
@@ -75,10 +63,7 @@ collection locations Some("locations")
       phone: Text("(720) 555-0114")
       email: Text("boulder@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Boulder")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+17205550114\">(720) 555-0114</a> or visit us at 31 Pearl Street, Boulder.</p>")
       who_looks_after_you: RichText("<p>Dr. Ana Wolf leads the team in Boulder.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - dallas "Brightside Dental Dallas"
       excerpt: Text("Your dentist in Dallas")
       street: Text("18 Elm Street")
@@ -88,10 +73,7 @@ collection locations Some("locations")
       phone: Text("(214) 555-0111")
       email: Text("dallas@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Dallas")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12145550111\">(214) 555-0111</a> or visit us at 18 Elm Street, Dallas.</p>")
       who_looks_after_you: RichText("<p>Dr. Omar Reed leads the team in Dallas.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - denver "Brightside Dental Denver"
       excerpt: Text("Your dentist in Denver")
       street: Text("5 Larimer Square")
@@ -101,10 +83,7 @@ collection locations Some("locations")
       phone: Text("(303) 555-0113")
       email: Text("denver@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Denver")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+13035550113\">(303) 555-0113</a> or visit us at 5 Larimer Square, Denver.</p>")
       who_looks_after_you: RichText("<p>Dr. Tom Abel leads the team in Denver.</p>")
-      services: Refs(["check-up", "cleaning", "whitening"])
   - houston "Brightside Dental Houston"
       excerpt: Text("Your dentist in Houston")
       street: Text("77 Bayou Road")
@@ -114,10 +93,7 @@ collection locations Some("locations")
       phone: Text("(713) 555-0112")
       email: Text("houston@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Houston")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+17135550112\">(713) 555-0112</a> or visit us at 77 Bayou Road, Houston.</p>")
       who_looks_after_you: RichText("<p>Dr. Priya Nair leads the team in Houston.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - omaha "Brightside Dental Omaha"
       excerpt: Text("Your dentist in Omaha")
       street: Text("44 Howard Street")
@@ -127,10 +103,7 @@ collection locations Some("locations")
       phone: Text("(402) 555-0120")
       email: Text("omaha@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Omaha")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+14025550120\">(402) 555-0120</a> or visit us at 44 Howard Street, Omaha.</p>")
       who_looks_after_you: RichText("<p>Dr. Sam Doyle leads the team in Omaha.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - phoenix "Brightside Dental Phoenix"
       excerpt: Text("Your dentist in Phoenix")
       street: Text("900 Camelback Road")
@@ -140,10 +113,7 @@ collection locations Some("locations")
       phone: Text("(602) 555-0115")
       email: Text("phoenix@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Phoenix")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+16025550115\">(602) 555-0115</a> or visit us at 900 Camelback Road, Phoenix.</p>")
       who_looks_after_you: RichText("<p>Dr. Ruth Hale leads the team in Phoenix.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - portland "Brightside Dental Portland"
       excerpt: Text("Your dentist in Portland")
       street: Text("62 Alder Street")
@@ -153,11 +123,7 @@ collection locations Some("locations")
       phone: Text("(503) 555-0117")
       email: Text("portland@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Portland")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15035550117\">(503) 555-0117</a> or visit us at 62 Alder Street, Portland.</p>")
       who_looks_after_you: RichText("<p>Dr. Mia Chen leads the team in Portland.</p>")
-      only_here: RichText("<h2>Asleep if you like</h2><p>Here we also work while you sleep. Ask for it when you call.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   - seattle "Brightside Dental Seattle"
       excerpt: Text("Your dentist in Seattle")
       street: Text("128 Pike Place")
@@ -167,11 +133,7 @@ collection locations Some("locations")
       phone: Text("(206) 555-0118")
       email: Text("seattle@brightside.example")
       hours: Rows([{"closes": Text("18:00"), "day": Text("mon"), "opens": Text("07:00")}, {"closes": Text("18:00"), "day": Text("tue"), "opens": Text("07:00")}, {"closes": Text("18:00"), "day": Text("wed"), "opens": Text("07:00")}, {"closes": Text("18:0
-      your_dentist_in: Text("Your dentist in Seattle")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12065550118\">(206) 555-0118</a> or visit us at 128 Pike Place, Seattle.</p>")
       who_looks_after_you: RichText("<p>Dr. Ian Frost leads the team in Seattle.</p>")
-      services: Refs(["braces", "check-up", "whitening"])
-      own_prices: Rows([{"name": Text("Cleaning"), "price": Text("$140")}])
   - tucson "Brightside Dental Tucson"
       excerpt: Text("Your dentist in Tucson")
       street: Text("14 Fourth Avenue")
@@ -181,10 +143,7 @@ collection locations Some("locations")
       phone: Text("(520) 555-0116")
       email: Text("tucson@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Tucson")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15205550116\">(520) 555-0116</a> or visit us at 14 Fourth Avenue, Tucson.</p>")
       who_looks_after_you: RichText("<p>Dr. Leo Banks leads the team in Tucson.</p>")
-      services: Refs(["check-up", "cleaning", "whitening"])
   - tulsa "Brightside Dental Tulsa"
       excerpt: Text("Your dentist in Tulsa")
       street: Text("3 Boston Avenue")
@@ -194,16 +153,13 @@ collection locations Some("locations")
       phone: Text("(918) 555-0121")
       email: Text("tulsa@brightside.example")
       hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
-      your_dentist_in: Text("Your dentist in Tulsa")
-      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+19185550121\">(918) 555-0121</a> or visit us at 3 Boston Avenue, Tulsa.</p>")
       who_looks_after_you: RichText("<p>Dr. Kim Vargas leads the team in Tulsa.</p>")
-      services: Refs(["braces", "check-up", "cleaning", "whitening"])
   page of each
     page
       section [background-color: var(--site-accent)] [color: var(--site-on-accent)]
         container
-          heading1
-          text
+          heading1 "Your dentist in {town}"
+          text "<p>Call us on <a href=\"tel:+1{phone}\">{phone}</a> or visit us at {street}, {town}.</p>"
           button "Book a visit" href=#contact [background-color: var(--site-on-accent)] [color: var(--site-accent)]
       section
         container
@@ -214,8 +170,6 @@ collection locations Some("locations")
           heading2 "Who looks after you"
           text
       section
-        container
-          text
       section
         container
           heading2 "Services"
@@ -223,11 +177,6 @@ collection locations Some("locations")
             container
               heading3
               text
-          container
-            collection-list [grid-template-columns: 1fr 1fr 1fr]
-              container
-                heading3
-                text
       section anchor=contact
         container
           container [grid-template-columns: 1fr 1fr]
@@ -269,6 +218,16 @@ collection services Some("services")
       excerpt: Text("One visit, two shades.")
       price: Text("$350")
       body: RichText("<p>One visit, two shades.</p>")
+
+locations
+  braces at {"austin", "boise", "boulder", "dallas", "houston", "omaha", "phoenix", "portland", "seattle", "tulsa"}, own prices None
+  check-up at {"austin", "boise", "boulder", "dallas", "denver", "houston", "omaha", "phoenix", "portland", "seattle", "tucson", "tulsa"}, own prices None
+  cleaning at {"austin", "boise", "boulder", "dallas", "denver", "houston", "omaha", "phoenix", "portland", "seattle", "tucson", "tulsa"}, own prices Some({"seattle": "$140"})
+  whitening at {"austin", "boise", "boulder", "dallas", "denver", "houston", "omaha", "phoenix", "portland", "seattle", "tucson", "tulsa"}, own prices None
+  austin
+    added "Live music on Fridays" "Every first Friday a band from the street plays in our waiting room."
+  portland
+    added "Asleep if you like" "Here we also work while you sleep. Ask for it when you call."
 
 decide Service "Brightside Dental Denver" "Braces"
   own ""

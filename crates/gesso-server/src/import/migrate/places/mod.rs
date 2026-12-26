@@ -16,20 +16,32 @@ use super::bundle::*;
 use super::infer;
 use super::slug::Taken;
 use facts::{day_named, hours, lines_in, lines_of, times, Facts, Hours, Line, DAYS};
+use gesso_core::local::Parts;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Key and address of the content type.
 pub const LOCATIONS: &str = "locations";
 pub const SERVICES: &str = "services";
-/// Fields of a location that only the import knows.
-const OFFERED: &str = "services";
-const PRICES: &str = "own_prices";
+/// A field for what a place has alone and what plain sections cannot hold.
 const ONLY_HERE: &str = "only_here";
 
 /// Questions of one import. Beyond that nobody answers them one by one.
 const MAX_DECISIONS: usize = 2_000;
+
+/// What the add-on for locations keeps beside their entries, by the slugs of
+/// the locations and the services.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Places {
+    /// The locations that offer a service, by service.
+    pub offers: BTreeMap<String, BTreeSet<String>>,
+    /// What it costs at some of them, by service and location.
+    pub prices: BTreeMap<String, BTreeMap<String, String>>,
+    /// Their own words in the shared design, and their own sections.
+    pub parts: BTreeMap<String, Parts>,
+}
 
 /// Something that is different at one place.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -93,25 +105,18 @@ enum Effect {
         key: String,
         common: Option<FieldValue>,
     },
-    /// One entry of a list in a field: a service to add, a price to drop.
-    Add {
-        key: String,
-        slug: String,
-    },
-    Price {
-        slug: String,
-        name: String,
-    },
+    /// It offers this service as well.
+    Offer { service: String },
+    /// It has the price of the others.
+    Price { service: String },
+    /// Its own words in a block of the design go.
+    Words { block: String },
+    /// Sections of its own go.
+    Sections { ids: Vec<String> },
     /// Some text of a longer one.
-    Cut {
-        key: String,
-        html: String,
-    },
+    Cut { key: String, html: String },
     /// The page goes, and its address leads to the shared one.
-    Page {
-        path: String,
-        shared: String,
-    },
+    Page { path: String, shared: String },
 }
 
 impl ImportBundle {
@@ -153,13 +158,15 @@ impl ImportBundle {
                 .extend(page.old_address.map(|from| Redirect { from, to }));
             return;
         }
+        if let Some(all) = &mut self.places {
+            all.apply(decision);
+        }
         let places = self.collections.iter_mut().find(|c| c.key == LOCATIONS);
         let item = places.and_then(|c| c.items.iter_mut().find(|i| i.slug == decision.place));
         let Some(item) = item else {
             return;
         };
         match &decision.effect {
-            Effect::Page { .. } => {}
             Effect::Value { key, common } => match common {
                 Some(value) => {
                     item.values.insert(key.clone(), value.clone());
@@ -168,16 +175,6 @@ impl ImportBundle {
                     item.values.remove(key);
                 }
             },
-            Effect::Add { key, slug } => add(item, key, slug),
-            Effect::Price { slug, name } => {
-                if let Some(FieldValue::Rows(rows)) = item.values.get_mut(PRICES) {
-                    rows.retain(|r| r.get("name") != Some(&FieldValue::Text(name.clone())));
-                    if rows.is_empty() {
-                        item.values.remove(PRICES);
-                    }
-                }
-                add(item, OFFERED, slug);
-            }
             Effect::Cut { key, html } => {
                 if let Some(FieldValue::RichText(all)) = item.values.get_mut(key) {
                     *all = all.replacen(html.as_str(), "", 1);
@@ -186,15 +183,35 @@ impl ImportBundle {
                     }
                 }
             }
+            _ => {}
         }
     }
 }
 
-fn add(item: &mut BundleItem, key: &str, slug: &str) {
-    let value = item.values.entry(key.to_owned());
-    if let FieldValue::Refs(list) = value.or_insert_with(|| FieldValue::Refs(Vec::new())) {
-        if !list.iter().any(|s| s == slug) {
-            list.push(slug.to_owned());
+impl Places {
+    fn apply(&mut self, decision: &Decision) {
+        let place = &decision.place;
+        match &decision.effect {
+            Effect::Offer { service } => {
+                let offered = self.offers.entry(service.clone()).or_default();
+                offered.insert(place.clone());
+            }
+            Effect::Price { service } => {
+                if let Some(own) = self.prices.get_mut(service) {
+                    own.remove(place);
+                }
+            }
+            Effect::Words { block } => {
+                if let Some(parts) = self.parts.get_mut(place) {
+                    parts.own.remove(block);
+                }
+            }
+            Effect::Sections { ids } => {
+                if let Some(parts) = self.parts.get_mut(place) {
+                    parts.added.retain(|section| !ids.contains(&section.id));
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -216,7 +233,30 @@ struct Place {
     image: Option<MediaRef>,
     intro: Option<String>,
     values: BTreeMap<String, FieldValue>,
+    parts: Parts,
     old_address: Option<String>,
+}
+
+/// An id that is the same whenever the same file is read, because an import
+/// that was interrupted reads it again.
+fn steady_id(seed: &str) -> String {
+    const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let hash = Sha256::digest(seed.as_bytes());
+    let letter = |(at, byte): (usize, &u8)| {
+        // The first one says a time, which has fewer bits.
+        let most = if at == 0 { 7 } else { 31 };
+        char::from(LETTERS[usize::from(byte & most)])
+    };
+    hash.iter().take(26).enumerate().map(letter).collect()
+}
+
+/// What a place has beside its entry, by its slug.
+fn parts_of(places: &mut [Place]) -> BTreeMap<String, Parts> {
+    let all = places.iter_mut().map(|place| {
+        let parts = std::mem::take(&mut place.parts);
+        (place.slug.clone(), parts)
+    });
+    all.filter(|(_, parts)| !parts.is_empty()).collect()
 }
 
 fn sub(key: &str, name: &str, kind: FieldKind) -> FieldSpec {
@@ -464,6 +504,7 @@ pub fn recognise(bundle: &mut ImportBundle) {
         }
         let key = old.key.clone();
         bundle.collections.push(from_entries(old));
+        bundle.places = Some(Places::default());
         retarget(bundle, &|target| match target {
             Target::Item { collection, slug } if *collection == key => Some(Target::Item {
                 collection: LOCATIONS.into(),
@@ -817,12 +858,16 @@ fn siblings(bundle: &mut ImportBundle) {
         !gone.contains(&(at - 1))
     });
     let design::Made {
-        places,
+        mut places,
         fields,
         template,
         decisions,
     } = design::merge(places, &design::Around::default());
     bundle.decisions = decisions;
+    bundle.places = Some(Places {
+        parts: parts_of(&mut places),
+        ..Places::default()
+    });
     bundle
         .collections
         .push(collection(places, fields, Some(template)));

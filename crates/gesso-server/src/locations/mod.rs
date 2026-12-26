@@ -17,6 +17,7 @@ mod tests;
 pub(crate) use canvas::fill_in;
 pub(crate) use changes::Looks;
 pub(crate) use offers::questions_in;
+pub(crate) use one::place_in;
 
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
@@ -30,7 +31,7 @@ use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::value::item_title;
 use gesso_core::content::{new_id, validate_id, Collection, Field, Target};
-use gesso_core::local::Parts;
+use gesso_core::local::{Parts, PARTS};
 use gesso_core::places::Spot;
 use gesso_core::reach::Reach;
 use gesso_db::locations::{self, Entry, ListKind, Rules};
@@ -401,19 +402,7 @@ pub(crate) async fn set_up_in(
         };
         let collection = match found {
             Some(found) => {
-                // What it has stays, and what the screens read is added.
-                let has = collections::list_fields_on(conn, &found.id).await?;
-                let mut position = has.len() as i64;
-                for mut field in kit.fields_in(conn, site, &found.id).await? {
-                    let known = has.iter().any(|f| f.key == field.key);
-                    let title = Some(&field.key) == kit_title(&kit).as_ref();
-                    if !known && !title {
-                        field.position = position;
-                        position += 1;
-                        field.required = false;
-                        collections::create_field_in(conn, field).await?;
-                    }
-                }
+                complete_in(conn, &kit, &found).await?;
                 found
             }
             None => {
@@ -432,6 +421,146 @@ pub(crate) async fn set_up_in(
     let offers = Some((ListKind::Offers, false));
     locations::set_list_in(conn, site, &made["offers"], offers).await?;
     Ok(made["locations"].clone())
+}
+
+/// What a content type has stays, and what the screens read is added. Returns
+/// the ids of the new fields.
+async fn complete_in(
+    conn: &mut SqliteConnection,
+    kit: &kits::Kit,
+    of: &Collection,
+) -> Result<Vec<String>, DbError> {
+    let has = collections::list_fields_on(conn, &of.id).await?;
+    let mut position = has.len() as i64;
+    let mut made = Vec::new();
+    for mut field in kit.fields_in(conn, &of.site_id, &of.id).await? {
+        let known = has.iter().any(|f| f.key == field.key);
+        let title = Some(&field.key) == kit_title(kit).as_ref();
+        if !known && !title {
+            field.position = position;
+            position += 1;
+            field.required = false;
+            made.push(field.id.clone());
+            collections::create_field_in(conn, field).await?;
+        }
+    }
+    Ok(made)
+}
+
+/// What an import set up here, so that it can be taken back.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Moved {
+    /// It turned on the add-on.
+    on: bool,
+    collections: Vec<String>,
+    fields: Vec<String>,
+    /// Who offers what was written down. What people say later stays.
+    pub is_said: bool,
+}
+
+/// Make the locations an import brings the ones of the site, unless it has some,
+/// and turn on the add-on, as a starter for a chain of shops does.
+pub(crate) async fn move_in(
+    conn: &mut SqliteConnection,
+    places: &Collection,
+    services: Option<&Collection>,
+    language: Option<&str>,
+) -> Result<Moved, DbError> {
+    let site = places.site_id.as_str();
+    let mut made = Moved::default();
+    let known = locations::site_in(conn, site).await?;
+    if known.is_some_and(|(id, _)| id != places.id) {
+        return Ok(made);
+    }
+    if !collections::list_fields_on(conn, &places.id)
+        .await?
+        .iter()
+        .any(|f| f.key == PARTS)
+    {
+        let kit = kits::find("locations", Language::of(language)).ok_or(DbError::NotFound)?;
+        made.fields = complete_in(conn, &kit, places).await?;
+    }
+    if locations::site_in(conn, site).await?.is_none() {
+        locations::set_site_in(conn, site, &places.id, &Rules::default()).await?;
+    }
+    if !locations::on_in(conn, site).await? {
+        made.on = true;
+        let name = locations::EXTENSION;
+        match gesso_db::extensions::get(conn, site, name).await? {
+            Some(_) => drop(gesso_db::extensions::set_enabled(conn, site, name, true).await?),
+            None => drop(gesso_db::extensions::install(conn, site, name, &Map::new()).await?),
+        }
+    }
+    if let Some(services) = services {
+        let lists = locations::lists_in(conn, site).await?;
+        if !lists.iter().any(|list| list.collection == services.id) {
+            let list = Some((ListKind::Services, true));
+            locations::set_list_in(conn, site, &services.id, list).await?;
+        }
+    }
+    Ok(made)
+}
+
+/// The other content types that locations offer from, once everything of the
+/// import has its address.
+pub(crate) async fn move_on(
+    conn: &mut SqliteConnection,
+    site: &str,
+    language: Option<&str>,
+    made: &mut Moved,
+) -> Result<(), DbError> {
+    for (id, kind, own_pages) in [
+        ("services", ListKind::Services, true),
+        ("offers", ListKind::Offers, false),
+    ] {
+        let lists = locations::lists_in(conn, site).await?;
+        if lists.iter().any(|list| list.kind == kind)
+            || collections::by_slug_in(conn, site, id).await?.is_some()
+            || collections::list_in(conn, site).await?.len() as i64 >= collections::MAX_PER_SITE
+        {
+            continue;
+        }
+        let kit = kits::find(id, Language::of(language)).ok_or(DbError::NotFound)?;
+        let mut collection = kit.collection(site);
+        collection.id = new_id();
+        let fields = kit.fields_in(conn, site, &collection.id).await?;
+        kits::create_in(conn, &mut collection, &fields).await?;
+        locations::set_list_in(conn, site, &collection.id, Some((kind, own_pages))).await?;
+        made.collections.push(collection.id);
+    }
+    Ok(())
+}
+
+/// Take back what [`move_in`] and [`move_on`] made, but nothing that somebody
+/// uses by now.
+pub(crate) async fn move_out(
+    conn: &mut SqliteConnection,
+    site: &str,
+    made: &Moved,
+) -> Result<(), DbError> {
+    for id in &made.collections {
+        if gesso_db::imports::items_in(conn, id).await? == 0 {
+            match collections::delete_in(conn, id).await {
+                Ok(()) | Err(DbError::NotFound) => {}
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    for id in &made.fields {
+        match collections::delete_field_in(conn, id).await {
+            Ok(()) | Err(DbError::NotFound | DbError::Refused { .. }) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    if made.on && locations::entries_of_site_in(conn, site).await? == 0 {
+        locations::forget_in(conn, site).await?;
+        match gesso_db::extensions::uninstall(conn, site, locations::EXTENSION).await {
+            Ok(()) | Err(DbError::NotFound) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
 }
 
 fn kit_title(kit: &kits::Kit) -> Option<String> {

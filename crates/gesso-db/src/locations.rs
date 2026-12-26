@@ -302,6 +302,31 @@ pub async fn set_site_in(
     Ok(())
 }
 
+/// How many locations a site has, in the trash too.
+pub async fn entries_of_site_in(conn: &mut SqliteConnection, site: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM items i
+         JOIN location_sites s ON s.collection_id = i.collection_id WHERE s.site_id = ?",
+    )
+    .bind(site)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Nothing is said about the locations of a site any more.
+pub async fn forget_in(conn: &mut SqliteConnection, site: &str) -> Result<(), DbError> {
+    for table in [
+        "DELETE FROM location_changes WHERE site_id = ?",
+        "DELETE FROM location_requests WHERE site_id = ?",
+        "DELETE FROM location_gone WHERE site_id = ?",
+        "DELETE FROM location_lists WHERE site_id = ?",
+        "DELETE FROM location_sites WHERE site_id = ?",
+    ] {
+        sqlx::query(table).bind(site).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
 pub async fn lists_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<List>, DbError> {
     let rows: Vec<(String, String, bool)> = sqlx::query_as(
         "SELECT l.collection_id, l.kind, l.own_pages FROM location_lists l

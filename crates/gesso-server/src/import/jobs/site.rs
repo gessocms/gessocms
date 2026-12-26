@@ -6,7 +6,7 @@ use crate::import::migrate::{
 };
 use gesso_core::content::{Collection, FieldType};
 use gesso_db::imports::{self, Member};
-use gesso_db::{collections, pages, DbError};
+use gesso_db::{collections, locations, pages, DbError};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -19,6 +19,8 @@ pub(super) struct Current {
     pub items: Ids,
     /// Whether its pages stand alone, without a menu, header and footer.
     pub has_no_frame: bool,
+    /// Whether the add-on for locations is on.
+    pub has_locations: bool,
     /// What earlier imports brought in, by collection and slug in the export.
     known: Ids,
 }
@@ -76,7 +78,10 @@ pub(super) async fn load(
     let look = crate::appearance::load_in(conn, site).await?;
     let has_no_frame = look.has_no_frame();
     let front = pages::front_in(conn, site).await?;
+    let places = locations::site_in(conn, site).await?;
+    let places = places.and_then(|(id, _)| Some(by_id.get(id.as_str())?.to_string()));
     let snapshot = SiteSnapshot {
+        locations: places,
         replaces: Some(Replaces {
             menu: look.links,
             front: front.map(|(id, _)| id),
@@ -104,6 +109,7 @@ pub(super) async fn load(
         collections,
         items,
         has_no_frame,
+        has_locations: locations::on_in(conn, site).await?,
         known,
     })
 }

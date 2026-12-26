@@ -97,6 +97,7 @@ collection locations Some("locations")
           image
           text
       section
+      section
         container
           collection-list [grid-template-columns: 1fr 1fr 1fr]
             container
@@ -120,6 +121,8 @@ collection locations Some("locations")
                   text
                   text
                   text
+
+locations
 
 notes
   ContentType/acf-field-group ×1
