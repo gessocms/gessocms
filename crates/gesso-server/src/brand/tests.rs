@@ -486,6 +486,18 @@ async fn what_is_put_into_a_place_waits_for_head_office_if_it_has_to() {
         "{}",
         refused.text
     );
+    // Neither does it get past head office in a release of the location.
+    let release = json!({ "name": "Spring" });
+    let release = web.owner.post("/sites/s/releases", release).await;
+    let release = release.expect(201).json()["id"].clone();
+    let release = format!("/releases/{}", release.as_str().unwrap());
+    let into = json!({ "drafts": [place] });
+    let into = web.owner.post(&format!("{release}/entries"), into).await;
+    assert!(into.status.is_success(), "{}", into.text);
+    let check = web.owner.post(&format!("{release}/check"), json!({})).await;
+    let problems = check.expect(200).json()["problems"].to_string();
+    assert!(problems.contains("Head office reads this"), "{problems}");
+    web.owner.delete(&release).await;
     let ask = json!({ "kind": "content", "thing": place, "reason": "" });
     web.post("/home/requests", ask).await;
     let inbox = net.head.get("/requests").await;
