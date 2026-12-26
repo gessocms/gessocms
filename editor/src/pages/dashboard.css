@@ -95,6 +95,7 @@
 .access-policy [role=alert] { color: var(--bad); }
 .dashboard .invite-box p { font-size: var(--text-body); margin: 6px 0 14px; }
 .invite-box select, .invite-box input, .invite-box button { width: 100%; margin-bottom: 12px; }
+.editor-address code { overflow-wrap: anywhere; }
 .invite-box .editor-address button { width: auto; margin: 0; }
 @media (max-width: 980px) {
   .team-view { display: flex; flex-direction: column; align-items: stretch; }
