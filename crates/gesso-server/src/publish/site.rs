@@ -695,7 +695,7 @@ impl Site {
             let filled;
             (self, filled, missing) = super::blocking(move || {
                 let resolvers = self.resolvers();
-                let filled = super::parallel_by(1, &all, |shown| {
+                let filled = super::parallel_each(&all, |shown| {
                     let what = match &shown.what {
                         Which::Page(row) => Some(What::Page(row)),
                         Which::Item(id) => self.find(id).map(What::Item),

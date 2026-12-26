@@ -2,7 +2,7 @@
 //! They get the same checks as a draft that goes out alone, all on one reading
 //! of the site, so twenty of them take hardly longer than one.
 
-use super::super::parallel_by;
+use super::super::parallel_each;
 use super::samples::Trade;
 use super::*;
 use gesso_core::content::Collection;
@@ -192,7 +192,7 @@ pub(super) async fn look(
             .map(|read| has_page(read).then(|| filled.next().flatten()).flatten())
             .collect();
         let each: Vec<(&Read, Option<Filled>)> = all.iter().zip(pages).collect();
-        let looked = parallel_by(1, &each, |(read, filled)| match &read.row {
+        let looked = parallel_each(&each, |(read, filled)| match &read.row {
             Some(row) => desk.page(read, row, filled.as_ref()),
             None => desk.item(read, filled.as_ref()),
         });
