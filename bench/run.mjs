@@ -2,9 +2,11 @@
 // Measure systems, one at a time and in turns. See README.md.
 //
 //   node run.mjs <system>… [--rounds 3] [--quick] [--keep] [--beside <command>]
-//                [--browser <chromium>] [--binary <gesso> [--port <port>]]
+//                [--browser <chromium>] [--linux <gesso>]
+//                [--binary <gesso> [--port <port>]]
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -27,6 +29,8 @@ const { values: flags, positionals: names } = parseArgs({
     beside: { type: "string" },
     // Opens pages and the screen to change a post in this Chromium.
     browser: { type: "string" },
+    // A program for Linux to put into the container, instead of building the image.
+    linux: { type: "string" },
     binary: { type: "string" },
     port: { type: "string", default: "4984" },
   },
@@ -42,6 +46,14 @@ const plan = flags.quick
   ? { rounds: 1, starts: 1, settle: 3, idle: 5, warmup: 1, seconds: 2, rates: [50, 500], edits: 2 }
   : { rounds: 3, starts: 3, settle: 30, idle: 60, warmup: 5, seconds: 15, rates: [50, 500, 2000], edits: 5 };
 if (flags.rounds) plan.rounds = Number(flags.rounds);
+
+if (flags.linux) {
+  const folder = `${here}out/program/`;
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(flags.linux, `${folder}gesso`);
+  copyFileSync(`${here}systems/gesso/program.Dockerfile`, `${folder}Dockerfile`);
+  process.env.BENCH_GESSO = folder;
+}
 
 const posts = write(`${here}out`);
 const say = (text) => console.error(`${new Date().toTimeString().slice(0, 8)} ${text}`);
@@ -125,6 +137,10 @@ async function fill(id) {
     await system.setup({ url, posts: own, exec: place.exec, run: place.run, logs: place.logs });
     await until(url + system[kinds[0]].post(it.newest), (text) => text.includes(it.newest.title));
     result.place = place.describe();
+    if (flags.linux && id === "gesso") {
+      result.setup = result.setup.replace("Built from source.", "A program built before, in a container with Debian.");
+      result.program = { sha256: createHash("sha256").update(readFileSync(flags.linux)).digest("hex"), bytes: readFileSync(flags.linux).length };
+    }
     for (const kind of kinds) {
       const { post, list } = system[kind];
       for (const p of [own[0], own[Math.floor(POSTS / 2)], it.newest]) {

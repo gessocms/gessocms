@@ -3,7 +3,7 @@ name: bench-gesso
 services:
   web:
     build:
-      context: ../../..
+      context: ${BENCH_GESSO:-../../..}
     image: bench/gesso:local
     read_only: true
     cap_drop: [ALL]
