@@ -472,6 +472,14 @@ pub const FINDER_FILE: &str = "locations.json";
 /// Most locations that stand in the page of the finder itself.
 pub const FINDER_LISTED: usize = 300;
 
+/// What a block about locations shows. `None` for any other block.
+pub fn shown_in(node: &mut RenderNode) -> Option<&mut Given> {
+    match &mut node.special {
+        Some(Special::Addon(given)) if is_block(&given.block) => Some(given),
+        _ => None,
+    }
+}
+
 #[must_use]
 pub fn is_block(name: &str) -> bool {
     name.starts_with(OWN)

@@ -53,7 +53,11 @@ impl Look {
 /// the sentence around it is the same in every language.
 fn some_of(titles: &[String]) -> String {
     let shown: Vec<&str> = titles.iter().take(3).map(String::as_str).collect();
-    let more = if titles.len() > shown.len() { ", …" } else { "" };
+    let more = if titles.len() > shown.len() {
+        ", …"
+    } else {
+        ""
+    };
     format!("{}{more}", shown.join(", "))
 }
 

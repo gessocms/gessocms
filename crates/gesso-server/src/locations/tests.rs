@@ -569,6 +569,12 @@ async fn a_service_everywhere_except_at_three_and_then_nobody_forgets() {
         chain.head.get(&at("")).await.expect(200).json()["requests"],
         1
     );
+    let desk = |who: Value| who["waiting"].as_array().unwrap().len();
+    let path = format!("/sites/{SITE}/desk");
+    let home = chain.head.get(&path).await.expect(200).json();
+    assert_eq!(home["waiting"][0]["title"], "Shop 9 · Service 1");
+    assert_eq!(home["waiting"][0]["note"], "Our machine is broken.");
+    assert_eq!(desk(ann.get(&path).await.expect(200).json()), 0);
     ann.post(
         &at("/requests"),
         json!({ "ids": [open["requests"][0]["id"]], "yes": true }),

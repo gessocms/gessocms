@@ -117,7 +117,7 @@
   "HeadOffice.new": "New location",
   "HeadOffice.none": "No locations yet",
   "HeadOffice.off": "Locations are switched off",
-  "HeadOffice.off_help": "Turn on “Locations” in the marketplace to give each shop a page of its own.",
+  "HeadOffice.off_help": "Turn on “Locations” under Settings, Add-ons to give each shop a page of its own.",
   "HeadOffice.own": "Of its own",
   "HeadOffice.pages": {
     "one": "1 page",

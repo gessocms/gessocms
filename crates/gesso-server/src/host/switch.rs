@@ -428,7 +428,7 @@ const ASKS: &[&str] = &[
 /// Apps read the site and renew their sign-in. A tool that would change
 /// something says no itself, in words that the app can pass on.
 const APPS: &[(Method, &str)] = &[(Method::POST, "/mcp"), (Method::POST, "/oauth/token")];
-const ASKS_AT_THE_END: &[&str] = &["/design/preview", "/bound"];
+const ASKS_AT_THE_END: &[&str] = &["/design/preview", "/bound", "/locations/changes/check"];
 /// Taking access away, which cannot wait until something may be changed again.
 /// `*` stands for one name.
 const SHUTS: &[(Method, &str)] = &[

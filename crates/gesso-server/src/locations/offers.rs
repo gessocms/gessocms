@@ -5,6 +5,7 @@ use super::changes::offered_in;
 use super::{head_only, text, title_of, Desk};
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
+use crate::home::Waiting;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
@@ -342,6 +343,40 @@ impl WireBody for Answer {
             _ => Err(Fail::field("answer", "This text is too long.")),
         }
     }
+}
+
+/// What locations ask about services, for those who may say yes.
+pub(crate) async fn questions_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &AuthUser,
+) -> Result<Vec<Waiting>, DbError> {
+    let may = user.can(Permission::Publish) && !user.0.reach().is_limited();
+    if !may || !locations::on_in(conn, site).await? {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for ask in locations::requests_in(conn, site, None, 20).await? {
+        if ask.status != "open" {
+            break;
+        }
+        let ids = [&ask.location_id, &ask.item_id];
+        let mut names = Vec::new();
+        for id in ids {
+            let target = gesso_db::targets::info_in(conn, &Target::item(id)).await?;
+            names.extend(target.map(|target| target.title));
+        }
+        out.push(Waiting {
+            kind: "location_request".to_owned(),
+            id: ask.id,
+            title: names.join(" · "),
+            by: ask.asked_name,
+            note: ask.reason,
+            at: ask.asked_at,
+            ..Waiting::default()
+        });
+    }
+    Ok(out)
 }
 
 pub(super) async fn answer(

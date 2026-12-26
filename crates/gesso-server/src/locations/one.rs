@@ -91,7 +91,7 @@ pub(super) async fn open_in(conn: &mut SqliteConnection, site: &str, desk: &Desk
 }
 
 /// Whether a location offers an entry on `today`.
-fn offers(setup: &Setup, spot: &Spot, entry: &str, today: &str) -> bool {
+pub(super) fn offers(setup: &Setup, spot: &Spot, entry: &str, today: &str) -> bool {
     let rule = setup.fors.get(entry);
     if let Some(owner) = rule.and_then(|rule| rule.owner.as_ref()) {
         return *owner == spot.id;

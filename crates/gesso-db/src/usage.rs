@@ -106,6 +106,7 @@ impl Place {
             "appearance" | "site" => "the site settings".into(),
             "page_template" => format!("the saved template \"{title}\""),
             "review" => format!("a change that waits for review: {title}"),
+            "location_change" => format!("the change for many locations \"{title}\""),
             "captions" => format!("the captions of \"{title}\""),
             kind => format!("the {kind} \"{title}\""),
         }
@@ -183,6 +184,13 @@ const DOCUMENTS: &str = concat!(
     ", i.slug, i.deleted_at IS NOT NULL, 0, s.snapshot_json
       FROM schedules s JOIN items i ON i.id = s.target_id
       JOIN collections c ON c.id = i.collection_id WHERE s.status = 'pending'
+    UNION ALL SELECT 'location_change', id, site_id, title, NULL, 0, 1, act FROM location_changes
+      WHERE back_at IS NULL
+    UNION ALL SELECT 'page', p.id, p.site_id, t.title, p.slug, p.deleted_at IS NOT NULL, 1, b.body
+      FROM location_trials t JOIN pages p ON p.id = t.page_id
+      JOIN (SELECT collection_id AS trial, tree_json AS body FROM location_trials
+            UNION ALL SELECT collection_id, seo_json FROM location_trials
+           ) b ON b.trial = t.collection_id
     UNION ALL SELECT 'field', f.id, c.site_id, f.name, NULL, 0, 0, f.options_json
       FROM fields f JOIN collections c ON c.id = f.collection_id
     UNION ALL SELECT 'appearance', site_id, site_id, '', NULL, 0, 1, document FROM site_appearance
@@ -522,6 +530,7 @@ fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str
         "form" => "form",
         "plugin" => "plugin",
         "review" => "review",
+        "location_change" => "location_change",
         "page_template" => "page_template",
         "site" => "site",
         _ => return in_appearance(body, target),
@@ -799,6 +808,29 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_change_for_many_locations_uses_its_picture_until_it_is_taken_back() {
+        let pool = everywhere(ID).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let act = json!({ "does": "field", "field": "photo", "value": OTHER });
+        sqlx::query(
+            "INSERT INTO location_changes (id, site_id, title, act, at, created_at)
+             VALUES ('n', 's', 'Summer', ?, '{}', 0)",
+        )
+        .bind(act.to_string())
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        let usage = find(&mut conn, Target::Media(OTHER)).await.unwrap();
+        assert_eq!(seen(&usage), [("location_change", "n", false, true, false)]);
+        sqlx::query("UPDATE location_changes SET back_at = 1")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        let usage = find(&mut conn, Target::Media(OTHER)).await.unwrap();
+        assert!(usage.is_empty());
     }
 
     /// The draft has moved on, and the plan still puts the old picture online.

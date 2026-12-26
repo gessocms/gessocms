@@ -22,6 +22,8 @@
 .loc-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .loc-list > li { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .loc-list > li:first-child { border-top: 0; }
+button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--medium); text-align: left; cursor: pointer; }
+.loc-list > .is-open > * { flex: 1 1 100%; }
 .loc-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .loc-name > :is(span, small, q) { display: block; }
 .loc-list q { color: var(--muted); overflow-wrap: anywhere; }

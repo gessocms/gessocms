@@ -6,12 +6,16 @@
 //! what, changes for many, and the questions of a location. Whoever works on a
 //! part of the site gets only their own locations here.
 
+mod canvas;
 mod changes;
 mod offers;
 mod one;
 mod table;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use canvas::fill_in;
+pub(crate) use offers::questions_in;
 
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;

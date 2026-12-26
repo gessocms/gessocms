@@ -119,6 +119,7 @@ const DID: Record<string, string> = {
   review: t('pages.waiting.review'),
   changes: t('pages.waiting.changes'),
   request: t('pages.waiting.request'),
+  location_request: t('pages.waiting.request'),
   unread: t('pages.waiting.unread'),
   comment: t('pages.waiting.comment'),
   reply: t('pages.waiting.reply'),
@@ -169,14 +170,14 @@ export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, st
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
-export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes'].includes(kind);
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'location_request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
 export const isSaid = (kind: string): boolean => !/^(schedule|end)_|^release_(failed|cancelled|published)$/.test(kind) && !['app_connected', 'key_made', 'api_key_made'].includes(kind);
 
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
-  ['review', 'request', 'suggestion', 'suggested', 'release_review'].includes(kind) ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
+  ['review', 'request', 'location_request', 'suggestion', 'suggested', 'release_review'].includes(kind) ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
 
 type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'> & Partial<Pick<Waiting, 'id' | 'releaseId'>>;
 
@@ -184,6 +185,7 @@ type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId
 export function placeOf({ kind, id = '', pageId, itemId, threadId, reviewId, releaseId }: Place): string {
   if (kind === 'api_key_made') return '?tab=API%20keys';
   if (kind === 'app_connected' || kind === 'key_made') return '?tab=AI%20apps';
+  if (kind === 'location_request') return '?tab=Locations&view=services';
   if (releaseId) return '?release=' + encodeURIComponent(releaseId);
   if (kind === 'suggestion' || (kind === 'suggested' && !threadId)) return '?change=' + encodeURIComponent(id);
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);

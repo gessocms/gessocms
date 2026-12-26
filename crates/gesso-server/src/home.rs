@@ -171,7 +171,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
     /// `review`, `changes`, `request`, `unread`, `suggestion` of an app,
-    /// `suggested` by a person, or the kind of a notification.
+    /// `suggested` by a person, `location_request` of somebody who works for a
+    /// location, or the kind of a notification.
     pub kind: String,
     /// Of the notification, which is marked as read, or of the request.
     pub id: String,
@@ -530,6 +531,7 @@ async fn desk(
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let mut waiting = waiting(&mut tx, &site, &user).await?;
+    waiting.extend(crate::locations::questions_in(&mut tx, &site, &user).await?);
     let (more, seen) = from_outside(&mut tx, &site, &user, &mut waiting).await?;
     let comments = match user.can(Permission::Comment) {
         true => open_comments(&mut tx, &site, &user.0.reach()).await?,

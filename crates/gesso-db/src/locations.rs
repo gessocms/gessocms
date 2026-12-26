@@ -355,15 +355,25 @@ pub async fn entries_in(
     conn: &mut SqliteConnection,
     collection: &str,
 ) -> Result<Vec<Entry>, DbError> {
+    first_in(conn, collection, -1).await
+}
+
+/// The first few of them.
+pub async fn first_in(
+    conn: &mut SqliteConnection,
+    collection: &str,
+    most: i64,
+) -> Result<Vec<Entry>, DbError> {
     let rows: Vec<(String, String, String, bool, bool, i64)> = sqlx::query_as(
         "SELECT i.id, i.slug, i.data_json, i.published_at IS NOT NULL,
                 i.published_at IS NOT NULL AND (i.data_json <> i.published_data_json
                     OR i.slug <> i.published_slug OR i.seo_json <> i.published_seo_json),
                 i.updated_at
          FROM items i WHERE i.collection_id = ? AND i.deleted_at IS NULL AND instr(i.slug, '/') = 0
-         ORDER BY i.slug",
+         ORDER BY i.slug LIMIT ?",
     )
     .bind(collection)
+    .bind(most)
     .fetch_all(conn)
     .await?;
     let read = |(id, slug, data, live, edited, updated_at): (_, _, String, _, _, _)| {
