@@ -555,6 +555,34 @@ async fn the_content_api_knows_the_languages() {
     assert_eq!(pages["items"][1]["translations"][0]["language"], "pt-BR");
 }
 
+/// The box of each language looks into the list of that language, and the one
+/// of the main language is not touched when there is a second.
+#[tokio::test]
+async fn a_search_box_finds_pages_in_its_own_language() {
+    let paper = Paper::new().await;
+    let put = json!({ "patch": [{ "op": "insert", "parent": paper.about, "index": 0,
+        "node": { "id": "01J00000000000000000000VSE", "kind": "search" } }], "keep": true });
+    let to = format!("/sites/s/pages/{}/changes", paper.about);
+    paper.owner.post(&to, put).await.expect(201);
+    let about = format!("/pages/{}", paper.about);
+    paper.owner.publish(&about).await.expect(200);
+    let script = |html: &str| {
+        let (_, src) = html.split_once("src=\"/media/gesso/search-").unwrap();
+        let name = src.split('"').next().unwrap();
+        paper.read(&format!("media/gesso/search-{name}"))
+    };
+    let main = paper.read("about/index.html");
+    assert!(script(&main).contains("`/search.json`"));
+    paper.speak(json!(["pt-BR"])).await;
+    assert_eq!(paper.read("about/index.html"), main);
+    let texts = json!({ "$title": "Sobre", "01J0000000000000000000000T.text": "Quem somos" });
+    paper.say(&about, "pt-BR", texts).await;
+    let own = script(&paper.read("pt-br/sobre/index.html"));
+    assert!(own.contains("`/pt-br/search.json`"), "{own}");
+    assert!(script(&paper.read("about/index.html")).contains("`/search.json`"));
+    paper.app.same_as_a_full_build().await;
+}
+
 /// A page, what it is in another language, and a shared part in both go online
 /// with one release, and one step takes all of it back.
 #[tokio::test]

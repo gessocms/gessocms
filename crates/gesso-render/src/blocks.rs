@@ -416,13 +416,6 @@ fn write_search(out: &mut String, site: &RenderSite, class: &str) {
     let _ = write!(out, "<form class=\"{class}\" role=\"search\"");
     attr(out, "data-results", &words.results);
     attr(out, "data-nothing", &words.nothing);
-    if !site.folder.is_empty() {
-        attr(
-            out,
-            "data-index",
-            &format!("/{}/{}", site.folder, crate::search::FILE),
-        );
-    }
     out.push_str("><input type=\"search\" name=\"q\" autocomplete=\"off\"");
     attr(out, "aria-label", &words.search);
     attr(out, "placeholder", &words.search);

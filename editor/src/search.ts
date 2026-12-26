@@ -39,9 +39,8 @@ export function around([, , , description, text]: Entry, query: string): string 
   return (from ? '…' : '') + text.slice(from, from + 120).trim() + (from + 120 < text.length ? '…' : '');
 }
 
-/** Each language of a site has a list of its own. */
-const load = (list = '/search.json') =>
-  (index ??= fetch(list)
+const load = () =>
+  (index ??= fetch('/search.json')
     .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
     .then(({ pages }) => pages)
     // Asked again the next time somebody goes to the box.
@@ -53,7 +52,7 @@ function start(form: HTMLFormElement): void {
   const list = form.querySelector('ol')!;
   const show = async () => {
     const query = input.value.trim();
-    const found = query ? find(await load(form.dataset.index), query) : [];
+    const found = query ? find(await load(), query) : [];
     // Somebody typed on while the list was on its way.
     if (query !== input.value.trim()) return;
     const says = !query ? '' : found.length ? form.dataset.results!.replace('{n}', String(found.length)) : form.dataset.nothing!;
@@ -77,7 +76,7 @@ function start(form: HTMLFormElement): void {
       list.append(item);
     }
   };
-  input.addEventListener('focus', () => load(form.dataset.index), { once: true });
+  input.addEventListener('focus', load, { once: true });
   input.addEventListener('input', show);
   form.addEventListener('submit', (event) => {
     event.preventDefault();

@@ -10,6 +10,7 @@ use gesso_render::{
     MODES_SCRIPT,
 };
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -42,8 +43,13 @@ pub(crate) async fn head(
             src: name,
             site: site_id.to_owned(),
         }),
-        search: search_script().map(|script| script_name("search", &script)),
+        search: search_src(""),
     })
+}
+
+/// Address of the script behind the search boxes of one language.
+pub(crate) fn search_src(folder: &str) -> Option<String> {
+    search_script(folder).map(|script| script_name("search", &script))
 }
 
 /// Address of a script this build ships, by content hash.
@@ -69,10 +75,14 @@ pub(crate) fn files(
             files.push((tag.src.trim_start_matches('/').to_owned(), script));
         }
     }
-    let searched = pages.iter().any(|page| page.outside.search);
-    let search = site.head.search.as_ref().filter(|_| searched);
-    if let Some((src, script)) = search.zip(search_script()) {
-        files.push((src.trim_start_matches('/').to_owned(), script));
+    let searched = pages.iter().filter(|page| page.outside.search);
+    let searched = searched.filter(|_| site.head.search.is_some());
+    let folders: BTreeSet<&str> = searched
+        .map(|page| site.language_at(&page.slug).map_or("", |own| &*own.folder))
+        .collect();
+    for script in folders.into_iter().filter_map(search_script) {
+        let name = script_name("search", &script);
+        files.push((name.trim_start_matches('/').to_owned(), script));
     }
     if let Some(path) = modes_script(&site.shell) {
         let script = MODES_SCRIPT.as_bytes().to_vec();
