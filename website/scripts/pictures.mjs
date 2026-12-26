@@ -157,7 +157,7 @@ try {
     await change(ana, weddings, [{ op: 'set', id: words, prop: 'text', value: 'Tell us the date and the colours. We make a drawing for you first, free of charge.' }]);
     const { revision, metadata } = await call(editor, 'GET', `/api/editor/pages/${weddings}/seo`);
     await call(editor, 'PUT', `/api/editor/pages/${weddings}/seo`, { revision, metadata: { ...metadata, description: 'Flowers for your wedding, made in our shop in Hove.' } });
-    for (const [name, size, more] of [['publish', { width: 1360, height: 1000 }], ['phone-publish', { width: 360, height: 800 }, phone]]) {
+    for (const [name, size, more] of [['publish', { width: 1360, height: 1000 }], ['phone-publish', { width: 320, height: 800 }, phone]]) {
       await looks(name, state, size, async (page) => {
         await openEditor(page, base, weddings, '#edit');
         await button(page.locator('.topbar'), 'Publish').click();

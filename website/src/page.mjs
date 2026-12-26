@@ -104,6 +104,7 @@ function apps({ site, picture }) {
     </div>
     <figure>
       ${picture('review', 'A suggestion from Claude in Gesso: roses from 12 to 15 euros on two pages. Each page shows the text now and with the suggestion, with the buttons Discard and Keep.', { phone: 'phone-review', tablet: 'tablet-review', sizes: '(min-width: 1240px) 1144px, 94vw' })}
+      <figcaption>For this picture a script played the part of Claude. The screen is the real one.</figcaption>
     </figure>
       ${rows([
         ['What it never gets', never],
