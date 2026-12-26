@@ -1,0 +1,1048 @@
+{
+  "Added.about": [
+    "What locations wrote themselves. A change of the layout keeps all of it.",
+    "Lo que escribieron las propias sedes. Un cambio de la maquetación lo conserva todo."
+  ],
+  "Added.gone": [
+    "A part that the layout no longer has",
+    "Una parte que la maquetación ya no tiene"
+  ],
+  "Added.loading": [
+    "Loading what locations added",
+    "Cargando lo que añadieron las sedes"
+  ],
+  "Added.lost": [
+    "not shown, its place is gone",
+    "no se ve, su lugar ya no está"
+  ],
+  "Added.none": [
+    "No location has added anything",
+    "Ninguna sede ha añadido nada"
+  ],
+  "Added.none_help": [
+    "In Build, make a part of the layout “Free to change”, or a box a place where locations may add something.",
+    "En Construir, deja una parte de la maquetación “Libre para cambiar”, o haz de una caja un lugar donde las sedes pueden añadir algo."
+  ],
+  "Added.own": [
+    "Their own versions",
+    "Sus propias versiones"
+  ],
+  "Added.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Added.replace": [
+    "Replace theirs",
+    "Reemplazar lo suyo"
+  ],
+  "Added.sections": [
+    "Sections",
+    "Secciones"
+  ],
+  "Added.use": [
+    "Use for all locations",
+    "Usar en todas las sedes"
+  ],
+  "Added.versions": [
+    {
+      "one": "1 location has its own version.",
+      "other": "{count} locations have their own version."
+    },
+    {
+      "one": "1 sede tiene su propia versión.",
+      "other": "{count} sedes tienen su propia versión."
+    }
+  ],
+  "ChangeForm.add": [
+    "Add it to theirs",
+    "Añadirlo a lo suyo"
+  ],
+  "ChangeForm.clock": [
+    "On the clock of each location. Empty is now.",
+    "En el reloj de cada sede. Vacío es ahora."
+  ],
+  "ChangeForm.facts": [
+    "Facts of the locations",
+    "Datos de las sedes"
+  ],
+  "ChangeForm.few": [
+    "First a few, all the others later",
+    "Primero unas pocas, las demás después"
+  ],
+  "ChangeForm.few_which": [
+    "Which ones first?",
+    "¿Cuáles primero?"
+  ],
+  "ChangeForm.from": [
+    "Begins",
+    "Empieza"
+  ],
+  "ChangeForm.keep": [
+    "They keep theirs",
+    "Conservan lo suyo"
+  ],
+  "ChangeForm.look": [
+    "See what changes",
+    "Ver qué cambia"
+  ],
+  "ChangeForm.more": [
+    "Name, time and a trial",
+    "Nombre, hora y una prueba"
+  ],
+  "ChangeForm.name": [
+    "Name of this change",
+    "Nombre de este cambio"
+  ],
+  "ChangeForm.named": [
+    "{what} changed",
+    "{what}: cambio"
+  ],
+  "ChangeForm.new_price": [
+    "New price",
+    "Precio nuevo"
+  ],
+  "ChangeForm.own": [
+    {
+      "one": "One of them has a value of its own.",
+      "other": "{count} of them have a value of their own."
+    },
+    {
+      "one": "Una de ellas tiene un valor propio.",
+      "other": "{count} de ellas tienen un valor propio."
+    }
+  ],
+  "ChangeForm.page": [
+    "On their pages",
+    "En sus páginas"
+  ],
+  "ChangeForm.place": [
+    "Where on the page?",
+    "¿Dónde en la página?"
+  ],
+  "ChangeForm.plan": [
+    "Plan it",
+    "Programar"
+  ],
+  "ChangeForm.price": [
+    "Price of a service",
+    "Precio de un servicio"
+  ],
+  "ChangeForm.publish": [
+    {
+      "one": "Publish at 1 location",
+      "other": "Publish at {count} locations"
+    },
+    {
+      "one": "Publicar en 1 sede",
+      "other": "Publicar en {count} sedes"
+    }
+  ],
+  "ChangeForm.reaches": [
+    {
+      "one": "This changes 1 location.",
+      "other": "This changes {count} locations."
+    },
+    {
+      "one": "Esto cambia 1 sede.",
+      "other": "Esto cambia {count} sedes."
+    }
+  ],
+  "ChangeForm.replace": [
+    "Replace theirs",
+    "Reemplazar lo suyo"
+  ],
+  "ChangeForm.same": [
+    "The same text everywhere",
+    "El mismo texto en todas partes"
+  ],
+  "ChangeForm.same_help": [
+    "All locations you choose show the shared text again. Their own versions are kept, and come back when you take this back.",
+    "Todas las sedes que elijas muestran de nuevo el texto compartido. Sus versiones propias se guardan y vuelven si deshaces esto."
+  ],
+  "ChangeForm.section": [
+    "A section for the page of each location",
+    "Una sección para la página de cada sede"
+  ],
+  "ChangeForm.service": [
+    "Service",
+    "Servicio"
+  ],
+  "ChangeForm.until": [
+    "Ends",
+    "Termina"
+  ],
+  "ChangeForm.until_help": [
+    "Empty is until you take it back.",
+    "Vacío es hasta que lo deshagas."
+  ],
+  "ChangeForm.what": [
+    "What changes?",
+    "¿Qué cambia?"
+  ],
+  "ChangeForm.where": [
+    "At which locations?",
+    "¿En qué sedes?"
+  ],
+  "Changes.about": [
+    "What was changed once for many locations. Each change can be taken back everywhere at once, and what a location wrote itself comes back with that.",
+    "Lo que se cambió una vez para varias sedes. Cada cambio se puede deshacer en todas partes a la vez, y con ello vuelve lo que cada sede escribió."
+  ],
+  "Changes.back": [
+    "Taken back",
+    "Deshecho"
+  ],
+  "Changes.by": [
+    "{by}, {at}",
+    "{by}, {at}"
+  ],
+  "Changes.ended": [
+    "Over",
+    "Terminado"
+  ],
+  "Changes.everywhere": [
+    "On all the others too",
+    "También en todas las demás"
+  ],
+  "Changes.everywhere_done": [
+    "It is online everywhere you chose.",
+    "Está en línea en todas las que elegiste."
+  ],
+  "Changes.few": [
+    "At a few first",
+    "Primero en unas pocas"
+  ],
+  "Changes.from": [
+    "from {at}",
+    "desde {at}"
+  ],
+  "Changes.loading": [
+    "Loading the changes",
+    "Cargando los cambios"
+  ],
+  "Changes.none": [
+    "Nothing was changed for many yet",
+    "Todavía no se cambió nada para varias"
+  ],
+  "Changes.none_help": [
+    "Holiday hours for one state, a new price or a notice on every page: do it once here.",
+    "El horario de un festivo para una región, un precio nuevo o un aviso en todas las páginas: hazlo aquí una vez."
+  ],
+  "Changes.online": [
+    "Online",
+    "En línea"
+  ],
+  "Changes.open": [
+    "Open",
+    "Abrir"
+  ],
+  "Changes.own": [
+    {
+      "one": "1 location keeps its own version.",
+      "other": "{count} locations keep their own version."
+    },
+    {
+      "one": "1 sede conserva su propia versión.",
+      "other": "{count} sedes conservan su propia versión."
+    }
+  ],
+  "Changes.planned": [
+    "Planned",
+    "Programado"
+  ],
+  "Changes.progress": [
+    "Online at {live} of {of}",
+    "En línea en {live} de {of}"
+  ],
+  "Changes.replace": [
+    "Replace theirs",
+    "Reemplazar lo suyo"
+  ],
+  "Changes.replaced": [
+    "All of them say the same now.",
+    "Todas dicen lo mismo ahora."
+  ],
+  "Changes.take_back": [
+    "Take it back",
+    "Deshacer"
+  ],
+  "Changes.taken": [
+    "Taken back everywhere.",
+    "Deshecho en todas partes."
+  ],
+  "Changes.trial": [
+    {
+      "one": "1 location shows the new layout.",
+      "other": "{count} locations show the new layout."
+    },
+    {
+      "one": "1 sede muestra la nueva maquetación.",
+      "other": "{count} sedes muestran la nueva maquetación."
+    }
+  ],
+  "Changes.trial_begun": [
+    "The new layout is online at the locations you chose.",
+    "La nueva maquetación está en línea en las sedes que elegiste."
+  ],
+  "Changes.trial_end": [
+    "End the trial",
+    "Terminar la prueba"
+  ],
+  "Changes.trial_ended": [
+    "All locations have the same layout again.",
+    "Todas las sedes tienen de nuevo la misma maquetación."
+  ],
+  "Changes.trial_help": [
+    "Publish the layout to use it everywhere, or end the trial.",
+    "Publica la maquetación para usarla en todas partes, o termina la prueba."
+  ],
+  "Changes.try": [
+    "Try the new layout at a few",
+    "Probar la nueva maquetación en unas pocas"
+  ],
+  "Changes.try_help": [
+    "The draft of the layout goes online at the locations you choose. All the others keep the layout they have until you publish it.",
+    "El borrador de la maquetación sale en las sedes que elijas. Las demás conservan la maquetación que tienen hasta que la publiques."
+  ],
+  "Changes.until": [
+    "until {at}",
+    "hasta {at}"
+  ],
+  "Changes.working": [
+    "One moment …",
+    "Un momento …"
+  ],
+  "Design.fixed": [
+    "Fixed",
+    "Fijo"
+  ],
+  "Design.free": [
+    "Free to change",
+    "Libre para cambiar"
+  ],
+  "Design.name": [
+    "What locations read for this place",
+    "Qué leen las sedes para este lugar"
+  ],
+  "Design.place": [
+    "Locations may add here",
+    "Las sedes pueden añadir aquí"
+  ],
+  "Design.title": [
+    "Locations",
+    "Sedes"
+  ],
+  "Design.values": [
+    "Write {city} in a text and each page shows its own. You can use: {names}",
+    "Escribe {city} en un texto y cada página muestra el suyo. Puedes usar: {names}"
+  ],
+  "Design.where": [
+    "Shown at",
+    "Se ve en"
+  ],
+  "Design.who": [
+    "What may locations do with it?",
+    "¿Qué pueden hacer las sedes con esto?"
+  ],
+  "HeadOffice.about": [
+    "Each location has a page of its own from one layout. Change something once for all of them, for a group or for a few.",
+    "Cada sede tiene una página propia a partir de una sola maquetación. Cambia algo una vez para todas, para un grupo o para algunas."
+  ],
+  "HeadOffice.all_groups": [
+    "All groups",
+    "Todos los grupos"
+  ],
+  "HeadOffice.any_state": [
+    "Any state",
+    "Cualquier estado"
+  ],
+  "HeadOffice.ask_owner": [
+    "Ask an owner of this site to set them up.",
+    "Pide a un propietario de este sitio que las configure."
+  ],
+  "HeadOffice.change": [
+    "Change for many",
+    "Cambiar para varias"
+  ],
+  "HeadOffice.change_picked": [
+    {
+      "one": "Change this one",
+      "other": "Change these {count}"
+    },
+    {
+      "one": "Cambiar esta",
+      "other": "Cambiar estas {count}"
+    }
+  ],
+  "HeadOffice.count": [
+    {
+      "one": "1 location",
+      "other": "{count} locations"
+    },
+    {
+      "one": "1 sede",
+      "other": "{count} sedes"
+    }
+  ],
+  "HeadOffice.empty": [
+    "Add your first location",
+    "Añade tu primera sede"
+  ],
+  "HeadOffice.empty_help": [
+    "Write one, or bring all of them from a spreadsheet with “All facts as a table”.",
+    "Escribe una, o trae todas de una hoja de cálculo con “Todos los datos en una tabla”."
+  ],
+  "HeadOffice.group": [
+    "Group",
+    "Grupo"
+  ],
+  "HeadOffice.groups": [
+    "Groups",
+    "Grupos"
+  ],
+  "HeadOffice.loading": [
+    "Loading the locations",
+    "Cargando las sedes"
+  ],
+  "HeadOffice.location": [
+    "Location",
+    "Sede"
+  ],
+  "HeadOffice.more": [
+    "Show {count} more",
+    "Mostrar {count} más"
+  ],
+  "HeadOffice.new": [
+    "New location",
+    "Nueva sede"
+  ],
+  "HeadOffice.none": [
+    "No locations yet",
+    "Todavía no hay sedes"
+  ],
+  "HeadOffice.off": [
+    "Locations are switched off",
+    "Las sedes están desactivadas"
+  ],
+  "HeadOffice.off_help": [
+    "Turn on “Locations” in the marketplace to give each shop a page of its own.",
+    "Activa “Locations” en el marketplace para dar a cada tienda una página propia."
+  ],
+  "HeadOffice.own": [
+    "Of its own",
+    "Propio"
+  ],
+  "HeadOffice.pages": [
+    {
+      "one": "1 page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "1 página",
+      "other": "{count} páginas"
+    }
+  ],
+  "HeadOffice.pick": [
+    "Pick {name}",
+    "Elegir {name}"
+  ],
+  "HeadOffice.pick_all": [
+    "Pick all",
+    "Elegir todas"
+  ],
+  "HeadOffice.rule_ask": [
+    "They ask head office before a service is switched on or off",
+    "Preguntan a la central antes de activar o quitar un servicio"
+  ],
+  "HeadOffice.rule_pages": [
+    "They may have pages of their own",
+    "Pueden tener páginas propias"
+  ],
+  "HeadOffice.rule_prices": [
+    "They may set a price of their own and add a sentence",
+    "Pueden poner un precio propio y añadir una frase"
+  ],
+  "HeadOffice.rule_sections": [
+    "They may add sections where the layout has a place for them",
+    "Pueden añadir secciones donde la maquetación tiene un lugar para ello"
+  ],
+  "HeadOffice.rule_services": [
+    "They may add services that only they offer",
+    "Pueden añadir servicios que solo ellas ofrecen"
+  ],
+  "HeadOffice.rules": [
+    "What locations may do",
+    "Qué pueden hacer las sedes"
+  ],
+  "HeadOffice.rules_people": [
+    "Who works for which location is decided under Settings, Team.",
+    "Quién trabaja para qué sede se decide en Ajustes, Equipo."
+  ],
+  "HeadOffice.sections": [
+    {
+      "one": "1 section",
+      "other": "{count} sections"
+    },
+    {
+      "one": "1 sección",
+      "other": "{count} secciones"
+    }
+  ],
+  "HeadOffice.set_up": [
+    "Set up locations",
+    "Configurar sedes"
+  ],
+  "HeadOffice.set_up_help": [
+    "This makes three content types: locations, services, and news and offers. A site that has them keeps what is in them.",
+    "Esto crea tres tipos de contenido: sedes, servicios y novedades y ofertas. Un sitio que ya los tiene conserva lo que hay en ellos."
+  ],
+  "HeadOffice.state": [
+    "State",
+    "Estado"
+  ],
+  "HeadOffice.table": [
+    "All facts as a table",
+    "Todos los datos en una tabla"
+  ],
+  "HeadOffice.table_drafts": [
+    "Visitors see it once you publish the locations.",
+    "Los visitantes lo ven cuando publiques las sedes."
+  ],
+  "HeadOffice.table_found": [
+    "This changes {changed} locations and adds {added}.",
+    "Esto cambia {changed} sedes y añade {added}."
+  ],
+  "HeadOffice.table_help": [
+    "Take all addresses, phone numbers and opening hours to a spreadsheet, change them there, and bring the file back. You see what it changes before anything is saved.",
+    "Lleva todas las direcciones, teléfonos y horarios a una hoja de cálculo, cámbialos allí y trae el archivo de vuelta. Ves qué cambia antes de que se guarde algo."
+  ],
+  "HeadOffice.table_in": [
+    "Bring a CSV file",
+    "Traer un archivo CSV"
+  ],
+  "HeadOffice.table_line": [
+    "Line {row}, {field}: {message}",
+    "Línea {row}, {field}: {message}"
+  ],
+  "HeadOffice.table_out": [
+    "Save as CSV",
+    "Guardar como CSV"
+  ],
+  "HeadOffice.table_problems": [
+    {
+      "one": "One line has to be repaired first. Nothing is saved until then.",
+      "other": "{count} lines have to be repaired first. Nothing is saved until then."
+    },
+    {
+      "one": "Hay que corregir una línea antes. Hasta entonces no se guarda nada.",
+      "other": "Hay que corregir {count} líneas antes. Hasta entonces no se guarda nada."
+    }
+  ],
+  "HeadOffice.table_reading": [
+    "Reading the table …",
+    "Leyendo la tabla …"
+  ],
+  "HeadOffice.table_same": [
+    "This table says what the locations say already.",
+    "Esta tabla dice lo que las sedes ya dicen."
+  ],
+  "HeadOffice.table_save": [
+    "Save as drafts",
+    "Guardar como borradores"
+  ],
+  "HeadOffice.table_unknown": [
+    "These columns are left out: {names}",
+    "Estas columnas se dejan fuera: {names}"
+  ],
+  "HeadOffice.versions": [
+    {
+      "one": "1 own version",
+      "other": "{count} own versions"
+    },
+    {
+      "one": "1 versión propia",
+      "other": "{count} versiones propias"
+    }
+  ],
+  "HeadOffice.with_own": [
+    "With something of its own",
+    "Con algo propio"
+  ],
+  "HeadOffice.written": [
+    {
+      "one": "1 location was saved as a draft.",
+      "other": "{count} locations were saved as drafts."
+    },
+    {
+      "one": "1 sede se guardó como borrador.",
+      "other": "{count} sedes se guardaron como borradores."
+    }
+  ],
+  "HeadOffice.yours": [
+    "The locations you work for.",
+    "Las sedes para las que trabajas."
+  ],
+  "Parts.add_page": [
+    "Add a page",
+    "Añadir una página"
+  ],
+  "Parts.add_section": [
+    "Add a section",
+    "Añadir una sección"
+  ],
+  "Parts.ask": [
+    "Ask head office",
+    "Preguntar a la central"
+  ],
+  "Parts.ask_about": [
+    "Head office gets your question and answers it.",
+    "La central recibe tu pregunta y la responde."
+  ],
+  "Parts.ask_off": [
+    "Stop offering “{title}”",
+    "Dejar de ofrecer “{title}”"
+  ],
+  "Parts.ask_on": [
+    "Offer “{title}”",
+    "Ofrecer “{title}”"
+  ],
+  "Parts.asked": [
+    "Head office was asked.",
+    "Se preguntó a la central."
+  ],
+  "Parts.button": [
+    "Button",
+    "Botón"
+  ],
+  "Parts.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Parts.changes": [
+    {
+      "one": "One change of head office counts here: {titles}.",
+      "other": "{count} changes of head office count here: {titles}."
+    },
+    {
+      "one": "Un cambio de la central vale aquí: {titles}.",
+      "other": "{count} cambios de la central valen aquí: {titles}."
+    }
+  ],
+  "Parts.day": [
+    "From which day?",
+    "¿Desde qué día?"
+  ],
+  "Parts.day_help": [
+    "Leave it empty for as soon as possible.",
+    "Déjalo vacío para cuanto antes."
+  ],
+  "Parts.declined": [
+    "Declined: {answer}",
+    "Rechazado: {answer}"
+  ],
+  "Parts.down": [
+    "Move down",
+    "Bajar"
+  ],
+  "Parts.free": [
+    "Texts and pictures you can change",
+    "Textos e imágenes que puedes cambiar"
+  ],
+  "Parts.free_help": [
+    "Everybody has these. What you write here shows only on the page of this location.",
+    "Todas las sedes tienen estos. Lo que escribas aquí solo se ve en la página de esta sede."
+  ],
+  "Parts.from": [
+    "from {day}",
+    "desde el {day}"
+  ],
+  "Parts.heading": [
+    "Heading",
+    "Título"
+  ],
+  "Parts.loading": [
+    "Loading what belongs to this location",
+    "Cargando lo que es de esta sede"
+  ],
+  "Parts.lost": [
+    "Sections without a place",
+    "Secciones sin lugar"
+  ],
+  "Parts.lost_help": [
+    "Head office took away the place they stood in. Visitors do not see them until you move them.",
+    "La central quitó el lugar donde estaban. Los visitantes no las ven hasta que las muevas."
+  ],
+  "Parts.name": [
+    "What is it called?",
+    "¿Cómo se llama?"
+  ],
+  "Parts.new": [
+    "New: {one}",
+    "Nuevo: {one}"
+  ],
+  "Parts.new_page": [
+    "New page",
+    "Página nueva"
+  ],
+  "Parts.news": [
+    "News and offers of this location",
+    "Novedades y ofertas de esta sede"
+  ],
+  "Parts.offered": [
+    "What this location offers",
+    "Qué ofrece esta sede"
+  ],
+  "Parts.offered_ask": [
+    "Head office answers before something changes for visitors.",
+    "La central responde antes de que algo cambie para los visitantes."
+  ],
+  "Parts.offered_now": [
+    "What you switch here changes for visitors at once.",
+    "Lo que cambies aquí cambia enseguida para los visitantes."
+  ],
+  "Parts.own": [
+    "Your version",
+    "Tu versión"
+  ],
+  "Parts.own_note": [
+    "A sentence for this location",
+    "Una frase para esta sede"
+  ],
+  "Parts.own_price": [
+    "Price at this location",
+    "Precio en esta sede"
+  ],
+  "Parts.own_price_help": [
+    "Empty is the price of all locations: {price}",
+    "Vacío es el precio de todas las sedes: {price}"
+  ],
+  "Parts.page_address": [
+    "Last part of its address",
+    "Última parte de su dirección"
+  ],
+  "Parts.page_address_help": [
+    "Small letters, digits and hyphens.",
+    "Letras minúsculas, cifras y guiones."
+  ],
+  "Parts.page_address_taken": [
+    "Another of your pages has this address.",
+    "Otra página tuya tiene esta dirección."
+  ],
+  "Parts.page_sections": [
+    "What is on it",
+    "Qué hay en ella"
+  ],
+  "Parts.page_title": [
+    "Name of the page",
+    "Nombre de la página"
+  ],
+  "Parts.pages": [
+    "Your own pages",
+    "Tus propias páginas"
+  ],
+  "Parts.pages_help": [
+    "A page about your team, for example. It stands below the page of this location.",
+    "Una página sobre tu equipo, por ejemplo. Está debajo de la página de esta sede."
+  ],
+  "Parts.picture": [
+    "Picture",
+    "Imagen"
+  ],
+  "Parts.place": [
+    "Your sections",
+    "Tus secciones"
+  ],
+  "Parts.price": [
+    "Price",
+    "Precio"
+  ],
+  "Parts.put_in": [
+    "Move to “{place}”",
+    "Mover a “{place}”"
+  ],
+  "Parts.reason": [
+    "Why?",
+    "¿Por qué?"
+  ],
+  "Parts.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "Parts.remove_page": [
+    "Remove this page",
+    "Quitar esta página"
+  ],
+  "Parts.save": [
+    "Save",
+    "Guardar"
+  ],
+  "Parts.saved": [
+    "Saved.",
+    "Guardado."
+  ],
+  "Parts.shared": [
+    "Use the shared one again",
+    "Volver a usar la compartida"
+  ],
+  "Parts.text": [
+    "Text",
+    "Texto"
+  ],
+  "Parts.up": [
+    "Move up",
+    "Subir"
+  ],
+  "Parts.waits": [
+    "Waits for head office",
+    "Espera a la central"
+  ],
+  "Parts.write": [
+    "Write it",
+    "Escribir"
+  ],
+  "SectionForm.alt": [
+    "What it shows",
+    "Qué muestra"
+  ],
+  "SectionForm.alt_help": [
+    "For people who cannot see it.",
+    "Para quien no puede verla."
+  ],
+  "SectionForm.both": [
+    "Picture and text",
+    "Imagen y texto"
+  ],
+  "SectionForm.button": [
+    "Button",
+    "Botón"
+  ],
+  "SectionForm.choose_picture": [
+    "Choose a picture",
+    "Elegir una imagen"
+  ],
+  "SectionForm.href": [
+    "Where the button leads",
+    "Adónde lleva el botón"
+  ],
+  "SectionForm.kind": [
+    "Kind of section",
+    "Tipo de sección"
+  ],
+  "SectionForm.label": [
+    "Text of the button",
+    "Texto del botón"
+  ],
+  "SectionForm.label_if": [
+    "Text of the button, if you want one",
+    "Texto del botón, si quieres uno"
+  ],
+  "SectionForm.no_library": [
+    "The library did not open. Try again.",
+    "La biblioteca no se abrió. Inténtalo de nuevo."
+  ],
+  "SectionForm.no_picture": [
+    "No picture",
+    "Sin imagen"
+  ],
+  "SectionForm.notice": [
+    "Notice",
+    "Aviso"
+  ],
+  "SectionForm.other_picture": [
+    "Choose another picture",
+    "Elegir otra imagen"
+  ],
+  "SectionForm.picture": [
+    "Picture",
+    "Imagen"
+  ],
+  "SectionForm.text": [
+    "Text",
+    "Texto"
+  ],
+  "SectionForm.title": [
+    "Title",
+    "Título"
+  ],
+  "SectionForm.words": [
+    "Text",
+    "Texto"
+  ],
+  "Services.about": [
+    "Which location offers what. Choose the name of a service to say it for all of them, also for those that open later.",
+    "Qué sede ofrece qué. Elige el nombre de un servicio para decirlo para todas, también para las que abran después."
+  ],
+  "Services.approve": [
+    "Approve",
+    "Aprobar"
+  ],
+  "Services.approve_all": [
+    "Approve all",
+    "Aprobar todas"
+  ],
+  "Services.approved": [
+    "Approved. Visitors see it now.",
+    "Aprobado. Los visitantes ya lo ven."
+  ],
+  "Services.asked": [
+    {
+      "one": "1 location asks you something",
+      "other": "{count} questions of locations"
+    },
+    {
+      "one": "1 sede te pregunta algo",
+      "other": "{count} preguntas de sedes"
+    }
+  ],
+  "Services.cell": [
+    "{service} at {location}",
+    "{service} en {location}"
+  ],
+  "Services.clear": [
+    {
+      "one": "Also forget what was decided for 1 location alone",
+      "other": "Also forget what was decided for {count} locations alone"
+    },
+    {
+      "one": "Olvidar también lo decidido solo para 1 sede",
+      "other": "Olvidar también lo decidido solo para {count} sedes"
+    }
+  ],
+  "Services.decline": [
+    "Decline",
+    "Rechazar"
+  ],
+  "Services.declined": [
+    "Declined. The location reads your answer.",
+    "Rechazado. La sede lee tu respuesta."
+  ],
+  "Services.edit": [
+    "Text, picture and price of this service",
+    "Texto, imagen y precio de este servicio"
+  ],
+  "Services.loading": [
+    "Loading the services",
+    "Cargando los servicios"
+  ],
+  "Services.none": [
+    "No services yet",
+    "Todavía no hay servicios"
+  ],
+  "Services.none_help": [
+    "Write what your locations offer under “Services”. All of them have it until you say otherwise here.",
+    "Escribe lo que ofrecen tus sedes en “Servicios”. Todas lo tienen hasta que digas otra cosa aquí."
+  ],
+  "Services.off": [
+    "Off",
+    "No"
+  ],
+  "Services.on": [
+    "On",
+    "Sí"
+  ],
+  "Services.picked": [
+    {
+      "one": "1 location picked",
+      "other": "{count} locations picked"
+    },
+    {
+      "one": "1 sede elegida",
+      "other": "{count} sedes elegidas"
+    }
+  ],
+  "Services.saved": [
+    "Saved. Visitors see it now.",
+    "Guardado. Los visitantes ya lo ven."
+  ],
+  "Services.table": [
+    "Which location offers what",
+    "Qué sede ofrece qué"
+  ],
+  "Services.wants_off": [
+    "{location} would like to stop offering “{service}”",
+    "{location} quiere dejar de ofrecer “{service}”"
+  ],
+  "Services.wants_on": [
+    "{location} would like to offer “{service}”",
+    "{location} quiere ofrecer “{service}”"
+  ],
+  "Services.who": [
+    "Who offers it?",
+    "¿Quién lo ofrece?"
+  ],
+  "Services.why": [
+    "What should the location know?",
+    "¿Qué debe saber la sede?"
+  ],
+  "Where.choose": [
+    "Choose at least one location or group.",
+    "Elige al menos una sede o un grupo."
+  ],
+  "Where.count": [
+    "{count} of {all} locations today. Locations that open later count too.",
+    "{count} de {all} sedes hoy. Las que abran después también cuentan."
+  ],
+  "Where.except": [
+    "All except …",
+    "Todas excepto …"
+  ],
+  "Where.find": [
+    "Find a location",
+    "Buscar una sede"
+  ],
+  "Where.groups": [
+    "Groups",
+    "Grupos"
+  ],
+  "Where.more": [
+    "{count} more. Search to find them.",
+    "{count} más. Usa la búsqueda para encontrarlas."
+  ],
+  "Where.none": [
+    "No location matches.",
+    "Ninguna sede coincide."
+  ],
+  "Where.only": [
+    "Only …",
+    "Solo …"
+  ],
+  "Where.places": [
+    "Locations",
+    "Sedes"
+  ],
+  "model.all": [
+    "All locations",
+    "Todas las sedes"
+  ],
+  "model.except": [
+    "All locations except {names}",
+    "Todas las sedes excepto {names}"
+  ],
+  "model.more": [
+    "and {count} more",
+    "y {count} más"
+  ],
+  "model.nobody": [
+    "No location yet",
+    "Ninguna sede todavía"
+  ],
+  "model.not_online": [
+    "It is saved, but the site could not be updated. Look at the site’s status.",
+    "Se guardó, pero no se pudo actualizar el sitio. Mira el estado del sitio."
+  ],
+  "model.only": [
+    "Only {names}",
+    "Solo {names}"
+  ],
+  "state.draft": [
+    "Draft",
+    "Borrador"
+  ],
+  "state.live": [
+    "Online",
+    "En línea"
+  ],
+  "state.waiting": [
+    "Changes not online",
+    "Cambios sin publicar"
+  ]
+}

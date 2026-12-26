@@ -8,6 +8,7 @@
 use crate::error::RenderError;
 use crate::format::Formats;
 use crate::html::MAX_TREE_DEPTH;
+use crate::local::Local;
 use crate::model::{
     Collection, CollectionItem, FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderSite,
 };
@@ -58,6 +59,8 @@ pub struct Resolver<'a> {
     /// Set when only a part of the items is here.
     partly: Option<&'a Partly>,
     gaps: Mutex<Gaps>,
+    /// How the items look from one page, and the way to look them up without.
+    local: Option<(&'a Local<'a>, &'a Resolver<'a>)>,
 }
 
 /// The language that the lists and references of a page are in.
@@ -394,6 +397,7 @@ impl<'a> Resolver<'a> {
             pointing: Mutex::default(),
             partly: None,
             gaps: Mutex::default(),
+            local: None,
         }
     }
 
@@ -413,7 +417,34 @@ impl<'a> Resolver<'a> {
             pointing: Mutex::default(),
             partly: self.partly,
             gaps: Mutex::default(),
+            local: None,
         }
+    }
+
+    /// The same items as a page of one location sees them. It takes the orders
+    /// of its lists from this one, so making it costs next to nothing.
+    #[must_use]
+    pub fn from<'b>(&'b self, local: &'b Local<'b>) -> Resolver<'b> {
+        Resolver {
+            collections: self.collections,
+            slugs: Arc::clone(&self.slugs),
+            ids: Arc::clone(&self.ids),
+            formats: self.formats.clone(),
+            tongue: self.tongue.clone(),
+            zone: self.zone.clone(),
+            orders: Mutex::default(),
+            pointing: Mutex::default(),
+            partly: self.partly,
+            gaps: Mutex::default(),
+            local: Some((local, self)),
+        }
+    }
+
+    /// An item, as this page sees it.
+    fn at(&self, c: usize, i: usize) -> &'a CollectionItem {
+        let item = &self.collections[c].items[i];
+        let own = self.local.and_then(|(local, _)| local.own.get(&item.id));
+        own.unwrap_or(item)
     }
 
     /// Id of the same item in the language of this, if there is one.
@@ -461,6 +492,9 @@ impl<'a> Resolver<'a> {
     }
 
     fn miss(&self, add: impl FnOnce(&mut Gaps)) {
+        if let Some((_, whole)) = self.local {
+            return whole.miss(add);
+        }
         if self.partly.is_some() {
             add(&mut self.gaps.lock().unwrap_or_else(PoisonError::into_inner));
         }
@@ -505,7 +539,7 @@ impl<'a> Resolver<'a> {
         let collection = &self.collections[c];
         Some(Current {
             collection: &collection.slug,
-            item: &collection.items[i],
+            item: self.at(c, i),
         })
     }
 
@@ -527,7 +561,7 @@ impl<'a> Resolver<'a> {
             .iter()
             .skip(config.offset.unwrap_or(0) as usize)
             .take(limit)
-            .map(|&i| &self.collections[c].items[i as usize])
+            .map(|&i| self.at(c, i as usize))
             .collect()
     }
 
@@ -552,7 +586,7 @@ impl<'a> Resolver<'a> {
         };
         let pass = self.pass(true);
         let tree = pass
-            .node(tree, &around(at), 0, &mut walk)?
+            .node(tree, &self.around(at), 0, &mut walk)?
             .unwrap_or_else(|| RenderNode {
                 binding: None,
                 text: None,
@@ -580,7 +614,7 @@ impl<'a> Resolver<'a> {
         let mut out = BTreeMap::new();
         let mut budget = MAX_VIEW_BYTES;
         self.pass(false)
-            .look(tree, &around(at), at, 0, &mut budget, &mut out);
+            .look(tree, &self.around(at), at, 0, &mut budget, &mut out);
         out
     }
 
@@ -596,8 +630,7 @@ impl<'a> Resolver<'a> {
             return (Vec::new(), 0);
         };
         let slice = self.slice(c, &read.list, current, read.page);
-        let items = &self.collections[c].items;
-        let shown = slice.shown().iter().map(|&i| &items[i as usize]);
+        let shown = slice.shown().iter().map(|&i| self.at(c, i as usize));
         (shown.collect(), slice.total)
     }
 
@@ -681,6 +714,15 @@ impl<'a> Resolver<'a> {
         current: Option<Current<'_>>,
         enough: usize,
     ) -> Order {
+        if let Some((local, whole)) = self.local {
+            if !local.sees.cares(c) {
+                return whole.order(c, config, current, enough);
+            }
+            let all = whole.order(c, config, current, usize::MAX);
+            let seen = all.iter().copied();
+            let seen = seen.filter(|&i| local.sees.sees(c, i as usize));
+            return seen.take(enough).collect();
+        }
         let collection = &self.collections[c];
         let sort = if config.sort.is_empty() {
             &collection.sort
@@ -932,6 +974,7 @@ impl<'a> Pass<'_, 'a> {
             image: node.image.clone(),
             text_images: node.text_images.clone(),
             special: node.special.clone(),
+            local: None,
             children: Vec::with_capacity(node.children.len()),
         };
         if list {
@@ -1076,7 +1119,7 @@ impl<'a> Pass<'_, 'a> {
             let shown = slice.shown().iter().enumerate().map(|(n, &i)| {
                 vec![Scope {
                     collection: &collection.slug,
-                    item: &collection.items[i as usize],
+                    item: self.at(c, i as usize),
                     entry: None,
                     index: Some(slice.first + n),
                 }]
@@ -1528,16 +1571,20 @@ impl<'a> Pass<'_, 'a> {
 }
 
 /// The scope of the item a template shows.
-fn around(at: At<'_>) -> Vec<Scope<'_>> {
-    at.item
-        .map(|current| Scope {
+impl Resolver<'_> {
+    /// What nodes outside of lists can read: the location of the page, and the
+    /// item it is about.
+    fn around<'v>(&'v self, at: At<'v>) -> Vec<Scope<'v>> {
+        let place = self.local.and_then(|(local, _)| local.place);
+        let all = place.into_iter().chain(at.item);
+        all.map(|current| Scope {
             collection: current.collection,
             item: current.item,
             entry: None,
             index: None,
         })
-        .into_iter()
         .collect()
+    }
 }
 
 /// The item a binding reads: the nearest one of its collection, else the

@@ -40,6 +40,7 @@ use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_core::repeat::OPTIONAL;
 use gesso_db::published::PublishedPage;
 use gesso_render::addon::Given;
+use gesso_render::local::LocalRule;
 use gesso_render::{
     player_of, FileAsset, ImageAsset, Marks, Place, RenderNode, RenderNodeKind, RenderPage, Seo,
     Special, Style,
@@ -468,6 +469,7 @@ pub(crate) fn node(
         .flat_map(gesso_core::blocks::classes);
     out.classes = classes.map(str::to_owned).collect();
     out.rich = is_rich(n);
+    out.local = LocalRule::of(attr(n, "where"), attr_str(n, "local")).map(Box::new);
     let text = text_of(n);
     if let Some(html) = text.filter(|_| out.rich) {
         out.text_images = rich_images(html, media);

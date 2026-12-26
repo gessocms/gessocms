@@ -1,0 +1,3033 @@
+{
+ "id": "chain",
+ "name": "Several shops",
+ "description": "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
+ "look": {
+  "theme": {
+   "font": "grotesque",
+   "ink": "#17324d",
+   "paper": "#fffdf8",
+   "accent": "#1f6b5c"
+  },
+  "links": [
+   {
+    "label": "Our shops",
+    "href": "/locations"
+   },
+   {
+    "label": "Services",
+    "href": "/services"
+   },
+   {
+    "label": "About",
+    "href": "/about"
+   }
+  ],
+  "header": {},
+  "footer": {
+   "text": "Twelve shops, one workbench.",
+   "menu": true
+  }
+ },
+ "pictures": [
+  {
+   "name": "bikes",
+   "alt": "A white city bike with a basket of fruit on a yellow street."
+  },
+  {
+   "name": "bikes-front-1",
+   "alt": "A bike shop with a green awning and two bikes in the window."
+  },
+  {
+   "name": "bikes-front-2",
+   "alt": "A pink bike shop with a large wheel above the door."
+  },
+  {
+   "name": "bikes-front-3",
+   "alt": "A pale green bike shop with a red awning."
+  },
+  {
+   "name": "bikes-repair",
+   "alt": "A yellow bike in a repair stand in front of a green wall with tools."
+  },
+  {
+   "name": "bikes-cargo",
+   "alt": "Two children in the box of a red cargo bike."
+  },
+  {
+   "name": "bikes-small",
+   "alt": "Three bikes in a row, from small to large."
+  }
+ ],
+ "collections": [
+  {
+   "kit": "locations",
+   "name": "Shops",
+   "singular_name": "Shop",
+   "slug": "locations",
+   "route": "locations",
+   "template": {
+    "title": "Shop",
+    "seo": {},
+    "tree": {
+     "id": "root",
+     "kind": "page",
+     "children": [
+      {
+       "id": "shop-head",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+       },
+       "children": [
+        {
+         "id": "container-63",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "grid",
+          "grid-template-columns": "minmax(0, 6fr) minmax(0, 7fr)",
+          "gap": "var(--site-space-xxl)",
+          "align-items": "center",
+          "tablet:grid-template-columns": "minmax(0, 1fr)",
+          "tablet:gap": "var(--site-space-l)"
+         },
+         "children": [
+          {
+           "id": "container-62",
+           "kind": "container",
+           "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-m)",
+            "justify-content": "center"
+           },
+           "children": [
+            {
+             "id": "back",
+             "kind": "link",
+             "text": "All shops",
+             "props": {
+              "href": "/locations",
+              "look": "small"
+             }
+            },
+            {
+             "id": "shop-name",
+             "kind": "heading",
+             "style": {
+              "margin": "0",
+              "font-weight": "700",
+              "letter-spacing": "-0.05em",
+              "line-height": "0.96",
+              "font-size": "clamp(2.6rem, 6vw, 5.2rem)",
+              "max-width": "11em"
+             },
+             "binding": {
+              "collection": "locations",
+              "field": "$title"
+             },
+             "props": {
+              "level": 1
+             }
+            },
+            {
+             "id": "shop-intro",
+             "kind": "text",
+             "style": {
+              "margin": "0",
+              "max-width": "28em"
+             },
+             "binding": {
+              "collection": "locations",
+              "field": "intro"
+             },
+             "props": {
+              "look": "lead"
+             }
+            },
+            {
+             "id": "shop-line",
+             "kind": "text",
+             "style": {
+              "margin": "0",
+              "max-width": "32em"
+             },
+             "text": "Come by at {street} in {town}, or call {phone}.",
+             "props": {
+              "look": "body"
+             }
+            }
+           ]
+          },
+          {
+           "id": "shop-photo",
+           "kind": "image",
+           "style": {
+            "width": "100%",
+            "aspect-ratio": "4 / 3",
+            "object-fit": "cover",
+            "border-radius": "var(--site-radius-l)"
+           },
+           "binding": {
+            "collection": "locations",
+            "props": {
+             "src": "photo"
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "shop-facts",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "background-color": "var(--site-surface)"
+       },
+       "children": [
+        {
+         "id": "container-68",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "grid",
+          "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+          "gap": "var(--site-space-xxl)",
+          "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+          "mobile:grid-template-columns": "minmax(0, 1fr)"
+         },
+         "children": [
+          {
+           "id": "addon-64",
+           "kind": "addon",
+           "props": {
+            "block": "gesso-locations/hours",
+            "options": {
+             "look": "plain"
+            }
+           }
+          },
+          {
+           "id": "addon-65",
+           "kind": "addon",
+           "props": {
+            "block": "gesso-locations/contact",
+            "options": {
+             "look": "plain"
+            }
+           }
+          },
+          {
+           "id": "container-67",
+           "kind": "container",
+           "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-s)"
+           },
+           "children": [
+            {
+             "id": "heading-66",
+             "kind": "heading",
+             "style": {
+              "margin": "0",
+              "font-weight": "700"
+             },
+             "text": "Before you come",
+             "props": {
+              "level": 2,
+              "look": "subheading"
+             }
+            },
+            {
+             "id": "shop-hint",
+             "kind": "text",
+             "style": {
+              "margin": "0"
+             },
+             "text": "You need no appointment. Come before eleven and most repairs are done by five.",
+             "props": {
+              "look": "body",
+              "local": "free"
+             }
+            },
+            {
+             "id": "shop-coast",
+             "kind": "text",
+             "style": {
+              "margin": "0",
+              "font-weight": "700"
+             },
+             "text": "We are open on Sunday mornings in summer.",
+             "props": {
+              "look": "body",
+              "where": {
+               "how": "only",
+               "groups": [
+                "region:coast"
+               ]
+              }
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "shop-own",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-xl) var(--site-gutter) 0",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": "var(--site-space-xl)"
+       },
+       "props": {
+        "local": "place",
+        "called": "News of this shop"
+       }
+      },
+      {
+       "id": "shop-services",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+       },
+       "children": [
+        {
+         "id": "container-77",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "var(--site-space-xl)"
+         },
+         "children": [
+          {
+           "id": "heading-69",
+           "kind": "heading",
+           "style": {
+            "margin": "0",
+            "font-weight": "700",
+            "letter-spacing": "-0.035em",
+            "line-height": "1.02",
+            "font-size": "clamp(2rem, 4vw, 3.4rem)",
+            "max-width": "14em"
+           },
+           "text": "What we do here",
+           "props": {
+            "level": 2
+           }
+          },
+          {
+           "id": "collection-list-76",
+           "kind": "collection-list",
+           "style": {
+            "display": "grid",
+            "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+            "gap": "var(--site-space-xl)",
+            "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+            "mobile:grid-template-columns": "minmax(0, 1fr)"
+           },
+           "binding": {
+            "collection": "services",
+            "list": {
+             "empty": "Our prices are on their way."
+            }
+           },
+           "children": [
+            {
+             "id": "container-75",
+             "kind": "container",
+             "style": {
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-m)"
+             },
+             "children": [
+              {
+               "id": "image-70",
+               "kind": "image",
+               "style": {
+                "width": "100%",
+                "aspect-ratio": "4 / 3",
+                "object-fit": "cover",
+                "border-radius": "var(--site-radius-m)"
+               },
+               "binding": {
+                "collection": "services",
+                "props": {
+                 "src": "photo"
+                }
+               }
+              },
+              {
+               "id": "container-74",
+               "kind": "container",
+               "style": {
+                "display": "flex",
+                "flex-direction": "column",
+                "gap": "var(--site-space-xs)"
+               },
+               "children": [
+                {
+                 "id": "heading-71",
+                 "kind": "heading",
+                 "style": {
+                  "margin": "0",
+                  "font-weight": "700",
+                  "letter-spacing": "-0.02em"
+                 },
+                 "binding": {
+                  "collection": "services",
+                  "field": "$title",
+                  "props": {
+                   "href": "$url"
+                  }
+                 },
+                 "props": {
+                  "level": 3,
+                  "look": "subheading"
+                 }
+                },
+                {
+                 "id": "text-72",
+                 "kind": "text",
+                 "style": {
+                  "margin": "0",
+                  "color": "var(--site-muted)"
+                 },
+                 "binding": {
+                  "collection": "services",
+                  "field": "summary"
+                 },
+                 "props": {
+                  "look": "body"
+                 }
+                },
+                {
+                 "id": "text-73",
+                 "kind": "text",
+                 "style": {
+                  "margin": "0",
+                  "font-weight": "700"
+                 },
+                 "binding": {
+                  "collection": "services",
+                  "field": "price"
+                 },
+                 "props": {
+                  "look": "body"
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "shop-news",
+       "kind": "section",
+       "style": {
+        "padding": "0 var(--site-gutter) var(--site-space-section)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+       },
+       "children": [
+        {
+         "id": "container-83",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "var(--site-space-l)"
+         },
+         "children": [
+          {
+           "id": "heading-78",
+           "kind": "heading",
+           "style": {
+            "margin": "0",
+            "font-weight": "700",
+            "letter-spacing": "-0.035em",
+            "line-height": "1.02",
+            "font-size": "clamp(2rem, 4vw, 3.4rem)",
+            "max-width": "14em"
+           },
+           "text": "New in {town}",
+           "props": {
+            "level": 2
+           }
+          },
+          {
+           "id": "collection-list-82",
+           "kind": "collection-list",
+           "style": {
+            "display": "flex",
+            "flex-direction": "column"
+           },
+           "binding": {
+            "collection": "offers",
+            "list": {
+             "limit": 3,
+             "empty": "Nothing new this week. The kettle is on anyway."
+            }
+           },
+           "children": [
+            {
+             "id": "container-81",
+             "kind": "container",
+             "style": {
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xs)",
+              "padding": "var(--site-space-l) 0",
+              "border-top": "1px solid var(--site-line)"
+             },
+             "children": [
+              {
+               "id": "heading-79",
+               "kind": "heading",
+               "style": {
+                "margin": "0",
+                "font-weight": "700"
+               },
+               "binding": {
+                "collection": "offers",
+                "field": "$title",
+                "props": {
+                 "href": "$url"
+                }
+               },
+               "props": {
+                "level": 3,
+                "look": "subheading"
+               }
+              },
+              {
+               "id": "text-80",
+               "kind": "text",
+               "style": {
+                "margin": "0",
+                "color": "var(--site-muted)",
+                "max-width": "40em"
+               },
+               "binding": {
+                "collection": "offers",
+                "field": "summary"
+               },
+               "props": {
+                "look": "body"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "shop-more",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "background-color": "var(--site-accent)",
+        "color": "var(--site-paper)"
+       },
+       "children": [
+        {
+         "id": "container-86",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "var(--site-space-l)"
+         },
+         "children": [
+          {
+           "id": "heading-84",
+           "kind": "heading",
+           "style": {
+            "margin": "0",
+            "font-weight": "700",
+            "letter-spacing": "-0.035em",
+            "line-height": "1.02",
+            "font-size": "clamp(2rem, 4vw, 3.4rem)",
+            "max-width": "12em"
+           },
+           "text": "Bring it by",
+           "props": {
+            "level": 2
+           }
+          },
+          {
+           "id": "shop-end",
+           "kind": "text",
+           "style": {
+            "margin": "0",
+            "max-width": "28em"
+           },
+           "text": "A price before we start, the old parts back, and your bike by the evening.",
+           "props": {
+            "look": "lead",
+            "local": "free"
+           }
+          },
+          {
+           "id": "button-85",
+           "kind": "button",
+           "style": {
+            "align-self": "start",
+            "background-color": "var(--site-paper)",
+            "color": "var(--site-accent)"
+           },
+           "props": {
+            "label": "Call {phone}",
+            "href": "/locations",
+            "look": "main"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "slug": "harbour-street",
+     "data": {
+      "name": "Harbour Street",
+      "photo": "picture:bikes-front-1",
+      "intro": "Our first shop, with the sea at the end of the road and salt on every chain.",
+      "street": "12 Harbour Street",
+      "postcode": "10012",
+      "town": "Saltby",
+      "region": "Coast",
+      "phone": "0555 0100",
+      "email": "harbour-street@example.com",
+      "lat": 54.02,
+      "lng": -0.31,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "sat",
+        "opens": "10:00",
+        "closes": "14:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Nora Feld",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Idris Cole",
+        "job": "Wheels and hubs"
+       }
+      ],
+      "groups": [
+       {
+        "name": "Cargo bikes"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "lighthouse-road",
+     "data": {
+      "name": "Lighthouse Road",
+      "photo": "picture:bikes-front-3",
+      "intro": "Small, bright and right behind the dunes. We hire bikes to visitors all summer.",
+      "street": "3 Lighthouse Road",
+      "postcode": "10044",
+      "town": "Fennick",
+      "region": "Coast",
+      "phone": "0555 0101",
+      "email": "lighthouse-road@example.com",
+      "lat": 54.21,
+      "lng": -0.42,
+      "hours": [
+       {
+        "day": "tue",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "wed",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "thu",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "fri",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "sat",
+        "opens": "09:00",
+        "closes": "16:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Tess Amund",
+        "job": "Runs the shop"
+       }
+      ],
+      "groups": [
+       {
+        "name": "Bikes for hire"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "pier-lane",
+     "data": {
+      "name": "Pier Lane",
+      "photo": "picture:bikes-front-2",
+      "intro": "Two stands, one long bench and a view of the ferries.",
+      "street": "28 Pier Lane",
+      "postcode": "10087",
+      "town": "Gullhaven",
+      "region": "Coast",
+      "phone": "0555 0102",
+      "email": "pier-lane@example.com",
+      "lat": 54.37,
+      "lng": -0.55,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "mon",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "tue",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "wed",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "thu",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "fri",
+        "opens": "13:30",
+        "closes": "18:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Milo Brandt",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Ada Quill",
+        "job": "Children’s bikes"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sand-gate",
+     "data": {
+      "name": "Sand Gate",
+      "photo": "picture:bikes-front-1",
+      "intro": "The one with the yellow door. Dogs get water, bikes get oil.",
+      "street": "7 Sand Gate",
+      "postcode": "10120",
+      "town": "Marrow Bay",
+      "region": "Coast",
+      "phone": "0555 0103",
+      "email": "sand-gate@example.com",
+      "lat": 53.91,
+      "lng": -0.12,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "sat",
+        "opens": "10:00",
+        "closes": "14:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Jon Vale",
+        "job": "Runs the shop"
+       }
+      ],
+      "groups": [
+       {
+        "name": "Bikes for hire"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "mill-square",
+     "data": {
+      "name": "Mill Square",
+      "photo": "picture:bikes-front-3",
+      "intro": "In the old mill, with room to try a cargo bike indoors when it rains.",
+      "street": "1 Mill Square",
+      "postcode": "20015",
+      "town": "Oakstead",
+      "region": "Valley",
+      "phone": "0555 0104",
+      "email": "mill-square@example.com",
+      "lat": 53.62,
+      "lng": -1.21,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "tue",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "wed",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "thu",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "fri",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "sat",
+        "opens": "09:00",
+        "closes": "13:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Rosa Lind",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Pavel Orr",
+        "job": "Electric bikes"
+       }
+      ],
+      "groups": [
+       {
+        "name": "Cargo bikes"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "station-yard",
+     "data": {
+      "name": "Station Yard",
+      "photo": "picture:bikes-front-2",
+      "intro": "Leave your bike before the train and collect it after. We open at half past seven.",
+      "street": "44 Station Yard",
+      "postcode": "20019",
+      "town": "Oakstead",
+      "region": "Valley",
+      "phone": "0555 0105",
+      "email": "station-yard@example.com",
+      "lat": 53.63,
+      "lng": -1.23,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "tue",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "wed",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "thu",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "fri",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "sat",
+        "opens": "09:00",
+        "closes": "13:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Leah Stern",
+        "job": "Runs the shop"
+       }
+      ],
+      "groups": [
+       {
+        "name": "At the station"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "orchard-row",
+     "data": {
+      "name": "Orchard Row",
+      "photo": "picture:bikes-front-1",
+      "intro": "Between the greengrocer and the school, so we see a lot of small bikes.",
+      "street": "19 Orchard Row",
+      "postcode": "20066",
+      "town": "Pippin Hill",
+      "region": "Valley",
+      "phone": "0555 0106",
+      "email": "orchard-row@example.com",
+      "lat": 53.48,
+      "lng": -1.37,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "mon",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "tue",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "wed",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "thu",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "fri",
+        "opens": "13:30",
+        "closes": "18:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Owen Hart",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Bea Lomax",
+        "job": "Children’s bikes"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "bridge-end",
+     "data": {
+      "name": "Bridge End",
+      "photo": "picture:bikes-front-3",
+      "intro": "On the river path. If your chain comes off on the way, you nearly roll into us.",
+      "street": "5 Bridge End",
+      "postcode": "20102",
+      "town": "Lower Weir",
+      "region": "Valley",
+      "phone": "0555 0107",
+      "email": "bridge-end@example.com",
+      "lat": 53.55,
+      "lng": -1.09,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "sat",
+        "opens": "10:00",
+        "closes": "14:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Samir Dahl",
+        "job": "Runs the shop"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "castle-hill",
+     "data": {
+      "name": "Castle Hill",
+      "photo": "picture:bikes-front-2",
+      "intro": "The steepest street we know. We are good at brakes.",
+      "street": "60 Castle Hill",
+      "postcode": "30008",
+      "town": "High Tarn",
+      "region": "Hills",
+      "phone": "0555 0108",
+      "email": "castle-hill@example.com",
+      "lat": 54.11,
+      "lng": -2.02,
+      "hours": [
+       {
+        "day": "tue",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "wed",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "thu",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "fri",
+        "opens": "10:00",
+        "closes": "19:00"
+       },
+       {
+        "day": "sat",
+        "opens": "09:00",
+        "closes": "16:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Greta Moss",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Finn Oake",
+        "job": "Gears and brakes"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "quarry-road",
+     "data": {
+      "name": "Quarry Road",
+      "photo": "picture:bikes-front-1",
+      "intro": "Built for mountain bikes: a big wash stand outside and a pump that everybody may use.",
+      "street": "33 Quarry Road",
+      "postcode": "30051",
+      "town": "Stonebeck",
+      "region": "Hills",
+      "phone": "0555 0109",
+      "email": "quarry-road@example.com",
+      "lat": 54.25,
+      "lng": -2.18,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "09:00",
+        "closes": "18:00"
+       },
+       {
+        "day": "sat",
+        "opens": "10:00",
+        "closes": "14:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Hana Reed",
+        "job": "Runs the shop"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "market-cross",
+     "data": {
+      "name": "Market Cross",
+      "photo": "picture:bikes-front-3",
+      "intro": "On the market square. Saturday is market day, so we close and buy cheese.",
+      "street": "2 Market Cross",
+      "postcode": "30077",
+      "town": "Elderfold",
+      "region": "Hills",
+      "phone": "0555 0110",
+      "email": "market-cross@example.com",
+      "lat": 54.33,
+      "lng": -1.94,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "mon",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "tue",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "tue",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "wed",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "wed",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "thu",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "thu",
+        "opens": "13:30",
+        "closes": "18:00"
+       },
+       {
+        "day": "fri",
+        "opens": "08:00",
+        "closes": "12:30"
+       },
+       {
+        "day": "fri",
+        "opens": "13:30",
+        "closes": "18:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Colm Ash",
+        "job": "Runs the shop"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "central-station",
+     "data": {
+      "name": "Central Station",
+      "photo": "picture:bikes-front-2",
+      "intro": "Inside the station, next to platform one. We are quick because trains are.",
+      "street": "Platform 1, Central Station",
+      "postcode": "30100",
+      "town": "Tarnmouth",
+      "region": "Hills",
+      "phone": "0555 0111",
+      "email": "central-station@example.com",
+      "lat": 54.45,
+      "lng": -2.31,
+      "hours": [
+       {
+        "day": "mon",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "tue",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "wed",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "thu",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "fri",
+        "opens": "07:30",
+        "closes": "17:30"
+       },
+       {
+        "day": "sat",
+        "opens": "09:00",
+        "closes": "13:00"
+       }
+      ],
+      "people": [
+       {
+        "name": "Yara Finch",
+        "job": "Runs the shop"
+       },
+       {
+        "name": "Theo Marsh",
+        "job": "While you wait"
+       }
+      ],
+      "groups": [
+       {
+        "name": "At the station"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "kit": "services",
+   "name": "Services",
+   "singular_name": "Service",
+   "slug": "services",
+   "route": "services",
+   "template": {
+    "title": "Service",
+    "seo": {},
+    "tree": {
+     "id": "root",
+     "kind": "page",
+     "children": [
+      {
+       "id": "service",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-section)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+       },
+       "children": [
+        {
+         "id": "container-93",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "grid",
+          "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+          "gap": "var(--site-space-xxl)",
+          "align-items": "start",
+          "tablet:grid-template-columns": "minmax(0, 1fr)",
+          "tablet:gap": "var(--site-space-l)"
+         },
+         "children": [
+          {
+           "id": "container-91",
+           "kind": "container",
+           "style": {
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "var(--site-space-m)"
+           },
+           "children": [
+            {
+             "id": "back",
+             "kind": "link",
+             "text": "All services",
+             "props": {
+              "href": "/services",
+              "look": "small"
+             }
+            },
+            {
+             "id": "heading-87",
+             "kind": "heading",
+             "style": {
+              "margin": "0",
+              "font-weight": "700",
+              "letter-spacing": "-0.05em",
+              "line-height": "0.96",
+              "font-size": "clamp(2.6rem, 6vw, 5rem)",
+              "max-width": "11em"
+             },
+             "binding": {
+              "collection": "services",
+              "field": "$title"
+             },
+             "props": {
+              "level": 1
+             }
+            },
+            {
+             "id": "text-88",
+             "kind": "text",
+             "style": {
+              "margin": "0",
+              "max-width": "28em"
+             },
+             "binding": {
+              "collection": "services",
+              "field": "summary"
+             },
+             "props": {
+              "look": "lead"
+             }
+            },
+            {
+             "id": "text-89",
+             "kind": "text",
+             "style": {
+              "margin": "0",
+              "font-weight": "700"
+             },
+             "binding": {
+              "collection": "services",
+              "field": "price"
+             },
+             "props": {
+              "look": "subheading"
+             }
+            },
+            {
+             "id": "text-90",
+             "kind": "text",
+             "style": {
+              "max-width": "36em"
+             },
+             "binding": {
+              "collection": "services",
+              "field": "body"
+             },
+             "props": {
+              "rich": true,
+              "look": "body"
+             }
+            }
+           ]
+          },
+          {
+           "id": "image-92",
+           "kind": "image",
+           "style": {
+            "width": "100%",
+            "aspect-ratio": "4 / 3",
+            "object-fit": "cover",
+            "border-radius": "var(--site-radius-l)"
+           },
+           "binding": {
+            "collection": "services",
+            "props": {
+             "src": "photo"
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "service-where",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-section) var(--site-gutter)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "background-color": "var(--site-surface)"
+       },
+       "children": [
+        {
+         "id": "container-96",
+         "kind": "container",
+         "style": {
+          "max-width": "78rem",
+          "width": "100%",
+          "margin": "0 auto",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "var(--site-space-xl)"
+         },
+         "children": [
+          {
+           "id": "heading-94",
+           "kind": "heading",
+           "style": {
+            "margin": "0",
+            "font-weight": "700",
+            "letter-spacing": "-0.035em",
+            "line-height": "1.02",
+            "font-size": "clamp(2rem, 4vw, 3.4rem)",
+            "max-width": "14em"
+           },
+           "text": "Shops that do this",
+           "props": {
+            "level": 2
+           }
+          },
+          {
+           "id": "addon-95",
+           "kind": "addon",
+           "props": {
+            "block": "gesso-locations/finder"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "slug": "repair-while-you-wait",
+     "published": "{today-40}",
+     "data": {
+      "name": "Repair while you wait",
+      "photo": "picture:bikes-repair",
+      "summary": "Punctures, brake pads and a chain that jumps. Have a coffee, we are nearly done.",
+      "price": "from 12",
+      "body": "<p>Most small repairs take less than half an hour. You can watch, ask or read the paper.</p><ul><li>Puncture, with a new tube</li><li>Brake pads, front or back</li><li>Gears that skip</li></ul>"
+     }
+    },
+    {
+     "slug": "yearly-check",
+     "published": "{today-39}",
+     "data": {
+      "name": "Yearly check",
+      "photo": "picture:bikes",
+      "summary": "Two hours on the stand: everything tightened, cleaned, greased and written down.",
+      "price": "65",
+      "body": "<p>Your bike comes back with a list of what we did and what can wait until next year.</p>"
+     }
+    },
+    {
+     "slug": "childrens-bikes",
+     "published": "{today-38}",
+     "data": {
+      "name": "Bikes that grow",
+      "photo": "picture:bikes-small",
+      "summary": "Hand back the small one and take the next size. You pay the difference, not a new bike.",
+      "price": "from 8 a month",
+      "body": "<p>From the first bike without pedals to the last one before a grown-up frame. We check each bike before it goes to the next child.</p>"
+     }
+    },
+    {
+     "slug": "cargo-bikes",
+     "published": "{today-37}",
+     "data": {
+      "name": "Cargo bikes to try",
+      "photo": "picture:bikes-cargo",
+      "summary": "Take one home for a weekend, with rain cover and belts for two children.",
+      "price": "40 a weekend",
+      "body": "<p>Nobody should buy a cargo bike after one lap around the car park. Take it home, load it, and tell us on Monday.</p>"
+     },
+     "where": {
+      "how": "only",
+      "groups": [
+       "groups:cargo bikes",
+       "region:valley"
+      ]
+     }
+    },
+    {
+     "slug": "bikes-for-hire",
+     "published": "{today-36}",
+     "data": {
+      "name": "Bikes for a day",
+      "photo": "picture:bikes",
+      "summary": "City bikes and helmets for visitors. Bring them back sandy, we do not mind.",
+      "price": "18 a day",
+      "body": "<p>Lock, helmet and a map of the coast path are included.</p>"
+     },
+     "where": {
+      "how": "only",
+      "groups": [
+       "groups:bikes for hire"
+      ]
+     }
+    },
+    {
+     "slug": "wheels-by-hand",
+     "published": "{today-35}",
+     "data": {
+      "name": "Wheels built by hand",
+      "photo": "picture:bikes-repair",
+      "summary": "Thirty-two spokes, one person and an afternoon. They stay true for years.",
+      "price": "from 140",
+      "body": "<p>Choose rim, hub and spokes with us. We ride every wheel before you do.</p>"
+     },
+     "where": {
+      "how": "except",
+      "groups": [
+       "groups:at the station"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "kit": "offers",
+   "name": "News and offers",
+   "singular_name": "News or offer",
+   "slug": "offers",
+   "route": "offers",
+   "template": {
+    "title": "News or offer",
+    "seo": {},
+    "tree": {
+     "id": "root",
+     "kind": "page",
+     "children": [
+      {
+       "id": "offer",
+       "kind": "section",
+       "style": {
+        "padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-section)",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+       },
+       "children": [
+        {
+         "id": "container-101",
+         "kind": "container",
+         "style": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "var(--site-space-l)",
+          "max-width": "52rem",
+          "width": "100%",
+          "margin": "0 auto"
+         },
+         "children": [
+          {
+           "id": "back",
+           "kind": "link",
+           "text": "Home",
+           "props": {
+            "href": "/",
+            "look": "small"
+           }
+          },
+          {
+           "id": "heading-97",
+           "kind": "heading",
+           "style": {
+            "margin": "0",
+            "font-weight": "700",
+            "letter-spacing": "-0.05em",
+            "line-height": "0.96",
+            "font-size": "clamp(2.4rem, 5.4vw, 4.4rem)",
+            "max-width": "11em"
+           },
+           "binding": {
+            "collection": "offers",
+            "field": "$title"
+           },
+           "props": {
+            "level": 1
+           }
+          },
+          {
+           "id": "text-98",
+           "kind": "text",
+           "style": {
+            "margin": "0"
+           },
+           "binding": {
+            "collection": "offers",
+            "field": "summary"
+           },
+           "props": {
+            "look": "lead"
+           }
+          },
+          {
+           "id": "image-99",
+           "kind": "image",
+           "style": {
+            "width": "100%",
+            "aspect-ratio": "16 / 9",
+            "object-fit": "cover",
+            "border-radius": "var(--site-radius-l)"
+           },
+           "binding": {
+            "collection": "offers",
+            "props": {
+             "src": "photo"
+            }
+           }
+          },
+          {
+           "id": "text-100",
+           "kind": "text",
+           "style": {
+            "max-width": "38em"
+           },
+           "binding": {
+            "collection": "offers",
+            "field": "body"
+           },
+           "props": {
+            "rich": true,
+            "look": "body"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "slug": "winter-lights",
+     "published": "{today-2}",
+     "data": {
+      "title": "Lights fitted for nothing",
+      "photo": "picture:bikes-repair",
+      "summary": "Buy a lamp in any of our shops and we put it on while you wait.",
+      "body": "<p>Buy a lamp in any of our shops and we put it on while you wait.</p><p>Ask in the shop, or call before you come.</p>"
+     }
+    },
+    {
+     "slug": "coast-ride",
+     "published": "{today-6}",
+     "data": {
+      "title": "Sunday ride along the coast",
+      "photo": "picture:bikes",
+      "summary": "Thirty flat kilometres with a stop for chips. We bring the pump.",
+      "body": "<p>Thirty flat kilometres with a stop for chips. We bring the pump.</p><p>Ask in the shop, or call before you come.</p>"
+     },
+     "where": {
+      "how": "only",
+      "groups": [
+       "region:coast"
+      ]
+     }
+    },
+    {
+     "slug": "small-bike-swap",
+     "published": "{today-11}",
+     "data": {
+      "title": "Swap day for small bikes",
+      "photo": "picture:bikes-small",
+      "summary": "Bring the bike that got too small and look for the next one.",
+      "body": "<p>Bring the bike that got too small and look for the next one.</p><p>Ask in the shop, or call before you come.</p>"
+     },
+     "where": {
+      "how": "only",
+      "groups": [
+       "region:valley"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "slug": "",
+   "title": "Home",
+   "seo": {
+    "description": "{site} looks after bikes in twelve towns. Find your shop, see what a repair costs and when somebody is there."
+   },
+   "tree": {
+    "id": "root",
+    "kind": "page",
+    "children": [
+     {
+      "id": "hero",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-xxl) var(--site-gutter)",
+       "mobile:padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)"
+      },
+      "children": [
+       {
+        "id": "container-6",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "grid",
+         "grid-template-columns": "minmax(0, 7fr) minmax(0, 6fr)",
+         "gap": "var(--site-space-xxl)",
+         "align-items": "center",
+         "tablet:grid-template-columns": "minmax(0, 1fr)",
+         "tablet:gap": "var(--site-space-xl)"
+        },
+        "children": [
+         {
+          "id": "container-4",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-l)",
+           "justify-content": "center"
+          },
+          "children": [
+           {
+            "id": "hero-title",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.05em",
+             "line-height": "0.96",
+             "font-size": "clamp(2.9rem, 7.4vw, 6.4rem)",
+             "max-width": "11em"
+            },
+            "text": "Your bike, ready by five.",
+            "props": {
+             "level": 1
+            }
+           },
+           {
+            "id": "hero-lead",
+            "kind": "text",
+            "style": {
+             "margin": "0",
+             "max-width": "28em"
+            },
+            "text": "Bring it in the morning and ride it home after work. Twelve shops, one price list, and somebody at each of them who knows your brakes.",
+            "props": {
+             "look": "lead"
+            }
+           },
+           {
+            "id": "container-3",
+            "kind": "container",
+            "style": {
+             "display": "flex",
+             "flex-wrap": "wrap",
+             "gap": "var(--site-space-s)"
+            },
+            "children": [
+             {
+              "id": "button-1",
+              "kind": "button",
+              "style": {
+               "align-self": "start"
+              },
+              "props": {
+               "label": "Find your shop",
+               "href": "/locations",
+               "look": "main"
+              }
+             },
+             {
+              "id": "button-2",
+              "kind": "button",
+              "style": {
+               "align-self": "start"
+              },
+              "props": {
+               "label": "What we do",
+               "href": "/services",
+               "look": "quiet"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "image-5",
+          "kind": "image",
+          "style": {
+           "width": "100%",
+           "object-fit": "cover",
+           "aspect-ratio": "5 / 4",
+           "border-radius": "var(--site-radius-l)"
+          },
+          "props": {
+           "src": "picture:bikes",
+           "alt": "A white city bike with a basket of fruit on a yellow street."
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "find",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-section) var(--site-gutter)",
+       "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+       "background-color": "var(--site-surface)"
+      },
+      "children": [
+       {
+        "id": "container-11",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "grid",
+         "grid-template-columns": "minmax(0, 5fr) minmax(0, 7fr)",
+         "gap": "var(--site-space-xxl)",
+         "tablet:grid-template-columns": "minmax(0, 1fr)",
+         "tablet:gap": "var(--site-space-xl)"
+        },
+        "children": [
+         {
+          "id": "container-9",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-m)"
+          },
+          "children": [
+           {
+            "id": "heading-7",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.035em",
+             "line-height": "1.02",
+             "font-size": "clamp(2rem, 4vw, 3.4rem)",
+             "max-width": "14em"
+            },
+            "text": "Which one is yours?",
+            "props": {
+             "level": 2
+            }
+           },
+           {
+            "id": "text-8",
+            "kind": "text",
+            "style": {
+             "margin": "0",
+             "max-width": "26em"
+            },
+            "text": "Type a town or a postcode. Every shop has the same prices, and its own people.",
+            "props": {
+             "look": "lead"
+            }
+           }
+          ]
+         },
+         {
+          "id": "addon-10",
+          "kind": "addon",
+          "props": {
+           "block": "gesso-locations/finder"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "services",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-section) var(--site-gutter)",
+       "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+      },
+      "children": [
+       {
+        "id": "container-22",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "flex",
+         "flex-direction": "column",
+         "gap": "var(--site-space-xl)"
+        },
+        "children": [
+         {
+          "id": "container-14",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-wrap": "wrap",
+           "gap": "var(--site-space-m)",
+           "justify-content": "space-between",
+           "align-items": "end"
+          },
+          "children": [
+           {
+            "id": "heading-12",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.035em",
+             "line-height": "1.02",
+             "font-size": "clamp(2rem, 4vw, 3.4rem)",
+             "max-width": "14em"
+            },
+            "text": "What we do all day",
+            "props": {
+             "level": 2
+            }
+           },
+           {
+            "id": "button-13",
+            "kind": "button",
+            "style": {
+             "align-self": "start"
+            },
+            "props": {
+             "label": "All services and prices",
+             "href": "/services",
+             "look": "quiet"
+            }
+           }
+          ]
+         },
+         {
+          "id": "collection-list-21",
+          "kind": "collection-list",
+          "style": {
+           "display": "grid",
+           "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+           "gap": "var(--site-space-xl)",
+           "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+           "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "binding": {
+           "collection": "services",
+           "list": {
+            "limit": 3,
+            "empty": "Our prices are on their way."
+           }
+          },
+          "children": [
+           {
+            "id": "container-20",
+            "kind": "container",
+            "style": {
+             "display": "flex",
+             "flex-direction": "column",
+             "gap": "var(--site-space-m)"
+            },
+            "children": [
+             {
+              "id": "image-15",
+              "kind": "image",
+              "style": {
+               "width": "100%",
+               "aspect-ratio": "4 / 3",
+               "object-fit": "cover",
+               "border-radius": "var(--site-radius-m)"
+              },
+              "binding": {
+               "collection": "services",
+               "props": {
+                "src": "photo"
+               }
+              }
+             },
+             {
+              "id": "container-19",
+              "kind": "container",
+              "style": {
+               "display": "flex",
+               "flex-direction": "column",
+               "gap": "var(--site-space-xs)"
+              },
+              "children": [
+               {
+                "id": "heading-16",
+                "kind": "heading",
+                "style": {
+                 "margin": "0",
+                 "font-weight": "700",
+                 "letter-spacing": "-0.02em"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "$title",
+                 "props": {
+                  "href": "$url"
+                 }
+                },
+                "props": {
+                 "level": 3,
+                 "look": "subheading"
+                }
+               },
+               {
+                "id": "text-17",
+                "kind": "text",
+                "style": {
+                 "margin": "0",
+                 "color": "var(--site-muted)"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "summary"
+                },
+                "props": {
+                 "look": "body"
+                }
+               },
+               {
+                "id": "text-18",
+                "kind": "text",
+                "style": {
+                 "margin": "0",
+                 "font-weight": "700"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "price"
+                },
+                "props": {
+                 "look": "body"
+                }
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "promise",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-section) var(--site-gutter)",
+       "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+       "background-color": "var(--site-accent)",
+       "color": "var(--site-paper)"
+      },
+      "children": [
+       {
+        "id": "container-27",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "grid",
+         "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+         "gap": "var(--site-space-xxl)",
+         "align-items": "start",
+         "tablet:grid-template-columns": "minmax(0, 1fr)",
+         "tablet:gap": "var(--site-space-l)"
+        },
+        "children": [
+         {
+          "id": "heading-23",
+          "kind": "heading",
+          "style": {
+           "margin": "0",
+           "font-weight": "700",
+           "letter-spacing": "-0.035em",
+           "line-height": "1.02",
+           "font-size": "clamp(2rem, 4vw, 3.4rem)",
+           "max-width": "12em"
+          },
+          "text": "We call before we spend your money.",
+          "props": {
+           "level": 2
+          }
+         },
+         {
+          "id": "container-26",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-m)",
+           "max-width": "34em"
+          },
+          "children": [
+           {
+            "id": "text-24",
+            "kind": "text",
+            "style": {
+             "margin": "0"
+            },
+            "text": "You get a price before anybody picks up a spanner. If we find something else on the way, the phone rings first.",
+            "props": {
+             "look": "lead"
+            }
+           },
+           {
+            "id": "text-25",
+            "kind": "text",
+            "style": {
+             "margin": "0"
+            },
+            "text": "The old parts come back to you in a paper bag, so you can see what we changed.",
+            "props": {
+             "look": "lead"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "news",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-section) var(--site-gutter)",
+       "mobile:padding": "var(--site-space-xxl) var(--site-gutter)"
+      },
+      "children": [
+       {
+        "id": "container-35",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "flex",
+         "flex-direction": "column",
+         "gap": "var(--site-space-l)"
+        },
+        "children": [
+         {
+          "id": "heading-28",
+          "kind": "heading",
+          "style": {
+           "margin": "0",
+           "font-weight": "700",
+           "letter-spacing": "-0.035em",
+           "line-height": "1.02",
+           "font-size": "clamp(2rem, 4vw, 3.4rem)",
+           "max-width": "14em"
+          },
+          "text": "New at our shops",
+          "props": {
+           "level": 2
+          }
+         },
+         {
+          "id": "collection-list-34",
+          "kind": "collection-list",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column"
+          },
+          "binding": {
+           "collection": "offers",
+           "list": {
+            "limit": 4,
+            "empty": "Nothing new this week. The kettle is on anyway."
+           }
+          },
+          "children": [
+           {
+            "id": "container-33",
+            "kind": "container",
+            "style": {
+             "display": "flex",
+             "justify-content": "space-between",
+             "gap": "var(--site-space-l)",
+             "padding": "var(--site-space-l) 0",
+             "border-top": "1px solid var(--site-line)",
+             "mobile:flex-direction": "column",
+             "mobile:gap": "var(--site-space-xs)"
+            },
+            "children": [
+             {
+              "id": "container-31",
+              "kind": "container",
+              "style": {
+               "display": "flex",
+               "flex-direction": "column",
+               "gap": "var(--site-space-xs)"
+              },
+              "children": [
+               {
+                "id": "heading-29",
+                "kind": "heading",
+                "style": {
+                 "margin": "0",
+                 "font-weight": "700"
+                },
+                "binding": {
+                 "collection": "offers",
+                 "field": "$title",
+                 "props": {
+                  "href": "$url"
+                 }
+                },
+                "props": {
+                 "level": 3,
+                 "look": "subheading"
+                }
+               },
+               {
+                "id": "text-30",
+                "kind": "text",
+                "style": {
+                 "margin": "0",
+                 "color": "var(--site-muted)",
+                 "max-width": "40em"
+                },
+                "binding": {
+                 "collection": "offers",
+                 "field": "summary"
+                },
+                "props": {
+                 "look": "body"
+                }
+               }
+              ]
+             },
+             {
+              "id": "text-32",
+              "kind": "text",
+              "style": {
+               "margin": "0",
+               "color": "var(--site-muted)",
+               "white-space": "nowrap"
+              },
+              "binding": {
+               "collection": "offers",
+               "field": "$published_at",
+               "props": {
+                "datetime": "$published_at"
+               }
+              },
+              "props": {
+               "look": "small",
+               "format": "date:medium"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "locations",
+   "title": "Our shops",
+   "seo": {
+    "description": "All shops of {site} with their addresses, phone numbers and opening hours. Search by town or postcode."
+   },
+   "tree": {
+    "id": "root",
+    "kind": "page",
+    "children": [
+     {
+      "id": "shops",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-xxl) var(--site-gutter) var(--site-space-section)",
+       "mobile:padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)"
+      },
+      "children": [
+       {
+        "id": "container-40",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "flex",
+         "flex-direction": "column",
+         "gap": "var(--site-space-xxl)"
+        },
+        "children": [
+         {
+          "id": "container-39",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-m)"
+          },
+          "children": [
+           {
+            "id": "heading-37",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.05em",
+             "line-height": "0.96",
+             "font-size": "clamp(2.6rem, 6vw, 5rem)",
+             "max-width": "11em"
+            },
+            "text": "Twelve shops. One is near you.",
+            "props": {
+             "level": 1
+            }
+           },
+           {
+            "id": "text-38",
+            "kind": "text",
+            "style": {
+             "margin": "0",
+             "max-width": "32em"
+            },
+            "text": "Search for your town or your postcode, or look down the list.",
+            "props": {
+             "look": "lead"
+            }
+           }
+          ]
+         },
+         {
+          "id": "addon-36",
+          "kind": "addon",
+          "props": {
+           "block": "gesso-locations/finder"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "services",
+   "title": "Services and prices",
+   "seo": {
+    "description": "What {site} does to bikes, and what it costs."
+   },
+   "tree": {
+    "id": "root",
+    "kind": "page",
+    "children": [
+     {
+      "id": "all-services",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-xxl) var(--site-gutter) var(--site-space-section)",
+       "mobile:padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)"
+      },
+      "children": [
+       {
+        "id": "container-51",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "flex",
+         "flex-direction": "column",
+         "gap": "var(--site-space-xxl)"
+        },
+        "children": [
+         {
+          "id": "container-50",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-m)"
+          },
+          "children": [
+           {
+            "id": "heading-48",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.05em",
+             "line-height": "0.96",
+             "font-size": "clamp(2.6rem, 6vw, 5rem)",
+             "max-width": "11em"
+            },
+            "text": "What we do, and what it costs",
+            "props": {
+             "level": 1
+            }
+           },
+           {
+            "id": "text-49",
+            "kind": "text",
+            "style": {
+             "margin": "0",
+             "max-width": "32em"
+            },
+            "text": "The price is the same in all our shops, unless the page of a shop says otherwise.",
+            "props": {
+             "look": "lead"
+            }
+           }
+          ]
+         },
+         {
+          "id": "collection-list-47",
+          "kind": "collection-list",
+          "style": {
+           "display": "grid",
+           "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+           "gap": "var(--site-space-xl)",
+           "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+           "mobile:grid-template-columns": "minmax(0, 1fr)"
+          },
+          "binding": {
+           "collection": "services",
+           "list": {
+            "empty": "Our prices are on their way."
+           }
+          },
+          "children": [
+           {
+            "id": "container-46",
+            "kind": "container",
+            "style": {
+             "display": "flex",
+             "flex-direction": "column",
+             "gap": "var(--site-space-m)"
+            },
+            "children": [
+             {
+              "id": "image-41",
+              "kind": "image",
+              "style": {
+               "width": "100%",
+               "aspect-ratio": "4 / 3",
+               "object-fit": "cover",
+               "border-radius": "var(--site-radius-m)"
+              },
+              "binding": {
+               "collection": "services",
+               "props": {
+                "src": "photo"
+               }
+              }
+             },
+             {
+              "id": "container-45",
+              "kind": "container",
+              "style": {
+               "display": "flex",
+               "flex-direction": "column",
+               "gap": "var(--site-space-xs)"
+              },
+              "children": [
+               {
+                "id": "heading-42",
+                "kind": "heading",
+                "style": {
+                 "margin": "0",
+                 "font-weight": "700",
+                 "letter-spacing": "-0.02em"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "$title",
+                 "props": {
+                  "href": "$url"
+                 }
+                },
+                "props": {
+                 "level": 2,
+                 "look": "subheading"
+                }
+               },
+               {
+                "id": "text-43",
+                "kind": "text",
+                "style": {
+                 "margin": "0",
+                 "color": "var(--site-muted)"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "summary"
+                },
+                "props": {
+                 "look": "body"
+                }
+               },
+               {
+                "id": "text-44",
+                "kind": "text",
+                "style": {
+                 "margin": "0",
+                 "font-weight": "700"
+                },
+                "binding": {
+                 "collection": "services",
+                 "field": "price"
+                },
+                "props": {
+                 "look": "body"
+                }
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "about",
+   "title": "About us",
+   "seo": {
+    "description": "How {site} works, and who stands behind the counter."
+   },
+   "tree": {
+    "id": "root",
+    "kind": "page",
+    "children": [
+     {
+      "id": "about-us",
+      "kind": "section",
+      "style": {
+       "padding": "var(--site-space-xxl) var(--site-gutter) var(--site-space-section)",
+       "mobile:padding": "var(--site-space-xl) var(--site-gutter) var(--site-space-xxl)"
+      },
+      "children": [
+       {
+        "id": "container-61",
+        "kind": "container",
+        "style": {
+         "max-width": "78rem",
+         "width": "100%",
+         "margin": "0 auto",
+         "display": "flex",
+         "flex-direction": "column",
+         "gap": "var(--site-space-xxl)"
+        },
+        "children": [
+         {
+          "id": "container-60",
+          "kind": "container",
+          "style": {
+           "display": "flex",
+           "flex-direction": "column",
+           "gap": "var(--site-space-m)"
+          },
+          "children": [
+           {
+            "id": "heading-58",
+            "kind": "heading",
+            "style": {
+             "margin": "0",
+             "font-weight": "700",
+             "letter-spacing": "-0.05em",
+             "line-height": "0.96",
+             "font-size": "clamp(2.6rem, 6vw, 5rem)",
+             "max-width": "11em"
+            },
+            "text": "One workbench, twelve times",
+            "props": {
+             "level": 1
+            }
+           },
+           {
+            "id": "text-59",
+            "kind": "text",
+            "style": {
+             "margin": "0",
+             "max-width": "32em"
+            },
+            "text": "It began with a stand in a garage and a queue in front of it.",
+            "props": {
+             "look": "lead"
+            }
+           }
+          ]
+         },
+         {
+          "id": "container-57",
+          "kind": "container",
+          "style": {
+           "display": "grid",
+           "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+           "gap": "var(--site-space-xxl)",
+           "tablet:grid-template-columns": "minmax(0, 1fr)",
+           "tablet:gap": "var(--site-space-l)"
+          },
+          "children": [
+           {
+            "id": "image-52",
+            "kind": "image",
+            "style": {
+             "width": "100%",
+             "object-fit": "cover",
+             "aspect-ratio": "4 / 3",
+             "border-radius": "var(--site-radius-l)"
+            },
+            "props": {
+             "src": "picture:bikes-repair",
+             "alt": "A yellow bike in a repair stand in front of a green wall with tools."
+            }
+           },
+           {
+            "id": "container-56",
+            "kind": "container",
+            "style": {
+             "display": "flex",
+             "flex-direction": "column",
+             "gap": "var(--site-space-m)",
+             "justify-content": "center"
+            },
+            "children": [
+             {
+              "id": "text-53",
+              "kind": "text",
+              "style": {
+               "margin": "0"
+              },
+              "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what stands in the window.",
+              "props": {
+               "look": "lead"
+              }
+             },
+             {
+              "id": "text-54",
+              "kind": "text",
+              "style": {
+               "margin": "0"
+              },
+              "text": "What they share is the workbench: the same tools, the same training and the same price list. A wheel that was built in one town can be trued in any other.",
+              "props": {
+               "look": "body"
+              }
+             },
+             {
+              "id": "text-55",
+              "kind": "text",
+              "style": {
+               "margin": "0"
+              },
+              "text": "We repair every make, also the ones we do not sell, and we say so when a repair costs more than the bike is worth.",
+              "props": {
+               "look": "body"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "samples": [
+  {
+   "text": "12 Harbour Street",
+   "what": "address"
+  },
+  {
+   "text": "0555 0100",
+   "what": "phone"
+  },
+  {
+   "text": "harbour-street@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "3 Lighthouse Road",
+   "what": "address"
+  },
+  {
+   "text": "0555 0101",
+   "what": "phone"
+  },
+  {
+   "text": "lighthouse-road@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "28 Pier Lane",
+   "what": "address"
+  },
+  {
+   "text": "0555 0102",
+   "what": "phone"
+  },
+  {
+   "text": "pier-lane@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "7 Sand Gate",
+   "what": "address"
+  },
+  {
+   "text": "0555 0103",
+   "what": "phone"
+  },
+  {
+   "text": "sand-gate@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "1 Mill Square",
+   "what": "address"
+  },
+  {
+   "text": "0555 0104",
+   "what": "phone"
+  },
+  {
+   "text": "mill-square@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "44 Station Yard",
+   "what": "address"
+  },
+  {
+   "text": "0555 0105",
+   "what": "phone"
+  },
+  {
+   "text": "station-yard@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "19 Orchard Row",
+   "what": "address"
+  },
+  {
+   "text": "0555 0106",
+   "what": "phone"
+  },
+  {
+   "text": "orchard-row@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "5 Bridge End",
+   "what": "address"
+  },
+  {
+   "text": "0555 0107",
+   "what": "phone"
+  },
+  {
+   "text": "bridge-end@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "60 Castle Hill",
+   "what": "address"
+  },
+  {
+   "text": "0555 0108",
+   "what": "phone"
+  },
+  {
+   "text": "castle-hill@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "33 Quarry Road",
+   "what": "address"
+  },
+  {
+   "text": "0555 0109",
+   "what": "phone"
+  },
+  {
+   "text": "quarry-road@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "2 Market Cross",
+   "what": "address"
+  },
+  {
+   "text": "0555 0110",
+   "what": "phone"
+  },
+  {
+   "text": "market-cross@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "Platform 1, Central Station",
+   "what": "address"
+  },
+  {
+   "text": "0555 0111",
+   "what": "phone"
+  },
+  {
+   "text": "central-station@example.com",
+   "what": "mail"
+  },
+  {
+   "text": "from 12",
+   "what": "price"
+  },
+  {
+   "text": "65",
+   "what": "price"
+  },
+  {
+   "text": "from 8 a month",
+   "what": "price"
+  },
+  {
+   "text": "40 a weekend",
+   "what": "price"
+  },
+  {
+   "text": "18 a day",
+   "what": "price"
+  },
+  {
+   "text": "from 140",
+   "what": "price"
+  },
+  {
+   "text": "Bring it in the morning and ride it home after work. Twelve shops, one price list, and somebody at each of them who knows your brakes.",
+   "what": "claim"
+  },
+  {
+   "text": "You get a price before anybody picks up a spanner. If we find something else on the way, the phone rings first.",
+   "what": "claim"
+  },
+  {
+   "text": "The old parts come back to you in a paper bag, so you can see what we changed.",
+   "what": "claim"
+  },
+  {
+   "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what stands in the window.",
+   "what": "claim"
+  },
+  {
+   "text": "What they share is the workbench: the same tools, the same training and the same price list. A wheel that was built in one town can be trued in any other.",
+   "what": "claim"
+  },
+  {
+   "text": "We repair every make, also the ones we do not sell, and we say so when a repair costs more than the bike is worth.",
+   "what": "claim"
+  },
+  {
+   "text": "You need no appointment. Come before eleven and most repairs are done by five.",
+   "what": "claim"
+  },
+  {
+   "text": "We are open on Sunday mornings in summer.",
+   "what": "claim"
+  },
+  {
+   "text": "A price before we start, the old parts back, and your bike by the evening.",
+   "what": "claim"
+  }
+ ]
+}

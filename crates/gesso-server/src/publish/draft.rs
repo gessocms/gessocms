@@ -35,11 +35,13 @@ use std::sync::Arc;
 mod along;
 mod elsewhere;
 mod guests;
+mod local;
 mod readable;
 pub(crate) mod samples;
 mod waiting;
 
 pub(crate) use guests::shown;
+pub(crate) use local::published as tree_online;
 pub(super) use waiting::others_in;
 pub(crate) use waiting::{but_me_in, held, list_page, Others};
 
@@ -669,6 +671,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     findings.extend(left_open(&mut conn, &draft.doc).await?);
+    findings.extend(local::look(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
     let mut hidden = linked.check(&near, &mut findings);
     hidden.around.extend(draft.site.menu_drafts);

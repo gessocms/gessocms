@@ -9580,5 +9580,21 @@
   "webhooksApi.will_retry": [
     "Will retry",
     "Se volverá a intentar"
+  ],
+  "menu.for_many": [
+    "Changed for many",
+    "Cambiado para varias"
+  ],
+  "menu.who_offers": [
+    "Who offers what",
+    "Quién ofrece qué"
+  ],
+  "menu.added": [
+    "Added by locations",
+    "Añadido por sedes"
+  ],
+  "menu.locations": [
+    "Locations",
+    "Sedes"
   ]
 }

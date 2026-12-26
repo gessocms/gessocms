@@ -10,6 +10,7 @@ export const SITE_TABS: Record<string, string> = {
   Media: t('pages.settingsTabs.media'),
   More: t('pages.menu.more'),
   Collections: t('pages.settingsTabs.collections'),
+  Locations: t('pages.menu.locations'),
   Calendar: t('pages.settingsTabs.calendar'),
   Forms: t('pages.settingsTabs.forms'),
   Import: t('pages.settingsTabs.import'),

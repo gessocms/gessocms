@@ -213,6 +213,10 @@ fn prepare(ask: &Ask) -> std::io::Result<Reply> {
     );
     headers.insert(header::REFERRER_POLICY, REFERRER);
     headers.insert(COOP, COOP_PUBLIC);
+    if info.is_some_and(|info| info.position) {
+        let allowed = HeaderValue::from_static(crate::http::permissions(true));
+        headers.insert(HeaderName::from_static("permissions-policy"), allowed);
+    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static(if ask.missing {

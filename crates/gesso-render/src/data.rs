@@ -34,6 +34,17 @@ pub(crate) fn json_ld(site: &RenderSite, page: &RenderPage) -> Option<String> {
     if let Some(item) = article.filter(|_| page.number() == 1) {
         graph.push(article_ld(site, page, item, &url));
     }
+    let place = page.item.as_ref().and_then(|item| item.place.clone());
+    if let Some(mut place) = place.filter(|_| page.number() == 1) {
+        place["url"] = json!(url);
+        if let Some((image, _)) = social_image(site, page) {
+            place["image"] = json!([image]);
+        }
+        if !site.name.is_empty() {
+            place["parentOrganization"] = json!({ "@type": "Organization", "name": site.name });
+        }
+        graph.push(place);
+    }
     // A page right below the front page says nothing by listing the two.
     if page.item.is_some() && !page.crumbs.is_empty() || page.crumbs.len() > 1 {
         graph.push(breadcrumbs(site, page, &url));

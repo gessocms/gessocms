@@ -81,6 +81,9 @@ struct Offer {
     /// What the site stores: only its changes. This is what a change sends.
     own: Design,
     warnings: Vec<WeakContrast>,
+    /// The site has locations, so its blocks can say what is for which.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    locations: bool,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +121,7 @@ fn offer(doc: Appearance) -> Offer {
         classes: styles(Looks::Block),
         warnings: weak_contrast(&theme, &doc.design),
         own: doc.design,
+        locations: false,
     }
 }
 
@@ -159,7 +163,10 @@ fn styles(design: &Design, family: Looks) -> Vec<Style> {
 }
 
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Offer>> {
-    Ok(Json(offer(load_site(&s, &id).await?)))
+    let mut offer = offer(load_site(&s, &id).await?);
+    let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    offer.locations = gesso_db::locations::on_in(&mut conn, &id).await?;
+    Ok(Json(offer))
 }
 
 async fn save(

@@ -289,6 +289,15 @@ pub(crate) fn write(
         if let Some(block) = ext.blocks.get(&given.block) {
             let anchor = node.anchor.as_deref();
             out.push_str(&block.draw(given, anchor, classes, site, ext, first_image));
+            let script = site.head.finder.as_ref();
+            if let Some(src) = script.filter(|_| given.block == crate::local::FINDER) {
+                out.push_str("<script type=\"module\"");
+                attr(out, "src", src);
+                let slug = around.slug.unwrap_or_default();
+                let folder = site.language_at(slug).map_or("", |own| &*own.folder);
+                attr(out, "data-folder", folder);
+                out.push_str("></script>");
+            }
         }
         return true;
     }

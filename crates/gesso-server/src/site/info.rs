@@ -21,6 +21,9 @@ pub(crate) struct Info {
     /// Changes for hosts that cannot receive page views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) export: Option<Export>,
+    /// A page may ask where the visitor is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) position: bool,
 }
 
 /// Stands for the address of Gesso in [`Export::headers`]. It is written only
@@ -109,8 +112,12 @@ impl Export {
 }
 
 impl Info {
-    pub(super) fn new(csp: String, export: Option<Export>) -> Self {
-        Self { csp, export }
+    pub(super) fn new(csp: String, export: Option<Export>, position: bool) -> Self {
+        Self {
+            csp,
+            export,
+            position,
+        }
     }
 
     pub(super) fn read(root: &Path) -> Option<Self> {
@@ -167,6 +174,7 @@ mod tests {
         let info = Info::new(
             "default-src 'self'; connect-src {host}/metrics/s1 https://plausible.io".into(),
             None,
+            false,
         );
         let policy = |host| Info::policy(Some(&info), host).to_str().unwrap().to_owned();
         assert_eq!(

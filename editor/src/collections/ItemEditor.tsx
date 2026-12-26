@@ -242,6 +242,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   };
   const form: FormContext = {
     siteId,
+    item: { id: item.id, collection: collection.id },
     names: { refs: item.refs, media: item.media },
     learn: (found) => item.learn(found),
     problem,
@@ -476,7 +477,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }
 
   const others = fields.filter((f) => f !== bigTitle);
-  const wide = others.filter((f) => isWide(f.type));
+  const wide = others.filter((f) => isWide(f.type) || (f.type === 'json' && f.key === 'parts'));
   const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
   const middle = wide.length ? wide : others;
   const control = (f: (typeof fields)[number]) => (

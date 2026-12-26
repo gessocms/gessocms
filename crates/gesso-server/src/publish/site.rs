@@ -2,6 +2,7 @@
 //! items, and how each page of the new site is put together from them. A single
 //! page is put together the same way, from only what it shows.
 
+use super::locals::{self, Belongs, Is, Locals};
 use super::media::MediaFiles;
 use super::nearby::Nearby;
 use super::stock::{Desk, Library, Stock};
@@ -17,6 +18,7 @@ use gesso_db::glance::{self, Stretch, Version};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
 use gesso_render::addon::Blocks;
+use gesso_render::local;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
@@ -27,8 +29,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use tokio_stream::{Stream, StreamExt};
+
+static NO_SEO: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
 
 /// Items that are in memory in two shapes at once while they are read.
 const PART: usize = 256;
@@ -149,9 +153,9 @@ pub(super) struct Ask<'a> {
 type Stored = (PublishedItem, Vec<LongText>);
 
 /// Items of one collection, next to `RenderSite::collections`.
-struct Loaded {
+pub(super) struct Loaded {
     /// Place in `Site::schema`.
-    shape: usize,
+    pub shape: usize,
     /// The search settings of each item.
     seo: Vec<Map<String, Value>>,
 }
@@ -173,7 +177,9 @@ pub(super) struct Site {
     pub media: MediaFiles,
     pub redirects: redirects::Map,
     pub schema: Vec<Shape>,
-    loaded: Vec<Loaded>,
+    pub(super) loaded: Vec<Loaded>,
+    /// What it knows of its locations. Nearly no site has any.
+    pub locals: Option<Locals>,
     pub texts: Texts,
     /// Slugs of the collections whose drafts stand in for live items.
     pub drafts_of: Vec<String>,
@@ -187,6 +193,9 @@ pub(super) struct Site {
     /// By id of the collection: a key of everything a template brings along,
     /// and the template.
     templates: HashMap<String, (String, Template)>,
+    /// Keys of the templates where visitors can look for a location.
+    finders: HashSet<String>,
+    finds_everywhere: bool,
     /// Path of every published page, and its title.
     titles: HashMap<String, String>,
     /// Hash of what every page shares.
@@ -206,6 +215,10 @@ pub(super) struct Source<'a> {
 pub(super) enum What<'a> {
     Page(&'a Row),
     Item(Subject<'a>),
+    /// The page about an entry at one location.
+    There(Subject<'a>, &'a CollectionItem),
+    /// A page that a location wrote.
+    Own(Subject<'a>, &'a gesso_core::local::OwnPage),
 }
 
 impl<'a> What<'a> {
@@ -213,10 +226,12 @@ impl<'a> What<'a> {
     pub(super) fn current(&self) -> Option<Current<'a>> {
         match self {
             Self::Page(_) => None,
-            Self::Item(subject) => Some(Current {
-                collection: &subject.shape.collection.slug,
-                item: subject.item,
-            }),
+            Self::Item(subject) | Self::There(subject, _) | Self::Own(subject, _) => {
+                Some(Current {
+                    collection: &subject.shape.collection.slug,
+                    item: subject.item,
+                })
+            }
         }
     }
 }
@@ -246,6 +261,8 @@ pub(super) struct Filled {
     pub cut: Vec<gesso_render::CutOff>,
     /// Nodes that would make the page too large.
     pub left_out: Vec<String>,
+    /// Values that its location does not have, and where a text needs one.
+    pub missing: BTreeSet<gesso_render::local::Missing>,
 }
 
 impl Site {
@@ -272,6 +289,7 @@ impl Site {
             .as_ref()
             .map(|near| near.here().unwrap_or_default());
         let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
+        let mut locals = Locals::load(&mut conn, &site_id).await?;
         drop(conn);
         let mut shared_uses = Uses::default();
         let spoken = voices.all.iter();
@@ -285,7 +303,11 @@ impl Site {
         }
         shared_uses.images.extend(appearance.pictures());
         let all: Vec<&Uses> = match ask.only {
-            Some(only) => only.iter().copied().chain([&shared_uses]).collect(),
+            Some(only) => only
+                .iter()
+                .copied()
+                .chain([&shared_uses])
+                .collect::<Vec<_>>(),
             None => rows
                 .iter()
                 .chain(templates.iter().map(|(_, row)| row))
@@ -293,6 +315,8 @@ impl Site {
                 .chain([&shared_uses])
                 .collect(),
         };
+        let tried = locals.as_ref().and_then(Locals::trial_uses).cloned();
+        let all: Vec<&Uses> = all.into_iter().chain(&tried).collect();
         let schema = published::site_schema(pool, &site_id).await?;
         let mut wanted: BTreeSet<&str> = all
             .iter()
@@ -301,6 +325,10 @@ impl Site {
         if ask.only.is_none() {
             let paged = schema.iter().filter(|s| s.collection.route.is_some());
             wanted.extend(paged.map(|s| s.collection.slug.as_str()));
+        }
+        if let Some(locals) = &locals {
+            let own = schema.iter().filter(|s| locals.needs(&s.collection.id));
+            wanted.extend(own.map(|s| s.collection.slug.as_str()));
         }
         let reached = render::reached(&schema, wanted.iter().copied());
         let mut listed = Vec::new();
@@ -325,8 +353,10 @@ impl Site {
                 let id = &shape.collection.id;
                 let shape = Arc::new(shape.clone());
                 let mut items = Vec::new();
+                // Which location offers what is asked about all of them.
+                let whole = locals.as_ref().is_some_and(|locals| locals.needs(id));
                 let nothing = match &mut stock {
-                    Some(stock) => {
+                    Some(stock) if !whole => {
                         // Drafts can stand in for all of it, which are not many.
                         let any = Stretch {
                             oldest: false,
@@ -341,12 +371,17 @@ impl Site {
                         stock.known.whole.extend(whole);
                         nothing
                     }
-                    None => {
+                    _ => {
                         let rows = match ask.all_drafts {
                             true => drafts::item_rows(&mut conn, id),
                             false => published::all_rows(&mut conn, id),
                         };
                         (items, read) = items_of(rows, &shape, read).await?;
+                        if let Some(stock) = &mut stock {
+                            let ids = items.iter().map(|(item, _)| item.id.clone());
+                            stock.asked.extend(ids);
+                            stock.known.whole.insert(shape.collection.slug.clone());
+                        }
                         items.is_empty()
                     }
                 };
@@ -389,9 +424,23 @@ impl Site {
             let at = items.partition_point(|(i, _)| i.slug < item.slug);
             items.insert(at, (item, Vec::new()));
         }
+        let mut own_srcs = Vec::new();
+        if let Some(locals) = &mut locals {
+            let place = listed.iter_mut().find(|(at, _)| locals.has(&schema[*at]));
+            if let Some((at, items)) = place {
+                let shape = &schema[*at];
+                let zone = found.time_zone();
+                let all = items.iter_mut().map(|(item, _)| item);
+                own_srcs = locals.read(shape, all, &voices, &zone);
+                for (item, texts) in items.iter() {
+                    read.media_ids.extend(media_of(shape, item, texts));
+                }
+            }
+        }
         let Reading { texts, media_ids } = read;
         let media_ids: Vec<String> = media_ids.into_iter().collect();
-        let srcs: BTreeSet<&String> = all.iter().flat_map(|u| &u.images).collect();
+        let srcs = all.iter().flat_map(|u| &u.images).chain(&own_srcs);
+        let srcs: BTreeSet<&String> = srcs.collect();
         let library = Library {
             pool: pool.clone(),
             dir: ask.media_dir.map(Path::to_path_buf),
@@ -401,7 +450,10 @@ impl Site {
         let lang = origin::language(&found);
         voices.read_forms(pool, &site_id, &forms).await?;
         media.forms = crate::forms::embedded(pool, &site_id, (&lang, ""), forms).await?;
-        let head = crate::site::head(pool, &site_id, &appearance, ask.media_dir).await?;
+        let mut head = crate::site::head(pool, &site_id, &appearance, ask.media_dir).await?;
+        if locals.as_ref().is_some_and(Locals::is_on) {
+            head.finder = crate::site::finder_src();
+        }
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
         }
@@ -482,6 +534,15 @@ impl Site {
                 Ok((id.clone(), key, row.row.parse()?))
             })
             .collect::<Result<_, DbError>>()?;
+        if let Some(locals) = &mut locals {
+            if let Some((_, row)) = &locals.trial {
+                let key = locals::trial_key(row, row.uses.found(&media, &extensions.blocks));
+                locals.template = Some((key, Template::of(&row.row.parse()?, &media)));
+            }
+        }
+        let finds = |uses: &Uses| uses.addons.iter().any(|name| name == local::FINDER);
+        let finders = templates.iter().filter(|(_, row)| finds(&row.uses));
+        let finders = finders.map(|(key, _)| key.clone()).collect();
         let mut shell = appearance.shell(&offline);
         let logo = shell.header.as_mut().and_then(|h| h.logo.as_mut());
         if let Some((logo, found)) =
@@ -534,6 +595,9 @@ impl Site {
             redirects,
             schema,
             loaded: Vec::new(),
+            locals,
+            finders,
+            finds_everywhere: finds(&shared_uses),
             texts,
             drafts_of,
             menu_drafts,
@@ -566,6 +630,7 @@ impl Site {
                 site.loaded.push(Loaded { shape, seo });
                 site.add(place, items);
             }
+            site.settle();
             Ok(site)
         })
         .await
@@ -707,6 +772,7 @@ impl Site {
         for (at, items) in made {
             self.add(at, items);
         }
+        self.settle();
         Ok(self)
     }
 
@@ -718,6 +784,17 @@ impl Site {
             self.loaded[at].seo.push(std::mem::take(&mut item.seo));
             let item = render::item_with(shape, &item, texts, &self.media);
             self.render.collections[at].items.push(item);
+        }
+    }
+
+    fn settle(&mut self) {
+        if let Some(mut locals) = self.locals.take() {
+            let all = self.loaded.iter().zip(&self.render.collections);
+            let all: Vec<_> = all
+                .map(|(loaded, items)| (&self.schema[loaded.shape], items.items.as_slice()))
+                .collect();
+            locals.settle(&all, &self.voices);
+            self.locals = Some(locals);
         }
     }
 
@@ -809,6 +886,10 @@ impl Site {
                     seo_json.as_bytes(),
                 ];
                 parts.extend(same.as_deref().map(str::as_bytes));
+                let place = self.place_key(item);
+                parts.extend(place.as_ref().map(|key| key.as_slice()));
+                let finder = self.finder_of(shape, item);
+                parts.extend(finder.as_deref().map(str::as_bytes));
                 let key = hash(parts);
                 Source {
                     path,
@@ -821,7 +902,64 @@ impl Site {
             let free = |s: &Source<'_>| !self.titles.contains_key(&s.path);
             out.extend(items.into_iter().filter(free));
         }
+        self.add_below(&mut out);
         out
+    }
+
+    /// Add the pages below those of the locations.
+    fn add_below<'s>(&'s self, out: &mut Vec<Source<'s>>) {
+        let below = self.below();
+        if below.is_empty() {
+            return;
+        }
+        let keys: HashMap<&str, &str> = out
+            .iter()
+            .filter_map(|source| match &source.what {
+                What::Item(subject) => Some((subject.item.id.as_str(), source.key.as_str())),
+                _ => None,
+            })
+            .collect();
+        let made = parallel(&below, |below| {
+            let subject = |(at, n): (usize, usize)| {
+                let shape = &self.schema[self.loaded[at].shape];
+                let item = &self.render.collections[at].items[n];
+                self.subject(shape, item, &self.loaded[at].seo[n])
+            };
+            let place = subject(below.place);
+            let key_of = |id: &str| keys.get(id).copied().unwrap_or_default().as_bytes();
+            let (what, more) = match below.is {
+                Is::Entry(at, n) => {
+                    let entry = subject((at, n));
+                    let more = key_of(&entry.item.id);
+                    (What::There(entry, place.item), more)
+                }
+                Is::Own(page) => (What::Own(place, page), &b"own"[..]),
+            };
+            Source {
+                path: below.path.clone(),
+                key: hash([key_of(&place.item.id), more]),
+                what,
+            }
+        });
+        let taken: HashSet<&str> = out.iter().map(|source| source.path.as_str()).collect();
+        let free = made.into_iter();
+        let free: Vec<_> = free.filter(|s| !taken.contains(s.path.as_str())).collect();
+        out.extend(free);
+    }
+
+    /// Changes with what a finder on the page of this item shows.
+    fn finder_of(&self, shape: &Shape, item: &CollectionItem) -> Option<String> {
+        if self.finders.is_empty() && !self.finds_everywhere {
+            return None;
+        }
+        let id = &shape.collection.id;
+        let mut finders = self.finders.iter();
+        if !self.finds_everywhere && !finders.any(|key| key.split('/').next() == Some(id)) {
+            return None;
+        }
+        let what = What::Item(self.subject(shape, item, &NO_SEO));
+        let about = self.belongs(&what).about();
+        Some(self.finder_key(gesso_core::languages::split(&item.slug).0, about))
     }
 
     /// `item` need not be one of the published ones.
@@ -831,13 +969,14 @@ impl Site {
         item: &'s CollectionItem,
         seo: &'s Map<String, Value>,
     ) -> Subject<'s> {
-        let template = self.template(&shape.collection.id, &item.slug);
+        let tried = self.locals.as_ref().and_then(|l| l.template_of(&item.id));
+        let template = || self.template(&shape.collection.id, &item.slug);
         Subject {
             schema: &self.schema,
             shape,
             item,
             seo,
-            template: template.map(|(_, template)| template),
+            template: tried.or_else(|| template().map(|(_, template)| template)),
         }
     }
 
@@ -890,6 +1029,11 @@ impl Site {
         parts.extend(self.same_key(&row.row.id, &row.row.slug));
         parts.extend(row.uses.found(&self.media, &self.extensions.blocks));
         parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
+        let finds = row.uses.addons.iter().any(|name| name == local::FINDER);
+        if self.locals.is_some() && (finds || self.finds_everywhere) {
+            let voice = self.voices.at(&row.row.slug);
+            parts.push(self.finder_key(voice.map(|voice| voice.folder.as_str()), None));
+        }
         hash(parts.iter().map(String::as_bytes))
     }
 
@@ -931,6 +1075,45 @@ impl Site {
         [front].into_iter().chain(above).collect()
     }
 
+    /// What is above a page of the location `place`.
+    fn crumbs_below(&self, place: &CollectionItem) -> Vec<Crumb> {
+        let path = place.url.as_deref().unwrap_or_default().trim_matches('/');
+        let own = Crumb {
+            title: place.title.clone(),
+            slug: path.to_owned(),
+        };
+        self.crumbs(path).into_iter().chain([own]).collect()
+    }
+
+    /// The page about an entry at a location, in the other languages that have
+    /// both.
+    fn alternates_there(
+        &self,
+        subject: &Subject<'_>,
+        place: &CollectionItem,
+        path: &str,
+    ) -> Vec<gesso_render::Alternate> {
+        let places = self.voices.alternates(&place.id, "");
+        let entries = self.voices.alternates(&subject.item.id, "");
+        let own = self.voices.render(path, &self.render).lang.as_str();
+        let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+        let list = path.rsplit('/').nth(1).unwrap_or_default();
+        let there = places.into_iter().filter_map(|mut place| {
+            let entry = entries.iter().find(|entry| entry.lang == place.lang)?;
+            place.slug = match place.lang == own {
+                true => path.to_owned(),
+                false => format!("{}/{list}/{}", place.slug, last(&entry.slug)),
+            };
+            Some(place)
+        });
+        let there: Vec<_> = there.collect();
+        if there.len() < 2 {
+            Vec::new()
+        } else {
+            there
+        }
+    }
+
     fn crumbs_key(&self, crumbs: &[Crumb]) -> String {
         let parts = crumbs.iter().flat_map(|c| [&c.title, &c.slug]);
         hash(parts.map(String::as_bytes))
@@ -944,6 +1127,19 @@ impl Site {
         number: u32,
         resolver: &Resolver<'_>,
     ) -> Result<Filled, PublishError> {
+        self.seen(what, resolver, true, |resolver| {
+            self.page_with(what, path, number, resolver)
+        })
+    }
+
+    fn page_with(
+        &self,
+        what: &What<'_>,
+        path: &str,
+        number: u32,
+        resolver: &Resolver<'_>,
+    ) -> Result<Filled, PublishError> {
+        let belongs = self.belongs(what);
         let media = In {
             files: &self.media,
             voice: self.voices.at(path),
@@ -951,15 +1147,52 @@ impl Site {
         let (mut page, id) = match what {
             What::Page(row) => (render::page(&row.row.parse()?, &media), &row.row.id),
             What::Item(subject) => (subject.page(path.to_owned(), resolver), &subject.item.id),
+            What::There(subject, place) => {
+                let own = resolver.item(&subject.item.id);
+                let subject = Subject {
+                    item: own.map_or(subject.item, |own| own.item),
+                    ..*subject
+                };
+                let mut page = subject.page(path.to_owned(), resolver);
+                page.title = format!("{} - {}", page.title, place.title);
+                (page, &subject.item.id)
+            }
+            What::Own(subject, own) => {
+                let page = own_page_of(subject.item, own, path, &self.media);
+                (page, &subject.item.id)
+            }
         };
-        page.alternates = self.voices.alternates(id, path);
-        page.crumbs = self.crumbs(path);
+        page.alternates = match what {
+            What::Page(_) | What::Item(_) => self.voices.alternates(id, path),
+            What::There(subject, place) => self.alternates_there(subject, place, path),
+            What::Own(..) => Vec::new(),
+        };
+        page.crumbs = match belongs.place.filter(|_| !matches!(what, What::Item(_))) {
+            Some((_, place)) => self.crumbs_below(place),
+            None => self.crumbs(path),
+        };
+        if let (What::Item(_), Some((place, item))) = (what, belongs.place) {
+            let on = self.locals.as_ref().is_some_and(Locals::is_on);
+            if let Some(info) = page.item.as_mut().filter(|_| on) {
+                let priced = self.priced(place, item);
+                let today = place.clock.get(..10).unwrap_or_default();
+                info.place = Some(local::about(item, &priced, today));
+            }
+        }
         self.decorate(&mut page, path);
+        self.fit(&mut page, belongs, path);
+        let current = what.current().map(|current| Current {
+            item: resolver
+                .item(&current.item.id)
+                .map_or(current.item, |own| own.item),
+            ..current
+        });
         let at = At {
-            item: what.current(),
+            item: current,
             page: number,
         };
         let mut filled = fill(page, at, resolver)?;
+        filled.missing = self.fill_values(&mut filled.page, belongs);
         if let What::Item(subject) = what {
             let ids = subject.author_ids().iter().cloned();
             filled.reads.items.extend(ids);
@@ -993,9 +1226,12 @@ impl Site {
         resolver: &Resolver<'_>,
     ) -> Result<RenderPage, PublishError> {
         self.decorate(&mut page, path);
+        self.fit(&mut page, Belongs::default(), path);
         let font = page.tree.style.props.entry("font-family".into());
         font.or_insert_with(|| "system-ui".into());
-        Ok(fill(page, At::default(), resolver)?.page)
+        let mut page = fill(page, At::default(), resolver)?.page;
+        self.fill_values(&mut page, Belongs::default());
+        Ok(page)
     }
 
     pub(super) fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
@@ -1016,6 +1252,7 @@ impl Site {
         &self,
         pages: &[PageMeta],
         resolvers: &Resolvers<'_>,
+        moved: &redirects::Map,
     ) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
         let resolver = &resolvers.main;
         let mut files = site_files(&self.render, pages, &self.extensions)?;
@@ -1047,7 +1284,7 @@ impl Site {
             ));
         }
         let live = pages.iter().map(|p| p.slug.as_str()).collect();
-        let moved = redirects::files(&self.redirects, &live);
+        let moved = redirects::files(moved, &live);
         let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
         files.extend(moved);
         if !home_moved {
@@ -1055,6 +1292,10 @@ impl Site {
                 let home = self.dress(home, "", resolver)?;
                 files.push(("index.html".into(), self.html(&home)?));
             }
+        }
+        if pages.iter().any(|page| page.outside.finds.is_some()) {
+            let all = self.finder_file();
+            files.extend(all.map(|all| (local::FINDER_FILE.to_owned(), all)));
         }
         let host = crate::site::host_files(&self.render, pages, &self.extensions);
         let host = host.map_err(DbError::from)?;
@@ -1140,6 +1381,38 @@ fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
     })
 }
 
+/// A page that a location wrote: its name, and its sections in the styles of
+/// the site.
+fn own_page_of(
+    place: &CollectionItem,
+    own: &gesso_core::local::OwnPage,
+    path: &str,
+    media: &MediaFiles,
+) -> RenderPage {
+    let picture = |src: &str| {
+        let found = crate::render::MediaSource::resolve(media, src);
+        found.unwrap_or_else(|| gesso_render::ImageAsset::new(src, ""))
+    };
+    let id = format!("{}-{}", place.id, own.slug);
+    let mut title = RenderNode::new(format!("{id}-title"), RenderNodeKind::Heading);
+    title.look = Some("heading".into());
+    title.level = Some(1);
+    title.text = Some(own.title.clone());
+    title.style.set("margin", "0".into());
+    let mut top = RenderNode::new(format!("{id}-top"), RenderNodeKind::Section);
+    let room = "var(--site-space-xxl) var(--site-gutter) var(--site-space-m)";
+    top.style.set("padding", room.into());
+    top.children = vec![title];
+    let mut tree = RenderNode::new(format!("{id}-root"), RenderNodeKind::Section);
+    let sections = own.sections.iter().filter(|section| section.says());
+    let sections = sections.map(|section| local::section_node(section, &picture));
+    tree.children = std::iter::once(top).chain(sections).collect();
+    let title = format!("{} - {}", own.title, place.title);
+    let mut page = RenderPage::new(id, path.to_owned(), title, tree);
+    page.updated_at = Some(place.updated_at.clone());
+    page
+}
+
 /// Fill in the bindings of a page.
 fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Filled, PublishError> {
     if !page.tree.is_bound() {
@@ -1149,6 +1422,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
             pages: 1,
             cut: Vec::new(),
             left_out: Vec::new(),
+            missing: BTreeSet::new(),
         });
     }
     let done = resolver.resolve(&page.tree, at)?;
@@ -1165,6 +1439,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
         pages,
         cut: done.cut,
         left_out: done.left_out,
+        missing: BTreeSet::new(),
     })
 }
 

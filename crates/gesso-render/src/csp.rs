@@ -38,6 +38,10 @@ pub struct Outside {
     /// Whether it has a search box, which works with a script.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Whether visitors can look for a location there, and may be asked where
+    /// they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finds: Option<bool>,
 }
 
 impl Outside {
@@ -46,6 +50,7 @@ impl Outside {
         let mut out = Self {
             form: crate::shell::has(tree, crate::RenderNodeKind::Form),
             search: crate::shell::has(tree, crate::RenderNodeKind::Search),
+            finds: crate::local::finds(tree),
             ..Self::default()
         };
         each_shown(tree, &mut |shown| match shown {
@@ -85,6 +90,9 @@ pub struct SitePolicy {
     metrics: Option<String>,
     /// Whether a page runs Gesso's own script for searching.
     search: bool,
+    /// Whether a page runs Gesso's own script to find a location, and with the
+    /// position of the visitor.
+    finds: Option<bool>,
     /// In front of the files that it searches, besides the one of the main
     /// language.
     folders: Vec<String>,
@@ -104,6 +112,9 @@ impl SitePolicy {
             modes: crate::modes_script(&site.shell).is_some(),
             metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
             search: site.head.search.is_some() && pages.iter().any(|page| page.outside.search),
+            finds: (site.head.finder.is_some())
+                .then(|| pages.iter().filter_map(|page| page.outside.finds).max())
+                .flatten(),
             folders: site
                 .languages
                 .iter()
@@ -207,13 +218,20 @@ impl SitePolicy {
         .preview()
     }
 
+    /// Whether a page may ask where the visitor is, after a click.
+    #[must_use]
+    pub fn asks_position(&self) -> bool {
+        self.finds == Some(true)
+    }
+
     fn header(&self, reports: Reports) -> String {
         let site = match reports {
             Reports::Nowhere => None,
             Reports::To(_) | Reports::Away(_) => self.metrics.as_deref(),
         };
         let mut out = String::from("default-src 'self'");
-        let own_script = (site.is_some() || self.search || self.modes).then_some("'self'");
+        let own_script = (site.is_some() || self.search || self.modes || self.finds.is_some())
+            .then_some("'self'");
         directive(&mut out, "script-src", own_script, &self.script);
         directive(&mut out, "style-src", Some("'unsafe-inline'"), &self.style);
         directive(&mut out, "img-src", Some("'self' data:"), &self.img);
@@ -235,12 +253,15 @@ impl SitePolicy {
                     let index = std::iter::once(String::new()).chain(folders);
                     let index = index.filter(|_| self.search);
                     let index = index.map(|folder| format!("{origin}/{folder}{}", search::FILE));
-                    let own: Vec<String> = reports.into_iter().chain(index).collect();
+                    let all = self
+                        .finds
+                        .map(|_| format!("{origin}/{}", crate::local::FINDER_FILE));
+                    let own: Vec<String> = reports.into_iter().chain(index).chain(all).collect();
                     (!own.is_empty()).then(|| own.join(" "))
                 }
                 // On a host that serves nothing but this site.
                 _ => {
-                    let index = self.search.then(|| "'self'".to_owned());
+                    let index = (self.search || self.finds.is_some()).then(|| "'self'".to_owned());
                     let own: Vec<String> = away.into_iter().chain(index).collect();
                     (!own.is_empty()).then(|| own.join(" "))
                 }

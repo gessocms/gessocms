@@ -36,6 +36,17 @@ function Leaves(props: { node: Node; canEdit: boolean }) {
   return part ? <part.Leaves {...props} /> : null;
 }
 
+/** What a block is for each location, on a site that has them. */
+function loadRules(): Promise<typeof import('../../locations/Rules')> {
+  const url = './locationRules.js';
+  return import.meta.env.DEV ? import('../../locations/Rules') : import(/* @vite-ignore */ url);
+}
+function OfLocations(props: { node: Node; canEdit: boolean }) {
+  const [rules, set] = useState<Awaited<ReturnType<typeof loadRules>>>();
+  useEffect(() => void loadRules().then(set, () => {}), []);
+  return rules ? <rules.Rules {...props} /> : null;
+}
+
 const WHERE = {
   '': t('panels.design.DesignPanel.changes_apply_to_every_screen'),
   'tablet:': t('panels.design.DesignPanel.changes_apply_to_tablets_and'),
@@ -189,6 +200,7 @@ export function DesignPanel() {
       <p class="d-kind">{blockLabel(node)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
       {inPart && can('design') && <Leaves node={node} canEdit={canEdit} />}
+      {names?.locations && can('design') && <OfLocations node={node} canEdit={canEdit} />}
       {/* The look of a shared part is that of its blocks. */}
       {node.kind !== 'part' && <>
       <div class="d-at">

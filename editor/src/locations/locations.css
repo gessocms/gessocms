@@ -1,0 +1,53 @@
+.loc-filter { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin-bottom: var(--space-4); }
+.loc-filter > input { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.loc-filter > select { width: auto; max-width: 100%; }
+.loc-filter > span { color: var(--muted); font-size: var(--text-ui); }
+.loc-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+.loc-row > :is(label, .field, select, input) { flex: 1 1 200px; min-width: 0; }
+.loc-table td small { display: block; color: var(--muted); }
+.loc-check { width: 32px; }
+.loc-parts :is(small, .loc-help), .loc-card :is(small, p), .loc-list small { color: var(--muted); font-size: var(--text-ui); }
+.loc-parts { display: grid; gap: var(--space-7); min-width: 0; }
+.loc-parts > section { display: grid; gap: var(--space-3); min-width: 0; }
+.loc-parts h3, .loc-card h2, .loc-title { margin: 0; font-size: var(--text-lead); font-weight: var(--medium); }
+.loc-title { margin: var(--space-6) 0 var(--space-3); }
+.loc-parts p, .loc-card p { margin: 0; }
+.loc-note { padding: var(--space-3) var(--space-4); border-left: 2px solid var(--accent); background: var(--surface); }
+.loc-free, .loc-section, .loc-page { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.loc-section, .loc-page { gap: var(--space-3); }
+.loc-label, .loc-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.loc-picture { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.loc-picture img { width: 120px; height: 80px; object-fit: cover; border-radius: var(--radius-control); }
+.loc-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.loc-list > li { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.loc-list > li:first-child { border-top: 0; }
+.loc-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.loc-name > :is(span, small, q) { display: block; }
+.loc-list q { color: var(--muted); overflow-wrap: anywhere; }
+.loc-changes { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.loc-card { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.loc-changes > .loc-card { margin: 0; }
+.loc-card progress { width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--line); }
+.loc-card progress::-webkit-progress-bar { background: var(--line); }
+.loc-card progress::-webkit-progress-value { background: var(--accent); }
+.loc-card progress::-moz-progress-bar { background: var(--accent); }
+.loc-where, .loc-modes { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+:is(.loc-where, .loc-modes) > legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-ui); font-weight: var(--medium); }
+.loc-pick { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.loc-pick > :is(ul, .loc-list) { max-height: 240px; overflow-y: auto; }
+.loc-pick .loc-list > li { padding: 6px 0; }
+.loc-groups { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.loc-named, .loc-count { color: var(--muted); font-size: var(--text-ui); }
+.loc-look { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-control); background: var(--surface); }
+.loc-look p { margin: 0; color: var(--muted); font-size: var(--text-ui); }
+.loc-more > summary { cursor: pointer; font-size: var(--text-ui); }
+.loc-more[open] { display: grid; gap: var(--space-3); }
+.loc-matrix { overflow: auto; }
+.loc-matrix th:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; max-width: 240px; background: var(--page); text-align: left; font-weight: inherit; }
+.loc-matrix th[scope=col] { vertical-align: bottom; }
+.loc-matrix th > button { padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.loc-matrix td { text-align: left; }
+.loc-matrix td > small { display: block; }
+.loc-matrix td.is-own { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.loc-matrix :is(td, .check) > input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+.loc-bulk { display: flex; gap: 4px; }

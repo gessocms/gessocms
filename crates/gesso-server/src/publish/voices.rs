@@ -94,6 +94,12 @@ impl Voices {
         self.languages.several()
     }
 
+    /// Id of the same page or item in the main language, or this one.
+    pub(crate) fn main_id<'i>(&'i self, id: &'i str) -> &'i str {
+        let twins = self.twins.get(self.languages.main());
+        twins.and_then(|all| all.get(id)).map_or(id, String::as_str)
+    }
+
     /// The language of a page at `path`. `None` for
     /// the main one.
     pub(crate) fn at(&self, path: &str) -> Option<&Voice> {

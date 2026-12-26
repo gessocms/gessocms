@@ -191,6 +191,17 @@ async fn blocks(State(state): State<AppState>, Path(site): Path<String>) -> Res<
             }));
         }
     }
+    if gesso_db::locations::on_in(&mut conn, &site).await? {
+        for block in gesso_render::local::own_blocks() {
+            let spec = &block.spec;
+            // The location that the page is about fills the fields.
+            all.push(json!({
+                "block": block.name, "name": spec.name, "about": spec.about,
+                "search": spec.search, "addon": "Gesso", "picture": spec.picture,
+                "fields": [], "options": spec.options, "start": {},
+            }));
+        }
+    }
     Ok(Json(json!({ "blocks": all })))
 }
 

@@ -15,7 +15,7 @@ mod serve;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use build::{files as host_files, head, search_src, HEADERS};
+pub(crate) use build::{files as host_files, finder_src, head, search_src, HEADERS};
 pub(crate) use fonts::{
     asset as font_asset, family_in_address, file as font_file, names as font_names,
     store as store_font, stylesheet_href,

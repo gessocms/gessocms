@@ -38,6 +38,7 @@ pub mod items;
 pub mod lifetimes;
 pub mod links;
 pub mod listing;
+pub mod locations;
 pub mod media;
 mod menus;
 pub mod meta;

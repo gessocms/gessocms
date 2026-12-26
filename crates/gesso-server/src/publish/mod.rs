@@ -16,9 +16,10 @@ pub(crate) mod archive;
 mod back;
 mod build;
 mod calendar;
-mod draft;
+pub(crate) mod draft;
 mod ends;
 mod jobs;
+mod locals;
 pub(crate) mod managed;
 pub(crate) mod media;
 mod nearby;
@@ -142,6 +143,10 @@ pub struct PublishReport {
     pub files: Vec<String>,
     /// How the programs did that change pages.
     pub(crate) news: Vec<crate::addons::hooks::News>,
+    /// Addresses below a location that lead to it now, with its id.
+    pub(crate) gone: Vec<(String, String)>,
+    /// When something at a location begins or ends next.
+    pub(crate) due: Option<i64>,
 }
 
 /// Inputs to [`publish_site`].

@@ -80,6 +80,8 @@ export interface Collection {
   /** Only for whoever works on a part of the site: whether they may add to it, and whether it has anything of theirs. */
   adds?: boolean;
   mine?: boolean;
+  /** While the add-on for locations is on: it has the locations, or locations offer from it. */
+  chain?: 'locations' | 'services' | 'offers' | 'pages';
 }
 
 export type State = 'draft' | 'published' | 'changed' | 'trashed';

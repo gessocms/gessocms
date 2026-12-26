@@ -71,6 +71,7 @@ impl<'a> Subject<'a> {
             updated_at: self.item.updated_at.clone(),
             authors: self.authors(resolver),
             private: !self.shape.collection.settings.public_api,
+            place: None,
         });
         page
     }
