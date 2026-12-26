@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { render, type RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
@@ -34,6 +34,14 @@ export interface TypedEnd {
   save: () => Promise<boolean>;
 }
 
+/** The dialog below opens before its fields are there. Then the first one takes the focus from the button that closes it. */
+function useFirst(field: RefObject<HTMLElement | null>, there: boolean) {
+  useEffect(() => {
+    const head = field.current?.closest('dialog')?.querySelector('.g-dialog__header');
+    if (there && head?.contains(document.activeElement)) field.current!.focus();
+  }, [there]);
+}
+
 /** The day on which visitors stop seeing it. */
 function EndDate({ path, standing, starts, changed, hold }: {
   path: string; standing: Standing;
@@ -51,6 +59,7 @@ function EndDate({ path, standing, starts, changed, hold }: {
   const field = useRef<HTMLInputElement>(null);
   const typed = useRef<TypedEnd | undefined>(undefined);
   useUnsaved(!!day);
+  useFirst(field, !!value);
   useEffect(() => {
     hold?.(day ? { fits: (then) => typed.current!.fits(then), save: () => typed.current!.save() } : undefined);
     return () => hold?.();
@@ -148,6 +157,9 @@ export function PutIn({ siteId, entries, put, before, about }: {
   const [busy, wait] = useState(false);
   const [done, say] = useState<Pick<Listed, 'id' | 'name'>>();
   const [problem, fail] = useState('');
+  const first = useRef<(HTMLSelectElement & HTMLInputElement) | null>(null);
+  // The end date comes before it, for whoever may choose one.
+  useFirst(first, !!value && !can('publish'));
   if (done) return <p role="status">{t('publish.Later.it_is_in_now_visitors', { a: <a href={releaseUrl(done.id)}><bdi>{done.name}</bdi></a> })}</p>;
   if (error) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton label={t('publish.Later.loading')} lines={2} />;
@@ -177,7 +189,7 @@ export function PutIn({ siteId, entries, put, before, about }: {
       {about && <p>{about}</p>}
       {open.length > 0 && (
         <label>{t('publish.Later.release')}
-          <Select value={at} disabled={busy} onChange={(event) => choose(event.currentTarget.value)}>
+          <Select ref={first} value={at} disabled={busy} onChange={(event) => choose(event.currentTarget.value)}>
             {open.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
             <option value="">{t('publish.Later.a_new_one')}</option>
           </Select>
@@ -185,7 +197,7 @@ export function PutIn({ siteId, entries, put, before, about }: {
       )}
       {!at && (
         <label>{t('publish.Later.name_of_the_new_release')}
-          <Input required maxLength={100} value={name} disabled={busy} placeholder={t('publish.Later.spring_campaign')} onInput={(event) => write(event.currentTarget.value)} />
+          <Input ref={open.length ? undefined : first} required maxLength={100} value={name} disabled={busy} placeholder={t('publish.Later.spring_campaign')} onInput={(event) => write(event.currentTarget.value)} />
         </label>
       )}
       <small>{t('publish.Later.everything_in_a_release_is')}</small>
