@@ -213,7 +213,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     : standing.public ? (page ? t('publish.panel.changes_page') : t('publish.panel.changes', { one }))
     : page ? t('publish.panel.first_page') : t('publish.panel.first', { one });
 
-  return (
+  // Beside the panel and not in it, where it would have the styles of the panel.
+  return (<>
     <Dialog class="publish-panel" title={title} onDismiss={leave}>
       <div class="panel-effect"><p>{open ? effect(checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
         {open && !publisher && ` ${t('publish.effect.notYou')}`}</p>
@@ -272,17 +273,17 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? t('publish.scheduling') : t('publish.schedule')}</Button>
           : <Button variant="primary" disabled={!!busy || stopped} onClick={() => go()}>{busy === 'go' ? (subject.due ? t('publish.scheduling') : t('publish.publishing')) : subject.due ? t('publish.schedule') : t('publish.button')}</Button>)}
       </div>
-      {alone && release && (
-        <Dialog title={t('publish.Panel.publish_it_alone')} onDismiss={() => askAlone(undefined)}>
-          <p>{t('publish.Panel.the_rest_of_release_stays', { name: <bdi>{release.name}</bdi> })}</p>
-          <div class="confirm-actions">
-            <Button onClick={() => askAlone(undefined)}>{t('publish.panel.notYet')}</Button>
-            <Button variant="primary" onClick={() => { askAlone(undefined); void publish(alone.headers); }}>{t('publish.Panel.publish_alone')}</Button>
-          </div>
-        </Dialog>
-      )}
     </Dialog>
-  );
+    {alone && release && (
+      <Dialog title={t('publish.Panel.publish_it_alone')} onDismiss={() => askAlone(undefined)}>
+        <p>{t('publish.Panel.the_rest_of_release_stays', { name: <bdi>{release.name}</bdi> })}</p>
+        <div class="confirm-actions">
+          <Button onClick={() => askAlone(undefined)}>{t('publish.panel.notYet')}</Button>
+          <Button variant="primary" onClick={() => { askAlone(undefined); void publish(alone.headers); }}>{t('publish.Panel.publish_alone')}</Button>
+        </div>
+      </Dialog>
+    )}
+  </>);
 }
 
 /** The screen of a release is for people who work on the whole site. */

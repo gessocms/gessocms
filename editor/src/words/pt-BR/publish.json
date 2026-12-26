@@ -144,8 +144,8 @@
     "Publicar sem o resto?"
   ],
   "Panel.the_rest_of_release_stays": [
-    "Visitors see this now. The rest of the release {name} waits for its day.",
-    "Os visitantes veem isto agora. O resto do lançamento {name} espera o seu dia."
+    "Visitors will see this at once. The rest of the release {name} waits.",
+    "Os visitantes verão isto imediatamente. O resto do lançamento {name} espera."
   ],
   "Release.add": [
     "Add",

@@ -16,7 +16,8 @@ import { STATE } from '../pages/reviewStates';
 import { describeMedia } from '../media/api';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
+import { releaseUrl } from '../publish/releases';
 import { Button } from '../ui/controls';
 import { hasLater, laterTitle, showLater } from '../publish/moreLater';
 import { SHARE, sharePreview } from '../share/open';
@@ -578,8 +579,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {approval && follows(plan, approval)}</span>{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(plan, approval)}</span>{' '}
+          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">

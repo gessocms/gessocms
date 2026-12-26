@@ -126,6 +126,64 @@ export function moveInCalendar(browser: Browser, bin: string, look: (page: Page,
   });
 }
 
+/** A release takes the day it proposes, its drafts say where they belong, and what is online gets an end from its menu. */
+export function planTogether(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<unknown> = async () => {}) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { site: at, write } = await drafts(site);
+    const { id } = await write(editor, 'Easter hours');
+    const other = await write(editor, 'Easter bread');
+    const online = await write(editor, 'Winter hours');
+    await call(editor, 'POST', `/api/editor/items/${online.id}/publish`, {});
+
+    await editor.goto(`${base}/editor/?tab=Calendar`);
+    await button(editor, 'New release').click();
+    // Without a click into the field: it has the focus.
+    await editor.getByRole('dialog', { name: 'New release' }).waitFor();
+    await editor.keyboard.type('Easter');
+    await editor.keyboard.press('Enter');
+    await editor.getByRole('heading', { name: 'Easter', exact: true }).waitFor();
+    const { releases } = await call<{ releases: { id: string }[] }>(editor, 'GET', `/api/editor/sites/${at}/releases`);
+    await call(editor, 'POST', `/api/editor/releases/${releases[0]!.id}/entries`, { drafts: [id, other.id] });
+    await editor.reload();
+    const day = await editor.locator('input[type="datetime-local"]').inputValue();
+    await button(editor, 'Schedule').click();
+    await editor.getByText('It is planned.').waitFor();
+    const { publishAt } = await call<{ publishAt: string }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
+
+    await editor.goto(`${base}/editor/?item=${id}&review=1`);
+    const panel = editor.locator('.publish-panel');
+    await panel.getByText('This belongs to the release Easter').waitFor();
+    const refused = await panel.getByRole('button', { name: /Schedule|off the schedule/ }).count();
+    await look(editor, 'panel-in-release');
+    await button(panel, 'Publish').click();
+    const ask = editor.getByRole('dialog', { name: 'Publish it without the rest?' });
+    await ask.waitFor();
+    await look(editor, 'panel-alone');
+    const box = (await ask.boundingBox())!, { width } = editor.viewportSize()!;
+    const middle = Math.abs(box.x * 2 + box.width - width) < 40;
+    const { standing } = await call<{ standing: { public: boolean } }>(editor, 'GET', `/api/editor/items/${id}`);
+    await button(ask, 'Publish only this').click();
+    await panel.waitFor({ state: 'detached' });
+    const alone = await call<{ standing: { public: boolean } }>(editor, 'GET', `/api/editor/items/${id}`);
+    const left = await call<{ entries: { targetId: string }[] }>(editor, 'GET', `/api/editor/releases/${releases[0]!.id}`);
+
+    await editor.goto(`${base}/editor/?item=${online.id}`);
+    await editor.getByRole('button', { name: /^More/ }).or(editor.locator('header summary')).first().click();
+    await editor.getByText('End date and release', { exact: true }).click();
+    const later = editor.getByRole('dialog', { name: 'End date and release' });
+    await later.getByLabel(/^Goes offline/).fill('2099-05-04T18:00');
+    await look(editor, 'end-date-live');
+    await button(later, 'Take it offline then').click();
+    await button(later, 'Leave it online').waitFor();
+    const end = await call<{ endAt: string } | null>(editor, 'GET', `/api/editor/items/${online.id}/end`);
+    return {
+      asProposed: Date.parse(publishAt) > Date.now() && publishAt.slice(0, 16) === day, refused, middle, before: standing.public, alone: alone.standing.public,
+      left: left.entries.map(({ targetId }) => targetId === other.id), end: end?.endAt.slice(0, 10),
+    };
+  });
+}
+
 /** A day on which something goes offline, chosen where it is published. */
 export function endInPanel(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<unknown> = async () => {}) {
   return withSite(browser, bin, 'blog', async (site) => {

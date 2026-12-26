@@ -10,7 +10,7 @@ import { tabUrl } from '../pages/settingsTabs';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { Badge, Empty, Skeleton } from '../ui/kit';
+import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
@@ -148,7 +148,7 @@ function Row({ entry, problem, edit, remove }: { entry: Entry; problem?: string;
     <li>
       <div>
         {url ? <a href={url} onClick={entry.kind === 'item' ? follow : undefined}>{entry.title}</a> : <strong>{entry.title}</strong>}
-        {entry.language && <Badge tone="plain">{entry.language}</Badge>}
+        {entry.language && <small>{entry.language}</small>}
         <p>{about(entry)}</p>
         {problem && <p class="field-error" role="alert">{problem}</p>}
       </div>

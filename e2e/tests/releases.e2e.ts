@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { endInPanel, moveInCalendar, pointAsGuest, readTogether, releaseTogether, suggestText } from '../support/releases.ts';
+import { endInPanel, moveInCalendar, planTogether, pointAsGuest, readTogether, releaseTogether, suggestText } from '../support/releases.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -32,6 +32,13 @@ test('a day to go offline is chosen and taken back where something is published'
   await app.open('/healthz');
   const { chosen, after } = await endInPanel(live(), BIN);
   expect([chosen[1], after]).toEqual(['pending', null]);
+});
+
+test('a release takes the day it proposes, and its drafts say that they belong to it', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await planTogether(live(), BIN)).toEqual({
+    asProposed: true, refused: 0, middle: true, before: false, alone: true, left: [true], end: '2099-05-04',
+  });
 });
 
 test('a reviewer suggests another text, and hears at once that it was kept', { timeout: 120_000 }, async ({ app }) => {

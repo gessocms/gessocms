@@ -35,7 +35,7 @@
   "Panel.end_date_and_release": "End date and release",
   "Panel.publish_alone": "Publish only this",
   "Panel.publish_it_alone": "Publish it without the rest?",
-  "Panel.the_rest_of_release_stays": "Visitors see this now. The rest of the release {name} waits for its day.",
+  "Panel.the_rest_of_release_stays": "Visitors will see this at once. The rest of the release {name} waits.",
   "Release.add": "Add",
   "Release.add_a_redirect": "Add a redirect",
   "Release.add_drafts": "Add drafts",

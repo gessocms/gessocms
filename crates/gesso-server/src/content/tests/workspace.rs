@@ -279,6 +279,14 @@ async fn a_title_becomes_an_address_in_its_own_language() {
     let set = json!({ "slug": "pt-br/boa-tarde" });
     let saved = desk.owner.patch(&format!("/items/{own}"), set).await;
     assert_eq!(saved.expect(200).json()["slug"], "pt-br/boa-tarde");
+    // The list of all of them says which is in which.
+    let rows = desk.owner.get(&format!("/collections/{posts}/rows")).await;
+    let rows = rows.expect(200).json();
+    let of = |wanted: &str| {
+        let mut rows = rows["rows"].as_array().unwrap().iter();
+        rows.find(|row| row["id"] == wanted).unwrap()["language"].clone()
+    };
+    assert_eq!((of(&first), of(&own)), (json!("English"), json!("Português")));
 }
 
 #[tokio::test]
