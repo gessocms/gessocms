@@ -168,7 +168,15 @@ async fn show_around(
     path: Option<&str>,
     headers: &HeaderMap,
 ) -> Result<Response, Response> {
-    let refused = |why| refusal(why, token);
+    let refused = |why| match why {
+        Refused::Locked => ask(
+            StatusCode::UNAUTHORIZED,
+            token,
+            path.unwrap_or_default(),
+            None,
+        ),
+        why => refusal(why, token),
+    };
     let mut conn = (state.pool.acquire().await).map_err(|err| refused(err.into()))?;
     let link = open(&mut conn, token, headers).await.map_err(refused)?;
     let first = async {
@@ -191,6 +199,12 @@ async fn show_around(
     let site = site.map_err(|err| refused(err.into()))?;
     let site = site.map(|site| site.name).unwrap_or_default();
     let frame = address(&format!("{ROOT}/{token}/_page"), &first);
+    // A link to one draft says nothing about the others.
+    let others = match link.target {
+        Some(_) => Ok(Vec::new()),
+        None => drafts::waiting_in(&mut conn, &link.site_id, MOST_LISTED).await,
+    };
+    let others = others.map_err(|err| refused(err.into()))?;
     let comments = if link.comments {
         comment_panel()
     } else {
@@ -208,11 +222,12 @@ async fn show_around(
         .map(|(key, text)| ((*key).to_owned(), json!(text)))
         .collect();
     let body = format!(
-        r#"<header><strong>{site}</strong><span class="badge">{badge}</span><span class="until">{until} <time datetime="{at}">{day}</time></span>{button}</header>
+        r#"<header><strong>{site}</strong><span class="badge">{badge}</span>{others}<span class="until">{until} <time datetime="{at}">{day}</time></span>{button}</header>
 <main data-root="{ROOT}/{token}" data-words="{texts}"><iframe id="draft" title="{title}" src="{frame}"></iframe>{comments}</main>
 <script src="{ROOT}/_guest.js"></script>"#,
         site = escape(&site),
         badge = words::BADGE,
+        others = list_of(&others, &format!("{ROOT}/{token}")),
         until = words::UNTIL,
         at = link.expires_at,
         day = day(link.expires_at),
@@ -225,10 +240,36 @@ async fn show_around(
     Ok(document(StatusCode::OK, &title, "around", &body, AROUND))
 }
 
-/// `path` below `root`, with a slash at the end.
-fn address(root: &str, path: &str) -> String {
+/// Most drafts that the bar leads to.
+const MOST_LISTED: i64 = 50;
+
+/// The way from one draft to the others that somebody should look at.
+fn list_of(drafts: &[drafts::Waiting], root: &str) -> String {
+    if drafts.is_empty() {
+        return String::new();
+    }
+    let one = |draft: &drafts::Waiting| {
+        let title = match draft.title.trim() {
+            "" => words::UNTITLED,
+            title => title,
+        };
+        format!(
+            r#"<li><a href="{}">{}<small>/{}</small></a></li>"#,
+            escape(&address(root, &draft.path)),
+            escape(title),
+            escape(&draft.path)
+        )
+    };
+    let all: String = drafts.iter().map(one).collect();
+    let name = words::DRAFTS;
+    format!(r#"<details id="drafts"><summary>{name}</summary><ul>{all}</ul></details>"#)
+}
+
+/// `path` below `root`, with a slash at the end. It never leads out of there.
+pub(super) fn address(root: &str, path: &str) -> String {
     let mut out = format!("{root}/");
-    for part in path.split('/').filter(|part| !part.is_empty()) {
+    let parts = path.split('/');
+    for part in parts.filter(|part| !matches!(*part, "" | "." | "..")) {
         out.extend(url::form_urlencoded::byte_serialize(part.as_bytes()));
         out.push('/');
     }
@@ -401,7 +442,7 @@ fn note(status: StatusCode, title: &str, why: &str, next: Option<(&str, &str)>) 
 fn refusal(why: Refused, token: &str) -> Response {
     match why {
         Refused::Ended => note(StatusCode::NOT_FOUND, words::ENDED, words::ENDED_WHY, None),
-        Refused::Locked => ask(StatusCode::UNAUTHORIZED, token, None),
+        Refused::Locked => ask(StatusCode::UNAUTHORIZED, token, "", None),
         Refused::Failed => note(
             StatusCode::SERVICE_UNAVAILABLE,
             words::FAILED,
@@ -411,8 +452,9 @@ fn refusal(why: Refused, token: &str) -> Response {
     }
 }
 
-/// Ask for the password. Says nothing about what is behind it.
-fn ask(status: StatusCode, token: &str, problem: Option<&str>) -> Response {
+/// Ask for the password, and go on to `path` with it. Says nothing about what
+/// is behind it.
+fn ask(status: StatusCode, token: &str, path: &str, problem: Option<&str>) -> Response {
     let (problem, described) = match problem {
         Some(problem) => (
             format!(r#"<p id="problem" class="problem" role="alert">{problem}</p>"#),
@@ -421,10 +463,11 @@ fn ask(status: StatusCode, token: &str, problem: Option<&str>) -> Response {
         None => (String::new(), ""),
     };
     let body = format!(
-        r#"<main><h1>{}</h1><p>{}</p><form method="post" action="{ROOT}/{}/_open" target="_top"><label>{}<input type="password" name="password" autocomplete="off" maxlength="200" required autofocus{described}></label>{problem}<button type="submit" class="primary">{}</button></form></main>"#,
+        r#"<main><h1>{}</h1><p>{}</p><form method="post" action="{ROOT}/{}/_open" target="_top"><input type="hidden" name="to" value="{}"><label>{}<input type="password" name="password" autocomplete="off" maxlength="200" required autofocus{described}></label>{problem}<button type="submit" class="primary">{}</button></form></main>"#,
         words::LOCKED,
         words::LOCKED_WHY,
         escape(token),
+        escape(path),
         words::PASSWORD,
         words::OPEN,
     );
@@ -434,12 +477,12 @@ fn ask(status: StatusCode, token: &str, problem: Option<&str>) -> Response {
 /// After a wrong password this address stays in the browser, and people load it
 /// again or pass it on.
 async fn back(Path(token): Path<String>) -> impl IntoResponse {
-    to_start(&token)
+    to_start(&token, "")
 }
 
-fn to_start(token: &str) -> (StatusCode, [(HeaderName, String); 2]) {
+fn to_start(token: &str, path: &str) -> (StatusCode, [(HeaderName, String); 2]) {
     let headers = [
-        (header::LOCATION, address(ROOT, token)),
+        (header::LOCATION, address(&format!("{ROOT}/{token}"), path)),
         (header::CACHE_CONTROL, "no-store".to_owned()),
     ];
     (StatusCode::SEE_OTHER, headers)
@@ -456,19 +499,25 @@ async fn unlock(
     let link = link.map_err(|why| refusal(why, &token))?;
     drop(conn);
     let Some(hash) = &link.password_hash else {
-        return Ok(to_start(&token).into_response());
+        return Ok(to_start(&token, "").into_response());
     };
     let body = to_bytes(body, 4 * 1024).await;
     let body = body.map_err(|_| ApiError::payload_too_large().into_response())?;
-    let typed = url::form_urlencoded::parse(&body)
-        .find(|(name, _)| name == "password")
-        .map(|(_, value)| value.into_owned())
-        .unwrap_or_default();
+    let sent = |wanted: &str| {
+        url::form_urlencoded::parse(&body)
+            .find(|(name, _)| name == wanted)
+            .map(|(_, value)| value.into_owned())
+            .unwrap_or_default()
+    };
+    let (typed, to) = (sent("password"), sent("to"));
     match opens_link(&state, (&link.id, ip), typed, hash.clone()).await {
         Ok(true) => {}
-        Ok(false) => return Err(ask(StatusCode::UNAUTHORIZED, &token, Some(words::WRONG))),
+        Ok(false) => {
+            let wrong = Some(words::WRONG);
+            return Err(ask(StatusCode::UNAUTHORIZED, &token, &to, wrong));
+        }
         Err(busy) => {
-            let mut page = ask(busy.status(), &token, Some(words::TOO_OFTEN));
+            let mut page = ask(busy.status(), &token, &to, Some(words::TOO_OFTEN));
             if let Some(wait) = busy.headers().get(header::RETRY_AFTER) {
                 page.headers_mut().insert(header::RETRY_AFTER, wait.clone());
             }
@@ -485,7 +534,7 @@ async fn unlock(
         key(&link, &token, hash),
         (link.expires_at - now_ms()).max(0) / 1000,
     );
-    let mut answer = to_start(&token).into_response();
+    let mut answer = to_start(&token, &to).into_response();
     if let Ok(cookie) = HeaderValue::from_str(&cookie) {
         answer.headers_mut().insert(header::SET_COOKIE, cookie);
     }

@@ -288,6 +288,11 @@ pub struct Call<'a> {
 const KEPT_FOR: i64 = 24 * 60 * 60 * 1000;
 /// Most named calls of one key at a time. The oldest go first.
 const MOST_CALLS: i64 = 10_000;
+/// Most bytes of answers that are kept for one key. The oldest go first. That
+/// the call was carried out is still known.
+const MOST_KEPT: i64 = 4 * 1024 * 1024;
+/// Rows that go in one transaction.
+const AT_ONCE: i64 = 1000;
 
 /// What is known about a named call.
 #[derive(Debug, PartialEq, Eq)]
@@ -349,6 +354,18 @@ impl Call<'_> {
         )
         .bind(self.key)
         .bind(MOST_CALLS - 1)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "UPDATE api_calls SET answer = NULL WHERE connection_id = ?1 AND name IN
+               (SELECT name FROM
+                  (SELECT name, sum(octet_length(answer)) OVER
+                       (ORDER BY created_at DESC, name ROWS UNBOUNDED PRECEDING) AS kept
+                   FROM api_calls WHERE connection_id = ?1 AND answer IS NOT NULL)
+                WHERE kept > ?2)",
+        )
+        .bind(self.key)
+        .bind(MOST_KEPT)
         .execute(conn)
         .await?;
         Ok(())
@@ -382,6 +399,28 @@ impl Call<'_> {
             .await?;
         Ok(())
     }
+}
+
+/// Forget calls that are older than a day, some at a time. False when none was.
+pub async fn forget_old_in(conn: &mut SqliteConnection, now: i64) -> Result<bool, DbError> {
+    let gone = sqlx::query(
+        "DELETE FROM api_calls WHERE (connection_id, name) IN
+           (SELECT connection_id, name FROM api_calls WHERE created_at <= ? LIMIT ?)",
+    )
+    .bind(now - KEPT_FOR)
+    .bind(AT_ONCE)
+    .execute(conn)
+    .await?;
+    Ok(gone.rows_affected() > 0)
+}
+
+/// Whether any call is known, and whether one of them is older than a day.
+pub async fn known_calls(pool: &SqlitePool, now: i64) -> Result<(bool, bool), DbError> {
+    let oldest: Option<i64> = sqlx::query_scalar("SELECT min(created_at) FROM api_calls")
+        .fetch_one(pool)
+        .await?;
+    let old = oldest.is_some_and(|at| at <= now - KEPT_FOR);
+    Ok((oldest.is_some(), old))
 }
 
 #[cfg(test)]
@@ -519,6 +558,34 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn answers_are_kept_up_to_a_size_and_the_calls_are_still_known() {
+        let pool = pool().await;
+        let key = made(&pool, &[Scope::ContentWrite], None).await;
+        let names: Vec<String> = (0..12).map(|n| format!("call {n}")).collect();
+        let call = |name| Call {
+            key: &key,
+            name,
+            request_hash: &[1],
+        };
+        let half = "é".repeat(256 * 1024);
+        for (at, name) in names.iter().enumerate() {
+            let begun = call(name).begin(&pool, 10 + at as i64).await.unwrap();
+            assert_eq!(begun, Before::New);
+            call(name).done(&pool, 200, Some(&half)).await.unwrap();
+        }
+        let kept: i64 = sqlx::query_scalar("SELECT sum(octet_length(answer)) FROM api_calls")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        // The last one came after the look at what is there.
+        assert_eq!(kept, MOST_KEPT + half.len() as i64);
+        let first = call(&names[0]).begin(&pool, 30).await.unwrap();
+        assert_eq!(first, Before::Done(200, None));
+        let last = call(&names[11]).begin(&pool, 30).await.unwrap();
+        assert_eq!(last, Before::Done(200, Some(half)));
     }
 
     #[tokio::test]

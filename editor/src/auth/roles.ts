@@ -23,5 +23,9 @@ const AS: Record<Exclude<Role, 'custom'>, string> = {
   editor: t('auth.roles.as_editor'), owner: t('auth.roles.as_owner'),
 };
 /** Who invites to what, in one sentence. */
-export const invitedAs = ({ site, sender, role, roleName }: { site: string | null; sender: string | null; role: Role; roleName?: string }): string =>
-  t('auth.AuthGate.invites_you', { sender: sender ?? t('auth.AuthGate.somebody'), site: site ?? t('auth.AuthGate.a_site'), role: role === 'custom' ? t('auth.roles.as_own', { name: roleName ?? '' }) : AS[role] });
+export const invitedAs = ({ site, sender, role, roleName }: { site: string | null; sender: string | null; role: Role; roleName?: string }): string => {
+  const who = sender ?? t('auth.AuthGate.somebody'), where = site ?? t('auth.AuthGate.a_site');
+  return role === 'custom'
+    ? t('auth.AuthGate.invites_with', { sender: who, site: where, role: roleName ?? '' })
+    : t('auth.AuthGate.invites_you', { sender: who, site: where, role: AS[role] });
+};

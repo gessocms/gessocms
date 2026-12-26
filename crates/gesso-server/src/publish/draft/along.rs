@@ -263,6 +263,33 @@ pub(super) async fn look(
         offer.waiting = held.waiting;
         offer.review = held.review;
         offer.findings = read.found;
+        offer.release = releases::belongs_in(&mut conn, &read.doc.target()).await?;
+        offer.suggested &= offer.release.is_none();
+    }
+    led_to(&mut conn, going.site, offers).await?;
+    Ok(())
+}
+
+/// The menu of another language is the one of the main language, translated: it
+/// leads to a page when that one leads to what the page translates.
+async fn led_to(conn: &mut SqliteConnection, site: &str, offers: &mut [Offer]) -> Res<()> {
+    let all = translations::languages_in(conn, site).await?;
+    for offer in offers.iter_mut().filter(|offer| offer.kind == "page") {
+        let path = offer.path.as_deref().unwrap_or_default().trim_matches('/');
+        if all.folder(all.at(path)).is_none() {
+            continue;
+        }
+        let group = translations::group_in(conn, &offer.id).await?;
+        let main = group.iter().find(|one| one.lang == all.main());
+        let main = match main {
+            Some(main) => gesso_db::pages::get_in(conn, &main.target.id).await?,
+            None => None,
+        };
+        let led = match main {
+            Some(main) => crate::appearance::in_menu(conn, site, &main.slug).await? == Some(true),
+            None => false,
+        };
+        offer.in_menu |= led || all.bare(path).is_empty();
     }
     Ok(())
 }

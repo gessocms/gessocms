@@ -10,9 +10,12 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
+import type { TypedEnd } from './Later';
 import { More } from './More';
-import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { laterTitle } from './moreLater';
+import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Belongs, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
+import { releaseUrl } from './releases';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
@@ -58,6 +61,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
   const [seen, see] = useState(start === 'changes');
   const [busy, wait] = useState<'' | 'go' | 'other'>('');
+  /** It would leave the release that it waits in. */
+  const [alone, askAlone] = useState<{ headers?: Record<string, string> }>();
+  /** An end date that is typed further down and not saved. */
+  const end = useRef<TypedEnd | undefined>(undefined);
   const errors = useFieldErrors({ publishAt: 'publish_at' });
   const { mayClose } = useUnsavedInside();
   const publisher = can('publish');
@@ -79,8 +86,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       shown.current = checks;
       setFound({ checks, approval, plan });
       choose((chosen) => (before ? stillChosen(before.drafts, checks.drafts, chosen) : chosenAtFirst(checks.drafts)));
-      const planned = plan?.status === 'pending' && isAhead(plan) ? toLocal(plan.publish_at, siteZone()) : '';
-      setTime((old) => ({ day: old.day || !!planned, local: old.local || planned || tomorrowIn(siteZone()) }));
+      const planned = !checks.release && plan?.status === 'pending' && isAhead(plan) ? toLocal(plan.publish_at, siteZone()) : '';
+      setTime((old) => ({ day: !checks.release && (old.day || !!planned), local: old.local || planned || tomorrowIn(siteZone()) }));
       if (approval.can_approve || approval.can_request_changes) see(true);
     })().catch((cause: unknown) => live && fail(messageOf(cause)));
     return () => {
@@ -114,9 +121,20 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined });
   /** A list that goes out too and that nothing leads to: nobody would find it. */
   const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title ?? (placed() ? list()?.title : undefined) : undefined);
+  /** Something is online or planned, and the end date that belongs to it was not taken. It stays in sight. */
+  const endIsOpen = async () => {
+    await subject.refresh();
+    changed?.();
+    again();
+  };
   const publish = (headers?: Record<string, string>) => run('go', async () => {
+    const typed = end.current;
+    const live = found!.checks.standing.public;
+    if (typed && !(typed.fits(subject.due) && (!live || (await typed.save())))) return;
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
+    // What nobody sees yet can have an end only now.
+    if (typed && !live && !(await typed.save())) return endIsOpen();
     close();
     const at = plannedFor(done);
     if (at) tell({ what: 'planned', subject, at, list: inMenu() ? undefined : lost() });
@@ -126,12 +144,16 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const schedule = () => run('go', async () => {
     const at = toUtc(time.local, siteZone());
     if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', t('publish.when.past'));
+    const typed = end.current;
+    const live = found!.checks.standing.public;
+    if (typed && !(typed.fits(at) && (!live || (await typed.save())))) return;
     const { seen, also, menu } = taken();
     const planned = await request<Plan>(path + '/schedule', {
       method: 'POST',
       body: { publish_at: at, revision: found!.approval.revision, seen, with: also, menu },
     });
     rememberLeft(found!.checks.drafts, chosen);
+    if (typed && !live && !(await typed.save())) return endIsOpen();
     await subject.refresh();
     close();
     tell({ what: 'planned', subject, at: planned.publish_at, list: menu ? undefined : lost() });
@@ -163,6 +185,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   const { checks, approval, plan } = found;
   const { standing } = checks;
+  const release = checks.release ?? undefined;
+  const go = (headers?: Record<string, string>) => (release ? askAlone({ headers }) : void publish(headers));
   const open = waits(standing);
   const ready = publisher && isReady(approval);
   const offers = ready && open ? checks.drafts : [];
@@ -181,7 +205,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         // What publishing sends back says where the review stands.
         again();
       }}
-      publish={publisher && open && !stopped ? (headers) => void publish(headers) : undefined}
+      publish={publisher && open && !stopped ? go : undefined}
     />
   );
   const when = subject.due ? plannedText(subject.due) : time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
@@ -198,7 +222,12 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       )}</div>
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
       {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy, unread: !!standing.unreadBy })}</section>}
-      {!ready && planned && open && (
+      {release && open && (
+        <p role="status">{release.publishAt
+          ? <span>{t('publish.Panel.belongs_planned', { name: named(release), when: plannedText(release.publishAt, true) })}</span>
+          : <span>{t('publish.Panel.belongs', { name: named(release) })}</span>}</p>
+      )}
+      {!ready && !release && planned && open && (
         <p role="status">{t('publish.when.planned', { when: plannedText(planned.publish_at, true) })} {follows(planned, approval)}</p>
       )}
       {!ready && review}
@@ -211,7 +240,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
           <span>{checks.list ? t('publish.menu.list', { list: checks.list.title }) : t('publish.menu.label')}<small>{checks.list ? t('publish.menu.listHint') : t('publish.menu.hint')}</small></span>
         </label>
       )}
-      {ready && open && (
+      {ready && open && !release && (
         <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
           {planned && <div class="panel-off">
@@ -222,8 +251,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       )}
       {ready && review}
       {!checks.lays && (publisher || can('edit')) && (
-        <More title={t('publish.Panel.end_date_and_release')} class="panel-older">
-          {({ Later }) => <Later kind={kind} id={id} siteId={subject.siteId} standing={standing} flush={subject.flush} changed={() => {
+        <More title={laterTitle()} class="panel-older">
+          {({ Later }) => <Later kind={kind} id={id} siteId={subject.siteId} standing={standing} release={release} starts={subject.due ?? (time.day ? toUtc(time.local, siteZone()) : undefined)}
+            hold={(typed) => { end.current = typed; }} flush={subject.flush} changed={() => {
             void subject.refresh();
             changed?.();
             again();
@@ -238,13 +268,25 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
           {parts.stop.length || parts.look.length ? t('publish.problems.fine') : t('publish.problems.allFine')}
         </p>
         <Button disabled={!!busy} onClick={leave}>{ready && open ? t('publish.panel.notYet') : t('publish.panel.close')}</Button>
-        {ready && open && (time.day && !subject.due
+        {ready && open && !(release && subject.due) && (time.day && !subject.due
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? t('publish.scheduling') : t('publish.schedule')}</Button>
-          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? (subject.due ? t('publish.scheduling') : t('publish.publishing')) : subject.due ? t('publish.schedule') : t('publish.button')}</Button>)}
+          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => go()}>{busy === 'go' ? (subject.due ? t('publish.scheduling') : t('publish.publishing')) : subject.due ? t('publish.schedule') : t('publish.button')}</Button>)}
       </div>
+      {alone && release && (
+        <Dialog title={t('publish.Panel.publish_it_alone')} onDismiss={() => askAlone(undefined)}>
+          <p>{t('publish.Panel.the_rest_of_release_stays', { name: <bdi>{release.name}</bdi> })}</p>
+          <div class="confirm-actions">
+            <Button onClick={() => askAlone(undefined)}>{t('publish.panel.notYet')}</Button>
+            <Button variant="primary" onClick={() => { askAlone(undefined); void publish(alone.headers); }}>{t('publish.Panel.publish_alone')}</Button>
+          </div>
+        </Dialog>
+      )}
     </Dialog>
   );
 }
+
+/** The screen of a release is for people who work on the whole site. */
+const named = ({ id, name }: Belongs) => everywhere() ? <a href={releaseUrl(id)}><bdi>{name}</bdi></a> : <bdi>{name}</bdi>;
 
 /** What will happen, in one sentence. */
 export function effect({ path, url, standing, shownOn, lays }: Pick<Checks, 'path' | 'url' | 'standing' | 'shownOn' | 'lays'>, when = ''): string {

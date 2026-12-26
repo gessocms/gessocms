@@ -591,6 +591,10 @@ async fn menu_too(
     actor: Actor<'_>,
     about: &Facts,
 ) -> Res<()> {
+    if draft::is_translated(conn, about).await? {
+        let message = "Only a page in the main language can be put into the menu. The menus of the other languages follow it.";
+        return Err(Fail::field("menu", message));
+    }
     let list = match about.target.kind {
         TargetKind::Item => draft::list_page(conn, &about.target.id, false).await?,
         TargetKind::Page => None,
@@ -730,6 +734,8 @@ async fn take_down_but(
 struct TakeDown {
     /// The date it is planned for, as the person saw it. That ends.
     plan: Option<String>,
+    /// The revision of the draft that whoever asks has seen.
+    base: Option<i64>,
 }
 
 async fn unpublish(
@@ -742,6 +748,7 @@ async fn unpublish(
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let mut tx = user.begin(&state.pool).await?;
+    crate::content::pages::unmoved(&mut tx, &target, query.base).await?;
     crate::content::parts::check_unused(&mut tx, &target).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
     seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;

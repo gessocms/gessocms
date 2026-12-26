@@ -1,15 +1,19 @@
-import { useState } from 'preact/hooks';
+import { render } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { withApproval } from '../pages/approvals';
-import { tomorrowIn } from '../pages/plans';
+import { dayAfter, tomorrowIn } from '../pages/plans';
 import { can, everywhere } from '../state/role';
 import type { Standing } from '../state/types';
-import { Button, Input, Select } from '../ui/controls';
+import { Button, Dialog, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
+import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
+import { checksOf, type Belongs } from './checks';
+import { laterTitle } from './moreLater';
 import { createRelease, listReleases, releasePath, releaseUrl, type Listed } from './releases';
 import { loadZone, plannedText, siteZone, zonePlace } from './siteZone';
 import './later.css';
@@ -23,8 +27,20 @@ interface End {
   you: boolean;
 }
 
+/** An end date that somebody has typed and not saved. The button that publishes saves it as well. */
+export interface TypedEnd {
+  /** Whether it can be saved when all of this goes online then, or now. If not, it says so in the field. */
+  fits: (starts?: string) => boolean;
+  save: () => Promise<boolean>;
+}
+
 /** The day on which visitors stop seeing it. */
-function EndDate({ path, standing, changed }: { path: string; standing: Standing; changed: () => void }) {
+function EndDate({ path, standing, starts, changed, hold }: {
+  path: string; standing: Standing;
+  /** When it goes online by itself. */
+  starts?: string | null;
+  changed: () => void; hold?: (typed?: TypedEnd) => void;
+}) {
   const { value, error, reload, set } = useLoaded(async (signal) => {
     const [end] = await Promise.all([request<End | null>(path + '/end', { signal }), loadZone()]);
     return { end };
@@ -32,42 +48,79 @@ function EndDate({ path, standing, changed }: { path: string; standing: Standing
   const [day, choose] = useState('');
   const [busy, wait] = useState(false);
   const errors = useFieldErrors({ endAt: 'end_at' });
+  const field = useRef<HTMLInputElement>(null);
+  const typed = useRef<TypedEnd | undefined>(undefined);
+  useUnsaved(!!day);
+  useEffect(() => {
+    hold?.(day ? { fits: (then) => typed.current!.fits(then), save: () => typed.current!.save() } : undefined);
+    return () => hold?.();
+  }, [!day]);
   if (error) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton label={t('publish.Later.loading')} lines={2} />;
   const { end } = value;
   const zone = siteZone();
   const waits = end?.status === 'pending' ? end : undefined;
-  const local = day || toLocal(waits?.endAt ?? '', zone) || tomorrowIn(zone);
-  const run = async (work: () => Promise<End | null | undefined>) => {
+  const local = day || toLocal(waits?.endAt ?? '', zone) || (starts && Date.parse(starts) > Date.now() ? dayAfter(starts, zone) : tomorrowIn(zone));
+  const point = () => {
+    const outside = field.current?.closest('details');
+    if (outside) outside.open = true;
+    field.current?.focus();
+  };
+  const check = (then?: string) => {
+    const at = toUtc(local, zone);
+    if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('end_at', t('publish.Later.choose_a_time_that_is'));
+    if (then && Date.parse(at) <= Date.parse(then)) throw fieldProblem('end_at', t('publish.Later.it_goes_online_after_that'));
+    return at;
+  };
+  const save = async () => {
+    const body = { endAt: check(), known: waits?.endAt ?? null };
+    return (await withApproval('publish', null, (headers) => request<End>(path + '/end', { method: 'POST', body, headers })))?.value;
+  };
+  const run = async (work: () => Promise<End | null | undefined>, told = true) => {
     wait(true);
     errors.clear();
     try {
       const next = await work();
-      if (next === undefined) return;
+      if (next === undefined) return false;
       choose('');
       set({ end: next });
-      changed();
+      if (told) changed();
+      return true;
     } catch (cause) {
       errors.fail(cause);
       reload();
+      return false;
     } finally {
       wait(false);
     }
   };
+  typed.current = {
+    fits: (then) => {
+      try {
+        errors.clear();
+        check(then);
+        return true;
+      } catch (cause) {
+        errors.fail(cause);
+        point();
+        return false;
+      }
+    },
+    save: async () => {
+      const done = await run(save, false);
+      if (!done) requestAnimationFrame(point);
+      return done;
+    },
+  };
   return (
     <form onSubmit={(event) => {
       event.preventDefault();
-      void run(async () => {
-        const at = toUtc(local, zone);
-        if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('end_at', t('publish.Later.choose_a_time_that_is'));
-        const body = { endAt: at, known: waits?.endAt ?? null };
-        return (await withApproval('publish', null, (headers) => request<End>(path + '/end', { method: 'POST', body, headers })))?.value;
-      });
+      void run(save);
     }}>
       {waits && <p role="status">{t('publish.Later.goes_offline', { endAt: plannedText(waits.endAt, true), by: waits.by && !waits.you && <>{t('publish.Later.chosen_by')} <bdi>{waits.by}</bdi></> })}</p>}
       {end?.status === 'failed' && <p class="attention" role="status">{t('publish.Later.it_did_not_go_offline', { endAt: plannedText(end.endAt, true), reason: end.reason })}</p>}
       <label>{t('publish.Later.goes_offline_2', { zone: zonePlace(zone) })}
-        <Input type="datetime-local" value={local} disabled={busy} onInput={(event) => choose(event.currentTarget.value)} {...errors.at('end_at')} />
+        <Input ref={field} type="datetime-local" value={local} disabled={busy} onInput={(event) => choose(event.currentTarget.value)} {...errors.at('end_at')} />
       </label>
       {errors.note('end_at')}
       {errors.rest()}
@@ -143,25 +196,32 @@ export function PutIn({ siteId, entries, put, before, about }: {
 }
 
 /** What else can be planned for a page or an item: the day it goes offline, and a release that it goes online with. */
-export function Later({ kind, id, siteId, standing, flush, changed }: {
+export function Later({ kind, id, siteId, standing, release, starts, flush, changed, hold }: {
   kind: 'page' | 'item';
   id: string;
   siteId?: string;
   standing: Standing;
+  /** The release that it waits in. */
+  release?: Belongs | null;
+  /** When it goes online by itself, as far as this is chosen. */
+  starts?: string | null;
   flush: () => Promise<void>;
   changed: () => void;
+  /** Told about an end date that is typed and not saved. */
+  hold?: (typed?: TypedEnd) => void;
 }) {
   const [what, choose] = useState<'draft' | 'offline'>('draft');
   const waits = !standing.public || standing.pending !== 'none';
+  const held = release?.id ?? standing.releaseId;
   return (
     <div class="later">
       {can('publish') && <section>
         <h3>{t('publish.Later.end_date')}</h3>
-        <EndDate path={`/${kind}s/${encodeURIComponent(id)}`} standing={standing} changed={changed} />
+        <EndDate path={`/${kind}s/${encodeURIComponent(id)}`} standing={standing} starts={starts ?? release?.publishAt ?? standing.goesLiveAt} changed={changed} hold={hold} />
       </section>}
       {can('edit') && everywhere() && siteId && <section>
         <h3>{t('publish.Later.release')}</h3>
-        {standing.releaseId ? <p>{t('publish.Later.it_goes_online_with_a')} <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a></p> : <>
+        {held ? <p>{t('publish.Later.it_goes_online_with_a')} <a href={releaseUrl(held)}>{t('publish.Later.open_the_release')}</a></p> : <>
           {standing.public && waits && (
             <div class="later-what" role="group" aria-label={t('publish.Later.what_goes_into_the_release')}>
               <label><input type="radio" name="later" checked={what === 'draft'} onChange={() => choose('draft')} /> {t('publish.Later.the_changes_in_the_draft')}</label>
@@ -173,5 +233,45 @@ export function Later({ kind, id, siteId, standing, flush, changed }: {
         </>}
       </section>}
     </div>
+  );
+}
+
+/** What the dialog is about. */
+export interface Ahead {
+  kind: 'page' | 'item';
+  id: string;
+  siteId?: string;
+  title: string;
+  /** Resolves once the server has every edit. */
+  flush: () => Promise<void>;
+  changed: () => void;
+}
+
+/** The same in a dialog of its own, for something that is online and has nothing to publish. */
+export function openLater(about: Ahead): void {
+  const place = document.body.appendChild(document.createElement('div'));
+  const close = () => {
+    render(null, place);
+    place.remove();
+  };
+  render(<LaterDialog {...about} close={close} />, place);
+}
+
+export function LaterDialog({ close, title, changed, ...about }: Ahead & { close: () => void }) {
+  const { kind, id, flush } = about;
+  const { value, error, reload } = useLoaded(async (signal) => {
+    await flush();
+    return checksOf(kind, id, signal);
+  }, [kind, id]);
+  const { mayClose } = useUnsavedInside();
+  return (
+    <Dialog title={laterTitle()} class="later-dialog" onDismiss={() => mayClose() && close()}>
+      <p><bdi>{title}</bdi></p>
+      {error ? <LoadError retry={reload}>{error}</LoadError> : !value ? <Skeleton label={t('publish.Later.loading')} lines={4} />
+        : <Later {...about} standing={value.standing} release={value.release} changed={() => {
+          changed();
+          reload();
+        }} />}
+    </Dialog>
   );
 }

@@ -18,7 +18,8 @@ const SEARCH: Record<string, string> = {
 export function propName(fields: readonly Field[], prop: string): string {
   if (prop === SLUG) return t('collections.words.address');
   if (prop.startsWith(SEO)) return SEARCH[prop.slice(SEO.length)] ?? prop;
-  return fields.find((f) => f.key === prop)?.name ?? prop;
+  // The server says `slug` where the form says `$slug`.
+  return fields.find((f) => f.key === prop)?.name ?? (SLUG === '$' + prop ? t('collections.words.address') : prop);
 }
 
 export function propText(fields: readonly Field[], prop: string, value: Value | undefined, names: Names = NO_NAMES): string {

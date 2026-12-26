@@ -857,6 +857,10 @@
       "means": "Drop what was typed here and show what is stored."
     },
     {
+      "label": "Leave the languages as they are",
+      "means": "The site keeps the languages it has, and its pages stay what they are."
+    },
+    {
       "label": "Light",
       "means": "Show the page of the preview the way it is in light mode."
     },
@@ -1273,10 +1277,6 @@
       "means": "Visitors see what is saved now."
     },
     {
-      "label": "Publish all of it now",
-      "means": "Everything of a release goes online now, and not at a planned time."
-    },
-    {
       "label": "Publish changes",
       "means": "Visitors see what changed since it was published."
     },
@@ -1285,12 +1285,20 @@
       "means": "Open the publish panel of something that came back from the trash as a draft."
     },
     {
+      "label": "Publish it without the rest?",
+      "means": "The question before one page of a release goes online on its own."
+    },
+    {
       "label": "Publish now",
       "means": "Publish at once instead of at a planned time."
     },
     {
       "label": "Publish on a day you choose",
       "means": "Opens the choice of a day and a time for going online."
+    },
+    {
+      "label": "Publish only this",
+      "means": "One page of a release goes online now, and the rest of the release waits."
     },
     {
       "label": "Publish without a review",
@@ -1613,6 +1621,10 @@
       "means": "Load the sharing picture from its address."
     },
     {
+      "label": "Show them",
+      "means": "Open the list of blocks and add-ons that came as a file."
+    },
+    {
       "label": "Show what they are",
       "means": "List every text and picture that is still from the example, with a link to each."
     },
@@ -1743,10 +1755,6 @@
     {
       "label": "Take out:",
       "means": "The name of the button that takes something out of a release, for a screen reader."
-    },
-    {
-      "label": "Take the day back",
-      "means": "A planned release does not go online by itself any more."
     },
     {
       "label": "Take over the layout",
@@ -2073,6 +2081,10 @@
       "means": "Imported dates name a day and no time, so they stay that day in the time zone of the site."
     },
     {
+      "label": "Yes, they are in",
+      "means": "Pages in the folder of a new language count as pages in it from now on."
+    },
+    {
       "label": "Your drafts",
       "means": "What this person edited and did not publish."
     },
@@ -2247,10 +2259,6 @@
   ],
   "retired": [
     {
-      "words": "(un)?nest",
-      "say": "Put under the entry above"
-    },
-    {
       "words": "alt text",
       "say": "Describe the picture"
     },
@@ -2265,6 +2273,14 @@
     {
       "words": "container",
       "say": "Box"
+    },
+    {
+      "words": "descriptions? for search engines",
+      "say": "Short description"
+    },
+    {
+      "words": "designs of pages",
+      "say": "Layouts"
     },
     {
       "words": "image assets?",
@@ -2311,6 +2327,10 @@
       "say": "Suggestion"
     },
     {
+      "words": "publish all of it( now)?",
+      "say": "Publish now"
+    },
+    {
       "words": "request (editorial )?review|submit for review",
       "say": "Send for review"
     },
@@ -2335,8 +2355,20 @@
       "say": "Messages"
     },
     {
+      "words": "take the (day|plan) back",
+      "say": "Take it off the schedule"
+    },
+    {
+      "words": "text of the footer",
+      "say": "Footer text"
+    },
+    {
       "words": "themes?|appearance",
       "say": "Colors and fonts, or Design in the menu"
+    },
+    {
+      "words": "(un)?nest",
+      "say": "Put under the entry above"
     },
     {
       "words": "versions",

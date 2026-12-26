@@ -10,7 +10,7 @@ import { tabUrl } from '../pages/settingsTabs';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { Empty, Skeleton } from '../ui/kit';
+import { Badge, Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
@@ -55,6 +55,10 @@ function about(entry: Entry): string {
 const inTheWay = (cause: unknown): InTheWay[] | undefined =>
   cause instanceof RequestError && cause.code === 'release' && Array.isArray(cause.body.problems) ? (cause.body.problems as InTheWay[]) : undefined;
 
+/** What a draft is, by the name that the site gave it. */
+const kindOf = ({ kind, collection, page_kind }: Candidate): string =>
+  page_kind === 'item_template' ? t('collections.AlsoDrafts.design_of_these_pages') : page_kind === 'part' ? t('publish.too.part') : kind === 'page' ? t('pages.home.page') : collection ?? '';
+
 /** Drafts that can go along, found by their title. */
 function AddDrafts({ id, take, close }: { id: string; take: (body: unknown) => Promise<boolean>; close: () => void }) {
   const [query, look] = useState('');
@@ -86,7 +90,7 @@ function AddDrafts({ id, take, close }: { id: string; take: (body: unknown) => P
                 <label key={draft.id} class="release-pick">
                   <input type="checkbox" checked={chosen.includes(draft.id)} onChange={(event) =>
                     choose(event.currentTarget.checked ? [...chosen, draft.id] : chosen.filter((one) => one !== draft.id))} />
-                  <span>{draft.title || t('publish.Release.untitled')}</span>
+                  <span>{draft.title || t('publish.Release.untitled')}<small>{[kindOf(draft), draft.language].filter(Boolean).join(' · ')}</small></span>
                 </label>
               ))}
               {value.more && <small>{t('publish.Release.there_are_more_search_for')}</small>}
@@ -144,6 +148,7 @@ function Row({ entry, problem, edit, remove }: { entry: Entry; problem?: string;
     <li>
       <div>
         {url ? <a href={url} onClick={entry.kind === 'item' ? follow : undefined}>{entry.title}</a> : <strong>{entry.title}</strong>}
+        {entry.language && <Badge tone="plain">{entry.language}</Badge>}
         <p>{about(entry)}</p>
         {problem && <p class="field-error" role="alert">{problem}</p>}
       </div>
@@ -239,7 +244,7 @@ export function ReleaseScreen({ siteId, id }: { siteId: string; id: string }) {
     return next;
   }, t('publish.Release.all_of_it_is_online'));
   const schedule = () => run(async () => {
-    const at = toUtc(day, zone);
+    const at = toUtc(local, zone);
     if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', t('publish.Release.choose_a_time_that_is'));
     const next = await post('schedule', { publishAt: at, seen: seen() }, past());
     plan('');
@@ -328,7 +333,7 @@ export function ReleaseScreen({ siteId, id }: { siteId: string; id: string }) {
           )}
           {state === 'planned' ? (
             <div class="release-does">
-              <Button disabled={busy} onClick={() => void run(() => request<Release>(path + '/schedule', { method: 'DELETE' }), t('publish.Release.the_day_is_taken_back'))}>{t('publish.Release.take_the_day_back')}</Button>
+              <Button disabled={busy} onClick={() => void run(() => request<Release>(path + '/schedule', { method: 'DELETE' }), t('publish.Release.the_day_is_taken_back'))}>{t('publish.when.off')}</Button>
               <Button variant="primary" disabled={busy || !ready} onClick={() => void publish()}>{t('publish.Release.publish_now')}</Button>
             </div>
           ) : <>
@@ -339,7 +344,7 @@ export function ReleaseScreen({ siteId, id }: { siteId: string; id: string }) {
             <small>{t('publish.Release.on_that_day_what_is')}</small>
             <div class="release-does">
               <Button disabled={busy || !ready} onClick={() => void schedule()}>{t('publish.Release.schedule')}</Button>
-              <Button variant="primary" disabled={busy || !ready} onClick={() => void publish()}>{t('publish.Release.publish_all_of_it_now')}</Button>
+              <Button variant="primary" disabled={busy || !ready} onClick={() => void publish()}>{t('publish.Release.publish_now')}</Button>
             </div>
           </>}
         </section>

@@ -11,9 +11,9 @@
     "Each page has a copy in another language, with an address of its own. A translation starts as a draft. Visitors see it once it is published.",
     "Cada página tem uma cópia em outro idioma, com um endereço próprio. Uma tradução começa como rascunho. Os visitantes a veem depois de publicada."
   ],
-  "Languages.designs": [
-    "Designs of pages",
-    "Designs das páginas"
+  "Languages.about_words": [
+    "These words have no draft. Visitors see them as soon as you publish them here.",
+    "Estas palavras não têm rascunho. Os visitantes as veem assim que você as publica aqui."
   ],
   "Languages.draft": [
     "not published",
@@ -63,6 +63,10 @@
     "Open in {name}",
     "Abrir em {name}"
   ],
+  "Languages.open_translation": [
+    "Open {title} in {name}",
+    "Abrir {title} em {name}"
+  ],
   "Languages.original": [
     "Original",
     "Original"
@@ -111,10 +115,6 @@
     "Each entry has the title of its translated page. Pages without a translation are left out.",
     "Cada entrada tem o título da página traduzida. Páginas sem tradução ficam de fora."
   ],
-  "MenuWords.footer": [
-    "Text of the footer",
-    "Texto do rodapé"
-  ],
   "MenuWords.no_menu": [
     "The menu has no entries.",
     "O menu não tem entradas."
@@ -134,6 +134,10 @@
   "Translate.address": [
     "Web address",
     "Endereço na web"
+  ],
+  "Translate.empty_list": [
+    "Shown while the list is empty",
+    "Mostrado enquanto a lista está vazia"
   ],
   "Translate.from": [
     "{title}, from {from} into {to}.",
@@ -183,25 +187,9 @@
     "Translation saved as a draft",
     "Tradução salva como rascunho"
   ],
-  "Translate.search_text": [
-    "Description for search engines",
-    "Descrição para buscadores"
-  ],
-  "Translate.search_title": [
-    "Title for search engines",
-    "Título para buscadores"
-  ],
   "Translate.shared": [
     "Shared parts on this page are translated once, for every page that has them:",
     "As partes compartilhadas desta página são traduzidas uma vez, para todas as páginas que as têm:"
-  ],
-  "Translate.shared_text": [
-    "Description of shared links",
-    "Descrição de links compartilhados"
-  ],
-  "Translate.shared_title": [
-    "Title of shared links",
-    "Título de links compartilhados"
   ],
   "Translate.start": [
     "Save as a draft",

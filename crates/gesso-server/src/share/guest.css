@@ -114,6 +114,45 @@ p {
 #toggle {
   flex: none;
 }
+#drafts {
+  position: relative;
+  flex: none;
+}
+#drafts summary {
+  padding: 7px 4px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#drafts ul {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  left: 0;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: 60vh;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--back);
+  list-style: none;
+}
+#drafts a {
+  display: grid;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+#drafts a:hover {
+  background: var(--soft);
+}
+#drafts small {
+  color: var(--quiet);
+}
 #count:not(:empty) {
   margin-left: 6px;
   padding: 1px 6px;
@@ -277,6 +316,21 @@ h2:focus {
   }
   .until {
     display: none;
+  }
+  .badge {
+    display: none;
+  }
+  .around header {
+    position: relative;
+  }
+  #drafts {
+    position: static;
+  }
+  #drafts ul {
+    left: 12px;
+  }
+  #drafts summary {
+    padding: 12px 4px;
   }
   #toggle {
     margin-left: auto;

@@ -39,6 +39,8 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
     const dialog = dialogRef.current!;
     const previous = document.activeElement;
     dialog.showModal();
+    // A dialog that is a form starts in its first field, and not on the button that closes it.
+    if (document.activeElement?.closest('.g-dialog__header')) dialog.querySelector<HTMLElement>('.g-dialog__body > form :is(input:not([type=checkbox], [type=radio]), textarea)')?.focus();
     return () => {
       dialog.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });

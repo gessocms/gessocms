@@ -3,6 +3,7 @@ import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../state';
+import { invitedAs } from '../auth/roles';
 import { TeamKey } from '../panels/ai/TeamKey';
 import { held, OwnRoles } from './OwnRoles';
 import { SignInRules } from './SignInRules';
@@ -109,7 +110,7 @@ it('asks where somebody works before they get a role for a part of the site', as
     : path.startsWith('/sites/s/find') ? { hits: [{ kind: 'page', id: 'p2', title: 'Braga', path: '/braga/' }] }
     : path === '/invites' && method === 'POST' ? { token: 'key', role: 'custom' } : { invites: [], more: false });
   await show(<Team />);
-  await vi.waitFor(() => expect(host.textContent).toContain('Works on one part of the site'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Works on: Page Porto'));
 
   await choose(host.querySelector('.invite-box select')!, 'r1');
   await click('Create invite link');
@@ -177,4 +178,40 @@ it('sets up the key of the team switched off, and never shows it again', async (
   expect(host.textContent).toContain('4 questions this month');
   expect(host.textContent).toContain('Bia3 questions this month, with 30 tokens.');
   expect(host.textContent).toContain('Somebody who left');
+});
+
+describe('the names of what somebody works on', () => {
+  const olga = { id: 'olga', name: 'Olga', role: 'owner', permissions: [] };
+  const base = { createdAt: 1, twoFactor: false, passkeys: 0, design: false };
+  const places = [{ kind: 'folder', at: 'news' }, { kind: 'collection', id: 'c1' }];
+
+  it('stand beside the person and beside the role', async () => {
+    const fixed = { ...all.roles[0]!, id: 'r3', name: 'News editor', reach: 'places' as const, places: places as never };
+    const roles = { ...all, roles: [fixed] };
+    answers((path) => (path === '/status' ? { setupRequired: false, user: olga }
+      : path === '/users' ? { users: [{ ...base, ...olga }, { ...base, id: 'ana', name: 'Ana', role: 'custom', roleId: 'r3', roleName: 'News editor', places }] }
+      : path === '/roles' ? roles : path === '/roles/places' ? { names: ['Posts'] }
+      : path.endsWith('/policy') ? { roles: [] } : { invites: [], more: false }));
+    await show(<Team />);
+    await vi.waitFor(() => expect(host.textContent).toContain('Works on: /news and every page below it, Posts: every item'));
+    // One question for all of it.
+    expect(sent).toEqual([['POST /roles/places', { places: [{ kind: 'collection', id: 'c1' }] }]]);
+    render(null, host);
+    await show(<OwnRoles changed={() => {}} />);
+    await vi.waitFor(() => expect(host.querySelector('.member small')!.textContent).toContain('/news and every page below it, Posts: every item'));
+  });
+
+  it('writes the name of a role as it is', async () => {
+    answers((path, method) => (path === '/status' ? { setupRequired: false, user: olga }
+      : path === '/users' ? { users: [{ ...base, ...olga }] } : path === '/roles' ? { ...all, roles: [{ ...all.roles[0]!, reach: 'everywhere', name: 'News editor' }] }
+      : path.endsWith('/policy') ? { roles: [] } : method === 'POST' ? { token: 't', role: 'custom' } : { invites: [], more: false }));
+    await show(<Team />);
+    await vi.waitFor(() => expect(host.querySelector('.invite-box select')).not.toBeNull());
+    await vi.waitFor(() => expect([...host.querySelectorAll('.invite-box option')].map((one) => (one as HTMLOptionElement).value)).toContain('r1'));
+    await choose(host.querySelector<HTMLSelectElement>('.invite-box select')!, 'r1');
+    await click('Create invite link');
+    await vi.waitFor(() => expect(host.querySelector('.invite-box')!.textContent).toContain('gets the role News editor.'));
+    expect(invitedAs({ site: 'Moinho', sender: 'Ana', role: 'custom', roleName: 'News editor' })).toBe('Ana invites you to Moinho with the role News editor.');
+    expect(invitedAs({ site: 'Moinho', sender: 'Ana', role: 'editor' })).toBe('Ana invites you to Moinho as an editor.');
+  });
 });

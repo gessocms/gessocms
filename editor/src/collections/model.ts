@@ -90,7 +90,8 @@ export interface Choice {
   collection_id: string;
   title: string;
   slug: string;
-  state: State;
+  /** `outside`: a draft that is not in the part of the site somebody works on. It has no name then. */
+  state: State | 'outside';
 }
 
 export interface Problem {
@@ -114,6 +115,8 @@ export interface Row {
   first_published_at: number | null;
   /** What visitors see, and what waits. */
   standing: Standing;
+  /** What its language is called, on a site with several. */
+  language?: string;
   data: Data;
 }
 
@@ -164,6 +167,9 @@ export const STATES: Record<State, string> = {
   changed: `${t('publish.states.live')}. ${t('publish.states.changes')}`,
   trashed: t('publish.states.trashed'),
 };
+
+/** In place of the name of something that others work on. */
+export const OUTSIDE = t('collections.model.outside');
 
 /** What people choose from when they add a field, in this order. */
 export const TYPES: { type: FieldType; name: string; hint: string; icon: string }[] = [
@@ -301,7 +307,10 @@ export function valueText(field: SubField, value: Value | undefined, names: Name
       return each((v) => choiceLabel(field, v));
     case 'ref':
     case 'multiref':
-      return each((v) => names.refs.get(String(v))?.title ?? t('collections.model.missing_item'));
+      return each((v) => {
+        const ref = names.refs.get(String(v));
+        return ref?.state === 'outside' ? OUTSIDE : ref?.title ?? t('collections.model.missing_item');
+      });
     case 'image':
     case 'file':
     case 'gallery':
