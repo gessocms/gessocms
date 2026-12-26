@@ -22,6 +22,7 @@ export function manageOneBranch(browser: Browser, bin: string, shot: Shot = asyn
     // The role. What is for the whole site cannot be in one for a part of it.
     await editor.goto(`${base}/editor/?tab=Team`);
     await button(editor, 'Roles of your own').click();
+    await editor.locator('legend:focus', { hasText: 'Roles of your own' }).waitFor();
     await button(editor, 'New role').click();
     const made = editor.getByRole('dialog', { name: 'New role' });
     await made.getByLabel('Name of the role').fill('Branch manager');
@@ -96,7 +97,7 @@ export function manageOneBranch(browser: Browser, bin: string, shot: Shot = asyn
       await look(manager, 'uses team key');
 
       await editor.goto(`${base}/editor/?tab=Team`);
-      const works = await editor.getByText('Works on one part of the site').textContent();
+      const works = await editor.getByText('Works on: ').textContent();
       await look(editor, 'team');
       return { settings, promised, menu, listed, refused, said, readBack, left, works, wrong };
     } finally {

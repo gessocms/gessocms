@@ -167,7 +167,8 @@ declare -A ON_DEMAND=(
   # The tools of the text that have no room go behind the three dots (0.1 KB).
   # With the entry for the languages of an item in its menu.
   # Hears at once who else is here and what they save, says when it goes offline or with a release, and chooses reviewers with a day for them (2 KB, shared with publish.js and saves.js).
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-68800}"
+  # Asks sooner who is signed in while an edit waits for that person (0.1 KB, saves.js too).
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-68864}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -265,8 +266,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/release.js"]="${RELEASE_BUDGET_BYTES:-20160}"
   # The day a page or an item goes offline, and the way into a release. Loads when somebody opens
   # that line of the publish panel, or puts the look of the site into a release. About 2 KB of its own.
-  # Also opens in a dialog of its own for what is online and has nothing to publish, and takes a typed day along (2.6 KB, most of it the shared dialog and the names of states).
-  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-13824}"
+  # Also opens in a dialog of its own for what is online and has nothing to publish, starts in its first field once that is there, and takes a typed day along (2.8 KB, most of it the shared dialog and the names of states).
+  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-13952}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10752}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -504,7 +505,7 @@ declare -A ON_DEMAND=(
   # Brings the grammar of styles, which every edit is checked against (1.1 KB). It left the first load.
   # One connection that tells what others do, instead of asking every few seconds (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-22720}"
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-22784}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).

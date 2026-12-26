@@ -39,6 +39,8 @@ pub(crate) struct Voices {
     pub all: Vec<Voice>,
     /// What visitors can open, by group.
     places: Vec<Place>,
+    /// Where the originals are that visitors cannot open yet, by group.
+    waiting: HashMap<String, String>,
     /// Places in `places` of a group, by the id of each in it.
     groups: HashMap<String, (usize, usize)>,
 }
@@ -74,6 +76,10 @@ impl Voices {
         }
         let drafts = version == Version::Draft;
         let places = translations::places_in(conn, &site.id, drafts, None).await?;
+        let waiting = match drafts {
+            true => HashMap::new(),
+            false => translations::waiting_in(conn, &site.id, languages.main()).await?,
+        };
         let mut groups = HashMap::new();
         let mut at = 0;
         for group in places.chunk_by(|a, b| a.group_id == b.group_id) {
@@ -85,6 +91,7 @@ impl Voices {
             twins: twins.collect(),
             all,
             places,
+            waiting,
             groups,
             languages,
         })
@@ -177,7 +184,7 @@ impl Voices {
     ) {
         let turned = is_rtl(self.languages.main());
         for voice in &mut self.all {
-            let same = Same::of(&self.languages, &voice.lang, &self.places);
+            let same = Same::of(&self.languages, &voice.lang, &self.places, &self.waiting);
             let mut render = main.emptied();
             render.shell = appearance.shell_in(&voice.lang, &same, offline);
             let logo = render.shell.header.as_mut().map(|header| &mut header.logo);

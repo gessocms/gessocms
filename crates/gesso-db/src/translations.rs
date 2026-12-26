@@ -503,6 +503,33 @@ pub async fn places_in(
         .await?)
 }
 
+/// Where the originals in `main` are that visitors cannot open yet, by group.
+/// What they say in another language may be online before them.
+pub async fn waiting_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    main: &str,
+) -> Result<HashMap<String, String>, DbError> {
+    let sql = concat!(
+        "SELECT t.group_id, p.slug FROM translations t CROSS JOIN pages p ON p.id = t.target_id
+         WHERE t.site_id = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND p.published_at IS NULL
+         UNION ALL
+         SELECT t.group_id, ",
+        item_path!("c.route", "i.slug"),
+        " FROM translations t CROSS JOIN items i ON i.id = t.target_id
+         JOIN collections c ON c.id = i.collection_id
+         WHERE t.site_id = ?1 AND t.lang = ?2 AND c.route IS NOT NULL AND i.deleted_at IS NULL
+           AND i.published_at IS NULL"
+    );
+    let found: Vec<(String, String)> = sqlx::query_as(sql)
+        .bind(site_id)
+        .bind(main)
+        .fetch_all(conn)
+        .await?;
+    Ok(found.into_iter().collect())
+}
+
 /// Something that visitors can open in one language, and says the same as `of`.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Twin {
