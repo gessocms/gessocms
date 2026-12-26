@@ -268,6 +268,7 @@ async fn list_locations(
         let values = one.values(&office);
         let trouble = match (&one.trouble, report.troubles.first()) {
             (Some(why), _) => Some(why.clone()),
+            (None, Some((id, why))) if id.is_empty() => Some(why.clone()),
             (None, Some((id, why))) => {
                 let title: String = titles_in(&mut conn, &site, std::slice::from_ref(id))
                     .await?
@@ -1224,14 +1225,18 @@ async fn list_changes(
             .filter(|one| reached.contains(&one.id))
         {
             let report = one.report();
-            let failed = report.troubles.iter().find(|(id, _)| things.contains(id));
+            let failed = report
+                .troubles
+                .iter()
+                .find(|(id, _)| match one.has_news >= n {
+                    true => things.contains(id),
+                    false => id.is_empty(),
+                });
             let begins = change.starts.as_ref().and_then(|at| one.zone().moment(at));
             let (why, detail) = match () {
                 () if one.state != "joined" => ("invited", None),
                 () if begins.is_some_and(|at| at > now) => ("starts", None),
-                () if one.has_news >= n && failed.is_some() => {
-                    ("trouble", failed.map(|(_, why)| why.clone()))
-                }
+                () if failed.is_some() => ("trouble", failed.map(|(_, why)| why.clone())),
                 () if one.has_news >= n => {
                     live += 1;
                     last = last.max(report.live_at);

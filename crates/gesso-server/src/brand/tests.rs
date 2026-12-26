@@ -659,6 +659,45 @@ async fn knock(web: &Web, path: &str, token: &str) -> u16 {
     web.app.send(request).await.status.as_u16()
 }
 
+/// A location that cannot take over what head office sends says so there.
+#[tokio::test(flavor = "multi_thread")]
+async fn head_office_hears_why_a_location_stays_behind() {
+    let net = Net::new().await;
+    let page = net.head.new_page("visit", vec![text("Hello")]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+    // Nothing more can be written down there, as with a full disk.
+    let run = |sql: &'static str| sqlx::query(sql).execute(&web.app.pool);
+    run(
+        "CREATE TRIGGER full BEFORE INSERT ON brand_objects BEGIN SELECT RAISE(ABORT, 'full'); END",
+    )
+    .await
+    .unwrap();
+    net.head.edit(&page, json!([{ "op": "insert", "parent": net.head.root(&page).await, "index": 0, "node": text("New") }])).await;
+    net.send(&[&page]).await;
+    let until = tokio::time::Instant::now() + Duration::from_secs(30);
+    let said = loop {
+        let one = net.head.get("/locations").await["locations"][0].clone();
+        if one["standing"] == "trouble" || tokio::time::Instant::now() > until {
+            break one;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let why = said["trouble"].as_str().unwrap_or_default();
+    assert!(!why.is_empty(), "{said:#}");
+    let changes = net.head.get("/changes").await;
+    let [new, old] = [0, 1].map(|at| changes["changes"][at].clone());
+    assert_eq!(new["open"][0]["why"], "trouble", "{new:#}");
+    assert_eq!(old["live"], 1, "what arrived before is still there");
+
+    run("DROP TRIGGER full").await.unwrap();
+    web.post("/home/check", json!({ "take": false })).await;
+    net.settled().await;
+    assert!(web.page("visit").unwrap().contains("New"));
+}
+
 /// A list that is not from this head office, not for this location, or old.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replaced_head_office_and_old_lists_change_nothing() {

@@ -117,7 +117,7 @@ describe('where an address belongs', () => {
   });
 
   it('has a place for every screen there is', () => {
-    const own = ['Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Calendar', 'Forms', 'Account'];
+    const own = ['Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Calendar', 'Forms', 'Locations', 'Account'];
     const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];
     expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
     expect(partOf('Webhooks')?.label).toBe('Connections');

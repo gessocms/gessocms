@@ -61,6 +61,12 @@ pub(super) async fn run(state: &AppState, site: &str, by: By) -> Result<(), Trou
         let mut tx = crate::host::switch::turn(state).await?;
         home::unreached_in(&mut tx, site, &text, again).await?;
         tx.commit().await.map_err(DbError::from)?;
+        // Head office hears why, unless it is the one that does not answer.
+        if matches!(trouble, Trouble::Said(_) | Trouble::Db(_)) {
+            let secret = state.secret.as_ref();
+            let token = zeroize::Zeroizing::new(unseal(secret, site, &home.sealed_token)?);
+            tell(state, &home, &token, None).await?;
+        }
     }
     done
 }
@@ -999,7 +1005,10 @@ async fn tell(
         return Ok(());
     };
     let list = in_place(&home);
-    let report = report_in(&mut conn, &home, live).await?;
+    let mut report = report_in(&mut conn, &home, live).await?;
+    // Of no thing: nothing at all could be taken over.
+    let whole = home.trouble.clone().map(|why| (String::new(), why));
+    report.troubles.extend(whole);
     let additions = additions_in(&mut conn, &home.site_id).await?;
     drop(conn);
     let list = list.as_ref();
