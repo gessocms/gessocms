@@ -482,7 +482,8 @@ async fn pictures_in_a_row_keep_their_shape() {
     assert_eq!(serde_json::to_value(&planned.tree).unwrap(), before);
 }
 
-/// Pages of a program that already drew them in the new way look as they did.
+/// Pages of a program that already drew them in the new way look as they did,
+/// however short ago the site was made.
 #[tokio::test]
 async fn pictures_of_later_programs_stay_as_they_are() {
     let db = old().await;
@@ -495,13 +496,11 @@ async fn pictures_of_later_programs_stay_as_they_are() {
         .execute(&pool)
         .await
         .unwrap();
-    // As if this step came to a database that has had the others for long.
-    for sql in [
-        "UPDATE _sqlx_migrations SET installed_on = datetime('now', '-1 day')",
-        "DELETE FROM _sqlx_migrations WHERE version = 95",
-    ] {
-        sqlx::query(sql).execute(&pool).await.unwrap();
-    }
+    // As if this step came to a database that just got all the others.
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 95")
+        .execute(&pool)
+        .await
+        .unwrap();
     pool.close().await;
     let pool = gesso_db::connect(&db.url).await.unwrap();
     let steps: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations WHERE version = 95")

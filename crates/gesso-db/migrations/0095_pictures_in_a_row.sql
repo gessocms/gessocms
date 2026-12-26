@@ -6,10 +6,12 @@
 -- they looked like: a picture in a row without a height starts at the top, and it
 -- may get smaller.
 -- Only when this upgrade is the one that comes from the first program, whose newest
--- step was 25. Whatever was published since looks as it did.
+-- step was 25. Whatever was published since looks as it did, and also a site that
+-- a later program made a moment ago: that one has steps that come after this.
 CREATE TEMP TABLE from_the_first AS
     SELECT 1 AS yes FROM _sqlx_migrations
-     WHERE version = 26 AND installed_on > datetime('now', '-1 hour');
+     WHERE version = 26 AND installed_on > datetime('now', '-1 hour')
+       AND NOT EXISTS (SELECT 1 FROM _sqlx_migrations WHERE version > 95);
 
 CREATE TEMP TABLE rows_of_pictures AS
 WITH trees (id, tree, live) AS (
