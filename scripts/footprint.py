@@ -26,9 +26,22 @@ FREE = [f'--{kind}rate-limit-{what}=1000000' for kind in ('', 'site-', 'public-'
 class Usage:
     """Processor seconds, bytes of its own memory, and how often it was woken."""
 
-    def __init__(self, cpu, memory, wakeups, instructions=0):
+    def __init__(self, cpu, memory, wakeups, instructions=0, tasks=None):
         self.cpu, self.memory, self.wakeups, self.instructions = cpu, memory, wakeups, instructions
+        self.tasks = tasks
 
+    def since(self, first):
+        """Processor seconds and wakeups between two looks."""
+        if self.tasks is None or first.tasks is None:
+            return self.cpu - first.cpu, self.wakeups - first.wakeups
+        # Linux forgets a thread that ended, so what is left is compared one by one.
+        # The time of all, in steps of 10 ms, knows the ended ones too.
+        more = [(ns - (was := first.tasks.get(task, (0, 0)))[0], woken - was[1])
+                for task, (ns, woken) in self.tasks.items()]
+        return max(sum(ns for ns, _ in more) / 1e9, self.cpu - first.cpu), sum(woken for _, woken in more)
+
+
+NOTHING = Usage(0, 0, 0, tasks={})
 
 if sys.platform == 'darwin':
     _lib = ctypes.CDLL('/usr/lib/libSystem.dylib')
@@ -46,22 +59,21 @@ if sys.platform == 'darwin':
         return Usage(ns / 1e9, n[7], n[2] + n[3], n[29])
 else:
     def usage(pid):
-        ns = wakeups = 0
+        tasks = {}
         for task in os.listdir(f'/proc/{pid}/task'):
             try:
                 with open(f'/proc/{pid}/task/{task}/schedstat') as f:
-                    ns += int(f.read().split()[0])
+                    ns = int(f.read().split()[0])
                 with open(f'/proc/{pid}/task/{task}/status') as f:
-                    wakeups += int(f.read().split('voluntary_ctxt_switches:')[1].split()[0])
+                    tasks[task] = ns, int(f.read().split('voluntary_ctxt_switches:')[1].split()[0])
             except (FileNotFoundError, ProcessLookupError):
                 pass  # a thread that ended meanwhile
-        # Time of ended threads is only in the sum of the process, in ticks.
         with open(f'/proc/{pid}/stat') as f:
             ticks = f.read().rsplit(')', 1)[1].split()
-        cpu = max(ns / 1e9, (int(ticks[11]) + int(ticks[12])) / os.sysconf('SC_CLK_TCK'))
+        cpu = (int(ticks[11]) + int(ticks[12])) / os.sysconf('SC_CLK_TCK')
         with open(f'/proc/{pid}/status') as f:
             memory = int(f.read().split('RssAnon:')[1].split()[0]) * 1024
-        return Usage(cpu, memory, wakeups)
+        return Usage(cpu, memory, sum(woken for _, woken in tasks.values()), tasks=tasks)
 
 
 class Watch:
@@ -72,7 +84,7 @@ class Watch:
 
     def __enter__(self):
         self.done = threading.Event()
-        self.first = Usage(0, 0, 0) if self.from_start else usage(self.pid)
+        self.first = NOTHING if self.from_start else usage(self.pid)
         self.peak = self.first.memory
         self.began = time.monotonic()
         self.look = threading.Thread(target=self._look, daemon=True)
@@ -91,9 +103,8 @@ class Watch:
         self.done.set()
         self.look.join()
         self.seconds = time.monotonic() - self.began
-        self.cpu = last.cpu - self.first.cpu
+        self.cpu, self.wakeups = last.since(self.first)
         self.instructions = last.instructions - self.first.instructions
-        self.wakeups = last.wakeups - self.first.wakeups
         self.memory = last.memory
         self.peak = max(self.peak, last.memory)
 
@@ -131,7 +142,7 @@ class Server:
                 sys.exit(f'{self.binary} did not start, see {self.data}.log')
             try:
                 if Client(self.port).raw('GET', '/healthz')[0] == 200:
-                    took = time.monotonic() - began, usage(self.pid).cpu
+                    took = time.monotonic() - began, usage(self.pid).since(NOTHING)[0]
                     if not watch:
                         self.birth.done.set()
                     return took
@@ -392,6 +403,8 @@ class Run:
         self.first = self.server.start()
         self.results['first start'] = {'ms': self.first[0] * 1000, 'cpu_ms': self.first[1] * 1000}
         owner = self.owner.sign_in(first=True)
+        time.sleep(3)
+        self.results['after the first sign-in'] = {'memory_mb': usage(self.server.pid).memory / MB}
         owner.call('POST', f'{API}/pages', {'title': 'Garden', 'starter': 'blog'})
         self.site = owner.call('GET', f'{API}/sites')['sites'][0]['id']
         for page in owner.call('GET', f'{API}/pages')['pages']:
