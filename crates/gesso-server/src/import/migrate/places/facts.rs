@@ -434,7 +434,7 @@ pub fn hours<'l>(lines: impl Iterator<Item = &'l str>) -> Vec<Hours> {
             continue;
         }
         let times = times(rest);
-        for pair in times.chunks_exact(2).take(3) {
+        for pair in times.as_chunks::<2>().0.iter().take(3) {
             for (day, _) in open.iter().enumerate().filter(|(_, is_open)| **is_open) {
                 let hour = Hours {
                     day,

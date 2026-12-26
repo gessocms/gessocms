@@ -159,6 +159,10 @@ fn slugs(sites: &[Site]) -> Vec<String> {
     out
 }
 
+/// What a website says about a service: its number, the words without what is
+/// special about the place, the price, and the words.
+type Said = (usize, String, Option<String>, Vec<String>);
+
 impl Brand {
     fn new(main: Option<ImportBundle>, sites: &[Site]) -> Self {
         let slugs = slugs(sites);
@@ -256,8 +260,8 @@ impl Brand {
             }
         }
         let mut moved: BTreeMap<(usize, String), Target> = BTreeMap::new();
-        for i in 0..places.len() {
-            moved.insert((i, String::new()), here(&places[i]));
+        for (i, place) in places.iter().enumerate() {
+            moved.insert((i, String::new()), here(place));
         }
         let half = |count: usize| count * 2 >= places.len() && count > 1;
         let mut around = Around::default();
@@ -503,7 +507,7 @@ impl Brand {
                 collection: SERVICES.into(),
                 slug: slug.clone(),
             };
-            let read: Vec<(usize, String, Option<String>, Vec<String>)> = pages
+            let read: Vec<Said> = pages
                 .iter()
                 .map(|(i, page)| {
                     let (price, words) = service_of(page);
@@ -515,9 +519,7 @@ impl Brand {
                     (*i, masked, price, words)
                 })
                 .collect();
-            let count = |same: &dyn Fn(&(usize, String, Option<String>, Vec<String>)) -> bool| {
-                read.iter().filter(|r| same(r)).count()
-            };
+            let count = |same: &dyn Fn(&Said) -> bool| read.iter().filter(|r| same(r)).count();
             let Some(best) = read.iter().rev().max_by_key(|r| count(&|o| o.1 == r.1)) else {
                 continue;
             };

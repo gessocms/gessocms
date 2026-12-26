@@ -48,11 +48,6 @@ pub fn outline(page: &BundlePage) -> String {
     out
 }
 
-pub fn page<'a>(bundle: &'a ImportBundle, path: &str) -> &'a BundlePage {
-    let found = bundle.pages.iter().find(|p| p.path == path);
-    found.unwrap_or_else(|| panic!("no page {path:?}"))
-}
-
 fn site(name: &str) -> ImportBundle {
     let name = format!("{name}.xml");
     bundle(&name, &fixture(&format!("builders/{name}")))

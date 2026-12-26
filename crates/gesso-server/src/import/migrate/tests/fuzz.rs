@@ -221,7 +221,7 @@ fn damaged_settings_of_page_builders() {
         let end = at + whole[at..].find(close).unwrap();
         for seed in 1..=rounds() {
             let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            let broken = damaged(whole[at..end].as_bytes(), &mut r);
+            let broken = damaged(&whole.as_bytes()[at..end], &mut r);
             let broken = String::from_utf8_lossy(&broken).replace("]]>", "");
             let broken: String = broken.chars().filter(|c| !c.is_control()).collect();
             let file = format!("{}{broken}{}", &whole[..at], &whole[end..]);

@@ -254,9 +254,11 @@ mod tests {
         assert_eq!(theme.font, "georgia");
         assert!(site.stand_ins(&old).is_empty());
         let then = site.worn();
-        let mut changed = Appearance::default();
-        changed.theme = site.theme.clone();
-        changed.design = site.design.clone();
+        let mut changed = Appearance {
+            theme: site.theme.clone(),
+            design: site.design.clone(),
+            ..Appearance::default()
+        };
         changed.design.colors[0].name = "Beach".into();
         assert!(!changed.take_off(was.clone(), &then));
         assert!(site.take_off(was.clone(), &then));

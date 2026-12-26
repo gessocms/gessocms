@@ -2243,6 +2243,50 @@
     {
       "label": "Forgotten passwords",
       "means": "Whether people can ask for a link to a new password by mail."
+    },
+    {
+      "label": "Previous page",
+      "means": "The page before this one in the list of pages that an import brought."
+    },
+    {
+      "label": "Next page",
+      "means": "The page after this one in the list of pages that an import brought."
+    },
+    {
+      "label": "Old page",
+      "means": "What the page of the old site says, line by line."
+    },
+    {
+      "label": "Keep all as they are",
+      "means": "Every location keeps what is different at it."
+    },
+    {
+      "label": "All like the others",
+      "means": "Every location gets what most of them have."
+    },
+    {
+      "label": "What is different at one location",
+      "means": "A question for each thing that one location says or offers differently, before an import begins."
+    },
+    {
+      "label": "Old and new beside each other",
+      "means": "The pages of an old site, each with the page it became."
+    },
+    {
+      "label": "Compare",
+      "means": "Reads a page of the old site and shows it beside the new one."
+    },
+    {
+      "label": "From an address",
+      "means": "Import from a website or feed that can be read by everybody."
+    },
+    {
+      "label": "Read it",
+      "means": "Fetches what stands at the address and shows a plan."
+    },
+    {
+      "label": "Rows of fields",
+      "means": "A field that holds a list, each row with the same few fields."
     }
   ],
   "retired": [
@@ -2526,7 +2570,6 @@
     "Footer",
     "for",
     "For readers and programs",
-    "From a feed",
     "From a file",
     "Full width",
     "Gemini 3.8 Flash",
@@ -2665,7 +2708,6 @@
     "Publish it",
     "Publishing",
     "Quote",
-    "Read the feed",
     "Real",
     "Recent backups",
     "Recheck page",

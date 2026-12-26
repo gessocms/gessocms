@@ -199,7 +199,7 @@ fn leads(export: &Export, site: Option<&Url>, links: &Links, assets: &mut Assets
             Err(url) if matches!(url.scheme(), "http" | "https") => Some(Target::Url(url.into())),
             Err(_) => None,
         };
-        match to.filter(|_| same(&from) != "") {
+        match to.filter(|_| !same(&from).is_empty()) {
             Some(to) => out.push(Redirect { from, to }),
             None => left_out += 1,
         }

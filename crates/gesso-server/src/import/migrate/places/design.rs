@@ -343,7 +343,7 @@ struct Side {
     keys: Vec<String>,
 }
 
-fn first_heading<'n>(node: &'n Node) -> Option<&'n str> {
+fn first_heading(node: &Node) -> Option<&str> {
     match node.kind == "heading" {
         true => node.text.as_deref(),
         false => node.children.iter().find_map(first_heading),
