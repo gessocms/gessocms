@@ -9706,5 +9706,85 @@
   "menu.shared": [
     "Shared",
     "Compartido"
+  ],
+  "auditLogic.ev_brand_agreed": [
+    "Request of a location approved",
+    "Solicitud de una sede aprobada"
+  ],
+  "auditLogic.ev_brand_asked": [
+    "Head office was asked",
+    "Se preguntó a la central"
+  ],
+  "auditLogic.ev_brand_changed": [
+    "Settings of head office changed",
+    "Ajustes de la central cambiados"
+  ],
+  "auditLogic.ev_brand_home_joined": [
+    "Connected to head office",
+    "Conectado a la central"
+  ],
+  "auditLogic.ev_brand_home_left": [
+    "Left head office",
+    "Desconectado de la central"
+  ],
+  "auditLogic.ev_brand_invited": [
+    "Location invited",
+    "Sede invitada"
+  ],
+  "auditLogic.ev_brand_joined": [
+    "Location connected",
+    "Sede conectada"
+  ],
+  "auditLogic.ev_brand_left": [
+    "Location left",
+    "Una sede se fue"
+  ],
+  "auditLogic.ev_brand_locations": [
+    "Locations changed",
+    "Sedes cambiadas"
+  ],
+  "auditLogic.ev_brand_opened": [
+    "Made head office",
+    "Convertido en la central"
+  ],
+  "auditLogic.ev_brand_refused": [
+    "Request of a location declined",
+    "Solicitud de una sede rechazada"
+  ],
+  "auditLogic.ev_brand_removed": [
+    "Location removed",
+    "Sede quitada"
+  ],
+  "auditLogic.ev_brand_sent": [
+    "Change sent to locations",
+    "Cambio enviado a las sedes"
+  ],
+  "auditLogic.ev_brand_shared": [
+    "What is shared with locations changed",
+    "Cambió lo que se comparte con las sedes"
+  ],
+  "auditLogic.ev_brand_switched": [
+    "Services of locations changed",
+    "Servicios de las sedes cambiados"
+  ],
+  "auditLogic.ev_brand_taken_back": [
+    "Change taken back from locations",
+    "Cambio retirado de las sedes"
+  ],
+  "auditLogic.ev_brand_taken_over": [
+    "Change of head office put online",
+    "Cambio de la central publicado"
+  ],
+  "auditLogic.ev_brand_used": [
+    "Section of a location made a shared part",
+    "Sección de una sede convertida en parte compartida"
+  ],
+  "auditLogic.ev_brand_values": [
+    "Facts about a location changed",
+    "Datos de una sede cambiados"
+  ],
+  "auditLogic.ev_brand_widened": [
+    "Change sent to all other locations",
+    "Cambio enviado a todas las demás sedes"
   ]
 }

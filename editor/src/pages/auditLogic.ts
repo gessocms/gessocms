@@ -271,6 +271,26 @@ const NAMES: Record<string, string> = {
   'location.ask': t('pages.auditLogic.ev_location_ask'),
   'location.approve': t('pages.auditLogic.ev_location_approve'),
   'location.decline': t('pages.auditLogic.ev_location_decline'),
+  'brand.agreed': t('pages.auditLogic.ev_brand_agreed'),
+  'brand.asked': t('pages.auditLogic.ev_brand_asked'),
+  'brand.changed': t('pages.auditLogic.ev_brand_changed'),
+  'brand.home_joined': t('pages.auditLogic.ev_brand_home_joined'),
+  'brand.home_left': t('pages.auditLogic.ev_brand_home_left'),
+  'brand.invited': t('pages.auditLogic.ev_brand_invited'),
+  'brand.joined': t('pages.auditLogic.ev_brand_joined'),
+  'brand.left': t('pages.auditLogic.ev_brand_left'),
+  'brand.locations': t('pages.auditLogic.ev_brand_locations'),
+  'brand.opened': t('pages.auditLogic.ev_brand_opened'),
+  'brand.refused': t('pages.auditLogic.ev_brand_refused'),
+  'brand.removed': t('pages.auditLogic.ev_brand_removed'),
+  'brand.sent': t('pages.auditLogic.ev_brand_sent'),
+  'brand.shared': t('pages.auditLogic.ev_brand_shared'),
+  'brand.switched': t('pages.auditLogic.ev_brand_switched'),
+  'brand.taken_back': t('pages.auditLogic.ev_brand_taken_back'),
+  'brand.taken_over': t('pages.auditLogic.ev_brand_taken_over'),
+  'brand.used': t('pages.auditLogic.ev_brand_used'),
+  'brand.values': t('pages.auditLogic.ev_brand_values'),
+  'brand.widened': t('pages.auditLogic.ev_brand_widened'),
 };
 
 /** One whole sentence for each, because the words around it change in many languages. */
@@ -279,7 +299,7 @@ export const eventName = (event: string): string => NAMES[event] ?? upper(event.
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 /** Their detail is a name or an address that somebody wrote. */
-const NAMED = /^(version_(save|delete)|view\.|template\.|api_key\.|field\.(create|delete)|preview_link\.create|release\.|location\.(change|ask|approve|decline)|import\.|media\.replace)/;
+const NAMED = /^(version_(save|delete)|view\.|template\.|api_key\.|field\.(create|delete)|preview_link\.create|release\.|location\.(change|ask|approve|decline)|brand\.|import\.|media\.replace)/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 /** What the server says in a detail without a name of the site in it. */
 const WORDS: Record<string, string> = {

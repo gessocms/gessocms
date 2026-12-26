@@ -82,6 +82,8 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "site.import",
             "site.facts*",
             "import.*",
+            "brand.used",
+            "brand.values",
         ],
     ),
     (
@@ -102,6 +104,14 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "deploy.*",
             "preview_link.*",
             "approval.bypass",
+            "location.change*",
+            "location.trial*",
+            "location.offers",
+            "location.where",
+            "brand.sent",
+            "brand.widened",
+            "brand.taken_*",
+            "brand.switched",
         ],
     ),
     (
@@ -112,6 +122,12 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "review.*",
             "approval.*",
             "comment.*",
+            "location.ask",
+            "location.approve",
+            "location.decline",
+            "brand.asked",
+            "brand.agreed",
+            "brand.refused",
         ],
     ),
     (
@@ -132,6 +148,17 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "deploy.configure",
             "deploy.delete",
             "ai_*",
+            "location.setup",
+            "location.rules",
+            "brand.opened",
+            "brand.changed",
+            "brand.locations",
+            "brand.invited",
+            "brand.joined",
+            "brand.left",
+            "brand.removed",
+            "brand.shared",
+            "brand.home_*",
         ],
     ),
     (
@@ -383,6 +410,33 @@ mod tests {
         sources(&root.join("../gesso-db/src"), &mut text);
         // The event is the first literal after the call that records it.
         let sentences = include_str!("../../../editor/src/pages/auditLogic.ts");
+        let check = |event: &str| {
+            assert!(
+                CATEGORIES
+                    .iter()
+                    .any(|(_, patterns)| patterns.iter().any(|pattern| pattern
+                        .strip_suffix('*')
+                        .map_or(*pattern == event, |start| event.starts_with(start)))),
+                "{event} is in no category"
+            );
+            assert!(
+                sentences.contains(&format!("  {event}: t("))
+                    || sentences.contains(&format!("  '{event}': t(")),
+                "{event} has no sentence in auditLogic.ts"
+            );
+        };
+        // Those of the locations have a name before they are recorded.
+        for start in ["\"location.", "\"brand."] {
+            for (at, _) in text.match_indices(start) {
+                let event = text[at + 1..].split('"').next().unwrap_or_default();
+                if event
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b"._".contains(&b))
+                {
+                    check(event);
+                }
+            }
+        }
         let mut seen = 0;
         for call in [
             "audit::record(",
@@ -413,19 +467,7 @@ mod tests {
                 };
                 for event in events {
                     seen += 1;
-                    assert!(
-                        CATEGORIES
-                            .iter()
-                            .any(|(_, patterns)| patterns.iter().any(|pattern| pattern
-                                .strip_suffix('*')
-                                .map_or(*pattern == event, |start| event.starts_with(start)))),
-                        "{event} is in no category"
-                    );
-                    assert!(
-                        sentences.contains(&format!("  {event}: t("))
-                            || sentences.contains(&format!("  '{event}': t(")),
-                        "{event} has no sentence in auditLogic.ts"
-                    );
+                    check(&event);
                 }
             }
         }
