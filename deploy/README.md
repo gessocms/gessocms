@@ -2,7 +2,7 @@
 
 | Folder or file | For | Tried by |
 | --- | --- | --- |
-| `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server | See [the docs](https://docs.gessocms.com/run/internet/) |
+| `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server | Only `nginx.conf`: on one computer, December 26, 2026, nginx 1.30.9. See [the docs](https://docs.gessocms.com/run/internet/) |
 | `railway/` | [Railway](https://railway.com) | **Untested.** Nobody yet. |
 | `render/` | [Render](https://render.com) | **Untested.** Nobody yet. |
 | `fly/` | [Fly.io](https://fly.io) | **Untested.** Nobody yet. |

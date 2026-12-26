@@ -8,7 +8,7 @@ group = "Programs"
 
 Published pages and items only, never a draft. No sign-in, no cookies, and any website may call it. Every path also answers `HEAD` and `OPTIONS`. Collections that are switched off for the API do not appear at all. The same content is at `/graphql`.
 
-This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/build/content-api.md#which-public-site).
+This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/build/content-api.md).
 
 ## Paths
 

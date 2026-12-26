@@ -251,6 +251,7 @@ jobs:
       - run: zola --version
       - run: zola build
       - run: node ../.github/scripts/check-docs-search.mjs public
+      - run: python3 ../.github/scripts/check-docs-links.py
 
   image:
     runs-on: ubuntu-latest

@@ -8,7 +8,7 @@ group = "Every site"
 
 This is the way we recommend. You need a server with Docker and [Caddy](https://caddyserver.com/docs/install), and two names that lead to it: one for the website, such as `www.example.com`, and one for the editor, such as `cms.example.com`.
 
-What has been tried: <!-- tried -->
+What has been tried: the way with Docker and Caddy on this page has not been carried out on a real server yet. Only its Compose file was checked for mistakes. The way with nginx was carried out on one computer on December 26, 2026, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses.
 
 Would you rather keep Gesso on your computer and only send the finished pages somewhere? See [Send the site to a host](@/run/hosts.md).
 

@@ -1,29 +1,46 @@
 # Docs site
 
-Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`, `find.mjs`) over the whole text in Zola's `fuse_json` index. Which section a word is in, it reads from [All topics](content/topics.md), which lists every heading. Look for words as it does with `zola build && node ../.github/scripts/check-docs-search.mjs public`. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`). `favicon.*`, `wordmark.svg` and `og.png` are written by `assets/brand/make.mjs`; change them there.
+The docs of Gesso, built with [Zola](https://www.getzola.org/) 0.23.6. `zola build` writes `public/`, which is not committed. `zola serve` shows the pages while you write.
 
-`public/` is gitignored. CI's `docs` job in `.github/workflows/ci.yml` installs the pinned Zola tarball, runs `zola build`, and treats broken internal links as errors (`[link_checker] internal_level = "error"`).
+The live site is a Cloudflare Worker, `gessocms-docs` in `wrangler.jsonc`, that serves `./public` at `https://docs.gessocms.com`. Deploy with `zola build && wrangler deploy` in this folder.
 
-The live site is a Cloudflare Worker `gessocms-docs` (`wrangler.jsonc`) that serves `./public` at `https://docs.gessocms.com`. Deploy: `zola build && wrangler deploy` from this folder. Do not commit `public/`.
+## Where a page goes
 
-## Why Zola
+| Folder | For somebody who wants to |
+| --- | --- |
+| `content/write` | write and design a website in the editor |
+| `content/run` | install Gesso, look after it, bring a site to it, or decide |
+| `content/build` | write programs, extensions, or Gesso itself |
 
-Zola is a single binary that turns Markdown and a handful of templates into HTML and CSS. That matches the product goal (small, fast, little to attack) better than a Node docs stack.
+A page is about one thing to do. It says what to press, in the words of the editor, shows a picture, and says what to do if it went wrong. How it works inside comes last or in `content/build`.
 
-VitePress and Docusaurus would ship a large client runtime. Eleventy can emit HTML, but then we would maintain a Node toolchain next to the editor's. Zola is one pinned binary in CI.
+The menu is made from the files. In the head of a page, `weight` is the place in the menu and `group` under `[extra]` the heading above it. A new page or heading also goes into [All topics](content/topics.md), which the search reads too.
 
-Search fetches `search_index.en.json` (about 135 KB compressed) and `/topics/` from the same origin when somebody enters its box. CSP allows `'self'` scripts, fonts, and connect; Cloudflare Web Analytics is the only third-party script host.
+When a page or a heading is renamed or removed, its old address goes into `static/moved.json`, and into `static/_redirects` as the server knows it.
 
-## Preview
+## Pictures
 
-```sh
-# https://github.com/getzola/zola/releases — pin v0.23.6
-zola serve
-zola build   # writes public/
-```
+`node docs-site/scripts/pictures.mjs` in the main folder starts `target/debug/gesso`, carries out the steps of the pages in a browser, and takes every picture in light and dark. It stops at a step that does not work. Names after the command take only those pictures. It needs the packages of `e2e/` and the editor built into the program.
 
-`base_url` in `zola.toml` is `https://docs.gessocms.com`. `zola serve` overrides it locally. Markdown is not run through Tera (`skip_content_templating`) so code samples and ASCII diagrams stay literal. Nav groups live in `zola.toml` → `extra.nav_groups`. Tables are wrapped in `.table-scroll` by `templates/page.html` and `templates/index.html`.
+A page names its picture in its head, with what it shows (`picture`) and the line below it (`caption`), both under `[extra]`. It stands where the page says `<!-- picture -->`. Its file is `static/pictures/<folder>-<page>-light.webp`, and `-dark` for the dark one. A picture that is not there ends the build.
 
-Architecture on the site tracks `docs/ARCHITECTURE.md`. If they disagree, the file in `docs/` is the source of truth for implementers.
+## What is checked
 
-Documented flags, env vars, and HTTP paths must match `crates/gesso-server`. Do not invent endpoints.
+| Command | What it finds |
+| --- | --- |
+| `zola build` | a wrong link to a page or a heading, a missing picture |
+| `python3 .github/scripts/check-docs-links.py` | links and sections in the files, old addresses, pictures nobody uses |
+| `node .github/scripts/check-docs-search.mjs docs-site/public` | headings that are not in All topics, and words that the search has to find |
+| `cargo test -p gesso --test docs` | commands and requests that do not work |
+| `npm test` in `packages/client` | the programs in the pages about the client and webhooks |
+
+Commands in a page are blocks with `sh`. The test runs them from top to bottom in one folder, against a site of its own. A line before a block says otherwise: `<!-- not run: why -->`, `<!-- keeps running -->`, or `<!-- file: name -->`. The test explains them.
+
+`content/build/api-reference.md` and `content/build/write-api-reference.md` are written by a test. Change the documents beside `openapi.rs`, then run `UPDATE_SNAPSHOTS=1 cargo test -p gesso-server openapi`.
+
+## The rest
+
+- Markdown is not read as a template (`skip_content_templating`), so examples stay as they are.
+- The search is `static/search.js` and `static/find.mjs`, over the index that Zola writes. It asks no other server. Cloudflare Web Analytics is the only script from elsewhere.
+- `favicon.*`, `wordmark*.svg` and `og.png` are written by `assets/brand/make.mjs`. Change them there.
+- `docs/ARCHITECTURE.md` decides if it and `content/build/inside.md` disagree.
