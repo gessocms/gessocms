@@ -30,7 +30,7 @@ Written by the people who make Gesso, on December 26, 2026, about Ghost as its o
 | Members, paid subscriptions, newsletters | No | [Yes](https://github.com/TryGhost/Ghost) |
 | Count of visits | Yes, on your own server | [Yes, and it needs an account at Tinybird when you host it yourself](https://docs.ghost.org/install/docker) |
 | Layout of a page | Built in the editor | From a [theme](https://docs.ghost.org/themes), which is code |
-| Fields of your own | Yes, [content types](@/build/content-types.md) | No. Ghost has posts, pages, tags and authors. |
+| Fields of your own | Yes, [content types](@/build/content-types.md) | Not described. [Its docs name posts, pages and tags](https://docs.ghost.org/publishing). |
 | License | AGPL, version 3 | [MIT](https://github.com/TryGhost/Ghost/blob/main/LICENSE) |
 
 The license of Ghost asks less of you than ours when you change the program.
