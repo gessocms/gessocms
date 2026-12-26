@@ -25,6 +25,8 @@ use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+/// Room for that many of them with every field filled in.
+pub(super) const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ROWS: usize = 5_000;
 /// Problems in an answer. More do not help anybody.
 const TOLD: usize = 50;

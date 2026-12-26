@@ -25,7 +25,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::publish::owe;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::value::item_title;
@@ -79,12 +79,19 @@ pub(crate) fn router() -> Router<AppState> {
             get(offers::requests).post(offers::answer),
         )
         .route("/sites/{site_id}/locations/table.csv", get(table::export))
-        .route("/sites/{site_id}/locations/table", post(table::import))
         .route("/sites/{site_id}/locations/one/{id}", get(one::read))
         .route(
             "/sites/{site_id}/locations/one/{id}/entries",
             post(one::create),
         )
+}
+
+/// All facts of thousands of locations at once, which takes as long as another
+/// import does.
+pub(crate) fn upload_router() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site_id}/locations/table", post(table::import))
+        .layer(DefaultBodyLimit::max(table::MAX_BYTES))
 }
 
 /// The locations of a site.

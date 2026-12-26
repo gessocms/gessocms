@@ -556,6 +556,14 @@ async fn a_service_everywhere_except_at_three_and_then_nobody_forgets() {
     assert!(has(120));
     assert_eq!(with(121), 118);
 
+    // The table of thousands of shops is larger than what one form sends.
+    let mut large = String::from("address,intro\n");
+    for n in 0..800 {
+        large += &format!("more-{n},{}\n", "Bikes for everybody. ".repeat(90));
+    }
+    assert!(large.len() > 1024 * 1024);
+    assert_eq!(chain.import(&large, false).await["new"], 800);
+
     // One shop asks to stop.
     let place = json!([{ "kind": "item", "collection": chain.locations, "id": chain.item("shop-9").await }]);
     let holds = json!(["edit", "publish"]);

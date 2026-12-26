@@ -265,7 +265,9 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             "/api/editor",
             with_editor_guard(
                 &state,
-                crate::media::upload_router(&state).merge(crate::import::jobs::upload_router()),
+                crate::media::upload_router(&state)
+                    .merge(crate::import::jobs::upload_router())
+                    .merge(crate::locations::upload_router()),
             ),
         )
         .merge(crate::connect::upload_router())
