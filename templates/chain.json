@@ -288,8 +288,8 @@
        "id": "shop-own",
        "kind": "section",
        "style": {
-        "padding": "var(--site-space-xl) var(--site-gutter) 0",
-        "mobile:padding": "var(--site-space-xxl) var(--site-gutter)",
+        "padding": "var(--site-space-section) var(--site-gutter) 0",
+        "mobile:padding": "var(--site-space-xxl) var(--site-gutter) 0",
         "display": "flex",
         "flex-direction": "column",
         "gap": "var(--site-space-xl)"

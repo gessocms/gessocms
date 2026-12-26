@@ -251,8 +251,6 @@
       { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
       { "name": "Photo", "key": "photo", "type": "image" },
       { "name": "Summary", "key": "summary", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
-      { "name": "Starts", "key": "starts", "type": "date" },
-      { "name": "Ends", "key": "ends", "type": "date" },
       { "name": "Body", "key": "body", "type": "richtext" }
     ]
   }

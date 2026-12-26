@@ -30,6 +30,7 @@ pub(super) async fn blockers(
     entries: &[Entry],
 ) -> Result<Vec<Blocker>, DbError> {
     let mut out = imports::blockers_in(conn, &job.id, &job.site_id).await?;
+    out.extend(imports::said_in(conn, &job.id, &job.site_id).await?);
     // What an old address leads to, or made room, can be a page of the site.
     let done = |e: &&Entry| {
         e.outcome == Outcome::Done

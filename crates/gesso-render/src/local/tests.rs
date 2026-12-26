@@ -167,6 +167,43 @@ fn a_page_has_what_is_for_its_location_and_what_that_added() {
 }
 
 #[test]
+fn what_a_location_adds_lines_up_with_the_page() {
+    let parts = json!({ "parts": { "added": [{ "id": "a", "at": "spot", "title": "New" }] } });
+    let parts = Parts::of(parts.as_object().unwrap());
+    let added = |place: &[(&str, &str)], around: &[(&str, &str)]| {
+        let mut spot = RenderNode::new("spot", RenderNodeKind::Section);
+        spot.local = rule(None, Some(Open::Place));
+        for (key, value) in place {
+            spot.style.set(key, (*value).into());
+        }
+        let mut root = RenderNode::new("root", RenderNodeKind::Section);
+        for (key, value) in around {
+            root.style.set(key, (*value).into());
+        }
+        root.children = vec![spot];
+        let visit = Visit {
+            spot: None,
+            parts: Some(&parts),
+            shared: &[],
+            picture: &no_picture,
+            given: &|_| None,
+        };
+        let page = fit(root, &visit).unwrap();
+        page.children[0].children[0].style.props["padding"].clone()
+    };
+    let gutter = ("padding", "var(--site-space-xl) var(--site-gutter) 0");
+    let gap = ("gap", "var(--site-space-xl)");
+    let all = "var(--site-space-xl) var(--site-gutter)";
+    assert_eq!(added(&[], &[]), all);
+    assert_eq!(added(&[("padding", "2rem 0")], &[]), all);
+    // The place, or what is around it, has the gutter already.
+    assert_eq!(added(&[gutter, gap], &[]), "0");
+    assert_eq!(added(&[gap], &[gutter]), "0");
+    let calc = ("padding", "calc(1px + 2px) calc(50% - 560px)");
+    assert_eq!(added(&[calc], &[]), "var(--site-space-l) 0");
+}
+
+#[test]
 fn a_text_without_its_value_is_left_out_and_named() {
     let mut rich = RenderNode::new("rich", RenderNodeKind::Text);
     rich =

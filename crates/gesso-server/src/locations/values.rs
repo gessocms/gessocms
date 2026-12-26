@@ -8,7 +8,10 @@ use axum::http::StatusCode;
 use gesso_core::content::FieldType;
 use gesso_core::local::{is_blank, Act};
 use gesso_db::locations::Entry;
+use gesso_db::DbError;
+use gesso_render::local::{CONTACT, FINDER, HOURS, MAP};
 use serde_json::{json, Value};
+use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
 
 /// Names of locations beside a value.
@@ -126,4 +129,46 @@ mod tests {
         let found: Vec<&str> = in_braces("{phone} {Phone} {opening hours} {} {a:b} {x").collect();
         assert_eq!(found, ["phone", "Phone", "opening hours"]);
     }
+}
+
+/// Whether some page or part that is online shows a field of the locations: as
+/// a value, as `{field}` in a text, or with a block that reads it.
+pub(super) async fn is_shown_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    field: &str,
+) -> Result<bool, DbError> {
+    let mut looks = vec![
+        format!("\"{field}\""),
+        format!("\"{field}."),
+        format!("{{{field}}}"),
+    ];
+    // The finder shows what `locations.json` has.
+    let (address, contact) = (
+        ["street", "postcode", "town", "region"],
+        ["phone", "email", "book"],
+    );
+    let blocks: &[&str] = match field {
+        "hours" => &[HOURS, FINDER],
+        "special_hours" => &[HOURS],
+        "map" => &[MAP],
+        _ if address.contains(&field) => &[CONTACT, FINDER],
+        "phone" => &[CONTACT, FINDER],
+        "lat" | "lng" => &[CONTACT, MAP, FINDER],
+        _ if contact.contains(&field) => &[CONTACT],
+        _ => &[],
+    };
+    looks.extend(blocks.iter().map(|block| format!("\"{block}\"")));
+    let looks = serde_json::to_string(&looks)?;
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages p, json_each(?2) l
+             WHERE p.site_id = ?1 AND p.deleted_at IS NULL
+               AND p.published_tree_json IS NOT NULL
+               AND (instr(p.published_tree_json, l.value) > 0
+                    OR instr(coalesce(p.published_seo_json, ''), l.value) > 0))",
+    )
+    .bind(site)
+    .bind(looks)
+    .fetch_one(conn)
+    .await?)
 }

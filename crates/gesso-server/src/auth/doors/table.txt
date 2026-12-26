@@ -286,6 +286,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/brand/changes
 --         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/brand/changes
 --         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/brand/changes/check
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/brand/changes/{id}/again
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/brand/changes/{id}/back
 --         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/brand/changes/{id}/back
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/brand/changes/{id}/reach
 --         --         --         --         ++         ++         --         --         --         --         DELETE /api/editor/sites/{site_id}/brand/home

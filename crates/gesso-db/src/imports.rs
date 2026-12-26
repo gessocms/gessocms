@@ -1288,8 +1288,9 @@ pub struct Blocker {
     /// `edited` since the import, `published` or scheduled by somebody since,
     /// `discussed` in comments or a review, `added` to a collection it made,
     /// has a `value` in a field it made, or `refers` to something it made.
+    /// See [`said_in`] for `said`, `offered` and `rules`.
     pub reason: String,
-    /// `item`, `page` or `item_template`.
+    /// `item`, `page`, `item_template`, `collection`, or a `change` for many.
     pub kind: String,
     pub id: String,
     pub title: String,
@@ -1356,6 +1357,57 @@ pub async fn blockers_in(
          WHERE NOT i.ours AND NOT i.trashed AND j.type = 'text'
            AND i.collection_id NOT IN (SELECT id FROM made WHERE step = 'collection')
            AND j.atom IN (SELECT id FROM made WHERE step = 'item')"
+    );
+    Ok(sqlx::query_as(sql)
+        .bind(job)
+        .bind(site_id)
+        .fetch_all(conn)
+        .await?)
+}
+
+/// What head office said for many locations since an import brought them: a
+/// change that was not taken back, who offers an entry and what it costs
+/// there, and the rules for all. Nothing of it is in the entries themselves,
+/// and all of it would go with them.
+pub async fn said_in(
+    conn: &mut SqliteConnection,
+    job: &str,
+    site_id: &str,
+) -> Result<Vec<Blocker>, DbError> {
+    let sql = concat!(
+        "WITH made AS MATERIALIZED (
+             SELECT step, target_id AS id FROM import_entries
+             WHERE job_id = ?1 AND state = 'done' AND step IN ('item', 'collection')),
+         since AS MATERIALIZED (
+             SELECT coalesce(finished_at, updated_at) AS at FROM import_jobs WHERE id = ?1),
+         home AS MATERIALIZED (
+             SELECT s.collection_id AS id FROM location_sites s
+             JOIN made m ON m.id = s.collection_id WHERE s.site_id = ?2),
+         named AS MATERIALIZED (
+             SELECT i.id, ",
+        crate::targets::item_title!(),
+        " AS title FROM items i JOIN collections c ON c.id = i.collection_id
+             JOIN made m ON m.id = i.id AND m.step = 'item' WHERE i.deleted_at IS NULL)
+         SELECT 'said' AS reason, 'change' AS kind, l.id, l.title, 0 AS trashed
+         FROM location_changes l, since
+         WHERE l.site_id = ?2 AND l.created_at >= since.at AND l.back_at IS NULL
+           AND (EXISTS (SELECT 1 FROM home)
+                OR EXISTS (SELECT 1 FROM json_tree(json_array(json(l.act), json(l.at),
+                                                              json(coalesce(l.few, '[]')))) j
+                           WHERE j.type = 'text' AND j.atom IN (SELECT id FROM made)))
+         UNION ALL
+         SELECT 'offered', 'item', n.id, n.title, 0 FROM named n, since
+         WHERE EXISTS (SELECT 1 FROM location_offers o WHERE o.item_id = n.id
+                           AND o.updated_at > since.at)
+            OR EXISTS (SELECT 1 FROM location_offers o WHERE o.location_id = n.id
+                           AND o.updated_at > since.at)
+            OR EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = n.id
+                           AND a.event = 'location.where')
+         UNION ALL
+         SELECT 'rules', 'collection', c.id, c.name, 0 FROM home h
+         JOIN collections c ON c.id = h.id
+         WHERE EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = h.id
+                           AND a.event = 'location.rules')"
     );
     Ok(sqlx::query_as(sql)
         .bind(job)

@@ -441,6 +441,11 @@ const SHUT: &[(&str, &str, &str)] = &[
     ),
     (
         "POST",
+        "/api/editor/sites/{site_id}/brand/changes/{id}/again",
+        words::OWNER,
+    ),
+    (
+        "GET POST",
         "/api/editor/sites/{site_id}/brand/changes/{id}/back",
         words::OWNER,
     ),

@@ -525,6 +525,10 @@ pub(super) async fn check(
         .iter()
         .filter(|entry| entry.live && stand.has.contains(&entry.id));
     let lacks = values::lacks(&desk, &named, get);
+    let nowhere = match &change.act {
+        Act::Field { field, .. } => !values::is_shown_in(&mut conn, &site, field).await?,
+        _ => false,
+    };
     // Its own page, the search and the front page belong to no location.
     let everywhere = change.at.how == How::All && change.few.is_none();
     let page = page.map(|path| url_path(&path));
@@ -551,6 +555,7 @@ pub(super) async fn check(
         "reach": stand.reach, "of": stand.has.len(), "names": stand.names, "own": stand.own,
         "own_count": stand.own_count, "keeps": keeps(&change.act), "show": show,
         "lacks": lacks, "unknown": unknown, "page": page,
+        "nowhere": nowhere,
     })))
 }
 

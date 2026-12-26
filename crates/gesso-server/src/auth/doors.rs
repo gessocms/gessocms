@@ -508,6 +508,12 @@ const EDITOR: &[Line] = &[
     ),
     (
         "POST",
+        "/sites/{site_id}/brand/changes/{id}/again",
+        May(ManageSettings),
+        Whole,
+    ),
+    (
+        "GET POST",
         "/sites/{site_id}/brand/changes/{id}/back",
         May(ManageSettings),
         Whole,

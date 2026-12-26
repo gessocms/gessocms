@@ -136,33 +136,19 @@ fn reach(draw: &mut Draw, title: Option<&str>, hours: Option<&str>, words: &[Str
         ("gap", "6px"),
     ];
     let first = draw.node("container", &gap, first);
-    let row = ["hours.day", "hours.opens", "hours.closes"]
-        .map(|field| draw.shown("text", field, &[("margin", "0")]));
-    let row = draw.node(
-        "container",
-        &[
-            ("display", "grid"),
-            ("grid-template-columns", "1fr auto auto"),
-            ("gap", "0 16px"),
-        ],
-        row.into(),
+    // Also the days with other hours, which no list of the week can show.
+    let week = draw.node(gesso_core::addons::KIND, &[], Vec::new());
+    draw.say(
+        &week,
+        gesso_core::addons::BLOCK,
+        json!(gesso_render::local::HOURS),
     );
-    let mut list = draw.node(
-        "collection-list",
-        &[
-            ("display", "flex"),
-            ("flex-direction", "column"),
-            ("gap", "4px"),
-            ("width", "100%"),
-        ],
-        vec![row],
-    );
-    let mut binding = bound(Some("hours"), &[]);
-    binding.list = Some(ListConfig::default());
-    list.binding = Some(binding);
+    if hours.is_some() {
+        draw.say(&week, "options", json!({ "titled": false }));
+    }
     let mut second: Vec<Node> = Vec::new();
     second.extend(hours.map(|t| draw.heading(3, t)));
-    second.push(list);
+    second.push(week);
     let second = draw.node("container", &gap, second);
     let grid = draw.node(
         "container",

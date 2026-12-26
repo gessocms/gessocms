@@ -94,7 +94,7 @@ pub struct Visit<'v> {
 /// `node` as the page has it. `None` when it is not for this location.
 #[must_use]
 pub fn fit(node: RenderNode, visit: &Visit<'_>) -> Option<RenderNode> {
-    fit_in(node, visit, false)
+    fit_in(node, visit, false, false)
 }
 
 /// Whether [`fit`] would change anything about it.
@@ -107,7 +107,27 @@ pub fn is_local(node: &RenderNode) -> bool {
     own || node.local.is_some() || node.children.iter().any(is_local)
 }
 
-fn fit_in(mut node: RenderNode, visit: &Visit<'_>, free: bool) -> Option<RenderNode> {
+/// Whether an element keeps its content away from the sides of the screen.
+fn has_sides(node: &RenderNode) -> bool {
+    let of = |key: &str| node.style.props.get(key).map(String::as_str);
+    let is_room = |value: &str| !matches!(value.trim(), "" | "0" | "0px");
+    let alone = ["padding-left", "padding-inline", "padding-inline-start"];
+    if alone.iter().any(|key| of(key).is_some_and(is_room)) {
+        return true;
+    }
+    // `1px calc(50% - 560px) 0` has three values.
+    let mut depth = 0;
+    let values = of("padding").unwrap_or_default().split(|c: char| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        c == ' ' && depth == 0
+    });
+    let values: Vec<&str> = values.filter(|value| !value.is_empty()).collect();
+    let side = values.get(1).or(values.first());
+    side.is_some_and(|value| is_room(value))
+}
+
+/// `inside`: something around it keeps it away from the sides already.
+fn fit_in(mut node: RenderNode, visit: &Visit<'_>, free: bool, inside: bool) -> Option<RenderNode> {
     let rule = node.local.take();
     if let Some(at) = rule.as_ref().and_then(|rule| rule.at.as_ref()) {
         let has = match visit.spot {
@@ -135,18 +155,29 @@ fn fit_in(mut node: RenderNode, visit: &Visit<'_>, free: bool) -> Option<RenderN
             given.images = more.images;
         }
     }
+    let inside = inside || has_sides(&node);
     let children = std::mem::take(&mut node.children);
     node.children = (children.into_iter())
-        .filter_map(|child| fit_in(child, visit, free))
+        .filter_map(|child| fit_in(child, visit, free, inside))
         .collect();
     if open == Some(Open::Place) {
         let shared = visit.shared.iter();
         let shared = shared.filter(|(at, _)| *at == node.id).map(|(_, own)| own);
         let own = visit.parts.iter().flat_map(|parts| &parts.added);
         let own = own.filter(|section| section.at == node.id);
+        // In line with the rest of the page, whoever drew the place.
+        let room = match (inside, node.style.props.contains_key("gap")) {
+            (false, _) => ROOM,
+            (true, true) => "0",
+            (true, false) => "var(--site-space-l) 0",
+        };
         let new: Vec<_> = (shared.chain(own))
             .filter(|section| section.says())
-            .map(|section| section_node(section, visit.picture))
+            .map(|section| {
+                let mut new = section_node(section, visit.picture);
+                new.style.set("padding", room.into());
+                new
+            })
             .collect();
         node.children.extend(new);
         if node.children.is_empty() && node.text.is_none() {
@@ -259,6 +290,9 @@ fn styled(kind: RenderNodeKind, id: &str, style: &[(&str, &str)]) -> RenderNode 
     node
 }
 
+/// Around a section that stands on its own.
+const ROOM: &str = "var(--site-space-xl) var(--site-gutter)";
+
 /// A section of a location, in the styles that the site has.
 #[must_use]
 pub fn section_node(section: &Section, picture: &dyn Fn(&str) -> ImageAsset) -> RenderNode {
@@ -305,11 +339,7 @@ pub fn section_node(section: &Section, picture: &dyn Fn(&str) -> ImageAsset) -> 
         ("gap", "var(--site-space-m)"),
         ("align-items", "flex-start"),
     ];
-    let mut out = styled(
-        RenderNodeKind::Section,
-        &section.id,
-        &[("padding", "var(--site-space-xl) var(--site-gutter)")],
-    );
+    let mut out = styled(RenderNodeKind::Section, &section.id, &[("padding", ROOM)]);
     let framed = section.kind == Kind::Notice;
     let beside = section.kind == Kind::Both && image.is_some() && !words.is_empty();
     if beside {

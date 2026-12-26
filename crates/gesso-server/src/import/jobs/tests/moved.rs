@@ -203,7 +203,7 @@ async fn a_network_becomes_locations_and_each_difference_is_a_choice() {
         !seattle.contains("$120"),
         "two prices for one service: {seattle}"
     );
-    assert!(seattle.contains("07:00"), "the hours: {seattle}");
+    assert!(seattle.contains("7 am"), "the hours: {seattle}");
     // The band has the main colour, so its words and its button do not.
     assert!(
         seattle.contains("{color:var(--site-on-accent)}"),
@@ -241,6 +241,58 @@ async fn a_network_becomes_locations_and_each_difference_is_a_choice() {
     let rules = app.state.public_dir.join("_redirects");
     let rules = std::fs::read_to_string(rules).unwrap();
     assert!(rules.contains("/denver /locations/denver/ 301"), "{rules}");
+
+    // A holiday for all of them is on their pages.
+    let day = json!([{ "from": "2099-12-25", "note": "Christmas" }]);
+    let act = json!({ "does": "field", "field": "special_hours", "value": day, "mode": "replace" });
+    let holiday = json!({ "title": "Christmas", "act": act, "where": { "how": "all" } });
+    let looked = owner
+        .post("/sites/s/locations/changes/check", holiday.clone())
+        .await;
+    assert_eq!(looked.expect(200).json()["nowhere"], false);
+    let made = owner.post("/sites/s/locations/changes", holiday).await;
+    let made = made.expect(201).json();
+    while app.state.rebuild.is_running() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(served(&app, "locations/seattle").contains("Christmas"));
+
+    // What head office said since is not lost without a word.
+    let path = format!("/imports/{id}/undo");
+    let braces = "SELECT id FROM items WHERE slug = 'braces'";
+    let braces = text(&app, braces).await;
+    let denver = text(&app, "SELECT id FROM items WHERE slug = 'denver'").await;
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let price = json!({ "entries": [braces], "locations": [denver], "price": "$99" });
+    owner
+        .put("/sites/s/locations/services", price)
+        .await
+        .expect(200);
+    let refused = owner.post(&path, Value::Null).await.expect(409).json();
+    let why = |refused: &Value| -> Vec<(String, String)> {
+        let all = refused["blockers"].as_array().unwrap().iter();
+        let of = |one: &Value, key: &str| one[key].as_str().unwrap().to_owned();
+        all.map(|one| (of(one, "reason"), of(one, "title")))
+            .collect()
+    };
+    let named = why(&refused);
+    assert!(
+        named.contains(&("said".into(), "Christmas".into())),
+        "{named:?}"
+    );
+    assert!(
+        named.contains(&("offered".into(), "Braces".into())),
+        "{named:?}"
+    );
+    let back = format!(
+        "/sites/s/locations/changes/{}",
+        made["change"]["id"].as_str().unwrap()
+    );
+    owner.delete(&back).await.expect(200);
+    sqlx::query("UPDATE location_offers SET updated_at = 1")
+        .execute(&app.pool)
+        .await
+        .unwrap();
 
     undo(&app, &owner, &id).await;
     assert_eq!(inventory(&app).await, before);
