@@ -133,9 +133,18 @@ you to look: delete a release that nobody has used yet, and run the job again.
   allows is in `docs-site/content/run/demo.md`. A release does not update a demo:
   put the new program there and start it again.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
-- Turn on in `website/data/site.json` what exists by then (the installer at an
-  address of ours, the demo, suggestions of AI apps), take the pictures again
-  and look at the page. [website/README.md](../website/README.md) says how.
+- Turn on in `website/data/site.json` what exists by then (the installer, the
+  demo, what was tried with real AI apps and a real move), take the pictures
+  again and look at the page. [website/README.md](../website/README.md) says how.
+- Check that these addresses answer, because the website names them:
+  `gessocms.com/install.sh` (comes with the website), `docs.gessocms.com` with
+  `/run/install/`, `/run/import/`, `/write/claude/`, `/write/ai-help/`,
+  `/run/locations/` and `/build/content-api/`, and on GitHub
+  `main` with `bench/`, `SECURITY.md` and `LICENSE`. The public demo has no
+  address yet.
+- Upload `assets/brand/avatar-light.png` or `avatar-dark.png` as the picture of
+  the accounts, and `assets/brand/og.png` as the social preview of the
+  repository.
 - Put the way to get a release first in `docs-site/content/run/install.md`,
   `run/internet.md` and `run/update.md`, and remove "There is no release yet" and the
   sentences in this file and in the changelog that say there is no release.

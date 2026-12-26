@@ -14,7 +14,16 @@
 
 ---
 
-Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+[Website](https://gessocms.com) · [Docs](https://docs.gessocms.com) · [Run it now](#run-locally) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+## Status
+
+There is no release yet. You can build Gesso from the source and use everything that is described below. Before you rely on it, know what nobody has tried so far:
+
+- Claude and ChatGPT themselves. AI apps were tested with programs that stand in for them.
+- Moving a real website in. The importers were tested with example sites that we wrote ourselves.
+- The [deploy files](deploy/README.md) for Railway, Render, Fly, Coolify and CasaOS.
+- The Portuguese and Spanish texts of the editor, which no native speaker has read.
 
 ## Goal
 
@@ -31,18 +40,19 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Pages, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
 - **Home and one menu.** What waits for you, your drafts and what goes live next, and the entries your role can use. Page library, activity, publishing calendar, starter templates (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Passkeys**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. Two-step sign-in with an authenticator app, which owners can require per role. First-run setup needs the token from the terminal unless your browser is on the same computer.
-- **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
+- **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles, and roles of your own, for the whole site or a part of it. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
 - **Eleven first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, publish stats, and two for brands with many locations: a page for each, or a website for each. They ship in the binary.
-- **Add-ons from others.** Blocks from a checked template, and small WebAssembly programs that do only what an owner allows, without files or network. One file, no store. A [guide](docs-site/content/build/extension.md) and two examples show how to make one.
+- **Add-ons from others.** Blocks from a checked template, and small WebAssembly programs that do only what an owner allows, without files or network. One file, no store. A [guide](https://docs.gessocms.com/build/extension/) and two examples show how to make one.
 - **Publish static HTML.** Publish a snapshot in the editor (with checks for links, pictures and search, an optional review, a schedule and a way back), and Gesso updates only the pages that changed. Deploy to Cloudflare Pages, Netlify or S3/R2, download a zip, or run `gesso publish --out dist`. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out. With a key, programs also write and publish: over `/api/v1/manage`, from the command line, or with the TypeScript client in `packages/client`.
+- **Moving in.** From WordPress (with pages made in Gutenberg, Elementor, Divi, WPBakery and Bricks), Ghost, Webflow, Hugo and other Markdown sites, HTML, spreadsheets and feeds. You see the plan first, and can take the whole import back. See [Import](https://docs.gessocms.com/run/import/).
+- **Several languages.** Pages, posts, the menu and forms are translated beside their originals, each language with its own addresses. The editor is in English, Portuguese (Brazil) and Spanish.
+- **Many locations.** One website with a [page for each shop](https://docs.gessocms.com/run/locations/), or a [website for each](https://docs.gessocms.com/run/brand-network/) that follows one head office. One change reaches all of them, or only some, and can be taken back.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Connect an AI app.** Claude, ChatGPT and other MCP apps can read your site over `/mcp` and suggest changes, with a sign-in in the browser or a key. Nothing goes live until a person has kept it.
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
-
-Later: multi-site for franchises and agencies.
 
 ## Stack
 
@@ -84,7 +94,7 @@ cargo run -p gesso
 
 Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site, pick a starter such as `local-business`, `blog`, `portfolio` or `blank`, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready — Gesso rebuilds the static HTML it serves at `/`. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Settings → People**, download a zip of the site, and configure deploys under **Settings**. On later visits, sign in with email and password. Add a passkey later under **Account → Passkeys**.
 
-Save the single-use recovery key somewhere safe when you set a password. If every owner is locked out, run `gesso reset-owner` on the server. See the [account recovery guide](docs-site/content/run/lost-access.md).
+Save the single-use recovery key somewhere safe when you set a password. If every owner is locked out, run `gesso reset-owner` on the server. See the [account recovery guide](https://docs.gessocms.com/run/lost-access/).
 
 Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. Saved passwords and API keys are encrypted with `GESSO_SECRET` (`--secret`, at least 16 characters), or with a key generated at `data/secret.key`. Backups leave that file out, so keep a copy. You can still export with `gesso publish --out dist`.
 
@@ -93,8 +103,8 @@ Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. Saved pa
 | | |
 | --- | --- |
 | Product docs | [docs.gessocms.com](https://docs.gessocms.com) (source: [`docs-site/`](docs-site/)) |
-| Quick start | [docs-site/content/run/install.md](docs-site/content/run/install.md) |
-| API | [docs-site/content/build/content-api.md](docs-site/content/build/content-api.md) |
+| Quick start | [Quick start](https://docs.gessocms.com/run/install/) |
+| API | [API](https://docs.gessocms.com/build/content-api/) |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Security | [SECURITY.md](SECURITY.md) |
 

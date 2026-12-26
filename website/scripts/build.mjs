@@ -72,6 +72,8 @@ writeFileSync(out + 'llms.txt', words(data));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
 writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${site.url}/</loc></url></urlset>\n`);
 cpSync(at('public'), out, { recursive: true });
+// Answers from the first deploy on, and says itself that there is no release. The page prints it once data/site.json names it.
+copyFileSync(at('../install.sh'), out + 'install.sh');
 copyFileSync(at('../assets/brand/icon.svg'), out + 'favicon.svg');
 for (const name of ['favicon.ico', 'apple-touch-icon.png', 'og.png']) copyFileSync(at(`../assets/brand/${name}`), out + name);
 console.log(`website/dist: ${Object.values(named).join(', ')}`);

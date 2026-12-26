@@ -35,8 +35,10 @@ npm test                   # links, headers, and that nothing comes from another
 The page does not name what does not exist yet. `data/site.json` turns it on:
 
 - `demo`: the address of the public demo. The button **Try the demo** then takes the place of **Read the docs**.
-- `install`: the address of the installer. The buttons then say **Install**, and the commands change from building the source to the installer. Set it when a release is out **and** the address answers with `install.sh`.
+- `install`: the address of the installer. The buttons then say **Install**, and the commands change from building the source to the installer. Set it to `https://gessocms.com/install.sh` when a release is out. The website serves `install.sh` of this repository there from its first deploy; until a release is out the script says so and installs nothing.
 - `suggestions`: `true` when AI apps can suggest changes. Until then the page leads with the AI of the editor. Take the pictures again first: the script then also takes `review` and `phone-review`, and the build stops without them.
+- `appsTried`: `true` when Claude and ChatGPT themselves were connected to a public address. Until then the page says that only stand-ins were.
+- `movesTried`: `true` when a real website has moved in. Until then the page says that only examples of ours have.
 
 ## New pictures
 
@@ -59,7 +61,7 @@ Until the systems of [`bench/`](../bench/README.md) have been measured on one ma
 node website/scripts/speed.mjs     # reads bench/results/
 ```
 
-It writes all systems or none, with the machine and the date. It refuses results with a number missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
+It writes all systems or none, with the machine and the date. Each number is the median of all rounds of `bench/run.mjs`. It refuses results with a number or a round missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
 
 ## Deploy
 

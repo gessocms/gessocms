@@ -45,7 +45,9 @@ test('every file the page names is there', () => {
 test('every link leads somewhere', () => {
   const ids = new Set(all(page, /\sid="([^"]+)"/g));
   for (const to of [...all(page, /href="\/?#([^"]+)"/g), ...all(lost, /href="\/#([^"]+)"/g)]) assert.ok(ids.has(to), `#${to}`);
-  for (const to of all(page, new RegExp(`href="${site.docs}/([^"]+)/"`, 'g'))) assert.ok(existsSync(at(`../docs-site/content/${to}.md`)), to);
+  const pages = all(page, new RegExp(`href="${site.docs}/([^"#]+)/["#]`, 'g'));
+  assert.ok(pages.length > 3);
+  for (const to of pages) assert.ok(['.md', '/_index.md'].some((end) => existsSync(at(`../docs-site/content/${to}${end}`))), to);
   for (const to of all(page, new RegExp(`href="${site.repo}/(?:blob|tree)/main/([^"]+)"`, 'g'))) assert.ok(existsSync(at(`../${to}`)), to);
 });
 
@@ -73,6 +75,18 @@ test('in both positions the page says how to connect an app, what the AI never g
   }
 });
 
+test('an installer on this website is the file that it serves', () => {
+  if (site.install) assert.equal(site.install, `${site.url}/install.sh`);
+  assert.match(readFileSync(at('../install.sh'), 'utf8'), /there is no release yet\. Build from source/);
+});
+
+test('what was only tried with stand-ins and examples says so, until it was tried for real', () => {
+  const now = draw({ appsTried: false, movesTried: false });
+  assert.match(now, /not with Claude or ChatGPT themselves/);
+  assert.match(now, /example sites that we wrote ourselves/);
+  assert.doesNotMatch(draw({ appsTried: true, movesTried: true }), /Not tried yet|example sites/);
+});
+
 test('the installer puts gesso where the second command looks for it', () => {
   assert.match(draw({ install: 'https://gessocms.com/install.sh' }), /\n~\/\.local\/bin\/gesso</);
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /GESSO_INSTALL_DIR:-\$\{HOME\}\/\.local\/bin/);
@@ -91,26 +105,56 @@ test('the steps to build from the source are those of the README', () => {
   for (const step of steps) assert.ok(known.includes(step.replace('cargo run --release', 'cargo run')), step);
 });
 
+test('no page of the docs is linked at an address it had before', () => {
+  const moved = Object.keys(JSON.parse(readFileSync(at('../docs-site/static/moved.json'), 'utf8')));
+  const html = draw({ demo: 'https://demo.example/', install: 'https://gessocms.com/install.sh' }) + draw({ suggestions: false }) + readFileSync(at('dist/llms.txt'), 'utf8');
+  for (const old of moved) assert.ok(!html.includes(site.docs + old), old);
+});
+
+/** Three rounds. The middle one of all values counts, so an odd one in one round does not. */
+const rounds = ({ website = 1234, api = 2345, memory = 100, date = '2027-01-02T10:00:00Z' } = {}) => [0, 1, 2].map((n) => ({
+  date, idle: { memoryMiB: n ? memory : memory && memory * 3 }, editMs: { website: [website, website, n ? website : 9e6], api: [api] },
+}));
 /** A result as bench/run.mjs writes it. */
-const run = (id, more = {}) => ({
+const run = (id, { each, ...more } = {}) => ({
   id, result: {
-    version: '1.2', date: '2027-01-02T10:00:00Z', quick: false, containers: true, posts: 500, place: { docker: '29' }, idle: { memoryMiB: 100 },
-    editMs: { website: { median: 1234 }, api: { median: 2345 } }, machine: { cpu: 'A processor', cores: 4, memoryGiB: 8, system: 'Linux' }, ...more,
+    version: '1.2', quick: false, containers: true, posts: 500, place: { docker: '29' }, plan: { rounds: 3 },
+    rounds: rounds(each), machine: { cpu: 'A processor', cores: 4, memoryGiB: 8, system: 'Linux' }, ...more,
   },
 });
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
-const OWN = { version: 'this checkout', commit: COMMIT, editMs: { website: { median: 80 }, api: { median: 30 } }, idle: { memoryMiB: 7 } };
+const OWN = { version: 'this checkout', commit: COMMIT, each: { website: 80, api: 30, memory: 7 } };
 /** All systems, one of them with other values. */
-const every = (id, more) => SYSTEMS.map(([one, , api]) => run(one, {
-  ...(one === 'emdash' ? { editMs: null } : one === 'gesso' ? OWN : api ? { editMs: { api: { median: 2345 } } } : {}), ...(one === id ? more : {}),
+const every = (id, more) => SYSTEMS.map(([one]) => run(one, {
+  ...(one === 'gesso' ? OWN : {}), ...(one === id ? more : {}),
 }));
 
-test('before anything was measured it says so, and shows no table', () => {
+test('as long as the released program was not measured it shows no table, and says where the first results are', () => {
   const now = draw();
-  assert.match(now, /Nothing has been measured yet/);
-  assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed<|Not measured/);
-  // Each system that will be compared has its name there.
-  for (const [, name] of SYSTEMS) if (name !== 'WordPress with a cache') assert.ok(now.includes(name), name);
+  assert.match(now, /not with the program that we will release\. So there is no number here yet/);
+  assert.match(now, /<dt>Where others did better</);
+  assert.ok(now.includes(`${site.repo}/blob/main/docs/benchmarks/README.md`));
+  assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed<|undefined/);
+  // Each system that was compared has its name there.
+  for (const [, name] of SYSTEMS) assert.ok(now.includes(name.replace(/ with .*/, '')), name);
+});
+
+test('what it says about the first results is what they say', () => {
+  const folder = at('../docs/benchmarks/2026-12-26');
+  const of = (id) => JSON.parse(readFileSync(`${folder}/${id}.json`, 'utf8'));
+  const { place, systems } = table(readdirSync(folder).map((name) => ({ id: name.slice(0, -5), result: of(name.slice(0, -5)) })));
+  assert.equal(place.date, '2026-12-26');
+  const row = (id) => systems.find((one) => one.system === id), gesso = row('gesso');
+  const most = (id, what) => Math.min(...of(id).rounds.map((round) => round.load[what]?.[0].perSecond ?? 0));
+  for (const id of ['wordpress-cache', 'astro']) assert.ok(most(id, 'website post') > most('gesso', 'website post'), id);
+  for (const id of ['emdash', 'ghost', 'wordpress']) assert.ok(row(id).websiteMs < gesso.websiteMs, id);
+  for (const id of ['payload', 'strapi', 'directus', 'ghost', 'wordpress']) {
+    assert.ok(most(id, 'api post') < most('gesso', 'api post') / 2, id);
+    const times = of(id).rounds.flatMap((round) => round.editMs.api).sort((a, b) => a - b);
+    assert.ok(times[times.length >> 1] < gesso.apiMs, id);
+  }
+  // Nobody can edit the site of Astro in a browser.
+  for (const one of systems) if (!['gesso', 'astro'].includes(one.system)) assert.ok(one.memoryMB > gesso.memoryMB, one.system);
 });
 
 test('the speed tables say where they come from, and do not mix websites with APIs', () => {
@@ -122,15 +166,14 @@ test('the speed tables say where they come from, and do not mix websites with AP
   const [websites, apis] = full.match(/<table>[^]*?<\/table>/g);
   assert.match(websites, /<small>01234567<\/small><\/th><td>80 ms<\/td><td>7\.3 MB<\/td>/);
   assert.match(websites, /WordPress <small>1\.2<\/small><\/th><td>1\.2 s<\/td><td>105 MB<\/td>/);
-  assert.match(websites, /EmDash <small>1\.2<\/small><\/th><td>Not measured<\/td>/);
+  assert.match(websites, /EmDash <small>1\.2<\/small><\/th><td>1\.2 s<\/td>/);
   assert.doesNotMatch(websites, /Payload|Strapi|Directus/);
   assert.match(apis, /<small>01234567<\/small><\/th><td>30 ms<\/td>/);
   assert.match(apis, /Payload <small>1\.2<\/small><\/th><td>2\.3 s<\/td>/);
-  assert.doesNotMatch(apis, /WordPress|Ghost|EmDash|Zola/);
+  assert.doesNotMatch(apis, /WordPress|Ghost|EmDash|Astro/);
   // What the numbers cannot say.
-  assert.match(full, /Zola [^<]*a lower limit/);
-  assert.match(full, /EmDash is missing because/);
-  assert.match(draw({}, table(every('gesso', { ...OWN, editMs: { website: { median: 999.6 }, api: { median: 30 } } }))), /<td>1 s<\/td>/);
+  assert.match(full, /Astro [^<]*nobody can edit it[^<]*not as a rival/);
+  assert.match(draw({}, table(every('gesso', { ...OWN, each: { website: 999.6, api: 30 } }))), /<td>1 s<\/td>/);
 });
 
 test('each system gets the two cores and 2 GB that the page names', () => {
@@ -148,18 +191,20 @@ test('a broken or incomplete measurement is refused, with its file and field', (
   const refused = (id, more, why) => assert.throws(() => table(every(id, more)), why, JSON.stringify(more));
   refused('gesso', { quick: true }, /gesso.*All systems or none/);
   refused('ghost', { machine: { cpu: 'Another' } }, /different machines/);
-  for (const value of [null, 0, -5, undefined, '80']) {
-    refused('gesso', { idle: { memoryMiB: value } }, /gesso\.json: idle\.memoryMiB is/);
-    refused('ghost', { editMs: { website: { median: value } } }, /ghost\.json: editMs\.website\.median is/);
-    refused('strapi', { editMs: { api: { median: value } } }, /strapi\.json: editMs\.api\.median is/);
+  for (const value of [null, 0, -5, '80']) {
+    refused('gesso', { each: { memory: value } }, /gesso\.json: idle\.memoryMiB of round \d is/);
+    refused('ghost', { each: { website: value } }, /ghost\.json: editMs\.website of round \d is/);
+    refused('strapi', { each: { api: value } }, /strapi\.json: editMs\.api of round \d is/);
   }
-  refused('ghost', { idle: undefined }, /ghost\.json: idle\.memoryMiB is missing/);
-  refused('ghost', { editMs: null }, /ghost\.json: editMs\.website\.median is missing/);
+  refused('ghost', { rounds: rounds().map(({ idle, ...round }) => round) }, /ghost\.json: idle\.memoryMiB of round 1 is missing/);
+  refused('ghost', { rounds: rounds().map((round) => ({ ...round, editMs: { website: [] } })) }, /ghost\.json: editMs\.website of round 1 is missing/);
+  refused('ghost', { rounds: rounds().slice(1) }, /ghost\.json: 2 of 3 rounds/);
+  refused('ghost', { rounds: undefined }, /ghost\.json: 0 of 3 rounds/);
   refused('gesso', { commit: `${COMMIT} with changes` }, /gesso\.json: commit is .*with changes/);
   refused('gesso', { commit: undefined }, /gesso\.json: commit is missing/);
   refused('ghost', { version: undefined }, /ghost\.json: version is missing/);
-  refused('ghost', { date: undefined }, /ghost\.json: date is missing/);
-  refused('ghost', { date: '2028-01-02T10:00:00Z' }, /from 2027-01-02 to 2028-01-02/);
+  refused('ghost', { each: { date: null } }, /ghost\.json: date of round 1 is null/);
+  refused('ghost', { each: { date: '2028-01-02T10:00:00Z' } }, /from 2027-01-02 to 2028-01-02/);
 });
 
 test('started through a link to its folder, a script still does its work', () => {
@@ -175,7 +220,8 @@ test('started through a link to its folder, a script still does its work', () =>
 });
 
 test('the systems of the table are those of bench/', () => {
-  assert.deepEqual(SYSTEMS.map(([id]) => id).sort(), readdirSync(at('../bench/systems'), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name).sort());
+  // Zola (static) does the same as Astro, and nobody has run it yet.
+  assert.deepEqual([...SYSTEMS.map(([id]) => id), 'static'].sort(), readdirSync(at('../bench/systems'), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name).sort());
 });
 
 test('it is served with its headers, and a wrong address gets the page for that', async () => {
@@ -186,6 +232,10 @@ test('it is served with its headers, and a wrong address gets the page for that'
     assert.equal(start.status, 200);
     assert.match(start.headers.get('content-security-policy'), /default-src 'none'/);
     assert.match((await fetch(`${base}/${/href="\/(assets\/style[^"]+)"/.exec(page)[1]}`)).headers.get('cache-control'), /immutable/);
+    // The installer of this version, as a text that a browser shows.
+    const installer = await fetch(`${base}/install.sh`);
+    assert.match(installer.headers.get('content-type'), /^text\/plain/);
+    assert.equal(await installer.text(), readFileSync(at('../install.sh'), 'utf8'));
     const wrong = await fetch(`${base}/nothing`);
     assert.equal(wrong.status, 404);
     assert.match(await wrong.text(), /There is nothing here/);
